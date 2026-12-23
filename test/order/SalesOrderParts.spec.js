@@ -178,6 +178,74 @@ feature("the second part of an order takes its own line and delivery, to its cus
     }
 })
 
+feature("a field an edit leaves out stays; one given empty is cleared where it may be empty, and else refused in words", {
+    when() {
+        const orderId = salesOrder([[productA, 2, 5]])
+        const due = "2030-01-01 00:00:00"
+        const part = parameters => edit("update#SalesOrderPart", orderId, Object.assign({orderPartSeqId: "01"}, parameters))
+        const line = parameters => edit("store#SalesOrderLine", orderId, Object.assign({orderItemSeqId: "01"}, parameters))
+        const now = () => {
+            const item = itemOf(orderId, "01")
+            const of = partOf(orderId)
+            return [of.shipAfterDate, of.shipBeforeDate, of.estimatedShipDate, item.requiredByDate].map(Boolean)
+        }
+        const set = [
+            part({shipAfterDate: due, shipBeforeDate: due, estimatedShipDate: due, giftMessage: "Enjoy"}),
+            line({requiredByDate: due, itemDescription: "Blue"})
+        ]
+        const filled = now()
+        const others = [part({priority: 2}), line({quantity: 3})]
+        const kept = {dates: now(), method: partOf(orderId).shipmentMethodEnumId, description: itemOf(orderId, "01").itemDescription}
+        const cleared = [
+            part({shipAfterDate: null, shipBeforeDate: "", estimatedShipDate: null, giftMessage: null, carrierAndShipmentMethod: ""}),
+            line({requiredByDate: null, itemDescription: null})
+        ]
+        const emptied = {dates: now(), part: partOf(orderId), item: itemOf(orderId, "01")}
+        const {paymentId} = edit("add#SalesOrderPayment", orderId, {paymentInstrumentEnumId: "PiPersonalCheck", amount: 4})
+        const payment = () => one("mantle.account.payment.Payment", {paymentId})
+        const pay = parameters =>
+            edit(
+                "update#SalesOrderPayment",
+                orderId,
+                Object.assign({paymentId, lastUpdated: payment().lastUpdatedStamp}, parameters)
+            )
+        return {
+            errors: set
+                .concat(others, cleared)
+                .map(out => out.error)
+                .join(""),
+            filled,
+            kept,
+            emptied,
+            refused: [
+                line({quantity: null}),
+                line({quantity: ""}),
+                part({postalContactMechId: ""}),
+                pay({amount: ""}),
+                pay({paymentMethodId: "", paymentInstrumentEnumId: null})
+            ].map(code),
+            quantity: n(itemOf(orderId, "01").quantity),
+            payment: payment()
+        }
+    },
+    then(r) {
+        r.errors === ""
+        r.filled == [true, true, true, true]
+        r.kept.dates == r.filled
+        r.kept.method === "ShMthGround"
+        r.kept.description === "Blue"
+        r.emptied.dates == [false, false, false, false]
+        r.emptied.part.giftMessage == null
+        r.emptied.part.shipmentMethodEnumId == null
+        r.emptied.part.carrierPartyId == null
+        r.emptied.item.itemDescription == null
+        r.refused == ["QUANTITY_REQUIRED", "QUANTITY_REQUIRED", "ADDRESS_REQUIRED", "AMOUNT_REQUIRED", "INSTRUMENT_INVALID"]
+        r.quantity === 3
+        n(r.payment.amount) === 4
+        r.payment.paymentInstrumentEnumId === "PiPersonalCheck"
+    }
+})
+
 feature("the order desk takes a new order for its own organization, and none for another", {
     when() {
         const create = parameters => run(state.desk, S + "create#SalesOrder", Object.assign({currencyUomId: "USD"}, parameters))

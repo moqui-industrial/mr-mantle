@@ -611,8 +611,8 @@ const nounOf = quote => (quote.order.orderPurposeEnumId === purpose && !quote.or
 // status, revision and permission the caller has checked. A new line goes on the part given. A draft's line is priced again each
 // time; a placed order's (quote.placed) keeps the price agreed unless one is entered, its unit changes or the calculated one is
 // asked for (useCalculatedPrice), and is written by create#OrderItem and update#OrderItem, which check the store's stock rule and carry a
-// changed quantity to a shipment being planned.
-function writeLine(userScope, quote, p) {
+// changed quantity to a shipment being planned. cleared names the fields of a changed line that are emptied.
+function writeLine(userScope, quote, p, cleared = []) {
     const orderId = quote.order.orderId
     const orderItemSeqId = text(p.orderItemSeqId)
     const requiredByDate = p.requiredByDate == null ? undefined : dateOf(p.requiredByDate, "Required by")
@@ -621,6 +621,7 @@ function writeLine(userScope, quote, p) {
         const changes = {orderId, orderItemSeqId}
         if (p.itemDescription != null) changes.itemDescription = text(p.itemDescription)
         if (requiredByDate != null) changes.requiredByDate = requiredByDate
+        for (const name of cleared) changes[name] = null
         if (item.itemTypeEnumId === kinds.shipping) {
             if (!blank(p.unitAmount)) changes.unitAmount = decimal(p.unitAmount, "shipping amount", true)
         } else {
@@ -746,6 +747,7 @@ function history(orderId, kind = "salesQuote") {
         users[userId] = account?.userFullName || account?.username || userId
     }
     return found.map(row => ({
+        changedMs: ms(row.changedDate),
         changedText: lib.dateText(row.changedDate),
         fieldName: row.changedFieldName,
         fieldText: L(historyFields[row.changedEntityName][row.changedFieldName]),

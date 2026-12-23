@@ -54,7 +54,8 @@ const refuse = found => {
     if (found) denied(found.code, found.message)
 }
 const moneyText = (value, currencyUomId) => ec.l10n.formatCurrency(lib.money(value, currencyUomId), currencyUomId)
-const given = (p, names) => names.filter(name => p[name] != null)
+// Of these fields the ones a call names: one it leaves out stays as it is, and null or a blank clears one that may be empty.
+const given = (p, names) => names.filter(name => name in p && p[name] !== undefined)
 
 // ===== what may be changed now =====
 // Every refusal below starts from the status the order, and its part, counts as (OrderFacts.js standingStatus): a held one that was
@@ -391,10 +392,13 @@ function storeLine(p) {
     } else {
         const found = lineOf(edit, p.orderItemSeqId, p.orderPartSeqId)
         part = found.part
+        if (found.line.productId && given(p, ["quantity"]).length && blank(p.quantity))
+            denied("QUANTITY_REQUIRED", "Give a quantity; to take the line off the order, remove it or cancel what is left")
         const refusalOf = detailsOnly(found.line.item, p) ? lineDetailsRefusal : changeLineRefusal
         refuse(refusalOf(edit.facts, part, found.line))
     }
-    const {orderItemSeqId} = quotes().writeLine(edit.userScope, targetOf(edit, part), p)
+    const cleared = given(p, ["requiredByDate", "itemDescription"]).filter(name => blank(p[name]))
+    const {orderItemSeqId} = quotes().writeLine(edit.userScope, targetOf(edit, part), p, cleared)
     if (!blank(p.orderItemSeqId)) {
         const {item} = edit.facts.lines.get(orderItemSeqId)
         const {quantity} = one(ITEM, {orderId: edit.orderId, orderItemSeqId})
@@ -485,18 +489,19 @@ function writePart(edit, part, values) {
 function updateOrder(p) {
     const edit = open(p)
     const {facts} = edit
-    const terms = p.settlementTermId != null
+    const asked = given(p, ["orderName", "otherPartyOrderId", "settlementTermId"])
+    const terms = asked.includes("settlementTermId")
     if (
         !blank(p.settlementTermId) &&
         !one("mantle.account.invoice.SettlementTerm", {settlementTermId: String(p.settlementTermId)})
     )
         denied("TERM_INVALID", "Choose a settlement term")
-    if (p.orderName != null && (text(p.orderName) || "") !== (facts.order.orderName || ""))
+    if (asked.includes("orderName") && (text(p.orderName) || "") !== (facts.order.orderName || ""))
         call(ORDERS + "update#OrderHeader", {orderId: edit.orderId, orderName: text(p.orderName) || ""})
     let commercial = false
     for (const part of blank(p.orderPartSeqId) ? facts.parts : [partOf(edit, p.orderPartSeqId)]) {
         const values = {}
-        if (p.otherPartyOrderId != null) values.otherPartyOrderId = text(p.otherPartyOrderId)
+        if (asked.includes("otherPartyOrderId")) values.otherPartyOrderId = text(p.otherPartyOrderId)
         if (terms) values.settlementTermId = text(p.settlementTermId)
         if (!Object.keys(values).length) continue
         const newTerm = terms && (part.settlementTermId || "") !== (values.settlementTermId || "")
@@ -531,12 +536,12 @@ function updatePart(p) {
     refuse(partRefusal(facts, part))
     const values = {}
     for (const name of given(p, shipToFields.concat(noteFields))) values[name] = text(p[name])
-    if (!blank(p.carrierAndShipmentMethod)) {
-        const [carrierPartyId, shipmentMethodEnumId] = String(p.carrierAndShipmentMethod).split(":")
-        Object.assign(values, {carrierPartyId, shipmentMethodEnumId: shipmentMethodEnumId || null})
+    if (given(p, ["carrierAndShipmentMethod"]).length) {
+        const [carrierPartyId, shipmentMethodEnumId] = String(p.carrierAndShipmentMethod ?? "").split(":")
+        Object.assign(values, {carrierPartyId: carrierPartyId || null, shipmentMethodEnumId: shipmentMethodEnumId || null})
     }
     for (const name of given(p, Object.keys(dateFields))) values[name] = dateOf(p[name], dateFields[name])
-    if (p.priority != null) values.priority = priorityOf(p.priority)
+    if (given(p, ["priority"]).length) values.priority = priorityOf(p.priority)
     const next = Object.assign({}, lib.map(part), values)
     if (next.shipAfterDate && next.shipBeforeDate && ms(next.shipBeforeDate) < ms(next.shipAfterDate))
         denied("DATE_INVALID", "Ship by is before ship after")
@@ -546,8 +551,9 @@ function updatePart(p) {
     const rules = orderChangeRules()
     if (shipTo.includes("postalContactMechId")) rules.requireCustomerAddress(part, values.postalContactMechId)
     if (shipTo.includes("telecomContactMechId") && values.telecomContactMechId) requirePhone(part, values.telecomContactMechId)
-    if (shipTo.includes("shipmentMethodEnumId")) rules.requireMethod(values.shipmentMethodEnumId)
-    if (shipTo.includes("carrierPartyId")) rules.requireCarrier(values.carrierPartyId)
+    // the method, with its carrier, may be left open until the part ships; the address stays one of the customer's
+    if (shipTo.includes("shipmentMethodEnumId") && values.shipmentMethodEnumId) rules.requireMethod(values.shipmentMethodEnumId)
+    if (shipTo.includes("carrierPartyId") && values.carrierPartyId) rules.requireCarrier(values.carrierPartyId)
     if (address) {
         const {extras} = ec.resource.script("component://mr-mantle/service/mantle/party/PartyNotes.js").shipToContact(address, [])
         if (extras.length || address.partyId || address.postalContactMechId)
@@ -608,14 +614,22 @@ const operationOf = (p, operationType, names) =>
               Object.fromEntries(names.map(name => [name, p[name] == null ? null : String(p[name])]))
           )
 // add#SalesOrderPayment: a promised payment of the part by its customer, for what the order still needs unless an amount is given.
-// The same operation key answers the first payment.
+// The same operation key answers the first payment. With unpaidAmount, what the order still needed as the caller read it, a payment
+// added or changed meanwhile refuses this one, as payments do not move the order's revision.
 function addPayment(p) {
     const operation = operationOf(p, "SalesOrderPaymentAdd", paymentFields)
     if (operation?.old) return lib.previous(operation)
     const edit = open(p)
     const {facts} = edit
     const part = partOf(edit, p.orderPartSeqId)
-    refuse(partRefusal(facts, part) || addPaymentRefusal(facts))
+    refuse(partRefusal(facts, part))
+    const remaining = remainingOf(facts)
+    if (!blank(p.unpaidAmount) && remaining.compare(toDecimal(p.unpaidAmount)) !== 0)
+        denied(
+            "PAYMENTS_CHANGED",
+            "The payments of order " + edit.orderId + " changed; it needs " + moneyText(remaining, facts.order.currencyUomId) + " now"
+        )
+    refuse(addPaymentRefusal(facts))
     const values = {}
     for (const name of ["paymentMethodId", "finAccountId", "paymentInstrumentEnumId"]) values[name] = text(p[name])
     if (!values.paymentMethodId && !values.finAccountId && !values.paymentInstrumentEnumId)
@@ -623,7 +637,6 @@ function addPayment(p) {
     if (values.paymentInstrumentEnumId) requireInstrument(values.paymentInstrumentEnumId)
     const payers = payersOf(part)
     paymentRuns().requireMethods({payment: null, payers, payee: part.vendorPartyId, outgoing: false}, values)
-    const remaining = remainingOf(facts)
     const due = toDecimal(part.partTotal ?? 0).compare(remaining) < 0 ? toDecimal(part.partTotal ?? 0) : remaining
     const {paymentId} = call(
         ORDERS + "add#OrderPartPayment",
@@ -634,10 +647,12 @@ function addPayment(p) {
             comments: text(p.comments)
         })
     )
-    const result = finish(edit, false, {paymentId})
+    const result = finish(edit, false, {paymentId, lastUpdated: stampOf(paymentId)})
     if (operation) lib.complete(operation, PAYMENT, paymentId, result)
     return result
 }
+// a payment's stamp, which its next change or authorization names
+const stampOf = paymentId => ms(one(PAYMENT, {paymentId}).lastUpdatedStamp)
 const paymentFields = ["orderId", "orderPartSeqId", "paymentMethodId", "finAccountId", "paymentInstrumentEnumId", "amount"]
 // The order's own payment, as the caller read it (lastUpdated).
 function paymentOf(edit, p) {
@@ -663,12 +678,16 @@ function updatePayment(p) {
     for (const name of given(p, ["paymentMethodId", "finAccountId", "paymentInstrumentEnumId"]))
         values[name] = text(p[name]) || ""
     if (values.paymentInstrumentEnumId) requireInstrument(values.paymentInstrumentEnumId)
+    const next = Object.assign({}, lib.map(payment), values)
+    if (Object.keys(values).length && !next.paymentMethodId && !next.finAccountId && !next.paymentInstrumentEnumId)
+        denied("INSTRUMENT_INVALID", "Choose how it is paid")
+    if (given(p, ["amount"]).length && blank(p.amount)) denied("AMOUNT_REQUIRED", "Give the amount of the payment")
     const part = facts.parts.find(row => row.orderPartSeqId === payment.orderPartSeqId) || facts.parts[0]
     paymentRuns().requireMethods({payment, payers: payersOf(part), payee: payment.toPartyId, outgoing: false}, values)
     if (!blank(p.amount)) values.amount = paymentAmount(edit, p.amount, remainingOf(facts).add(payment.amount ?? 0))
     if (Object.keys(values).length)
         call("mantle.account.PaymentServices.update#Payment", Object.assign(values, {paymentId: payment.paymentId}))
-    return finish(edit, false, {paymentId: payment.paymentId})
+    return finish(edit, false, {paymentId: payment.paymentId, lastUpdated: stampOf(payment.paymentId)})
 }
 // authorize#SalesOrderPayment: the payment sent to its gateway for authorization. The gateway's answer is the outcome, never an error,
 // so what was sent stays recorded: authorized, declined, pending (its review or an answer not known yet) or failed. The same operation
