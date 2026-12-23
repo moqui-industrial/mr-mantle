@@ -10,7 +10,8 @@
 // The legacy invoice edits (update#Invoice, create#, update# and delete#InvoiceItem) check the side's permission and organization and refuse a
 // posted invoice to a person; a call with no user is not refused by the posting check. A line's split (create#, update# and
 // delete#InvoiceItemDetail) is a clerk's of the organization, on a draft. A settlement's effective date in a closed period is refused (preview#Settlement).
-// A stored-value account's movements and a payment's application are the finance clerk's of the organization.
+// A stored-value account's movements and a payment's application are the finance clerk's of the organization. A
+// payroll payment is applied by who sees it.
 // Run: ./moq test mr-mantle --spec MoneyGuards
 const settle = () => ec.resource.script("component://mr-mantle/test/account/AccountingSettlementFixtures.js")
 const I = "mantle.account.InvoiceServices."
@@ -575,6 +576,25 @@ feature("a receivables clerk applies a receipt to an invoice, and one with payme
     then({undone, amountApplied, applied, after}) {
         undone.includes("PERMISSION_DENIED")
         toDecimal(amountApplied).toNumber() == 60 && applied == 40 && after == 100
+    }
+})
+
+feature("a payroll payment is applied by a payments clerk who sees payroll, and is not available to one who does not", {
+    when() {
+        const apply = "mantle.account.PaymentServices.apply#InvoicePayment"
+        const payrollClerk = settle().user(f, "PAYROLL", ["PAYMENT_VIEW", "PAYMENT_EDIT", "RECEIVABLE_VIEW", "PAYROLL_VIEW"])
+        const invoiceId = settle().invoice(f, "100"), paymentId = settle().payment(f, "60")
+        settle().call("update#mantle.account.payment.Payment", {paymentId, payrollOrigin: "Y"})
+        login(clerk)
+        const unseen = settle().rejected(apply, {paymentId, invoiceId})
+        login(payrollClerk)
+        const {amountApplied} = settle().call(apply, {paymentId, invoiceId})
+        login("john.doe")
+        return {unseen, amountApplied}
+    },
+    then({unseen, amountApplied}) {
+        unseen.includes("PAYMENT_UNAVAILABLE")
+        toDecimal(amountApplied).toNumber() == 60
     }
 })
 

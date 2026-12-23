@@ -1198,12 +1198,18 @@ function personal() {
 }
 // What a person's call that applies, unapplies, links or numbers payments (apply#PaymentToPayment, apply#OrderPaymentsToInvoice,
 // unapply#PaymentApplication, set#PaymentRefundFor, assign#BankAccountCheckNumber; Marble, REST) asks of each payment, found as the
-// user: update#Payment's PAYMENT_EDIT in its organization, or its order's edit permission while it is not authorized.
+// user: update#Payment's PAYMENT_EDIT in its organization, or its order's edit permission while it is not authorized. One the user
+// is not shown (payroll's, PayrollOrigin.js) is not available.
+function shownPayment(paymentId) {
+    const payment = one(P, {paymentId})
+    if (!payment) denied("PAYMENT_UNAVAILABLE", "Payment " + paymentId + " is not available")
+    payrollOrigin().requirePayment(payment)
+    return payment
+}
 function personPayments(...paymentIds) {
     if (!personal()) return
     for (const paymentId of paymentIds.filter(Boolean)) {
-        const payment = one(P, {paymentId})
-        if (!payment) denied("PAYMENT_UNAVAILABLE", "Payment " + paymentId + " is not available")
+        const payment = shownPayment(paymentId)
         if (!requirePersonEdit(payment) && !unsent(payment)) requireFinance()
     }
 }
@@ -1211,6 +1217,8 @@ function personPayments(...paymentIds) {
 // settlement asks (PaymentSettlement.js apply), or what personPayments asks. The two have the same parties.
 function personApply(paymentId, side) {
     if (!personal()) return
+    shownPayment(paymentId)
+    payrollOrigin().requireInvoice(side.invoiceId)
     if (!has("PAYMENT_EDIT") && has(lib.invoice(side).permission)) return
     personPayments(paymentId)
 }
