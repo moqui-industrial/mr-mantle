@@ -21,6 +21,7 @@
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const salesAccess = ec.resource.script("component://mr-mantle/service/mantle/sales/SalesAccess.js")
 const {find, one, rows, call, denied, access} = lib
+const orderFacts = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderFacts.js")
 
 const ORDER = "mantle.order.OrderHeader",
     PART = "mantle.order.OrderPart",
@@ -605,8 +606,11 @@ function apply(ch, p, revision, tools) {
                 priceOverrideUserId: ec.user.userId,
                 priceOverrideDate: ec.user.nowTimestamp
             })
-        if (line.newQuantity != null)
+        if (line.newQuantity != null) {
             Object.assign(update, {quantity: line.newQuantity, quantity_changeReason: reason, requireInventory: false})
+            const quantityCancelled = orderFacts().cancelledAfter(f.item, line.newQuantity)
+            if (quantityCancelled) update.quantityCancelled = quantityCancelled
+        }
         if (line.newDate != null) update.requiredByDate = line.newDate
         call("mantle.order.OrderServices.update#OrderItem", update)
         changed.push({orderItemSeqId: line.orderItemSeqId, action: line.item.changeActionEnumId})

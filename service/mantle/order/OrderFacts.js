@@ -85,6 +85,15 @@ function factsOf(orderId, orderItemSeqId = null) {
     })
     return facts
 }
+// What stays cancelled of a line whose quantity becomes the one given: a raise takes back what was cancelled of it first, so the two
+// never count the same units twice. Null when that does not change.
+function cancelledAfter(item, quantity) {
+    const cancelled = toDecimal(item.quantityCancelled ?? 0)
+    const raise = toDecimal(quantity ?? 0).subtract(item.quantity ?? 0)
+    if (cancelled.compare(0) <= 0 || raise.compare(0) <= 0) return null
+    const left = cancelled.subtract(raise)
+    return left.compare(0) > 0 ? left : toDecimal(0)
+}
 // A line with nothing left of it: all that was ordered is cancelled.
 const cancelledWhole = item => number(item.quantity) <= 0 && number(item.quantityCancelled) > 0
 // The parts a change of the whole order's status moves with it.
@@ -449,6 +458,7 @@ function shipToOf(part) {
     openHolds,
     approvedStatuses,
     cancelledWhole,
+    cancelledAfter,
     movedParts,
     finishedRefusal,
     standingStatus,

@@ -38,6 +38,7 @@ const L = value => ec.l10n.localize(value)
 
 const ORDER = "mantle.order.OrderHeader"
 const PART = "mantle.order.OrderPart"
+const ITEM = "mantle.order.OrderItem"
 const PAYMENT = "mantle.account.payment.Payment"
 const PROMO = "mantle.order.OrderPromoCode"
 const ORDERS = "mantle.order.OrderServices."
@@ -379,6 +380,12 @@ function storeLine(p) {
         refuse(refusalOf(edit.facts, part, found.line))
     }
     const {orderItemSeqId} = quotes().writeLine(edit.userScope, targetOf(edit, part), p)
+    if (!blank(p.orderItemSeqId)) {
+        const {item} = edit.facts.lines.get(orderItemSeqId)
+        const {quantity} = one(ITEM, {orderId: edit.orderId, orderItemSeqId})
+        const quantityCancelled = orderFacts.cancelledAfter(item, quantity)
+        if (quantityCancelled) call("update#" + ITEM, {orderId: edit.orderId, orderItemSeqId, quantityCancelled})
+    }
     return finish(edit, true, {orderItemSeqId})
 }
 // add#SalesOrderLines: several product lines as one change, all or none.

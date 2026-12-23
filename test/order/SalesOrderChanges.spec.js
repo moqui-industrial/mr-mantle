@@ -300,7 +300,8 @@ feature("a price change and a quantity increase with a new line are applied by t
             revision: revisionOfOrder(orderId)
         }
         // a quantity increase and a new line, filed by the change operator, on an order with a Credit hold
-        const orderTwo = salesOrder([["SOC_A", 2, 5]])
+        const orderTwo = salesOrder([["SOC_A", 4, 5]])
+        call("mantle.order.OrderServices.cancel#OrderItem", {orderId: orderTwo, orderItemSeqId: "01", cancelQuantity: 2})
         const tooLow = run(state.salesChange, S + "save#OrderChange", {
             orderId: orderTwo,
             orderChangeKindEnumId: "OckQuantity",
@@ -367,6 +368,8 @@ feature("a price change and a quantity increase with a new line are applied by t
         r.moreApplied.result.stillHeld === true
         r.reservedFirst === 5
         n(r.first.quantity) === 5
+        // what the change orders again is no longer cancelled
+        n(r.first.quantityCancelled) === 0
         n(r.first.unitAmount) === 5
         n(r.added.quantity) === 1
         n(r.added.unitAmount) === 7

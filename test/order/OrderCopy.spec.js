@@ -106,6 +106,31 @@ feature("a cancelled or rejected order is copied as it was ordered, its lines ca
     }
 })
 
+feature("a line put back after a cancel is copied once: what is ordered again no longer counts as cancelled", {
+    when() {
+        const orderId = salesOrder([
+            [productA, 5, 10],
+            [productB, 5, 1]
+        ])
+        const quantityTo = (orderItemSeqId, quantity) => edit("store#SalesOrderLine", orderId, {orderItemSeqId, quantity}).error
+        cancelLine(orderId, "01", 5)
+        cancelLine(orderId, "02", 4)
+        const errors = [quantityTo("01", 5), quantityTo("02", 3)]
+        const partly = linesOf(orderId)
+        errors.push(quantityTo("02", 6))
+        const back = linesOf(orderId)
+        errors.push(edit("cancel#SalesOrder", orderId, {reason: "Spec"}, state.sales).error)
+        const copy = run(state.sales, S + "clone#SalesOrder", {orderId})
+        return {errors, partly, back, copied: linesOf(copy.orderId)}
+    },
+    then({errors, partly, back, copied}) {
+        errors == ["", "", "", ""]
+        partly == ["01 5 10 0", "01 3 1 2"]
+        back == ["01 5 10 0", "01 6 1 0"]
+        copied == back
+    }
+})
+
 feature(
     "a copy of a live order leaves out what is cancelled whole: a line with its discount, a part; what is left can be cancelled",
     {
