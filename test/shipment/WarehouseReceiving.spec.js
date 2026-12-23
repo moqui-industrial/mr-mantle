@@ -329,12 +329,33 @@ feature("a PO line in dozens is received in each: Mantle counts it in stock unit
             choice: "close",
             reason: "Half a dozen short"
         })
+        // one more put to an asset that has no cost yet
+        const {assetId} = call("create#mantle.product.asset.Asset", {
+            productId: "WHR_DOZ",
+            assetTypeEnumId: "AstTpInventory",
+            ownerPartyId: org
+        })
+        call("mantle.product.AssetServices.receive#Asset", {
+            assetId,
+            productId: "WHR_DOZ",
+            orderId,
+            orderItemSeqId: "01",
+            ownerPartyId: org,
+            facilityId: "WHR_FAC1",
+            assetTypeEnumId: "AstTpInventory",
+            quantity: 1
+        })
+        const costs = [
+            one("mantle.product.asset.Asset", {assetId}).acquireCost,
+            rows("mantle.product.asset.AssetDetail", {assetId})[0].unitCost
+        ]
         return {
             expected,
             received,
             afterDozen,
             eaches,
             closed,
+            costs,
             receipts: receiptsOf(shipmentId, "WHR_DOZ"),
             asset: rows("mantle.product.asset.Asset", {acquireOrderId: orderId})[0],
             item: one("mantle.order.OrderItem", {orderId, orderItemSeqId: "01"}),
@@ -343,8 +364,9 @@ feature("a PO line in dozens is received in each: Mantle counts it in stock unit
             dozens: call("mantle.order.OrderServices.get#OrderItemStockFactor", {orderId, orderItemSeqId: "01"})
         }
     },
-    then({expected, received, afterDozen, eaches, closed, receipts, asset, item, order, shipment, dozens}) {
+    then({expected, received, afterDozen, eaches, closed, costs, receipts, asset, item, order, shipment, dozens}) {
         expected == 24
+        costs.map(cost => n(cost).toFixed(3)) == ["0.417", "0.417"]
         // bought at 5.00 a dozen
         n(asset.acquireCost) == 0.4167
         received.error == ""

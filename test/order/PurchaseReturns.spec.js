@@ -448,12 +448,24 @@ feature("two of three dozen received by the piece match a bill of two dozen, not
             invoiceId: tooMuch,
             allocationList: allocations(tooMuch, source, 3)
         })
+        // an older bill that the receipt names, with no billing link: what was received is two of its three dozen
+        const receipt = {assetReceiptId: source.assetReceiptId}
+        svc("update#mantle.product.receipt.AssetReceipt", {...receipt, invoiceId: tooMuch,
+            invoiceItemSeqId: rows("mantle.account.invoice.InvoiceItem", {invoiceId: tooMuch})[0].invoiceItemSeqId})
+        const legacy = as("ap", M + "preview#LegacyMatches", {organizationPartyId: org, supplierPartyId: supplier})
+        svc("update#mantle.product.receipt.AssetReceipt", {...receipt, invoiceId: null, invoiceItemSeqId: null})
         const billId = supplierBill(2, pieces, 60)
         const applied = as("ap", M + "apply#InvoiceMatch", {invoiceId: billId, allocationList: allocations(billId, source, 2)})
         for (const statusId of ["InvoiceReceived", "InvoiceApproved"])
             if (one("mantle.account.invoice.InvoiceAndOrganization", {invoiceId: billId, direction: "payable"}).statusId != statusId)
                 ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js").set({invoiceId: billId, direction: "payable", statusId})
+        const covered = one("mantle.product.receipt.AssetReceipt", receipt).invoiceId == billId
+        // a third of a dozen received, billed as 0.333 of it at the same money
+        const third = received(1, {productId: pieces, unitAmount: 10, quantityUomId: dozen, pieces: 4})
+        const thirdBill = supplierBill(0.333, pieces, 10)
+        const thirdMatch = as("ap", M + "apply#InvoiceMatch", {invoiceId: thirdBill, allocationList: allocations(thirdBill, third, 0.333333)})
         const back = sentBack(source, 6, "RrspCredit")
+        const revision = as("buyer", "mantle.order.OrderServices.preview#PurchaseRevision", {orderId: source.orderId})
         const request = {returnId: back.returnId, lineList: [{returnItemSeqId: back.returnItemSeqId, quantity: 3}]}
         const preview = as("ap", R + "preview#ReturnSettlement", request)
         const settled = as("ap", R + "settle#Return", {...request, previewVersion: preview.previewVersion, operationKey: key()})
@@ -461,7 +473,8 @@ feature("two of three dozen received by the piece match a bill of two dozen, not
             lineList: [{returnItemSeqId: back.returnItemSeqId}]})
         svc(M + "run#MatchReevaluation", {})
         return {
-            refused, applied, holds: openHolds(billId), back, preview, settled, replaced,
+            refused, legacy: legacy.previewRows.filter(row => row.invoiceId == tooMuch), covered, thirdMatch, revision,
+            applied, holds: openHolds(billId), back, preview, settled, replaced,
             credits: rows("mantle.order.return.ReturnItemBilling", {returnId: back.returnId}),
             memo: one("mantle.account.invoice.Invoice", {invoiceId: settled.creditInvoiceIds?.[0] || "_NA_"}),
             item: one("mantle.order.return.ReturnItem", {returnId: back.returnId, returnItemSeqId: back.returnItemSeqId}),
@@ -470,10 +483,15 @@ feature("two of three dozen received by the piece match a bill of two dozen, not
     },
     then(r) {
         r.refused.sourceRows[0].refusedReason == "QUANTITY_EXCESS"
+        r.legacy.some(row => row.result == "link" && toDecimal(row.linkQuantity).eq(2))
         r.applied.error == ""
         r.applied.resultEnumId == "ImrMatched"
+        r.covered
+        r.thirdMatch.error == ""
+        r.thirdMatch.resultEnumId == "ImrMatched"
         r.holds.length == 0
         r.back.errors == ""
+        r.revision.lineRows[0].returnedText == "0.5"
         String(r.preview.itemRows[0].eligibleQuantity) == "6"
         r.settled.error == ""
         r.credits.length == 1 && toDecimal(r.credits[0].quantity).eq(0.25)

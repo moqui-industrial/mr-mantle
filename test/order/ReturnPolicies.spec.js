@@ -273,6 +273,11 @@ feature("two drafts cannot together return more than was shipped and invoiced", 
             draft: true,
             lineList: [line(ids.orderId, productB, 2)]
         })
+        // one piece fewer on it: of the pair one piece is left to return
+        const piece = {returnId: first.returnId, returnItemSeqId: items(first.returnId)[0].returnItemSeqId}
+        svc("update#mantle.order.return.ReturnItem", {...piece, returnQuantity: 1})
+        const returnable = svc("mantle.order.ReturnServices.find#ReturnableOrderItems", {returnId: first.returnId}).orderItemInfoList
+        svc("update#mantle.order.return.ReturnItem", {...piece, returnQuantity: 2})
         const second = run(users.agent, P + "submit#CustomerReturn", {
             operationKey: key(),
             orderId: ids.orderId,
@@ -292,14 +297,17 @@ feature("two drafts cannot together return more than was shipped and invoiced", 
             second,
             raise,
             evaluated,
+            returnable,
             firstStatus: one("mantle.order.return.ReturnHeader", {returnId: first.returnId}).statusId
         }
     },
-    then({first, second, raise, evaluated, firstStatus}) {
+    then({first, second, raise, evaluated, returnable, firstStatus}) {
         first.error == ""
         firstStatus == "ReturnCreated"
         code(second) == "QUANTITY_EXCEEDS_ELIGIBLE"
         code(raise) == "QUANTITY_EXCEEDS_ELIGIBLE"
+        toDecimal(returnable.find(row => row.productId == productB).returnableQuantity).eq(1)
+        evaluated.lineRows.find(row => row.productId == productB).orderedQuantity == "2"
         evaluated.lineRows.find(row => row.productId == productB).eligibleQuantity == "0"
         evaluated.lineRows.find(row => row.productId == productA).eligibleQuantity == "3"
     }
