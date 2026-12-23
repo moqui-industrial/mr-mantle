@@ -14,7 +14,8 @@ function nativeTestRoles() {
             "SUPPLIER_PRICE_VIEW",
             "SUPPLIER_PRICE_EDIT"
         ],
-        NATIVE_CATALOG_EDITOR: [],
+        // enters orders, and is not shown their costs
+        NATIVE_ORDER_EDIT: ["SALES_ORDER_EDIT", "PURCHASE_ORDER_EDIT"],
         NATIVE_PRICE_VIEW: ["PRICE_VIEW"],
         NATIVE_PRICE_EDIT: ["PRICE_VIEW", "PRICE_EDIT"],
         NATIVE_SUPPLIER_VIEW: ["SUPPLIER_PRICE_VIEW"],
@@ -87,7 +88,7 @@ spec({
                 ["CST_APPROVER", "NATIVE_COST_APPROVE"],
                 ["CST_READER", "NATIVE_COST_VIEW"],
                 ["CST_ADMIN", "NATIVE_CATALOG_ADMIN"],
-                ["CST_CATALOG", "NATIVE_CATALOG_EDITOR"]
+                ["CST_CATALOG", "NATIVE_ORDER_EDIT"]
             ]) {
                 if (!one("moqui.security.UserGroup", {userGroupId: group}))
                     call("create#moqui.security.UserGroup", {userGroupId: group})
