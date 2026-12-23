@@ -233,6 +233,20 @@ function runSeen(run) {
         (!facility || facilityScope.ownsFacility(userScope, facility))
     )
 }
+/* create#ProductionRun's check (Find Run's Legacy run, REST; p: its parameters): PRODUCTION_PLAN, as create#ProductionOrder asks,
+ * and the facilities and the owner, when given, of the user's organizations. Mantle's own callers pass, as above. */
+function requireRunCreate(p) {
+    if (systemCall()) return
+    if (!ec.user.hasPermission("PRODUCTION_PLAN")) entityLib.denied("PERMISSION_DENIED", "PRODUCTION_PLAN is required")
+    const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
+    const userScope = facilityScope.scope()
+    for (const facilityId of [p.facilityId, p.originFacilityId].filter(Boolean))
+        if (!facilityScope.ownsFacility(userScope, facilityId))
+            entityLib.denied("RECORD_UNAVAILABLE", "Facility " + facilityId + " is not available")
+    for (const partyId of [p.ownerPartyId, p.organizationPartyId].filter(Boolean))
+        if (!facilityScope.owns(userScope, partyId))
+            entityLib.denied("RECORD_UNAVAILABLE", "Organization " + partyId + " is not available")
+}
 /* whether the user sees a work effort, by the rule of its kind: a project, a task (Projects' or Commons' rule), a production
  * run or its operation, an event, and another kind by its project, else as a record (get#RecordLinkInfo) */
 function workSeen(row) {
@@ -271,4 +285,4 @@ function copiedItems(items) {
         (info.isClient || hidden.includes(row.workEffortId) || ["WevRestricted", "WevConfidential"].includes(row.visibilityEnumId))
     return rows.filter(row => !restricted(row) || taskSeen(row.workEffortId))
 }
-;({requireChange, requireMoney, requireCreate, requirePartyAdd, managesUnprojected, requireBase, copiedItems})
+;({requireChange, requireMoney, requireCreate, requirePartyAdd, managesUnprojected, requireBase, requireRunCreate, copiedItems})

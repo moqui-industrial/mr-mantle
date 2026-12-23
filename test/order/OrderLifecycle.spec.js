@@ -37,11 +37,12 @@ feature("create an order with items and an extra part", {
         secondItemSeqId = call("mantle.order.OrderServices.create#OrderItem", { orderId, orderPartSeqId: partSeqId, itemTypeEnumId: "ItemShipping", itemDescription: "Shipping", quantity: 1, unitAmount: 5 }).orderItemSeqId
         const extraPartSeqId = call("mantle.order.OrderServices.create#OrderPart", { orderId, customerPartyId, vendorPartyId, facilityId }).orderPartSeqId
         call("mantle.order.OrderServices.update#OrderHeader", { orderId, orderName: "Lifecycle order" })
-        return { extraPartSeqId, header: header(orderId) }
+        return { extraPartSeqId, extraPart: part(orderId, extraPartSeqId), header: header(orderId) }
     },
-    then({ extraPartSeqId, header }) {
+    then({ extraPartSeqId, extraPart, header }) {
         itemSeqId != null
         extraPartSeqId != partSeqId
+        extraPart.statusId == "OrderOpen"
         header.orderName == "Lifecycle order"
         n(header.grandTotal) == 35
     },

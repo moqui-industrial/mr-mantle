@@ -60,6 +60,11 @@ function requireContainer(containerId, facilityOpen) {
     const container = one("mantle.product.asset.Container", {containerId})
     if (!container || (container.facilityId && !facilityOpen(container.facilityId))) unavailable("Container", containerId)
 }
+function requireWork(userScope, workEffortId) {
+    const effort = one("mantle.work.effort.WorkEffort", {workEffortId})
+    if (!effort || (effort.organizationPartyId && !ownerAllowed(userScope, effort.organizationPartyId)))
+        unavailable("Work effort", workEffortId)
+}
 // receive#Asset's check for a person's call (a screen, REST, an app's service; EntityLib.personCall), asked when the owner is
 // known and before anything is written: STOCK_RECEIVE; the facility, and the asset, the container and the work effort when
 // named, of the user's organizations; the asset's own owner (correctableAsset), the owner (requireReceiptOwner) and a given cost (requireCostRead). Stock of a shipment,
@@ -78,11 +83,7 @@ function requirePersonReceive(p) {
     if (!facilityOpen(p.facilityId)) unavailable("Facility", p.facilityId)
     if (!blank(p.assetId)) correctableAsset(userScope, p.assetId)
     if (!blank(p.containerId)) requireContainer(p.containerId, facilityOpen)
-    if (!blank(p.workEffortId)) {
-        const effort = one("mantle.work.effort.WorkEffort", {workEffortId: p.workEffortId})
-        if (!effort || (effort.organizationPartyId && !ownerAllowed(userScope, effort.organizationPartyId)))
-            unavailable("Work effort", p.workEffortId)
-    }
+    if (!blank(p.workEffortId)) requireWork(userScope, p.workEffortId)
     requireReceiptOwner(userScope.organizationIds, p.ownerPartyId)
 }
 // The corrections of received stock below are asked for a person's call; Mantle's repairs beneath (a unit cost repair, an
@@ -95,6 +96,29 @@ function correctableAsset(userScope, assetId) {
     if (!assetAllowed(userScope, asset)) unavailable("Asset", assetId)
     requireReceiptOwner(userScope.organizationIds, asset.ownerPartyId)
     return asset
+}
+// issue#AssetToWorkEffort's and issue#AnyAssetToWorkEffort's check for a person's call (the run pages, REST): STOCK_ISSUE; the
+// asset one whose books are the user's (correctableAsset), or the facility the stock is taken from one of theirs; and work of
+// their organizations. Mantle's production, maintenance and assembly services beneath check their own.
+function requirePersonIssue(p) {
+    if (!lib.personCall()) return
+    requirePermission("STOCK_ISSUE")
+    const userScope = scope()
+    if (userScope.organizationIds == null) return
+    if (!blank(p.assetId)) correctableAsset(userScope, p.assetId)
+    if (!blank(p.facilityId) && !facilityAllowed(userScope, one("mantle.facility.Facility", {facilityId: p.facilityId})))
+        unavailable("Facility", p.facilityId)
+    requireWork(userScope, p.workEffortId)
+}
+// The assets found for a person to issue from, without another internal organization's kept in the same facility
+function issuable(assets) {
+    const userScope = lib.personCall() ? scope() : null
+    if (!userScope?.organizationIds) return assets
+    const another = partyId =>
+        !blank(partyId) &&
+        !ownerAllowed(userScope, partyId) &&
+        !!one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
+    return Array.from(assets).filter(asset => !another(asset.ownerPartyId))
 }
 // A changed cost or owner of received stock: ACCOUNTING_POSTED_EDIT, the asset when one is named (correctableAsset), and a
 // new owner that is one of the user's organizations (OWNER_UNAVAILABLE).
@@ -228,6 +252,8 @@ function requirePersonCountDate(physicalInventoryId, date) {
     requireReceiptOwner,
     requireCostRead,
     requirePersonReceive,
+    requirePersonIssue,
+    issuable,
     requirePersonCorrection,
     personCorrectionCondition,
     assetPosted,

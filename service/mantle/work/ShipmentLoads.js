@@ -29,6 +29,26 @@ function loadFacility(userScope, facilityId, unavailable = "Facility " + (facili
     return {facilityId, organizationPartyId}
 }
 
+// create#ShipmentLoadShip's check for a person's call (Find Picklist's New, REST): SHIPMENT_LOAD_EDIT, a load in planning in a
+// facility of the user's organizations, owned by one of them, with their unshipped shipments and their equipment only.
+function requirePersonLoad(p) {
+    if (!lib.personCall()) return
+    posting.requirePermission(PERMISSION)
+    const userScope = posting.scope()
+    loadFacility(userScope, p.facilityId)
+    const own = partyId => facilityScope.owns(userScope, partyId)
+    if (!blank(p.ownerPartyId) && !own(p.ownerPartyId))
+        denied("RECORD_UNAVAILABLE", "Organization " + p.ownerPartyId + " is not available")
+    if (!blank(p.statusId) && p.statusId !== "WeInPlanning") denied("STATUS_FLOW", "A new picklist is in planning")
+    const records = ec.resource.script("component://mr-mantle/service/mantle/shipment/ShipmentRecords.js")
+    for (const shipmentId of Array.from(p.shipmentIdList || [])) records.requirePersonOpen(shipmentId, PERMISSION)
+    for (const assetId of Array.from(p.assetIdList || [])) {
+        const asset = one("mantle.product.asset.Asset", {assetId})
+        if (!asset || !(own(asset.ownerPartyId) || (asset.facilityId && facilityScope.ownsFacility(userScope, asset.facilityId))))
+            denied("RECORD_UNAVAILABLE", "Equipment " + assetId + " is not available")
+    }
+}
+
 function productItemTypes() {
     return rows("moqui.basic.EnumGroupMember", {enumGroupEnumId: "EngItemsProduct"}).map(row => row.enumId)
 }
@@ -447,6 +467,7 @@ function storeAssignment(p) {
     groupsOf,
     optionsOf,
     loadFacility,
+    requirePersonLoad,
     evaluate,
     preview,
     createGroup,
