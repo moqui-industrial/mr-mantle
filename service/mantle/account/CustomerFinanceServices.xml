@@ -132,7 +132,8 @@ along with this software (see the LICENSE.md file). If not, see
             date (get#ReceivableStatementInfo), the amount billed this year and the last payment. Payment methods (masked)
             only for treasury (BANK_RECONCILE and PAYMENT_EDIT), identifications for RECEIVABLE_EDIT (masked to their last four
             characters, never a tax identification: PtidSsn, PtidFein, PtidFuid), tax registrations for
-            TAX_STATEMENT_EDIT.</description>
+            TAX_STATEMENT_EDIT, the number of each by its last four characters
+            (TaxServices.get#TaxRegistrationNumber answers it whole).</description>
         <implements service="mantle.account.CustomerFinanceServices.define#CustomerScope"/>
         <out-parameters>
             <parameter name="customer" type="Map"/>
@@ -317,6 +318,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="capabilities.canReadTaxRegistrations">
                 <entity-find entity-name="mantle.other.tax.TaxAuthorityParty" list="taxRegistrations" limit="100"
                         disable-authz="true"><econdition field-name="partyId" from="customerPartyId"/></entity-find>
+                <set field="taxRegistrations" from="ec.resource.script('component://mr-mantle/service/mantle/other/TaxIds.js').listed(taxRegistrations)"/>
             </if>
         </actions>
     </service>
@@ -378,7 +380,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="store" noun="CustomerTaxRegistration" allow-remote="false">
         <description>Add or change a customer's dated tax registration with a tax authority. A change names its
             taxAuthorityPartyId and lastUpdatedStamp. An exact start also selects a single legacy registration.
-            An end follows the start. Only the fields given are written. Needs
+            An end follows the start. Only the fields given are written; partyTaxId given as it is shown, masked, keeps the
+            stored number, and a new one has the authority's format (TAX_ID_FORMAT). Needs
             TAX_STATEMENT_EDIT in the organization.</description>
         <implements service="mantle.account.CustomerFinanceServices.define#CustomerScope"/>
         <in-parameters>
@@ -422,6 +425,10 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="effectiveEnd" from="'thruDate' in context ? thruDate : existing?.thruDate"/>
             <if condition="effectiveEnd != null &amp;&amp; Number(effectiveEnd) &lt;= Number(fromDate)">
                 <return error="true" message="DATE_RANGE_INVALID: The end date must follow the start"/></if>
+            <if condition="'partyTaxId' in context">
+                <set field="partyTaxId" from="ec.resource.script('component://mr-mantle/service/mantle/other/TaxIds.js')
+                    .given(partyTaxId, existing?.partyTaxId, taxAuthority)"/>
+            </if>
             <set field="registrationFields" from="Object.assign({taxAuthorityPartyId:existing?.taxAuthorityPartyId || null,
                 partyId:customerPartyId, taxAuthorityId:taxAuthorityId,
                 fromDate:fromDate}, Object.fromEntries(['partyTaxId', 'isExempt', 'isNexus', 'thruDate']
@@ -477,7 +484,7 @@ along with this software (see the LICENSE.md file). If not, see
                     'thruDate'].filter((field) => field in context).map((field) => [field, context[field] || null])))"/>
             <if condition="!bankFields.description">
                 <set field="bankFields.description" from="(bankName || 'Bank account') +
-                    (accountNumber ? ' •••• ' + String(accountNumber).slice(-4) : '')"/></if>
+                    (accountNumber ? ' ' + ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').masked(accountNumber) : '')"/></if>
             <service-call name="mantle.account.PaymentMethodServices.${paymentMethodId ? 'update' : 'create'}#BankAccount"
                     in-map="bankFields" out-map="saved" disable-authz="true"/>
             <set field="paymentMethodId" from="saved.paymentMethodId || paymentMethodId"/>

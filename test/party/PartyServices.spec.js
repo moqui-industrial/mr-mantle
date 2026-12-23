@@ -137,7 +137,7 @@ feature("convert Person to Organization and back", {
 feature("create PartyUserAccount, update it, and get PartyOrganizationInfo", {
     when() {
         userId = call("mantle.party.PartyServices.create#PartyUserAccount", { partyId: employeeId, emailAddress: "eddie.login@example.com",
-                username: "eddie.login", newPassword: "moqui1!!", newPasswordVerify: "moqui1!!" }).userId
+                username: "eddie.login", newPassword: "Lantern-quartz-41!", newPasswordVerify: "Lantern-quartz-41!" }).userId
         const created = ec.entity.find("moqui.security.UserAccount").condition("userId", userId).one()
         call("mantle.party.PartyServices.update#PartyUserAccount", { userId, partyId: employeeId, emailAddress: "eddie.new@example.com" })
         const updated = ec.entity.find("moqui.security.UserAccount").condition("userId", userId).one()

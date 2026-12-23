@@ -128,6 +128,30 @@ feature("v5.0.0-1.2.10: a cell of an exported CSV cannot start a formula", {
     }
 })
 
+// A user or instance preference is stored as it is written and a page can be answered it, so no key, token or password is one: a
+// secret is in an encrypted field (a connection's, SystemMessageRemote) or the conf. A site key, which every visitor's browser
+// gets, and the keymap are none.
+// The control: the reader finds the reads it looks for.
+// Does not prove: that a deployment sets no secret as a preference of its own, nor the framework's own scripts.
+const PREFERENCE = /(?:get|set)Preference\(\s*["'`]([^"'`]*(?:key|token|secret|passw|credential)[^"'`]*)["'`]/gi
+const secretPreferences = text => Array.from(text.matchAll(PREFERENCE)).map(match => match[1]).filter(name => !/site.key$|^KEYMAP$/i.test(name))
+feature("v5.0.0-13.3.1: no script or service of the applications keeps a secret as a preference", {
+    when() {
+        const found = []
+        let readers = 0
+        eachSource((path, text) => {
+            if (/[gs]etPreference\(/.test(text)) readers++
+            for (const name of secretPreferences(text)) found.push(path + " " + name)
+        })
+        return {found, readers, control: secretPreferences("ec.user.getPreference('google.cloud.api.key'); setPreference(\"gateway.token\", x); getPreference('KEYMAP')")}
+    },
+    then({found, readers, control}) {
+        found.join("\n") == ""
+        readers > 5
+        control == ["google.cloud.api.key", "gateway.token"]
+    }
+})
+
 // A page of BOSS or PASS loads its scripts, styles, frames, fonts and images from its own server: a load from another host
 // would tell that host who reads which page. This reads every screen, template, island and style of the two for one. The one
 // there is, Google's reCAPTCHA on BOSS's public request form, is loaded only when the deployment set its keys and the form

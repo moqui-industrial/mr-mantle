@@ -1552,6 +1552,8 @@
             'stateProvinceGeoId',
             'postalCode',
             'countryGeoId',
+            'accessCode',
+            'clearAccessCode',
         ],
     },
     endAddress: {

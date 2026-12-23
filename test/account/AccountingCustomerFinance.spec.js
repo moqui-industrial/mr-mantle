@@ -424,12 +424,26 @@ feature("tax users maintain dated customer registrations and AR cannot submit th
         const service = "mantle.account.CustomerFinanceServices.store#CustomerTaxRegistration"
         const stale = helper().rejected(service, change)
         const unknown = helper().rejected(service, {...change, taxAuthorityPartyId: "OTHER_REGISTRATION"})
+        const number = taxAuthorityPartyId =>
+            ec.entity.find("mantle.other.tax.TaxAuthorityParty").condition({taxAuthorityPartyId}).disableAuthz().one()
+        // the form sends back what it was shown
+        const shown = number(created.taxAuthorityPartyId)
+        native("store#CustomerTaxRegistration", {
+            ...change, lastUpdatedStamp: shown.lastUpdatedStamp, partyTaxId: row.partyTaxId, isExempt: "Y"
+        })
+        const kept = number(created.taxAuthorityPartyId)
+        const maskedText = helper().rejected(service, {...change, lastUpdatedStamp: kept.lastUpdatedStamp, partyTaxId: "•••• 1111"})
+        const whole = {organizationPartyId: f.org, taxAuthorityPartyId: created.taxAuthorityPartyId}
+        const asked = helper().call("mantle.other.TaxServices.get#TaxRegistrationNumber", whole)
+        login(f.users.ar)
+        const askedByAr = helper().rejected("mantle.other.TaxServices.get#TaxRegistrationNumber", whole)
+        login(f.users.tax)
         const next = native("store#CustomerTaxRegistration", {...parameters, fromDate: 100000})
         const overlap = helper().rejected(service, {...parameters, fromDate: 50000})
         const after = native("get#CustomerFinance", {organizationPartyId: f.org, customerPartyId: f.customer})
-        return {refused, created, changed, stale, unknown, next, overlap, detail: after}
+        return {refused, created, changed, stale, unknown, next, overlap, detail: after, row, kept, maskedText, asked, askedByAr}
     },
-    then({refused, created, changed, stale, unknown, next, overlap, detail}) {
+    then({refused, created, changed, stale, unknown, next, overlap, detail, row, kept, maskedText, asked, askedByAr}) {
         refused.includes("PERMISSION_DENIED")
         !!created.taxAuthorityPartyId
         changed.taxAuthorityPartyId == created.taxAuthorityPartyId
@@ -437,7 +451,49 @@ feature("tax users maintain dated customer registrations and AR cannot submit th
         stale.includes("STALE_REVISION")
         unknown.includes("STALE_REVISION")
         overlap.includes("DATED_OVERLAP")
-        detail.taxRegistrations.filter(row => row.taxAuthorityId == "UsaIrs" && row.partyTaxId == "12-3456789").length == 2
+        detail.taxRegistrations.filter(row => row.taxAuthorityId == "UsaIrs" && row.partyTaxId == "•••• 6789").length == 2
+        !JSON.stringify(detail).includes("12-3456789")
+        row.partyTaxId == "•••• 6789"
+        kept.partyTaxId == "12-3456789" && kept.isExempt == "Y"
+        maskedText.includes("TAX_ID_MASKED")
+        // the whole number, one registration at a time, for who keeps tax statements
+        asked.partyTaxId == "12-3456789"
+        askedByAr.includes("PERMISSION_DENIED")
+    }
+})
+// The number is answered only of a party that the organization deals with, on the side asked for. Does not prove: that each relationship
+// of a side opens it (check#CustomerScope's own, in the features above).
+feature("a tax user is refused the whole number of a stranger, of an employee and of another internal organization", {
+    when() {
+        const parties = {stranger: "TAX_NUMBER_STRANGER", employee: "TAX_NUMBER_EMPLOYEE", internal: "TAX_NUMBER_INTERNAL"}
+        const asked = {}
+        for (const [kind, partyId] of Object.entries(parties)) {
+            helper().call("create#mantle.party.Party", {partyId, partyTypeEnumId: kind === "internal" ? "PtyOrganization" : "PtyPerson"})
+            asked[kind] = {
+                organizationPartyId: f.org,
+                taxAuthorityPartyId: helper().call("create#mantle.other.tax.TaxAuthorityParty", {
+                    partyId, taxAuthorityId: "UsaIrs", fromDate: 0, partyTaxId: "98-7654321"
+                }).taxAuthorityPartyId
+            }
+        }
+        helper().call("create#mantle.party.PartyRole", {partyId: parties.internal, roleTypeId: "OrgInternal"})
+        helper().call("create#mantle.party.PartyRelationship", {
+            fromPartyId: parties.employee, toPartyId: f.org, relationshipTypeEnumId: "PrtEmployee", fromDate: 0
+        })
+        // each would be a customer of the organization but for what it is
+        for (const partyId of [parties.employee, parties.internal])
+            helper().call("create#mantle.party.PartyRelationship", {
+                fromPartyId: partyId, toPartyId: f.org, relationshipTypeEnumId: "PrtCustomer", fromDate: 0
+            })
+        login(f.users.tax)
+        const answers = kind => ["customer", "supplier"].map(side =>
+            helper().rejected("mantle.other.TaxServices.get#TaxRegistrationNumber", {...asked[kind], side}))
+        return {stranger: answers("stranger"), employee: answers("employee"), internal: answers("internal")}
+    },
+    then({stranger, employee, internal}) {
+        stranger[0].includes("CUSTOMER_SCOPE_INVALID") && stranger[1].includes("SUPPLIER_SCOPE_INVALID")
+        employee.every(text => text.includes("EMPLOYEE_EXCLUDED"))
+        internal.every(text => text.includes("INTERCOMPANY_EXCLUDED"))
     }
 })
 feature("customer aging by due date and the latest received payment are by currency", {

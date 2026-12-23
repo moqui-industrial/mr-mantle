@@ -46,7 +46,7 @@ spec({
 
 // run as one of the spec's users (authz stays disabled, so only the services' own conditions apply)
 function as(first, run) {
-    login(`ct.${first.toLowerCase()}`, "moqui1!!")
+    login(`ct.${first.toLowerCase()}`, "Lantern-quartz-41!")
     try { return run() } finally { login("john.doe") }
 }
 const today = (first, params) => as(first, () => call(TODAY, params || {}))
@@ -64,7 +64,7 @@ feature("three users, two in Chicago and one in Tokyo, and their tasks, activiti
             const username = `ct.${first.toLowerCase()}`
             party[first] = call("mantle.party.PartyServices.create#Person", { firstName: first, lastName: "Commonstoday" }).partyId
             user[first] = call("mantle.party.PartyServices.create#PartyUserAccount", { partyId: party[first], emailAddress: `${username}@example.com`,
-                    username, newPassword: "moqui1!!", newPasswordVerify: "moqui1!!", timeZone }).userId
+                    username, newPassword: "Lantern-quartz-41!", newPasswordVerify: "Lantern-quartz-41!", timeZone }).userId
         }
         const now = ec.user.nowTimestamp
         call("create#mantle.request.Request", { requestId: "CT-REQ", requestName: "Commons request", requestTypeEnumId: "RqtSupport",

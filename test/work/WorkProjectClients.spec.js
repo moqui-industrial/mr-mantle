@@ -34,7 +34,7 @@ spec({
 
 // as the user, with authorization on as a screen would have it (the services authorized by the CL_SERVICES group)
 function as(username, run) {
-    login(username, username === "john.doe" ? "moqui" : "moqui1!!")
+    login(username, username === "john.doe" ? "moqui" : "Lantern-quartz-41!")
     ec.artifactExecution.enableAuthz()
     try { return run() } finally {
         ec.artifactExecution.disableAuthz()
@@ -43,7 +43,7 @@ function as(username, run) {
 }
 // as the user, authorization off (the services that do not depend on it)
 function asOff(username, run) {
-    login(username, username === "john.doe" ? "moqui" : "moqui1!!")
+    login(username, username === "john.doe" ? "moqui" : "Lantern-quartz-41!")
     try { return run() } finally { login("john.doe") }
 }
 function sees(map) {
@@ -94,7 +94,7 @@ feature("two client organizations with their contacts, three client projects (on
             parties[first] = partyId
             if (username) {
                 users[first] = call("mantle.party.PartyServices.create#PartyUserAccount", { partyId, emailAddress: `${username}@example.com`, username,
-                    newPassword: "moqui1!!", newPasswordVerify: "moqui1!!" }).userId
+                    newPassword: "Lantern-quartz-41!", newPasswordVerify: "Lantern-quartz-41!" }).userId
                 for (const userGroupId of groups) call("create#moqui.security.UserGroupMember", { userGroupId, userId: users[first], fromDate: past })
             }
             if (orgId) call("create#mantle.party.PartyRelationship", { relationshipTypeEnumId: relationship, fromPartyId: partyId,

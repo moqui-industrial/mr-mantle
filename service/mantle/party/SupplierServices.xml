@@ -258,6 +258,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="capabilities.canReadTaxRegistrations">
                 <entity-find entity-name="mantle.other.tax.TaxAuthorityParty" list="taxRegistrations" limit="100"
                         disable-authz="true"><econdition field-name="partyId" from="supplierPartyId"/></entity-find>
+                <set field="taxRegistrations" from="ec.resource.script('component://mr-mantle/service/mantle/other/TaxIds.js').listed(taxRegistrations)"/>
             </if>
         </actions>
     </service>

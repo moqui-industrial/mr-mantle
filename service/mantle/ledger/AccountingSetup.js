@@ -5,7 +5,7 @@
 // hemp: mr-mantle:process/ActivateAccounting
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/AccountingPolicy.js")
 const {one, rows, find, map, call, pick, ms, hash} = lib
-const {oneWith} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const {oneWith, masked: maskedNumber} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const C = "mantle.ledger.config.",
     PREF = C + "PartyAcctgPreference"
 // PartyAcctgPreference's fields a save takes; the dated switches beside them are AccountingPolicy's and DocumentPolicy's
@@ -632,7 +632,7 @@ function clone(p) {
         complete: p.apply === true
     }
 }
-// Masked identifiers of payment methods by id: the last four digits of a bank account or card number. Each number is
+// Masked identifiers of payment methods by id: a bank account or card number masked (EntityLib.js). Each number is
 // read alone, so one that will not decrypt is named and the others go on.
 function maskedIdentifiers(p) {
     const masked = {}
@@ -643,7 +643,7 @@ function maskedIdentifiers(p) {
         ]) {
             try {
                 const row = one("mantle.account.method." + entity, {paymentMethodId})
-                if (row?.[field]) masked[paymentMethodId] = "•••• " + String(row[field]).slice(-4)
+                if (row?.[field]) masked[paymentMethodId] = maskedNumber(row[field])
             } catch (error) {
                 ec.logger.error("Masked method " + paymentMethodId + ": " + error.message)
                 masked[paymentMethodId] = "Identifier unavailable"
