@@ -75,45 +75,56 @@ function itemsOf(workEffortIds) {
 }
 const itemOf = workEffortId => itemsOf([workEffortId]).get(String(workEffortId)) || null
 
-// The answer of a check of the current user's access, with its errors kept from the caller's; null when it gives none. It is
-// asked with authorization on, though the caller has it off: what a user may see is theirs, not the caller's.
-function quiet(name, parameters) {
-    const off = !!ec.user.userId && ec.artifactExecution.authzDisabled()
-    if (off) ec.artifactExecution.enableAuthz()
+// The answer of a check of the current user's access, with its errors kept from the caller's; null when it gives none. whole:
+// under no filter of the app in place, for a check that reads what it decides by itself.
+function quiet(name, parameters, whole = false) {
     ec.message.pushErrors()
     try {
-        const out = ec.service.sync().name(name).parameters(parameters).call()
+        const check = ec.service.sync().name(name).parameters(parameters)
+        const out = (whole ? check.disableAuthz() : check).call()
         return ec.message.hasError() ? null : out
     } catch (error) {
         return null
     } finally {
         ec.message.clearErrors()
         ec.message.popErrors()
-        if (off) ec.artifactExecution.disableAuthz()
     }
 }
+// What a check of any task reads of the current user: the projects they see and the confidential tasks hidden from them
+// (get#VisibleProjectInfo), with the organization they selected (selection); null when it is not known.
+function visibleProjects() {
+    const info = quiet("mantle.work.ProjectServices.get#VisibleProjectInfo", {})
+    const {scope} = ec.resource.script("component://mr-mantle/service/mantle/work/ProjectScope.js")
+    return info && {...info, selection: scope().selection || null}
+}
 // The user's access to a task: get#TaskAccess, by Projects' rule for a project's and by Commons' for one of none.
-const accessOf = row =>
+// visibleProjectInfo is visibleProjects of the same user, for one who asks about many.
+const accessOf = (row, visibleProjectInfo) =>
     quiet("mantle.work.TaskServices.get#TaskAccess", {
         workEffortId: row.workEffortId,
         need: "check",
-        app: row.rootWorkEffortId ? "projects" : "commons"
+        app: row.rootWorkEffortId ? "projects" : "commons",
+        visibleProjectInfo
     }) || {}
 // Whether the current user may be told of a work effort by its id or name: a task they may see, a project they see or
-// anything else of such a project, else a record they may see (get#RecordLinkInfo). No when a check gives no answer.
-function mayName(workEffortId) {
+// anything else of such a project, an event of no project they may view (check#EventAccess: it is on the calendar, whatever app
+// this is asked under), else a record they may see (get#RecordLinkInfo). No when a check gives no answer.
+function mayName(workEffortId, visibleProjectInfo) {
     if (blank(workEffortId)) return false
     const row = one(WORK, {workEffortId: String(workEffortId)})
     if (!row) return false
-    if (row.workEffortTypeEnumId === "WetTask") return !!accessOf(row).visible
+    if (row.workEffortTypeEnumId === "WetTask") return !!accessOf(row, visibleProjectInfo).visible
     const projectId = row.workEffortTypeEnumId === "WetProject" ? row.workEffortId : row.rootWorkEffortId
+    if (!projectId && row.workEffortTypeEnumId === "WetEvent")
+        return !!quiet("mantle.work.EventServices.check#EventAccess", {workEffortId: row.workEffortId, permission: "none"}, true)
+            ?.canView
     if (!projectId)
         return !!quiet("mantle.party.CommunicationServices.get#RecordLinkInfo", {
             recordEntityName: WORK,
             recordId: row.workEffortId,
             checkOnly: true
         })?.recordVisible
-    const info = quiet("mantle.work.ProjectServices.get#VisibleProjectInfo", {})
+    const info = visibleProjectInfo || visibleProjects()
     return !!info && (!!info.allProjects || Array.from(info.visibleProjectIds || []).includes(projectId))
 }
 // Whether the current user works for an internal organization.
@@ -134,11 +145,13 @@ function askOwnAccess(workEffortIds) {
     const access = {}
     let holds = false
     readers.eachReader([userId], readers.appsOf(WORK), "work items", () => {
+        if (!readers.limited()) return
         holds = true
+        const projects = visibleProjects()
         for (const id of unique(workEffortIds).map(String)) {
             const row = one(WORK, {workEffortId: id})
-            const own = row?.workEffortTypeEnumId === "WetTask" ? accessOf(row) : null
-            access[id] = {visible: own ? !!own.visible : mayName(id), canUpdate: !!own?.canUpdate}
+            const own = row?.workEffortTypeEnumId === "WetTask" ? accessOf(row, projects) : null
+            access[id] = {visible: own ? !!own.visible : mayName(id, projects), canUpdate: !!own?.canUpdate}
         }
     })
     return {staff: !ec.user.hasPermission("PROJECT_CLIENT") && (holds || employed()), access}
@@ -161,4 +174,4 @@ function openable(workEffortIds) {
 // A task and its name as a message says it: IRON-3 Expand and collapse rows.
 const nameOf = row => row.workEffortId + (blank(row.workEffortName) ? "" : " " + row.workEffortName)
 
-;({WORK, DONE, itemsOf, itemOf, accessOf, mayName, employed, askOwnAccess, ownAccess, openable, nameOf})
+;({WORK, DONE, itemsOf, itemOf, visibleProjects, accessOf, mayName, employed, askOwnAccess, ownAccess, openable, nameOf})

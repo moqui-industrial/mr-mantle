@@ -344,6 +344,112 @@ feature("a comment is added by one who sees the task, not by another who names i
     }
 })
 
+feature("what a user may open is asked with what their sign-in has: not with what a token or an agent's run is without", {
+    when() {
+        const work = () => ec.resource.script("component://mr-mantle/service/mantle/work/WorkItems.js")
+        const opens = () => Array.from(work().openable(["WTAN1", "WTAS-1"]))
+        // a project of the other organization, which John made but has no role on
+        call("mantle.work.ProjectServices.create#Project", {
+            workEffortId: "WTAS",
+            workEffortName: "Another's project",
+            visibilityEnumId: "WevWorkGroup",
+            ownerPartyId: "WTA_ORG2",
+            statusId: "WeInProgress"
+        })
+        ec.entity.find("mantle.work.effort.WorkEffortParty").condition("workEffortId", "WTAS").deleteAll()
+        call("mantle.work.TaskServices.create#Task", {
+            rootWorkEffortId: "WTAS",
+            workEffortId: "WTAS-1",
+            workEffortName: "Secret twin",
+            ownerPartyId: "WTA_ORG2"
+        })
+        call("mantle.work.TaskServices.create#Task", {
+            workEffortId: "WTAN2",
+            workEffortName: "John's own",
+            ownerPartyId: "EX_JOHN_DOE"
+        })
+        call("create#mantle.work.effort.WorkEffortAssoc", {
+            workEffortId: "WTAS-1",
+            toWorkEffortId: "WTAN2",
+            workEffortAssocTypeEnumId: "WeatDuplicates"
+        })
+        const rita = as("wta.rita", () => ({
+            whole: opens(),
+            withheld: withWithheld({artifactGroups: ["WTAN_SCREEN"]}, opens),
+            after: opens()
+        }))
+        const john = opens()
+        const token = call("org.moqui.impl.UserServices.create#UserAccessToken", {description: "Spec access token"}).accessToken
+        ec.user.logoutUser()
+        const signedIn = ec.user.loginUserKey(token, "git")
+        const byToken = {opens: opens(), user: ec.user.userId}
+        ec.message.clearAll()
+        const error = errorOf("mantle.work.TaskServices.set#TaskStatus", {workEffortId: "WTAN2", statusId: "WeComplete"})
+        const told = Array.from(ec.message.getMessages()).join(" | ")
+        login("john.doe")
+        return {rita, john, signedIn, byToken, error, told, own: we("WTAN2").statusId, twin: we("WTAS-1").statusId}
+    },
+    then({rita, john, signedIn, byToken, error, told, own, twin}) {
+        rita.whole == ["WTAN1"]
+        rita.withheld == []
+        rita.after == ["WTAN1"]
+        // an administrator sees every organization's projects, but not by a token
+        john.includes("WTAS-1")
+        signedIn
+        byToken.user == "EX_JOHN_DOE"
+        !byToken.opens.includes("WTAS-1")
+        error == null
+        own == "WeComplete"
+        twin == "WeInPlanning"
+        !told.includes("WTAS")
+        !told.includes("Secret")
+    }
+})
+
+feature("an app that opens work items but has no organization filter tells of none, and is reported when it is listed", {
+    when() {
+        const readers = () => ec.resource.script("component://mr-mantle/service/mantle/record/RecordReaders.js")
+        const opens = () =>
+            as("wta.rita", () =>
+                Array.from(
+                    ec.resource.script("component://mr-mantle/service/mantle/work/WorkItems.js").openable(["WTAN1", "WTAWG-1"])
+                )
+            )
+        const screen = id =>
+            ec.entity
+                .find("mantle.record.RecordLinkScreen")
+                .condition("screenLocation", `component://mr-mantle/test/work/${id}.xml`)
+                .useCache(false)
+                .one()
+        const change = (id, fields) => call("update#mantle.record.RecordLinkScreen", {...screen(id).getPrimaryKeys(), ...fields})
+        grants.workItemScreen("WTAU_SCREEN", [])
+        call("create#moqui.security.UserGroupMember", {userGroupId: "WTAU_SCREEN", userId: users.Rita, fromDate: 0})
+        const problems = ["WTAN_SCREEN", "WTAU_SCREEN"].map(id => readers().problemOf(screen(id)))
+        change("WTAU_SCREEN", {sequenceNum: 1})
+        const first = opens()
+        change("WTAU_SCREEN", {disabled: "Y"})
+        const disabled = opens()
+        const quiet = readers().problemOf(screen("WTAU_SCREEN"))
+        // a grant of the screen alone, not of what it calls, opens nothing: the next app the user holds is asked under
+        change("WTAU_SCREEN", {disabled: "N"})
+        const member = ec.entity
+            .find("moqui.security.ArtifactGroupMember")
+            .condition("artifactGroupId", "WTAU_SCREEN")
+            .useCache(false)
+            .one()
+        call("update#moqui.security.ArtifactGroupMember", {...member.getPrimaryKeys(), inheritAuthz: "N"})
+        return {problems, first, disabled, quiet, alone: opens()}
+    },
+    then({problems, first, disabled, quiet, alone}) {
+        alone == ["WTAN1"]
+        problems[0] == null
+        problems[1].includes("a grant with no organization filter (WTAU_SCREEN)")
+        first == []
+        disabled == ["WTAN1"]
+        quiet == null
+    }
+})
+
 feature("a task's labels and repeat rule by one who may change the task (add#, remove#TaskLabel, set#TaskRecurrence)", {
     when() {
         const label = call("mantle.work.TaskServices.create#Label", {description: "WTA urgent"}).workEffortCategoryId

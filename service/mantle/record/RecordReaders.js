@@ -5,10 +5,12 @@
 // Not inert: it signs users in, in scopes of their own.
 
 // The first of the screens the signed-in user's groups allow for all actions, by their rows decided as the framework decides
-// them (authz.rs decide: an always-allow over a deny over an allow), and only one the framework counts for the user
-// (isPermittedOwn: not a group they turned off for agents), whose grant holds for what it calls too. It is chosen from the rows
-// alone, so a screen they do not hold records no authorization failure. A deny of any of the screens (an app root around an allowed inner screen) that no
-// always-allow of that screen overrides leaves none: it fails closed.
+// them (authz.rs decide: an always-allow over a deny over an allow), whose grant holds for what it calls too, and only one the
+// framework counts for the user as they are signed in (isPermittedOwn). The user the scope is asked for is signed in as narrow
+// there as in their session, so not by a group they turned off for agents in an agent's run, nor by what an access token
+// withholds; another user is signed in whole. It is chosen from the rows alone, so a screen they do not hold records no
+// authorization failure. A deny of any of the screens (an app root around an allowed inner screen) that no always-allow of that
+// screen overrides leaves none: it fails closed.
 function heldScreen(screens) {
     const groupIds = Array.from(ec.user.getUserGroupIdSet() || [])
     if (!groupIds.length) return null
@@ -65,9 +67,57 @@ const appsOf = recordEntityName =>
             .orderBy("sequenceNum,screenLocation")
             .useCache(true)
             .disableAuthz()
-            .list(),
-        row => [row.screenLocation]
+            .list()
     )
+        .filter(row => row.disabled !== "Y")
+        .map(row => [row.screenLocation])
+// Whether the current user's grant has an organization filter. With none every record is visible to them (get#RecordLinkInfo),
+// so what it shows is no answer: a body of eachReader run under an app of appsOf asks this first.
+function limited() {
+    if (ec.resource.script("component://mr-mantle/service/mantle/search/SearchScope.js").organizationLimit()) return true
+    ec.logger.warn(
+        `${stackScreens()[0]} has no organization filter for user ${ec.user.userId}, who is told of no record under it`
+    )
+    return false
+}
+// What is wrong with a RecordLinkScreen row as loaded (the RecordLinkScreenUnfiltered EECA logs it), or null: a grant of the
+// screen, for what it calls too, has no organization filter.
+function problemOf({screenLocation, disabled}) {
+    if (disabled === "Y") return null
+    const find = name =>
+        ec.entity
+            .find("moqui.security." + name)
+            .useCache(false)
+            .disableAuthz()
+    const valuesOf = (query, field) => Array.from(query.list(), row => row[field])
+    const groups = valuesOf(
+        find("ArtifactGroupMember").condition({
+            artifactName: screenLocation,
+            artifactTypeEnumId: "AT_XML_SCREEN",
+            inheritAuthz: "Y"
+        }),
+        "artifactGroupId"
+    )
+    if (!groups.length) return null
+    const filterSets = valuesOf(
+        find("EntityFilterSet").condition("organizationScope", "in", ["Member", "Active"]),
+        "entityFilterSetId"
+    )
+    const open = valuesOf(
+        find("ArtifactAuthz")
+            .condition("artifactGroupId", "in", groups)
+            .condition("authzTypeEnumId", "in", ["AUTHZT_ALLOW", "AUTHZT_ALWAYS"]),
+        "artifactAuthzId"
+    ).filter(
+        artifactAuthzId =>
+            !valuesOf(find("ArtifactAuthzFilter").condition({artifactAuthzId}), "entityFilterSetId").some(id =>
+                filterSets.includes(id)
+            )
+    )
+    return open.length
+        ? "has a grant with no organization filter (" + open.join(", ") + "): its users are told of no record under it"
+        : null
+}
 // Runs body(account, app) as each of the users in turn, under the first screen that user holds of the first of the apps where
 // they hold one, with what they see set up as their app does. An app is a list of screens, one inside the other. A user who
 // cannot sign in now or holds none of the screens is left out, and one whose body fails is logged and left out; what names the
@@ -117,4 +167,4 @@ function eachReader(userIds, apps, what, body) {
     }
 }
 
-;({stackScreens, screenList, appsOf, eachReader})
+;({stackScreens, screenList, appsOf, limited, problemOf, eachReader})

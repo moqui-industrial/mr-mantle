@@ -12,7 +12,7 @@ You should have received a copy of the CC0 Public Domain Dedication
 along with this software (see the LICENSE.md file). If not, see
 <http://creativecommons.org/publicdomain/zero/1.0/>.
 -->
-<!-- The record type registrations (mantle.record.RecordLinkType, SEC-BOS-87). -->
+<!-- The record type registrations (mantle.record.RecordLinkType, SEC-BOS-87) and the apps that open their records. -->
 <eecas xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-entity-eca.xsd">
     <!-- A registration loaded with no rule (no visibleService, parent or organization field) that does not say why it needs none
@@ -24,6 +24,15 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><script>
             const problem = ec.resource.script('component://mr-mantle/service/mantle/party/RecordLinkTypes.js').problemOf(ec.context)
             if (problem) ec.logger.error('Record type ' + recordEntityName + ' (' + (ownerText ?? '') + ') ' + problem)
+        </script></actions>
+    </eeca>
+    <!-- An app listed with a grant that has no organization filter is no app to ask under (RecordReaders.js limited): the error
+        names it so its component filters the grant or takes the row away. -->
+    <eeca id="RecordLinkScreenUnfiltered" entity="mantle.record.RecordLinkScreen" on-create="true" on-update="true"
+            run-on-error="false" get-entire-entity="true">
+        <actions><script>
+            const problem = ec.resource.script('component://mr-mantle/service/mantle/record/RecordReaders.js').problemOf(ec.context)
+            if (problem) ec.logger.error(recordEntityName + ' screen ' + screenLocation + ' (' + (ownerText ?? '') + ') ' + problem)
         </script></actions>
     </eeca>
     <eeca id="RecordContentGuard" entity="mantle.record.RecordContent" on-create="true" on-update="true" on-delete="true"

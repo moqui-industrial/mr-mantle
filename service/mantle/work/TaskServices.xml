@@ -32,6 +32,9 @@ along with this software (see the LICENSE.md file). If not, see
                 Confidential one for its parties and the project's managers) is visible, besides the Commons rule; and its owner,
                 its assignees, the project's team (a current role on the project other than a client's) and ADMIN may change it,
                 its project's managers (and a holder of PROJECT_MANAGE who sees it) manage it too (canManage).</description></parameter>
+            <parameter name="visibleProjectInfo" type="Map"><description>The current user's get#VisibleProjectInfo with the selected
+                organization, from code that asks about many tasks (WorkItems.js visibleProjects); each is read here when it is not
+                given</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="found" type="Boolean"/>
@@ -61,7 +64,9 @@ along with this software (see the LICENSE.md file). If not, see
             let shown = false
             ec.message.pushErrors()
             try {
-                const hiddenOut = ec.service.sync().name('mantle.smithy.SmithyIssueServices.check#TaskHidden').parameters({workEffortId: String(workEffortId)}).call()
+                const hiddenIds = visibleProjectInfo?.hiddenItemIds
+                const hiddenOut = hiddenIds ? {hidden: Array.from(hiddenIds).includes(String(workEffortId))}
+                    : ec.service.sync().name('mantle.smithy.SmithyIssueServices.check#TaskHidden').parameters({workEffortId: String(workEffortId)}).call()
                 shown = !ec.message.hasError() && !!hiddenOut && hiddenOut.hidden === false
             } catch (err) { shown = false } finally { ec.message.clearErrors(); ec.message.popErrors() }
             if (!shown) {
@@ -87,7 +92,8 @@ along with this software (see the LICENSE.md file). If not, see
                 return
             }
             if (app === 'projects') {
-                const selection = ec.resource.script('component://mr-mantle/service/mantle/work/ProjectScope.js').scope().selection
+                const selection = visibleProjectInfo && 'selection' in visibleProjectInfo ? visibleProjectInfo.selection
+                        : ec.resource.script('component://mr-mantle/service/mantle/work/ProjectScope.js').scope().selection
                 if (selection && row.organizationPartyId && row.organizationPartyId !== selection) {
                     if (need !== 'check') ec.message.addError(notAvailable())
                     return
@@ -98,7 +104,7 @@ along with this software (see the LICENSE.md file). If not, see
             let projectVisible = false
             let projectInfo = null
             if (app === 'projects' && row.rootWorkEffortId) {
-                projectInfo = ec.service.sync().name('mantle.work.ProjectServices.get#VisibleProjectInfo').call() || {}
+                projectInfo = visibleProjectInfo || ec.service.sync().name('mantle.work.ProjectServices.get#VisibleProjectInfo').call() || {}
                 const ids = (name) => Array.from(projectInfo[name] || [])
                 projectVisible = !!projectInfo.allProjects || (ids('visibleProjectIds').includes(row.rootWorkEffortId)
                         && (!['WevRestricted', 'WevConfidential'].includes(row.visibilityEnumId) || ids('managedProjectIds').includes(row.rootWorkEffortId)

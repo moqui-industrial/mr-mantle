@@ -87,11 +87,15 @@ along with this software (see the LICENSE.md file). If not, see
         <description>An app that opens records of a type: the screen its users are granted. Whether a user may open a record is
             asked under the first of these screens the user holds, by sequenceNum, in a scope of the user's own (RecordReaders.js),
             where the screen that asks says nothing about it: a work item named in a message or a notice of its changes
-            (WorkItems.js, WorkNotices.js). Seeded by the component of the app. A screen whose grants filter no entity, as one of
-            a person's own account, is not listed: under it every record is visible.</description>
+            (WorkItems.js, WorkNotices.js). Seeded by the component of the app. A screen with a grant that has no
+            organization filter, as one of a person's own account, is not listed: under it every record is visible. One that is
+            listed is logged as an error when it is loaded, and a user asked under it is told of no record. disabled Y leaves it
+            out.</description>
         <field name="recordEntityName" type="text-medium" is-pk="true"><description>The full entity name</description></field>
         <field name="screenLocation" type="text-medium" is-pk="true"/>
+        <field name="ownerText" type="text-medium"><description>Whose app it is, for a reader</description></field>
         <field name="sequenceNum" type="number-integer"/>
+        <field name="disabled" type="text-indicator"/>
         <relationship type="one-nofk" related="mantle.record.RecordLinkType"/>
     </entity>
 

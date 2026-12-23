@@ -12,7 +12,7 @@
 //
 // Not inert: it registers work and reads as other users.
 const {find, one, blank, unique} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
-const {WORK, itemOf, itemsOf, accessOf, mayName, employed, nameOf} = ec.resource.script(
+const {WORK, itemOf, itemsOf, visibleProjects, accessOf, mayName, employed, nameOf} = ec.resource.script(
     "component://mr-mantle/service/mantle/work/WorkItems.js"
 )
 const {AUDIT, ASSOC, PARTY, readRows, savesOf, changesOf, reader} = ec.resource.script(
@@ -137,7 +137,7 @@ function audience(item, save, userId) {
 }
 // What the signed-in reader is told of an item's save, in the app they are asked in; null for nothing.
 function toldOf({item, save}, app, read) {
-    const access = accessOf(item)
+    const access = accessOf(item, app.projects)
     if (!access.visible || (!app.listed && !access.isOwner && !access.isParty)) return null
     const changeList = changesOf(save, read).map(({fieldName, label, text}) => ({fieldName, label, text}))
     if (changeList.every(change => change.fieldName === "remainingWorkTime")) return null
@@ -190,8 +190,9 @@ function send({changes, accessScreenLocation}) {
         changes.length === 1 ? "work item " + saved[0].item.workEffortId : saved.length + " changed work items",
         (account, screens) => {
             const app = {listed: listed.includes(screens)}
-            if (!app.listed && !employed()) return
-            const read = reader(app.listed ? mayName : () => false)
+            if (app.listed ? !readers.limited() : !employed()) return
+            app.projects = visibleProjects()
+            const read = reader(id => app.listed && mayName(id, app.projects))
             const told = itemsFor
                 .get(account.userId)
                 .map(entry => toldOf(entry, app, read))
