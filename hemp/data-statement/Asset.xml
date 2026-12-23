@@ -19,7 +19,7 @@ along with this software (see the LICENSE.md file). If not, see
         <text>Asset is a quantity of a product, or a single piece, with one owner, one place and one cost.</text>
         <link type="designs" ref="story/KeepStock#a3g32"/>
         <link type="designs" ref="story/ReceiveShipments#achmk"/>
-        <link type="designs" ref="story/MaintainAssets#a58u9"/>
+        <link type="designs" ref="story/PlanMaintenance#alrgy"/>
         <link type="implements" artifact="entity:mantle.product.asset.Asset"/>
         <link type="implements" artifact="field:mantle.product.asset.Asset.ownerPartyId"/>
     </statement>

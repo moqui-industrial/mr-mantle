@@ -19,6 +19,9 @@ along with this software (see the LICENSE.md file). If not, see
         <condition>At the start of the year</condition>
         <action>agree on goals</action>
     </activity>
+    <activity id="aozo9" actors="HumanResourcesManager Manager">
+        <action>record how well an employee masters a skill</action>
+    </activity>
     <activity id="a9r9j" actors="Manager">
         <condition>During the year</condition>
         <action>keeps notes of what went well and what did not</action>

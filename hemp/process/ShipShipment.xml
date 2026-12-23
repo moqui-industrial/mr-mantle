@@ -26,7 +26,7 @@ along with this software (see the LICENSE.md file). If not, see
     <trigger>The packages of a packed shipment leave the warehouse.</trigger>
     <step id="tr3d6"><text>Refuse a package without a tracking number, unless the customer collects it.</text></step>
     <step id="t0rea"><text>Refuse when the packages do not hold exactly what was issued, or hold stock that is on
-        hold, under inspection or expired.</text></step>
+        hold or under inspection, or expired where the policy forbids that.</text></step>
     <step id="tsyvy"><text>Refuse when the period of the date is closed.</text></step>
     <step id="ty4zl"><text>Set the shipment as shipped, with the date.</text></step>
     <step id="t9ne3"><text>Send the customer the tracking number, finalize the invoice where it waited for this, and

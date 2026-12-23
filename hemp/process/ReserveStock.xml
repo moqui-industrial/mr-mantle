@@ -30,7 +30,7 @@ along with this software (see the LICENSE.md file). If not, see
     <trigger>A sales order is placed or approved, its items change, or stock becomes available.</trigger>
     <step id="tcko0"><text>Reserve when the order part, its store or its facility says so: when placed, when
         approved or not at all.</text></step>
-    <step id="t79sh"><text>Look at stock that is available, belongs to the seller, is in the part's facility is not
+    <step id="t79sh"><text>Look at stock that is available, belongs to the seller, is in the part's facility, is not
         expired where that matters, and is in no pool the order has no part in; respect a customer who wants one lot or
         newer stock.</text></step>
     <step id="tmzuj"><text>Take from the locations for picking before others, and in the order set, by default what

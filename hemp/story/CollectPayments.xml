@@ -15,7 +15,7 @@ along with this software (see the LICENSE.md file). If not, see
 <process-story title="Receivables Clerk and Customer settle what the customer owes"
         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <activity id="ait01" actors="ReceivablesClerk">
+    <activity id="ait01" actors="Controller">
         <condition>Before a customer buys on account</condition>
         <action>decides how much the customer may owe and for how long</action>
     </activity>

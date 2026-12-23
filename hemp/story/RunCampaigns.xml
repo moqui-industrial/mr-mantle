@@ -52,6 +52,10 @@ along with this software (see the LICENSE.md file). If not, see
         <condition>If two versions may work differently</condition>
         <action>tries them on a part of the audience and sends the better one to the rest</action>
     </activity>
+    <activity id="ac9kr" actors="Marketer">
+        <condition>If the campaign is shown in several places</condition>
+        <action>makes a link or a code for each of them</action>
+    </activity>
     <activity id="aja0f" actors="Marketer">
         <condition>If something is wrong</condition>
         <action>pauses or cancels what has not gone out yet</action>
@@ -69,5 +73,9 @@ along with this software (see the LICENSE.md file). If not, see
     <activity id="ax6i8" actors="Marketer">
         <condition>If an order is credited to the wrong campaign</condition>
         <action>corrects that and says why</action>
+    </activity>
+    <activity id="a0tht" actors="Marketer">
+        <condition>When the campaign is over or no longer wanted</condition>
+        <action>completes or cancels it</action>
     </activity>
 </process-story>

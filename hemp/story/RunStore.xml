@@ -20,6 +20,12 @@ along with this software (see the LICENSE.md file). If not, see
     <activity id="assg5" actors="StoreManager">
         <action>creates the store, or copies one, for an organization with its currency and warehouses</action>
     </activity>
+    <activity id="ab03o" actors="StoreManager">
+        <action>sets who can order, to where, and which terms they accept</action>
+    </activity>
+    <activity id="al8dk" actors="StoreManager">
+        <action>sets what is checked before an order is approved</action>
+    </activity>
     <activity id="a1rzq" actors="StoreManager">
         <action>sets how orders are delivered and what that costs</action>
     </activity>

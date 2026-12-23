@@ -14,7 +14,7 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Record that equipment or a facility cannot be used" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/MaintainAssets#ai1i3"/>
+    <link type="designs" ref="story/PlanMaintenance#ajc9h"/>
     <link type="designs" ref="story/MakeProducts#ak9cv"/>
     <link type="implements" artifact="service:mantle.work.ResourceBookingServices.record#ResourceUnavailability"/>
     <link type="implements" artifact="service:mantle.work.ResourceBookingServices.end#ResourceUnavailability"/>

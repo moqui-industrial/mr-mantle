@@ -32,7 +32,7 @@ along with this software (see the LICENSE.md file). If not, see
         <link type="requires" ref="story/PostToLedger#aobnm"/>
     </requirement>
     <requirement id="r5ucs">
-        <text>Whoever asked for something does not approve it.</text>
+        <text>Whoever asked for something does not approve it, unless the organization allows that.</text>
         <link type="requires" ref="story/ApproveRequests#atklo"/>
         <link type="requires" ref="story/PayBills#at5ph"/>
     </requirement>

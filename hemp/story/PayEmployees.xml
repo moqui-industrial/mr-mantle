@@ -25,6 +25,13 @@ along with this software (see the LICENSE.md file). If not, see
     <activity id="a4hr6" actors="PayrollManager">
         <action>groups those who are paid on the same days, and sets those days</action>
     </activity>
+    <activity id="an8xs" actors="PayrollManager">
+        <action>sets the range of pay for each grade</action>
+    </activity>
+    <activity id="aicdb" actors="PayrollManager">
+        <condition>When someone is employed</condition>
+        <action>decides in which group they are paid and which rules hold for their pay</action>
+    </activity>
     <activity id="a01vj" actors="PayrollManager">
         <condition>When someone is employed, or changes banks</condition>
         <action>records the account their pay goes to</action>

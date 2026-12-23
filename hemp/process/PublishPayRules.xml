@@ -16,6 +16,8 @@ along with this software (see the LICENSE.md file). If not, see
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
     <link type="designs" ref="story/PayEmployees#alpl0"/>
     <link type="designs" ref="story/PayEmployees#a4hr6"/>
+    <link type="designs" ref="story/PayEmployees#an8xs"/>
+    <link type="designs" ref="story/PayEmployees#aicdb"/>
     <link type="implements" artifact="service:mantle.humanres.PayrollSetupServices.store#Component"/>
     <link type="implements" artifact="service:mantle.humanres.PayrollSetupServices.store#ComponentExample"/>
     <link type="implements" artifact="service:mantle.humanres.PayrollSetupServices.preview#Component"/>

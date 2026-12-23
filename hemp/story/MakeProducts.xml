@@ -20,7 +20,7 @@ along with this software (see the LICENSE.md file). If not, see
     <activity id="artey" actors="ProductionPlanner">
         <action>creates a production order for a product, a quantity and a date</action>
     </activity>
-    <activity id="aheji" actors="ProductionManager">
+    <activity id="aheji" actors="ProductionPlanner">
         <condition>When materials and work centers are ready</condition>
         <action>releases the order to production</action>
     </activity>
@@ -37,6 +37,18 @@ along with this software (see the LICENSE.md file). If not, see
     <activity id="ac6c6" actors="ProductionManager">
         <condition>If something must be settled first</condition>
         <action>holds the order with a reason</action>
+    </activity>
+    <activity id="av2p0" actors="ProductionPlanner">
+        <condition>If more or less is needed than planned</condition>
+        <action>changes the quantity to make</action>
+    </activity>
+    <activity id="ascaq" actors="ProductionPlanner">
+        <condition>If not all of it can be made in time</condition>
+        <action>puts what is left into another production order</action>
+    </activity>
+    <activity id="anlwt" actors="ProductionPlanner">
+        <condition>If the method changed after the release</condition>
+        <action>asks to have the rest made in the new way</action>
     </activity>
     <break/>
     <activity id="axy6b" actors="ProductionWorker">
@@ -79,5 +91,9 @@ along with this software (see the LICENSE.md file). If not, see
     <activity id="ah2gt" actors="ProductionManager">
         <condition>If the order is not needed any more</condition>
         <action>cancels it and has unused components returned</action>
+    </activity>
+    <activity id="ag5hn" actors="ProductionManager">
+        <condition>If a kit that was put together is not needed</condition>
+        <action>takes it apart into its components</action>
     </activity>
 </process-story>

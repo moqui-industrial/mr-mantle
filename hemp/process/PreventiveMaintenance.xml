@@ -14,10 +14,10 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Make work orders for due maintenance" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/MaintainAssets#a7ggo"/>
-    <link type="designs" ref="story/MaintainAssets#a3q2t"/>
-    <link type="designs" ref="story/MaintainAssets#amt6o"/>
-    <link type="designs" ref="story/MaintainAssets#adnx9"/>
+    <link type="designs" ref="story/PlanMaintenance#ax5zg"/>
+    <link type="designs" ref="story/PlanMaintenance#akjst"/>
+    <link type="designs" ref="story/PlanMaintenance#aplr3"/>
+    <link type="designs" ref="story/PlanMaintenance#agng4"/>
     <link type="implements" artifact="service:mantle.work.MaintenancePlanServices.store#MaintenanceSchedule"/>
     <link type="implements" artifact="service:mantle.work.MaintenancePlanServices.run#MaintenanceGeneration"/>
     <link type="implements" artifact="service:mantle.work.MaintenancePlanServices.generate#MaintenanceWorkOrders"/>

@@ -30,6 +30,9 @@ along with this software (see the LICENSE.md file). If not, see
     <activity id="ayque" actors="SiteOwner StoreManager">
         <action>write pages, such as terms, delivery and about us</action>
     </activity>
+    <activity id="apos4" actors="Marketer">
+        <action>writes posts for the organization's blog</action>
+    </activity>
     <activity id="ahhvc" actors="SiteOwner StoreManager">
         <action>arrange the menus</action>
     </activity>

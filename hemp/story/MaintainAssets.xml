@@ -15,33 +15,8 @@ along with this software (see the LICENSE.md file). If not, see
 <process-story title="Maintenance Manager and Maintenance Technician keep equipment and buildings in order"
         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <description>Preventive and corrective work on equipment and facilities (mantle.work.maintenance,
-        mantle.product.maintenance).</description>
-    <activity id="a58u9" actors="MaintenanceManager">
-        <action>records equipment with its model, its place and who is responsible for it</action>
-    </activity>
-    <activity id="a3in7" actors="MaintenanceManager">
-        <condition>If equipment must be registered or licensed</condition>
-        <action>records the number and its dates</action>
-    </activity>
-    <activity id="adnx9" actors="MaintenanceManager">
-        <action>describes how maintenance is done, step by step, and has it approved</action>
-    </activity>
-    <activity id="a7ggo" actors="MaintenanceManager">
-        <action>plans maintenance by the calendar or by how much the equipment is used</action>
-    </activity>
-    <activity id="amt6o" actors="MaintenanceTechnician">
-        <action>records the reading of a meter</action>
-    </activity>
-    <activity id="ai1i3" actors="MaintenanceManager">
-        <condition>If equipment cannot be used</condition>
-        <action>records since when, and when it is back in use</action>
-    </activity>
-    <activity id="a3q2t" actors="MaintenanceManager">
-        <condition>When maintenance is due</condition>
-        <action>creates the work order for it</action>
-    </activity>
-    <break/>
+    <description>Preventive and corrective work on equipment and facilities (mantle.work.maintenance). What is
+        planned ahead is told in Plan maintenance.</description>
     <activity id="azvbk" actors="Employee">
         <condition>If something is broken</condition>
         <action>reports it, with a photo if that helps</action>
@@ -52,8 +27,17 @@ along with this software (see the LICENSE.md file). If not, see
     <activity id="axthm" actors="MaintenanceManager">
         <action>assigns the work to a technician and a time</action>
     </activity>
+    <activity id="axfmd" actors="MaintenanceManager">
+        <condition>If planned work goes beyond what a planner may decide</condition>
+        <action>approves it</action>
+    </activity>
+    <break/>
     <activity id="ae4cd" actors="MaintenanceTechnician">
         <action>does the work step by step, and records what was found and done</action>
+    </activity>
+    <activity id="a7alp" actors="MaintenanceManager">
+        <condition>If a step cannot be done as described</condition>
+        <action>lets it pass or changes the steps of this work, and says why</action>
     </activity>
     <activity id="ax0gp" actors="MaintenanceTechnician">
         <condition>If parts are needed</condition>
@@ -63,15 +47,24 @@ along with this software (see the LICENSE.md file). If not, see
         <condition>If a part is not in stock</condition>
         <action>has it bought</action>
     </activity>
-    <activity id="aww92" actors="MaintenanceManager">
+    <activity id="aww92" actors="MaintenanceManager MaintenanceTechnician">
         <condition>If a supplier does the work</condition>
-        <action>orders it and accepts it when it is done</action>
+        <action>order it, and accept it when it is done</action>
     </activity>
+    <activity id="alzyt" actors="MaintenanceManager MaintenanceTechnician">
+        <condition>If the work cannot go on</condition>
+        <action>put it off, and say why</action>
+    </activity>
+    <break/>
     <activity id="ayalo" actors="MaintenanceTechnician">
         <condition>When the work is done</condition>
         <action>records the outcome and whether the equipment can be used</action>
     </activity>
     <activity id="av398" actors="MaintenanceManager">
-        <action>reviews the finished work and closes it</action>
+        <condition>If finished work is to be reviewed</condition>
+        <action>reviews it and closes it</action>
+    </activity>
+    <activity id="a8xsa" actors="MaintenanceManager Controller">
+        <action>review what the work cost in parts, labor and outside service</action>
     </activity>
 </process-story>

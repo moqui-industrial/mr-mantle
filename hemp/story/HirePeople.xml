@@ -22,6 +22,10 @@ along with this software (see the LICENSE.md file). If not, see
     <activity id="ayzry" actors="HumanResourcesManager">
         <action>plans the position and asks for its approval</action>
     </activity>
+    <activity id="a4vf9" actors="HumanResourcesManager">
+        <condition>If several people do the same kind of work</condition>
+        <action>describes that work, with the skills it needs</action>
+    </activity>
     <activity id="amo2e" actors="Manager">
         <action>approves the position</action>
     </activity>

@@ -21,6 +21,13 @@ along with this software (see the LICENSE.md file). If not, see
         <condition>When something is wrong or they need help</condition>
         <action>reports it, by mail, on the site or by phone</action>
     </activity>
+    <activity id="ail00" actors="CustomerServiceRepresentative">
+        <condition>If the customer calls, writes or is on the spot</condition>
+        <action>records the case for them</action>
+    </activity>
+    <activity id="a4net" actors="CustomerServiceRepresentative">
+        <action>sets the kind, queue and priority of the case</action>
+    </activity>
     <activity id="aqt15" actors="CustomerServiceRepresentative">
         <condition>If it is not clear who is asking</condition>
         <action>finds the customer, or dismisses the message</action>
@@ -66,6 +73,10 @@ along with this software (see the LICENSE.md file). If not, see
     <activity id="ar2o0" actors="Customer">
         <condition>If it is not settled after all</condition>
         <action>says so, and the case goes on</action>
+    </activity>
+    <activity id="a6xid" actors="CustomerServiceRepresentative">
+        <condition>If the case can no longer be reopened</condition>
+        <action>opens a new one that follows it</action>
     </activity>
     <activity id="adg6j" actors="Customer">
         <condition>When they are asked</condition>

@@ -65,7 +65,7 @@ along with this software (see the LICENSE.md file). If not, see
         <condition>If they are not the same party</condition>
         <action>says so, and they are not proposed again</action>
     </activity>
-    <activity id="a3pd4" actors="SalesManager">
+    <activity id="a3pd4" actors="SalesManager framework:Administrator">
         <condition>If they are the same party</condition>
         <action>merges them into the one that is kept</action>
     </activity>

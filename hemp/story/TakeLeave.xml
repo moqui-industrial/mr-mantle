@@ -23,8 +23,8 @@ along with this software (see the LICENSE.md file). If not, see
         <action>adds to the balance or takes from it, with a reason</action>
     </activity>
     <activity id="atxax" actors="HumanResourcesManager">
-        <condition>If nobody can be spared on some days</condition>
-        <action>keeps those days free of leave</action>
+        <condition>If nobody can be spared on some days, or the organization is closed</condition>
+        <action>keeps those days free of leave, or has everyone take leave</action>
     </activity>
     <break/>
     <activity id="a09go" actors="Employee">

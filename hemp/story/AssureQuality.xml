@@ -20,6 +20,10 @@ along with this software (see the LICENSE.md file). If not, see
         <action>defines what is inspected of a product, with the limits of each reading and the size of the
             sample</action>
     </activity>
+    <activity id="ap3aq" actors="QualityAnalyst">
+        <condition>If a standard or a rule asks something of a product</condition>
+        <action>records it, and links the work that meets it</action>
+    </activity>
     <activity id="af9vj" actors="QualityAnalyst">
         <condition>When something is to be inspected</condition>
         <action>assigns the inspection to a person and a date</action>

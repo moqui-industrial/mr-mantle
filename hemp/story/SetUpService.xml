@@ -19,6 +19,15 @@ along with this software (see the LICENSE.md file). If not, see
         <action>turns on customer service for the organization, and sets when a case closes and until when it can be
             reopened</action>
     </activity>
+    <activity id="avx58" actors="ServiceManager">
+        <action>decides who works in which team, and in which hours</action>
+    </activity>
+    <activity id="akqii" actors="ServiceManager">
+        <action>sets what a case of each queue is asked for</action>
+    </activity>
+    <activity id="auupc" actors="ServiceManager">
+        <action>sets what may be returned, for how long and for which reasons</action>
+    </activity>
     <activity id="ar82d" actors="ServiceManager">
         <action>sets up queues, and which team looks after each</action>
     </activity>

@@ -30,24 +30,24 @@ along with this software (see the LICENSE.md file). If not, see
     <statement id="d2o6h">
         <text>Maintenance Plan has terms, each for a time: every so many days, weeks, months or years, or after so
             much use.</text>
-        <link type="designs" ref="story/MaintainAssets#a7ggo"/>
+        <link type="designs" ref="story/PlanMaintenance#ax5zg"/>
         <link type="implements" artifact="entity:mantle.work.maintenance.MaintenanceSchedule"/>
         <link type="implements" artifact="entity:mantle.work.maintenance.MaintenanceScheduleTerm"/>
         <link type="implements" artifact="field:mantle.work.maintenance.MaintenanceScheduleTerm.triggerEnumId"/>
     </statement>
     <statement id="d3xl8">
         <text>Due date of a plan is recorded once, with the work order made for it, or why it was skipped.</text>
-        <link type="designs" ref="story/MaintainAssets#a3q2t"/>
+        <link type="designs" ref="story/PlanMaintenance#akjst"/>
         <link type="implements" artifact="entity:mantle.work.maintenance.MaintenanceOccurrence"/>
     </statement>
     <statement id="dcpx0">
         <text>Meter reading has its value, its time and who took it, and is never overwritten.</text>
-        <link type="designs" ref="story/MaintainAssets#amt6o"/>
+        <link type="designs" ref="story/PlanMaintenance#aplr3"/>
         <link type="implements" artifact="entity:mantle.product.maintenance.AssetMeter"/>
     </statement>
     <statement id="dj6y7">
         <text>Equipment can have registrations and licenses with their dates.</text>
-        <link type="designs" ref="story/MaintainAssets#a3in7"/>
+        <link type="designs" ref="story/PlanMaintenance#a7p46"/>
         <link type="implements" artifact="entity:mantle.product.maintenance.AssetRegistration"/>
     </statement>
 </data-concept>

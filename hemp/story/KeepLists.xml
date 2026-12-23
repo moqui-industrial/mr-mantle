@@ -55,6 +55,10 @@ along with this software (see the LICENSE.md file). If not, see
         <condition>If they get text messages</condition>
         <action>answers with STOP and gets no more</action>
     </activity>
+    <activity id="aa5v1" actors="Marketer">
+        <condition>If someone asks in person to hear no more</condition>
+        <action>ends their subscription for them</action>
+    </activity>
     <activity id="axjbu" actors="Marketer">
         <condition>If an address must not be written to</condition>
         <action>blocks it</action>

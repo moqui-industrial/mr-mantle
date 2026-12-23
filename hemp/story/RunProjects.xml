@@ -22,6 +22,10 @@ along with this software (see the LICENSE.md file). If not, see
     <activity id="ae1g9" actors="ProjectManager">
         <action>divides the work into milestones and tasks, and says what waits for what</action>
     </activity>
+    <activity id="anguk" actors="ProjectManager Worker">
+        <condition>If the work must meet a standard or a rule</condition>
+        <action>record it, and which tasks see to it</action>
+    </activity>
     <activity id="ad176" actors="ProjectManager">
         <condition>If the customer decides on the cost first</condition>
         <action>sends the customer the estimate</action>
@@ -64,6 +68,10 @@ along with this software (see the LICENSE.md file). If not, see
     <activity id="adc4h" actors="ProjectManager Customer">
         <condition>When a milestone is reached</condition>
         <action>agree that it is done</action>
+    </activity>
+    <activity id="azl5a" actors="ProjectManager">
+        <condition>When a milestone hands something over</condition>
+        <action>records what it is and that it was accepted</action>
     </activity>
     <activity id="aoxog" actors="ReceivablesClerk" detail="story/BillCustomers">
         <action>invoices what was done</action>

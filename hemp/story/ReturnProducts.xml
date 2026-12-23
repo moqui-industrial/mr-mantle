@@ -20,6 +20,10 @@ along with this software (see the LICENSE.md file). If not, see
     <activity id="ad7h7" actors="Customer">
         <action>asks to return products, with the reason and what they want for them</action>
     </activity>
+    <activity id="a0ewa" actors="CustomerServiceRepresentative">
+        <condition>If the customer asks by phone or mail</condition>
+        <action>records the return for them</action>
+    </activity>
     <activity id="ahw24" actors="Customer">
         <condition>If it helps to decide</condition>
         <action>adds a photo or a message to the return</action>

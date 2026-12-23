@@ -25,6 +25,9 @@ along with this software (see the LICENSE.md file). If not, see
     <activity id="a15t5" actors="HumanResourcesManager">
         <action>sets the hours they work and the holidays they have</action>
     </activity>
+    <activity id="aopxv" actors="HumanResourcesManager">
+        <action>sets what is to be done when someone starts, moves or leaves, and by whom</action>
+    </activity>
     <activity id="a2eso" actors="HumanResourcesManager Employee Manager">
         <condition>When someone starts, moves or leaves</condition>
         <action>do what the checklist for it says, each their part</action>

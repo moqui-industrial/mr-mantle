@@ -48,6 +48,14 @@ along with this software (see the LICENSE.md file). If not, see
         <action>assigns the printers for labels and papers</action>
     </activity>
     <break/>
+    <activity id="axlah" actors="MaintenanceManager">
+        <condition>If rooms or equipment are shared</condition>
+        <action>decides which can be booked, and who approves it</action>
+    </activity>
+    <activity id="alita" actors="MaintenanceManager">
+        <condition>If a room or equipment is to be kept free</condition>
+        <action>records from when to when, and why</action>
+    </activity>
     <activity id="a16lr" actors="WarehouseManager">
         <condition>If a facility needs a certificate</condition>
         <action>records it with its dates</action>

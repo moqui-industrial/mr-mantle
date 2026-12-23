@@ -40,6 +40,14 @@ along with this software (see the LICENSE.md file). If not, see
         <condition>If they cannot come</condition>
         <action>cancels, and gets back what the terms say</action>
     </activity>
+    <activity id="a6f1e" actors="Marketer">
+        <condition>If someone registers or cancels by phone or in person</condition>
+        <action>does it for them</action>
+    </activity>
+    <activity id="aghbj" actors="Marketer">
+        <condition>If someone else comes in an attendee's place</condition>
+        <action>gives them the place, and the old ticket no longer counts</action>
+    </activity>
     <activity id="asp3s" actors="Marketer">
         <condition>If the event cannot take place</condition>
         <action>cancels it, tells the attendees and pays them back</action>
@@ -61,8 +69,8 @@ along with this software (see the LICENSE.md file). If not, see
         <action>lets the attendee in and says why</action>
     </activity>
     <activity id="an9k9" actors="Marketer">
-        <condition>If someone was checked in by mistake or missed</condition>
-        <action>corrects the attendance</action>
+        <condition>If someone who came was missed</condition>
+        <action>records that they were there</action>
     </activity>
     <activity id="aqeak" actors="Marketer SalesRepresentative" detail="story/WinCustomers">
         <condition>After the event</condition>

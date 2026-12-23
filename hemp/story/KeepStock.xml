@@ -24,6 +24,10 @@ along with this software (see the LICENSE.md file). If not, see
         <condition>If products are kept and moved together</condition>
         <action>puts them in a container</action>
     </activity>
+    <activity id="amt00" actors="Stocker">
+        <condition>If products are needed in another pack</condition>
+        <action>opens a pack, or packs single pieces together</action>
+    </activity>
     <activity id="afofr" actors="Stocker">
         <condition>When a location for picking runs low</condition>
         <action>fills it from storage</action>
@@ -60,9 +64,13 @@ along with this software (see the LICENSE.md file). If not, see
         <condition>When they need something from stock</condition>
         <action>asks the warehouse for it</action>
     </activity>
-    <activity id="amtpf" actors="WarehouseManager">
+    <activity id="am5fr" actors="WarehouseManager">
         <condition>When the request is right</condition>
-        <action>approves it and allocates stock to it</action>
+        <action>approves it</action>
+    </activity>
+    <activity id="amtpf" actors="Stocker">
+        <condition>Once it is approved</condition>
+        <action>allocates stock to it</action>
     </activity>
     <break/>
     <activity id="a7oje" actors="WarehouseManager">
@@ -81,5 +89,9 @@ along with this software (see the LICENSE.md file). If not, see
     <activity id="aewjy" actors="WarehouseManager">
         <condition>If something is wrong with a lot</condition>
         <action>finds where it came from and who got it</action>
+    </activity>
+    <activity id="arbqe" actors="WarehouseManager">
+        <condition>If a lot was recorded wrong</condition>
+        <action>corrects its number or its dates with a reason</action>
     </activity>
 </process-story>

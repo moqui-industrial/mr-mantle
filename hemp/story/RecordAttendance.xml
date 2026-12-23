@@ -21,6 +21,10 @@ along with this software (see the LICENSE.md file). If not, see
         <condition>If people work in shifts</condition>
         <action>plans who works when, and tells them</action>
     </activity>
+    <activity id="agm6m" actors="HumanResourcesManager">
+        <condition>If not everyone clocks in</condition>
+        <action>decides who does</action>
+    </activity>
     <activity id="abqux" actors="HumanResourcesManager">
         <condition>If people clock in at a shared device</condition>
         <action>gives each of them a badge</action>

@@ -122,6 +122,9 @@ along with this software (see the LICENSE.md file). If not, see
     <activity id="aprvv" actors="QualityAnalyst" detail="story/AssureQuality">
         <action>inspects what came in and what was made</action>
     </activity>
+    <activity id="axwz3" actors="MaintenanceManager" detail="story/PlanMaintenance">
+        <action>plans the upkeep of equipment and buildings</action>
+    </activity>
     <activity id="ajece" actors="MaintenanceManager MaintenanceTechnician" detail="story/MaintainAssets">
         <action>keep equipment and buildings in order</action>
     </activity>
