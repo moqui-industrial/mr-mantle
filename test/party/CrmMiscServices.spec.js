@@ -152,6 +152,7 @@ feature("equipment and maintenance", {
         productMaintenanceId = call("create#mantle.product.maintenance.ProductMaintenance", { productId: "EQUIP_1", maintenanceTypeEnumId: "MtTestOil", description: "Oil change", intervalQuantity: 500 }).productMaintenanceId
         const before = call("mantle.product.EquipmentServices.get#AssetMaintenanceNeeded", { assetId: equipmentId, productMaintenanceId })
         const maint = call("mantle.product.EquipmentServices.create#AssetMaintenance", { assetId: equipmentId, productMaintenanceId, intervalQuantity: 500, comments: "done" })
+        call("mantle.product.EquipmentServices.update#AssetMaintenance", { assetMaintenanceId: maint.assetMaintenanceId, statusId: "AsMntInProcess", comments: "filter too" })
         // no enumeration is seeded for the content type of a maintenance record
         if (!ec.entity.find("moqui.basic.EnumerationType").condition("enumTypeId", "AssetMaintContentType").one()) call("create#moqui.basic.EnumerationType", { enumTypeId: "AssetMaintContentType", description: "Asset Maintenance Content Type" })
         if (!ec.entity.find("moqui.basic.Enumeration").condition("enumId", "AmctOther").one()) call("create#moqui.basic.Enumeration", { enumId: "AmctOther", description: "Other", enumTypeId: "AssetMaintContentType" })
@@ -176,7 +177,7 @@ feature("equipment and maintenance", {
         n(before.nextMaintenanceInterval) == 500
         maint.assetMaintenanceId != null
         n(after.nextMaintenanceInterval) == 1000
-        after.lastAssetMaintenance != null
+        after.lastAssetMaintenance.statusId == "AsMntInProcess" && after.lastAssetMaintenance.comments == "filter too"
     },
 })
 

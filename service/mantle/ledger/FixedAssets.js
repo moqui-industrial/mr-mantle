@@ -80,6 +80,10 @@ function assetScope(assetId, need, lock = false) {
     find("mantle.party.Party", {partyId: s.organizationPartyId}).forNoKeyUpdate(true).one()
     return {s, asset: find(ASSET, {assetId}).forUpdate(true).one(), org: s.organizationPartyId}
 }
+// A person's own call on an asset (calculateAndPost#FixedAssetDepreciation): this authority in its owner's organization.
+function requirePersonAsset(assetId, need) {
+    if (lib.lib.personCall()) assetScope(assetId, need)
+}
 // The fiscal periods of the organization, and those it rolls up to, that hold the day and are closed.
 function closedPeriods(org, day) {
     return lib.organizationChain(org).flatMap(partyId =>
@@ -1073,6 +1077,7 @@ const operations = {
     postDepreciation
 }
 ;({
+    requirePersonAsset,
     execute: (op, parameters) => {
         if (!operations[op]) throw new Error("Unknown fixed asset operation " + op)
         return operations[op](parameters)

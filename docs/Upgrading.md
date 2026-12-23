@@ -406,7 +406,8 @@ price, or expects these approvals.
 
 The older `ShipmentServices` and `CarrierServices` ask the step's permission (`SHIPMENT_PACK`, `SHIPMENT_SHIP`, for an incoming
 shipment `STOCK_RECEIVE`) and a shipment of the user's organizations. `create#ProductionRun` needs `PRODUCTION_PLAN`, and
-`issue#AssetToWorkEffort` and `issue#AnyAssetToWorkEffort` `STOCK_ISSUE`.
+`issue#AssetToWorkEffort` and `issue#AnyAssetToWorkEffort` `STOCK_ISSUE`. A planned product of a run is changed or ended by
+`WorkEffortServices.update#WorkEffortProduct`, which asks what `add#WorkEffortProduct` does.
 
 An invoice made from an order or a shipment part, and one made or changed by `create#Invoice` and `update#Invoice`, needs
 `RECEIVABLE_EDIT` or `PAYABLE_EDIT` in its organization, so Order Detail's Invoice button is accounting's. A customer credit memo
@@ -416,3 +417,40 @@ older services counts as its author, so another user approves it, unless the org
 price is at most what was billed for its order line; the price of an item of no order line is not changed. A payment term another
 organization uses is changed by the finance administration of every organization. A payment or shipping gateway is made and renamed in
 Marble with `ADMIN_CONNECTION_MANAGE`, which `MarbleErpFull` does not have.
+
+The split of an invoice line by facility, asset or party is changed as the draft's lines are, by that permission: `create#`,
+`update#`, `delete#` and `distribute#InvoiceItemDetail` of `InvoiceServices` need an invoice in a status in which its lines change,
+with no posting. A client that changed a part by the entity's own operations calls `update#` and `delete#InvoiceItemDetail` with
+its `invoiceItemDetailId`.
+
+`reverse#Invoice` needs the permission of the side the invoice is on.
+
+`capture#`, `release#` and `refund#SinglePayment` need `PAYMENT_EDIT` in the payment's organization, or for an order's payment the
+order's edit permission, as `authorize#SinglePayment` does.
+
+A person's or a REST client's own call of these older services needs a permission too:
+
+- `apply#InvoicePayment`, `apply#PaymentToPayment`, `apply#OrderPaymentsToInvoice`, `unapply#PaymentApplication`,
+  `set#PaymentRefundFor`, `assign#BankAccountCheckNumber`, `send#PromisedPayment` and `void#Payment`: `PAYMENT_EDIT` in the
+  payment's organization (an order's payment not yet authorized: the order's edit permission). `apply#InvoicePayment` takes the
+  edit permission of the invoice's side too, as a settlement does. A posted payment is voided with `ACCOUNTING_POSTED_EDIT` too.
+  A payroll payment or invoice is not available there without `PAYROLL_VIEW`.
+- `send#PromisedPayment` delivers a receipt; for a payment from the organization it is a system administrator's. Others deliver
+  one by `change#PaymentState` and apply it then (`apply#Settlement`, `apply#InvoicePayment`). One made for a bill
+  (`forInvoiceId`) is taken off the bill before that, by `update#Payment` with an empty `forInvoiceId` (Marble's Edit Payment,
+  Take off invoice), and no sooner than the bill is approved where it needs an approval the user does not give by paying it. A
+  payment run makes the payments of approved bills itself.
+- `post#Payment` and `post#Invoice` (Marble's Post Payment and Post Invoice): the edit permission of the payment or of the
+  invoice's side, `ACCOUNTING_GL_POST` or `ACCOUNTING_ADMIN`, in its organization.
+- the movements and holds of a stored-value account (`FinancialAccountServices` `adjust#`, `deposit#`, `withdraw#`, `transfer#`,
+  `disburse#`, `replenish#`, `authorize#`, `reverse#FinancialAccountTrans`, `expire#FinancialAccountAuth`): `PAYMENT_EDIT` and
+  `PAYMENT_VIEW` in the account's organization.
+- `apply#` and `unapply#` of an invoice or its lines to an order or a shipment: the edit permission of the invoice's side.
+  `send#CustomerPastDueEmail`: `RECEIVABLE_EDIT`, to an address of the customer or of its contacts.
+- `calculateAndPost#FixedAssetDepreciation` and `calculateAndPost#AllFixedAssetDepreciations`: `ACCOUNTING_GL_POST` in the
+  period's organization.
+- Marble's request pages change the lines of an organization's purchase request by `store#` and `delete#PurchaseRequestItem`, and
+  its parties by the same rule: its requester or a holder of `PURCHASE_ORDER_EDIT`, until it is approved. A buyer still chooses an
+  approved line's supplier, and an approved request's assignee may change until it is closed.
+- `EquipmentServices.create#AssetMaintenance` and `update#AssetMaintenance` (new, in place of the entity's own update):
+  `MAINTENANCE_RESOURCE_EDIT`, and an asset of the user's maintenance scope.

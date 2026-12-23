@@ -151,9 +151,17 @@ feature("one product consumed and produced at the same instant keeps both planni
             workEffortId: id, productId, typeEnumId: "WeptConsume", estimatedQuantity: 1
         })
         const history = ec.entity.find("mantle.work.effort.WorkEffortProduct").condition("workEffortId", id).list()
-        return {first, result, added, raised, history, next: wep(id, "WeptConsume")[0], current: wep(id, "WeptProduce")[0]}
+        const next = wep(id, "WeptConsume")[0]
+        const {workEffortProductId} = next
+        call("mantle.work.WorkEffortServices.update#WorkEffortProduct", {workEffortProductId, estimatedQuantity: 7})
+        const planned = wep(id, "WeptConsume")[0]
+        call("mantle.work.WorkEffortServices.update#WorkEffortProduct", {workEffortProductId, endNow: true})
+        const ended = ec.entity.find("mantle.work.effort.WorkEffortProduct").condition({workEffortProductId}).one()
+        return {first, result, added, raised, history, next, planned, ended, current: wep(id, "WeptProduce")[0]}
     },
-    then({first, result, added, raised, history, next, current}) {
+    then({first, result, added, raised, history, next, planned, ended, current}) {
+        n(planned.estimatedQuantity) == 7 && planned.thruDate == null
+        n(ended.estimatedQuantity) == 7 && ended.thruDate != null
         n(first.estimatedQuantity) == 4
         n(result.estimatedQuantity) == 4
         n(next.estimatedQuantity) == 4
