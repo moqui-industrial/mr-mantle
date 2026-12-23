@@ -118,6 +118,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="facilityId" required="true"/>
         </out-parameters>
         <actions>
+            <!-- a phone or email address a person's call gives the address is the facility's (FacilityContacts.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/facility/FacilityContacts.js')
+                    .requireOwn(facilityId, {telecomContactMechId, emailContactMechId})</script>
             <service-call name="create#mantle.facility.Facility" out-map="context" in-map="context"/>
 
             <if condition="address1 || city || postalCode">
@@ -146,6 +149,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="emailAddress"/>
         </in-parameters>
         <actions>
+            <!-- a phone or email address a person's call gives the address is the facility's (FacilityContacts.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/facility/FacilityContacts.js')
+                    .requireOwn(facilityId, {telecomContactMechId, emailContactMechId})</script>
             <service-call name="update#mantle.facility.Facility" in-map="context" out-map="context"/>
 
             <if condition="contactNumber">

@@ -127,6 +127,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="otherInfoString"/>
         </out-parameters>
         <actions>
+            <!-- a person's call reads by its id only a contact the facility has or had (FacilityContacts.js notOwn) -->
+            <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()">
+                <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/facility/FacilityContacts.js').notOwn(context))</script></if>
             <if condition="postalContactMechPurposeId &amp;&amp; !postalContactMechId">
                 <entity-find entity-name="mantle.facility.FacilityContactMech" list="postalFcmList">
                     <date-filter/><econdition field-name="facilityId"/>
@@ -246,6 +249,8 @@ along with this software (see the LICENSE.md file). If not, see
             <script>if (ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall())
                 ec.resource.script('component://mr-mantle/service/mantle/facility/FacilitySetup.js').requireFacilityEdit(facilityId)</script>
             <set field="linksModule" value="component://mr-mantle/service/mantle/facility/FacilityContacts.js"/>
+            <!-- a phone or email address the address names is the facility's (FacilityContacts.js) -->
+            <script>ec.resource.script(linksModule).requireOwn(facilityId, {telecomContactMechId, emailContactMechId})</script>
             <set field="changedAt" from="ec.user.nowTimestamp"/>
             <set field="origFcmList" from="ec.resource.script(linksModule).current(context, changedAt)"/>
             <set field="facilityContactMechIdList" from="origFcmList.map(link => link.facilityContactMechId)"/>

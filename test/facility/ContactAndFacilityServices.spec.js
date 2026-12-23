@@ -202,7 +202,7 @@ feature("Facility contact info services", {
         facilityPostalId = info.postalContactMechId
         const newPostal = call("mantle.facility.ContactServices.update#FacilityPostalAddress", { facilityId, contactMechId: facilityPostalId,
                 contactMechPurposeId: "PostalPrimary", address1: "102 Dock Rd", city: "Orem", stateProvinceGeoId: "USA_UT", postalCode: "84057",
-                countryGeoId: "USA" }).contactMechId
+                countryGeoId: "USA", telecomContactMechId: info.telecomContactMechId }).contactMechId
         const newTelecom = call("mantle.facility.ContactServices.update#FacilityTelecomNumber", { facilityId, contactMechId: info.telecomContactMechId,
                 contactMechPurposeId: "PhonePrimary", countryCode: "1", areaCode: "801", contactNumber: "555-0202" }).contactMechId
         const after = call("mantle.facility.ContactServices.get#FacilityContactInfo", { facilityId, postalContactMechPurposeId: "PostalPrimary",
@@ -217,6 +217,8 @@ feature("Facility contact info services", {
         info.emailAddress == "dock@example.com"
         newPostal != null
         after.postalAddress.address1 == "102 Dock Rd"
+        // the address names the facility's own phone
+        after.postalAddress.telecomContactMechId == info.telecomContactMechId
         after.telecomNumber.contactNumber == "555-0202"
         gone.telecomContactMechId == null
     },
