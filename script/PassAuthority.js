@@ -374,7 +374,7 @@ function envelope(error) {
 function handle(p) {
     // what the framework's Account.js reads of this call, set only here and only for its length: the requester's rate
     // limit key, and the client the transport authenticated (never a flag in a service's input); and when a delegated
-    // visitor signed in (passSignedInAt, SmithyGit.js)
+    // visitor signed in (passSignedInAt, RecentSignIn.js) and by which delegation (passDelegationId, AccountHub.js)
     ec.user.context.remove('passRequester')
     ec.user.context.remove('passVerifiedClient')
     ec.user.context.remove('passSignedInAt')
@@ -385,6 +385,7 @@ function handle(p) {
     } finally {
         ec.user.context.remove('passRequester')
         ec.user.context.remove('passVerifiedClient')
+    ec.user.context.remove('passDelegationId')
         ec.user.context.remove('passSignedInAt')
     }
 }
@@ -393,6 +394,7 @@ function run(p) {
         siteId = String(p.siteId || ''),
         clientId = String(p.clientId || ''),
         input = { ...(p.input || {}) }
+        ec.user.context.remove('passDelegationId')
     if (!siteId) fail('NotFound', 'Resource not found')
     // A user who came by a login key calls only the installed app's operations, and only with a device's key: an access
     // token is for git and the framework's REST (design-smithy §5.5), and a session a key made carries no more
@@ -436,8 +438,8 @@ function run(p) {
         delegation = asSystem(() =>
             account().authenticateDelegation(p.delegation, clientId, siteId),
         )
-        // when this visitor signed in (the delegation's issue), for a check of a recent sign-in (SmithyGit.js
-        // reauthenticate, SEC-PFS-63): the account's login history is anyone's sign-in, not this session's
+        // when this visitor signed in (the delegation's issue), for a check of a recent sign-in (RecentSignIn.js,
+        // SEC-PFS-63): the account's login history is anyone's sign-in, not this session's
         if (delegation.createdDate)
             ec.user.context.passSignedInAt = ec.user.timestampMillis(delegation.createdDate)
     }
@@ -447,6 +449,7 @@ function run(p) {
     // A write needs the visitor's session: the servlet's CSRF check, a delegation, or a write a registered deployment
     // makes with none (an account action, an opt-out, a bearer link's token).
     if (!p.sessionChecked) {
+        ec.user.context.passDelegationId = delegation.delegatedSessionId
         const write = action != null || (route && route[0] !== 'GET')
         if (
             write &&

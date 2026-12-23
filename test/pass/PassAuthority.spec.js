@@ -247,6 +247,91 @@ feature("an account action runs the account service, and a registered client's s
         frontChannel.error.code == "NotFound"
     }
 })
+// OWASP ASVS 5.0.0 7.5.2 (mr-pass docs/ASVS-Matrix.md): the account's web session here and its sign-ins at a remote frontend are
+// listed by a key, one or all the others end at once, and only within five minutes of the caller's own sign-in; the page is
+// mr-pass Account/Sessions, over the same two operations in either mode.
+// Does not prove: when a new web session is first listed (the framework writes its row in the background).
+feature("v5.0.0-7.5.2: an account sees where it is signed in, and ends a session there only after a recent sign-in", {
+    when() {
+        const signIn = () =>
+            handle({
+                operation: "account.session",
+                input: {username: "john.doe", password: "moqui"},
+                clientId: CLIENT,
+                clientVerified: true
+            }).result.credential
+        const first = signIn()
+        const second = signIn()
+        const {userId} = ec.user
+        const DELEGATED = "moqui.security.public.DelegatedSession"
+        const web = (visitId, ownerId) =>
+            sys(() => {
+                call("create#moqui.server.Visit", {visitId, userId: ownerId, fromDate: ec.user.nowTimestamp, initialUserAgent: "Mozilla/5.0 (X11; Linux x86_64; rv:120.0) Gecko/20100101 Firefox/120.0"})
+                call("create#moqui.server.HttpSession", {sessionId: visitId, userId: ownerId, visitId, sessionToken: "secret-" + visitId})
+            })
+        web("PASPEC_WEB_OWN", userId)
+        web("PASPEC_WEB_OTHER", "PASPEC_NOBODY")
+        const as = (delegation, operation, input) =>
+            handle({operation, input, delegation, clientId: CLIENT, clientVerified: true})
+        const end = input => as(first, "endAccountSessions", input)
+        const listed = as(first, "findAccountSessions").result
+        const current = listed.sessions.find(row => row.current)
+        // a sign-in of six minutes ago at the same frontend, made as a value: its createdDate is when it was issued
+        const old = "paspec-old-delegation".padEnd(64, "0")
+        sys(() => {
+            const row = ec.entity.makeValue(DELEGATED)
+            row.set("delegatedSessionId", "PASPEC_OLD")
+            row.set("userId", userId)
+            row.set("clientId", CLIENT)
+            row.set("siteId", SITE)
+            row.set("tokenHash", ec.user.singleUseCodeHash(old))
+            row.set("createdDate", new Date(current.startedDate - 6 * 60000))
+            row.set("expireDate", new Date(current.startedDate + 9 * 60000))
+            row.create()
+        })
+        const late = as(old, "endAccountSessions", {allOthers: "true"})
+        const stillListed = as(first, "findAccountSessions").result.sessions.length
+        const own = end({sessionKey: current.sessionKey})
+        const foreign = end({sessionKey: "PASPEC_WEB_OTHER"})
+        const one = end({sessionKey: "PASPEC_WEB_OWN"})
+        const secondBefore = as(second, "getSiteInfo")
+        const others = end({allOthers: "true"})
+        const secondAfter = as(second, "getSiteInfo")
+        const firstAfter = as(first, "getSiteInfo")
+        logout()
+        const visitor = handle({operation: "findAccountSessions"})
+        // on this server's own site, a session with no sign-in of its own (a login key's, an internal login)
+        ec.user.internalLoginUser("john.doe")
+        const local = handle({operation: "endAccountSessions", input: {allOthers: "true"}, sessionChecked: true})
+        logout()
+        const session = sessionId => sys(() => ec.entity.find("moqui.server.HttpSession").condition({sessionId}).one())
+        const left = {own: session("PASPEC_WEB_OWN"), other: session("PASPEC_WEB_OTHER")}
+        sys(() => ec.entity.find("moqui.server.HttpSession").condition("sessionId", "PASPEC_WEB_OTHER").deleteAll())
+        return {listed, late, stillListed, own, foreign, one, secondBefore, others, secondAfter, firstAfter, visitor, local, left}
+    },
+    then({listed, late, stillListed, own, foreign, one, secondBefore, others, secondAfter, firstAfter, visitor, local, left}) {
+        const browser = listed.sessions.find(row => row.sessionKey == "PASPEC_WEB_OWN")
+        browser.client == "Firefox on Linux"
+        listed.sessions.filter(row => row.current).length == 1
+        listed.sessions.filter(row => row.sessionKey.startsWith("delegation:") && row.client == SITE).length == 2
+        !listed.sessions.some(row => row.sessionKey == "PASPEC_WEB_OTHER")
+        !JSON.stringify(listed).includes("secret-")
+        // not recent: refused, and every session is still there
+        late.error.status == 401 && late.error.reason == "reauthRequired"
+        stillListed == listed.sessions.length + 1
+        local.error.reason == "reauthRequired"
+        visitor.error.status == 401
+        // the caller's own ends by signing out, and another account's is none of its own
+        own.error.reason == "notAvailable" && foreign.error.reason == "notAvailable"
+        left.other != null
+        // the controls: with a recent sign-in one named ends, then all but the caller's
+        one.result.ended == 1 && left.own == null
+        !secondBefore.error
+        others.result.sessions.length == 1
+        secondAfter.error.code == "AuthenticationRequired"
+        !firstAfter.error
+    }
+})
 feature("only the authority's call marks its client verified: a flag in an account service's input is not trusted", {
     when() {
         const account = ec.resource.script("component://framework/service/org/moqui/public/Account.js")

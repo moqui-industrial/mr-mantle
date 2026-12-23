@@ -1591,6 +1591,14 @@
         service: 'mantle.public.AccountHubServices.get#AccountHub',
         fields: ['siteId'],
     },
+    findAccountSessions: {
+        service: 'mantle.public.AccountHubServices.find#AccountSessions',
+        fields: ['siteId'],
+    },
+    endAccountSessions: {
+        service: 'mantle.public.AccountHubServices.end#AccountSessions',
+        fields: ['siteId', 'sessionKey', 'allOthers'],
+    },
     getEmailPreferences: {
         service: 'mantle.public.AccountHubServices.get#EmailPreferences',
         fields: ['siteId', 'token', 'confirm'],

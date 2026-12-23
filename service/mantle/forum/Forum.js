@@ -532,30 +532,10 @@ function protectListOwner(contactListId, partyId) {
     )
     if (!replacements) invalid('Assign another active category owner first')
 }
-/* A change to who holds a site's or a category's rights asks a recent sign-in (SEC-PFS-96), as the framework's
-   require#RecentAuth does: a password, a second factor's code or a provider sign-in with its auth_time in the last five
-   minutes, so an account that signs in through a provider acts too and no password is asked or counted as a failed login.
-   It asks check#RecentAuth, as Smithy's git access does: the PASS authority runs an operation with authorization disabled
-   (PassAuthority.js), which require#RecentAuth lets through. Through a remote frontend it is the visitor's own sign-in that
-   its delegation carries (passSignedInAt). Refused with the reason reauthRequired and require#RecentAuth's header. */
-const RECENT_SIGN_IN = 5 * 60000
-function reauthenticate() {
-    const signedInAt = ec.user.context.passSignedInAt
-    const recent =
-        signedInAt != null
-            ? millis(now()) - Number(signedInAt) <= RECENT_SIGN_IN
-            : ec.service
-                  .sync()
-                  .name('org.moqui.sso.RecentAuthServices.check#RecentAuth')
-                  .parameters({ maxAgeSeconds: RECENT_SIGN_IN / 1000 })
-                  .call()?.recent === true
-    if (recent) return
-    ec.web?.response?.setHeader('X-Moqui-Reauth', 'required')
-    fail(
-        'AuthenticationRequired',
-        'reauthRequired: Confirm it is you: sign in again to do this',
-    )
-}
+/* A change to who holds a site's or a category's rights asks a recent sign-in (SEC-PFS-96; RecentSignIn.js), so an account
+   that signs in through a provider acts too and no password is asked or counted as a failed login. */
+const reauthenticate = () =>
+    ec.resource.script('component://mr-mantle/service/mantle/public/RecentSignIn.js').required()
 methods.setMembership = (p) => {
     site(p.siteId, true)
     const m = member(p.siteId, p.targetPartyId)

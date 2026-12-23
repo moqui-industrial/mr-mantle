@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- CC0 1.0 Universal plus Grant of Patent License. See LICENSE.md. -->
 <!-- The PASS Account hub and email preferences (mr-pass impl-shop P6, F6; design-crosscut §5.1, X6, X15), the PASS Account
-    foundation's: PASS operations through pass.Facade.call#Operation over AccountHub.js, and the cart reminders consent
-    check Commerce's cart recovery reads. -->
+    foundation's: PASS operations through pass.Facade.call#Operation over AccountHub.js, where the account is signed
+    in and ending a session there, and the cart reminders consent check Commerce's cart recovery reads. -->
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
     <service verb="get" noun="AccountHub" authenticate="anonymous-all" allow-remote="false">
         <description>getAccountHub (PASS Account/Home): the signed-in account's cards from the apps the site mounts that register one (PublicApps accountCard: Shop, Billing, Support), each asked in its own transaction (one that fails says so and the others show), and its account links. SIGN_IN_REQUIRED for a visitor.</description>
@@ -14,6 +14,30 @@
         </out-parameters>
         <actions>
             <script>result = ec.resource.script("component://mr-mantle/service/mantle/public/AccountHub.js").execute("getAccountHub", input)</script>
+        </actions>
+    </service>
+    <service verb="find" noun="AccountSessions" authenticate="anonymous-all" allow-remote="false">
+        <description>findAccountSessions (PASS Account/Sessions): where the signed-in account is signed in now: its web sessions on this server and the sign-ins remote PASS frontends hold for it, each by a key, never its token, with the client, the place, when it started and which is the caller's own. SIGN_IN_REQUIRED for a visitor.</description>
+        <in-parameters>
+            <parameter name="input" type="Map"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="result" type="Map"/>
+        </out-parameters>
+        <actions>
+            <script>result = ec.resource.script("component://mr-mantle/service/mantle/public/AccountHub.js").execute("findAccountSessions", input)</script>
+        </actions>
+    </service>
+    <service verb="end" noun="AccountSessions" authenticate="anonymous-all" allow-remote="false">
+        <description>endAccountSessions: one of the account's own sessions (sessionKey) ended at once, or with allOthers every one but the caller's, after a sign-in in the last five minutes (RecentSignIn.js; reauthRequired). NOT_AVAILABLE for a key that is none of the account's live sessions. Answers the sessions left.</description>
+        <in-parameters>
+            <parameter name="input" type="Map"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="result" type="Map"/>
+        </out-parameters>
+        <actions>
+            <script>result = ec.resource.script("component://mr-mantle/service/mantle/public/AccountHub.js").execute("endAccountSessions", input)</script>
         </actions>
     </service>
     <service verb="get" noun="EmailPreferences" authenticate="anonymous-all" allow-remote="false">
