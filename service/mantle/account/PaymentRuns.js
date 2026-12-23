@@ -1292,10 +1292,19 @@ function personAuthorize(payment) {
     requirePersonEdit(payment)
     return ec.resource.script("component://mr-mantle/service/mantle/party/Identity.js").scope().all === true
 }
-// capture#, release# and refund#SinglePayment's check for a person's call, of the payment found as the user: as authorize#'s,
+// capture# and release#SinglePayment's check for a person's call, of the payment found as the user: as authorize#'s,
 // PAYMENT_EDIT, or for an order's payment who may edit the order.
 function personGateway(payment) {
     if (ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js").personCall()) requirePersonEdit(payment)
 }
+// A refund a person makes by hand, recorded (create#RefundPayment) or through the gateway (refund#SinglePayment), of the payment it
+// gives back: PAYMENT_EDIT in the payment's organization, an order's payment too, whoever edits the order. The refunds of a return,
+// an order change or a ticket ask their own services' permissions.
+function personRefund(payment) {
+    if (!ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js").personCall()) return
+    if (!has("PAYMENT_EDIT")) denied("PERMISSION_DENIED", "PAYMENT_EDIT is required to refund a payment")
+    payrollOrigin().requirePayment(payment)
+    requireOrganization(payment)
+}
 ;({execute: run, version, supplierBank, requireMethods, refundTotal, requirePersonUpdate, requirePersonPayment, personAuthorize,
-    personGateway, personal, personPayments, personApply, personPost, personVoid, personSend})
+    personGateway, personRefund, personal, personPayments, personApply, personPost, personVoid, personSend})

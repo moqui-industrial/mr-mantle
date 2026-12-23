@@ -414,8 +414,10 @@ its `invoiceItemDetailId`.
 
 `reverse#Invoice` needs the permission of the side the invoice is on.
 
-`capture#`, `release#` and `refund#SinglePayment` need `PAYMENT_EDIT` in the payment's organization, or for an order's payment the
-order's edit permission, as `authorize#SinglePayment` does.
+`capture#` and `release#SinglePayment` need `PAYMENT_EDIT` in the payment's organization, or for an order's payment the order's edit
+permission, as `authorize#SinglePayment` does. A refund by hand, recorded with `create#RefundPayment` or made through the gateway
+with `refund#SinglePayment`, needs `PAYMENT_EDIT`, whoever may edit the order (the owner's decision of December 2026): give it to
+who refunds customers from an order. A return, an order change and a ticket are refunded by their own services' permissions.
 
 The amount a person gives a payment is not below zero (`AMOUNT_INVALID`), in `create#Payment`, `create#InvoicePayment`,
 `create#RefundPayment`, `add#OrderPartPayment` and `update#Payment`. A proposed or promised refund's amount is changed within what its

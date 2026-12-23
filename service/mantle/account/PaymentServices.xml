@@ -734,7 +734,7 @@ along with this software (see the LICENSE.md file). If not, see
             Payment to the Payment it was a refund for. Refuses an amount over what is left of the original after its other
             refunds, pending ones included (all but cancelled, void and declined), and an internal transfer, the organization
             paying itself (REFUND_UNAVAILABLE, as get#PaymentRefundSummary answers it). On a person's call (Marble's
-            createRefundPayment, REST) the payment rule of create#Payment holds, the
+            createRefundPayment, REST) it needs PAYMENT_EDIT (personRefund) and the payment rule of create#Payment holds, the
             original's to party paying its from party: a refund from one of the organizations is made only proposed or promised, by a user who works for it, and
             its receiving method, when given, is the payee's current bank account, never a card, which refund#SinglePayment
             refunds through its gateway (PaymentRuns.js requirePersonPayment). A person delivers a refund by the reviewed
@@ -767,7 +767,8 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="!(['PmntDelivered', 'PmntConfirmed'].includes(refundForPayment.statusId))">
                 <return message="Payment must be in Delivered or Confirmed status"/></if>
             <script>ec.resource.script('component://mr-mantle/service/mantle/account/GroupPayment.js').checkRefund(refundForPayment)</script>
-            <!-- a person's call: the payment rule, the original's to party paying its from party -->
+            <!-- a person's call: payment edit, then the payment rule, the original's to party paying its from party -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentRuns.js').personRefund(refundForPayment)</script>
             <script>if (ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall())
                 ec.resource.script('component://mr-mantle/service/mantle/account/PaymentRuns.js').requirePersonPayment({fromPartyId:
                     refundForPayment.toPartyId, toPartyId: refundForPayment.fromPartyId, statusId, amount, paymentMethodId, toPaymentMethodId,
@@ -2490,7 +2491,7 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment" for-update="true"/>
             <if condition="payment == null"><return message="Payment ${paymentId} not found"/></if>
             <!-- a person's call: who may (PaymentRuns.js) -->
-            <script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentRuns.js').personGateway(payment)</script>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentRuns.js').personRefund(payment)</script>
             <!-- a retry with the same operation key answers the first gateway response; an unknown outcome stops a new one -->
             <!-- the amount asked for: given, else the refund payment's (a default from the unapplied total is not compared,
                 as it changes once the first refund is applied) -->
