@@ -479,6 +479,7 @@ const entry = {createNote, updateNote, deleteNote, addPartParty, removePartParty
     copy,
     editableStatusIds,
     requirePartChange,
+    inScope,
     requirePersonEdit,
     requirePersonCopy,
     requirePersonPurchase,
