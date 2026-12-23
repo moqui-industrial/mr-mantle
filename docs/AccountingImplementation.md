@@ -918,6 +918,11 @@ when every item is handled, the shipment ShipDelivered when every source is. It 
   it, prorated by the quantity settled.
 - A return's quantities are in the product's stock unit; its credits, and their billing links, are in the order line's unit
   at the line's price, counted from the line's start over all of its returns (Units, above), a cancelled credit left out.
+- A line billed on several invoices is credited over them in the order they billed it, each for no more than it billed of
+  the line and at no more than its price; the memo has a line and a billing link for each. A credit that names no invoice
+  (`respond#ReturnItems` without a settlement) counts with the first ones that have some left. A customer's credit memo is
+  linked to its invoice (`creditForInvoiceId`) when it credits one; the cap on an invoice's credits
+  (`CREDIT_EXCEEDS_INVOICE`, `InvoiceWorkflowLib.js` `creditedTotal`) counts its lines on a memo over several too.
 - The preview answers each item's quantities, the lines of the request with their amounts, the credit, refund and
   replacement totals, the original payment a refund goes to, its `previewVersion` and the first refusal it would meet
   (`reasonCode`). A reader (the side's view or edit permission, or `ACCOUNTING_VIEW`) previews.
@@ -940,10 +945,11 @@ when every item is handled, the shipment ShipDelivered when every source is. It 
   gateway twice. A decline marks that refund declined, its amount refundable again, and leaves the credit and the other
   refunds (`REFUND_DECLINED`); a refund with no gateway answer is declined; a pending or unfinished call stays promised
   (`REFUND_PENDING`, read from the credit memos' refunds); a replacement is Mantle's replacement order for the quantity given, recorded on `replacedQuantity`.
-- Adjustments are credited by their total times the share of the item credited so far, less what they credited before;
+- Adjustments are credited by their total times the share of the item credited so far, less what they credited before, each
+  on the invoice of its part of the line as far as that billed some of it, and the rest on the others that did;
   a credit's unit is at most the billed unit price; a line asked twice is refused (`DUPLICATE_LINE`).
-- A supplier return makes one credit per item, its adjustments netted in, through `create#InvoiceCreditMemo` linked to
-  its bill (a payable draft),
+- A supplier return makes one credit per item and bill, its adjustments netted in by quantity, through
+  `create#InvoiceCreditMemo` linked to the bill (a payable draft),
   links the billing to the bill line and the PO receipt, and queues the bill's match re-evaluation.
 - An item settled for all it authorizes is completed with its children (`complete#ReturnItem`); a receiptless one first
   has its remainder closed (ReturnReceived).

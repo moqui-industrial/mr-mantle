@@ -70,15 +70,15 @@ function period(scope, record = scope.record) {
     const locks = guard.postingLocks(transaction, ["all", scope.receivable ? "sales" : "purchases"], true, day)
     if (locks.findings.length) denied(locks.findings[0].code, "Invoice date is protected by an accounting lock")
 }
-// The credits linked to an invoice, cancelled ones aside, cannot exceed its total.
+// The credits of an invoice, cancelled ones aside, cannot exceed its total: of the one a credit is linked to, or of each that
+// a return's credit is over.
 function creditCap(record) {
-    if (!record.creditForInvoiceId) return
-    const source = one(I, {invoiceId: record.creditForInvoiceId})
-    const credited = rows(I, {creditForInvoiceId: record.creditForInvoiceId})
-        .filter(row => row.statusId !== "InvoiceCancelled")
-        .reduce((sum, row) => sum.add(row.invoiceTotal ?? 0), toDecimal(0))
-    if (credited.compare(source?.invoiceTotal ?? 0) > 0)
-        denied("CREDIT_EXCEEDS_INVOICE", "Credits cannot exceed the original invoice total")
+    const invoiceIds = record.creditForInvoiceId
+        ? [record.creditForInvoiceId]
+        : rows("mantle.order.return.ReturnItemBilling", {invoiceId: record.invoiceId}).map(row => row.originalInvoiceId)
+    for (const invoiceId of new Set(invoiceIds.filter(Boolean)))
+        if (lib.creditedTotal(invoiceId).compare(one(I, {invoiceId})?.invoiceTotal ?? 0) > 0)
+            denied("CREDIT_EXCEEDS_INVOICE", "Credits cannot exceed the original invoice total")
 }
 
 // The invoice and its organization for a read, a write or an approval: the side's permission, the organization the user
@@ -667,11 +667,8 @@ function creditLines(p) {
     const record = one(I, {invoiceId: p.invoiceId})
     const scope = {organizationPartyId: p.organizationPartyId, receivable: p.receivable, partyId: p.partyId}
     const amount = ec.l10n.roundCurrency(toDecimal(p.amount), record.currencyUomId)
-    const credited = rows(I, {creditForInvoiceId: p.invoiceId})
-        .filter(row => row.statusId !== "InvoiceCancelled")
-        .reduce((sum, row) => sum.add(row.invoiceTotal ?? 0), toDecimal(0))
     const originalTotal = toDecimal(record.invoiceTotal ?? 0)
-    if (credited.add(amount).compare(originalTotal) > 0)
+    if (lib.creditedTotal(p.invoiceId).add(amount).compare(originalTotal) > 0)
         denied("CREDIT_EXCEEDS_INVOICE", "Credits cannot exceed the original invoice total")
     const lines = Array.from(
         find("mantle.account.invoice.InvoiceItem", {invoiceId: p.invoiceId}).orderBy("invoiceItemSeqId").list()

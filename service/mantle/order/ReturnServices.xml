@@ -823,8 +823,9 @@ along with this software (see the LICENSE.md file). If not, see
             Only processes responses for items with no response already (responseDate == null).
 
             With settlement (settle#Return, which has checked eligibility, authority and the caps under lock) it responds
-            for the quantities given whatever the item's status and earlier responses, links each billing to its receipt
-            and original invoice line, adds to the item's response amount, refunds through create#RefundPayment against
+            for the quantities given whatever the item's status and earlier responses, credits an item in a line for each
+            invoice line that billed it, links each billing to its receipt and original invoice line, adds to the item's
+            response amount, refunds through create#RefundPayment against
             the original payments (refundSources) as promised refunds for the credit memo, leaves the credit memo in process
             for settle#Return to finalize, records a replaced quantity on the item, and completes no item.
         </description>
@@ -832,9 +833,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="returnId" required="true"/>
             <parameter name="returnItemSeqId"><description>If not specified try processing all items (most common)</description></parameter>
             <parameter name="settlement" type="Map"><description>From settle#Return: quantities (returnItemSeqId to
-                quantity), receipts (returnItemSeqId to assetReceiptId), originals (returnItemSeqId to a map of invoiceId and
-                invoiceItemSeqId), unitAmounts (returnItemSeqId to the unit amount credited), billings (returnItemSeqId to what
-                ReturnSettlement.js creditFor answers for the quantity), refundSources (maps of paymentId and amount), and
+                quantity), receipts (returnItemSeqId to assetReceiptId), billings (returnItemSeqId to the parts of its credit,
+                one for each invoice line that billed it: what ReturnSettlement.js creditFor answers with the price,
+                originalInvoiceId and originalInvoiceItemSeqId), refundSources (maps of paymentId and amount), and
                 billingFields for each ReturnItemBilling. The quantities are in stock units.</description></parameter>
         </in-parameters>
         <out-parameters>
@@ -891,15 +892,15 @@ along with this software (see the LICENSE.md file). If not, see
                     <!-- Groovy || treated a zero as false, so each of these takes the first non-null non-zero value -->
                     <set field="itemQuantity" from="toDecimal([returnItem.receivedQuantity, returnItem.returnQuantity].find((qty) =&gt; qty != null &amp;&amp; !toDecimal(qty).isZero()) ?? 0)"/>
                     <set field="itemAmount" from="toDecimal([returnItem.returnPrice, orderItem?.unitAmount].find((amt) =&gt; amt != null &amp;&amp; !toDecimal(amt).isZero()) ?? 0)"/>
-                    <if condition="settlement &amp;&amp; settlement.unitAmounts?.[returnItem.returnItemSeqId] != null">
-                        <set field="itemAmount" from="toDecimal(settlement.unitAmounts[returnItem.returnItemSeqId])"/></if>
                     <!-- what came back is in stock units; its credit is in the order line's unit, at its price (LineUnits.js) -->
-                    <set field="itemBill" from="settlement ? settlement.billings[returnItem.returnItemSeqId]
-                            : ec.resource.script('component://mr-mantle/service/mantle/order/ReturnSettlement.js')
-                                .creditFor(returnHeader, returnItem, orderItem, itemQuantity, itemAmount)"/>
-                    <set field="amountRemaining" from="ec.l10n.roundCurrency(!settlement &amp;&amp; returnItem.responseAmount != null
-                            &amp;&amp; !toDecimal(returnItem.responseAmount).isZero() ? toDecimal(returnItem.responseAmount)
-                                : toDecimal(itemBill.quantity).multiply(itemBill.amount), returnHeader?.currencyUomId || null)"/>
+                    <set field="itemBills" from="settlement ? Array.from(settlement.billings[returnItem.returnItemSeqId])
+                            : [ec.resource.script('component://mr-mantle/service/mantle/order/ReturnSettlement.js')
+                                .creditFor(returnHeader, returnItem, orderItem, itemQuantity, itemAmount)]"/>
+                    <set field="amountRemaining" from="!settlement &amp;&amp; returnItem.responseAmount != null
+                            &amp;&amp; !toDecimal(returnItem.responseAmount).isZero()
+                                ? ec.l10n.roundCurrency(toDecimal(returnItem.responseAmount), returnHeader?.currencyUomId || null)
+                                : itemBills.reduce((total, bill) =&gt; total.add(ec.l10n.roundCurrency(
+                                    toDecimal(bill.quantity).multiply(bill.amount), returnHeader?.currencyUomId || null)), toDecimal(0))"/>
                     <if condition="amountRemaining.isZero()">
                         <message>Return Item ${returnId}:${returnItem.returnItemSeqId} has no amount, not processing credit response</message>
                         <script>remainingAmountBySeqId[returnItem.returnItemSeqId] = toDecimal(0)</script>
@@ -927,6 +928,7 @@ along with this software (see the LICENSE.md file). If not, see
                                         description:'Return ' + returnId}"/>
                         </if>
                     </if>
+                    <iterate list="itemBills" entry="itemBill">
                     <!-- create return credit memo InvoiceItem -->
                     <service-call name="mantle.account.InvoiceServices.create#InvoiceItem" out-map="retInvItemOut" out-map-add-to-existing="false"
                             in-map="{invoiceId:returnInvoiceId, itemTypeEnumId:returnItem.itemTypeEnumId, description:returnItem.description,
@@ -936,11 +938,12 @@ along with this software (see the LICENSE.md file). If not, see
                     <!-- a settlement links the receipt and the original invoice line; Mantle's own responses leave them -->
                     <service-call name="create#mantle.order.return.ReturnItemBilling" in-map="Object.assign({returnId:returnId,
                             returnItemSeqId:returnItem.returnItemSeqId, invoiceId:returnInvoiceId,
-                            invoiceItemSeqId:retInvItemOut.invoiceItemSeqId, quantity:itemBill.share, amount:itemAmount},
+                            invoiceItemSeqId:retInvItemOut.invoiceItemSeqId, quantity:itemBill.share,
+                            amount:settlement ? itemBill.price : itemAmount},
                             settlement ? Object.assign({assetReceiptId:settlement.receipts?.[returnItem.returnItemSeqId],
-                                originalInvoiceId:settlement.originals?.[returnItem.returnItemSeqId]?.invoiceId,
-                                originalInvoiceItemSeqId:settlement.originals?.[returnItem.returnItemSeqId]?.invoiceItemSeqId},
-                                settlement.billingFields) : {})"/>
+                                originalInvoiceId:itemBill.originalInvoiceId,
+                                originalInvoiceItemSeqId:itemBill.originalInvoiceItemSeqId}, settlement.billingFields) : {})"/>
+                    </iterate>
 
                     <!-- old approach: adjust original invoice
                     <entity-find entity-name="mantle.order.OrderItemBilling" list="oibList">

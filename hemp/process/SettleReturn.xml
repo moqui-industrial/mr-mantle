@@ -31,8 +31,8 @@ along with this software (see the LICENSE.md file). If not, see
         with an inspection.</text></step>
     <step id="t987t"><text>Where a settlement is required, work out what each line may get at most, from what was
         invoiced for it, at the price of the unit it was sold in.</text></step>
-    <step id="t9qgf"><text>Record a credit memo, and keep it as a credit, pay it back or order a replacement, as
-        agreed.</text></step>
+    <step id="t9qgf"><text>Record a credit memo over the invoices that billed the line, never more of one than it
+        billed, and keep it as a credit, pay it back or order a replacement, as agreed.</text></step>
     <step id="tqbql"><text>Ask the payment processor for each refund on its own, and show one that is pending or
         declined.</text></step>
     <step id="tn748"><text>Complete each line that is settled, and the return when all are.</text></step>

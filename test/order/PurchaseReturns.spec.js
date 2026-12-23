@@ -435,6 +435,43 @@ feature("a billed return credited and an unbilled return replaced leave their bi
     }
 })
 
+// eight on two bills of four, six sent back with a discount of 3.00: a credit for each bill, of what it billed and its share
+// of the discount
+feature("a supplier return of stock billed on two bills credits each bill for its own", {
+    when() {
+        const source = received(8)
+        const billIds = [0, 1].map(() => {
+            const billId = supplierBill(4)
+            as("ap", M + "apply#InvoiceMatch", {invoiceId: billId, allocationList: allocations(billId, source, 4)})
+            for (const statusId of ["InvoiceReceived", "InvoiceApproved"])
+                if (one("mantle.account.invoice.InvoiceAndOrganization", {invoiceId: billId, direction: "payable"}).statusId != statusId)
+                    ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js").set({invoiceId: billId, direction: "payable", statusId})
+            return billId
+        })
+        const {returnId, returnItemSeqId} = sentBack(source, 6, "RrspCredit")
+        svc("create#mantle.order.return.ReturnItem", {returnId, parentItemSeqId: returnItemSeqId, statusId: "ReturnShipped",
+            itemTypeEnumId: "ItemDiscount", returnQuantity: 1, returnPrice: -3})
+        const preview = as("ap", R + "preview#ReturnSettlement", {returnId})
+        const settled = as("ap", R + "settle#Return", {returnId, previewVersion: preview.previewVersion, operationKey: key()})
+        return {
+            preview,
+            settled,
+            credits: Array.from(settled.creditInvoiceIds || []).map(invoiceId => {
+                const memo = one("mantle.account.invoice.Invoice", {invoiceId})
+                return [billIds.indexOf(memo.creditForInvoiceId), toDecimal(memo.invoiceTotal).toNumber()]
+            }),
+            item: one("mantle.order.return.ReturnItem", {returnId, returnItemSeqId})
+        }
+    },
+    then({preview, settled, credits, item}) {
+        toDecimal(preview.creditTotal).eq(27)
+        settled.error == ""
+        credits == [[0, 18], [1, 9]]
+        toDecimal(item.responseAmount).eq(27)
+        item.statusId == "ReturnCompleted"
+    }
+})
+
 feature("two of three dozen received by the piece match a bill of two dozen, not of three; pieces sent back are credited in dozens", {
     when() {
         const pieces = prefix + "_PIECE", dozen = prefix + "_dz"
