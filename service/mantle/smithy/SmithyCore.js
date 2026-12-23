@@ -1042,10 +1042,11 @@ function resolvePath(siteId, path) {
     return missing()
 }
 /* Whether the caller sees a repository's runs, r its evaluated rights: with pipelines on whoever views the repository, and
- * with pipelines off only who manages it, a Maintainer, for the record of what has run. */
+ * with pipelines off only who manages it, a Maintainer, for the record of what has run, when anything has. */
 function seesPipelines(r) {
     if (r.repo.pipelinesEnabled === "Y") return true
-    return r.rank >= RANK.SmrMaintainer && !!ec.user.userId && !r.access.suspended && confirmedAddress().currentConfirmed()
+    if (r.rank < RANK.SmrMaintainer || !ec.user.userId || r.access.suspended || !confirmedAddress().currentConfirmed()) return false
+    return find("moqui.resource.GitPipelineRun", {repositoryId: r.repo.repositoryId}).limit(1).count() > 0
 }
 ;({
     M,
