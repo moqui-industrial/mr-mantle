@@ -12,10 +12,13 @@ const T = "mantle.account.PaymentTestServices.",
     PAYMENT = "mantle.account.payment.Payment",
     SEND = "mantle.account.method.PaymentGatewaySend",
     ANSWER = "mantle.account.method.PaymentGatewayResponse"
+const hour = 3600000
 const gateways = {
     PHD_HELD: ["alwaysPending", "alwaysPending#PaymentDetails"],
     PHD_HELD_APPROVED: ["alwaysPending", "alwaysApprove#PaymentDetails"],
     PHD_HELD_NO_LOOKUP: ["alwaysPending", null],
+    PHD_LOST: ["alwaysConflict", "alwaysPending#PaymentDetails"],
+    PHD_LOST_BROKEN: ["alwaysConflict", "missing#PaymentDetails"],
     PHD_APPROVED: ["alwaysApprove", null],
     PHD_DECLINED: ["alwaysDecline", null]
 }
@@ -61,6 +64,12 @@ const alertsOf = ({orderId}, username = state.finance) =>
         .alerts.filter(alert => String(alert.key).startsWith("payment"))
         .map(alert => alert.key + (alert.action ? " " + alert.action : ""))
         .join()
+// as if the payment had been sent some hours earlier
+function sentBefore({paymentId}, hours) {
+    const date = new Date(Date.now() - hours * hour)
+    find(SEND, {paymentId}).updateAll({sentDate: date})
+    find(ANSWER, {paymentId, paymentOperationEnumId: "PgoAuthorize"}).updateAll({transactionDate: date})
+}
 
 spec({
     setupSpec() {
@@ -161,6 +170,41 @@ feature("only a decision of the gateway ends its review: a lookup that finds it 
         errors == ["", ""]
         recorded == ["PmntAuthorized 20", "TEST-PENDING", "PmntDeclined 20"]
         later === "authorized"
+    }
+})
+
+feature("a lookup that cannot tell a day after the send: what the gateway did may be recorded by hand beside it", {
+    when() {
+        const out = {}
+        for (const gateway of ["PHD_HELD", "PHD_LOST", "PHD_LOST_BROKEN"]) {
+            const order = paidOrder(gateway)
+            const steps = []
+            // asked at once, then a day later without and with another try
+            lookup(order)
+            steps.push(actions(order), code(record(order, {referenceNum: "REF-2"})))
+            sentBefore(order, 25)
+            find(ANSWER, {paymentId: order.paymentId}).updateAll({lookupDate: null})
+            steps.push(actions(order))
+            lookup(order)
+            steps.push(actions(order), alertsOf(order), record(order, {referenceNum: "REF-2"}).error, now(order), sent(order))
+            out[gateway] = steps
+        }
+        return out
+    },
+    then({PHD_HELD, PHD_LOST, PHD_LOST_BROKEN}) {
+        const steps = (reason, alert) => [
+            "lookup " + reason,
+            "GATEWAY_ACTION_UNAVAILABLE",
+            "lookup " + reason,
+            "lookup,record " + reason,
+            alert + " lookup",
+            "",
+            "PmntAuthorized 20",
+            1
+        ]
+        PHD_HELD == steps("GATEWAY_OUTCOME_PENDING", "paymentHeld")
+        PHD_LOST == steps("GATEWAY_OUTCOME_UNKNOWN", "paymentUnknown")
+        PHD_LOST_BROKEN == steps("GATEWAY_OUTCOME_UNKNOWN", "paymentUnknown")
     }
 })
 

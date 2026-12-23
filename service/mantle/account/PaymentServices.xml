@@ -4385,8 +4385,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="paymentGatewayConfigId"/>
             <parameter name="gatewayDescription"/>
             <parameter name="actionList" type="List"><description>Of authorize, capture, release, refund, lookup and record;
-                only lookup while the payment has an unknown or undecided outcome, or record at a gateway with no
-                lookup (record#PaymentGatewayOutcome)</description></parameter>
+                only lookup while the payment has an unknown or undecided outcome, record at a gateway with no lookup
+                (record#PaymentGatewayOutcome), and both once a lookup a day after the send could not tell</description></parameter>
             <parameter name="outcomeUnknown" type="Boolean"><description>A gateway operation of the payment (or of its
                 refund) lost its answer and is not resolved yet: no new mutation until a lookup, or a person where the
                 gateway has none, resolves it</description></parameter>
@@ -4427,8 +4427,10 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- none of its own when it is a refund payment's -->
             <set field="openOperation" from="gatewaySends.openOperation(payment)"/>
             <if condition="outcomeUnknown || openOperation">
-                <set field="actionList" from="(openOperation ? openOperation.hasLookup : gatewayConfig?.detailsServiceName) ? ['lookup']
-                        : openOperation ? ['record'] : []"/>
+                <set field="actionList" from="[
+                        ['lookup', openOperation ? openOperation.hasLookup : !!gatewayConfig?.detailsServiceName],
+                        ['record', !!openOperation?.canRecord]
+                    ].filter(([action, allowed]) =&gt; allowed).map(([action]) =&gt; action)"/>
                 <set field="reasonCode" from="outcomeUnknown ? 'GATEWAY_OUTCOME_UNKNOWN' : 'GATEWAY_OUTCOME_PENDING'"/>
                 <return/>
             </if>
@@ -4677,8 +4679,9 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="lookup" noun="PaymentGatewayDetails" allow-remote="false">
         <description>Ask the payment's gateway for its transaction details (get#SinglePaymentGatewayDetails through the
             gateway's detailsServiceName), which update the payment's status when the gateway's differs: a pending capture
-            the gateway approved is delivered, a pending refund delivered and applied to its original. Needs the lookup
-            action of get#PaymentGatewayActions.</description>
+            the gateway approved is delivered, a pending refund delivered and applied to its original. It is asked in a
+            transaction of its own, and a lookup that could not tell, or failed, is noted (lookupDate). Needs the lookup action of
+            get#PaymentGatewayActions.</description>
         <in-parameters>
             <parameter name="organizationPartyId"/>
             <parameter name="paymentId" required="true"/>
@@ -4689,19 +4692,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="statusId"/>
         </out-parameters>
         <actions>
-            <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment" for-update="true"
-                    disable-authz="true"/>
-            <service-call name="mantle.account.PaymentServices.get#PaymentGatewayActions" out-map="gatewayOut"
-                    in-map="{paymentId:paymentId, organizationPartyId:organizationPartyId}"/>
-            <if condition="!gatewayOut.actionList.includes('lookup')">
-                <return error="true" message="GATEWAY_ACTION_UNAVAILABLE: Payment ${paymentId} cannot be looked up now"/>
-            </if>
-            <set field="previousStatusId" from="payment.statusId"/>
-            <service-call name="mantle.account.PaymentServices.get#SinglePaymentGatewayDetails" out-map="detailOut"
-                    in-map="{paymentId:paymentId}"/>
-            <set field="paymentGatewayResponseId" from="detailOut.paymentGatewayResponseId"/>
-            <entity-find-one entity-name="mantle.account.payment.Payment" value-field="after" disable-authz="true"/>
-            <set field="statusId" from="after.statusId"/>
+            <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/account/GatewaySends.js')
+                .lookUp({organizationPartyId, paymentId}))</script>
         </actions>
     </service>
 
@@ -4710,7 +4702,8 @@ along with this software (see the LICENSE.md file). If not, see
         <description>Record what a payment's gateway did with an operation whose answer is not known or that it still decides, as a
             person found it at the gateway: done, or not done, after which the operation may be sent again; an authorization held
             for review that was not done is declined. The payment changes as it does when a lookup finds the same. Only where the
-            gateway has no lookup: needs the record action of get#PaymentGatewayActions, so payment edit authority. The reason and the user are kept in the payment's gateway history
+            gateway has no lookup, or once one a day after the send could not tell: needs the record action of
+            get#PaymentGatewayActions, so payment edit authority. The reason and the user are kept in the payment's gateway history
             (GatewaySends.js recordOutcome).</description>
         <in-parameters>
             <parameter name="organizationPartyId"/>

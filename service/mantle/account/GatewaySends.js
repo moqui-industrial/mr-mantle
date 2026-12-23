@@ -25,7 +25,7 @@
 //   is for the payment as it was sent.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
-const {find, one, rows, call, denied, ms} = lib
+const {find, one, rows, call, probe, denied, ms} = lib
 const SEND = "mantle.account.method.PaymentGatewaySend"
 const R = "mantle.account.method.PaymentGatewayResponse"
 const P = "mantle.account.payment.Payment"
@@ -205,9 +205,11 @@ function undecided(payment) {
 const onPage = paymentId => rows("mantle.account.payment.PortalPaymentAttempt", {paymentId}).some(row => !row.settledDate)
 // Whether a payment is held for its gateway's review: not one whose customer still pays at the gateway.
 const held = payment => !!undecided(payment) && !onPage(payment.paymentId)
+const dayMillis = 86400000
 // The payment's last operation whose outcome is not known, or, held Y, that its gateway still decides; or null. One of a refund is
 // its refund payment's. With what a person may do about it: ask the gateway (hasLookup), which also records an approval its send
-// has, or where it has no lookup record by hand what it did.
+// has, and record by hand what the gateway did (canRecord): where it has no lookup, or where one made a day or more after the
+// send could not tell.
 function openOperation(payment) {
     const {paymentId} = payment
     const lost =
@@ -215,7 +217,7 @@ function openOperation(payment) {
         unknownAnswers(paymentId).find(answer => (answer.refundPaymentId || paymentId) === paymentId)
     const row = lost || undecided(payment)
     if (!row) return null
-    const {paymentGatewayConfigId, paymentOperationEnumId, amount, amountUomId, referenceNum} = row
+    const {paymentGatewayConfigId, paymentOperationEnumId, amount, amountUomId, referenceNum, lookupDate} = row
     const config = paymentGatewayConfigId && one("mantle.account.method.PaymentGatewayConfig", {paymentGatewayConfigId})
     const hasLookup = !!config?.detailsServiceName || row.resultSuccess === "Y"
     const sentDate = row.sentDate || row.transactionDate
@@ -228,7 +230,9 @@ function openOperation(payment) {
         sentDate,
         paymentGatewayResponseId: row.paymentGatewayResponseId || null,
         held: !lost,
-        hasLookup
+        hasLookup,
+        // no lookup yet is a time of 0
+        canRecord: !hasLookup || ms(lookupDate) - ms(sentDate) >= dayMillis
     }
 }
 // Why the gateway's answer is still to come, {reasonCode, message}, or null: its answer was lost, it still decides, or the
@@ -352,6 +356,41 @@ function settleUndecided(payment, {operationFound, gatewayStatusId, paymentGatew
             outcomeFound: refused ? "N" : "Y"
         })
 }
+// lookup#PaymentGatewayDetails. The gateway is asked in a transaction of its own, so a lookup that fails is noted as one that could
+// not tell too.
+function lookUp({paymentId, organizationPartyId}) {
+    const {actionList} = call(SVC + "get#PaymentGatewayActions", {paymentId, organizationPartyId})
+    if (!Array.from(actionList || []).includes("lookup"))
+        denied("GATEWAY_ACTION_UNAVAILABLE", "Payment " + paymentId + " cannot be looked up now")
+    const previousStatusId = one(P, {paymentId}).statusId
+    let out = {}
+    try {
+        out = probe(SVC + "get#SinglePaymentGatewayDetails", {paymentId})
+    } finally {
+        noteLookup(paymentId)
+    }
+    return {
+        paymentGatewayResponseId: out.paymentGatewayResponseId,
+        previousStatusId,
+        statusId: one(P, {paymentId}).statusId
+    }
+}
+function noteLookup(paymentId) {
+    try {
+        apart("noting the lookup of", () => {
+            find(P, {paymentId}).forUpdate(true).one()
+            recordLost(paymentId)
+            const open = openOperation(one(P, {paymentId}))
+            if (open)
+                call("update#" + R, {
+                    paymentGatewayResponseId: open.paymentGatewayResponseId,
+                    lookupDate: ec.user.nowTimestamp
+                })
+        })
+    } catch (failed) {
+        ec.logger.error("The lookup of payment " + paymentId + " is not noted: " + failed.message)
+    }
+}
 // The payments with a send left for some minutes, the oldest first, for the job that asks the gateways. One whose payment was
 // never saved is logged each time: only the gateway's own records show what it holds.
 function leftPayments(limit) {
@@ -378,7 +417,7 @@ function leftPayments(limit) {
         .map(row => row.paymentId)
 }
 
-// record#PaymentGatewayOutcome: what a person found at a gateway that has no lookup.
+// record#PaymentGatewayOutcome: what a person found at a gateway that cannot be asked, or that could not tell for a day.
 const doneStatuses = {
     PgoAuthorize: "PmntAuthorized",
     PgoAuthAndCapture: "PmntDelivered",
@@ -463,6 +502,7 @@ function recordOutcome(p) {
     recordLost,
     recordLostOf,
     settleUndecided,
+    lookUp,
     leftPayments,
     recordOutcome
 })

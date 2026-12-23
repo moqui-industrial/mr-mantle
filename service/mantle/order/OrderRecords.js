@@ -452,7 +452,8 @@ function holdTypes(facts, so) {
 
 // ===== payments =====
 // What one who may change the payment's money may do about an answer of its gateway that is not known or still to come: ask the
-// gateway, or record what it did where it has no lookup (get#PaymentGatewayActions). None for who may not see the payment in Accounting.
+// gateway, or record what it did where asking does not tell (get#PaymentGatewayActions). None for who may not see the payment in
+// Accounting.
 function outcomeActions(paymentId, open) {
     if (!open || !access.has("PAYMENT_EDIT")) return []
     try {
