@@ -80,6 +80,10 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="statusId" type="id" enable-audit-log="true"/>
         <field name="processingStatusId" type="id" enable-audit-log="true">
             <description>Sub-status for use when statusId=OrderProcessing for custom pre-approve status flows</description></field>
+        <!-- hemp: mr-mantle:data-statement/Order#d6koj -->
+        <field name="holdReturnStatusId" type="id"><description>While the order is on hold, the status it had before and returns
+            to when no reason holds it any more (OrderPart has its own). Only update#OrderStatus writes it, with the
+            status.</description></field>
         <!-- hemp: mr-mantle:data-statement/Order#d6d6g -->
         <field name="orderRevision" type="number-integer"/>
 
@@ -494,6 +498,10 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="partName" type="text-medium"/>
         <!-- hemp: mr-mantle:data-statement/Order#dvx4d -->
         <field name="statusId" type="id" enable-audit-log="true"/>
+        <!-- hemp: mr-mantle:data-statement/Order#d6koj -->
+        <field name="holdReturnStatusId" type="id"><description>While the part is on hold, the status it had before and returns to
+            when no reason holds it or its order any more: a part approved on its own stays approved. Only update#OrderStatus
+            writes it, with the status.</description></field>
 
         <!-- hemp: mr-mantle:data-statement/Order#d1l5w -->
         <field name="vendorPartyId" type="id" enable-audit-log="update">
@@ -675,8 +683,9 @@ along with this software (see the LICENSE.md file). If not, see
         <description>Why an order (or one of its parts) is on hold: a credit, change, purchase or manual reason, the record that
             caused it (recordEntityName and recordId: a change request, a payment, an invoice; a credit hold's release is an approval of the hold,
             kind AakCreditHold), who placed it and when, and who released it,
-            when and why. The order is on OrderHold while any reason is open; release#OrderHold releases one reason and moves
-            the order back (to returnStatusId, Approved by default) only when no other reason is open.</description>
+            when and why. An order or a part is on OrderHold while a reason is open on it, or on its whole order;
+            release#OrderHold releases one reason and moves what no other reason holds back, each to its own status before the hold
+            (holdReturnStatusId of the order and of the part).</description>
         <field name="orderHoldReasonId" type="id" is-pk="true"/>
         <field name="orderId" type="id"/>
         <field name="orderPartSeqId" type="id"/>
@@ -684,8 +693,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="recordEntityName" type="text-medium"/>
         <field name="recordId" type="id"/>
         <field name="holdComment" type="text-medium" enable-audit-log="true"/>
-        <field name="returnStatusId" type="id"><description>The status the order returns to when its last reason is
-            released.</description></field>
+        <field name="returnStatusId" type="id"><description>The status of the order, or of the reason's part, before the hold. An
+            order or a part with no holdReturnStatusId returns to it.</description></field>
         <field name="placedByUserId" type="id"/>
         <field name="placedDate" type="date-time"/>
         <field name="releasedByUserId" type="id" enable-audit-log="true"/>

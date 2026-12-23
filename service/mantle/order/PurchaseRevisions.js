@@ -127,9 +127,9 @@ function awaitingApproval(po) {
     const current = revisionState(po.order)
     return po.order.statusId === "OrderHold" && current.state === "applied" ? current.hold : null
 }
-// Release a revision's Change hold as release#OrderHold does (the order back to the reason's return status when no other
-// reason is open), by the approval of the revision or the buyer's cancel of an unapplied change: the hold is the revision's
-// lock, not a release by OhtChange's permission. Answers the order's status after.
+// Release a revision's Change hold as release#OrderHold does (OrderHolds.js returnFromHold), by the approval of the revision or the
+// buyer's cancel of an unapplied change: the hold is the revision's lock, not a release by OhtChange's permission. Answers the
+// order's status after.
 function releaseRevisionHold(hold, comment) {
     return uncounted(hold.orderId, () => {
         call("update#" + HOLD, {
@@ -138,16 +138,8 @@ function releaseRevisionHold(hold, comment) {
             releasedDate: ec.user.nowTimestamp,
             releaseComment: comment
         })
-        const order = one(ORDER, {orderId: hold.orderId})
         const stillHeld = rows(HOLD, {orderId: hold.orderId}).some(row => !row.releasedDate)
-        if (!stillHeld && order.statusId === "OrderHold") {
-            const returnTo = hold.returnStatusId || "OrderPlaced"
-            call("mantle.order.OrderServices.update#OrderStatus", {
-                orderId: hold.orderId,
-                statusId: returnTo,
-                approvedDate: returnTo === "OrderApproved" ? ec.user.nowTimestamp : null
-            })
-        }
+        ec.resource.script("component://mr-mantle/service/mantle/order/OrderHolds.js").returnFromHold(hold)
         return {statusId: one(ORDER, {orderId: hold.orderId}).statusId, stillHeld}
     })
 }

@@ -37,9 +37,8 @@ const groupBy = (list, field) => {
 // ===== the order, read once =====
 // The order's rows, each kind read when it is first asked for and kept: order, parts and items (in their order), sources
 // (shipment item sources), shipments, issuances, reservations, billings, invoiceIds, returnItems, holds, payments
-// (OrderGroups.js displayPayments), lines (lineFacts of every line), recordedLines (the ids of the lines another record names,
-// which keeps them from being deleted) and heldFrom (the status each part had before it was last held). With an orderItemSeqId, the
-// rows of that line alone.
+// (OrderGroups.js displayPayments), lines (lineFacts of every line) and recordedLines (the ids of the lines another record names,
+// which keeps them from being deleted). With an orderItemSeqId, the rows of that line alone.
 function factsOf(orderId, orderItemSeqId = null) {
     const facts = {orderId: String(orderId)}
     const key = orderItemSeqId == null ? {orderId} : {orderId, orderItemSeqId: String(orderItemSeqId)}
@@ -69,22 +68,6 @@ function factsOf(orderId, orderItemSeqId = null) {
         )
     )
     lazy("lines", () => linesFrom(facts))
-    lazy(
-        "heldFrom",
-        () =>
-            new Map(
-                Array.from(
-                    find("moqui.entity.EntityAuditLog", {
-                        changedEntityName: PART,
-                        changedFieldName: "statusId",
-                        pkPrimaryValue: facts.orderId,
-                        newValueText: "OrderHold"
-                    })
-                        .orderBy("changedDate,auditHistorySeqId")
-                        .list()
-                ).map(row => [String(row.pkSecondaryValue), row.oldValueText])
-            )
-    )
     lazy("recordedLines", () => {
         const named = entityName => Array.from(find(entityName, key).selectField("orderItemSeqId").distinct(true).list())
         const lists = [named("mantle.product.asset.AssetDetail"), named("mantle.request.RequestItemOrder")]
@@ -100,26 +83,18 @@ function factsOf(orderId, orderItemSeqId = null) {
 }
 // The holds of the order still open.
 const openHolds = facts => facts.holds.filter(row => !row.releasedDate)
-// The status an order, or the part given, counts as when it is asked what may be done with it: its own, and on hold the one its
-// holds return it to. A hold takes no approval away: what was approved or sent before it still counts as that, a part approved on
-// its own too when the whole order is held, whose hold returns to the order's status.
-function standingStatus(facts, part = null) {
-    const {statusId} = part || facts.order
+// The status an order, or the part given, counts as when it is asked what may be done with it: its own, and on hold the one it had
+// before and returns to. A hold takes no approval away: what was approved or sent before it still counts as that. One with no
+// holdReturnStatusId counts as its open reasons say, or the one just released.
+function standingStatus(facts, part = null, released = null) {
+    const {statusId, holdReturnStatusId} = part || facts.order
     if (statusId !== "OrderHold") return statusId
-    const returns = openHolds(facts)
+    if (holdReturnStatusId) return holdReturnStatusId
+    const returns = (released ? [released] : openHolds(facts))
         .filter(row => !row.orderPartSeqId || (part && row.orderPartSeqId === part.orderPartSeqId))
-        .map(row => row.returnStatusId || "OrderPlaced")
-    const approved = returns.find(status => approvedStatuses.includes(status))
-    if (approved) return approved
-    if (part) {
-        const before = facts.heldFrom.get(String(part.orderPartSeqId))
-        if (approvedStatuses.includes(before)) return before
-    } else {
-        // every part approved, each held on its own
-        const parts = facts.parts.map(row => standingStatus(facts, row))
-        if (parts.length && parts.every(status => approvedStatuses.includes(status))) return parts[0]
-    }
-    return returns.find(status => status === "OrderProcessing") || returns[0] || statusId
+        .map(row => row.returnStatusId)
+        .filter(Boolean)
+    return returns.find(status => approvedStatuses.includes(status)) || returns[0] || "OrderPlaced"
 }
 
 // ===== a line's quantities =====

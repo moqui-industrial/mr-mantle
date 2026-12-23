@@ -47,8 +47,8 @@ General Order Placement and eCommerce Usage
         </description>
         <in-parameters>
             <auto-parameters entity-name="mantle.order.OrderHeader" include="nonpk"><exclude field-name="remainingSubTotal"/>
-                <exclude field-name="grandTotal"/></auto-parameters>
-            <auto-parameters entity-name="mantle.order.OrderPart" include="nonpk"/>
+                <exclude field-name="grandTotal"/><exclude field-name="holdReturnStatusId"/></auto-parameters>
+            <auto-parameters entity-name="mantle.order.OrderPart" include="nonpk"><exclude field-name="holdReturnStatusId"/></auto-parameters>
 
             <parameter name="statusId" default-value="OrderOpen">
                 <description>The initial statusId for both header and part.</description></parameter>
@@ -157,7 +157,7 @@ General Order Placement and eCommerce Usage
             <parameter name="orderId" required="true"/>
             <auto-parameters entity-name="mantle.order.OrderHeader" include="nonpk"><exclude field-name="statusId"/>
                 <exclude field-name="orderRevision"/><exclude field-name="remainingSubTotal"/>
-                <exclude field-name="grandTotal"/></auto-parameters>
+                <exclude field-name="grandTotal"/><exclude field-name="holdReturnStatusId"/></auto-parameters>
         </in-parameters>
         <actions>
             <entity-find-one entity-name="mantle.order.OrderHeader" value-field="orderHeader"/>
@@ -172,7 +172,7 @@ General Order Placement and eCommerce Usage
             use the returned orderId with the new part and its lines.</description>
         <in-parameters>
             <parameter name="orderId" required="true"/>
-            <auto-parameters entity-name="mantle.order.OrderPart" include="nonpk"/>
+            <auto-parameters entity-name="mantle.order.OrderPart" include="nonpk"><exclude field-name="holdReturnStatusId"/></auto-parameters>
             <parameter name="statusId" default-value="OrderOpen"/>
         </in-parameters>
         <out-parameters>
@@ -202,7 +202,8 @@ General Order Placement and eCommerce Usage
         <in-parameters>
             <parameter name="orderId" required="true"/>
             <parameter name="orderPartSeqId" required="true"/>
-            <auto-parameters entity-name="mantle.order.OrderPart" include="nonpk"/>
+            <!-- holdReturnStatusId is a hold's to write (update#OrderStatus) -->
+            <auto-parameters entity-name="mantle.order.OrderPart" include="nonpk"><exclude field-name="holdReturnStatusId"/></auto-parameters>
             <parameter name="lastUpdatedStamp" type="Timestamp"><description>The order part's, as the form read it: a save of one changed
                 since is refused (REVISION_CHANGED). With none there is no check</description></parameter>
         </in-parameters>
@@ -1296,6 +1297,8 @@ General Order Placement and eCommerce Usage
             <parameter name="placedDate" type="Timestamp"/>
             <parameter name="approvedDate" type="Timestamp"/>
             <parameter name="completedDate" type="Timestamp"/>
+            <parameter name="holdReturnStatusId"><description>With OrderHold, the status to return to; by default the order's and
+                each part's own status before the hold</description></parameter>
         </in-parameters>
         <out-parameters><parameter name="oldStatusId"/><parameter name="statusChanged" type="Boolean"/></out-parameters>
         <actions>
@@ -1311,13 +1314,16 @@ General Order Placement and eCommerce Usage
                 <econdition field-name="orderId"/>
                 <econdition field-name="orderPartSeqId" ignore-if-empty="true"/>
             </entity-find>
+            <!-- on hold, the order and each part keep the status they had before (OrderFacts.js standingStatus) -->
+            <script>const returnOf = (row) =&gt; statusId != 'OrderHold' ? {holdReturnStatusId:null}
+                : row.statusId == 'OrderHold' ? {} : {holdReturnStatusId:holdReturnStatusId || row.statusId}</script>
             <iterate list="orderPartList" entry="orderPart">
                 <service-call name="update#mantle.order.OrderPart" out-map="context"
-                        in-map="{orderId:orderId, orderPartSeqId:orderPart.orderPartSeqId, statusId:statusId}"/>
+                        in-map="Object.assign({orderId:orderId, orderPartSeqId:orderPart.orderPartSeqId, statusId:statusId}, returnOf(orderPart))"/>
             </iterate>
 
             <!-- only update header status if no order part specified, or set status if all parts now same, etc like complete#OrderPart does -->
-            <set field="updateMap" from="{orderId:orderId, statusId:statusId}"/>
+            <set field="updateMap" from="Object.assign({orderId:orderId, statusId:statusId}, returnOf(orderHeader))"/>
             <if condition="placedDate != null &amp;&amp; orderHeader.placedDate == null"><script>updateMap.placedDate = placedDate</script></if>
             <if condition="approvedDate != null &amp;&amp; orderHeader.approvedDate == null"><script>updateMap.approvedDate = approvedDate</script></if>
             <if condition="completedDate != null &amp;&amp; orderHeader.completedDate == null"><script>updateMap.completedDate = completedDate</script></if>
@@ -1551,9 +1557,10 @@ General Order Placement and eCommerce Usage
     <service verb="hold" noun="Order" allow-remote="false">
         <description>Put an order (or one part) on hold for a reason (CX-ORDER-HOLD): an OrderHoldReason of the type
             (OrderHoldType: Credit, Change, Purchase, Manual, Payment) with its source record and comment, and the order (or the
-            part) to OrderHold when it is not already held. Reservations made when it was placed stay. The reason keeps the
-            status to return to (returnStatusId, by default the status before the hold, so an order held before its
-            approval goes back to Placed and its approval runs its checks again). A reason of the same type already open
+            part) to OrderHold when it is not already held. Reservations made when it was placed stay. The order and each part
+            keep the status to return to (holdReturnStatusId: returnStatusId, by default each one's own status before the hold, so
+            an order held before its approval goes back to Placed and its approval runs its checks again, and a part approved on
+            its own stays approved). A reason of the same type already open
             for the part is answered (alreadyHeld). Refuses an order that is not placed, processing, approved or held
             (ORDER_HOLD_STATE); a sent purchase order is first un-sent to Approved (D7), to which its release returns it. A
             Credit reason is placed only by the credit policy (CreditServices.evaluate#OrderCredit) and a Payment reason
@@ -1636,9 +1643,11 @@ General Order Placement and eCommerce Usage
                 <return/>
             </if>
             <set field="alreadyHeld" from="false"/>
-            <!-- already held: return where the open reasons return; else where the order (or part) is now -->
+            <!-- already held: return where it already does; else where the order (or part) is now -->
+            <set field="holdReturnStatusId" from="returnStatusId || null"/>
             <set field="returnStatusId" from="returnStatusId || (currentStatusId == 'OrderHold'
-                ? (Array.from(openList)[0]?.returnStatusId || 'OrderPlaced') : currentStatusId)"/>
+                ? ((orderPart ?? orderHeader).holdReturnStatusId || Array.from(openList)[0]?.returnStatusId || 'OrderPlaced')
+                : currentStatusId)"/>
             <service-call name="create#mantle.order.OrderHoldReason" out-map="created" disable-authz="true"
                     in-map="{orderId:orderId, orderPartSeqId:orderPartSeqId || null, holdTypeEnumId:holdTypeEnumId,
                         recordEntityName:recordEntityName || null, recordId:recordId || null,
@@ -1647,16 +1656,18 @@ General Order Placement and eCommerce Usage
             <set field="orderHoldReasonId" from="created.orderHoldReasonId"/>
             <if condition="currentStatusId != 'OrderHold'">
                 <service-call name="mantle.order.OrderServices.update#OrderStatus" disable-authz="true"
-                        in-map="{orderId:orderId, orderPartSeqId:orderPartSeqId || null, statusId:'OrderHold'}"/>
+                        in-map="{orderId:orderId, orderPartSeqId:orderPartSeqId || null, statusId:'OrderHold',
+                            holdReturnStatusId:holdReturnStatusId}"/>
             </if>
         </actions>
     </service>
     <!-- hemp: mr-mantle:process/HoldOrder -->
     <service verb="release" noun="OrderHold" allow-remote="false">
-        <description>Release one hold reason with a comment, recording who released it and when. The order (or the reason's
-            part) returns from OrderHold to the reason's return status only when no other reason is open on it (on that part,
-            or on the whole order), so one app's release never releases another's hold; a part's release touches only that
-            part. Needs the permission the reason's type names (enumCode), or for a Manual reason the approver of its part's side
+        <description>Release one hold reason with a comment, recording who released it and when. The order and its parts (or the
+            reason's part) return from OrderHold, each to the status it had before the hold, only when no other reason is open on
+            it (on that part, or on the whole order), so one app's release never releases another's hold; a part's release touches
+            only that part, and one cancelled or completed on hold stays so. stillHeld: another reason is open. Needs the
+            permission the reason's type names (enumCode), or for a Manual reason the approver of its part's side
             (SALES_ORDER_APPROVE in a sales scope that covers the seller on a sales part, PURCHASE_ORDER_APPROVE on a purchase
             part), or for a Change reason a person placed on a purchase part PURCHASE_HOLD_RELEASE (not a purchase revision's,
             which its approval or cancel releases); refuses a released reason (HOLD_ALREADY_RELEASED)
@@ -1714,21 +1725,12 @@ General Order Placement and eCommerce Usage
             </entity-find>
             <set field="stillHeld" from="Array.from(openList).some((row) =&gt; !orderPartSeqId || !row.orderPartSeqId
                 || row.orderPartSeqId == orderPartSeqId)"/>
-            <set field="orderPart" from="null"/>
-            <if condition="orderPartSeqId">
-                <entity-find-one entity-name="mantle.order.OrderPart" value-field="orderPart" disable-authz="true"/></if>
-            <set field="heldNow" from="(orderPart ?? orderHeader).statusId == 'OrderHold'"/>
-            <if condition="!stillHeld &amp;&amp; heldNow">
-                <set field="returnTo" from="reason.returnStatusId || 'OrderPlaced'"/>
-                <!-- a purchase revision's applied change under the approval gate returns to Placed for its approval
-                    (impl-purchasing P9 review; nothing changes with the gate off, Mantle's default) -->
-                <if condition="reason.holdTypeEnumId == 'OhtChange' &amp;&amp; reason.appliedRevision != null">
-                    <set field="returnTo" from="ec.resource.script('component://mr-mantle/service/mantle/order/PurchaseRevisions.js')
-                        .releaseReturn(reason, returnTo)"/></if>
-                <service-call name="mantle.order.OrderServices.update#OrderStatus" disable-authz="true"
-                        in-map="{orderId:orderId, orderPartSeqId:orderPartSeqId,  statusId:returnTo,
-                            approvedDate:(returnTo == 'OrderApproved' ? ec.user.nowTimestamp : null)}"/>
-            </if>
+            <!-- a purchase revision's applied change under the approval gate returns to Placed for its approval
+                (impl-purchasing P9 review; nothing changes with the gate off, Mantle's default) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderHolds.js').returnFromHold(reason,
+                (returnTo) =&gt; reason.holdTypeEnumId == 'OhtChange' &amp;&amp; reason.appliedRevision != null
+                    ? ec.resource.script('component://mr-mantle/service/mantle/order/PurchaseRevisions.js').releaseReturn(reason, returnTo)
+                    : returnTo)</script>
             <if condition="orderPartSeqId"><then>
                 <entity-find-one entity-name="mantle.order.OrderPart" value-field="orderPart" disable-authz="true"/>
                 <set field="statusId" from="orderPart.statusId"/>
@@ -2957,8 +2959,8 @@ General Order Placement and eCommerce Usage
             <parameter name="baseOrderId" required="true" default="orderId"/>
             <parameter name="orderId"/>
             <auto-parameters entity-name="mantle.order.OrderHeader" include="nonpk">
-                <exclude field-name="parentOrderId"/></auto-parameters>
-            <auto-parameters entity-name="mantle.order.OrderPart" include="nonpk"/>
+                <exclude field-name="parentOrderId"/><exclude field-name="holdReturnStatusId"/></auto-parameters>
+            <auto-parameters entity-name="mantle.order.OrderPart" include="nonpk"><exclude field-name="holdReturnStatusId"/></auto-parameters>
             <parameter name="requiredByDate" type="Timestamp"/>
             <parameter name="statusId" default-value="OrderOpen"/>
             <parameter name="entryDate" type="Timestamp" default="ec.user.nowTimestamp"/>
@@ -2994,6 +2996,8 @@ General Order Placement and eCommerce Usage
             <!-- a base's recurrence is its OrderRecurrence row, never copied; the occurrence a generated order was made for is set by
                 create#RecurringOrder -->
             <set field="orderHeader.recurOccurrenceDate" from="null"/>
+            <!-- a hold is the base order's alone, and so is the status it returns to -->
+            <set field="orderHeader.holdReturnStatusId" from="null"/>
 
             <if condition="clearDates">
                 <!-- set the fields even if null, don't do this for other fields -->
@@ -3016,6 +3020,7 @@ General Order Placement and eCommerce Usage
             <iterate list="valueList" entry="value">
                 <set field="value.orderId" from="orderId"/>
                 <entity-set value-field="value" include="nonpk"/>
+                <set field="value.holdReturnStatusId" from="null"/>
                 <if condition="clearDates">
                     <!-- set the fields even if null, don't do this for other fields -->
                     <set field="value.shipAfterDate" from="shipAfterDate"/>

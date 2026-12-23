@@ -1,8 +1,9 @@
 // The payments, promotion codes and parts of a sales order edited directly (mantle.order.SalesOrderServices, SalesOrderEdits.js): a
 // payment never more than the order's total, never authorized by an edit, and a gateway that takes the money at once kept to
 // PAYMENT_EDIT; a store order's promotion code; a second part's line and delivery, and a part approved, on hold too, that takes no
-// edit. Also a new order of the order desk, the order record (OrderRecords.js) of an order of two parts, and a proposed change
-// approved and applied in one step (OrderChanges.js propose). Standalone: SalesOrderEditFixtures.
+// edit and comes back from every hold as it was. Also a new order of the order desk, the order record (OrderRecords.js) of an order
+// of two parts, and a proposed change approved and applied in one step (OrderChanges.js propose). Standalone:
+// SalesOrderEditFixtures.
 // Run: ./moq test mr-mantle --spec SalesOrderPayments
 const lib = ec.resource.script("component://mr-mantle/test/order/SalesOrderEditFixtures.js")
 const {S, O, since, find, one, rows, n, code, run, orderOf, partOf, itemOf, revisionOf, hold, release} = lib
@@ -272,8 +273,10 @@ feature("the second part of an order takes its own line and delivery, to its cus
         const partHold = hold(orderId, "01")
         const partHeld = tried(4)
         release(partHold)
-        const partReleased = partOf(orderId, "01").statusId
-        hold(orderId)
+        const statuses = () =>
+            [orderOf(orderId), partOf(orderId, "01"), partOf(orderId, "02")].map(row => row.statusId.slice(5)).join(" ")
+        const partReleased = statuses()
+        const wholeHold = hold(orderId)
         const wholeHeld = tried(5, [
             () => edit("update#SalesOrderPart", orderId, {orderPartSeqId: "01", shipBeforeDate: "2030-01-01 00:00:00"}),
             () => edit("add#SalesOrderPayment", orderId, {orderPartSeqId: "01", paymentInstrumentEnumId: "PiPersonalCheck"}),
@@ -284,7 +287,48 @@ feature("the second part of an order takes its own line and delivery, to its cus
             partApproved,
             partHeld,
             partReleased,
+        // each part back to its own status, in whatever order the holds open together are released
+        const releasing = ids =>
+            ids.map(id => {
+                release(id)
+                return statuses()
+            })
+        const returns = () =>
+            [orderOf(orderId), partOf(orderId, "01"), partOf(orderId, "02")].map(row => row.holdReturnStatusId || "").join(" ")
+        const kept = returns()
+        // no save of the order or a part writes it
+        for (const [noun, key] of [["Header"], ["Part", {orderPartSeqId: "01"}]])
+            call(O + "update#Order" + noun, Object.assign({orderId, holdReturnStatusId: "OrderProcessing"}, key))
+        const saved = returns()
+        const wholeReleased = releasing([wholeHold])
+        const cleared = returns()
+        const stillApproved = tried(5)
+        const wholeFirst = releasing([hold(orderId), hold(orderId, "02")])
+        const partFirst = releasing([hold(orderId, "01"), hold(orderId)])
+        const eachPart = releasing([hold(orderId, "02"), hold(orderId, "01")])
+        // a hold of no stored status returns to its reason's, and to Placed when that has none either
+        const forget = (returnStatusId, orderHoldReasonId = hold(orderId)) => {
+            for (const entity of ["OrderHeader", "OrderPart"])
+                find("mantle.order." + entity, {orderId}).updateAll({holdReturnStatusId: null})
+            find("mantle.order.OrderHoldReason", {orderHoldReasonId}).updateAll({returnStatusId})
+            return releasing([orderHoldReasonId])[0]
+        }
+        const byReason = forget("OrderProcessing")
+        const unknown = forget(null)
+        // what a part became on hold stays
+        const lastHold = hold(orderId)
+        call(O + "cancel#OrderPart", {orderId, orderPartSeqId: "02"})
+        const cancelled = releasing([lastHold])
             wholeHeld,
+            returns: [kept, saved, cleared],
+            wholeReleased,
+            stillApproved,
+            wholeFirst,
+            partFirst,
+            eachPart,
+            byReason,
+            unknown,
+            cancelled,
             noPart,
             stored,
             item: itemOf(orderId, stored.orderItemSeqId),
@@ -322,13 +366,23 @@ feature("the second part of an order takes its own line and delivery, to its cus
         r.wholeHeld.refused.every(value => value === "PART_NOT_EDITABLE")
         r.partApproved.other === ""
         r.partHeld.other === ""
-        r.partReleased === "OrderApproved"
+        r.partReleased === "Placed Approved Placed"
         r.wholeHeld.other === ""
     }
 })
 
 feature("the order desk takes a new order for its own organization, and none for another", {
     when() {
+        r.returns == ["OrderPlaced OrderApproved OrderPlaced", "OrderPlaced OrderApproved OrderPlaced", "  "]
+        r.wholeReleased == ["Placed Approved Placed"]
+        r.stillApproved.refused.every(value => value === "PART_NOT_EDITABLE")
+        r.stillApproved.other === ""
+        r.wholeFirst == ["Placed Approved Hold", "Placed Approved Placed"]
+        r.partFirst == ["Hold Hold Hold", "Placed Approved Placed"]
+        r.eachPart == ["Placed Hold Placed", "Placed Approved Placed"]
+        r.byReason === "Processing Processing Processing"
+        r.unknown === "Placed Placed Placed"
+        r.cancelled == ["Placed Placed Cancelled"]
         const create = parameters => run(state.desk, S + "create#SalesOrder", Object.assign({currencyUomId: "USD"}, parameters))
         const foreign = create({customerPartyId: customer, organizationPartyId: otherOrg})
         const created = create({customerPartyId: customer, organizationPartyId: org})

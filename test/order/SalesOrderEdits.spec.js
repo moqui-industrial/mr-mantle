@@ -5,7 +5,7 @@
 // same moment. SalesOrderPayments has its payments and its parts. Standalone: SalesOrderEditFixtures.
 // Run: ./moq test mr-mantle --spec SalesOrderEdits
 const lib = ec.resource.script("component://mr-mantle/test/order/SalesOrderEditFixtures.js")
-const {S, O, since, one, rows, n, code, run, orderOf, partOf, itemOf, revisionOf, reserved, hold, release} = lib
+const {S, O, since, find, one, rows, n, code, run, orderOf, partOf, itemOf, revisionOf, reserved, hold, release} = lib
 const fx = lib.fixtures("SOE")
 const {org, customer, otherCustomer, productA, productB, state, salesOrder, edit} = fx
 // two calls at the same moment, each {username, service, parameters} in a transaction of its own: their error texts, "" for none
@@ -177,9 +177,10 @@ feature("a processing order takes edits; an approved one takes none, on hold too
             lines: [{orderItemSeqId: "01", proposedUnitAmount: 4}]
         })
         // a hold that returns to Sent stands for its approval too
-        call("update#mantle.order.OrderHoldReason", {orderHoldReasonId, returnStatusId: "OrderSent"})
+        const returnTo = holdReturnStatusId => find("mantle.order.OrderHeader", {orderId}).updateAll({holdReturnStatusId})
+        returnTo("OrderSent")
         const heldSent = code(edit("cancel#SalesOrder", orderId, {reason: "Spec"}))
-        call("update#mantle.order.OrderHoldReason", {orderHoldReasonId, returnStatusId: "OrderApproved"})
+        returnTo("OrderApproved")
         release(orderHoldReasonId)
         const after = {order: orderOf(orderId), item: itemOf(orderId, "01"), part: partOf(orderId)}
         call(O + "update#OrderStatus", {orderId, statusId: "OrderSent"})
