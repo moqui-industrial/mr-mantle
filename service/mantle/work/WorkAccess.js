@@ -1,39 +1,122 @@
-/* Who may change a work item through Mantle's generic task services (MR-Upgrade §6.1 and §6.14 in mr-marble's plan):
- * set#TaskStatus, update#Task, move#Task, add#TaskDependency, remove#TaskDependency, add#TaskLabel, remove#TaskLabel,
- * set#TaskRecurrence and replace#WorkEffortParty ask
- * requireChange first. A task is
- * changed by one who may update it (mantle.work.TaskServices.get#TaskAccess, by the rule of its project when it has one), a
- * project's parties by one who manages it (mantle.work.ProjectServices.get#ProjectAccess need manage); a work effort of
- * another kind (an event, a goal, a production run) is its own services' to check. The check is the person's or the app's:
+/* Who may change a work effort through Mantle's generic work services (MR-Upgrade §6.1 and §6.14 in mr-marble's plan). The task
+ * services (TaskServices.xml: update#Task, set#TaskStatus, move#Task, the dependencies, labels, ranks, plan items and the repeat
+ * rule) ask requireTask: a task, by one who may update it (mantle.work.TaskServices.get#TaskAccess, by the rule of its project
+ * when it has one). The services for any kind (update# and delete#WorkEffort, add#WorkEffortProduct, set#TaskDates, a plan
+ * item's changes) ask requireChange, which has a rule for each kind and refuses a kind that has none; the parties of a work
+ * effort are requirePartyAdd's, its files requireContent's and requireContentChange's, a project's plan and repositories
+ * requireProject's and requireRepository's. The check is the person's or the app's:
  * a Mantle service beneath this one on the artifact stack (a recurring task, a checklist, a closed issue, a timer) is
  * Mantle's own work and passes, as is a call with authorization off or with no user (EntityLib.personCall). CC0 plus patent grant. */
 const entityLib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 // Mantle's own work or the system's, which passes: authorization off, or no person's call (EntityLib.personCall: no user, or
 // a Mantle service beneath)
 const systemCall = () => ec.artifactExecution.authzDisabled() || !entityLib.personCall()
-/* true when the user may change the work effort; else an error is added and false is answered */
+const workRow = workEffortId =>
+    ec.entity.find("mantle.work.effort.WorkEffort").condition("workEffortId", String(workEffortId)).disableAuthz().one()
+const refused = message => {
+    ec.message.addError(message)
+    return false
+}
+const notAvailable = workEffortId => refused("RECORD_UNAVAILABLE: Work effort " + workEffortId + " is not available")
+/* the access service of a kind, which adds its own error when the user may not */
+function asked(name, parameters) {
+    ec.service.sync().name(name).parameters(parameters).call()
+    return !ec.message.hasError()
+}
+const taskChange = workEffortId =>
+    asked("mantle.work.TaskServices.get#TaskAccess", {workEffortId, need: "update", app: "projects"})
+const projectNeed = (workEffortId, need) => asked("mantle.work.ProjectServices.get#ProjectAccess", {workEffortId, need})
+/* each of these answers true when the user may, else adds an error and answers false */
+/* a task the user may update; a work effort of another kind is no task, and is refused as one that is not there */
+function requireTask(workEffortId) {
+    return !workEffortId || systemCall() || taskChange(String(workEffortId))
+}
+/* a project, for what the need says (get#ProjectAccess: update by its team, manage by its managers) */
+function requireProject(workEffortId, need) {
+    return systemCall() || projectNeed(String(workEffortId), need)
+}
+/* the kinds of a project's plan and calendar, changed by its team (get#ProjectAccess update), as BOSS Projects' planning */
+const projectParts = ["WetMilestone", "WetRelease", "WetComponent", "WetSprint", "WetEvent"]
+/* a work effort of any kind: a task as requireTask, a project by its managers, a part of a project by its team, a production run
+ * by its organization and facility, an event of no project by its organizer or an editor of its calendar (check#EventAccess) or
+ * an administrator of Projects, but never one an application keeps. Another kind (leave, working hours, a goal, a plan item of
+ * no project) is changed by its own services alone. */
 function requireChange(workEffortId) {
     if (!workEffortId || systemCall()) return true
-    const row = ec.entity
-        .find("mantle.work.effort.WorkEffort")
-        .condition("workEffortId", String(workEffortId))
-        .disableAuthz()
-        .one()
-    if (!row) return true
-    if (row.workEffortTypeEnumId === "WetTask") {
-        ec.service
-            .sync()
-            .name("mantle.work.TaskServices.get#TaskAccess")
-            .parameters({workEffortId: row.workEffortId, need: "update", app: "projects"})
-            .call()
-    } else if (row.workEffortTypeEnumId === "WetProject") {
-        ec.service
-            .sync()
-            .name("mantle.work.ProjectServices.get#ProjectAccess")
-            .parameters({workEffortId: row.workEffortId, need: "manage"})
-            .call()
+    const row = workRow(workEffortId)
+    if (!row) return notAvailable(workEffortId)
+    const kind = row.workEffortTypeEnumId
+    if (kind === "WetTask") return taskChange(row.workEffortId)
+    if (kind === "WetProject") return projectNeed(row.workEffortId, "manage")
+    if (row.purposeEnumId === "WepProductionRun") return ownsRun(row) || notAvailable(row.workEffortId)
+    const root = row.rootWorkEffortId ? workRow(row.rootWorkEffortId) : null
+    if (root?.workEffortTypeEnumId === "WetProject" && projectParts.includes(kind)) return projectNeed(root.workEffortId, "update")
+    if (kind === "WetEvent") {
+        const event = quiet("mantle.work.EventServices.check#EventAccess", {workEffortId: row.workEffortId})
+        if (event.canEdit || (!event.managedBy && administers(row))) return true
+        return asked("mantle.work.EventServices.check#EventAccess", {workEffortId: row.workEffortId, permission: "edit"})
     }
-    return !ec.message.hasError()
+    return refused("PERMISSION_DENIED: Work effort " + row.workEffortId + " is changed by the services of its kind")
+}
+/* a work effort (row) changed field by field (update#WorkEffort): one the user may change, which keeps its kind, and goes only
+ * into a project or under a parent they may change too */
+function requireWorkUpdate(row, p) {
+    if (systemCall()) return true
+    if (!requireChange(row.workEffortId)) return false
+    if (p.workEffortTypeEnumId && p.workEffortTypeEnumId !== row.workEffortTypeEnumId)
+        return refused("PERMISSION_DENIED: Work effort " + row.workEffortId + " keeps its kind")
+    return ["rootWorkEffortId", "parentWorkEffortId"].every(
+        field => !p[field] || p[field] === row[field] || p[field] === row.workEffortId || requireChange(p[field])
+    )
+}
+/* an administrator of Projects, for every organization or the one selected (ProjectScope.js) */
+function administers(row) {
+    const user = projects.scope()
+    return user.all || (!!user.selection && user.selection === row.organizationPartyId)
+}
+/* a production run of one of the user's organizations, in one of their facilities or in none (an older one with no owner is its
+ * facility's), as Marble's run screens find them */
+function ownsRun(run) {
+    const facilities = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
+    const user = facilities.scope()
+    if (user.allOrganizations) return true
+    const owner = run.organizationPartyId || run.ownerPartyId
+    return (!owner || facilities.owns(user, owner)) && (run.facilityId ? facilities.ownsFacility(user, run.facilityId) : !!owner)
+}
+/* a file added to a work effort: by one who sees the work effort, as a comment is (SearchScope.js recordSeen) */
+function requireContent(workEffortId) {
+    if (systemCall()) return true
+    const scope = ec.resource.script("component://mr-mantle/service/mantle/search/SearchScope.js")
+    return scope.recordSeen("MantleTask", String(workEffortId)) || notAvailable(workEffortId)
+}
+/* a file of a work effort changed (content: its row): managed work's by the people it says may (get#EvidencePolicy), a
+ * routing's by one who may edit the routing, another's by one who may change the work effort */
+function requireContentChange(content) {
+    if (systemCall()) return true
+    const {workEffortId} = content
+    const evidence = quiet("mantle.work.ProcessServices.get#EvidencePolicy", {workEffortId})
+    if (evidence.managed)
+        return (evidence.canChange && evidence.canChangeOthers) ||
+            refused("PERMISSION_DENIED: You may not change the files of work effort " + workEffortId)
+    if (["WepRouting", "WepRoutingTask"].includes(workRow(workEffortId)?.purposeEnumId))
+        return !!quiet("mantle.work.RoutingServices.get#RoutingAccess", {workEffortId, need: "edit"}).recordVisible ||
+            notAvailable(workEffortId)
+    return requireChange(workEffortId)
+}
+/* a repository linked to a project or unlinked: by one who manages the project; to link it, one who may also change the
+ * repository's settings (get#GitRepositoryAccess canDelete) or administers repositories, since the project's members get its
+ * rights */
+function requireRepository(workEffortId, repositoryId, linking) {
+    if (systemCall()) return true
+    if (!projectNeed(String(workEffortId), "manage")) return false
+    if (!linking || ec.resource.script("component://mr-mantle/service/mantle/Access.js").has("GIT_REPOSITORY_ADMIN")) return true
+    const access = quiet("org.moqui.git.GitServices.get#GitRepositoryAccess", {repositoryId: String(repositoryId)})
+    if (access.canDelete) return true
+    return refused(
+        access.canView
+            ? "PERMISSION_DENIED: Only the maintainers of " + repositoryId + " link it to a project"
+            : "RECORD_UNAVAILABLE: Repository " + repositoryId + " is not available"
+    )
 }
 /* true when the user manages money (ProjectBillingServices.check#Money: TIME_ENTRY_RATE or ADMIN, never a client), for a
  * client billing rate or a contractor's worker rate (humanres.RateServices create#RateAmount, update#RateAmount; an employee's
@@ -198,9 +281,20 @@ function requireOtherKind(row) {
                 .conditionDate("fromDate", "thruDate", null)
                 .disableAuthz()
                 .count() > 0)
-    const user = projects.scope()
-    if (onIt || user.all || (user.selection && user.selection === row.organizationPartyId)) return true
+    if (onIt || administers(row)) return true
     ec.message.addError("PERMISSION_DENIED: You may not change event " + row.workEffortId)
     return false
 }
-;({requireChange, requireMoney, requireCreate, requirePartyAdd, managesUnprojected})
+;({
+    requireChange,
+    requireTask,
+    requireWorkUpdate,
+    requireProject,
+    requireContent,
+    requireContentChange,
+    requireRepository,
+    requireMoney,
+    requireCreate,
+    requirePartyAdd,
+    managesUnprojected
+})

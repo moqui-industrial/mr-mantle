@@ -168,6 +168,8 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="update" noun="Project">
+        <description>Changes a project. Called by a person (not through another Mantle service), by one who manages it, and it goes
+            only under a project they manage too (WorkAccess.js requireProject).</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <auto-parameters entity-name="mantle.work.effort.WorkEffort" include="nonpk">
@@ -182,6 +184,12 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="managerPartyId"/>
         </in-parameters>
         <actions>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireProject(workEffortId, 'manage')"><return/></if>
+            <if condition="parentWorkEffortId"><script><![CDATA[
+                // another program than its own: one the user manages
+                const parentId = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', workEffortId).disableAuthz().one()?.parentWorkEffortId
+                if (parentWorkEffortId !== parentId) ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireChange(parentWorkEffortId)
+            ]]></script><if condition="ec.message.hasError()"><return/></if></if>
             <!-- a closed project is read only except for the status change that reopens it -->
             <set field="reopening" from="statusId &amp;&amp; statusId != 'WeClosed' &amp;&amp; ec.entity.find('mantle.work.effort.WorkEffort')
                     .condition('workEffortId', workEffortId).disableAuthz().one()?.statusId == 'WeClosed'"/>
@@ -1654,7 +1662,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="create" noun="PlanItem" allow-remote="false">
         <description>A milestone, release or component of a project (create#Milestone, create#Release, create#Component): the id
             given (refused when taken) or the next of get#PlanItemDefaults; a name (a release's version, which no other release
-            of the project has); dates (the due date not before the start).</description>
+            of the project has); dates (the due date not before the start). Called by a person (not through another Mantle
+            service), as each of the three is, by the project's team (WorkAccess.js requireProject).</description>
         <in-parameters>
             <parameter name="rootWorkEffortId" required="true"/>
             <parameter name="workEffortTypeEnumId" required="true"/>
@@ -1669,6 +1678,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
             <if condition="ec.message.hasError()"><return/></if>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireProject(rootWorkEffortId, 'update')"><return/></if>
             <script><![CDATA[
             const kinds = {WetMilestone: 'milestone', WetRelease: 'release', WetComponent: 'component'}
             if (!kinds[workEffortTypeEnumId]) { ec.message.addError(ec.resource.expand('${workEffortTypeEnumId} is not a kind of plan item', '', {workEffortTypeEnumId})); return }
@@ -1713,6 +1723,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="workEffortId"/></out-parameters>
         <actions>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireProject(rootWorkEffortId, 'update')"><return/></if>
             <service-call name="mantle.work.ProjectServices.create#PlanItem" out-map="context" in-map="{rootWorkEffortId:rootWorkEffortId,
                     workEffortTypeEnumId:'WetMilestone', workEffortId:workEffortId, workEffortName:workEffortName, description:description,
                     estimatedStartDate:estimatedStartDate, estimatedCompletionDate:estimatedCompletionDate, statusId:statusId}"/>
@@ -1733,6 +1744,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="workEffortId"/></out-parameters>
         <actions>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireProject(rootWorkEffortId, 'update')"><return/></if>
             <service-call name="mantle.work.ProjectServices.create#PlanItem" out-map="context" in-map="{rootWorkEffortId:rootWorkEffortId,
                     workEffortTypeEnumId:'WetRelease', workEffortId:workEffortId, workEffortName:workEffortName, description:description,
                     estimatedStartDate:estimatedStartDate, estimatedCompletionDate:estimatedCompletionDate, statusId:statusId}"/>
@@ -1748,6 +1760,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="workEffortId"/></out-parameters>
         <actions>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireProject(rootWorkEffortId, 'update')"><return/></if>
             <service-call name="mantle.work.ProjectServices.create#PlanItem" out-map="context" in-map="{rootWorkEffortId:rootWorkEffortId,
                     workEffortTypeEnumId:'WetComponent', workEffortId:workEffortId, workEffortName:workEffortName, description:description,
                     statusId:'WeInProgress'}"/>
@@ -1758,7 +1771,8 @@ along with this software (see the LICENSE.md file). If not, see
             is left as it is, and clearFields (a list or comma text of description, estimatedStartDate, estimatedCompletionDate)
             empties those. A release keeps a version no other release of its project has; the due date is not before the start.
             A status moves by the Default flow. A milestone whose gate requires approval (WstApprovalRequired Y) is not reached
-            (Complete or Closed) while its approval does not hold (approve#MilestoneApproval reaches it).</description>
+            (Complete or Closed) while its approval does not hold (approve#MilestoneApproval reaches it). Called by a person (not
+            through another Mantle service), by the team of the item's own project (WorkAccess.js requireChange).</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="workEffortName"/>
@@ -1776,6 +1790,7 @@ along with this software (see the LICENSE.md file). If not, see
             if (plan == null || !['WetMilestone', 'WetRelease', 'WetComponent'].includes(plan.workEffortTypeEnumId)) {
                 ec.message.addError(ec.resource.expand('Plan item ${workEffortId} not found', '', {workEffortId})); return
             }
+            if (!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireChange(workEffortId)) return
             const fields = {workEffortId: workEffortId}
             if (workEffortName != null) {
                 const name = String(workEffortName).trim()

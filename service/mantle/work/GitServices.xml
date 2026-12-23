@@ -33,7 +33,9 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ========== Projects and repositories ========== -->
 
     <service verb="add" noun="ProjectRepository">
-        <description>Link a git repository to a project.</description>
+        <description>Link a git repository to a project, whose members then get its rights (check#GitRepositoryAuthz). Called by a
+            person (not through another Mantle service), by one who manages the project and may change the repository's settings
+            (its delete right) or administers repositories (WorkAccess.js requireRepository).</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="repositoryId" required="true"/>
@@ -43,6 +45,7 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="project"/>
             <if condition="project?.workEffortTypeEnumId != 'WetProject'">
                 <return error="true" message="Project ${workEffortId} not found"/></if>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireRepository(workEffortId, repositoryId, true)"><return/></if>
             <entity-find-one entity-name="moqui.resource.GitRepository" value-field="repository"/>
             <if condition="repository == null"><return error="true" message="Git repository ${repositoryId} not found"/></if>
             <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkPeriods.js').lockWork(workEffortId)</script>
@@ -54,13 +57,15 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="remove" noun="ProjectRepository">
-        <description>Unlink a git repository from a project (the links of its commits and refs stay).</description>
+        <description>Unlink a git repository from a project (the links of its commits and refs stay). Called by a person (not through
+            another Mantle service), by one who manages the project (WorkAccess.js requireRepository).</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="repositoryId" required="true"/>
             <parameter name="workEffortGitRepositoryId" required="true"/>
         </in-parameters>
         <actions>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireRepository(workEffortId, repositoryId, false)"><return/></if>
             <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkPeriods.js').lockWork(workEffortId)</script>
             <entity-find entity-name="mantle.work.effort.WorkEffortGitRepository" list="linkList">
                 <date-filter from-field-name="fromDate" thru-field-name="thruDate"/>
@@ -75,7 +80,8 @@ along with this software (see the LICENSE.md file). If not, see
             in the database (db). A content repository (a web site's images, documents and media) keeps images, video,
             audio, PDFs and archives in Git LFS. The kind and branch not given come from the organization's repository
             defaults (get#RepositoryDefaults), else local and main, and those defaults' merge method and default branch rule
-            are applied to it (apply#RepositoryDefaults).</description>
+            are applied to it (apply#RepositoryDefaults). Called by a person (not through another Mantle service), by one who
+            manages the project (WorkAccess.js requireProject).</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="repositoryId"><description>The project ID in lower case when empty</description></parameter>
@@ -90,6 +96,7 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="project"/>
             <if condition="project?.workEffortTypeEnumId != 'WetProject'">
                 <return error="true" message="Project ${workEffortId} not found"/></if>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireProject(workEffortId, 'manage')"><return/></if>
             <if condition="!repositoryId"><set field="repositoryId" from="workEffortId.toLowerCase()"/></if>
             <if condition="!/^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(repositoryId) || repositoryId.endsWith('.git')">
                 <return error="true" message="A repository ID has letters, digits, '_', '.' and '-', and does not end in .git"/></if>
