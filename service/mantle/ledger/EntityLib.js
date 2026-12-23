@@ -105,7 +105,8 @@ function personCall() {
 // request or a job, whose own sign-in is not touched. refused() is what it answers when there is no such user or they cannot
 // sign in now (disabled, terminated, a password change owed); an error of body is thrown as it is. Authorization is on there
 // and nothing is inherited from the caller: body turns it off (until the scope ends) where the caller's checks cover it.
-// body is under no service there: a service it calls may begin a system scope (runAsSystem), body itself may not.
+// body is under no service there: a service it calls may begin a system scope (runAsSystem), body itself may not, and the
+// first Mantle service body calls has no Mantle service beneath, so it counts as a person's call (personCall).
 function inLogin(userId, body, refused) {
     const account = userId ? one("moqui.security.UserAccount", {userId}) : null
     let signedIn = false

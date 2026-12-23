@@ -145,7 +145,8 @@ const skipTexts = {
     COOLDOWN: "Enrolled again too soon after the last time",
     NO_STEPS: "The automation has no steps",
     NOT_ELIGIBLE: "Not eligible for the topic",
-    PARTY_UNAVAILABLE: "Not a person an automation sends to"
+    PARTY_UNAVAILABLE: "Not a person an automation sends to",
+    WAITING: "Waits for the automation's next run"
 }
 
 const {text, blank, statusText, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
@@ -1259,11 +1260,13 @@ function enrollParty(p) {
             return call(SERVICES + "admit#SourceEvent", {automationSourceEventId: event.automationSourceEventId})
         })
     const after = one(EVENT, {automationSourceEventId: event.automationSourceEventId})
+    // one still filed (the automation paused here, or an agent's run) is admitted by the job once the automation runs
+    const reasonCode = after.reasonCode || (after.statusId === "AseFiled" ? "WAITING" : null)
     return {
         automationSourceEventId: after.automationSourceEventId,
         admitted: after.statusId === "AseAdmitted",
-        reasonCode: after.reasonCode || null,
-        reasonText: after.reasonCode ? reasonText(after.reasonCode) : "",
+        reasonCode,
+        reasonText: reasonText(reasonCode),
         automationEnrollmentId: after.automationEnrollmentId || null,
         alreadyFiled: !filed.created
     }
