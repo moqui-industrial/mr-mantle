@@ -35,7 +35,11 @@ const WORK = "mantle.work.effort.WorkEffort",
     BOM = "mantle.product.bom.ProductBom",
     DECISION = "mantle.work.method.MethodReleaseDecision",
     STANDARD = "mantle.product.cost.ProductStandardCost",
-    ACCEPTANCE = "mantle.order.purchase.ServiceAcceptance"
+    ACCEPTANCE = "mantle.order.purchase.ServiceAcceptance",
+    ORDER_ITEM = "mantle.order.OrderItem",
+    ORDER_PART = "mantle.order.OrderPart",
+    REQUIREMENT = "mantle.request.requirement.Requirement",
+    REQUIREMENT_ORDER = "mantle.request.requirement.RequirementOrderItem"
 // a run takes stock while released or running
 const releasedStatuses = ["WeApproved", "WeInProgress"]
 const closedStatuses = ["WeClosed", "WeCancelled"]
@@ -343,6 +347,38 @@ function usable(productId, quantity, facilityId) {
 }
 
 // ===== create#ProductionOrder =====
+// What a run is made for, the links Manufacturing reads the order through: a requirement of the run's organization (its own,
+// else its facility's), and a sales order that organization sells an item of (OrderPart.vendorPartyId, as Quality.js
+// checkDemand has it): the line given, or with none any line, for the product made or covered by the requirement (a kit's
+// line asks for its components).
+function checkDemand(organizationPartyId, productId, orderId, orderItemSeqId, requirementId) {
+    const requirement = requirementId ? one(REQUIREMENT, {requirementId}) : null
+    if (requirementId) {
+        const owner =
+            requirement?.organizationPartyId ||
+            (requirement?.facilityId ? facilityScope.facilityOrganization(requirement.facilityId) : null)
+        if (owner !== organizationPartyId)
+            denied("REQUIREMENT_INVALID", "Requirement " + requirementId + " is not one of " + organizationPartyId)
+    }
+    if (!orderId) return
+    const covered = requirement ? rows(REQUIREMENT_ORDER, {requirementId, orderId}).map(row => row.orderItemSeqId) : []
+    const sold = rows(ORDER_ITEM, orderItemSeqId ? {orderId, orderItemSeqId} : {orderId}).some(
+        item =>
+            (item.productId === productId || covered.includes(item.orderItemSeqId)) &&
+            one(ORDER_PART, {orderId, orderPartSeqId: item.orderPartSeqId})?.vendorPartyId === organizationPartyId
+    )
+    if (!sold)
+        denied(
+            "DEMAND_INVALID",
+            "Sales order " +
+                orderId +
+                (orderItemSeqId ? " line " + orderItemSeqId : "") +
+                " is not a sale of " +
+                productId +
+                " by " +
+                organizationPartyId
+        )
+}
 function create(userScope, p) {
     const organizationPartyId = str(p.organizationPartyId)
     if (!organizationPartyId || !facilityScope.owns(userScope, organizationPartyId))
@@ -355,6 +391,10 @@ function create(userScope, p) {
     if (!product) denied("PRODUCT_REQUIRED", "Choose the product to make")
     const quantity = blank(p.quantity) ? zero() : dec(p.quantity)
     if (quantity.compare(0) <= 0) denied("QUANTITY_INVALID", "Give a quantity above zero")
+    const demandOrderId = str(p.sourceOrderId),
+        demandOrderItemSeqId = str(p.orderItemSeqId),
+        demandRequirementId = str(p.requirementId)
+    checkDemand(organizationPartyId, product.productId, demandOrderId, demandOrderItemSeqId, demandRequirementId)
     usable(product.productId, quantity, facility.facilityId)
     const date = p.methodDate || ec.user.nowTimestamp
     const plan = method(organizationPartyId, product, quantity, str(p.quantityUomId), date, p.productBomId, p.routingWorkEffortId)
@@ -371,9 +411,9 @@ function create(userScope, p) {
         productBomId: plan.bom.productBomId,
         productionRoutingId: plan.routingWorkEffortId,
         productionMethodRefs: plan.refs,
-        demandOrderId: str(p.sourceOrderId),
-        demandOrderItemSeqId: str(p.orderItemSeqId),
-        demandRequirementId: str(p.requirementId)
+        demandOrderId,
+        demandOrderItemSeqId,
+        demandRequirementId
     })
     writeLines(created.workEffortId, plan.lines)
     writeProducts(created.workEffortId, plan.lines)
