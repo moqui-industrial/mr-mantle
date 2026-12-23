@@ -250,7 +250,8 @@ feature("an account action runs the account service, and a registered client's s
 // OWASP ASVS 5.0.0 7.5.2 (mr-pass docs/ASVS-Matrix.md): the account's web session here and its sign-ins at a remote frontend are
 // listed by a key, one or all the others end at once, and only within five minutes of the caller's own sign-in; the page is
 // mr-pass Account/Sessions, over the same two operations in either mode.
-// Does not prove: when a new web session is first listed (the framework writes its row in the background).
+// A frontend's sign-in is one row, its credential and its web session here, and both end with it.
+// Does not prove: that the cookie of an ended web session opens nothing (mr-pass V7SessionManagement does).
 feature("v5.0.0-7.5.2: an account sees where it is signed in, and ends a session there only after a recent sign-in", {
     when() {
         const signIn = () =>
@@ -270,6 +271,17 @@ feature("v5.0.0-7.5.2: an account sees where it is signed in, and ends a session
                 call("create#moqui.server.HttpSession", {sessionId: visitId, userId: ownerId, visitId, sessionToken: "secret-" + visitId})
             })
         web("PASPEC_WEB_OWN", userId)
+        // one signed in just now, whose session the server has not written yet: its visit alone
+        sys(() => call("create#moqui.server.Visit", {visitId: "PASPEC_WEB_NEW", userId, fromDate: ec.user.nowTimestamp}))
+        // the web session of each of the two frontends' sign-ins, as over HTTP
+        for (const [credential, visitId] of [[first, "PASPEC_WEB_FIRST"], [second, "PASPEC_WEB_SECOND"]]) {
+            web(visitId, userId)
+            sys(() => {
+                const row = ec.entity.find(DELEGATED).condition("tokenHash", ec.user.singleUseCodeHash(credential)).one()
+                row.set("visitId", visitId)
+                row.update()
+            })
+        }
         web("PASPEC_WEB_OTHER", "PASPEC_NOBODY")
         const as = (delegation, operation, input) =>
             handle({operation, input, delegation, clientId: CLIENT, clientVerified: true})
@@ -295,7 +307,17 @@ feature("v5.0.0-7.5.2: an account sees where it is signed in, and ends a session
         const foreign = end({sessionKey: "PASPEC_WEB_OTHER"})
         const one = end({sessionKey: "PASPEC_WEB_OWN"})
         const secondBefore = as(second, "getSiteInfo")
+        const visitEnded = visitId => sys(() => !!ec.entity.find("moqui.server.Visit").condition({visitId}).one().thruDate)
+        const secondKey = as(second, "findAccountSessions").result.sessions.find(row => row.current).sessionKey
+        const frontend = end({sessionKey: secondKey})
+        const webEnded = {second: visitEnded("PASPEC_WEB_SECOND"), first: visitEnded("PASPEC_WEB_FIRST")}
+        // more than the page shows
+        sys(() => {
+            for (let i = 0; i < 105; i++) call("create#moqui.server.Visit", {visitId: "PASPEC_WEB_" + i, userId, fromDate: ec.user.nowTimestamp})
+        })
+        const many = as(first, "findAccountSessions").result
         const others = end({allOthers: "true"})
+        const open = sys(() => Array.from(ec.entity.find("moqui.server.Visit").condition({userId, thruDate: null}).condition("visitId", "like", "PASPEC_WEB_%").list()).map(row => row.visitId))
         const secondAfter = as(second, "getSiteInfo")
         const firstAfter = as(first, "getSiteInfo")
         logout()
@@ -307,14 +329,16 @@ feature("v5.0.0-7.5.2: an account sees where it is signed in, and ends a session
         const session = sessionId => sys(() => ec.entity.find("moqui.server.HttpSession").condition({sessionId}).one())
         const left = {own: session("PASPEC_WEB_OWN"), other: session("PASPEC_WEB_OTHER")}
         sys(() => ec.entity.find("moqui.server.HttpSession").condition("sessionId", "PASPEC_WEB_OTHER").deleteAll())
-        return {listed, late, stillListed, own, foreign, one, secondBefore, others, secondAfter, firstAfter, visitor, local, left}
+        return {listed, late, stillListed, own, foreign, one, secondBefore, frontend, webEnded, many, others, open, secondAfter, firstAfter, visitor, local, left}
     },
-    then({listed, late, stillListed, own, foreign, one, secondBefore, others, secondAfter, firstAfter, visitor, local, left}) {
+    then({listed, late, stillListed, own, foreign, one, secondBefore, frontend, webEnded, many, others, open, secondAfter, firstAfter, visitor, local, left}) {
         const browser = listed.sessions.find(row => row.sessionKey == "PASPEC_WEB_OWN")
         browser.client == "Firefox on Linux"
         listed.sessions.filter(row => row.current).length == 1
         listed.sessions.filter(row => row.sessionKey.startsWith("delegation:") && row.client == SITE).length == 2
         !listed.sessions.some(row => row.sessionKey == "PASPEC_WEB_OTHER")
+        listed.sessions.some(row => row.sessionKey == "PASPEC_WEB_NEW")
+        !listed.sessions.some(row => ["PASPEC_WEB_FIRST", "PASPEC_WEB_SECOND"].includes(row.sessionKey))
         !JSON.stringify(listed).includes("secret-")
         // not recent: refused, and every session is still there
         late.error.status == 401 && late.error.reason == "reauthRequired"
@@ -327,7 +351,12 @@ feature("v5.0.0-7.5.2: an account sees where it is signed in, and ends a session
         // the controls: with a recent sign-in one named ends, then all but the caller's
         one.result.ended == 1 && left.own == null
         !secondBefore.error
-        others.result.sessions.length == 1
+        // a frontend's ends with its web session, which is not listed again; the caller's own goes on
+        frontend.result.ended == 1 && webEnded.second && !webEnded.first
+        !frontend.result.sessions.some(row => row.sessionKey == "PASPEC_WEB_SECOND")
+        many.sessions.length == 100 && many.more >= 6
+        others.result.sessions.length == 1 && others.result.more == 0
+        open.join() == "PASPEC_WEB_FIRST"
         secondAfter.error.code == "AuthenticationRequired"
         !firstAfter.error
     }

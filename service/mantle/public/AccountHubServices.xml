@@ -17,7 +17,7 @@
         </actions>
     </service>
     <service verb="find" noun="AccountSessions" authenticate="anonymous-all" allow-remote="false">
-        <description>findAccountSessions (PASS Account/Sessions): where the signed-in account is signed in now: its web sessions on this server and the sign-ins remote PASS frontends hold for it, each by a key, never its token, with the client, the place, when it started and which is the caller's own. SIGN_IN_REQUIRED for a visitor.</description>
+        <description>findAccountSessions (PASS Account/Sessions): where the signed-in account is signed in now: its web sessions on this server and the sign-ins remote PASS frontends hold for it, each by a key, never its token, with the client, the place, when it started and which is the caller's own: the latest hundred (sessions), and how many more there are (more). A frontend's sign-in is one row, its credential and its web session here. SIGN_IN_REQUIRED for a visitor.</description>
         <in-parameters>
             <parameter name="input" type="Map"/>
         </in-parameters>
@@ -29,7 +29,7 @@
         </actions>
     </service>
     <service verb="end" noun="AccountSessions" authenticate="anonymous-all" allow-remote="false">
-        <description>endAccountSessions: one of the account's own sessions (sessionKey) ended at once, or with allOthers every one but the caller's, after a sign-in in the last five minutes (RecentSignIn.js; reauthRequired). NOT_AVAILABLE for a key that is none of the account's live sessions. Answers the sessions left.</description>
+        <description>endAccountSessions: one of the account's own sessions (sessionKey) ended at once, or with allOthers every one but the caller's, listed or not, a frontend's credential together with its web session here, after a sign-in in the last five minutes (RecentSignIn.js; reauthRequired). NOT_AVAILABLE for a key that is none of the account's live sessions. Answers the sessions left.</description>
         <in-parameters>
             <parameter name="input" type="Map"/>
         </in-parameters>

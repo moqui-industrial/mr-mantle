@@ -231,6 +231,7 @@ function respond(response, answer) {
         const authority = ec.resource.script(
             'component://mr-mantle/script/PassAuthority.js',
         )
+        let borrowed = false
         try {
             const parts = request.requestURI.split('/').filter(Boolean)
             if (
@@ -249,6 +250,10 @@ function respond(response, answer) {
                     ) || [])[1] || '',
                 clientId = request.getHeader('x-pass-client') || '',
                 clientSecret = request.getHeader('x-pass-client-secret') || ''
+            // a frontend's call carries its credential each time: it gets no session here, and the one it was made for the
+            // request keeps nobody signed in after it (an account action goes on in the session of its sign-in)
+            borrowed = !!bearer && !ec.user.userId
+            if (borrowed && path[0] !== 'account') ec.web.declineSession?.()
             const account = ec.resource.script(
                 'component://framework/service/org/moqui/public/Account.js',
             )
@@ -412,6 +417,8 @@ function respond(response, answer) {
             // refused before an operation ran: the log line names the site and the client asked for
             const siteId = String(request.requestURI || '').split('/').filter(Boolean)[5]
             respond(response, { error: authority.envelope(error, { siteId, clientId: request.getHeader('x-pass-client') }) })
+        } finally {
+            if (borrowed) ec.user.logoutLocal()
         }
     },
 })
