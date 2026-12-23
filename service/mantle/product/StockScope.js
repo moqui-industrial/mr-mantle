@@ -62,7 +62,7 @@ function requireContainer(containerId, facilityOpen) {
 }
 // receive#Asset's check for a person's call (a screen, REST, an app's service; EntityLib.personCall), asked when the owner is
 // known and before anything is written: STOCK_RECEIVE; the facility, and the asset, the container and the work effort when
-// named, of the user's organizations; the owner (requireReceiptOwner) and a given cost (requireCostRead). Stock of a shipment,
+// named, of the user's organizations; the asset's own owner (correctableAsset), the owner (requireReceiptOwner) and a given cost (requireCostRead). Stock of a shipment,
 // an order or a return is received through its own receipt (RECEIPT_PATH), which a system administrator may still name here
 // (REST). Mantle's receipts beneath check their own, and a call with no user passes.
 const RECEIPT_SOURCES = ["shipmentId", "shipmentItemSourceId", "orderId", "returnId"]
@@ -76,8 +76,7 @@ function requirePersonReceive(p) {
     if (userScope.organizationIds == null) return
     const facilityOpen = facilityId => facilityAllowed(userScope, one("mantle.facility.Facility", {facilityId}))
     if (!facilityOpen(p.facilityId)) unavailable("Facility", p.facilityId)
-    if (!blank(p.assetId) && !assetAllowed(userScope, one("mantle.product.asset.Asset", {assetId: p.assetId})))
-        unavailable("Asset", p.assetId)
+    if (!blank(p.assetId)) correctableAsset(userScope, p.assetId)
     if (!blank(p.containerId)) requireContainer(p.containerId, facilityOpen)
     if (!blank(p.workEffortId)) {
         const effort = one("mantle.work.effort.WorkEffort", {workEffortId: p.workEffortId})
