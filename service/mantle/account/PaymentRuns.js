@@ -1047,15 +1047,84 @@ function requireMethods({payment, payers, payee, outgoing}, changes) {
 // only while it is proposed or promised, as PaymentLifecycle edits it (PAYMENT_NOT_EDITABLE); its methods are checked
 // against its stored parties (requireMethods). A system administrator keeps the legacy update of its parties, status and
 // amount.
+// Who: PAYMENT_EDIT, for a payment of the user's organizations, or the edit permission of its order while it is not
+// authorized (requirePersonEdit). The fields Mantle's services keep are not changed (PAYMENT_FIELD_FIXED); an order's editor
+// changes its amount, type, due date, methods and notes; a gateway, invoice or order named is one the user has.
+const keptFields = [
+    "payrollOrigin",
+    "feeForPaymentId",
+    "refundForPaymentId",
+    "isGroupPayment",
+    "distGroupEnumId",
+    "appliedTotal",
+    "unappliedTotal",
+    "finAccountAuthId",
+    "finAccountTransId",
+    "overrideOrgPartyId",
+    "partyRelationshipId",
+    "timePeriodId",
+    "presentFlag",
+    "swipedFlag",
+    "processAttempt",
+    "needsNsfRetry",
+    "visitId"
+]
+// PAYMENT_EDIT's: the original amount is the bank's, which reconciliation matches by
+const financeFields = [
+    "originalCurrencyAmount",
+    "originalCurrencyUomId",
+    "paymentGatewayConfigId",
+    "orderId",
+    "orderPartSeqId",
+    "orderItemSeqId",
+    "forInvoiceId",
+    "effectiveDate",
+    "settlementDate",
+    "paymentAuthCode",
+    "paymentRefNum",
+    "amountUomId"
+]
+// compared as numbers: a form sends 100 back as "100.00"
+const numberFields = ["appliedTotal", "unappliedTotal", "originalCurrencyAmount", "processAttempt"]
+const orderNotes = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderNotes.js")
+function requirePersonEdit(payment) {
+    if (has("PAYMENT_EDIT")) {
+        const {ids} = lib.access.scope("ACCOUNTING")
+        if (ids && ![payment.fromPartyId, payment.toPartyId, payment.overrideOrgPartyId].some(partyId => ids.includes(partyId)))
+            denied("ORGANIZATION_DENIED", "The payment belongs to another organization")
+        return true
+    }
+    if (!payment.orderId) denied("PERMISSION_DENIED", "PAYMENT_EDIT is required")
+    orderNotes().requirePersonEdit(payment.orderId, payment.orderPartSeqId)
+    return false
+}
 function requirePersonUpdate(payment, p) {
     if (!payment) return
-    const changed = name => p[name] != null && String(p[name]) !== String(payment[name] ?? "")
+    const changed = name => {
+        const given = p[name],
+            stored = payment[name]
+        if (given == null) return false
+        if (numberFields.includes(name) && stored != null && String(given) !== "") return !toDecimal(given).eq(toDecimal(stored))
+        return String(given) !== String(stored ?? "")
+    }
+    const finance = requirePersonEdit(payment)
+    const unsent = ["PmntProposed", "PmntPromised"].includes(payment.statusId)
     // a system administrator keeps Mantle's legacy update of a payment's parties, status and amount (the ported flows, REST);
     // its methods are checked for anyone
     const admin = ec.resource.script("component://mr-mantle/service/mantle/product/ProductAccess.js").systemAdmin()
     for (const name of admin ? [] : ["fromPartyId", "toPartyId"])
         if (changed(name))
             denied("PAYMENT_PARTY_FIXED", "Payment " + payment.paymentId + "'s " + name + " is not changed by an update")
+    const fixed = (admin ? [] : finance ? keptFields : [...keptFields, ...financeFields]).find(changed)
+    if (fixed) denied("PAYMENT_FIELD_FIXED", "Payment " + payment.paymentId + "'s " + fixed + " is not changed by an update")
+    if (changed("paymentGatewayConfigId") && p.paymentGatewayConfigId) {
+        const hidden = ec.resource
+            .script("component://mr-mantle/service/mantle/account/GatewayConnections.js")
+            .paymentGatewayHidden(p.paymentGatewayConfigId)
+        if (hidden) denied("RECORD_UNAVAILABLE", "This payment gateway is not available")
+    }
+    if (changed("forInvoiceId") && p.forInvoiceId) lib.invoice({invoiceId: p.forInvoiceId})
+    if (changed("orderId") && p.orderId) orderNotes().inScope(p.orderId)
     if (!admin && changed("statusId"))
         denied("STATUS_FLOW", "Payment " + payment.paymentId + "'s status changes through change#PaymentState, not an update")
     if (
@@ -1063,9 +1132,10 @@ function requirePersonUpdate(payment, p) {
         p.amount != null &&
         String(p.amount) !== "" &&
         (payment.amount == null || !toDecimal(p.amount).eq(toDecimal(payment.amount))) &&
-        !["PmntProposed", "PmntPromised"].includes(payment.statusId)
+        !unsent
     )
         denied("PAYMENT_NOT_EDITABLE", "Payment " + payment.paymentId + " is " + payment.statusId + "; its amount stays")
+    if (!finance && !unsent) denied("PERMISSION_DENIED", "PAYMENT_EDIT is required to change an authorized payment")
     const internal = partyId => !!partyId && !!one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
     requireMethods(
         {
@@ -1114,4 +1184,12 @@ function requirePersonPayment(p) {
         p
     )
 }
-;({execute: run, version, supplierBank, requireMethods, requirePersonUpdate, requirePersonPayment})
+// authorize#SinglePayment's check for a person's call (Order Detail, Edit Payment, REST), of the payment it found as the user:
+// PAYMENT_EDIT, or for an order's payment who may edit the order. Answers whether the caller names the gateway themselves: an
+// instance administrator only, for anyone else it is the payment's, its method's or its store's.
+function personAuthorize(payment) {
+    if (!ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js").personCall()) return true
+    requirePersonEdit(payment)
+    return ec.resource.script("component://mr-mantle/service/mantle/party/Identity.js").scope().all === true
+}
+;({execute: run, version, supplierBank, requireMethods, requirePersonUpdate, requirePersonPayment, personAuthorize})

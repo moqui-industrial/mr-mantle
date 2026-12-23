@@ -794,6 +794,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="shipmentRouteSegmentSeqId"><description>Defaults to the first route segment</description></parameter>
         </in-parameters>
         <actions>
+            <!-- a person's call: SHIPMENT_SHIP and a shipment of the user's organizations (ShipmentRecords.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').requirePersonWork(shipmentId, 'SHIPMENT_SHIP')</script>
             <service-call name="mantle.shipment.CarrierServices.get#ShipmentGatewayDetails" in-map="context" out-map="context"/>
             <set field="trackLabelsServiceName" from="shippingGatewayConfig.trackLabelsServiceName"/>
             <if condition="!trackLabelsServiceName"><log level="error" message="No ShippingGatewayConfig with ID ${shippingGatewayConfigId} has no trackLabelsServiceName, not validating address"/><return/></if>

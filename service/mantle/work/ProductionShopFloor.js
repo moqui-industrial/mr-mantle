@@ -330,6 +330,24 @@ function startChecks(run, op, partyId) {
 
 // ===== the person timer =====
 const timerOf = () => call("mantle.work.TimesheetServices.get#Timer").timer || null
+// The pieces made on a time entry (its pieceCount), as store#TimeEntry would take them: false, and nothing written, on a
+// submitted or approved week (TimesheetLock.js) or when payroll has paid the time; a pay input not finalized is made again
+function takePieces(entry, count) {
+    if (ec.resource.script("component://mr-mantle/service/mantle/work/TimesheetLock.js").isLocked(entry.timesheetId)) return false
+    const source = {recordEntityName: TIME, recordIdList: [entry.timeEntryId]}
+    const pay = "mantle.humanres.PayrollInputServices."
+    const use = ec.service.sync().name(pay + "check#SourceUse").parameters(source).disableAuthz().call() || {}
+    if (Array.from(use.finalizedIdList || []).length) return false
+    call("update#" + TIME, {timeEntryId: entry.timeEntryId, pieceCount: count})
+    if (Array.from(use.consumedIdList || []).length)
+        ec.service
+            .sync()
+            .name(pay + "release#Sources")
+            .parameters(Object.assign({reason: "Its time entry changed"}, source))
+            .disableAuthz()
+            .call()
+    return true
+}
 function timerRow(timer, op) {
     if (!timer) return null
     return {
@@ -985,6 +1003,7 @@ function completeOperation(p) {
         stopped = call("mantle.work.TimesheetServices.stop#Timer", {timeEntryId: timer.timeEntryId})
     const policy = productionPolicy().runPolicy(run)
     let pieceEntryId = null
+    let piecesLeftOff = false
     if (policy.pieceRate === "Y" && q.good.compare(0) > 0) {
         const partyId = myParty()
         const entry = stopped && !stopped.discarded ? one(TIME, {timeEntryId: stopped.timeEntryId}) : null
@@ -996,10 +1015,8 @@ function completeOperation(p) {
                     .limit(1)
                     .list()
             )[0]
-        if (latest) {
-            call("update#" + TIME, {timeEntryId: latest.timeEntryId, pieceCount: q.good})
-            pieceEntryId = latest.timeEntryId
-        }
+        if (latest && takePieces(latest, q.good)) pieceEntryId = latest.timeEntryId
+        else piecesLeftOff = !!latest
     }
     records().update({
         workEffortId: op.workEffortId,
@@ -1025,11 +1042,17 @@ function completeOperation(p) {
         pieceCount: pieceEntryId ? text(q.good) : null,
         operationsLeft: left.length,
         runCompleted: !!finalReceipt.completed,
-        message: finalReceipt.completed
-            ? "Every operation is complete; the work order completed on its final receipt"
-            : left.length
-              ? null
-              : "Every operation is complete; the supervisor completes the work order"
+        message:
+            [
+                piecesLeftOff ? "The pieces are not on your time: its week is submitted or paid. Ask who approves it to return it" : null,
+                finalReceipt.completed
+                    ? "Every operation is complete; the work order completed on its final receipt"
+                    : left.length
+                      ? null
+                      : "Every operation is complete; the supervisor completes the work order"
+            ]
+                .filter(text => text)
+                .join(". ") || null
     })
 }
 

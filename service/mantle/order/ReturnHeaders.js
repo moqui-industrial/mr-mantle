@@ -280,6 +280,45 @@ function noteLineAuthor(returnId) {
         ec.resource.script("component://mr-mantle/service/mantle/approval/Approvals.js").contribute(HEADER, returnId)
 }
 
+// ===== a return item's price given by a person (add#OrderItemToReturn, update#ReturnItem) =====
+// At most what was billed for one of a product line (before it is billed, the line's unit amount), and for a charge line its
+// billed amount in all: what the item credits, as a settlement caps it (ReturnSettlement.js). None given is the line's own.
+// line: the order line and calculate#OrderItemReturnable's isProductItemType, invoiceQuantity and invoiceTotal.
+function priceOf(line, returnPrice, returnQuantity) {
+    const none = returnPrice == null || toDecimal(returnPrice).isZero()
+    if (!line.isProductItemType) {
+        if (!none && toDecimal(returnPrice).multiply(toDecimal(returnQuantity ?? 1)).compare(toDecimal(line.invoiceTotal ?? 0)) > 0)
+            denied("PRICE_ABOVE_BILLED", "The amount is more than was billed for this line")
+        return returnPrice
+    }
+    const quantity = toDecimal(line.invoiceQuantity ?? 0),
+        unit = toDecimal(line.orderItem.unitAmount ?? 0)
+    const billed = quantity.isZero() ? unit : toDecimal(line.invoiceTotal ?? 0).divide(quantity).setScale(6, "HALF_UP")
+    if (none) return unit.compare(billed) > 0 ? billed : unit
+    if (toDecimal(returnPrice).compare(billed) > 0) denied("PRICE_ABOVE_BILLED", "The return price is more than was billed for one")
+    return returnPrice
+}
+// A changed price, and a charge line's amount in all when only its quantity is raised (a product's quantity has
+// update#ReturnItem's own check).
+function requirePersonPrice(item, returnPrice, returnQuantity) {
+    if (!lib.personCall()) return
+    const repriced = returnPrice != null && !toDecimal(returnPrice).eq(toDecimal(item.returnPrice ?? 0))
+    const raised = returnQuantity != null && toDecimal(returnQuantity).compare(toDecimal(item.returnQuantity ?? 0)) > 0
+    if (!repriced && !raised) return
+    const open = ["ReturnCreated", "ReturnRequested"].includes(item.statusId)
+    if (repriced && (item.responseDate || !(open || authorizes(one(HEADER, {returnId: item.returnId})))))
+        denied("RETURN_NOT_OPEN", "Return " + item.returnId + " is authorized; its prices no longer change")
+    const {orderId, orderItemSeqId} = item
+    const orderItem = orderId ? one("mantle.order.OrderItem", {orderId, orderItemSeqId}) : null
+    if (!orderItem) {
+        if (repriced) denied("PRICE_ABOVE_BILLED", "A return item of no order line keeps its price")
+        return
+    }
+    const returnable = lib.call("mantle.order.ReturnServices.calculate#OrderItemReturnable", {orderId, orderItemSeqId})
+    if (!repriced && returnable.isProductItemType) return
+    priceOf(Object.assign({}, returnable, {orderItem}), returnPrice ?? item.returnPrice, returnQuantity ?? item.returnQuantity)
+}
+
 const operations = {update}
 ;({
     execute: (op, parameters) => {
@@ -292,5 +331,7 @@ const operations = {update}
     requirePersonWrite,
     requirePersonWriteOf,
     noteLineAuthor,
+    priceOf,
+    requirePersonPrice,
     authorizes
 })

@@ -55,6 +55,8 @@ function managesWeek(partyId, managerPartyId, project) {
     const manager = organizationsOf(managerPartyId)
     return manager.length ? anyRelated(person, manager) : !organizationPartyId
 }
+/* one of the first in the group of one of the others */
+const anyInGroup = (some, others) => some.some(one => others.some(other => sameGroup(one, other)))
 /* whether one who manages a project may put a party on it, by whom the party works for: a party that works for no organization
  * (a client, a contractor), or a person of the group of organizations the user works for (the project's, for a user who works
  * for none) */
@@ -62,6 +64,56 @@ function mayPutOn(partyId, userPartyId, organizationPartyId) {
     const theirs = organizationsOf(partyId)
     const own = organizationsOf(userPartyId)
     const bases = own.length || !organizationPartyId ? own : [organizationPartyId]
-    return !theirs.length || !bases.length || theirs.some(one => bases.some(other => sameGroup(one, other)))
+    return !theirs.length || !bases.length || anyInGroup(theirs, bases)
 }
-;({organizationsOf, managesWeek, mayPutOn})
+/* the organizations of projects (their ids) */
+function organizationsOfProjects(workEffortIds) {
+    const ids = Array.from(workEffortIds || [])
+    if (!ids.length) return []
+    const rows = ec.entity
+        .find("mantle.work.effort.WorkEffort")
+        .condition("workEffortId", "in", ids)
+        .condition("organizationPartyId", "is-not-null", null)
+        .selectField("organizationPartyId")
+        .distinct(true)
+        .disableAuthz()
+        .list()
+    return Array.from(rows, row => row.organizationPartyId)
+}
+/* of the persons given (those who keep time, or hold a skill or a role), the ones a look-up of people for projects offers the
+ * user: one who works for an organization when it is in the group of the user's own (as mayPutOn), or for a user who works for
+ * none, of the project's (organizationPartyId), and with no project named, of the organization they selected or of the projects
+ * they manage; one who works for none (a contractor), unless the open projects they are on are other organizations' alone and
+ * the user sees none of them. Every one for an administrator of all projects, in a call with no user and with authorization
+ * off, so it is asked before its caller turns authorization off. */
+function offered(partyIds, organizationPartyId) {
+    const people = Array.from(partyIds || [], String)
+    if (!people.length || !ec.user.userId || ec.artifactExecution.authzDisabled()) return people
+    const info = ec.service.sync().name("mantle.work.ProjectServices.get#VisibleProjectInfo").call() || {}
+    if (info.allProjects) return people
+    const self = ec.user.userAccount?.partyId || null
+    const employers = new Map(people.map(id => [id, organizationsOf(id)]))
+    const none = people.filter(id => !employers.get(id).length)
+    const visible = new Set(Array.from(info.visibleProjectIds || []))
+    const own = new Set(Array.from(info.orgIds || []))
+    const theirs = new Set()
+    const reached = new Set()
+    if (none.length)
+        for (const row of ec.entity
+            .find("mantle.work.effort.WorkEffortAndParty")
+            .condition("partyId", "in", none)
+            .condition("workEffortTypeEnumId", "WetProject")
+            .condition("statusId", "not-in", ["WeClosed", "WeCancelled"])
+            .conditionDate("fromDate", "thruDate", null)
+            .disableAuthz()
+            .list()) {
+            theirs.add(row.partyId)
+            if (visible.has(row.workEffortId) || (row.organizationPartyId && own.has(row.organizationPartyId))) reached.add(row.partyId)
+        }
+    const contractors = new Set(none.filter(id => reached.has(id) || !theirs.has(id)))
+    let bases = organizationsOf(self)
+    if (!bases.length)
+        bases = organizationPartyId ? [organizationPartyId] : [...own, ...organizationsOfProjects(info.managedProjectIds)]
+    return people.filter(id => id === self || contractors.has(id) || anyInGroup(employers.get(id), bases))
+}
+;({organizationsOf, managesWeek, mayPutOn, offered})

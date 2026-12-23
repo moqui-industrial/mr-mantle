@@ -54,6 +54,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="allowBulkLocations" type="Boolean" default="true"/>
         </in-parameters>
         <actions>
+            <!-- a person's call: SHIPMENT_LOAD_EDIT and a picklist of the user's organizations, with their shipment on no other one (ShipmentLoads.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/work/ShipmentLoads.js').requirePersonEdit(workEffortId, {shipmentId})</script>
             <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="workEffort" for-update="true"/>
             <if condition="['WeInProgress', 'WeComplete', 'WeClosed', 'WeCancelled'].includes(workEffort.statusId)">
                 <return type="danger" message="Cannot add Shipment to Picklist ${workEffortId} in status ${workEffort.status?.description || workEffort.statusId}"/></if>
@@ -104,6 +106,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="shipmentIdList"/>
         </out-parameters>
         <actions>
+            <!-- a person's call: SHIPMENT_LOAD_EDIT and a picklist of the user's organizations, and their order (ShipmentLoads.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/work/ShipmentLoads.js').requirePersonEdit(workEffortId, {orderId, orderPartSeqId})</script>
             <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="workEffort" for-update="true"/>
             <if condition="['WeInProgress', 'WeComplete', 'WeClosed', 'WeCancelled'].includes(workEffort.statusId)">
                 <return type="danger" message="Cannot add Order to Picklist ${workEffortId} in status ${workEffort.status?.description || workEffort.statusId}"/></if>
@@ -717,6 +721,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="workEffortId" required="true"/>
         </in-parameters>
         <actions>
+            <!-- a person's call: SHIPMENT_LOAD_EDIT and a picklist of the user's organizations (ShipmentLoads.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/work/ShipmentLoads.js').requirePersonEdit(workEffortId)</script>
             <!-- make sure the purposeEnumId is WepShipmentShip, otherwise return quietly ASAP -->
             <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="workEffort" for-update="true"/>
             <if condition="workEffort?.purposeEnumId != 'WepShipmentShip'"><return/></if>
@@ -799,6 +805,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="statusChanged" type="Boolean"/>
         </out-parameters>
         <actions>
+            <!-- a person's call: SHIPMENT_LOAD_EDIT and a picklist of the user's organizations (ShipmentLoads.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/work/ShipmentLoads.js').requirePersonEdit(workEffortId)</script>
             <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="workEffort" for-update="true"/>
             <if condition="workEffort?.purposeEnumId != 'WepShipmentShip'">
                 <return type="danger" message="Work Effort ${workEffortId} is not a Picklist (Shipment Load/Ship)"/></if>
@@ -835,6 +843,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="statusChanged" type="Boolean"/>
         </out-parameters>
         <actions>
+            <!-- a person's call: SHIPMENT_LOAD_EDIT and a picklist of the user's organizations (ShipmentLoads.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/work/ShipmentLoads.js').requirePersonEdit(workEffortId)</script>
             <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="workEffort" for-update="true"/>
             <if condition="workEffort?.purposeEnumId != 'WepShipmentShip'">
                 <return type="danger" message="Work Effort ${workEffortId} is not a Picklist (Shipment Load/Ship)"/></if>

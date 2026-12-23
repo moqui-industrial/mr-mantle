@@ -101,6 +101,15 @@ function mantleBeneath() {
 function personCall() {
     return !!ec.user.userId && !mantleBeneath()
 }
+// Whether a rule (SECA) of a Mantle entity's own service (update#mantle.order.OrderHeader and the like) called the running
+// service. A rule run after the commit has that service alone beneath it and the user who made the change, so personCall
+// alone takes it for a person's call.
+function ruleBeneath() {
+    return Array.from(ec.artifactExecution.getStackArray() || [])
+        .filter(frame => frame.typeEnumId === "AT_SERVICE")
+        .slice(1)
+        .some(frame => /^[a-z]+#mantle\./.test(String(frame.name)))
+}
 // body() in a scope of a user's login (ec.artifactExecution.runAsLogin): for work on another user's behalf in a person's
 // request or a job, whose own sign-in is not touched. refused() is what it answers when there is no such user or they cannot
 // sign in now (disabled, terminated, a password change owed); an error of body is thrown as it is. Authorization is on there
@@ -222,6 +231,17 @@ function internalOrganizationOf(record) {
     }
     if (record.invoiceId) return internalOrganizationOf(one("mantle.account.invoice.Invoice", {invoiceId: record.invoiceId}))
     return null
+}
+// What is shown of a number that most readers may not have (a bank account, an identification, a card): its last four characters,
+// and of a short one, of which they would be half or more, only how long it is. maskedCard has a star for each hidden character.
+const isShort = text => text.length < 8
+function masked(value) {
+    const text = String(value ?? "")
+    return isShort(text) ? "•".repeat(text.length) : "•••• " + text.slice(-4)
+}
+function maskedCard(value) {
+    const text = String(value ?? "")
+    return isShort(text) ? "*".repeat(text.length) : "*".repeat(text.length - 4) + text.slice(-4)
 }
 // A row for a screen: a plain map with <field>Text for each date and stamp, since JSON drops their types. Not for
 // fingerprints, which use map.
@@ -517,6 +537,7 @@ function previous(op) {
     hash,
     mantleBeneath,
     personCall,
+    ruleBeneath,
     inLogin,
     denied,
     reasonCode,
@@ -536,6 +557,8 @@ function previous(op) {
     addDays,
     daysAgo,
     internalOrganizationOf,
+    masked,
+    maskedCard,
     display,
     personName,
     partyNames,

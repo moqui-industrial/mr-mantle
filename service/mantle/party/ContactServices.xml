@@ -98,6 +98,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <field-map field-name="contactMechId" from="postalContactMechId"/></entity-find-one>
             <entity-find-one entity-name="mantle.party.contact.PostalAddress" value-field="postalAddress">
                 <field-map field-name="contactMechId" from="postalContactMechId"/></entity-find-one>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js').withoutAccessCode(postalAddress)</script>
             <set field="postalAddressStateGeo" from="postalAddress?.stateProvinceGeo"/>
             <set field="postalAddressCountryGeo" from="postalAddress?.countryGeo"/>
             <set field="postalAddressGeoPoint" from="postalAddress?.geoPoint"/>
@@ -354,6 +355,7 @@ along with this software (see the LICENSE.md file). If not, see
                         <field-map field-name="contactMechId" from="postalContactMechId"/></entity-find-one>
                     <entity-find-one entity-name="mantle.party.contact.PostalAddress" value-field="postalAddress">
                         <field-map field-name="contactMechId" from="postalContactMechId"/></entity-find-one>
+                    <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js').withoutAccessCode(postalAddress)</script>
                     <if condition="postalAddress == null">
                         <log level="error" message="No PostalAddress found for contactMechId ${postalContactMechId} which is used for Party with partyId ${partyId} with contactMechPurposeId ${postalPcm.contactMechPurposeId}"/>
                         <continue/>
@@ -564,6 +566,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="postalPartyContactMechId"/>
             <parameter name="postalContactMechPurposeId"/>
             <auto-parameters entity-name="mantle.party.contact.PostalAddress" include="nonpk"/>
+            <parameter name="clearAccessCode" type="Boolean" default="false"><description>Removes the door or gate code. An
+                empty accessCode keeps it, or removes it when the address is another place (PartyContacts.js samePlace).</description></parameter>
             <auto-parameters entity-name="moqui.basic.GeoPoint" include="nonpk"/>
 
             <parameter name="telecomContactMechId"/>
@@ -710,7 +714,8 @@ along with this software (see the LICENSE.md file). If not, see
             If partyId and contactMechPurposeId are specified will create a PartyContactMech record.
             If facilityId and contactMechPurposeId are specified will create a FacilityContactMech record.
             It changes no order or shipment: an order's ship-to is set by OrderServices.set#OrderPartAddress, a shipment's
-            address by ShipmentServices.set#ShipmentAddress, each with its own checks.
+            address by ShipmentServices.set#ShipmentAddress, each with its own checks. The state or province is one of the
+            country (ADDRESS_STATE_COUNTRY), here and in the update services; an address without either is taken.
         </description>
         <in-parameters>
             <auto-parameters entity-name="mantle.party.contact.PostalAddress" include="nonpk"/>
@@ -743,6 +748,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js')
                     .requireOwn(partyId, {telecomContactMechId, emailContactMechId})</script>
             </else></if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js').checkRegion({stateProvinceGeoId, countryGeoId})</script>
             <if condition="!toName">
                 <if condition="partyId"><then>
                     <entity-find-one entity-name="mantle.party.PartyDetail" value-field="partyDetail"/>
@@ -783,6 +789,8 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="partyContactMechId"/>
             <auto-parameters entity-name="mantle.party.contact.PostalAddress" include="nonpk"/>
+            <parameter name="clearAccessCode" type="Boolean" default="false"><description>Removes the door or gate code. An
+                empty accessCode keeps it, or removes it when the address is another place (PartyContacts.js samePlace).</description></parameter>
             <auto-parameters entity-name="moqui.basic.GeoPoint" include="nonpk"/>
             <auto-parameters entity-name="mantle.party.contact.PartyContactMech" include="nonpk">
                 <exclude field-name="partyId"/><exclude field-name="contactMechId"/>
@@ -831,10 +839,14 @@ along with this software (see the LICENSE.md file). If not, see
 
             <set field="newPostalAddress" from="origPostalAddress.cloneValue()"/>
             <entity-set value-field="newPostalAddress" include="nonpk" set-if-empty="true"/>
-            <if condition="newPostalAddress.equals(origPostalAddress)">
+            <set field="newPostalAddress.accessCode" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js')
+                    .doorCode(newPostalAddress, origPostalAddress, context)"/>
+            <if condition="ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js')
+                    .unchanged(newPostalAddress, origPostalAddress, context)">
                 <log message="No fields were different for Postal Address ${contactMechId}, not updating."/>
                 <return/>
             </if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js').checkRegion(newPostalAddress)</script>
 
             <if condition="contactMechPurposeId &amp;&amp; !origPcm">
                 <entity-find entity-name="mantle.party.contact.PartyContactMech" list="origPcmList">

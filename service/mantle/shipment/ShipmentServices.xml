@@ -574,6 +574,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="shipmentId"/>
         </out-parameters>
         <actions>
+            <!-- a person's call: SHIPMENT_PACK, SHIPMENT_SHIP and an order of the user's organizations (OrderNotes.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonShipPart(orderId, orderPartSeqId)</script>
             <!-- create#OrderPartShipment has transaction=cache so make it not init the tx cache with transaction=use-or-begin -->
             <service-call name="mantle.shipment.ShipmentServices.create#OrderPartShipment" out-map="context"
                     in-map="{orderId:orderId, orderPartSeqId:orderPartSeqId, entryDate:shipDate, tryAutoPackage:tryAutoPackage}"/>
@@ -626,6 +628,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="shipmentPackageSeqId"/>
         </out-parameters>
         <actions>
+            <!-- a person's call: a warehouse permission or the order's edit permission, in the order's organization, from and to their facilities (OrderNotes.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonStock(orderId, orderPartSeqId)
+                ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').requirePersonFacilities([originFacilityId, destinationFacilityId])</script>
             <entity-find-one entity-name="mantle.order.OrderHeader" value-field="orderHeader"/>
             <entity-find-one entity-name="mantle.order.OrderPart" value-field="orderPart"/>
             <if condition="!ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentSources.js').shippable(orderHeader, orderPart)">
@@ -787,8 +792,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="shipmentId" required="true"/>
         </in-parameters>
         <actions>
-            <!-- a person's call: a warehouse permission and a shipment of the user's organizations, not yet shipped (ShipmentRecords.js) -->
-            <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').requirePersonOpen(shipmentId)</script>
+            <!-- a person's call: a warehouse permission, a shipment not yet shipped (ShipmentRecords.js) and an order (OrderNotes.js) of the user's organizations -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').requirePersonOpen(shipmentId)
+                ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonStock(orderId, orderPartSeqId)</script>
             <entity-find-one entity-name="mantle.shipment.Shipment" value-field="shipment"/>
             <if condition="!(['ShipInput', 'ShipScheduled', 'ShipPicked'].includes(shipment.statusId))">
                 <return error="true" message="Cannot add Order Part to Shipment in status ${shipment.statusId}"/></if>
@@ -2077,6 +2083,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="printJobIdList" type="List"><parameter name="printJobId"/></parameter>
         </out-parameters>
         <actions>
+            <!-- a person's call: SHIPMENT_PACK or SHIPMENT_SHIP and a shipment of the user's organizations (ShipmentRecords.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').requirePersonWork(shipmentId, ['SHIPMENT_PACK', 'SHIPMENT_SHIP'])</script>
             <if condition="!networkPrinterId"><set field="networkPrinterId" from="ec.user.getPreference('Shipment.networkPrinterId.default')"/></if>
             <if condition="!networkPrinterId"><return error="true" message="No networkPrinterId specified and no Shipment.networkPrinterId.default preference found"/></if>
             <if condition="makeDefaultPrinter"><script>ec.user.setPreference('Shipment.networkPrinterId.default', networkPrinterId)</script></if>
@@ -2548,7 +2556,10 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ========== Shipment Notification Services ========== -->
 
     <service verb="send" noun="ShipmentStoreEmail" authenticate="anonymous-view">
-        <description>Called by SECA rule in Shipment.secas.xml on tx-commit so always run async from triggering thread</description>
+        <description>The store's email of a shipment to its orders' customer. Called by the rules in Shipment.secas.xml on
+            tx-commit so always run async from triggering thread. A person's call needs a warehouse permission and a shipment of
+            the user's organizations, and sends to an address of the customer or of its contacts only
+            (RECIPIENT_UNCHECKED).</description>
         <in-parameters>
             <parameter name="shipmentId" required="true"/>
             <parameter name="emailTypeEnumId" required="true"/>
@@ -2556,6 +2567,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="forceByType" type="Boolean" default="false"/>
         </in-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderConfirmations.js').requirePersonShipmentSend(shipmentId, toAddresses)</script>
             <entity-find entity-name="mantle.shipment.ShipmentItemSource" list="shipmentItemSourceList" distinct="true">
                 <econdition field-name="shipmentId"/><select-field field-name="orderId,invoiceId"/></entity-find>
             <set field="orderIdSet" from="Array.from(new Set(Array.from(shipmentItemSourceList, (it) =&gt; it.orderId))).filter((id) =&gt; id != null).sort()"/>

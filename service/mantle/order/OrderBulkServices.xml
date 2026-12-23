@@ -75,6 +75,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="orderRevision" type="Long"/>
         </out-parameters>
         <actions>
+            <set field="givenAddressId" from="header?.postalContactMechId"/>
             <iterate list="parties" entry="party">
                 <!-- find existing Party -->
                 <set field="partyId" from="null"/>
@@ -149,6 +150,18 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="orderId" from="existingOrder?.orderId"/>
                 <set field="orderPartSeqId" from="existingOrder?.orderPartSeqId"/>
             </if>
+
+            <!-- a person's call (REST): the rule of the order services it calls (OrderNotes.js, ApprovedOrders.js), which take
+                Mantle's own call beneath as checked, for the seller and buyer the order has: those given, else the existing
+                order's; its status and total are not the sender's -->
+            <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()"><script>
+                ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonPart(Object.assign({}, header, {
+                    orderId: orderId || null, postalContactMechId: givenAddressId,
+                    vendorPartyId: header.vendorPartyId || existingOrder?.vendorPartyId,
+                    customerPartyId: header.customerPartyId || existingOrder?.customerPartyId}))
+                if (orderId) ec.resource.script('component://mr-mantle/service/mantle/order/ApprovedOrders.js').requireChange(orderId)
+                for (const name of ['statusId', 'partTotal', 'grandTotal']) delete header[name]
+            </script></if>
 
             <!-- pre-process/validate order items -->
             <iterate list="items" entry="item">
@@ -318,6 +331,10 @@ along with this software (see the LICENSE.md file). If not, see
             </entity-find>
 
             <iterate list="orderPartList" entry="orderPart">
+                <!-- a person's call: the order's organization and the edit permission of its direction (OrderNotes.js) -->
+                <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonEdit(orderPart.orderId, orderPart.orderPartSeqId)
+                    if (toStatusId === 'OrderPlaced' &amp;&amp; ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall())
+                        ec.resource.script('component://mr-mantle/service/mantle/order/Awards.js').requirePlaceable(orderPart.orderId)</script>
                 <if condition="toStatusId == 'OrderPlaced'"><then>
                     <service-call name="mantle.order.OrderServices.place#Order"
                             in-map="{orderId:orderPart.orderId, orderPartSeqId:orderPart.orderPartSeqId, requireInventory:false}"/>
@@ -332,7 +349,7 @@ along with this software (see the LICENSE.md file). If not, see
                             in-map="{orderId:orderPart.orderId, orderPartSeqId:orderPart.orderPartSeqId}"/>
                 </else-if><else>
                     <service-call name="mantle.order.OrderServices.update#OrderStatus"
-                            in-map="{orderId:orderId, statusId:toStatusId}"/>
+                            in-map="{orderId:orderPart.orderId, orderPartSeqId:orderPart.orderPartSeqId, statusId:toStatusId}"/>
                 </else></if>
             </iterate>
         </actions>

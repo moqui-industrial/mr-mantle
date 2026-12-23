@@ -340,9 +340,12 @@ feature("reorder rebuilds the lines in a cart at today's price; addresses are th
             address1: "2 Account Lane",
             city: "Springfield",
             postalCode: "62701",
-            countryGeoId: "USA"
+            countryGeoId: "USA",
+            accessCode: "GATE-7755"
         })
         const contactMechId = stored.result?.contactMechId
+        const codeOf = id => system(() => one("mantle.party.contact.PostalAddress", {contactMechId: id}).accessCode)
+        const codes = [codeOf(contactMechId)]
         const otherEdit = op(ids.unverified, A + "end#Address", {contactMechId})
         const changed = op(ids.buyer, A + "store#Address", {
             contactMechId,
@@ -359,8 +362,9 @@ feature("reorder rebuilds the lines in a cart at today's price; addresses are th
             city: "X",
             postalCode: "1"
         })
+        codes.push(codeOf(changed.result?.contactMechId))
         const ended = op(ids.buyer, A + "end#Address", {contactMechId: changed.result?.contactMechId})
-        return {preview, reordered, again, notOwn, stored, otherEdit, changed, stale, ended}
+        return {preview, reordered, again, notOwn, stored, otherEdit, changed, stale, ended, codes}
     },
     then(r) {
         r.preview.result.lines[0].available == true
@@ -376,6 +380,10 @@ feature("reorder rebuilds the lines in a cart at today's price; addresses are th
         r.changed.result.addresses.some(row => row.address1 == "3 Account Lane")
         r.stale.error.includes("STALE_REVISION")
         r.ended.result.addresses.length == 0
+        // the door code is stored, answered to nobody, and does not follow the address to another street
+        r.codes == ["GATE-7755", null]
+        r.stored.result.addresses.map(row => row.accessCodeIsSet) == [true]
+        !JSON.stringify([r.stored, r.changed]).includes("GATE-7755")
     }
 })
 

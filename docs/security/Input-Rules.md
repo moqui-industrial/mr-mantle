@@ -19,8 +19,11 @@ decimal, an integer) is refused when the text is not one, before the service run
 | Product identifiers | By the identifier's policy, its check digit included | `product/Identifiers.js` |
 | Quantity of a cart line | At most 999 | `order/ShopCart.js` |
 
-There is no format for a postal code or a tax identification: a postal code is taken as it is written, and
-`TaxAuthority.taxIdFormatPattern` holds a pattern that no service applies.
+The number of a tax registration (`TaxAuthorityParty.partyTaxId`) has its authority's own format, the regular expression in
+`TaxAuthority.taxIdFormatPattern`, which the whole number must match (`other/TaxIds.js`: `store#Authority` for the
+organization's own, `store#CustomerTaxRegistration` for a customer's). An authority without a pattern takes any number, and so
+does one whose pattern cannot be read, which is logged; `store#Authority` saves no such pattern. There is no format for a
+postal code, which is taken as it is written.
 
 ## Forum and repositories
 
@@ -52,11 +55,11 @@ The text of a post or of a file has no other rule of form.
 
 | Values | Rule | Where |
 | --- | --- | --- |
-| State or province, and country | The state is one of the country; one without either is taken, and so is a country with no states on file | `ledger/EntityLib.js` `regionOfCountry`: a shop customer's addresses and a checkout's |
+| State or province, and country | The state is one of the country; one without either is taken, and so is a country with no states on file | `ledger/EntityLib.js` `regionOfCountry`: every service that saves the address of a party or a facility (`party/PartyContacts.js` `checkRegion`), so a page, an import, REST and an agent alike; a shop customer's addresses and a checkout's |
 | Start and end | The end is after the start | People's offers, positions, pay terms, training sessions and approval rules (`DATES_INVALID`) |
 | Pay date and period | From 31 days before to 62 days after the period's last day | `humanres/PayrollConfiguration.js` |
 | Posting date and accounting period | The period is open | The ledger's posting services |
 | A record and its organization | The record is of an organization the caller works in | Each application's own scope check |
 | A form and what was read | A change names the revision it was read at; another since is a conflict | Records with a revision |
 
-An address saved by a BOSS contact form is not checked for state and country.
+A data load, which writes the row itself, is not checked.

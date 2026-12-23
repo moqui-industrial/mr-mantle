@@ -31,7 +31,7 @@ spec({
 
 // run as the spec's user (authz stays disabled, so only the services' own checks apply)
 function asTess(run) {
-    login("csm.tess", "moqui1!!")
+    login("csm.tess", "Lantern-quartz-41!")
     try { return run() } finally { login("john.doe") }
 }
 const event = (name, fields) => call(`${EV}.create#Event`, Object.assign({ workEffortName: name }, fields)).workEffortId
@@ -43,7 +43,7 @@ feature("a user of an organization in Chicago with a calendar of her own", {
     when() {
         party.Tess = call("mantle.party.PartyServices.create#Person", { firstName: "Tess", lastName: "Seriesmoves" }).partyId
         const userId = call("mantle.party.PartyServices.create#PartyUserAccount", { partyId: party.Tess, emailAddress: "csm.tess@example.com",
-                username: "csm.tess", newPassword: "moqui1!!", newPasswordVerify: "moqui1!!", timeZone: "America/Chicago" }).userId
+                username: "csm.tess", newPassword: "Lantern-quartz-41!", newPasswordVerify: "Lantern-quartz-41!", timeZone: "America/Chicago" }).userId
         call("create#mantle.party.PartyRelationship", { relationshipTypeEnumId: "PrtEmployee", fromPartyId: party.Tess, fromRoleTypeId: "Employee",
                 toPartyId: "ORG_ZIZI_RETAIL", toRoleTypeId: "OrgInternal", fromDate: past })
         cal.own = asTess(() => call("mantle.work.CalendarServices.create#Calendar", { calendarName: "Tess Series", color: "#43a047" }).calendarId)

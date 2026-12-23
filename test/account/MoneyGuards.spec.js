@@ -112,6 +112,24 @@ feature("a posted payment is cancelled with the invoice it pays by a reason, its
     }
 })
 
+feature("a payment's form sent back as it was read saves, and its original amount from the bank is corrected", {
+    when() {
+        const service = "mantle.account.PaymentServices.update#Payment"
+        const paymentId = settle().payment(f, "40", "receivable", {originalCurrencyAmount: "100", originalCurrencyUomId: "EUR"})
+        const form = {paymentId, amount: "40.00", originalCurrencyAmount: "100.00", originalCurrencyUomId: "EUR"}
+        login(clerk)
+        settle().call(service, Object.assign({}, form, {paymentRefNum: "BANK-1"}))
+        const saved = paymentRow(paymentId).getMap()
+        settle().call(service, Object.assign({}, form, {originalCurrencyAmount: "101.50", originalCurrencyUomId: "GBP"}))
+        login("john.doe")
+        return {saved, corrected: paymentRow(paymentId).getMap()}
+    },
+    then({saved, corrected}) {
+        saved.paymentRefNum == "BANK-1" && toDecimal(saved.originalCurrencyAmount).toNumber() == 100
+        toDecimal(corrected.originalCurrencyAmount).toNumber() == 101.5 && corrected.originalCurrencyUomId == "GBP"
+    }
+})
+
 // an invoice of the seller's to the organization, issued (posted for each organization with an accounting setup)
 function intercompanyInvoice(toPartyId, extra = {}) {
     const made = settle().call(
@@ -295,6 +313,7 @@ feature("the legacy invoice edits check the side's permission and organization, 
         // a receivables clerk of another organization
         const otherOrg = header(buyer.users.ar)
         const holder = header(f.users.ar)
+        const contributed = settle().lib.rows("mantle.approval.ApprovalContributor", {recordId: draft.invoiceId}).map(entry => entry.userId)
         // a line added and removed: refused to a non-holder and to another organization's clerk, done by the holder
         const line = (user, verb, extra) => {
             login(user)
@@ -363,6 +382,7 @@ feature("the legacy invoice edits check the side's permission and organization, 
             nonHolder,
             otherOrg,
             holder,
+            contributed,
             forged,
             postedLine,
             postedAdd,
@@ -386,6 +406,7 @@ feature("the legacy invoice edits check the side's permission and organization, 
         nonHolder,
         otherOrg,
         holder,
+        contributed,
         forged,
         postedLine,
         postedAdd,
@@ -415,6 +436,7 @@ feature("the legacy invoice edits check the side's permission and organization, 
         nonHolder.includes("PERMISSION_DENIED")
         otherOrg.includes("ORGANIZATION_DENIED")
         holder == "" && after.description == "Edited"
+        contributed.includes(f.users.ar)
         postedLine.includes("INVOICE_POSTED")
         editable == false
     }

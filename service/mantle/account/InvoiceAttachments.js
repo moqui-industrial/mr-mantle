@@ -416,7 +416,15 @@ function guardContent(p) {
     return {}
 }
 
-const operations = {options, annotate, freeze, assertMutable, guardContent, issue, file, documentFile}
+// Whose a file added to an invoice is. A person's call needs the edit permission of the invoice's side in an organization the
+// user works in, and the file is the user's; a Mantle service checks its own and may name another.
+function uploader(p) {
+    if (!lib.entityLib.personCall()) return p.userId || ec.user.userId
+    lib.writeInvoice({invoiceId: p.invoiceId}, false)
+    return ec.user.userId
+}
+
+const operations = {options, annotate, freeze, assertMutable, guardContent, uploader, issue, file, documentFile}
 ;({
     execute: (op, parameters) => {
         if (!operations[op]) denied("OPERATION_UNKNOWN", "Unknown invoice attachment operation " + op)

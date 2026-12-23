@@ -1486,6 +1486,11 @@ along with this software (see the LICENSE.md file). If not, see
             alreadyRunning = false; stoppedTimeEntryIds = []
             const me = ec.user.userAccount?.partyId || null
             if (!me) { ec.message.addError(L('Sign in to start a timer')); return }
+            // a work item the user sees, as create#TimeEntryClockIn beneath asks of its own callers
+            if (workEffortId && ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()) {
+                ec.service.sync().name('mantle.work.TimeServices.check#TimeEntryPerson').parameters({partyId: me, workEffortId}).call()
+                if (ec.message.hasError()) return
+            }
             const running = Array.from(ec.entity.find('mantle.work.time.TimeEntry').condition('partyId', me).condition('thruDate', 'is-null', null)
                     .condition('fromDate', 'is-not-null', null).orderBy('-fromDate').disableAuthz().list())
             const same = running.find((entry) => (entry.workEffortId || null) === (workEffortId || null))
