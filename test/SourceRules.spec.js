@@ -27,11 +27,16 @@ const lineOf = (text, at) => text.slice(0, at).split("\n").length
 // A link's, a code's or a return key's digest is compared with System.secretEquals, whose time does not tell how much of it
 // was right; === stops at the first character that differs. The fields that hold such a digest are named here.
 // The control: the reader finds a comparison written with ===, and takes one written with secretEquals.
-// Does not prove: a digest kept under another name; a row found by its digest is an index lookup, which this does not read.
+// Does not prove: a digest kept in a field of another name; a row found by its digest is an index lookup, which this does
+// not read.
 const SECRET_FIELDS = "(?:tokenHash|returnKeyHash|credentialHash|optInCodeHash|codeHash|passwordHash|secretHash|clientSecret)"
 const FIELD = new RegExp("\\b" + SECRET_FIELDS + "\\b", "g")
-// The comparisons of a text that have such a field right before or right after ===, !==, == or !=, but against nothing.
-const loose = text => Array.from(text.matchAll(FIELD)).filter(({0: name, index}) => {
+// The names a text gives such a field's value: const kept = row.tokenHash, {tokenHash: kept} = row.
+const COPIED = new RegExp("(?:const|let|var)\\s+(\\w+)\\s*=\\s*[\\w.?()]*\\." + SECRET_FIELDS + "\\b(?!\\s*[!=(])|\\b" + SECRET_FIELDS + ":\\s*(\\w+)\\s*(?:,[^{}]*)?\\}\\s*=(?!=)", "g")
+const namesOf = text => Array.from(text.matchAll(COPIED)).map(([, one, other]) => one || other)
+// The comparisons of a text that have such a field, or a name for its value, right before or right after ===, !==, == or !=,
+// but against nothing.
+const loose = text => [FIELD, ...namesOf(text).map(name => new RegExp("(?<![\\w.])" + name + "\\b(?!\\s*[.(:])", "g"))].flatMap(names => Array.from(text.matchAll(names))).filter(({0: name, index}) => {
     const before = text.slice(Math.max(0, index - 60), index).replace(/[\w.?]*$/, "")
     const after = text.slice(index + name.length, index + name.length + 40)
     const nothing = /^\s*(?:null|undefined|""|'')/
@@ -54,15 +59,19 @@ feature("v5.0.0-11.2.4: a presented token, code or key is compared with its stor
             files,
             compared,
             found,
-            plain: loose("if (row.tokenHash !== digest(value)) return null").length + loose("digest(value) === row.tokenHash").length,
-            constant: loose("if (!System.secretEquals(digest(value), row.tokenHash)) return null").length
+            plain: [
+                "if (row.tokenHash !== digest(value)) return null", "digest(value) === row.tokenHash",
+                "const kept = row?.tokenHash\nif (kept !== digest(value)) return null", "const {tokenHash: kept} = row\nreturn digest(value) === kept",
+                "const given = digest(value), row = one(T, {id})\nconst held = row.returnKeyHash\nif (given == held) return row"
+            ].filter(text => !loose(text).length),
+            constant: loose("if (!System.secretEquals(digest(value), row.tokenHash)) return null").length + loose("const kept = row.tokenHash\nif (kept == null || !System.secretEquals(digest(value), kept)) return null").length
         }
     },
     then({files, compared, found, plain, constant}) {
         found.join("\n") == ""
         files > 300 && compared >= 7
         // the control
-        plain == 2
+        plain.join("\n") == ""
         constant == 0
     }
 })
