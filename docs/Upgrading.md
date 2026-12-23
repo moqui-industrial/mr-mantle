@@ -369,3 +369,24 @@ A person's call of `LedgerServices` `recalculate#GlAccountOrgTimePeriodAmounts` 
 `recalculate#GlAccountOrgSummaries` `FISCAL_CLOSE`: with no organization given it recalculates the active one, else each of
 the user's; the hourly job still recalculates every one. `post#GlJournal` with `closeJournal` leaves a journal open that has
 a transaction not posted.
+
+A person's call of `OrderServices`, `OrderBulkServices.store#Order` and `PromotionServices`' code services needs the edit
+permission of the order's direction in an organization of theirs (`service/mantle/order/OrderNotes.js`): `SALES_ORDER_EDIT` where
+it sells, `PURCHASE_ORDER_EDIT` where it buys. Stock reserved for a line and a part's shipment go with a warehouse permission
+too. A customer's own call changes the shipping and payment of their cart only; a shop changes its lines through `ShopCart.js`. An
+approved order's lines, parties and terms wait for its revision where the organization has orders approved
+(`ApprovedOrders.js`), and `calculatedUnitAmount` and `priceSource` of a line are the server's. So the user of a REST client
+that enters or changes orders needs that permission and an organization of theirs as the seller or buyer; the status and totals it
+sends are dropped, and a new order starts open.
+
+The older `ShipmentServices` and `CarrierServices` ask the step's permission (`SHIPMENT_PACK`, `SHIPMENT_SHIP`, for an incoming
+shipment `STOCK_RECEIVE`) and a shipment of the user's organizations. `create#ProductionRun` needs `PRODUCTION_PLAN`, and
+`issue#AssetToWorkEffort` and `issue#AnyAssetToWorkEffort` `STOCK_ISSUE`.
+
+An invoice made from an order or a shipment part, and one made or changed by `create#Invoice` and `update#Invoice`, needs
+`RECEIVABLE_EDIT` or `PAYABLE_EDIT` in its organization, so Order Detail's Invoice button is accounting's. A customer credit memo
+that names no invoice is finalized or applied with `INVOICE_APPROVE`; give it to who issues such credits. `update#Payment` needs
+`PAYMENT_EDIT`, or the order's edit permission for its payment not yet authorized. Who adds or changes a line of a draft by the
+older services counts as its author, so another user approves it, unless the organization allows self-approval. A payment term another organization uses is
+changed by the finance administration of every organization. A payment or shipping gateway is made and renamed in Marble with
+`ADMIN_CONNECTION_MANAGE`, which `MarbleErpFull` does not have.
