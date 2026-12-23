@@ -613,3 +613,32 @@ feature("a write-off is approved by its maker where the organization approves it
         ruled.decisions.length == 1 && ruled.decisions[0].join() == "true,Y,AdsPerson"
     }
 })
+
+// adjust#Invoice as people call it: a clerk's charge, a clerk's reduction within the tolerance, an approver's above it
+feature("a clerk adds a charge and a small reduction to an issued invoice, and an approver a larger reduction", {
+    when() {
+        const h = helper()
+        const adjust = (id, itemTypeEnumId, amount) =>
+            h.call("mantle.account.InvoiceServices.adjust#Invoice", {invoiceId: id, itemTypeEnumId, amount, description: "Spec"}).invoiceItemSeqId
+        const tolerance = value =>
+            h.call("mantle.ledger.LedgerServices.store#OrganizationSwitches", {organizationPartyId: f.org, settings: {writeOffToleranceAmount: value}, changeReason: "Spec tolerance"})
+        const approver = arApprover()
+        const id = h.invoice(f, "10")
+        tolerance("2")
+        try {
+            login(f.users.ar)
+            const seqIds = [adjust(id, "ItemLateCharge", "5"), adjust(id, "ItemWriteOff", "-1")]
+            login(approver)
+            seqIds.push(adjust(id, "ItemWriteOff", "-4"))
+            return {seqIds, total: h.call("mantle.account.InvoiceServices.get#InvoiceTotal", {invoiceId: id}).invoiceTotal}
+        } finally {
+            login("john.doe")
+            ec.artifactExecution.disableAuthz()
+            tolerance(null)
+        }
+    },
+    then({seqIds, total}) {
+        seqIds.length == 3 && seqIds.every(seqId => !!seqId)
+        toDecimal(total).eq(10)
+    }
+})

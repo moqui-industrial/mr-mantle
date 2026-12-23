@@ -32,13 +32,13 @@ function errorOf(name, params) {
 }
 // run as one of the spec's users (authz stays disabled, so only the services' own conditions apply)
 function as(username, run) {
-    login(username, "moqui1!!")
+    login(username, "Lantern-quartz-41!")
     try { return run() } finally { login("john.doe") }
 }
 // run as a user with authz on, as a screen would: the user's organizations in the user context, the services authorized
 // by the CBK_FILTERED authz and its entity filter set
 function filteredAs(username, run, activeOrgId) {
-    login(username, "moqui1!!")
+    login(username, "Lantern-quartz-41!")
     call("mantle.party.PartyServices.setup#UserOrganizationInfo", {})
     if (activeOrgId) ec.user.context.activeOrgId = activeOrgId
     ec.artifactExecution.enableAuthz()
@@ -49,12 +49,25 @@ function filteredAs(username, run, activeOrgId) {
     }
 }
 // a party the user's entity finds see: update#PartyDetail finds it with a plain find (no condition of its own on
-// privateOwnerUserId) and fails when the find returns nothing
+// privateOwnerUserId) and fails when the find returns nothing (the users are contact administrators for it: asContactAdmins)
 function updatesParty(partyId) {
     try {
         call("mantle.party.PartyServices.update#PartyDetail", { partyId, comments: `Updated by ${ec.user.username}` })
         return true
     } catch (e) { ec.message.clearErrors(); return false }
+}
+// the users as members of a group with CONTACT_ADMIN, who may change a party of the directory, while run runs
+function asContactAdmins(userIds, run) {
+    const groupId = "CBK_ADMIN"
+    if (!ec.entity.find("moqui.security.UserGroup").condition("userGroupId", groupId).one()) {
+        call("create#moqui.security.UserGroup", { userGroupId: groupId, description: "Contact books administrators" })
+        call("create#moqui.security.UserGroupPermission", { userGroupId: groupId, userPermissionId: "CONTACT_ADMIN", fromDate: 0 })
+    }
+    const memberIds = userIds.map((userId) =>
+        call("create#moqui.security.UserGroupMember", { userGroupId: groupId, userId, fromDate: 0 }).userGroupMemberId)
+    try { return run() } finally {
+        for (const userGroupMemberId of memberIds) call("delete#moqui.security.UserGroupMember", { userGroupMemberId })
+    }
 }
 // a party the Chatter's record check sees (get#RecordLinkInfo: the entity filters and its own personal contact condition)
 function seesParty(partyId) {
@@ -73,6 +86,8 @@ const members = (contactBookId, params) => call("mantle.party.ContactBookService
         Object.assign({ contactBookId, pageNoLimit: true }, params || {}))
 // a date field's UTC day (dates reach scripts as epoch millis text)
 const dayOf = (value) => value == null ? null : new Date(Number(value)).toISOString().substring(0, 10)
+// the birthday is Person's: the views of a party's detail have none
+const birthDayOf = (partyId) => dayOf(ec.entity.find("mantle.party.Person").condition("partyId", partyId).one()?.birthDate)
 const countOf = (entityName, fields) => ec.entity.find(entityName).condition(fields).count()
 const currentCount = (entityName, fields) => ec.entity.find(entityName).condition(fields)
         .condition(ec.entity.conditionFactory.makeConditionDate("fromDate", "thruDate", null)).count()
@@ -95,7 +110,7 @@ feature("three employees of an organization, a team group and an authz with the 
         for (const [first, username] of [["Avery", "cbk.avery"], ["Blake", "cbk.blake"], ["Casey", "cbk.casey"]]) {
             const partyId = call("mantle.party.PartyServices.create#Person", { firstName: first, lastName: "Bookkeeper" }).partyId
             const userId = call("mantle.party.PartyServices.create#PartyUserAccount", { partyId, emailAddress: `${username}@example.com`, username,
-                    newPassword: "moqui1!!", newPasswordVerify: "moqui1!!" }).userId
+                    newPassword: "Lantern-quartz-41!", newPasswordVerify: "Lantern-quartz-41!" }).userId
             call("create#mantle.party.PartyRelationship", { relationshipTypeEnumId: "PrtEmployee", fromPartyId: partyId, fromRoleTypeId: "Employee",
                     toPartyId: "ORG_ZIZI_RETAIL", toRoleTypeId: "OrgInternal", fromDate: effectiveTime - dayMillis })
             call("create#moqui.security.UserGroupMember", { userGroupId: "CBK_FILTERED", userId, fromDate: effectiveTime - dayMillis })
@@ -432,7 +447,8 @@ feature("under the user organization filter an entity find, lookup#ById and the 
             sees: seesParty(privateId), seesDirectory: seesParty(directoryQuinnId),
             lookup: call("mantle.GeneralServices.lookup#ById", { lookupId: privateId }).partyId ?? null,
             search: searchParty("Privateer"), universal: searchUniversal("Privateer") })
-        const out = { avery: filteredAs("cbk.avery", run), blake: filteredAs("cbk.blake", run) }
+        const out = asContactAdmins([averyUserId, blakeUserId], () => (
+            { avery: filteredAs("cbk.avery", run), blake: filteredAs("cbk.blake", run) }))
         // without the filter get#RecordLinkInfo's own condition still leaves it out
         out.blakeUnfiltered = as("cbk.blake", () => seesParty(privateId))
         out.comments = ec.entity.find(PARTY).condition("partyId", privateId).one().comments
@@ -637,7 +653,7 @@ feature("a Google Contacts CSV: the columns mapped by the preset, a preview, and
         imported.skippedCount == 1
         imported.failedCount == 0
         gina.privateOwnerUserId == averyUserId
-        dayOf(gina.birthDate) == "1985-04-12"
+        birthDayOf(gina.partyId) == "1985-04-12"
         gina.comments == "Met at the fair, 2024"
         ginaEmails == ["gina.googler@example.com:EmailPrimary", "gina@widgets.example.com:EmailOther"]
         ginaPhone.countryCode == "1"
@@ -705,7 +721,7 @@ feature("an Outlook CSV: a bad row is reported and the rest imported, a match up
         badRows == 0
         olive.privateOwnerUserId == averyUserId
         olive.personalTitle == "Dr."
-        dayOf(olive.birthDate) == "1980-05-17"
+        birthDayOf(olive.partyId) == "1980-05-17"
         olivePhone.contactMechPurposeId == "PhoneMobile"
         olivePhone.areaCode == "801"
         oliveAddress.contactMechPurposeId == "PostalWork"
@@ -869,7 +885,7 @@ feature("a vCard file: 3.0 and 4.0 cards previewed and imported into a book as p
         // names, with the folded NOTE joined
         ;[vera.firstName, vera.middleName, vera.lastName, vera.personalTitle] == ["Vera", "Q.", "Cardholder", "Ms."]
         vera.privateOwnerUserId == averyUserId
-        dayOf(vera.birthDate) == "1990-02-03"
+        birthDayOf(veraId) == "1990-02-03"
         vera.comments == "Met at the print expo, prefers email over phone calls on weekdays and evenings"
         ;[wade.firstName, wade.lastName, wade.privateOwnerUserId] == ["Wade", "Cardholder", averyUserId]
         // the preferred email is the primary one: TYPE=PREF in 3.0, PREF=1 in 4.0

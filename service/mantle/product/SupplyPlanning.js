@@ -1812,26 +1812,22 @@ function runScheduled() {
         .map(state => one(SCHEDULE, {planScheduleId: state.planScheduleId}))
         .filter(row => row && row.disabled !== "Y")
     const results = []
-    const previousUsername = ec.user.username
     for (const schedule of due) {
         let message = null
         try {
-            const account = schedule.runAsUserId ? one("moqui.security.UserAccount", {userId: schedule.runAsUserId}) : null
-            // the login gate refuses a disabled or terminated account; its error is kept off this job's messages, so the
-            // schedule is named and the others go on
-            ec.message.pushErrors()
-            let loggedIn = false
-            try {
-                loggedIn = !!account && ec.user.internalLoginUser(account.username) === true
-            } finally {
-                ec.message.clearErrors()
-                ec.message.popErrors()
-            }
-            if (!loggedIn) throw new Error("SCHEDULE_USER_UNAVAILABLE: the user who saved the schedule cannot sign in")
-            const out = probe("mantle.product.SupplyPlanningServices.run#SupplyPlan", {
-                planScheduleId: schedule.planScheduleId,
-                scheduled: true
-            })
+            // in a scope of that user's login. The plan checks their permission and organizations itself; a job has no app's
+            // grant for them to inherit, so authorization is off there
+            const out = lib.inLogin(
+                schedule.runAsUserId,
+                () => {
+                    ec.artifactExecution.disableAuthz()
+                    return probe("mantle.product.SupplyPlanningServices.run#SupplyPlan", {
+                        planScheduleId: schedule.planScheduleId,
+                        scheduled: true
+                    })
+                },
+                () => denied("SCHEDULE_USER_UNAVAILABLE", "the user who saved the schedule cannot sign in")
+            )
             results.push({
                 planScheduleId: schedule.planScheduleId,
                 organizationPartyId: schedule.organizationPartyId,
@@ -1858,15 +1854,6 @@ function runScheduled() {
         } catch (error) {
             ec.logger.error("Scheduled supply plan " + schedule.planScheduleId + ": its result was not kept: " + error.message)
         }
-    }
-    // back to the job's own user, or none: a schedule's user never outlives its run, and their own sessions go on (logoutLocal)
-    ec.message.pushErrors()
-    try {
-        if (previousUsername) ec.user.internalLoginUser(previousUsername)
-        else if (ec.user.userId) ec.user.logoutLocal()
-    } finally {
-        ec.message.clearErrors()
-        ec.message.popErrors()
     }
     return {results}
 }

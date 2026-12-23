@@ -413,11 +413,27 @@ function sourceOf(p) {
         denied("ORGANIZATION_DENIED", "The order belongs to another organization")
     return {part, header, payable, organizationPartyId}
 }
+const requireSource = source =>
+    lib.organization(source.organizationPartyId, source.payable ? "PAYABLE_EDIT" : "RECEIVABLE_EDIT", true)
+function requireApprovedOrder(header) {
+    if (!["OrderApproved", "OrderSent", "OrderProcessing", "OrderCompleted"].includes(header.statusId))
+        denied("ORDER_STATE_INVALID", "Only an approved order is invoiced")
+}
 function invoiceFromSource(p) {
     const source = sourceOf(p)
-    lib.organization(source.organizationPartyId, source.payable ? "PAYABLE_EDIT" : "RECEIVABLE_EDIT", true)
+    requireSource(source)
     supplier(source.payable ? source.part.vendorPartyId : source.part.customerPartyId)
     return invoiceSource(p, source)
+}
+// create#EntireOrderPartInvoice as a person calls it (REST, a script): the source's permission and organization, a purchase
+// approved, and the order's own lines; Mantle's services, which check their callers, name the lines they bill.
+function orderPartRequest(p) {
+    if (!lib.entityLib.personCall()) return {}
+    const source = sourceOf(p)
+    requireSource(source)
+    if (source.payable) requireApprovedOrder(source.header)
+    if (p.partialOrderItemList?.length) denied("SOURCE_LINES_INVALID", "An order is invoiced on its own lines")
+    return {}
 }
 // create#FulfillmentInvoice (mr-pass impl-shop P6, F22): the sales invoice of an approved order part's lines on the ordered
 // basis, split from create#InvoiceFromSource for fulfillment's own entry point (StoreItemFulfillment), which checks what it
@@ -429,8 +445,7 @@ function fulfillmentInvoice(p) {
     return invoiceSource(Object.assign({}, p, {basis: "ordered"}), source)
 }
 function invoiceSource(p, {part, header, payable, organizationPartyId}) {
-    if (!["OrderApproved", "OrderSent", "OrderProcessing", "OrderCompleted"].includes(header.statusId))
-        denied("ORDER_STATE_INVALID", "Only an approved order is invoiced")
+    requireApprovedOrder(header)
     // a recurring base (RecurringTemplate, X5) is the next period's template, never invoiced (mr-pass impl-shop P7)
     if (header.orderPurposeEnumId === "OrpRecurringTemplate")
         denied("RECURRING_TEMPLATE", "A recurring template is not invoiced; its renewal orders are")
@@ -725,6 +740,7 @@ const operations = {
     billReader,
     portalBill,
     invoiceFromSource,
+    orderPartRequest,
     fulfillmentInvoice,
     holds,
     supplierSummary,

@@ -29,6 +29,25 @@ function loadFacility(userScope, facilityId, unavailable = "Facility " + (facili
     return {facilityId, organizationPartyId}
 }
 
+// create#ShipmentLoadShip's check for a person's call (Find Picklist's New, REST): SHIPMENT_LOAD_EDIT, a load in planning in a
+// facility of the user's organizations, owned by one of them, with their unshipped shipments and their equipment only.
+function requirePersonLoad(p) {
+    if (!lib.personCall()) return
+    posting.requirePermission(PERMISSION)
+    const userScope = posting.scope()
+    loadFacility(userScope, p.facilityId)
+    const own = partyId => facilityScope.owns(userScope, partyId)
+    if (!blank(p.ownerPartyId) && !own(p.ownerPartyId))
+        denied("RECORD_UNAVAILABLE", "Organization " + p.ownerPartyId + " is not available")
+    if (!blank(p.statusId) && p.statusId !== "WeInPlanning") denied("STATUS_FLOW", "A new picklist is in planning")
+    for (const shipmentId of Array.from(p.shipmentIdList || [])) requireFree(shipmentId)
+    for (const assetId of Array.from(p.assetIdList || [])) {
+        const asset = one("mantle.product.asset.Asset", {assetId})
+        if (!asset || !(own(asset.ownerPartyId) || (asset.facilityId && facilityScope.ownsFacility(userScope, asset.facilityId))))
+            denied("RECORD_UNAVAILABLE", "Equipment " + assetId + " is not available")
+    }
+}
+
 function productItemTypes() {
     return rows("moqui.basic.EnumGroupMember", {enumGroupEnumId: "EngItemsProduct"}).map(row => row.enumId)
 }
@@ -230,12 +249,26 @@ function loadOf(userScope, workEffortId, lock = true) {
     if (!load || load.purposeEnumId !== "WepShipmentShip") denied("RECORD_UNAVAILABLE", unavailable)
     return {load, facility: loadFacility(userScope, load.facilityId, unavailable)}
 }
-// Who may change a load, for a caller of the verbs that check nothing of their own (complete#, close#ShipmentLoadShip,
-// set#ShipmentLoadStatusFromShipments, add#ShipmentToShipmentLoad, add#OrderPartToShipmentLoad, which Mantle's rules and jobs
-// call too): SHIPMENT_LOAD_EDIT in the organization of the load's facility.
+// Who may change a load: SHIPMENT_LOAD_EDIT in the organization of the load's facility (a page asks it before it offers the
+// verbs below).
 function requireEdit(workEffortId) {
     posting.requirePermission(PERMISSION)
     loadOf(posting.scope(), workEffortId, false)
+}
+// A person's call of the verbs that Mantle's rules and jobs call too (complete#, close#ShipmentLoadShip,
+// set#ShipmentLoadStatusFromShipments, add#ShipmentToShipmentLoad, add#OrderPartToShipmentLoad): requireEdit, and what is added
+// a shipment of the user's organizations (requireFree) or an order of theirs.
+function requirePersonEdit(workEffortId, {shipmentId, orderId, orderPartSeqId} = {}) {
+    if (!lib.personCall()) return
+    requireEdit(workEffortId)
+    if (shipmentId) requireFree(shipmentId, workEffortId)
+    if (orderId) ec.resource.script("component://mr-mantle/service/mantle/order/OrderNotes.js").requirePersonStock(orderId, orderPartSeqId)
+}
+// A shipment put on a load: not yet shipped, and on no other load
+function requireFree(shipmentId, workEffortId = null) {
+    ec.resource.script("component://mr-mantle/service/mantle/shipment/ShipmentRecords.js").requirePersonOpen(shipmentId, PERMISSION)
+    const on = one(SHIPMENT, {shipmentId}).shipWorkEffortId
+    if (on && on !== workEffortId) denied("ON_PICKLIST", "Shipment " + shipmentId + " is on picklist " + on)
 }
 function requireOpen(load) {
     if (closedLoad.includes(load.statusId))
@@ -447,6 +480,8 @@ function storeAssignment(p) {
     groupsOf,
     optionsOf,
     loadFacility,
+    requirePersonLoad,
+    requirePersonEdit,
     evaluate,
     preview,
     createGroup,

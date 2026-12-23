@@ -47,7 +47,7 @@ along with this software (see the LICENSE.md file). If not, see
 
         <field name="taxExemptPayeeCode" type="text-short"/>
         <field name="taxExemptFatcaCode" type="text-short"/>
-        <field name="taxAccountNumbers" type="text-medium"/>
+        <field name="taxAccountNumbers" type="text-long" encrypt="true" ai-opt-out="true" enable-audit-log="update"/>
         <field name="taxFederalStatusEnumId" type="id" enable-audit-log="update"/>
         <field name="taxStateStatusEnumId" type="id" enable-audit-log="update"/>
 

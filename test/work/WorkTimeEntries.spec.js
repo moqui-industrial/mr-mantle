@@ -22,7 +22,7 @@ const at = (day, hour, minute) =>
     )
 const made = {}
 // the password of the users the spec makes
-const PASSWORD = "moqui1!!"
+const PASSWORD = "Lantern-quartz-41!"
 
 spec({
     stepwise: true,
@@ -400,7 +400,8 @@ feature(
     "pay rates: TIME_ENTRY_RATE alone sees a contractor's worker rate, not an employee's; PAYROLL_VIEW sees both; an employee's set only with PAYROLL_EDIT",
     {
         when() {
-            // two managers of the project who manage money, one of them also payroll; an employee and a contractor who log on it
+            // two managers of the project who manage money, one of them also payroll at the employer; an employee and a contractor who
+            // log on it
             const groups = {TEM_RATES: ["TIME_ENTRY_RATE"], TEM_PAYROLL: ["TIME_ENTRY_RATE", "PAYROLL_VIEW", "PAYROLL_EDIT"]}
             for (const [userGroupId, permissions] of Object.entries(groups)) {
                 call("create#moqui.security.UserGroup", {userGroupId, description: `Time entries ${userGroupId}`})
@@ -428,6 +429,15 @@ feature(
                     fromDate: at(1, 0),
                     statusId: "WeptAssigned"
                 })
+                if (userGroupId === "TEM_PAYROLL")
+                    call("create#mantle.party.PartyRelationship", {
+                        relationshipTypeEnumId: "PrtEmployee",
+                        fromPartyId: partyId,
+                        fromRoleTypeId: "Employee",
+                        toPartyId: "ORG_ZIZI_SERVICES",
+                        toRoleTypeId: "OrgInternal",
+                        fromDate: at(1, 0)
+                    })
             }
             made.employee = call("mantle.party.PartyServices.create#Person", {firstName: "Erin", lastName: "Employee"}).partyId
             made.contractor = call("mantle.party.PartyServices.create#Person", {

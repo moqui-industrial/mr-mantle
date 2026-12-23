@@ -57,4 +57,14 @@ function ensure(p) {
     }
     return true
 }
-;({ensure})
+// create#TimePeriod's check for a person's call (EntityLib.personCall): a period of an internal organization is made with GL
+// posting in it, as ensure#Periods asks, and the periods named beside it (previous, next, parent) are the same party's.
+// Another party's periods, such as a person's for timesheets, have no such check.
+function requirePeriodParty(partyId, periodIds) {
+    if (lib.one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"}))
+        lib.organization({organizationPartyId: partyId}, "glPost")
+    for (const timePeriodId of periodIds.filter(id => id))
+        if (lib.one("mantle.party.time.TimePeriod", {timePeriodId})?.partyId !== partyId)
+            lib.denied("RECORD_UNAVAILABLE", "Time period " + timePeriodId + " is not one of " + partyId)
+}
+;({ensure, requirePeriodParty})

@@ -284,7 +284,7 @@ function dispatch(p) {
         }
         if (!documents.length) return failure("NO_LABEL", "There is no label to print", {networkPrinterId})
     } else if (p.documentType === "screen") {
-        if (blank(p.screenLocation) || !String(p.screenLocation).startsWith("component://"))
+        if (!ec.resource.script("component://mr-mantle/service/mantle/record/TemplateLocation.js").componentFile(p.screenLocation))
             denied("DOCUMENT_INVALID", "Name the screen to print")
         documents.push({jobName: (p.jobName || "Document") + "-" + token, screen: true})
     } else denied("DOCUMENT_INVALID", "Unknown document type " + p.documentType)

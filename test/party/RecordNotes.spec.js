@@ -11,7 +11,7 @@ function errorOf(name, params) {
 }
 function as(username, run) {
     // this spec's own users have its password
-    if (username.startsWith("rn.")) login(username, "moqui1!!")
+    if (username.startsWith("rn.")) login(username, "Lantern-quartz-41!")
     else login(username)
     try { return run() } finally { login("john.doe") }
 }
@@ -64,7 +64,7 @@ feature("a request, a task and a shipment with notes, and a user to mention", {
         call("create#mantle.shipment.Shipment", { shipmentId: "RN-S1", shipmentTypeEnumId: "ShpTpSales", statusId: "ShipInput" })
         const partyId = call("mantle.party.PartyServices.create#Person", { firstName: "Mia", lastName: "Recordnote" }).partyId
         miaUserId = call("mantle.party.PartyServices.create#PartyUserAccount", { partyId, emailAddress: "rn.mia@example.com", username: "rn.mia",
-                newPassword: "moqui1!!", newPasswordVerify: "moqui1!!" }).userId
+                newPassword: "Lantern-quartz-41!", newPasswordVerify: "Lantern-quartz-41!" }).userId
         call("create#moqui.security.ArtifactGroup", { artifactGroupId: "RN_SCREEN", description: "Record notes spec screen" })
         call("create#moqui.security.ArtifactGroupMember", { artifactGroupId: "RN_SCREEN", artifactName: SCREEN, artifactTypeEnumId: "AT_XML_SCREEN",
                 nameIsPattern: "N", inheritAuthz: "Y" })
@@ -268,7 +268,7 @@ feature("notices of an employment note go to their named users alone; one of a p
         const EMPLOYMENT = "mantle.humanres.employment.Employment"
         const noelPartyId = call("mantle.party.PartyServices.create#Person", { firstName: "Noel", lastName: "Recordnote" }).partyId
         const noelUserId = call("mantle.party.PartyServices.create#PartyUserAccount", { partyId: noelPartyId, emailAddress: "rn.noel@example.com",
-                username: "rn.noel", newPassword: "moqui1!!", newPasswordVerify: "moqui1!!" }).userId
+                username: "rn.noel", newPassword: "Lantern-quartz-41!", newPasswordVerify: "Lantern-quartz-41!" }).userId
         call("create#moqui.security.UserGroupMember", { userGroupId: "RN_SCREEN_USERS", userId: "EX_JOHN_DOE", fromDate: effectiveTime - 60 * minute })
         const subscriptions = ["ChatterMention", "RecordFollow"].flatMap((topic) => ["EX_JOHN_DOE", noelUserId].map((userId) => ({ topic, userId })))
         for (const subscription of subscriptions)
@@ -317,7 +317,7 @@ feature("an invoice's recipients are checked under their own organization filter
         const reader = (name, organizationPartyId) => {
             const partyId = call("mantle.party.PartyServices.create#Person", { firstName: name, lastName: "Recordnote" }).partyId
             const userId = call("mantle.party.PartyServices.create#PartyUserAccount", { partyId, emailAddress: `rn.${name.toLowerCase()}@example.com`,
-                    username: `rn.${name.toLowerCase()}`, newPassword: "moqui1!!", newPasswordVerify: "moqui1!!" }).userId
+                    username: `rn.${name.toLowerCase()}`, newPassword: "Lantern-quartz-41!", newPasswordVerify: "Lantern-quartz-41!" }).userId
             call("create#mantle.party.PartyRelationship", { partyRelationshipId: `RN_${name.toUpperCase()}`, fromPartyId: partyId,
                     toPartyId: organizationPartyId, relationshipTypeEnumId: "PrtAgent", fromDate: 0 })
             for (const userGroupId of ["RN_SCREEN_USERS", "RN_AR_VIEW"])
