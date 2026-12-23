@@ -1738,12 +1738,10 @@ General Order Placement and eCommerce Usage
             </entity-find>
             <set field="stillHeld" from="Array.from(openList).some((row) =&gt; !orderPartSeqId || !row.orderPartSeqId
                 || row.orderPartSeqId == orderPartSeqId)"/>
-            <!-- a purchase revision's applied change under the approval gate returns to Placed for its approval
-                (impl-purchasing P9 review; nothing changes with the gate off, Mantle's default) -->
+            <!-- a purchase revision's applied change under the approval gate returns to Placed for its approval, whichever hold is
+                released last (impl-purchasing P9 review; nothing changes with the gate off, Mantle's default) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderHolds.js').returnFromHold(reason,
-                (returnTo) =&gt; reason.holdTypeEnumId == 'OhtChange' &amp;&amp; reason.appliedRevision != null
-                    ? ec.resource.script('component://mr-mantle/service/mantle/order/PurchaseRevisions.js').releaseReturn(reason, returnTo)
-                    : returnTo)</script>
+                ec.resource.script('component://mr-mantle/service/mantle/order/PurchaseRevisions.js').releaseReturn(reason))</script>
             <if condition="orderPartSeqId"><then>
                 <entity-find-one entity-name="mantle.order.OrderPart" value-field="orderPart" disable-authz="true"/>
                 <set field="statusId" from="orderPart.statusId"/>
