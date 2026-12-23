@@ -669,7 +669,8 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="clone" noun="SalesOrder" allow-remote="false">
         <description>Copy an order the caller may change as a new direct order draft of theirs (clone#Order without files, notes or
-            payments; its validity and the customer's reference cleared; retaxed).</description>
+            payments; its validity and the customer's reference cleared; retaxed). A cancelled or rejected order is copied with the
+            quantities it was ordered with; a copy of any other leaves out what is cancelled whole.</description>
         <in-parameters><parameter name="orderId" required="true"/></in-parameters>
         <out-parameters>
             <parameter name="orderId"/>

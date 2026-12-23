@@ -609,22 +609,39 @@ feature("cancel refuses without a reason and cancels with one; clone makes a new
         const orderId = state.draftId
         const noReason = run(state.buyer, P + "cancel#PurchaseOrder", {orderId})
         const cloned = run(state.buyer, P + "clone#PurchaseOrder", {orderId})
+        const totalOf = id => String(one(ORDER, {orderId: id}).grandTotal)
+        const ordered = totalOf(orderId)
         const cancelled = run(state.buyer, P + "cancel#PurchaseOrder", {orderId, reason: "Not needed"})
+        // a copy of the cancelled order has the quantities it was ordered with
+        const again = run(state.buyer, P + "clone#PurchaseOrder", {orderId})
+        const placed = run(state.buyer, P + "place#PurchaseOrder", {orderId: again.orderId})
         return {
             noReason,
             cloned,
             cancelled,
+            again,
+            placed,
+            totals: [ordered, totalOf(orderId), totalOf(again.orderId)],
+            quantities: [orderId, again.orderId].map(id =>
+                rows("mantle.order.OrderItem", {orderId: id}).map(row => [
+                    Number(String(row.quantity)),
+                    Number(String(row.quantityCancelled ?? 0))
+                ])
+            ),
             clonedStatus: statusOf(cloned.orderId),
             clonedLines: rows("mantle.order.OrderItem", {orderId: cloned.orderId}).length
         }
     },
-    then({noReason, cloned, cancelled, clonedStatus, clonedLines}) {
+    then({noReason, cloned, cancelled, again, placed, totals, quantities, clonedStatus, clonedLines}) {
         noReason.error.includes("REASON_REQUIRED")
         cloned.error == ""
         clonedStatus == "OrderOpen"
         clonedLines == 1
         cancelled.error == ""
         cancelled.statusId == "OrderCancelled"
+        again.error == "" && placed.error == ""
+        Number(totals[0]) > 0 && Number(totals[1]) == 0 && Number(totals[2]) == Number(totals[0])
+        quantities[0][0][0] == 0 && quantities[1] == [[quantities[0][0][1], 0]]
     }
 })
 

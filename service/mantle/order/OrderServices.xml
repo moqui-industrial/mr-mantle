@@ -2965,7 +2965,9 @@ General Order Placement and eCommerce Usage
 
     <!-- hemp: mr-mantle:interface/OrderRest -->
     <service verb="clone" noun="Order">
-        <description>Clone an order. Always copies the OrderHeader, OrderPart, and OrderItem records.</description>
+        <description>Clone an order. Always copies the OrderHeader, OrderPart, and OrderItem records, but for what is cancelled whole:
+            such lines, the lines under them and a part left without lines. An order cancelled or rejected as a whole is copied with
+            the quantities it was ordered with (OrderCopy.js).</description>
         <in-parameters>
             <parameter name="baseOrderId" required="true" default="orderId"/>
             <parameter name="orderId"/>
@@ -2993,6 +2995,8 @@ General Order Placement and eCommerce Usage
         <actions>
             <entity-find-one entity-name="mantle.order.OrderHeader" value-field="orderHeader">
                 <field-map field-name="orderId" from="baseOrderId"/></entity-find-one>
+            <set field="content" from="ec.resource.script('component://mr-mantle/service/mantle/order/OrderCopy.js').contentOf(baseOrderId)"/>
+            <set field="leftOutParts" from="content.leftOutParts"/>
 
             <!-- clear and sequence new orderId -->
             <set field="orderHeader.orderId" from="null"/>
@@ -3029,9 +3033,11 @@ General Order Placement and eCommerce Usage
             <entity-find entity-name="mantle.order.OrderPart" list="valueList">
                 <econdition field-name="orderId" from="baseOrderId"/></entity-find>
             <iterate list="valueList" entry="value">
+                <if condition="leftOutParts.includes(value.orderPartSeqId)"><continue/></if>
                 <set field="value.orderId" from="orderId"/>
                 <entity-set value-field="value" include="nonpk"/>
                 <set field="value.holdReturnStatusId" from="null"/>
+                <if condition="leftOutParts.includes(value.parentPartSeqId)"><set field="value.parentPartSeqId" from="null"/></if>
                 <if condition="clearDates">
                     <!-- set the fields even if null, don't do this for other fields -->
                     <set field="value.shipAfterDate" from="shipAfterDate"/>
@@ -3050,16 +3056,16 @@ General Order Placement and eCommerce Usage
                 <econdition field-name="enumGroupEnumId" value="EngItemsProduct"/></entity-find>
             <set field="productItemTypes" from="Array.from(productItemTypeEgms).map((it) =&gt; it.enumId)"/>
 
-            <entity-find entity-name="mantle.order.OrderItem" list="valueList">
-                <econdition field-name="orderId" from="baseOrderId"/><order-by field-name="orderItemSeqId"/></entity-find>
             <!-- every line copied (impl-sales follow-up 2): a child line (a discount, a tax line) keeps its own parent, whose id in the
                 copy differs from the source's where the source's ids have gaps (each retax deletes and adds tax lines) -->
             <script>const copiedSeqIds = {}</script>
-            <iterate list="valueList" entry="value">
+            <iterate list="content.items" entry="value">
                 <if condition="productItemsOnly &amp;&amp; (!value.productId || !productItemTypes.includes(value.itemTypeEnumId))"><continue/></if>
                 <set field="sourceSeqId" from="value.orderItemSeqId"/>
                 <set field="value.orderId" from="orderId"/>
                 <set field="value.orderItemSeqId" from="null"/>
+                <!-- nothing of the new order is cancelled: its quantity is what the source still orders -->
+                <set field="value.quantityCancelled" from="null"/>
                 <if condition="!productItemsOnly &amp;&amp; value.parentItemSeqId &amp;&amp; copiedSeqIds[value.parentItemSeqId]">
                     <set field="value.parentItemSeqId" from="copiedSeqIds[value.parentItemSeqId]"/></if>
                 <entity-sequenced-id-secondary value-field="value"/>
@@ -3070,12 +3076,15 @@ General Order Placement and eCommerce Usage
 
             <if condition="copyContactMech">
                 <entity-find entity-name="mantle.order.OrderPartContactMech" list="valueList">
-                    <econdition field-name="orderId" from="baseOrderId"/></entity-find>
+                    <econdition field-name="orderId" from="baseOrderId"/>
+                    <econdition field-name="orderPartSeqId" operator="not-in" from="leftOutParts" ignore-if-empty="true"/></entity-find>
                 <iterate list="valueList" entry="value"><set field="value.orderId" from="orderId"/><entity-create value-field="value"/></iterate>
             </if>
             <if condition="copyContent">
+                <!-- but for its confirmations, which tell the base order's customer of the base order -->
                 <entity-find entity-name="mantle.order.OrderContent" list="valueList">
-                    <econdition field-name="orderId" from="baseOrderId"/></entity-find>
+                    <econdition field-name="orderId" from="baseOrderId"/>
+                    <econdition field-name="orderContentTypeEnumId" operator="not-equals" value="OctOrderConfirmation" or-null="true"/></entity-find>
                 <iterate list="valueList" entry="value">
                     <set field="value.orderId" from="orderId"/>
                     <set field="value.orderContentId" from="null"/>
@@ -3088,18 +3097,26 @@ General Order Placement and eCommerce Usage
             </if>
             <if condition="copyPartParty">
                 <entity-find entity-name="mantle.order.OrderPartParty" list="valueList">
-                    <econdition field-name="orderId" from="baseOrderId"/></entity-find>
+                    <econdition field-name="orderId" from="baseOrderId"/>
+                    <econdition field-name="orderPartSeqId" operator="not-in" from="leftOutParts" ignore-if-empty="true"/></entity-find>
                 <iterate list="valueList" entry="value"><set field="value.orderId" from="orderId"/><entity-create value-field="value"/></iterate>
             </if>
             <if condition="copyTerm">
                 <entity-find entity-name="mantle.order.OrderPartTerm" list="valueList">
-                    <econdition field-name="orderId" from="baseOrderId"/></entity-find>
+                    <econdition field-name="orderId" from="baseOrderId"/>
+                    <econdition field-name="orderPartSeqId" operator="not-in" from="leftOutParts" ignore-if-empty="true"/></entity-find>
                 <iterate list="valueList" entry="value"><set field="value.orderId" from="orderId"/><entity-create value-field="value"/></iterate>
             </if>
             <if condition="copyItemWorkEffort">
                 <entity-find entity-name="mantle.order.OrderItemWorkEffort" list="valueList">
                     <econdition field-name="orderId" from="baseOrderId"/></entity-find>
-                <iterate list="valueList" entry="value"><set field="value.orderId" from="orderId"/><entity-create value-field="value"/></iterate>
+                <!-- each on the copy of its own line, whose number differs where the source's have gaps -->
+                <iterate list="valueList" entry="value">
+                    <if condition="!copiedSeqIds[value.orderItemSeqId]"><continue/></if>
+                    <set field="value.orderId" from="orderId"/>
+                    <set field="value.orderItemSeqId" from="copiedSeqIds[value.orderItemSeqId]"/>
+                    <entity-create value-field="value"/>
+                </iterate>
             </if>
 
             <if condition="copyPayment">
@@ -3107,7 +3124,7 @@ General Order Placement and eCommerce Usage
                     <econdition field-name="orderId" from="baseOrderId"/></entity-find>
                 <iterate list="valueList" entry="value">
                     <set field="value.orderId" from="orderId"/>
-                    <if condition="value.isGroupPayment == 'Y'"><continue/></if>
+                    <if condition="value.isGroupPayment == 'Y' || leftOutParts.includes(value.orderPartSeqId)"><continue/></if>
                     <set field="value.statusId" from="paymentStatusId"/>
                     <set field="value.paymentAuthCode" from="null"/><set field="value.paymentRefNum" from="null"/>
                     <set field="value.presentFlag" from="null"/><set field="value.swipedFlag" from="null"/>
@@ -3118,6 +3135,14 @@ General Order Placement and eCommerce Usage
                     <entity-sequenced-id-primary value-field="value"/>
                     <entity-create value-field="value"/>
                 </iterate>
+                <!-- the cancel took the payments of what it cancelled down with it -->
+                <if condition="content.ordered">
+                    <entity-find entity-name="mantle.order.OrderPart" list="valueList"><econdition field-name="orderId"/></entity-find>
+                    <iterate list="valueList" entry="value">
+                        <service-call name="mantle.order.OrderServices.update#OrderPartTotal"
+                                in-map="{orderId:orderId, orderPartSeqId:value.orderPartSeqId}"/>
+                    </iterate>
+                </if>
             </if>
 
             <message type="success">Created Order ${orderId} as a clone of Order ${baseOrderId}</message>
