@@ -422,7 +422,10 @@ a `PaymentRunExclusion` reason, and at execution its payment and `PaymentRunResu
   `generate#RunFile` then writes the bank file once in its own transaction (`write#RunFile`): `generate#NachaFile` for
   ACH, which delivers the payments, or `generate#PositivePayFile` for checks when the bank account has a format, each
   with `paymentIdList` so the file holds the run's payments only; the delivered ACH payments are applied, each on its own
-  (`apply#RunPayment`). Asking again (`generate#RunFile`, `get#RunFile`) gives the same file. A run never locks its
+  (`apply#RunPayment`). Asking again (`generate#RunFile`, `get#RunFile`) gives the same file. A file with a payroll-origin
+  payment is read and sent with `PAYROLL_VIEW` (`PayrollOrigin.js` `requireFile`), the run's or the bank account's
+  (`get#PaymentMethodFileText`, `produce#PaymentMethodFileSystemMessage`); one a user makes from the bank account holds the
+  payments they read. A run never locks its
   organization: the postings and applications its payments make lock it in their own transactions.
 - A run's discount is a prompt-payment credit (`create#InvoiceCreditMemo` `promptDiscount`, above), applied to the bill
   (`apply#InvoiceToInvoice`) before the payment.

@@ -328,3 +328,7 @@ organization given, or the user's only one; a user of several names one (`ORGANI
 organization is made and changed by one who works in every internal organization or administers every project.
 `EmploymentServices.get#PayRateAccess` hides and locks the pay rate of an employee whose employer is another internal
 organization, also from a holder of `PAYROLL_VIEW` and `PAYROLL_EDIT`; a people administrator reaches every employer.
+
+A bank file with a payroll-origin payment is downloaded and sent with `PAYROLL_VIEW` beside `PAYMENT_RUN_APPROVE`
+(`PAYROLL_VIEW_REQUIRED`), and one a user without it makes from a bank account leaves payroll's payments for payroll's file.
+`PaymentMethodFile.payrollOrigin` keeps the mark on a cancelled file; one cancelled before this version has none.
