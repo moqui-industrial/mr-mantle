@@ -23,6 +23,7 @@ along with this software (see the LICENSE.md file). If not, see
     <link type="implements" artifact="service:mantle.order.OrderServices.autoApprove#OrdersDelayed"/>
     <link type="implements" artifact="service:mantle.order.OrderServices.approve#Order"/>
     <link type="implements" artifact="service:mantle.order.OrderInfoServices.check#OrderPreApprove"/>
+    <link type="implements" artifact="script:component://mr-mantle/service/mantle/order/OrderPreApproval.js"/>
     <link type="implements" artifact="seca:component://mr-mantle/service/SalesApproval.secas.xml#OrderPreApproveSales"/>
     <link type="implements" artifact="seca:component://mr-mantle/service/Purchase.secas.xml#OrderPreApprovePurchase"/>
     <link type="implements" artifact="seca:component://mr-mantle/service/Edi.secas.xml#EdiOrderDecidedRecordAck"/>

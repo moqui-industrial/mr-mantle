@@ -35,6 +35,8 @@ along with this software (see the LICENSE.md file). If not, see
         organizations.</text></step>
     <step id="tq8vd"><text>Refuse when the order changed since the clerk read it, so that of two people the second reads it
         again.</text></step>
+    <step id="tr4gm"><text>Leave a field the clerk did not touch as it is, clear one the clerk emptied where it may be empty, and else
+        say that it may not be.</text></step>
     <step id="t2hby"><text>Refuse a line that is on a shipment, was shipped, invoiced or returned, and say what to do
         instead.</text></step>
     <step id="tk5xw"><text>Work out the prices, discounts, shipping, tax and total again, and reserve or free stock to
@@ -44,6 +46,8 @@ along with this software (see the LICENSE.md file). If not, see
     <step id="t5gvh"><text>Let a part of the order go first, or last, in line for short stock.</text></step>
     <step id="tn7kc">
 <text>Check the customer's credit when the total of an order in processing goes up, on hold too.</text></step>
+    <step id="tw9dq"><text>Refuse a new payment when another one was made since the clerk read what is open, so that two people
+        do not take the same amount.</text></step>
     <step id="t6fnp"><text>Never authorize, charge or refund a payment by itself: show by how much the payments differ from
         the total, let a person act, and never authorize more than the total.</text></step>
 </process-outline>
