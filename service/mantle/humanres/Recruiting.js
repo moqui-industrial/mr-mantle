@@ -1818,7 +1818,8 @@ function transferOpening(p) {
 
 // ===== applicants elsewhere =====
 // Of the parties given, the applicants the caller may not find (People acceptance, PeopleReviewWalk: universal search showed an
-// applicant's name to every user, as its party documents show every person no organization owns): a person who is only an
+// applicant's name to every user, as its party documents show every person no organization owns; Mantle's party find, the
+// look-ups and the party reads ask it through PartyReach.js withoutApplicants): a person who is only an
 // applicant (the applying party of an application, with no relationship and no account of their own) is a recruiting record, found
 // by a recruiter of one of their applications' employers or a panel member of one of them alone. A person related otherwise (an
 // employee, a contact, a hire) is found as that.
@@ -1835,12 +1836,17 @@ function hiddenApplicants(partyIds) {
     try {
         const applications = Array.from(find(APPLICATION).condition("applyingPartyId", "in", ids).list())
         if (!applications.length) return []
-        const only = [...new Set(applications.map(row => row.applyingPartyId))].filter(
-            partyId =>
-                find(RELATIONSHIP).condition("fromPartyId", partyId).count() === 0 &&
-                find(RELATIONSHIP).condition("toPartyId", partyId).count() === 0 &&
-                find("moqui.security.UserAccount").condition("partyId", partyId).count() === 0
-        )
+        const applicants = unique(applications.map(row => row.applyingPartyId))
+        const known = new Set()
+        for (const [entityName, field] of [
+            [RELATIONSHIP, "fromPartyId"],
+            [RELATIONSHIP, "toPartyId"],
+            ["moqui.security.UserAccount", "partyId"]
+        ]) {
+            const found = find(entityName).condition(field, "in", applicants).selectField(field).distinct(true).list()
+            for (const row of Array.from(found)) known.add(row[field])
+        }
+        const only = applicants.filter(partyId => !known.has(partyId))
         if (!only.length) return []
         const userScope = people.scopeOf()
         return only.filter(

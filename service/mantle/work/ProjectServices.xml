@@ -1534,6 +1534,9 @@ along with this software (see the LICENSE.md file). If not, see
                 <!-- someone else's personal contact is not found -->
                 <if condition="partyDetail?.privateOwnerUserId &amp;&amp; partyDetail.privateOwnerUserId != ec.user.userId">
                     <set field="partyDetail" from="null"/></if>
+                <!-- nor a person who is only an applicant, but by who recruits them -->
+                <set field="partyReach" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyReach.js')"/>
+                <if condition="partyDetail != null &amp;&amp; !partyReach.withoutApplicants([partyDetail]).length"><set field="partyDetail" from="null"/></if>
                 <if condition="partyDetail != null"><then>
                     <script>ec.web.sendJsonResponse([{partyId:partyDetail.partyId, name:ec.resource.expand("PartyNameTemplate", "", partyDetail)}])</script>
                 </then><else>
@@ -1559,7 +1562,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <service-call name="org.moqui.search.SearchServices.search#DataDocuments" out-map="context"
                             in-map="partySearch"/>
                     <!-- <log level="warn" message="Got party search results: ${documentList}"/> -->
-                    <script>ec.web.sendJsonResponse(documentList.map((document) => ({partyId:document._id, name:ec.resource.expand("PartyNameTemplate", "", document)})))</script>
+                    <script>ec.web.sendJsonResponse(partyReach.withoutApplicants(documentList).map((document) => ({partyId:document._id, name:ec.resource.expand("PartyNameTemplate", "", document)})))</script>
                     <!-- <log level="warn" message="Got party search outList: ${outList}"/> -->
                 </else></if>
             </else></if>

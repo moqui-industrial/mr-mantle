@@ -43,8 +43,10 @@ along with this software (see the LICENSE.md file). If not, see
                 distinct parties, so the count is exact (the people of organizations and the phone matches are found first,
                 up to 5000 each).</description></parameter>
             <parameter name="hasRole" type="Boolean"><description>True finds only parties with a PartyRole of any type (the
-                directory's customers, suppliers, contacts and the like). The user's personal contacts, which have no role,
-                are not left out by it: personalContacts=exclude does that.</description></parameter>
+                directory's customers, suppliers, contacts and the like; a role other than Applicant for a user with no
+                PEOPLE_RECRUIT_VIEW). The user's personal contacts, which have no role, are not left out by it:
+                personalContacts=exclude does that. A person who is only an applicant is found, with this or without, by who
+                recruits them alone (PartyReach.js withoutApplicants).</description></parameter>
             <parameter name="personalContacts"><description>Personal contacts (Party.privateOwnerUserId) are only ever the
                 current user's: empty includes the user's own with the directory, 'exclude' leaves them out, 'only' finds
                 only them.</description></parameter>
@@ -255,7 +257,9 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="privateOwnerUserId" from="ec.user.userId" or-null="true"/>
                 <order-by field-name="^firstName,^lastName,^username"/>
             </entity-find>
-            <script>outList = pauList.map((pau) =&gt; ({value:pau.partyId, label:ec.resource.expand('UsernameTemplate','',pau)}))</script>
+            <!-- nor a person who is only an applicant, but for who recruits them -->
+            <script>outList = ec.resource.script('component://mr-mantle/service/mantle/party/PartyReach.js').withoutApplicants(pauList)
+                    .map((pau) =&gt; ({value:pau.partyId, label:ec.resource.expand('UsernameTemplate','',pau)}))</script>
         </actions>
     </service>
 

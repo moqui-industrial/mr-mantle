@@ -311,7 +311,28 @@ feature(
                             ).some(result => result.id == first.applicantPartyId)
                         )
                     return {recruiter: search(state.recruiter), ana: search(state.ana)}
-                })()
+                })(),
+                // the party directory's find and its look-up of people: the applicant for their recruiter, a colleague for all
+                directory: Object.fromEntries(
+                    [
+                        ["recruiter", state.recruiter],
+                        ["ana", state.ana]
+                    ].map(([who, account]) => [
+                        who,
+                        as(account.userId, () => {
+                            const service = (name, parameters) =>
+                                ec.service.sync().name("mantle.party.PartyServices." + name).parameters(parameters).call()
+                            const found = lastName =>
+                                Array.from(service("find#Party", {lastName, pageNoLimit: true}).partyIdList || []).concat(
+                                    Array.from(service("search#Person", {term: lastName}).outList || []).map(row => row.value)
+                                )
+                            return {
+                                applicant: found("Candidate").filter(partyId => partyId == first.applicantPartyId).length,
+                                colleague: found("BEN").filter(partyId => partyId == state.ben.partyId).length
+                            }
+                        })
+                    ])
+                )
             }
         },
         then(r) {
@@ -338,6 +359,8 @@ feature(
             r.hidden.recruiter.length == 0
             r.hidden.recruiterB == [r.first.applicantPartyId] && r.hidden.ana == [r.first.applicantPartyId]
             r.found.recruiter && !r.found.ana
+            r.directory.recruiter.applicant == 2 && r.directory.recruiter.colleague == 2
+            r.directory.ana.colleague == 2
         }
     }
 )

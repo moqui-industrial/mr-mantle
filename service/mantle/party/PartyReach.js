@@ -3,7 +3,8 @@
 // visibleParties(partyIdList, includeDisabled): of the parties, those read with authorization on under the caller's own
 // entity filters (not another user's personal contact, not disabled unless includeDisabled), and a person working for an
 // internal organization (or a unit whose PrtOrgRollup root is one) only when one of those organizations is one the user may
-// see or shares its top-level organization with one the user works for or their filter names. A script, so a caller in a
+// see or shares its top-level organization with one the user works for or their filter names, nor a person who is only an
+// applicant but to who recruits them (withoutApplicants). A script, so a caller in a
 // frame of its own (a shell provider run as its app) asks it under that frame's filters, with no service to authorize.
 // CC0 plus patent grant.
 function visibleParties(partyIdList, includeDisabled) {
@@ -39,7 +40,7 @@ function visibleParties(partyIdList, includeDisabled) {
         .condition(visible)
         .selectField("partyId")
     if (!includeDisabled) find = find.condition(cf.makeCondition("disabled", "not-equals", "Y", true))
-    const seen = new Set(Array.from(find.list()).map(row => row.partyId))
+    const seen = new Set(withoutApplicants(find.list()).map(row => row.partyId))
     if (!seen.size) return []
     // a user with no party and no filter organization belongs to no organization (a system or service account, a
     // framework-only user): no organization's staff is kept from them by employment, as no organization is kept from a
@@ -126,4 +127,20 @@ function visibleParties(partyIdList, includeDisabled) {
     return ids.filter(id => seen.has(id) && (!orgsOf[id] || orgsOf[id].some(reached)))
 }
 
-;({visibleParties})
+// The parties (ids, rows with a partyId or documents of the search index) but for the people who are only applicants and whom
+// the user may not find: a person known to the instance by a job application alone is found by its recruiters and panel
+// (Recruiting.js hiddenApplicants). Every find, look-up and read of the party directory by a user asks it; work with no user is the system's.
+function withoutApplicants(parties) {
+    const list = Array.from(parties || [])
+    if (!list.length || !ec.user.userId) return list
+    const idOf = row => String((typeof row === "string" ? row : row.partyId || String(row._id || "").split("::")[0]) || "")
+    const recruiting = ec.resource.script("component://mr-mantle/service/mantle/humanres/Recruiting.js")
+    const ids = list.map(idOf)
+    const hidden = new Set()
+    // a find with no page limit may give thousands, more than one condition takes
+    for (let start = 0; start < ids.length; start += 1000)
+        for (const partyId of recruiting.hiddenApplicants(ids.slice(start, start + 1000))) hidden.add(partyId)
+    return hidden.size ? list.filter(row => !hidden.has(idOf(row))) : list
+}
+
+;({visibleParties, withoutApplicants})
