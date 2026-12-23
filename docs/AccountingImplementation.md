@@ -485,7 +485,9 @@ moves the order (or the part named; a part when the order has several) to OrderH
 placed only by the credit policy, the other types need their type's permission); `release#OrderHold` (the type's
 permission and a comment) releases one reason and returns the order and its parts, or the reason's part, each to its own
 status before the hold (`holdReturnStatusId`), only when no other reason is open on it, so an order held before its
-approval is placed again and its approval runs its checks, and a part approved on its own stays approved.
+approval is placed again and its approval runs its checks, and a part approved on its own stays approved. A hold of the whole
+order leaves its parts sent, completed or cancelled as they are, and so does its release; an order with no other part is not
+held (`ORDER_HOLD_STATE`).
 Neither checks the organization: their callers do. Nothing uses OrderBeingChanged.
 
 **Credit (AC-11).** `mantle.account.billing.CustomerCreditPolicy`: an organization's policy for a customer, or its default

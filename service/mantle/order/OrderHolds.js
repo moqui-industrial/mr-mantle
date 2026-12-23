@@ -1,6 +1,6 @@
-// What the release of a hold reason lets go of (mantle.order.OrderServices.release#OrderHold, PurchaseRevisions.js
-// releaseRevisionHold), under the order's locks. Whether an order or a part is on hold follows from its open reasons alone, in
-// whatever order they were placed and released.
+// What a hold of a sent purchase order takes back first (mantle.order.OrderServices.hold#Order), and what the release of a hold
+// reason lets go of (release#OrderHold, PurchaseRevisions.js releaseRevisionHold), under the order's locks. Whether an order or a
+// part is on hold follows from its open reasons alone, in whatever order they were placed and released.
 const {one, call} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const orderFacts = ec.resource.script("component://mr-mantle/service/mantle/order/OrderFacts.js")
 const ORDER = "mantle.order.OrderHeader"
@@ -37,4 +37,12 @@ function returnFromHold(reason, statusFor = status => status) {
     call("update#" + ORDER, values)
 }
 
-;({returnFromHold})
+// A purchase order, or the part given, back from Sent to Approved, to which the release of its hold returns it: only what was sent.
+function unsend(orderId, orderPartSeqId, parts) {
+    const statusId = "OrderApproved"
+    for (const part of Array.from(parts).filter(row => row.statusId === "OrderSent"))
+        call("mantle.order.OrderServices.update#OrderStatus", {orderId, orderPartSeqId: part.orderPartSeqId, statusId})
+    if (!orderPartSeqId) call("update#" + ORDER, {orderId, statusId})
+}
+
+;({returnFromHold, unsend})

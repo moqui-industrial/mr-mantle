@@ -1,7 +1,8 @@
 // The parts of a sales order edited directly (mantle.order.SalesOrderServices, SalesOrderEdits.js): a second part's line and delivery,
 // and a part approved, on hold too, that takes no edit and comes back from every hold as it was. Also a new order of the order desk,
 // the order record (OrderRecords.js) of an order of two parts, and a proposed change approved and applied in one step
-// (OrderChanges.js propose). Standalone: SalesOrderEditFixtures.
+// (OrderChanges.js propose), also of an order with finished parts, which a hold of the whole order leaves alone. Standalone:
+// SalesOrderEditFixtures.
 // Run: ./moq test mr-mantle --spec SalesOrderParts
 const lib = ec.resource.script("component://mr-mantle/test/order/SalesOrderEditFixtures.js")
 const {S, O, since, find, one, rows, n, code, run, orderOf, partOf, itemOf, revisionOf, hold, release} = lib
@@ -340,6 +341,73 @@ feature(
             r.applied.outcome === "applied"
             r.price === 4
             r.request.statusId === "ReqCompleted"
+        }
+    }
+)
+
+feature(
+    "a hold of the whole order leaves its finished parts alone, a part still open comes back placed, and a change is applied",
+    {
+        when() {
+            const statuses = orderId =>
+                [orderOf(orderId).statusId].concat(
+                    rows("mantle.order.OrderPart", {orderId})
+                        .sort((a, b) => a.orderPartSeqId.localeCompare(b.orderPartSeqId))
+                        .map(row => row.statusId)
+                )
+            const addPart = orderId =>
+                call(O + "create#OrderPart", {orderId, vendorPartyId: org, customerPartyId: customer}).orderPartSeqId
+            const orderId = salesOrder([[productA, 4, 5]], {part2: [[productB, 2, 6]]})
+            const cancelledPart = addPart(orderId)
+            call(O + "cancel#OrderPart", {orderId, orderPartSeqId: cancelledPart})
+            call(O + "approve#Order", {orderId})
+            const approved = statuses(orderId)
+            call(O + "complete#OrderPart", {orderId, orderPartSeqId: "02"})
+            const orderHoldReasonId = hold(orderId)
+            const held = statuses(orderId)
+            release(orderHoldReasonId)
+            const released = statuses(orderId)
+            const propose = (orderItemSeqId, unitAmount) =>
+                run(state.sales, "mantle.order.OrderChangeServices.propose#OrderChange", {
+                    orderId,
+                    orderChangeKindEnumId: "OckPrice",
+                    reason: "Agreed",
+                    lines: [{orderItemSeqId, proposedUnitAmount: unitAmount}],
+                    expectedOrderRevision: revisionOf(orderId),
+                    applyNow: true
+                })
+            const finished = propose("02", 5)
+            const applied = propose("01", 4)
+            const changed = statuses(orderId)
+            for (const orderPartSeqId of ["01"]) call(O + "complete#OrderPart", {orderId, orderPartSeqId})
+            const nothingLeft = run("john.doe", O + "hold#Order", {orderId, holdTypeEnumId: "OhtManual", holdComment: "Spec"})
+            const withOpen = salesOrder([[productA, 1, 5]])
+            addPart(withOpen)
+            release(hold(withOpen))
+            return {
+                approved,
+                held,
+                released,
+                finished,
+                applied,
+                changed,
+                nothingLeft,
+                price: n(itemOf(orderId, "01").unitAmount),
+                withOpen: statuses(withOpen)
+            }
+        },
+        then(r) {
+            r.approved == ["OrderApproved", "OrderApproved", "OrderApproved", "OrderCancelled"]
+            r.held == ["OrderHold", "OrderHold", "OrderCompleted", "OrderCancelled"]
+            r.released == ["OrderApproved", "OrderApproved", "OrderCompleted", "OrderCancelled"]
+            r.finished.error === ""
+            r.finished.outcome === "waiting"
+            r.finished.reason.includes("Part 02")
+            r.applied.outcome === "applied"
+            r.price === 4
+            r.changed == r.released
+            code(r.nothingLeft) === "ORDER_HOLD_STATE"
+            r.withOpen == ["OrderPlaced", "OrderPlaced", "OrderPlaced"]
         }
     }
 )

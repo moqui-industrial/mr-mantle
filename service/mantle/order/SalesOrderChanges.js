@@ -33,6 +33,7 @@ const deadShipmentStatuses = ["ShipCancelled", "ShipRejected"]
 const openStatuses = ["ReqSubmitted", "ReqWaitingCustomer"]
 
 const {blank, textOrNull: text, statusText, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {finishedRefusal} = ec.resource.script("component://mr-mantle/service/mantle/order/OrderFacts.js")
 const number = value => (value == null || value === "" ? 0 : Number(String(value)))
 const quantityText = value => ec.l10n.format(toDecimal(value ?? 0), "#,##0.###")
 const has = permission => access.has(permission)
@@ -258,9 +259,15 @@ function checkLines(ch, lineRows, strict, tools) {
         if (strict) denied(code, message)
         conflicts.push({code, message})
     }
+    // a finished part, of a change nothing else stops
+    const finishedPart = (part, found) => {
+        const refusal = conflicts.length === found ? finishedRefusal(so.orderId, part) : null
+        if (refusal) conflict(refusal.code, refusal.message)
+    }
     const currency = so.currencyUomId
     const checked = []
     for (const {item, orderItemSeqId} of lineRows) {
+        const found = conflicts.length
         const action = item.changeActionEnumId
         const facts = orderItemSeqId ? tools.lineFacts(so.orderId, orderItemSeqId) : null
         const entry = {
@@ -369,8 +376,10 @@ function checkLines(ch, lineRows, strict, tools) {
             entry.afterText = quantityText(newQuantity) + " × " + productText(facts.productId)
             entry.beforePrint = quantityText(facts.quantity) + " × " + productText(facts.productId)
         } else if (action === "OclQuantity") {
-            // a new line on the first part (or the one its proposal names), at the seller's price for the order's customer
-            const orderPartSeqId = ch.request.orderPartSeqId || so.parts[0].orderPartSeqId
+            // a new line on the first part not finished (or the one its proposal names), at the seller's price for the order's customer
+            const orderPartSeqId =
+                ch.request.orderPartSeqId ||
+                (so.parts.find(part => !finishedRefusal(so.orderId, part)) || so.parts[0]).orderPartSeqId
             const quantity = number(item.quantity)
             const usable = usableForSale(item.productId, quantity, so)
             if (!usable.usable)
@@ -397,6 +406,10 @@ function checkLines(ch, lineRows, strict, tools) {
                 productText(facts.productId) +
                 (facts.item.requiredByDate ? " by " + lib.dateText(facts.item.requiredByDate) : "")
         }
+        finishedPart(
+            so.parts.find(part => part.orderPartSeqId === entry.facts.item.orderPartSeqId),
+            found
+        )
         checked.push(entry)
     }
     // a part's address, method or carrier: no shipment of the part being prepared
@@ -406,6 +419,7 @@ function checkLines(ch, lineRows, strict, tools) {
         const part = orderPartSeqId ? so.parts.find(row => row.orderPartSeqId === orderPartSeqId) : null
         if (!part) conflict("PART_REQUIRED", "The change names no part of order " + so.orderId)
         else {
+            const found = conflicts.length
             for (const shipment of openShipmentsOf(so.orderId, part.orderPartSeqId))
                 conflict(
                     "ACTIVE_PICK",
@@ -413,6 +427,7 @@ function checkLines(ch, lineRows, strict, tools) {
                         shipment.shipmentId +
                         " of this part is being prepared; it waits until Warehouse ships or cancels it"
                 )
+            finishedPart(part, found)
             const field = {
                 OckAddress: "postalContactMechId",
                 OckShipMethod: "shipmentMethodEnumId",

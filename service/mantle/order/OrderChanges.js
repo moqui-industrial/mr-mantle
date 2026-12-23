@@ -283,7 +283,7 @@ const openStatuses = ["ReqSubmitted", "ReqWaitingCustomer"]
 // ===== the facts of an order line =====
 // What a line has: its quantity, cancelled, reserved, picked, issued (packed on a shipment not shipped yet), shipped and
 // billed (on a finalized invoice, or one still in process from the pack), and the shipments it is on (OrderFacts.js).
-const {lineFacts} = ec.resource.script("component://mr-mantle/service/mantle/order/OrderFacts.js")
+const {lineFacts, finishedRefusal} = ec.resource.script("component://mr-mantle/service/mantle/order/OrderFacts.js")
 // The fingerprint of the fulfillment facts a preview shows and apply compares (STOCK_CHANGED).
 const factsVersion = facts =>
     lib.hash(facts.map(f => [f.orderItemSeqId, f.quantity, f.cancelled, f.reserved, f.picked, f.issued, f.shipped, f.short]))
@@ -380,6 +380,7 @@ function checkLines(ch, lineRows, strict) {
         }
         const quantity = number(item.quantity)
         const entry = {item, orderItemSeqId, facts, quantity, cancelQuantity: 0, reopen: [], substitute: null}
+        const found = conflicts.length
         if (item.changeActionEnumId === "OclCancel") {
             if (quantity > facts.quantity - facts.shipped)
                 conflict(
@@ -456,7 +457,15 @@ function checkLines(ch, lineRows, strict) {
             entry.cancelQuantity = Math.min(number(exception.quantityShort), facts.open)
             entry.substitute = {exception, shipment, productId: item.productId, quantity}
         }
+        entry.open = conflicts.length === found
         checked.push(entry)
+    }
+    // a line nothing else stops, of a finished part; a quantity off its package takes a completed part back to Approved first
+    const partOf = entry => so.parts.find(part => part.orderPartSeqId === entry.facts.item.orderPartSeqId)
+    const reopened = checked.filter(entry => entry.reopen.length).map(partOf)
+    for (const entry of checked.filter(row => row.open && !reopened.includes(partOf(row)))) {
+        const refusal = finishedRefusal(so.orderId, partOf(entry))
+        if (refusal) conflict(refusal.code, refusal.message)
     }
     return {lines: checked, conflicts}
 }

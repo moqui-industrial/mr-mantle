@@ -334,12 +334,21 @@ feature(
         when() {
             const orderId = state.approvedId
             call(O + "update#OrderStatus", {orderId, statusId: "OrderSent"})
+            // a part received in full, which the hold leaves as it is
+            const {orderPartSeqId} = call(O + "create#OrderPart", {orderId, vendorPartyId: supplier, customerPartyId: org})
+            find("mantle.order.OrderPart", {orderId, orderPartSeqId}).updateAll({statusId: "OrderCompleted"})
+            const partStatuses = () =>
+                rows("mantle.order.OrderPart", {orderId})
+                    .map(row => row.orderPartSeqId + row.statusId)
+                    .sort()
+                    .join()
             const held = run(state.buyer, O + "hold#Order", {
                 orderId,
                 holdTypeEnumId: "OhtPurchase",
                 holdComment: "Supplier price check"
             })
             const heldStatus = statusOf(orderId)
+            const heldParts = partStatuses()
             const buyerRelease = run(state.buyer, O + "release#OrderHold", {
                 orderHoldReasonId: held.orderHoldReasonId,
                 releaseComment: "Done"
@@ -361,6 +370,9 @@ feature(
                 run(who, O + "release#OrderHold", {orderHoldReasonId: change.orderHoldReasonId, releaseComment: "Agreed"})
             const changeRefused = releaseChange(state.buyer)
             const changeReleased = releaseChange(state.approver)
+            const parts = partStatuses()
+            // the features after this one send the order, which has one part
+            find("mantle.order.OrderPart", {orderId, orderPartSeqId}).deleteAll()
             return {
                 change,
                 changeRefused,
@@ -371,10 +383,15 @@ feature(
                 released,
                 status: statusOf(orderId),
                 other: one("mantle.order.OrderHoldReason", {orderHoldReasonId: otherHold}),
-                manual
+                manual,
+                heldParts,
+                parts
             }
         },
-        then({held, heldStatus, buyerRelease, released, status, other, manual, change, changeRefused, changeReleased}) {
+        then(r) {
+            const {held, heldStatus, buyerRelease, released, status, other, manual, change, changeRefused, changeReleased} = r
+            r.heldParts == "01OrderHold,02OrderCompleted"
+            r.parts == "01OrderApproved,02OrderCompleted"
             change.error == "" && changeRefused.error.includes("ORDER_CHANGE_HOLD_RELEASE")
             changeReleased.error == "" && changeReleased.statusId == "OrderApproved"
             held.error == ""

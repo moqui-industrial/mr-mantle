@@ -21,6 +21,10 @@ const shippedStatuses = ["ShipShipped", "ShipDelivered"]
 const deadShipmentStatuses = ["ShipCancelled", "ShipRejected"]
 // An order or a part of it that an approver, or its sending, has settled: it changes only by a proposed change (OrderChanges.js).
 const approvedStatuses = ["OrderApproved", "OrderSent"]
+// A part that is over: no status change of the whole order moves it.
+const cancelledStatuses = ["OrderCancelled", "OrderRejected"]
+// A part a hold of the whole order leaves as it is: nothing of it is left to stop. A proposed change does not change its lines.
+const finishedStatuses = cancelledStatuses.concat(["OrderCompleted", "OrderSent"])
 
 const number = value => (value == null || value === "" ? 0 : Number(String(value)))
 const by = field => (a, b) => String(a[field]).localeCompare(String(b[field]))
@@ -81,15 +85,37 @@ function factsOf(orderId, orderItemSeqId = null) {
     })
     return facts
 }
+// The parts a change of the whole order's status moves with it.
+const movedParts = (parts, statusId) => {
+    const left = statusId === "OrderHold" ? finishedStatuses : cancelledStatuses
+    return Array.from(parts).filter(part => !left.includes(part.statusId))
+}
+// Why a proposed change may not change a part of the order, {code, message}, or null: it is applied under a hold of the whole order,
+// which leaves a finished part alone.
+const finishedRefusal = (orderId, part) =>
+    part && finishedStatuses.includes(part.statusId)
+        ? {
+              code: "PART_FINISHED",
+              message:
+                  "Part " +
+                  part.orderPartSeqId +
+                  " of order " +
+                  orderId +
+                  " is " +
+                  statusText(part.statusId) +
+                  ", so it no longer changes"
+          }
+        : null
 // The holds of the order still open.
 const openHolds = facts => facts.holds.filter(row => !row.releasedDate)
 // The status an order, or the part given, counts as when it is asked what may be done with it: its own, and on hold the one it had
 // before and returns to. A hold takes no approval away: what was approved or sent before it still counts as that. One with no
-// holdReturnStatusId counts as its open reasons say, or the one just released.
+// holdReturnStatusId counts as its open reasons say, or the one just released. A part still Open when its order was held counts as
+// Placed, as the order is: no hold returns to Open.
 function standingStatus(facts, part = null, released = null) {
     const {statusId, holdReturnStatusId} = part || facts.order
     if (statusId !== "OrderHold") return statusId
-    if (holdReturnStatusId) return holdReturnStatusId
+    if (holdReturnStatusId) return holdReturnStatusId === "OrderOpen" ? "OrderPlaced" : holdReturnStatusId
     const returns = (released ? [released] : openHolds(facts))
         .filter(row => !row.orderPartSeqId || (part && row.orderPartSeqId === part.orderPartSeqId))
         .map(row => row.returnStatusId)
@@ -420,6 +446,8 @@ function shipToOf(part) {
     factsOf,
     openHolds,
     approvedStatuses,
+    movedParts,
+    finishedRefusal,
     standingStatus,
     authorizationResult,
     lineFacts,

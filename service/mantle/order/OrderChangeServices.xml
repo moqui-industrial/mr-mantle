@@ -166,7 +166,8 @@ along with this software (see the LICENSE.md file). If not, see
             issued (packed), shipped and billed quantities, a substitute's evidence (the association, usability, the price the
             order's resolver gives, get#OrderProductPrice, and the stock available to promise at the order's facility), the
             order's paid amount for a finance reader, and the conflicts apply would refuse (STALE_ORDER, ALREADY_SHIPPED,
-            BILLING_CONFLICT, the packed quantity a reopen takes back, a finalized pack invoice), with previewVersion, the
+            BILLING_CONFLICT, the packed quantity a reopen takes back, a finalized pack invoice, PART_FINISHED: the line's part is
+            sent, completed or cancelled, and no package of it is reopened), with previewVersion, the
             fingerprint of the fulfillment facts apply compares (STOCK_CHANGED). A commercial kind (impl-sales P14): each line's
             price, quantity, date or new line after, the part's address, method or carrier before and after, its conflicts
             (ACTIVE_PICK: picked and not packed, or a shipment of the part being prepared; ALREADY_SHIPPED; BILLING_CONFLICT: a
@@ -279,7 +280,8 @@ along with this software (see the LICENSE.md file). If not, see
             stays). The named failures, each leaving the order unchanged: STALE_ORDER (StaleOrder: the order's revision is not
             the proposal's, naming it), STOCK_CHANGED (StockChanged: what is reserved, picked, packed or shipped differs from
             the preview's previewVersion), ALREADY_SHIPPED (AlreadyShipped: a return handles it), BILLING_CONFLICT
-            (BillingConflict: a finalized invoice bills the quantity), APPROVAL_EXPIRED (ApprovalExpired), FORBIDDEN
+            (BillingConflict: a finalized invoice bills the quantity), PART_FINISHED (the line's part is sent, completed or
+            cancelled), APPROVAL_EXPIRED (ApprovalExpired), FORBIDDEN
             (Forbidden: a commercial kind, applied by the order's owner) and CLOSED_PERIOD (ClosedPeriod: the organization's
             fiscal period of today is closed); also STALE_REVISION (the proposal changed since its approval, naming the
             current revision), NOT_APPROVED, CHANGE_CLOSED and PREVIEW_REQUIRED. Requires ORDER_CHANGE_APPLY

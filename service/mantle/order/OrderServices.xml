@@ -1292,7 +1292,8 @@ General Order Placement and eCommerce Usage
             SalesQuoteGuard.js asQuoteVerb: any other call is refused (QUOTE_VERB_REQUIRED), as is place#Order's.</description>
         <in-parameters>
             <parameter name="orderId" required="true"/>
-            <parameter name="orderPartSeqId"/>
+            <parameter name="orderPartSeqId"><description>With none, the order and its parts, but for those cancelled or rejected
+                and, with OrderHold, those sent or completed (OrderFacts.js movedParts)</description></parameter>
             <parameter name="statusId" required="true"/>
             <parameter name="placedDate" type="Timestamp"/>
             <parameter name="approvedDate" type="Timestamp"/>
@@ -1314,6 +1315,12 @@ General Order Placement and eCommerce Usage
                 <econdition field-name="orderId"/>
                 <econdition field-name="orderPartSeqId" ignore-if-empty="true"/>
             </entity-find>
+            <!-- kept, as each part's update below answers its orderPartSeqId -->
+            <set field="wholeOrder" from="!orderPartSeqId"/>
+            <!-- a part that is over stays so, and so does one a hold of the whole order has nothing left to stop in -->
+            <if condition="wholeOrder">
+                <set field="orderPartList" from="ec.resource.script('component://mr-mantle/service/mantle/order/OrderFacts.js')
+                    .movedParts(orderPartList, statusId)"/></if>
             <!-- on hold, the order and each part keep the status they had before (OrderFacts.js standingStatus) -->
             <script>const returnOf = (row) =&gt; statusId != 'OrderHold' ? {holdReturnStatusId:null}
                 : row.statusId == 'OrderHold' ? {} : {holdReturnStatusId:holdReturnStatusId || row.statusId}</script>
@@ -1327,7 +1334,7 @@ General Order Placement and eCommerce Usage
             <if condition="placedDate != null &amp;&amp; orderHeader.placedDate == null"><script>updateMap.placedDate = placedDate</script></if>
             <if condition="approvedDate != null &amp;&amp; orderHeader.approvedDate == null"><script>updateMap.approvedDate = approvedDate</script></if>
             <if condition="completedDate != null &amp;&amp; orderHeader.completedDate == null"><script>updateMap.completedDate = completedDate</script></if>
-            <if condition="orderPartSeqId"><then>
+            <if condition="!wholeOrder"><then>
                 <set field="allPartsSame" from="true"/>
                 <entity-find entity-name="mantle.order.OrderPart" list="allPartList"><econdition field-name="orderId"/></entity-find>
                 <iterate list="allPartList" entry="orderPart">
@@ -1560,9 +1567,11 @@ General Order Placement and eCommerce Usage
             part) to OrderHold when it is not already held. Reservations made when it was placed stay. The order and each part
             keep the status to return to (holdReturnStatusId: returnStatusId, by default each one's own status before the hold, so
             an order held before its approval goes back to Placed and its approval runs its checks again, and a part approved on
-            its own stays approved). A reason of the same type already open
-            for the part is answered (alreadyHeld). Refuses an order that is not placed, processing, approved or held
-            (ORDER_HOLD_STATE); a sent purchase order is first un-sent to Approved (D7), to which its release returns it. A
+            its own stays approved). A hold of the whole order leaves its parts sent, completed, cancelled or rejected as they
+            are. A reason of the same type already open
+            for the part is answered (alreadyHeld). Refuses an order that is not placed, processing, approved or held, or whose
+            every part is finished (ORDER_HOLD_STATE); a sent purchase order is first un-sent to Approved (D7), with its sent
+            parts, to which its release returns it. A
             Credit reason is placed only by the credit policy (CreditServices.evaluate#OrderCredit) and a Payment reason
             only by the payment reconciliation (ShopCheckoutServices, a capture failure or a mismatch after placement;
             released with PAYMENT_HOLD_RELEASE); the other types need the
@@ -1625,12 +1634,16 @@ General Order Placement and eCommerce Usage
             <!-- a sent purchase order un-sends to Approved first (D7): Mantle has no Sent to Hold transition -->
             <if condition="currentStatusId == 'OrderSent' &amp;&amp; ec.resource.script('component://mr-mantle/service/mantle/order/PurchaseOrders.js')
                     .allPurchase(orderId, orderPartSeqId)">
-                <service-call name="mantle.order.OrderServices.update#OrderStatus" disable-authz="true"
-                        in-map="{orderId:orderId, orderPartSeqId:orderPartSeqId || null, statusId:'OrderApproved'}"/>
+                <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderHolds.js').unsend(orderId, orderPartSeqId, lockedParts)</script>
                 <set field="currentStatusId" value="OrderApproved"/>
+                <entity-find entity-name="mantle.order.OrderPart" list="lockedParts" disable-authz="true">
+                    <econdition field-name="orderId"/></entity-find>
             </if>
             <if condition="!['OrderPlaced', 'OrderProcessing', 'OrderApproved', 'OrderHold'].includes(currentStatusId)">
                 <return error="true" message="ORDER_HOLD_STATE: Order ${orderId} cannot be held in its status"/></if>
+            <if condition="!orderPartSeqId &amp;&amp; lockedParts.length &amp;&amp; !ec.resource.script('component://mr-mantle/service/mantle/order/OrderFacts.js')
+                    .movedParts(lockedParts, 'OrderHold').length">
+                <return error="true" message="ORDER_HOLD_STATE: Every part of order ${orderId} is sent, completed or cancelled, so nothing is left to hold"/></if>
             <entity-find entity-name="mantle.order.OrderHoldReason" list="openList" disable-authz="true">
                 <econdition field-name="orderId"/>
                 <econdition field-name="orderPartSeqId" from="orderPartSeqId || null"/>
