@@ -112,12 +112,12 @@ feature("two issuances of one order line split the sources once and retain their
     }
 })
 // An order of a product stocked by the piece and sold in another unit, with its stock received.
-function soldIn(quantityUomId, quantity, unitAmount, pieces, {productId = "SHS_PIECE"} = {}) {
+function soldIn(quantityUomId, quantity, unitAmount, pieces, {productId = "SHS_PIECE", selectedAmount = null} = {}) {
     call("mantle.product.AssetServices.receive#Asset", {productId, quantity: pieces, facilityId,
         ownerPartyId: seller, assetTypeEnumId: "AstTpInventory", receivedDate: ec.user.nowTimestamp})
     const {orderId, orderPartSeqId} = call(order + "create#Order", {vendorPartyId: seller, customerPartyId: "JoeDist", facilityId})
     const key = {orderId, orderPartSeqId}
-    call(order + "create#OrderItem", {...key, productId, quantity, quantityUomId, unitAmount})
+    call(order + "create#OrderItem", {...key, productId, quantity, quantityUomId, unitAmount, selectedAmount})
     call(order + "set#OrderBillingShippingInfo", {...key, shippingPostalContactMechId: "JoeDistAddr",
         carrierPartyId: "_NA_", shipmentMethodEnumId: "ShMthGround"})
     call(order + "place#Order", {orderId})
@@ -286,6 +286,20 @@ feature("what a person takes off an invoice, or puts on it, is not billed or tak
     },
     then({changed}) {
         changed == [[4.5, 5], [5.75, 5], [3, 5, 5], [7, 5, 5]]
+    }
+})
+feature("a line of boxes with an amount for each keeps the quantity that is packed of it, and no more", {
+    when() {
+        // two lots of two and a half boxes of four
+        const key = soldIn("SHS_bx4", 2, 5, 20, {selectedAmount: 2.5})
+        ship(key, 20)
+        return {kept: [2, 1].map(quantity => {
+            call(order + "update#OrderItem", {orderId: key.orderId, orderItemSeqId: "01", quantity, unitAmount: 5})
+            return toDecimal(rows("mantle.order.OrderItem", {orderId: key.orderId})[0].quantity).toNumber()
+        })}
+    },
+    then({kept}) {
+        kept == [2, 2]
     }
 })
 feature("a line of ten partly shipped and then invoiced whole is billed with all of its discount and charges, and only once", {

@@ -500,13 +500,15 @@ General Order Placement and eCommerce Usage
                     <set field="itemQuantityIssued" from="toDecimal(0)"/>
                     <iterate list="itemAssetIssuanceList" entry="itemAssetIssuance">
                         <set field="itemQuantityIssued" from="itemQuantityIssued.add(itemAssetIssuance.quantity ?? 0)"/></iterate>
-                    <!-- issued in the product's stock unit (LineUnits.js) -->
-                    <set field="issuedUnits" from="ec.resource.script('component://mr-mantle/service/mantle/order/LineUnits.js')
-                            .of(orderItem, {quantityUomId:quantityUomId || orderItem.quantityUomId})"/>
-                    <set field="itemQuantityIssued" from="issuedUnits.line(itemQuantityIssued)"/>
-                    <if condition="issuedUnits.exceeds(itemQuantityIssued, quantity)">
-                        <set field="quantity" from="itemQuantityIssued"/>
+                    <!-- issued in the product's stock unit, of which the line takes its quantity times its selected amount
+                        (LineUnits.js) -->
+                    <set field="lineUnits" from="ec.resource.script('component://mr-mantle/service/mantle/order/LineUnits.js')
+                            .of(orderItem, {quantityUomId:quantityUomId || orderItem.quantityUomId,
+                                selectedAmount:selectedAmount ?? orderItem.selectedAmount, quantity:quantity})"/>
+                    <if condition="!lineUnits.covers(lineUnits.needs, itemQuantityIssued)">
+                        <set field="itemQuantityIssued" from="lineUnits.ordered(itemQuantityIssued)"/>
                         <message type="warning" public="true">Quantity requested ${quantity} is less than quantity already shipped ${itemQuantityIssued}, setting to quantity shipped</message>
+                        <set field="quantity" from="itemQuantityIssued"/>
                     </if>
                 </if>
 

@@ -153,6 +153,10 @@ function of(line, changed = null) {
         needs: converted ? stockQuantity : dec(orderItem.quantity),
         line: inLine,
         stock,
+        // the ordered quantity (OrderItem.quantity, for each of which the selected amount is taken) that needs so much stock
+        ordered: moved => (converted && !selected.isZero()
+            ? plain(inLine(moved).divide(selected, SCALE, "HALF_UP"))
+            : inLine(moved)),
         // a price or cost of one of the line's unit, for one of the stock unit
         unitPrice: price => (converted && price != null ? dec(price).divide(factor, SCALE, "HALF_UP") : price),
         after,
