@@ -1578,15 +1578,15 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="toDecimal(quantityToMove).isZero()"><return/></if>
 
             <if condition="toDecimal(quantityToMove).eq(assetReservation.quantity)"><then>
-                <!-- move over the whole reservation -->
+                <!-- move over the whole reservation; the details are the stock owner's, who may be another company of ours -->
 
                 <!-- increment old Asset ATP -->
-                <service-call name="create#mantle.product.asset.AssetDetail" in-map="{assetId:assetReservation.assetId,
+                <service-call name="create#mantle.product.asset.AssetDetail" disable-authz="true" in-map="{assetId:assetReservation.assetId,
                         effectiveDate:ec.user.nowTimestamp, availableToPromiseDiff:quantityToMove,
                         assetReservationId:assetReservationId, productId:assetReservation.productId,
                         orderId:assetReservation.orderId, orderItemSeqId:assetReservation.orderItemSeqId}"/>
                 <!-- decrement new Asset ATP -->
-                <service-call name="create#mantle.product.asset.AssetDetail" in-map="{assetId:assetId,
+                <service-call name="create#mantle.product.asset.AssetDetail" disable-authz="true" in-map="{assetId:assetId,
                         effectiveDate:ec.user.nowTimestamp, availableToPromiseDiff:toDecimal(quantityToMove).negate(),
                         assetReservationId:assetReservationId, productId:assetReservation.productId,
                         orderId:assetReservation.orderId, orderItemSeqId:assetReservation.orderItemSeqId}"/>
@@ -1631,12 +1631,12 @@ along with this software (see the LICENSE.md file). If not, see
                 <entity-update value-field="assetReservation"/>
 
                 <!-- increment old Asset ATP -->
-                <service-call name="create#mantle.product.asset.AssetDetail" in-map="{assetId:assetReservation.assetId,
+                <service-call name="create#mantle.product.asset.AssetDetail" disable-authz="true" in-map="{assetId:assetReservation.assetId,
                     effectiveDate:ec.user.nowTimestamp, availableToPromiseDiff:quantityToMove,
                     assetReservationId:assetReservationId, productId:assetReservation.productId,
                     orderId:assetReservation.orderId, orderItemSeqId:assetReservation.orderItemSeqId}"/>
                 <!-- decrement new Asset ATP -->
-                <service-call name="create#mantle.product.asset.AssetDetail" in-map="{assetId:assetId,
+                <service-call name="create#mantle.product.asset.AssetDetail" disable-authz="true" in-map="{assetId:assetId,
                     effectiveDate:ec.user.nowTimestamp, availableToPromiseDiff:toDecimal(quantityToMove).negate(),
                     assetReservationId:newAssetReservationId, productId:assetReservation.productId,
                     orderId:assetReservation.orderId, orderItemSeqId:assetReservation.orderItemSeqId}"/>
@@ -3642,8 +3642,9 @@ along with this software (see the LICENSE.md file). If not, see
 
                 <!-- <log level="warn" message="In move from Asset ${asset.assetId} newAssetId ${newAssetId} existingAssetList ${existingAssetList}"/> -->
 
-                <!-- increase new asset QOH/ATP by quantity -->
-                <service-call name="create#mantle.product.asset.AssetDetail" out-map="context"
+                <!-- increase new asset QOH/ATP by quantity; both details are the stock owner's, who may be another company of ours
+                    than the facility's and the user's (the asset was found for this user, or by the calling service) -->
+                <service-call name="create#mantle.product.asset.AssetDetail" disable-authz="true" out-map="context"
                         in-map="{assetId:newAssetId, effectiveDate:ec.user.nowTimestamp, quantityOnHandDiff:quantity,
                                  availableToPromiseDiff:quantity, productId:productId, otherAssetId:assetId}"/>
 
@@ -3687,7 +3688,7 @@ along with this software (see the LICENSE.md file). If not, see
                 </else></if>
 
                 <!-- reduce original asset QOH/ATP by quantity -->
-                <service-call name="create#mantle.product.asset.AssetDetail" out-map="context"
+                <service-call name="create#mantle.product.asset.AssetDetail" disable-authz="true" out-map="context"
                         in-map="{assetId:assetId, effectiveDate:ec.user.nowTimestamp, quantityOnHandDiff:toDecimal(quantity).negate(),
                                  availableToPromiseDiff:toDecimal(quantity).negate(), productId:productId, otherAssetId:newAssetId}"/>
             </then><else>
