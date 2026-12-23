@@ -333,6 +333,34 @@ feature(
     }
 )
 
+// Who could approve or start a recovery, which moqui operator asks before it acts (user-facade/factor-recovery@approver-scope-service).
+feature("an administrator who does not reach an account, by its organizations, is not counted as one who could recover its factor", {
+    when() {
+        const admin = rows("moqui.security.UserAccount", {username: "john.doe"})[0].userId
+        const administratorIds = [users.Operator, users.Global, admin]
+        const names = new Map([[users.Operator, "operator"], [users.Global, "global"], [admin, "admin"]])
+        const reach = userId => result(S + "filter#AdministratorsInReach", {userId, administratorIds}).administratorIds.map(id => names.get(id))
+        call("create#moqui.security.UserAccount", {userId: "SID_NO_ORG", username: "sid.none", emailAddress: "sid.none@example.com"})
+        // through the framework's service: the account of the organization that none of the spec's operators administers
+        call("create#moqui.security.UserAuthcFactor", {factorId: "SID_FACTOR_TWO", userId: users.Two, factorTypeEnumId: "UafTotp",
+            fromDate: effectiveTime - dayMillis, needsValidation: "N"})
+        const asked = operatorCall("org.moqui.impl.FactorRecoveryServices.start#ByOperator", {username: "sid.two", verifyMethodEnumId: "FvmInPerson", verifyNote: "Spec"})
+        // signs in by password again below
+        ec.entity.find("moqui.security.UserAuthcFactor").condition("factorId", "SID_FACTOR_TWO").deleteAll()
+        return {one: reach(users.One), two: reach(users.Two), both: reach(users.Both), none: reach("SID_NO_ORG"), asked}
+    },
+    then({one, two, both, none, asked}) {
+        one == ["operator", "global", "admin"]
+        // of the other organization, of both, and of none
+        two == ["admin"]
+        both == ["global", "admin"]
+        none == ["admin"]
+        asked.reasonCode == "ADMINISTRATOR"
+        asked.reason.includes("john.doe")
+        !asked.reason.includes("sid.")
+    }
+})
+
 feature(
     "an organization membership is dated and ended, never deleted, refused for another organization, and relating another's staff needs ADMIN_IDENTITY_GLOBAL (F78)",
     {

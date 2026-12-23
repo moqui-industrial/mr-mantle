@@ -332,14 +332,16 @@ feature("a registered client's sign-in has a code sent to a factor it was offere
 feature("a registered client's visitor recovers a lost factor: the link is the site's own page, and the new factor gives the delegation", {
     when() {
         const userId = "PASPEC_LOST", PASSWORD = "Harbour-quartz-62!", capture = ec.factory.getTool("MailCapture")
-        const mailFrom = address => sys(() => {
-            const template = ec.entity.find("moqui.basic.email.EmailTemplate").condition("emailTemplateId", "FACTOR_RECOVERY_LINK").one()
-            const was = template.fromAddress
-            template.set("fromAddress", address)
-            template.update()
-            return was
+        // a customer is offered a recovery where each of its mails can be sent
+        const recoveryMail = (fromAddress, emailServerId) => sys(() => {
+            for (const kind of ["LINK", "NOTICE", "CODE", "DONE"]) {
+                const template = ec.entity.find("moqui.basic.email.EmailTemplate").condition("emailTemplateId", "FACTOR_RECOVERY_" + kind).one()
+                template.setAll({fromAddress, emailServerId})
+                template.update()
+            }
         })
-        const templateFrom = mailFrom("sign-in@example.test")
+        sys(() => call("store#moqui.basic.email.EmailServer", {emailServerId: "PASPEC_RELAY", smtpHost: "relay.example.test"}))
+        recoveryMail("sign-in@example.test", "PASPEC_RELAY")
         login("john.doe")
         sys(() => {
             // its owner gives the site a host and an account app
@@ -369,7 +371,7 @@ feature("a registered client's visitor recovers a lost factor: the link is the s
             action("session", {username: "paspec.lost", password: PASSWORD})
             const named = [{siteId: OTHER_SITE}, {pageUrl: "https://elsewhere.example.test/FactorRecovery"}].map(input => recover("request", input))
             const asked = recover("request", {})
-            const link = String(mailed()[0]?.bodyText || mailed()[0]?.body).match(/https?:[^\s"<]*FactorRecovery\?start=([\w-]+)/) || []
+            const link = String(mailed()[0]?.bodyText || mailed()[0]?.body).match(/https?:[^\s"<]*FactorRecovery\?startToken=([\w-]+)/) || []
             const started = recover("start", {token: link[1]})
             // the wait is the framework's spec's: the code as the job mails it
             sys(() => {
@@ -384,7 +386,7 @@ feature("a registered client's visitor recovers a lost factor: the link is the s
             return {nobody, none, named, asked, link: link[0], site: row().siteId, started, used, enrolment, done}
         } finally {
             capture.reset()
-            mailFrom(templateFrom)
+            recoveryMail("", "SYSTEM")
             logout()
         }
     },
@@ -393,7 +395,7 @@ feature("a registered client's visitor recovers a lost factor: the link is the s
         none == 0
         named.every(out => out.error.status == 422)
         asked.result == nobody.result
-        link.startsWith("https://paspec.example.test/my/FactorRecovery?start=")
+        link.startsWith("https://paspec.example.test/my/FactorRecovery?startToken=")
         site == SITE
         started.result.started == true
         used.result.opened == true

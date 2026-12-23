@@ -213,6 +213,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="factorRecoveryId"/>
             <parameter name="approvalRequired" type="Boolean"/>
             <parameter name="operatorApproves" type="Boolean"/>
+            <parameter name="personTold" type="Boolean"/>
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/Identity.js').execute('recoverFactor', Object.assign({}, context, {step: 'request'})))</script></actions>
     </service>
@@ -263,6 +264,18 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="factorRecoveryId"/>
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/Identity.js').execute('recoverFactor', Object.assign({}, context, {step: 'cancel'})))</script></actions>
+    </service>
+    <!-- hemp: mr-mantle:process/GiveAccess -->
+    <service verb="filter" noun="AdministratorsInReach" allow-remote="false">
+        <description>Of these administrators, those whose own pages reach the account for an account-wide change, by the organizations
+            they administer (user-facade/factor-recovery@approver-scope-service of MoquiConf.xml): who could approve a recovery of
+            a second factor, for the page that says so and for moqui operator, which acts only where nobody could.</description>
+        <in-parameters>
+            <parameter name="userId" required="true"/>
+            <parameter name="administratorIds" type="List" required="true"/>
+        </in-parameters>
+        <out-parameters><parameter name="administratorIds" type="List"/></out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/Identity.js').execute('administratorsInReach', {userId, administratorIds}))</script></actions>
     </service>
     <!-- Staff invitations (impl-admin P5; design-admin §4.1 Invitations, §4 Invitations and AcceptInvitation, §16): the bodies are
         Invitations.js. invite#User, find#Invitations, resend#Invitation, revoke#Invitation and reveal#InvitationLink are the

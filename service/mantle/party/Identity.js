@@ -845,6 +845,28 @@ function recoverFactor(p) {
         verifyNote: p.verifyNote
     })
 }
+// filter#AdministratorsInReach (user-facade/factor-recovery@approver-scope-service): of these administrators, those whose own
+// pages reach the account for an account-wide change. The rule of identity() and accountWideRefusal above, for other users than
+// the caller: an administrator of the instance reaches every account; one of the ADMIN area every account of an organization;
+// another the accounts of the organizations they belong to (what MANTLE_USER_ORG filters by), and an account that also works for
+// one beyond those only with ADMIN_IDENTITY_GLOBAL.
+function administratorsInReach(p) {
+    const ids = Array.from(p.administratorIds || []).map(text)
+    const owners = partyOrganizations(one(ACCOUNT, {userId: text(p.userId)})?.partyId)
+    const instance = new Set(rows(MEMBER, {userGroupId: "ADMIN"}).filter(row => openAt(row, nowMs())).map(row => row.userId))
+    const global = new Set(access.heldBy(ids, [GLOBAL]))
+    const reaches = userId => {
+        if (instance.has(userId)) return true
+        if (!owners.length) return false
+        if (access.areaAdminFor(userId, "ADMIN")) return true
+        const partyId = one(ACCOUNT, {userId})?.partyId
+        if (!partyId) return false
+        const own = ec.service.sync().name("mantle.party.PartyServices.get#PartyInternalOrgIds").parameters({partyId}).disableAuthz().call()
+        const within = owners.filter(id => Array.from(own?.userOrgIds || []).includes(id))
+        return within.length > 0 && (within.length === owners.length || global.has(userId))
+    }
+    return {administratorIds: ids.filter(reaches)}
+}
 
 const operations = {
     findUsers,
@@ -854,7 +876,8 @@ const operations = {
     createStaffAccount,
     storeAccount,
     resetAuthentication,
-    recoverFactor
+    recoverFactor,
+    administratorsInReach
 }
 ;({
     // for another package (invitations, the lifecycle): the organizations administered, an identity as the caller may
