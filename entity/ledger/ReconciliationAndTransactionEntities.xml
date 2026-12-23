@@ -84,6 +84,10 @@ along with this software (see the LICENSE.md file). If not, see
             background has closed so far</description></field>
         <field name="failureMessage" type="text-long"><description>Why a close in the background ended without closing the
             period</description></field>
+        <field name="serverInstanceId" type="id"><description>The server that has a close in the background
+            (moqui.server.ClusterMember.instanceId): when it is gone, so is the close (end#LostCloses)</description></field>
+        <field name="startedDate" type="date-time"><description>When that server began a close in the
+            background</description></field>
         <field name="reopenedByUserId" type="id" enable-audit-log="true"/>
         <field name="reopenedDate" type="date-time" enable-audit-log="true"/>
         <!-- hemp: mr-mantle:data-statement/AccountingSettings#dxuiq -->
