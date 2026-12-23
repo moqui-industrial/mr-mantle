@@ -17,6 +17,10 @@ where the table says.
 | `PaymentGatewayAccessToken.accessToken` | A payment provider's access token; its login is in the framework's `SystemMessageRemote` | Nobody |
 | `EventRegistrationOffer.entryCodeKey`, `CalendarShare.publishToken` | What entry codes and publish links are made from | The link, to who shares the calendar |
 
+Kept only as a digest: a kiosk badge and its PINs (`KioskBadge.tokenHash`, `KioskBadge.pinHash`, `KioskBadge.oneTimePinHash`),
+a shared calendar's password (`CalendarShare.passwordHash`), a registration's credential
+(`EventRegistration.credentialHash`), and the tokens of links and invitations (their `tokenHash` fields).
+
 ## Restricted
 
 | Field | What it is | At rest | Read by |
@@ -25,24 +29,43 @@ where the table says.
 | `PartyQualification.referenceNumber` | The number of a licence, certificate or identity document | Encrypted, and kept from AI | People, within its scope |
 | `PayrollTaxProfile.profileValues` | A worker's tax declarations | Encrypted | `PAYROLL_VIEW` of the employer |
 | `Person.mothersMaidenName` | A security answer elsewhere | Encrypted | - |
-| `TaxAuthorityParty.partyTaxId`, `Employee.taxAccountNumbers` | Tax identification numbers | **Not encrypted** | As the record |
+| `TaxAuthorityParty.partyTaxId`, `Employee.taxAccountNumbers` | Tax identification numbers | **Not encrypted** | As the record, and shown whole: `TaxAuthorityParty.partyTaxId` on the tax pages of a customer and a supplier |
 | `BankAccount.routingNumber` | The bank of an account | Not encrypted: it is public, and names no account | As the payment method |
-| `EmploymentChangePay.salaryAmount`, and the rows of `EmploymentSalary`, `EmploymentPayHistory` and `Payslip` | Pay | Not encrypted | `PAYROLL_VIEW` of the employer; a worker their own issued payslips |
-| `EmploymentLeave.leaveReasonEnumId`, and the rows of `LeaveRequest` | Leave, which can tell of health | Not encrypted | By the caller's People scope |
-| `Person.birthDate`, `Person.gender`, `Person.maritalStatusEnumId` | About a person | Not encrypted | As the person's record |
+| `EmploymentOffer.payAmount`, `EmploymentChangePay.salaryAmount`, and the rows of `EmploymentSalary`, `EmploymentPayBasis`, `EmploymentPayHistory`, `EmployeeAdvance` and `EmploymentBenefit` | What a person is or was offered and paid | Not encrypted | `PAYROLL_VIEW` of the employer; a person who is offered a post, their own letter |
+| The rows of `PayrollInput`, `PayrollRunEmployment`, `PayrollRunResult`, `Payslip`, `PayslipItem`, `PayrollExchangeRow`, `PayrollObligation`, `PayrollRecovery` and `TaxStatement` | A pay run: each amount with how it came about, what was paid and withheld | Not encrypted | The same; a worker their own issued payslips |
+| The rows of `EmploymentPayDetail` and `PayrollAdjustment` | Deductions with their payee and reference: garnishments, support, union dues | Not encrypted | The same |
+| The rows of `EmploymentLeave` and `LeaveRequest` | Leave and its reason, which can tell of health | Not encrypted | By the caller's People scope |
+| The rows of `PeopleCase`, `PerformanceReview`, `PerformanceNote` and `UnemploymentClaim` | Confidential cases, reviews and claims about a worker | Not encrypted | A case, who holds `PEOPLE_CASE_HANDLE` for the employer; a review, the people in it and `PEOPLE_DEVELOP_VIEW`; a note, its author |
+| `Person.birthDate`, `Person.gender`, `Person.maritalStatusEnumId`, `Person.residenceStatusEnumId` | About a person | Not encrypted | As the person's record |
+| `PostalAddress.accessCode`, `PostalAddress.directions` | A door or gate code, and the way to a home | **Not encrypted** | As the address |
+| The rows of `PartyGeoPoint` | Where a person lives or is | Not encrypted | As the person's record |
+| `CommunicationEvent.subject`, `CommunicationEvent.body`, `CommunicationEvent.note`; `Request.description`; `ForumHeldMail.body`; forum posts that not everyone may read, with their `ForumPostRevision` rows | The content of messages: mail, notes, cases, private conversations | Not encrypted | The people it was sent to or shared with, by the service that owns it |
 
 ## Confidential
 
-Everything else that is about a person or a deal: parties with their addresses, orders, invoices, payments, the ledger,
-cases, messages, prices and costs. Read by artifact authorization, the organization filter and each service's own
+Everything else that is about a person or a deal: parties with their addresses, orders, invoices, payments, credit
+limits (`CustomerCreditPolicy.creditLimit`), the ledger, prices and costs. Read by artifact authorization, the organization filter and each service's own
 check; nothing of it is encrypted by the server.
 
 ## How long it is kept
 
-Only these have a rule in the code: a card's security code, above; a kiosk's refused attempts, 90 days
-(`prune_KioskAttempts`); what `run_MarketingRetention` removes; and a forum's operational data, by its `ForumRetentionPolicy`, when a site starts
-retention. All other records stay until someone deletes them. A period for the rest is the deployer's to decide, and there is no setting that
-carries one out.
+These jobs remove personal data:
+
+| Job | Removes | After |
+| --- | --- | --- |
+| `clear_StaleCardSecurityCodes` | A card's security code | An hour, with no authorization |
+| `prune_KioskAttempts` | A kiosk's refused attempts | 90 days |
+| `purge_SalesLeadIntakes` | Name, organization, email and phone of an inquiry nobody verified | 30 days, or the organization's `SalesPolicy.intakeRetentionDays` |
+| `purge_MarketingAudienceImports` | The file of an audience import | 30 days |
+| `run_MarketingRetention` | The rows of those imports, subscription requests not confirmed, expired links; tracking events | With the import; 7 days past the end of the request; `MarketingPolicy.statisticsRetentionDays`, and never where that is empty |
+| `expire_StoreCheckouts`, `run_ShopOperations` | Nothing: they close checkouts and carts left behind | Their own end date |
+| `pass_cleanup_staged_media`, `pass_cleanup_cursors` | Forum uploads on no post; expired cursors, opt-out tokens and export files; drafts nobody changed | Their own end date; a draft, `mantle@forum-draft-days` (90) |
+| `pass_expire_held_mail` | Forum mail from a sender with no account | 30 days |
+| `expire_ReportEvidence_hourly` (mr-pass) | The evidence of an anonymous problem report | 7 days |
+| `pass_dispatch_operations` | A forum's operational data | By its `ForumRetentionPolicy`, when a site starts retention |
+
+Other records about people stay until someone deletes them. A period for them is the deployer's to decide, and there is
+no setting that carries one out.
 
 The spec `SecurityDocuments` fails when a component's entity has an encrypted field, or this page a field, that the
 other does not.

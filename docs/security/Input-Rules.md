@@ -22,6 +22,32 @@ decimal, an integer) is refused when the text is not one, before the service run
 There is no format for a postal code or a tax identification: a postal code is taken as it is written, and
 `TaxAuthority.taxIdFormatPattern` holds a pattern that no service applies.
 
+## Forum and repositories
+
+Each operation of the public forum and of Smithy, the repositories, takes the fields of its schema (`ForumSchema.js`,
+`SmithySchema.js`) and refuses another, or one of the wrong JSON type, before it runs (`execute` in `forum/Forum.js` and
+`smithy/Smithy.js`).
+
+| Value | Rule |
+| --- | --- |
+| Handle | 3 to 32 lower case letters, digits, underscores and hyphens, a letter or digit first; not `former-` |
+| Topic title; post | At most 250 characters; 1 to 100000 characters, or the site's `maxPostLength` |
+| Poll | A question of at most 250 characters, 2 to 20 different choices of at most 200 |
+| Tags | At most 5 a topic; each 1 to 40 lower case letters, digits and hyphens |
+| Search | 2 to 200 characters |
+| Forum attachment | 1 byte to 10 MiB, or the site's `mediaMaxBytes`; PNG, JPEG, WebP, GIF, PDF or plain text, by its declared type |
+| A list in a forum call; in a Smithy call | At most 100 items of 40 characters; of 64 |
+| Smithy text: `body`, `value`, `notes`; a file's `content`, `csv`; every other field | At most 200000 characters; 8388608, and a commit from the editor at most the site's `maxEditBytes` (1 MiB unless set); 4096 |
+| Line comments of one review | At most 50 |
+| Group path; repository path | 2 to 39, and 1 to 100, lower case letters, digits, underscores and hyphens, a repository's dots too; it does not end in `.`, `.git`, `.lock` or `.atom` |
+| Name of a group or repository | At most 255 characters |
+| Commit id | 7 to 40 hexadecimal digits |
+| Branch and tag names | As git takes them |
+| Pipeline name; variable name; environment name | 1 to 64 letters, digits, dots, underscores and hyphens; letters, digits and underscores; as a pipeline's, a letter or digit first |
+| Mirror address | `https`, with no user or password in it |
+
+The text of a post or of a file has no other rule of form.
+
 ## Values checked together
 
 | Values | Rule | Where |
