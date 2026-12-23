@@ -195,7 +195,7 @@ function checkoutOfReference(shop, reference, key) {
     const ref = text(reference)
     if (!/^[A-Za-z0-9_-]{1,40}$/.test(ref) || text(key).length < 32 || text(key).length > 128) return null
     const row = one(C, {returnReference: ref})
-    if (!ownership.matches(row, shop.store) || row.siteId !== shop.siteId || !row.returnKeyHash || row.returnKeyHash !== digest(text(key))) return null
+    if (!ownership.matches(row, shop.store) || row.siteId !== shop.siteId || !System.secretEquals(digest(text(key)), row.returnKeyHash)) return null
     if (row.statusId === "ScoCompleted" && nowMs() - (ms(row.completedDate) ?? 0) > limits.returnReadMs) return null
     if (!openStatuses.includes(row.statusId) && row.statusId !== "ScoCompleted") return null
     return row
