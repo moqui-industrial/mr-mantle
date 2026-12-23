@@ -36,9 +36,14 @@ const PARTY = "mantle.work.effort.WorkEffortParty"
 const WORK_ORDER = "mantle.work.maintenance.MaintenanceWorkOrder"
 // The policies using a process: the permission their processes are changed and instantiated with through the services, or a
 // policy's own checked path (a module whose storeStep and instantiate check it and call this module's), with the permissions it
-// names (for the record; the module checks them).
+// names (for the record; the module checks them). requireProcess asks whose process it is.
 const policies = {
-    WppPeopleChecklist: {permission: "PEOPLE_HR_EDIT"},
+    WppPeopleChecklist: {
+        permission: "PEOPLE_HR_EDIT",
+        // its employer in the caller's People scope, as People's own services ask
+        requireProcess: workEffortId =>
+            ec.resource.script("component://mr-mantle/service/mantle/humanres/Checklists.js").requireProcess(workEffortId)
+    },
     // impl-maintenance P6 (F58): authored with WORK_PROCESS_EDIT, made into work with MAINTENANCE_PLAN or _SUPERVISE through
     // create#MaintenanceWorkOrder
     WppMaintenanceProcedure: {
@@ -100,12 +105,14 @@ function stepPeriod(workEffortId, all = rows(STEP, {workEffortId}), at = nowMs()
 }
 
 // ===== the services' check =====
-// The caller holds the permission of the policy using the template (PROCESS_UNAVAILABLE for a template with none in effect).
+// The caller holds the permission of the policy using the template (PROCESS_UNAVAILABLE for a template with none in effect), and
+// the process is one of theirs (requireProcess).
 function requirePolicy(templateId) {
     const policy = processPolicyOf(templateId)
     const known = policy ? policies[policy.processPolicyEnumId] : null
     if (!policy || !known) denied("PROCESS_UNAVAILABLE", "Process " + templateId + " is not available")
     if (!ec.user.hasPermission(known.permission)) denied("PERMISSION_DENIED", "Changing this process needs " + known.permission)
+    if (known.requireProcess) known.requireProcess(templateId)
     return policy
 }
 function template(workEffortId) {
