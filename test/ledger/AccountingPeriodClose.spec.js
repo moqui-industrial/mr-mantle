@@ -639,3 +639,74 @@ feature("a close that fails midway leaves the period open, with no run and no su
         runs == 0 && summaries == 0
     }
 })
+// A close may take longer than a request is let to (mr-boss docs/security/Controls.md, Heavy work): start#PeriodClose answers at once
+// and the close runs on as the user, with how it ends kept in its run and told by a notification.
+feature("a close in the background ends closed or failed with the reason, and tells who asked for it; what can be refused at once is", {
+    when() {
+        const h = fixtures()
+        const g = h.fixtures("ACCT_P11_BACK")
+        const closer = h.user(g, "CLOSER", ["ACCOUNTING_VIEW", "FISCAL_CLOSE"])
+        const second = h.user(g, "SECOND", ["ACCOUNTING_VIEW", "FISCAL_CLOSE"])
+        const reader = h.user(g, "READER", ["ACCOUNTING_VIEW"])
+        ec.resource.script("component://mr-mantle/test/ServiceGrants.js").services(closer, [close + "run#PeriodClose"])
+        const make = (timePeriodTypeId, fromDate, thruDate, parentPeriodId = null) =>
+            call("mantle.party.TimeServices.create#TimePeriod", {partyId: g.org, timePeriodTypeId, fromDate, thruDate, parentPeriodId}).timePeriodId
+        const yearId = make("FiscalYear", "2021-01-01", "2021-12-31")
+        const monthId = make("FiscalMonth", "2021-01-01", "2021-01-31", yearId)
+        const blockedId = make("FiscalMonth", "2021-03-01", "2021-03-31", yearId)
+        draftInvoice(g.org, g.customer, {mid: "2021-03-15", noon: ec.l10n.parseTimestamp("2021-03-15 12:00:00", "yyyy-MM-dd HH:mm:ss")})
+        const p = {organizationPartyId: g.org, timePeriodId: monthId, changeReason: "Month end", operationKey: "p11-back-1"}
+        const run = closeRunId =>
+            ec.entity.find("mantle.ledger.transaction.AccountingCloseRun").condition("accountingCloseRunId", closeRunId).useCache(false).disableAuthz().one()
+        const capture = ec.factory.getTool("NotificationCapture")
+        capture.enable()
+        capture.clear()
+        try {
+            const denied = asUser(reader, () => rejected(close + "start#PeriodClose", p))
+            const blocked = asUser(closer, () => rejected(close + "start#PeriodClose", {...p, timePeriodId: blockedId, operationKey: null}))
+            const notYear = asUser(closer, () => rejected(close + "start#PeriodClose", {...p, wholeYear: true}))
+            const asked = asUser(closer, () => call(close + "start#PeriodClose", p))
+            ec.factory.waitWorkerPoolEmpty(600)
+            const again = asUser(closer, () => call(close + "start#PeriodClose", p))
+            // the months are closed with their year, up to the first that has work open
+            const secondId = make("FiscalMonth", "2021-02-01", "2021-02-28", yearId)
+            const year = {organizationPartyId: g.org, timePeriodId: yearId, changeReason: "Year end"}
+            const failed = asUser(closer, () => call(close + "start#PeriodClose", {...year, wholeYear: true}))
+            ec.factory.waitWorkerPoolEmpty(600)
+            // one asked for and not begun: no second one, and no one else runs it
+            const waiting = call("create#mantle.ledger.transaction.AccountingCloseRun", {
+                organizationPartyId: g.org, timePeriodId: yearId, statusId: "CrnRequested", closedByUserId: closer, closedDate: ec.user.nowTimestamp
+            }).accountingCloseRunId
+            const running = asUser(closer, () => rejected(close + "start#PeriodClose", {...year, wholeYear: true}))
+            const notMine = asUser(second, () => rejected(close + "run#PeriodClose", {closeRunId: waiting}))
+            const checklist = asUser(closer, () => call(close + "get#Checklist", year))
+            return {
+                denied, blocked, notYear, asked, again, running, notMine, secondId, failed,
+                closed: run(asked.closeRunId),
+                failedRun: run(failed.closeRunId),
+                states: [monthId, secondId, yearId].map(id => period(id).isClosed),
+                runs: Array.from(checklist.closeRuns).map(row => [row.closeRunId === waiting, row.statusId, row.running]),
+                told: Array.from(capture.getMessages("PeriodClose")).map(row => [Array.from(row.userIds), row.message.progressKey, row.message.closed, row.message.finished]),
+                closer
+            }
+        } finally {
+            capture.disable()
+            capture.clear()
+        }
+    },
+    then({denied, blocked, notYear, asked, again, running, notMine, failed, closed, failedRun, states, runs, told, closer}) {
+        denied.includes("PERMISSION_DENIED")
+        blocked.includes("CLOSE_BLOCKED")
+        notYear.includes("YEAR_REQUIRED")
+        closed.statusId == "CrnClosed" && closed.closedByUserId == closer && closed.operationKey == "p11-back-1"
+        // the period's one run: asked for and closed
+        again.closeRunId == asked.closeRunId && again.alreadyApplied
+        failedRun.statusId == "CrnFailed" && Number(failedRun.closedPeriodCount) == 1
+        failedRun.failureMessage.includes("1 closed before it") && failedRun.failureMessage.includes("CLOSE_BLOCKED")
+        states == ["Y", "Y", "N"]
+        running.includes("CLOSE_RUNNING")
+        notMine.includes("RUN_UNAVAILABLE")
+        runs == [[true, "CrnRequested", true], [false, "CrnFailed", false]]
+        told == [[[closer], asked.closeRunId, true, true], [[closer], failed.closeRunId, false, true]]
+    }
+})

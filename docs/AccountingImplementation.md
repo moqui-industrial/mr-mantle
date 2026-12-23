@@ -592,6 +592,11 @@ sign, the last bucket from 4×periodDays+1 and no party role joins.
   pass the year's closed-period check (`post#AcctgTrans` `closingTimePeriodId`, checked against the closing run), never
   a lock, and FISCAL_CLOSE is asked of them; journal drafts, templates, instances and reversals refuse closing types
   (`CLOSING_ENTRY`), and `post#ReverseAcctgTrans` refuses to reverse a closing entry.
+- **In the background.** `start#PeriodClose` is what a page calls: it refuses at once what can be told at once
+  (`CLOSE_BLOCKED`, `PERIOD_CLOSED`, `CLOSE_RUNNING` while a close of the period runs), keeps a run in CrnRequested and
+  hands it to `run#PeriodClose`, which closes the period, or a whole year period by period, as the user who asked. A run
+  that did not close is CrnFailed with the reason (`failureMessage`); a notification on the topic `PeriodClose` tells the
+  user how it ended. A run that has said nothing for 60 minutes counts as lost, and the close may be asked for again.
 - **Reopen.** `reopen#Period` (FISCAL_REOPEN; a reason) calls `reopen#FinancialTimePeriod`, which refuses while the next
   or the parent period is closed, and marks the close run reopened with who, when and why.
 - **Invoice reconciliation.** `LedgerReportServices.run#InvoiceReconciliation` (report read; the organization's own

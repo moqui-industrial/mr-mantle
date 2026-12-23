@@ -205,6 +205,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="changeReason"/>
             <parameter name="netIncomeGlAccountId"/>
             <parameter name="operationKey"/>
+            <parameter name="closeRunId"><description>The requested run of this close (start#PeriodClose), from
+                run#PeriodClose</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="closeRunId"/>
@@ -236,6 +238,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="changeReason"/>
             <parameter name="netIncomeGlAccountId"/>
             <parameter name="operationKey"/>
+            <parameter name="closeRunId"><description>The requested run of the year's close (start#PeriodClose), from
+                run#PeriodClose: it counts the periods closed so far</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="results" type="List"><description>Each period tried, in order: timePeriodId, periodName,
@@ -254,6 +258,38 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="refusedTimePeriodId" from="closedYear.refusedTimePeriodId"/>
             <set field="refusal" from="closedYear.refusal"/>
         </actions>
+    </service>
+    <!-- hemp: mr-mantle:process/ClosePeriodBooks -->
+    <service verb="start" noun="PeriodClose" allow-remote="false" transaction="ignore">
+        <description>Close a fiscal period in the background (close#Period, or close#Year with wholeYear), which may take longer
+            than a request is let to: refuses at once what can be told at once (FISCAL_CLOSE, the period, its checklist,
+            CLOSE_BLOCKED; PERIOD_CLOSED; a close of it that is under way, CLOSE_RUNNING), then keeps an AccountingCloseRun
+            that says requested and hands it to run#PeriodClose, which runs as the user. The run ends closed, or failed
+            with the reason, and the user is told by a notification on the topic PeriodClose. A retry with the same
+            operation key answers the first request's run.</description>
+        <in-parameters>
+            <parameter name="organizationPartyId"/>
+            <parameter name="timePeriodId" required="true"/>
+            <parameter name="changeReason"/>
+            <parameter name="netIncomeGlAccountId"/>
+            <parameter name="operationKey"/>
+            <parameter name="wholeYear" type="Boolean" default="false"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="closeRunId"/>
+            <parameter name="alreadyApplied" type="Boolean"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/ledger/PeriodClose.js').execute('start', context))</script></actions>
+    </service>
+    <!-- hemp: mr-mantle:process/ClosePeriodBooks -->
+    <service verb="run" noun="PeriodClose" allow-remote="false" transaction="ignore">
+        <description>The close start#PeriodClose asked for, in the background as the user who asked: close#Period, or
+            close#Year, each period in a transaction of its own. What it checks was checked when it was asked for and is checked
+            again. A refusal or an error is kept in the run (CrnFailed, failureMessage), never thrown away with the
+            transaction, and a notification on the topic PeriodClose says how it ended.</description>
+        <in-parameters><parameter name="closeRunId" required="true"/></in-parameters>
+        <out-parameters><parameter name="closed" type="Boolean"/></out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/ledger/PeriodClose.js').execute('runRequested', context))</script></actions>
     </service>
     <!-- hemp: mr-mantle:process/ClosePeriodBooks -->
     <service verb="reopen" noun="Period" allow-remote="false">

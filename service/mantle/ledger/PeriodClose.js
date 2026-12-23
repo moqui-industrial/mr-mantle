@@ -6,6 +6,7 @@
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/AccountingPolicy.js")
 const {find, one, rows, map, call, ms, display, denied} = lib
 const T = "mantle.ledger.transaction.AcctgTrans"
+const RUN = "mantle.ledger.transaction.AccountingCloseRun"
 const ITEM_LIMIT = 20
 // The page of documents a check reads at a time
 const PAGE = 500
@@ -567,10 +568,14 @@ function checklistRows(c) {
     }
     return out
 }
+// A close in the background whose run has said nothing for this long is taken for lost with its server: a period's close may
+// take 30 minutes (close#Period), and may have waited for a worker before that.
+const LOST_MILLIS = 60 * 60000
+const isRunning = run => run.statusId === "CrnRequested" && ms(run.lastUpdatedStamp) > Date.now() - LOST_MILLIS
 function closeRuns(timePeriodId) {
-    return Array.from(
-        find("mantle.ledger.transaction.AccountingCloseRun", {timePeriodId}).orderBy("-closedDate,-accountingCloseRunId").list()
-    ).map(run => Object.assign(display(run), {closeRunId: run.accountingCloseRunId}))
+    return Array.from(find(RUN, {timePeriodId}).orderBy("-closedDate,-accountingCloseRunId").list()).map(run =>
+        Object.assign(display(run), {closeRunId: run.accountingCloseRunId, running: isRunning(run)})
+    )
 }
 function checklist(p) {
     const c = periodScope(p)
@@ -680,6 +685,17 @@ function carryForward(c, org, endings) {
 // the organization and each organization that rolls up to it; for a fiscal year each one's closing entries to its own net
 // income account, every one of them posted or the whole close rolls back, and the summary rows again; the later periods'
 // beginning balances; and the run, closed, with the checklist it passed.
+// The checklist's rows, refused when one of them keeps the period from closing
+function refuseBlocked(checkRows) {
+    const blockers = checkRows.filter(row => row.status === "blocked" || row.status === "unavailable")
+    if (blockers.length)
+        denied(
+            "CLOSE_BLOCKED",
+            "The period cannot close: " +
+                blockers.map(row => row.title + (row.count == null ? " (unavailable)" : " (" + row.count + ")")).join("; ")
+        )
+    return checkRows
+}
 function close(p) {
     const s = lib.organization(p, "fiscalClose")
     let op = null
@@ -690,25 +706,23 @@ function close(p) {
     find("mantle.party.Party", {partyId: s.organizationPartyId}).forNoKeyUpdate(true).one()
     const c = periodScope(p, "fiscalClose", true)
     if (c.period.isClosed === "Y") denied("PERIOD_CLOSED", "The period is already closed")
-    const checkRows = checklistRows(c)
-    const blockers = checkRows.filter(row => row.status === "blocked" || row.status === "unavailable")
-    if (blockers.length)
-        denied(
-            "CLOSE_BLOCKED",
-            "The period cannot close: " +
-                blockers.map(row => row.title + (row.count == null ? " (unavailable)" : " (" + row.count + ")")).join("; ")
-        )
+    const checkRows = refuseBlocked(checklistRows(c))
     const reason = String(p.changeReason || "").trim() || "Period close"
     // the run, closing: the posting guard lets this close's closing entries into the year (closingInProgress)
-    const run = call("create#mantle.ledger.transaction.AccountingCloseRun", {
-        organizationPartyId: s.organizationPartyId,
-        timePeriodId: c.period.timePeriodId,
-        statusId: "CrnClosing",
-        closedByUserId: ec.user.userId,
-        closedDate: ec.user.nowTimestamp,
-        closeReason: reason.slice(0, 255),
-        operationKey: p.operationKey || null
-    })
+    const run = requestedRun(p, c) || {}
+    Object.assign(
+        run,
+        call((run.accountingCloseRunId ? "update#" : "create#") + RUN, {
+            accountingCloseRunId: run.accountingCloseRunId || null,
+            organizationPartyId: s.organizationPartyId,
+            timePeriodId: c.period.timePeriodId,
+            statusId: "CrnClosing",
+            closedByUserId: ec.user.userId,
+            closedDate: ec.user.nowTimestamp,
+            closeReason: reason.slice(0, 255),
+            operationKey: p.operationKey || null
+        })
+    )
     call("mantle.ledger.LedgerServices.close#FinancialTimePeriod", {timePeriodId: c.period.timePeriodId})
     const summaries = {}
     for (const org of c.organizations) summaries[org] = snapshot(c, org)
@@ -772,6 +786,111 @@ function close(p) {
     // the close as a marker on the organization's time series, after the commit (BusinessEvents.js)
     ec.resource.script("component://mr-mantle/service/mantle/party/BusinessEvents.js").register("PeriodClosed", run.accountingCloseRunId)
     return answer
+}
+
+// The run start#PeriodClose keeps of the close it asked for, given back to close by run#PeriodClose: of this period, still
+// requested, and asked for by this user.
+function requestedRun(p, c) {
+    if (!p.closeRunId) return null
+    const run = one(RUN, {accountingCloseRunId: p.closeRunId})
+    if (run?.statusId !== "CrnRequested" || run.timePeriodId !== c.period.timePeriodId || run.closedByUserId !== ec.user.userId)
+        denied("RUN_UNAVAILABLE", "This close was not asked for, or has ended")
+    return {accountingCloseRunId: run.accountingCloseRunId}
+}
+
+// start#PeriodClose: what can be refused at once is refused here, in the request; the close itself runs on in the background.
+function start(p) {
+    const s = lib.organization(p, "fiscalClose")
+    const c = periodScope(p, "fiscalClose")
+    if (p.wholeYear) {
+        if (c.period.timePeriodTypeId !== "FiscalYear") denied("YEAR_REQUIRED", "Choose a fiscal year")
+        lib.reason(p)
+    }
+    const asked = p.operationKey ? rows(RUN, {timePeriodId: c.period.timePeriodId, operationKey: p.operationKey})[0] : null
+    if (asked) return {closeRunId: asked.accountingCloseRunId, alreadyApplied: true}
+    if (c.period.isClosed === "Y") denied("PERIOD_CLOSED", "The period is already closed")
+    const refuseRunning = () => {
+        if (rows(RUN, {timePeriodId: c.period.timePeriodId}).some(isRunning))
+            denied("CLOSE_RUNNING", "This period is being closed already")
+    }
+    refuseRunning()
+    if (!p.wholeYear) refuseBlocked(checklistRows(c))
+    const closeRunId = ec.transaction.runRequireNew(null, "Error asking for the close", () => {
+        // one asked for at a time
+        find("mantle.party.time.TimePeriod", {timePeriodId: c.period.timePeriodId}).forUpdate(true).one()
+        refuseRunning()
+        return call("create#" + RUN, {
+            organizationPartyId: s.organizationPartyId,
+            timePeriodId: c.period.timePeriodId,
+            statusId: "CrnRequested",
+            closedByUserId: ec.user.userId,
+            closedDate: ec.user.nowTimestamp,
+            closeReason: (String(p.changeReason || "").trim() || "Period close").slice(0, 255),
+            operationKey: p.operationKey || null,
+            netIncomeGlAccountId: p.netIncomeGlAccountId || null,
+            wholeYear: p.wholeYear ? "Y" : "N"
+        }).accountingCloseRunId
+    })
+    ec.service.async().name("mantle.ledger.CloseServices.run#PeriodClose").parameters({closeRunId}).call()
+    return {closeRunId, alreadyApplied: false}
+}
+
+// run#PeriodClose: the close a run asks for, and how it ended kept in the run and told to the user.
+function runRequested(p) {
+    const run = one(RUN, {accountingCloseRunId: p.closeRunId})
+    if (run?.statusId !== "CrnRequested" || run.closedByUserId !== ec.user.userId)
+        denied("RUN_UNAVAILABLE", "This close was not asked for, or has ended")
+    const wholeYear = run.wholeYear === "Y"
+    let failure = null
+    ec.message.pushErrors()
+    try {
+        const out = ec.service
+            .sync()
+            .name("mantle.ledger.CloseServices." + (wholeYear ? "close#Year" : "close#Period"))
+            .parameters({
+                organizationPartyId: run.organizationPartyId,
+                timePeriodId: run.timePeriodId,
+                changeReason: run.closeReason,
+                netIncomeGlAccountId: run.netIncomeGlAccountId,
+                operationKey: run.operationKey,
+                closeRunId: run.accountingCloseRunId
+            })
+            .call()
+        if (ec.message.hasError()) failure = ec.message.errors.join(" ")
+        else if (wholeYear && !out.complete) {
+            const at = one("mantle.party.time.TimePeriod", {timePeriodId: out.refusedTimePeriodId})
+            failure = "Stopped at " + (at?.periodName || out.refusedTimePeriodId) + ", " + out.closedCount + " closed before it: " + out.refusal
+        }
+    } catch (error) {
+        failure = String(error?.message ?? error)
+    } finally {
+        ec.message.clearErrors()
+        ec.message.popErrors()
+    }
+    if (failure)
+        ec.transaction.runRequireNew(null, "Error keeping how the close ended", () =>
+            call("update#" + RUN, {
+                accountingCloseRunId: run.accountingCloseRunId,
+                statusId: "CrnFailed",
+                failureMessage: failure.slice(0, 4000)
+            })
+        )
+    const period = one("mantle.party.time.TimePeriod", {timePeriodId: run.timePeriodId})
+    ec.makeNotificationMessage()
+        .topic("PeriodClose")
+        .userId(run.closedByUserId)
+        .type(failure ? "danger" : "success")
+        .message({
+            progressKey: run.accountingCloseRunId,
+            finished: true,
+            closed: !failure,
+            periodName: period.periodName || period.timePeriodId,
+            organizationPartyId: run.organizationPartyId,
+            timePeriodId: run.timePeriodId
+        })
+        .record(RUN, run.accountingCloseRunId)
+        .send()
+    return {closed: !failure}
 }
 
 // Reopen a closed period with a reason, through Mantle's reopen#FinancialTimePeriod (FISCAL_REOPEN; refused while the
@@ -844,7 +963,8 @@ function closeYear(p) {
             timePeriodId: period.timePeriodId,
             changeReason: reason,
             netIncomeGlAccountId: period.timePeriodId === c.period.timePeriodId ? p.netIncomeGlAccountId || null : null,
-            operationKey: p.operationKey ? "yc:" + lib.hash([p.operationKey, period.timePeriodId]).slice(0, 37) : null
+            operationKey: p.operationKey ? "yc:" + lib.hash([p.operationKey, period.timePeriodId]).slice(0, 37) : null,
+            closeRunId: (period.timePeriodId === c.period.timePeriodId && p.closeRunId) || null
         }
         let refusal = null,
             out = null
@@ -872,6 +992,11 @@ function closeYear(p) {
             message: refusal || ""
         })
         if (refusal) break
+        // a year in the background says how far it is, which also says that it is not lost
+        if (p.closeRunId && period.timePeriodId !== c.period.timePeriodId)
+            ec.transaction.runRequireNew(null, "Error counting the closed periods", () =>
+                call("update#" + RUN, {accountingCloseRunId: p.closeRunId, closedPeriodCount: results.length})
+            )
     }
     const closedCount = results.filter(row => row.closed).length
     const refused = results.find(row => !row.closed) || null
@@ -889,7 +1014,7 @@ function closeYear(p) {
     }
 }
 
-const operations = {checklist, standardCheck, close, reopen, closeYear}
+const operations = {checklist, standardCheck, close, start, runRequested, reopen, closeYear}
 ;({
     execute: (op, parameters) => {
         if (!operations[op]) throw new Error("Unknown period close operation " + op)

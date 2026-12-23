@@ -11,6 +11,12 @@
             receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION"
             titleTemplate="Recurring invoice ${invoiceScheduleId} for ${occurrenceDate} was not made"/>
 
+    <!-- A fiscal period closed in the background, or not (CloseServices.run#PeriodClose); why not is on the period -->
+    <moqui.security.user.NotificationTopic topic="PeriodClose" inboxEnumId="NinNotifications"
+            description="Fiscal period closed or not" typeString="info" showAlert="Y" persistOnSend="Y"
+            receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION"
+            titleTemplate="${periodName} ${closed ? 'is closed' : 'was not closed'}"/>
+
     <!-- Payment reminders (CollectionServices.send#Dunning): from the organization's billing address; the service passes
         subject, fromAddress and fromName in bodyParameters, and the body -->
     <moqui.basic.email.EmailTemplate emailTemplateId="MANTLE_DUNNING_EMAIL" description="Payment Reminder" emailServerId="SYSTEM"
