@@ -99,6 +99,8 @@ function readable(partyId) {
     if (!party) unavailable()
     if (access.systemAdmin && access.systemAdmin()) return party
     if (party.privateOwnerUserId && party.privateOwnerUserId !== ec.user.userId) unavailable()
+    // a person who is only an applicant is their recruiters' alone
+    if (!ec.resource.script("component://mr-mantle/service/mantle/party/PartyReach.js").withoutApplicants([party]).length) unavailable()
     const owner = party.ownerPartyId || "_NA_"
     if (owner !== "_NA_") {
         const org = ec.resource.script("component://mr-mantle/service/mantle/Access.js").organizations()

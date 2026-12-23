@@ -474,6 +474,8 @@ kit => {
         }
         return out
     }
+    /* What is missing of a commit that its author's account did not bring. */
+    const NOT_OWN = ["authorNotPusher", "pusherUnknown"]
     const WORDS = {
         copyright: "the Copyright Waiver",
         patent: "the Grant of Patent License",
@@ -494,20 +496,30 @@ kit => {
         const profile = one(S + "PublicSiteProfile", {siteId, partyId})
         return profile && core.authorShown(profile, {partyId: null}) ? profile.handle : null
     }
-    /* The words of a list of who is missing what, up to five people: for a refusal, or with publicHandle for a status. */
-    const told = (siteId, missingList, handle = handleOf) =>
+    /* The entries of a list of who is missing what as a reader is told them. The address a commit was written with is not
+       matched to an account for others, which would tell whose address it is (commitViews): of a commit that its author's
+       account did not bring (named false), a reader who is not that account is told the commit's own author name, and
+       not what the account has signed. */
+    const toldTo = (missingList, readerPartyId) =>
         missingList
+            .filter(entry => entry.named !== false || entry.partyId === readerPartyId || entry.missing.some(word => NOT_OWN.includes(word)))
+            .map(entry => (entry.named !== false || entry.partyId === readerPartyId ? entry : {...entry, partyId: null}))
+    /* The words of a list of who is missing what, up to five people: for a refusal, which its caller reads, or with
+       publicHandle for a status, which everyone does. */
+    const told = (siteId, missingList, handle = handleOf) =>
+        toldTo(missingList, handle === publicHandle ? null : me())
             .slice(0, 5)
             .map(
                 entry =>
-                    (entry.partyId ? handle(siteId, entry.partyId) || "an account" : entry.name || "the merge request") +
+                    (entry.partyId ? handle(siteId, entry.partyId) || "an account" : entry.name || (entry.commitId ? "an author" : "the merge request")) +
                     ": " +
                     entry.missing.map(word => WORDS[word] || word).join(", ")
             )
             .join("; ")
     /* The check itself (§9.4), for a merge request's head as the git host has it, storing nothing but the cache of the
        target branch's signatures (and not that with readOnly): {required, state, missingList, headCommitId, path}.
-       Each entry of missingList is {partyId or name, commitId, missing}. */
+       Each entry of missingList is {partyId or name, commitId, missing}; one with named false has both, and says the
+       account to nobody else (toldTo). */
     function evaluate(mr, row, repo, o = {}) {
         const setting = effective(repo, o.changed)
         if (!setting.required)
@@ -533,19 +545,24 @@ kit => {
         )
         const sources = [target, own]
         if (target.invalid) missingList.push({name: "", commitId: null, missing: ["fileInvalid"]})
-        const people = new Map([[row.authorPartyId, null]])
+        // the merge request's author and who brought a commit of their own are named; another account by its commits alone
+        const people = new Map([[row.authorPartyId, {commitId: null}]])
         for (const commit of commits) {
             const author = check.authorOf(commit)
             if (!author.partyId)
                 missingList.push({name: commit.authorName || "", commitId: commit.commitId, missing: ["account"]})
             else {
                 // a commit in an account's name that the account did not bring is not its work to sign for
-                if (!author.own) missingList.push({partyId: author.partyId, commitId: commit.commitId, missing: [author.word]})
-                if (!people.has(author.partyId)) people.set(author.partyId, commit.commitId)
+                const unnamed = author.own ? {} : {name: commit.authorName || "", named: false}
+                if (!author.own)
+                    missingList.push({partyId: author.partyId, ...unnamed, commitId: commit.commitId, missing: [author.word]})
+                const known = people.get(author.partyId)
+                if (!known || (known.named === false && author.own))
+                    people.set(author.partyId, {commitId: commit.commitId, ...unnamed})
             }
         }
         let waiting = false
-        for (const [partyId, commitId] of people) {
+        for (const [partyId, entry] of people) {
             const account = one(M + "SmithyAccount", {siteId, partyId})
             if (account?.bot === "Y") {
                 // a bot counts as signed when its operator has signed, has said so here and a Maintainer confirmed it
@@ -553,15 +570,15 @@ kit => {
                 const vouched = !!operator && row.botOperatorPartyId === operator && !!row.botConfirmedByPartyId
                 if (!vouched) {
                     waiting = true
-                    missingList.push({partyId, commitId, missing: ["botOperator"]})
+                    missingList.push({partyId, ...entry, missing: ["botOperator"]})
                     continue
                 }
                 const lacks = missingOf(siteId, operator, sources)
-                if (lacks.length) missingList.push({partyId: operator, commitId, missing: lacks})
+                if (lacks.length) missingList.push({partyId: operator, ...entry, missing: lacks})
                 continue
             }
             const lacks = missingOf(siteId, partyId, sources)
-            if (lacks.length) missingList.push({partyId, commitId, missing: lacks})
+            if (lacks.length) missingList.push({partyId, ...entry, missing: lacks})
         }
         const unsigned = missingList.some(entry => !entry.missing.includes("botOperator"))
         return {
@@ -639,8 +656,8 @@ kit => {
     }
     const detailOf = row => forum.json(row.agreementDetail, {}).missingList || []
     /* The agreement panel of a merge request (§15.5, 2): whether it is required, the state, who is missing what (an
-       account by its handle, an author who is no account by the commit's name), the head it is of, the file and the
-       page it is signed on. */
+       account by its handle, an author who is no account, or whose account did not bring the commit, by the commit's
+       name), the head it is of, the file and the page it is signed on. */
     function view(r, held) {
         const {mr, row} = held
         const setting = effective(r.repo)
@@ -649,7 +666,7 @@ kit => {
             required: setting.required,
             state: setting.required ? stateCode(row, mr) : "off",
             missingList: setting.required
-                ? detailOf(row).map(entry => ({
+                ? toldTo(detailOf(row), me()).map(entry => ({
                       handle: entry.partyId ? reviews().profileView(siteId, entry.partyId)?.handle || null : null,
                       name: entry.partyId ? null : entry.name || "",
                       commitId: entry.commitId || null,
@@ -867,7 +884,12 @@ kit => {
             if (lacks.length && !inSignedRequest(commit.commitId))
                 missingList.push(
                     author.partyId
-                        ? {partyId: author.partyId, commitId: commit.commitId, missing: lacks}
+                        ? {
+                              partyId: author.partyId,
+                              commitId: commit.commitId,
+                              missing: lacks,
+                              ...(author.own ? {} : {name: commit.authorName || "", named: false})
+                          }
                         : {name: commit.authorName || "", commitId: commit.commitId, missing: lacks}
                 )
         }

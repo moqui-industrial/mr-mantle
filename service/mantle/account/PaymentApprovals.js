@@ -18,7 +18,7 @@
 // hemp: mr-mantle:process/ApprovePayment
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const policy = ec.resource.script("component://mr-mantle/service/mantle/ledger/AccountingPolicy.js")
-const {find, one, rows, call, denied} = lib
+const {one, rows, call, denied} = lib
 const {statusText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const P = "mantle.account.payment.Payment"
 const KIND = "AakPayment"
@@ -216,7 +216,7 @@ function deliverRefund(p) {
     const {paymentId} = record
     if (!record.refundForPaymentId || !open.includes(record.statusId) || !rows(APPROVAL, {approvalKindEnumId: KIND, recordId: paymentId}).length)
         denied("PAYMENT_STATE_INVALID", "Payment " + paymentId + " is not a refund that waited for an approval")
-    if (find("mantle.account.method.PaymentGatewayResponse", {paymentId}).limit(1).one())
+    if (ec.resource.script("component://mr-mantle/service/mantle/account/GatewaySends.js").everSent(paymentId))
         denied("GATEWAY_PAYMENT_MANAGED", "Use the gateway for this refund")
     if (workflow().paymentVersion(record) !== String(p.sourceVersion || "")) denied("STALE_REVISION", "The refund changed; read it again")
     requireApproved(record)

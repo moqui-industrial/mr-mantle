@@ -57,6 +57,39 @@ Until then reports that list messages, contacts or parties are offered as before
 a party's files are not filtered. The file writes the rows of the filter sets as shipped, so redo a deployment's own changes to those
 sets afterwards. With MR Marble load its groups' file as well (mr-marble `docs/Upgrading.md`).
 
+## Who sees, changes and brings in people (December 2026)
+
+Rules that change what some people can do from the day of the upgrade. No data has to change.
+
+- HR of a former employer no longer reads the private data of a person whom another internal organization employs now; the
+  record of the ended employment stays with it.
+- A person known only by a job application (no other role, no relationship, no account) is found by the recruiters and the
+  interview panel of the application alone, in every look-up and in Contacts.
+- A party's classifications and identifications are changed by who may change the party.
+- Where there are several internal organizations, making a member or a staff account of a person none of the operator's
+  organizations knows (by a relationship, an application or an owner) needs `ADMIN_IDENTITY_GLOBAL`. A staff invitation sent
+  before for such a person is refused when it is accepted, and says so: the permission's holder adds the person.
+- A member whom staff suspended or ended on a site loses its Smithy projects too, until staff reinstate them.
+- Who drafted or changed an offer of employment, or planned or changed a position, does not decide its approval. With two HR
+  officers only, give the approval rule `selfApprovalAllowed` or assign the step to somebody else. An approved purchase
+  request line whose description, maximum amount or an emptied field changes is asked again.
+- A contact whose relationship to a customer or supplier ends loses their access to its records on the public sites, and gets
+  it again by an invitation.
+
+## Searches and amounts (December 2026)
+
+`search#Universal` (Mantle's REST `search`, BOSS's Commons Search) and `search#MantleFiltered` (Marble's search) follow the user's
+reads of amounts:
+
+- An order's `grandTotal` and `currencyUomId` are in a result for a reader of that side's amounts (`PRICE_VIEW`,
+  `RECEIVABLE_VIEW` or `ACCOUNTING_VIEW` for a sale; a purchaser, an approver of purchases, `SUPPLIER_PRICE_VIEW` or
+  `ACCOUNTING_VIEW` for a purchase), and for one Sales or Commerce opens the order to.
+- A search by an amount (`grandTotal:`, `invoiceTotal:`, `unpaidTotal:`, `prices.price:`, or a number among the words) finds an
+  order or an invoice of a side whose amounts the user reads, and a product for a reader of both sales and supplier prices.
+  Other searches find what they found before.
+
+An integration that reads totals from the search signs in as a user with these permissions. The index is not changed.
+
 ## The test carrier answers nothing on a production instance (December 2026)
 
 On an instance whose `instance@purpose` is `production` the test carrier (`TEST_SHIPPING`,

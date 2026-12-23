@@ -628,7 +628,7 @@ function orderActions(o, siteId) {
         cancellationRequested: openCancel
     }
 }
-// The order's confirmation as placed (Customer Service's stored PDF, OctOrderConfirmation, the one the confirmation mail attached),
+// The order's newest confirmation (Customer Service's stored PDF, OctOrderConfirmation, the one the last confirmation mail attached),
 // or null: never made here.
 const orderDocument = orderId =>
     ec.resource.script("component://mr-mantle/service/mantle/order/OrderConfirmations.js").storedOf(orderId)

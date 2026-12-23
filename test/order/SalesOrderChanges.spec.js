@@ -300,7 +300,8 @@ feature("a price change and a quantity increase with a new line are applied by t
             revision: revisionOfOrder(orderId)
         }
         // a quantity increase and a new line, filed by the change operator, on an order with a Credit hold
-        const orderTwo = salesOrder([["SOC_A", 2, 5]])
+        const orderTwo = salesOrder([["SOC_A", 4, 5]])
+        call("mantle.order.OrderServices.cancel#OrderItem", {orderId: orderTwo, orderItemSeqId: "01", cancelQuantity: 2})
         const tooLow = run(state.salesChange, S + "save#OrderChange", {
             orderId: orderTwo,
             orderChangeKindEnumId: "OckQuantity",
@@ -367,6 +368,8 @@ feature("a price change and a quantity increase with a new line are applied by t
         r.moreApplied.result.stillHeld === true
         r.reservedFirst === 5
         n(r.first.quantity) === 5
+        // what the change orders again is no longer cancelled
+        n(r.first.quantityCancelled) === 0
         n(r.first.unitAmount) === 5
         n(r.added.quantity) === 1
         n(r.added.unitAmount) === 7
@@ -593,9 +596,14 @@ feature("a change raising an approved order's total over the customer's credit l
     }
 })
 
-feature("a credit release covers the exposure it was made on: a change raising the total past it is checked again (SEC-BAP-91)", {
+feature("a credit release covers the exposure it was made on: a change past it is checked again, held or not (SEC-BAP-91)", {
     when() {
         const orderId = salesOrder([["SOC_A", 2, 5]])
+        const {orderHoldReasonId} = call("mantle.order.OrderServices.hold#Order", {
+            orderId,
+            holdTypeEnumId: "OhtManual",
+            holdComment: "Check the address"
+        })
         const more = approvedCommercial(state.salesChange, orderId, "OckQuantity", [{orderItemSeqId: "01", quantity: 4}])
         const policy = call("create#mantle.account.billing.CustomerCreditPolicy", {
             organizationPartyId: org,
@@ -638,7 +646,9 @@ feature("a credit release covers the exposure it was made on: a change raising t
             })
             const stands = call("mantle.account.CreditServices.evaluate#OrderCredit", {orderId, forChange: true}).resultEnumId
             const applied = salesApply(more)
-            return {stands, applied, credits: openHolds(orderId, "OhtCredit")}
+            const credits = openHolds(orderId, "OhtCredit")
+            call("mantle.order.OrderServices.release#OrderHold", {orderHoldReasonId, releaseComment: "Checked"})
+            return {stands, applied, credits, status: one("mantle.order.OrderHeader", {orderId}).statusId}
         } finally {
             call("update#mantle.account.billing.CustomerCreditPolicy", {
                 customerCreditPolicyId: policy,
@@ -652,6 +662,7 @@ feature("a credit release covers the exposure it was made on: a change raising t
         r.applied.error === ""
         r.applied.result.stillHeld === true
         r.credits.length === 1
+        r.status === "OrderHold"
     }
 })
 

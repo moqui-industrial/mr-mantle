@@ -10,6 +10,7 @@ const dayMillis = 86400000
 const TASK = "mantle.work.TaskServices"
 const PROJECT = "mantle.work.ProjectServices"
 const parties = {}
+const grants = ec.resource.script("component://mr-mantle/test/ServiceGrants.js")
 
 spec({
     stepwise: true,
@@ -70,7 +71,7 @@ feature("a closed project refuses manual task and planning changes while complet
             labelDelete: errorOf(`${TASK}.delete#Label`, {workEffortCategoryId: "PWCLOSED_LBL"}),
             labelMerge: errorOf(`${TASK}.merge#Labels`, {fromCategoryId: "PWCLOSED_LBL", intoCategoryId: "PWCLOSED_NEW"}),
             assignment: errorOf("mantle.work.WorkEffortServices.add#WorkEffortParty", {workEffortId: closedTask, partyId: "ORG_ZIZI_JD", roleTypeId: "Assignee"}),
-            comment: errorOf(`${TASK}.update#TaskComment`, {workEffortId: openTask, communicationEventId: commentId, body: "Refused note edit"}),
+            comment: errorOf(`${TASK}.update#TaskComment`, {workEffortId: closedTask, communicationEventId: commentId, body: "Refused note edit"}),
             legacyMilestone: errorOf(`${TASK}.set#TaskMilestone`, {workEffortId: openTask, milestoneWorkEffortId: closedMilestone}),
             create: errorOf(`${TASK}.create#Task`, {workEffortId: "PWCLOSED-NEW", rootWorkEffortId: closedId, workEffortName: "Refused new task"}),
             targetMove: errorOf(`${TASK}.update#Task`, {workEffortId: openTask, rootWorkEffortId: closedId}),
@@ -305,21 +306,46 @@ feature("plan items and labels: a release of the project, not of another; a labe
     },
 })
 
-feature("a task moved to another project takes its subtree, leaves its parent and the old project's plan items", {
+feature("a task moved to another project takes its subtree, leaves its parent and the old project's plan items; a copy takes the project's next number", {
     when() {
         // PWI-3 (top level now, in the release) with a child; PWI-7 under PWI-4
         task("PWI", "Child of A", { parentWorkEffortId: "PWI-3", workEffortId: "PWI-3A" })
         call(`${TASK}.update#Task`, { workEffortId: "PWI-3", rootWorkEffortId: "PWX" })
         call(`${TASK}.update#Task`, { workEffortId: "PWI-7", rootWorkEffortId: "PWX" })
-        return { a: we("PWI-3"), child: we("PWI-3A"), seven: we("PWI-7"), release: assocs("PWI-3", "WeatRelease") }
+        const copyId = call("mantle.work.WorkEffortServices.clone#WorkEffort", { baseWorkEffortId: "PWI-3", deepClone: true }).workEffortId
+        const copied = ec.entity.find("mantle.work.effort.WorkEffort").condition("parentWorkEffortId", copyId).list()[0]?.workEffortId
+        return { a: we("PWI-3"), child: we("PWI-3A"), seven: we("PWI-7"), release: assocs("PWI-3", "WeatRelease"), copies: [copyId, copied] }
     },
-    then({ a, child, seven, release }) {
+    then({ a, child, seven, release, copies }) {
         a.rootWorkEffortId == "PWX"
         child.rootWorkEffortId == "PWX"
         child.parentWorkEffortId == "PWI-3"
         seven.rootWorkEffortId == "PWX"
         seven.parentWorkEffortId == null
         release == []
+        // a copy is numbered in its project, its sub-item too
+        copies.every((id) => /^PWX-\d+$/.test(id))
+    },
+})
+
+feature("a number given by hand is passed over, an id that is taken is refused, and a project copied by clone#WorkEffort numbers from 1", {
+    when() {
+        const CLONE = "mantle.work.WorkEffortServices.clone#WorkEffort"
+        call(`${PROJECT}.create#Project`, { workEffortId: "PWN", workEffortName: "Numbers", description: "When a < b" })
+        const made = [task("PWN", "By hand", { workEffortId: "PWN-2" }), task("PWN", "First"), task("PWN", "Third"), task("PWN", "By hand too", { workEffortId: "PWN-5" })]
+        made.push(call(CLONE, { baseWorkEffortId: "PWN-1" }).workEffortId, call(CLONE, { baseWorkEffortId: "PWN-1" }).workEffortId)
+        const taken = [errorOf(`${TASK}.create#Task`, { rootWorkEffortId: "PWN", workEffortId: "PWN-1", workEffortName: "Again" }),
+            errorOf(CLONE, { baseWorkEffortId: "PWN-3", workEffortId: "PWN-1" })]
+        call(CLONE, { baseWorkEffortId: "PWN", workEffortId: "PWNC", deepClone: true })
+        const copies = Array.from(ec.entity.find("mantle.work.effort.WorkEffort").condition("rootWorkEffortId", "PWNC").orderBy("workEffortId").list()).map((row) => row.workEffortId)
+        return { made, taken, copies, first: we("PWN-1").workEffortName, next: task("PWNC", "New") }
+    },
+    then({ made, taken, copies, first, next }) {
+        made == ["PWN-2", "PWN-1", "PWN-3", "PWN-5", "PWN-4", "PWN-6"]
+        taken.every((error) => error.includes("The ID PWN-1 is already used"))
+        first == "First"
+        copies == ["PWNC-1", "PWNC-2", "PWNC-3", "PWNC-4", "PWNC-5", "PWNC-6"]
+        next == "PWNC-7"
     },
 })
 
@@ -399,5 +425,99 @@ feature("a party assigned to a task of a project is told on WorkItemAssigned, no
         toWendy[0].titleText.includes("For Wendy")
         toWendy[0].recordId == toWendy[0].recordId
         toMe.length == 0
+    },
+})
+
+feature("a work item's history: each save is one entry with who, when, old and new, and an item its reader may not see is not in it", {
+    when() {
+        call(`${PROJECT}.create#Project`, { workEffortId: "PWH", workEffortName: "History project", visibilityEnumId: "WevWorkGroup" })
+        call(`${PROJECT}.create#Project`, { workEffortId: "PWHZ", workEffortName: "Hidden project", visibilityEnumId: "WevWorkGroup" })
+        call("mantle.work.WorkEffortServices.add#WorkEffortParty", { workEffortId: "PWH", partyId: parties.Wendy, roleTypeId: "Programmer", statusId: "WeptAssigned" })
+        task("PWH", "First name", { description: "One\nTwo\nThree", priority: 5, assignToPartyId: "EX_JOHN_DOE" })
+        task("PWH", "Parent")
+        task("PWHZ", "Secret work")
+        call("create#mantle.work.effort.WorkEffortCategory", { workEffortCategoryId: "PWH_LBL", categoryTypeEnumId: "WcatLabel", description: "Frontend" })
+        const at = (seconds) => ec.user.setEffectiveTime(effectiveTime + seconds * 1000)
+        // one save that ends after the next two began: fields, an assignee, a label and a link to the hidden item
+        ec.transaction.runUseOrBegin(null, "Not saved", () => {
+            at(10)
+            call(`${TASK}.update#Task`, { workEffortId: "PWH-1", workEffortName: "Second name", description: "One\nTwo is List<String> changed\nThree", priority: 5,
+                purposeEnumId: "WepFix", estimatedCompletionDate: effectiveTime + 5 * dayMillis })
+            at(25)
+            call("mantle.work.WorkEffortServices.add#WorkEffortParty", { workEffortId: "PWH-1", partyId: parties.Wendy, roleTypeId: "Assignee", statusId: "WeptAssigned" })
+            call(`${TASK}.add#TaskLabel`, { workEffortId: "PWH-1", workEffortCategoryId: "PWH_LBL" })
+            call(`${TASK}.add#TaskDependency`, { workEffortId: "PWH-1", toWorkEffortId: "PWHZ-1" })
+        })
+        const tag = errorOf(`${TASK}.update#Task`, { workEffortId: "PWH-1", workEffortName: "A <b>name</b>" })
+        // two at one time: the first parent, and a priority; then the link alone goes
+        at(20)
+        call(`${TASK}.move#Task`, { workEffortId: "PWH-1", parentWorkEffortId: "PWH-2" })
+        call("update#mantle.work.effort.WorkEffort", { workEffortId: "PWH-1", priority: 6 })
+        at(30)
+        const link = ec.entity.find("mantle.work.effort.WorkEffortAssoc").condition("workEffortId", "PWH-1").condition("toWorkEffortId", "PWHZ-1").one()
+        call("update#mantle.work.effort.WorkEffortAssoc", { workEffortAssocId: link.workEffortAssocId, thruDate: effectiveTime + 30000 })
+        at(40)
+        // the two readers, authorization on, with the timeline granted as an app grants it
+        call("create#moqui.security.UserGroup", { userGroupId: "PWH_READERS", description: "Readers of a history" })
+        for (const username of ["john.doe", "pwi.wendy"]) call("create#moqui.security.UserGroupMember", { userGroupId: "PWH_READERS", fromDate: "0",
+            userId: ec.entity.find("moqui.security.UserAccount").condition("username", username).one().userId })
+        grants.services("PWH_READERS", ["mantle.party.CommunicationServices.get#RecordTimeline"])
+        grants.workItemScreen("PWH_SCREEN")
+        login("john.doe")
+        ec.artifactExecution.enableAuthz()
+        const read = (more) => Array.from(call("mantle.party.CommunicationServices.get#RecordTimeline", Object.assign({
+            recordEntityName: "mantle.work.effort.WorkEffort", recordId: "PWH-1", kinds: "changes" }, more || {})).entryList)
+        const john = read()
+        const first = call("mantle.party.CommunicationServices.get#RecordTimeline", { recordEntityName: "mantle.work.effort.WorkEffort",
+            recordId: "PWH-1", kinds: "changes", pageSize: 2 })
+        const rest = read({ beforeDate: first.nextBeforeDate, seenKeys: first.nextSeenKeys, pageSize: 5 })
+        login("pwi.wendy", "Lantern-quartz-41!")
+        ec.artifactExecution.enableAuthz()
+        // with no app that opens work items she is told of no other item by name, then with one of those she sees
+        const outside = read()
+        ec.artifactExecution.disableAuthz()
+        login("john.doe")
+        call("create#moqui.security.UserGroupMember", { userGroupId: "PWH_SCREEN", fromDate: "0",
+            userId: ec.entity.find("moqui.security.UserAccount").condition("username", "pwi.wendy").one().userId })
+        login("pwi.wendy", "Lantern-quartz-41!")
+        ec.artifactExecution.enableAuthz()
+        const wendy = read()
+        login("john.doe")
+        ec.artifactExecution.disableAuthz()
+        // more changes than one read of the log takes, between the first and the last row of the long save
+        ec.transaction.runUseOrBegin(null, "Not saved", () => {
+            for (let i = 0; i < 100; i++) ec.entity.makeValue("moqui.entity.EntityAuditLog").setAll({ changedEntityName: "mantle.work.effort.WorkEffort",
+                changedFieldName: "priority", pkPrimaryValue: "PWH-1", oldValueText: "7", newValueText: "8", changeOperation: "update",
+                changedDate: new Date(effectiveTime + 22000), changedByUserId: ec.user.userId }).setSequencedIdPrimary().create()
+        })
+        const cut = Array.from(ec.resource.script("component://mr-mantle/service/mantle/work/WorkHistory.js").entries("PWH-1", null, 1))
+        ec.user.setEffectiveTime(effectiveTime)
+        const userId = ec.user.userId
+        return { tag, john, outside, wendy, userId, paged: Array.from(first.entryList).concat(rest).map((entry) => [entry.entryKey, entry.title]),
+            cut: cut.map((entry) => entry.changeList.map((change) => change.label).join()) }
+    },
+    then({ tag, john, outside, wendy, userId, paged, cut }) {
+        john.map((entry) => entry.title) == ["Blocked by", "Priority", "Under", "Title, Description, Type, Due, Assignee, Label, Blocked by", "Status"]
+        john[3].authorUserId == userId
+        Number(john[3].date) == effectiveTime + 10000
+        john[3].changeList[0].oldText == "First name"
+        john[3].changeList[0].newText == "Second name"
+        john[3].changeList[1].diffStats.insertions == 1
+        john[3].changeList[1].diffHtml.includes("List&lt;String&gt; changed")
+        tag.includes("HTML not allowed")
+        john[3].changeList[6].newText == "PWHZ-1 Secret work"
+        john[3].changeList[4].newText == "Wendy Items"
+        john[3].changeList[4].oldText == null
+        john[3].changeList[5].newText == "Frontend"
+        john[0].changeList[0].oldText == "PWHZ-1 Secret work"
+        john[2].newValueDescription == "PWH-2 Parent"
+        // a save is whole on the page of its first change, and on no page before
+        paged == john.map((entry) => [entry.entryKey, entry.title])
+        cut == ["Blocked by"]
+        outside.map((entry) => entry.title) == ["Priority", "Title, Description, Type, Due, Assignee, Label", "Status"]
+        // Wendy, who is not in the hidden project, reads the same saves without it
+        wendy.map((entry) => entry.title) == ["Priority", "Under", "Title, Description, Type, Due, Assignee, Label", "Status"]
+        !JSON.stringify(wendy).includes("PWHZ")
+        !JSON.stringify(wendy).includes("Secret")
     },
 })

@@ -1140,10 +1140,13 @@ feature(
             captured(reservation.paymentId)
             // five days before the start, two days' deadline: half of 42.40 back
             const early = buyerCancel(siteA, reserved.token, [one.eventRegistrationId])
-            const oneAfter = waitFor(() => {
-                const found = row(R, {eventRegistrationId: one.eventRegistrationId})
-                return found.refundStatusId === "ErfRequested" ? null : found
-            })
+            // a place once its refund, made on a service worker after the cancellation commits, is decided
+            const refunded = ({eventRegistrationId}) =>
+                waitFor(() => {
+                    const found = row(R, {eventRegistrationId})
+                    return found.refundStatusId === "ErfRequested" ? null : found
+                })
+            const oneAfter = refunded(one)
             // the deadline passes (the accepted revision's rule moved past now): refused online, nothing changed
             const terms = {eventRegistrationOfferId: ids.terms.eventRegistrationOfferId, termsRevision: 0}
             const setTerms = values =>
@@ -1162,7 +1165,7 @@ feature(
             // a rule that allows a late cancellation: cancelled with no refund
             setTerms({lateCancelAllowed: "Y"})
             const lateAllowed = buyerCancel(siteA, reserved.token, [three.eventRegistrationId])
-            const threeAfter = row(R, {eventRegistrationId: three.eventRegistrationId})
+            const threeAfter = refunded(three)
             // staff refund the second place in full against the rule, with a reason; a stale read refused
             const read = as(users.manager, E + "get#Registration", {registrationId: two.eventRegistrationId})
             const staff = as(users.manager, E + "cancel#Registration", {

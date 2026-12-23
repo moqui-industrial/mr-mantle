@@ -25,6 +25,7 @@ const keptFields = [
     "roleTypeId",
     "contentLocation",
     "contentHash",
+    "contentDigest",
     "contentDate",
     "userId"
 ]

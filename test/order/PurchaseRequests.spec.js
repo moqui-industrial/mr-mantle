@@ -205,7 +205,7 @@ feature(
                 requestId,
                 productId: product,
                 quantity: 4,
-                maximumAmount: 60,
+                maximumAmount: 50,
                 costCenterId: costCenter
             })
             const badCostCenter = run(state.requester, R + "store#PurchaseRequestItem", {
@@ -239,6 +239,12 @@ feature(
                 quantity: 5,
                 changeReason: "One more"
             })
+            // so does the most to pay for the line
+            const limit = run(state.requester, R + "store#PurchaseRequestItem", {
+                requestId,
+                requestItemSeqId: line.requestItemSeqId,
+                maximumAmount: 60
+            })
             const stale = run(state.approver, R + "decide#PurchaseRequestApproval", {
                 requestId,
                 sourceRevision: submitted.sourceRevision
@@ -257,6 +263,18 @@ feature(
                 message
             })
             const item = one("mantle.request.RequestItem", {requestId, requestItemSeqId: line.requestItemSeqId})
+            // the buyer of an approved line sends it as it is with its cost centre
+            const bought = run(state.buyer, R + "store#PurchaseRequestItem", {
+                requestId,
+                requestItemSeqId: line.requestItemSeqId,
+                productId: product,
+                description: item.description,
+                quantity: 5,
+                quantityUomId: item.quantityUomId,
+                requiredByDate: item.requiredByDate,
+                maximumAmount: 60,
+                costCenterId: costCenter
+            })
             const audit = rows("moqui.entity.EntityAuditLog", {
                 changedEntityName: "mantle.request.RequestItem",
                 pkPrimaryValue: requestId,
@@ -283,10 +301,12 @@ feature(
                 notified,
                 requesterDecides,
                 changed,
+                limit,
                 stale,
                 refusedNoReason,
                 approved,
                 item,
+                bought,
                 audit,
                 link,
                 requirement,
@@ -310,11 +330,13 @@ feature(
             r.requesterDecides.error.includes("PERMISSION_DENIED")
             r.changed.error == ""
             r.changed.sourceRevision > r.submitted.sourceRevision
+            r.limit.sourceRevision > r.changed.sourceRevision
             r.stale.error.includes("STALE_REVISION")
             r.refusedNoReason.error.includes("REASON_REQUIRED")
             r.approved.error == ""
             r.item.quantityUomId == "OTH_ea"
             r.item.costCenterId == costCenter
+            r.bought.error == ""
             r.audit.some(row => row.changeReason == "One more")
             r.link.length == 1
             r.requirement.statusId == "RqmtStApproved"
@@ -428,6 +450,14 @@ feature("approving a sourced purchase order converts the request's commitment, s
         const decided = run(state.approver, P + "decide#PurchaseApproval", {orderId})
         const order = rows("mantle.other.budget.BudgetCommitment", {recordId: orderId, stageEnumId: "BcsOrder"})
         const parent = one("mantle.other.budget.BudgetCommitment", {budgetCommitmentId: before[0]?.budgetCommitmentId})
+        // one of the three cancelled, which leaves 2 on the line
+        login("john.doe")
+        ec.artifactExecution.disableAuthz()
+        call("mantle.order.OrderServices.cancel#OrderItem", {
+            orderId,
+            orderItemSeqId: link.orderItemSeqId,
+            cancelQuantity: 1
+        })
         // a revision raising the line to the request's maximum (4 at 10): the new revision converts the request's remainder
         // and replaces the first order commitment, so 40 is held, not the request's 10 beside it (F-P10-6)
         run(state.buyer, O + "start#PurchaseRevision", {orderId, reason: "One more"})
@@ -448,9 +478,13 @@ feature("approving a sourced purchase order converts the request's commitment, s
                 .reduce((sum, child) => sum + child.amount.toNumber(), 0)
             return total + Math.max(0, row.amount.toNumber() - passed)
         }, 0)
-        return {before, decided, order, parent, applied, revised, after, opened}
+        const orderedText = run(state.buyer, R + "get#PurchaseRequestProgress", {requestId}).progress?.itemRows.find(
+            row => row.requestItemSeqId == "01"
+        )?.orderedText
+        return {before, decided, order, parent, applied, revised, after, opened, orderedText}
     },
     then(r) {
+        r.orderedText == "4"
         r.before.length == 1
         r.decided.error == ""
         r.decided.statusId == "OrderApproved"

@@ -164,7 +164,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- mantle.product.asset -->
     <!-- ========================================================= -->
     <!-- hemp: mr-mantle:data-statement/Asset#diz0p mr-mantle:data-statement/AssetValue#dtt91 -->
-    <entity entity-name="Asset" package="mantle.product.asset" short-alias="assets" cache="never">
+    <entity entity-name="Asset" package="mantle.product.asset" short-alias="assets" cache="never" custom-fields="true">
         <field name="assetId" type="id" is-pk="true"/>
         <field name="parentAssetId" type="id"/>
         <field name="assetTypeEnumId" type="id"/>

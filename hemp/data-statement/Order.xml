@@ -73,10 +73,12 @@ along with this software (see the LICENSE.md file). If not, see
     </statement>
     <statement id="d6koj">
         <text>Order can be on hold for several reasons at once, each with who gave it, who ended it and the
-            comments.</text>
+            comments; the order and each part keep the status they had before.</text>
         <link type="designs" ref="story/ManageOrders#a2pb2"/>
         <link type="designs" ref="story/ManageOrders#acpj5"/>
         <link type="implements" artifact="entity:mantle.order.OrderHoldReason"/>
+        <link type="implements" artifact="field:mantle.order.OrderHeader.holdReturnStatusId"/>
+        <link type="implements" artifact="field:mantle.order.OrderPart.holdReturnStatusId"/>
     </statement>
     <statement id="d52o6">
         <text>Order Item is linked to the invoice items it was billed with, so that nothing is billed twice.</text>

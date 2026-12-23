@@ -17,6 +17,7 @@ const {
 const {find, one, rows, call, denied, map, hash, policy} = lib
 const {oneWith} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const settlement = ec.resource.script("component://mr-mantle/service/mantle/account/PaymentSettlement.js")
+const gatewaySends = () => ec.resource.script("component://mr-mantle/service/mantle/account/GatewaySends.js")
 const REVIEWS = "mantle.account.PaymentServices.",
     EVENT = "mantle.account.payment.PaymentLifecycleEvent",
     files = ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js'),
@@ -152,8 +153,7 @@ function requireMutable(scope) {
         denied("PAYMENT_SLICE_UNAVAILABLE", "This payment uses a later lifecycle workflow")
     if (paymentApplications([r.paymentId]).length || find(TX, {paymentId: r.paymentId}).limit(1).one())
         denied("PAYMENT_ALREADY_FINANCIAL", "A payment with applications or cash postings cannot be edited")
-    if (find("mantle.account.method.PaymentGatewayResponse", {paymentId: r.paymentId}).limit(1).one())
-        denied("GATEWAY_PAYMENT_MANAGED", "A gateway instruction cannot be edited here")
+    if (gatewaySends().everSent(r.paymentId)) denied("GATEWAY_PAYMENT_MANAGED", "A gateway instruction cannot be edited here")
 }
 function draftRequest(p, scope) {
     if (!["incoming", "outgoing"].includes(p.cashDirection))
@@ -543,7 +543,7 @@ function stateNormalized(p, lock = false) {
         denied("PAYMENT_ALREADY_FINANCIAL", "The payment already has cash or application evidence")
     if (["validate", "deliver"].includes(action) && (applications.length || find(TX, {paymentId: r.paymentId}).limit(1).one()))
         denied("PAYMENT_PRIOR_FINANCIAL_HISTORY", "A previously applied or posted payment needs a reviewed correction")
-    if (find("mantle.account.method.PaymentGatewayResponse", {paymentId: r.paymentId}).limit(1).one())
+    if (gatewaySends().everSent(r.paymentId))
         denied("GATEWAY_PAYMENT_MANAGED", "Existing provider instructions require the gateway workflow")
     const methodInput = methodRequest(scope),
         methods = action === "cancel" ? null : methodEvidence(scope, methodInput, date.timestamp, lock),

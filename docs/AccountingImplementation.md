@@ -149,6 +149,11 @@ gateway as those services do and the actions the user may review. `preview#Payme
 `create#RefundPayment` and `refund#SinglePayment` for it. An accepted capture delivers and posts; an accepted refund is
 delivered and applied to its original (`apply#RefundPayment`); a declined one is `PmntDeclined`; a pending one stays
 promised until `lookup#PaymentGatewayDetails` (over `get#SinglePaymentGatewayDetails`) finds the gateway's answer.
+An authorization is recorded before it is sent (`GatewaySends.js`, `PaymentGatewaySend`), and so is the gateway's answer, so a
+caller that fails afterwards loses neither: the next operation or lookup of the payment takes the answer. One whose answer is not
+known, or that the gateway holds for review, blocks every later operation, and a change of the payment's amount or method, until
+the lookup settles it. `record#PaymentGatewayOutcome` records by hand what the gateway did, at a gateway with no lookup or once a
+lookup made a day or more after the send could not tell. `poll#PaymentGatewayDetails` asks for all of them.
 `find#PaymentGatewayTransactions` and `find#PaymentGatewayProviders` search the responses. Real gateways (Braintree,
 PayTrace, Authorize.Net) implement the same interfaces. Only a payment shared by a group of orders is captured in parts,
 each shipment's invoice on its own, where its gateway allows several captures. One that allows a single capture is charged
@@ -519,8 +524,11 @@ check `check#BankAccess` first; those services keep running for the statement me
 that caused it, who placed it and when, and who released it, when and why. `OrderServices.hold#Order` writes a reason and
 moves the order (or the part named; a part when the order has several) to OrderHold (reservations stay; a Credit reason is
 placed only by the credit policy, the other types need their type's permission); `release#OrderHold` (the type's
-permission and a comment) releases one reason and returns the order or its part to the status it had when held only when
-no other reason is open on it, so an order held before its approval is placed again and its approval runs its checks.
+permission and a comment) releases one reason and returns the order and its parts, or the reason's part, each to its own
+status before the hold (`holdReturnStatusId`), only when no other reason is open on it, so an order held before its
+approval is placed again and its approval runs its checks, and a part approved on its own stays approved. A hold of the whole
+order leaves its parts sent, completed or cancelled as they are, and so does its release; an order with no other part is not
+held (`ORDER_HOLD_STATE`).
 Neither checks the organization: their callers do. Nothing uses OrderBeingChanged.
 
 **Credit (AC-11).** `mantle.account.billing.CustomerCreditPolicy`: an organization's policy for a customer, or its default
@@ -536,8 +544,8 @@ Neither checks the organization: their callers do. Nothing uses OrderBeingChange
   (`CreditOpenOrderSum`, `CreditOrderBillingSum`, `CreditPaymentSum`); over the limit, or an invoice portion more days past
   due than allowed (its due schedule less what was applied, `ledger/Aging.js` `pastDue`), gives the policy's action; an
   order in another currency and an overdue check that could not read every unpaid invoice are reasons. A part released by
-  a credit decision that has not expired passes; an organization without any policy is answered by one count. With
-  `placeHold` a Hold result places a Credit hold and sends `CreditHoldRelease` to the organization's users holding
+  a credit decision that has not expired passes while the exposure is not above the decision's; an organization without any
+  policy is answered by one count. With `placeHold` a Hold result places a Credit hold and sends `CreditHoldRelease` to the organization's users holding
   `CREDIT_HOLD_RELEASE`. No policy, a purchase order or an order between internal organizations passes.
 - It runs inside `OrderServices.approve#Order` (a Hold result holds the order instead, `creditHeld`; a Warn result
   approves with `creditWarning`; an order with an open hold reason is refused, `ORDER_HOLD_OPEN`, which
@@ -548,7 +556,8 @@ Neither checks the organization: their callers do. Nothing uses OrderBeingChange
   and placer do not release it unless `allowAccountingSelfApproval`), its decision standing until `expireDate` (a past
   expiry refused) and `CreditHoldRelease` keeping the exposure and limit it was made on; then `release#OrderHold`; the
   notifications are marked read, and an order back in Placed goes through `autoApprove#Order`. The credit check passes
-  an order while a release of one of its holds still holds (`Approvals.js holds`).
+  an order while a release of one of its holds still holds (`Approvals.js holds`) and the customer's exposure is not above
+  the one it was made on, whoever asks: an approval, the automatic approval, an edit or a change.
 - `get#CustomerCreditStatus` (`CUSTOMER_CREDIT_VIEW`): the policy in effect and its history, the exposure by part, what is
   left, the open credit holds and the decisions.
 
@@ -1002,7 +1011,9 @@ Accounting's customer and supplier pages are the PASS Billing and Supplier apps 
   per requester) and `check#AccessCapability` (a token's record within its scope, or a record whose outside party the
   signed-in user holds a contact grant for, on that organization's app; anything else NotFound). `invite#Contact` makes a
   PASS invitation bound to an app and an outside organization; `redeem#Invitation` then gives the account's party an
-  `ExternalAccessContact` grant for that organization, app and party, with no user group. Every token lookup counts
+  `ExternalAccessContact` grant for that organization, app and party, with no user group. `find#Contacts` lists a party's
+  grants in effect and `end#Contact` ends one with the links its contact made, both with the invitation's permission; the end
+  of the person's contact relationship to the party ends it too (`ExternalAccess.eecas.xml`). Every token lookup counts
   against the requester's limit (the framework's `requesterKey`) before it is made. A new pay link revokes the earlier
   ones its issuer kind made (`issuerKind`: the organization's, or a contact's).
 - **Site apps.** `public/PublicApps.js` lists the apps a site may mount; Billing and Supplier take an internal
@@ -1033,7 +1044,11 @@ Accounting's customer and supplier pages are the PASS Billing and Supplier apps 
   invoice attempts, Shop's `reconcile_StoreCheckouts` only its own. `PaymentAttempts.js` is the coordinator the other
   purposes use (create, the due attempts with backoff, the payment's state, a lookup in its own transaction under the
   posting guard). `authorize#OrderPayments` skips a promised payment whose attempt is unsettled, so a placement never
-  authorizes a payment its provider is still deciding.
+  authorizes a payment its provider is still deciding. It sends none that would take the order's live payments over its
+  total: the log says so, and the order's page asks for a lower amount. For an order back from a hold (`afterHold`) it sends
+  only a payment whose authorization the gateway never approved or refused by its present method and for its present amount;
+  one expired since or declined is authorized again by a person. A part's one payment not sent yet, else its one declined, follows the part's total (`update#OrderPartTotal`):
+  it is for what the part's other live payments leave.
 - **Supplier bills.** `submit#SupplierBill` answers a repeat of the operation or of the supplier's bill number with the
   first `SupplierBillSubmission`, stages the file under `pass@media-root/bills`, checks its leading bytes are the PDF,
   PNG or JPEG it says (kept with that extension) and scans it (`pass@scanner-service`),

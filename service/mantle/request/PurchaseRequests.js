@@ -37,7 +37,16 @@ const REQUEST = "mantle.request.Request",
     COMMITMENT = "mantle.other.budget.BudgetCommitment"
 const purchaseType = "RqtPurchase"
 // the line fields whose change is the request's revision (audit-logged with "true", F57)
-const revisionFields = ["productId", "quantity", "quantityUomId", "requiredByDate", "supplierPartyId", "costCenterId"]
+const revisionFields = [
+    "productId",
+    "description",
+    "quantity",
+    "quantityUomId",
+    "requiredByDate",
+    "maximumAmount",
+    "supplierPartyId",
+    "costCenterId"
+]
 const editableStatuses = ["ReqDraft", "ReqSubmitted"]
 const closedStatuses = ["ReqCompleted", "ReqCancelled"]
 const liveRequirementStatuses = ["RqmtStApproved", "RqmtStOrdered"]
@@ -264,6 +273,7 @@ function unchanged(field, value, stored) {
     if (field === "requiredByDate") return dateText(value) === dateText(stored)
     return String(value).replace(/\r\n/g, "\n") === String(stored).replace(/\r\n/g, "\n")
 }
+
 // store#PurchaseRequestItem: a line of a draft or submitted request (new, or changed), or on an approved request the
 // buyer's supplier and cost centre of a line still to source.
 function storeItem(p) {
@@ -341,7 +351,7 @@ function storeItem(p) {
     // a submitted request changed goes back to its approvers at its new revision; earlier decisions no longer count
     if (
         status === "ReqSubmitted" &&
-        Object.keys(changes).some(field => revisionFields.includes(field) || field === "maximumAmount")
+        Object.keys(changes).some(field => revisionFields.includes(field))
     )
         approvals().notify(requestSource(purchaseRequest(pr.requestId)))
     return {requestId: pr.requestId, requestItemSeqId, sourceRevision: revisionOf(pr.requestId)}
@@ -793,9 +803,7 @@ function orderLinesOf(requestId, requestItemSeqId) {
         if (!part || !isPurchasePart(part)) continue
         const order = one(ORDER, {orderId: link.orderId})
         const item = one(ORDER_ITEM, {orderId: link.orderId, orderItemSeqId: link.orderItemSeqId})
-        const ordered = deadOrderStatuses.includes(order.statusId)
-            ? zero()
-            : dec(item?.quantity).subtract(dec(item?.quantityCancelled))
+        const ordered = deadOrderStatuses.includes(order.statusId) ? zero() : dec(item?.quantity)
         const received = rows("mantle.product.receipt.AssetReceipt", {
             orderId: link.orderId,
             orderItemSeqId: link.orderItemSeqId
@@ -1405,7 +1413,7 @@ function convertOrderCommitments(po, revision, overrideReason) {
     for (const link of links) {
         const item = one(ORDER_ITEM, {orderId: po.orderId, orderItemSeqId: link.orderItemSeqId})
         if (!item) continue
-        const amount = dec(item.quantity).subtract(dec(item.quantityCancelled)).multiply(dec(item.unitAmount))
+        const amount = dec(item.quantity).multiply(dec(item.unitAmount))
         if (amount.compare(0) <= 0) continue
         const glAccountId =
             item.overrideGlAccountId ||

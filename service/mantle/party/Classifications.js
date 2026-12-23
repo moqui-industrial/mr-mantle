@@ -1,10 +1,20 @@
 // One effective classification of each type per party. Lock the party even for the first
 // assignment, when no period exists to lock. See plans/archive/data-model-review/Party.md §2.
-const {denied, ms} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const {denied, ms, personCall} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const guards = ec.resource.script("component://mr-mantle/service/mantle/PeriodGuard.js")
 const entity = "mantle.party.PartyClassificationAppl"
 const view = "mantle.party.PartyClassificationAndAppl"
 
+// A person's change of a party's classifications needs the right to change the party, as its contacts and settings do
+// (PartyNotes.js requirePartyEdit), and one's own classes, which prices and policies read, party administration
+// (CONTACT_ADMIN); Mantle's own services, which ask what they need, and a call with no user pass.
+function requireEdit(partyId) {
+    if (!personCall()) return
+    ec.resource.script("component://mr-mantle/service/mantle/party/PartyNotes.js").requirePartyEdit(partyId)
+    const access = ec.resource.script("component://mr-mantle/service/mantle/Access.js")
+    if (partyId === ec.user.userAccount?.partyId && !access.has("CONTACT_ADMIN") && !access.systemAdmin())
+        denied("PERMISSION_DENIED", "Your own classification is set by party administration (CONTACT_ADMIN)")
+}
 function lockParty(partyId) {
     const party = ec.entity.find("mantle.party.Party").condition("partyId", partyId).forUpdate(true).one()
     if (!party || party.mergedToPartyId) denied("PARTY_UNAVAILABLE", "Choose an available party")
@@ -36,6 +46,7 @@ function end(row, thruDate) {
 }
 
 function assign({partyId, partyClassificationId, fromDate}) {
+    requireEdit(partyId)
     lockParty(partyId)
     const at = fromDate ?? ec.user.nowTimestamp
     const type = typeOf(partyClassificationId)
@@ -69,6 +80,7 @@ function remove({partyId, partyClassificationId, partyClassificationApplId, from
         partyId = ec.entity.find(entity).condition("partyClassificationApplId", partyClassificationApplId).one()?.partyId
         if (!partyId) return
     }
+    requireEdit(partyId)
     lockParty(partyId)
     const now = ec.user.nowTimestamp
     const query = ec.entity.find(entity).condition("partyId", partyId)
@@ -87,6 +99,7 @@ function remove({partyId, partyClassificationId, partyClassificationApplId, from
 // A period named by its ID must be the party's. Each field is a condition of its own, since one() with the whole key
 // leaves out a map's other fields.
 function selected({partyId, partyClassificationApplId}) {
+    requireEdit(partyId)
     lockParty(partyId)
     const row = ec.entity
         .find(entity)

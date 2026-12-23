@@ -451,14 +451,13 @@ function traceability(p) {
     }
     const issuanceEdge = issuance => {
         const to = docKey(issuance) || "unknown:issuance:" + issuance.assetIssuanceId
-        const quantity = toDecimal(issuance.quantity ?? 0).subtract(issuance.quantityCancelled ?? 0)
         const values = withCost(
             {
                 event: "issuance",
                 eventId: issuance.assetIssuanceId,
                 date: issuance.issuedDate,
                 productId: issuance.productId,
-                quantity: number(quantity)
+                quantity: number(issuance.quantity ?? 0)
             },
             issuance.assetId
         )
