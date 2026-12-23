@@ -25,7 +25,9 @@ along with this software (see the LICENSE.md file). If not, see
             OrpSalesOrder, one selling part of an organization of the caller's scope for a customer that is an account of it or a
             shared one, one currency, with or without a store of that organization (without one, X1: the seller's tax gateway), the
             date it is required by (the part's shipBeforeDate), the caller as its owner, the opportunity's team and the opportunity
-            linked. Needs SALES_ORDER_EDIT and a Sales read (PERMISSION_DENIED); refuses as create#Quote does (ORGANIZATION_DENIED,
+            linked. Needs SALES_ORDER_EDIT with a Sales read, or at the order desk with ORDER_CHANGE_APPLY (PERMISSION_DENIED): the
+            desk takes orders for its own organizations and their customers, with no opportunity, and is not the order's owner in
+            Sales. Refuses as create#Quote does (ORGANIZATION_DENIED,
             RECORD_UNAVAILABLE, CUSTOMER_INVALID, OPPORTUNITY_INVALID, CONTACT_INVALID, STORE_INVALID, CURRENCY_REQUIRED). With an
             operationKey, a repeat of the same request by the same user makes nothing and answers the first result (alreadyApplied;
             orderRevision is the first answer's); the key used for another request is OPERATION_KEY_CONFLICT.</description>
@@ -55,14 +57,25 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="alreadyApplied" from="!!created.alreadyApplied"/>
         </actions>
     </service>
+    <!-- ===== the edits of a sales order (SalesOrderEdits.js) ===== -->
+    <!-- Each is for the order's editor, in Sales (an order of the caller's sales scope) or at the order desk (SalesAccess.js deskScope),
+        at the revision read, of a direct order's draft or an order placed, processing or held; each checks the status and the
+        quantities shipped, picked, billed and returned under the order's locks. -->
+    <!-- hemp: mr-mantle:process/EditOrder -->
     <service verb="store" noun="SalesOrderLine" allow-remote="false">
-        <description>A direct order draft's product or shipping charge line, as store#QuoteLine stores a quote's (the seller's
-            price for the customer unless one is entered with its reason; a free line under the approval rules). Needs
-            SALES_ORDER_EDIT on an order the caller may change (RECORD_UNAVAILABLE, PERMISSION_DENIED); refuses an order that is not
-            a direct draft (ORDER_NOT_DRAFT) and a stale revision (REVISION_CHANGED).</description>
+        <description>A product or shipping charge line of an order, changed or new, as store#QuoteLine stores a quote's (the seller's
+            price for the customer unless one is entered with its reason; a free line under the approval rules). A placed order's
+            line keeps the price agreed unless a price is entered or the calculated one is asked for (useCalculatedPrice). Needs
+            SALES_ORDER_EDIT on an order the caller may change (RECORD_UNAVAILABLE, PERMISSION_DENIED). Refuses a stale revision
+            (REVISION_CHANGED), an approved or sent order (ORDER_APPROVED: propose a change), another status (ORDER_NOT_EDITABLE,
+            PART_NOT_EDITABLE), a part on an invoice (PART_BILLED), and a line shipped (ALREADY_SHIPPED), picked (ACTIVE_PICK),
+            billed (BILLING_CONFLICT), returned (ALREADY_RETURNED), of a promotion (PROMOTION_LINE) or not on the order
+            (ITEM_UNAVAILABLE). The part's promotions, tax and totals and the line's reservations follow, and the order's revision
+            moves.</description>
         <in-parameters>
             <parameter name="orderId" required="true"/>
             <parameter name="orderRevision" required="true"/>
+            <parameter name="orderPartSeqId"><description>The part a new line goes on; needed when the order has several (PART_REQUIRED)</description></parameter>
             <parameter name="orderItemSeqId"/>
             <parameter name="itemTypeEnumId"/>
             <parameter name="productId"/>
@@ -77,18 +90,50 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters>
             <parameter name="orderId"/>
-            <parameter name="orderItemSeqId"/>
             <parameter name="orderRevision" type="Integer"/>
+            <parameter name="statusId"><description>The order's status after the edit: a credit check may hold it, and the last open line closed cancels it</description></parameter>
+            <parameter name="orderItemSeqId"/>
         </out-parameters>
         <actions>
-            <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/order/SalesOrders.js').execute('storeLine', context)"/>
+            <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/order/SalesOrderEdits.js').execute('storeLine', context)"/>
             <set field="orderId" from="out.orderId"/>
-            <set field="orderItemSeqId" from="out.orderItemSeqId"/>
             <set field="orderRevision" from="out.orderRevision"/>
+            <set field="statusId" from="out.statusId"/>
+            <set field="orderItemSeqId" from="out.orderItemSeqId"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/EditOrder -->
+    <service verb="add" noun="SalesOrderLines" allow-remote="false">
+        <description>Several product lines added to a part as one change (Quick items), all or none: a refusal names the item. Refuses as store#SalesOrderLine does.</description>
+        <in-parameters>
+            <parameter name="orderId" required="true"/>
+            <parameter name="orderRevision" required="true"/>
+            <parameter name="orderPartSeqId"/>
+            <parameter name="lines" type="List" required="true"><parameter name="line" type="Map">
+                <parameter name="productId"/><parameter name="quantity"/><parameter name="quantityUomId"/>
+                <parameter name="itemDescription"/><parameter name="requiredByDate"/><parameter name="unitAmount"/>
+                <parameter name="overrideReason"/><parameter name="freeLine"/>
+            </parameter></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="orderId"/>
+            <parameter name="orderRevision" type="Integer"/>
+            <parameter name="statusId"><description>The order's status after the edit: a credit check may hold it, and the last open line closed cancels it</description></parameter>
+            <parameter name="orderItemSeqIds" type="List"/>
+        </out-parameters>
+        <actions>
+            <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/order/SalesOrderEdits.js').execute('addLines', context)"/>
+            <set field="orderId" from="out.orderId"/>
+            <set field="orderRevision" from="out.orderRevision"/>
+            <set field="statusId" from="out.statusId"/>
+            <set field="orderItemSeqIds" from="out.orderItemSeqIds"/>
+        </actions>
+    </service>
+    <!-- hemp: mr-mantle:process/EditOrder -->
     <service verb="delete" noun="SalesOrderLine" allow-remote="false">
-        <description>A direct order draft's line removed with its tax. Refuses as store#SalesOrderLine does.</description>
+        <description>A line removed with its tax and discount lines. Refuses as store#SalesOrderLine does, a line on a shipment being
+            planned (LINE_ON_SHIPMENT) and one that has reserved stock or that another record names (LINE_RECORDED): close it
+            instead.</description>
         <in-parameters>
             <parameter name="orderId" required="true"/>
             <parameter name="orderRevision" required="true"/>
@@ -97,13 +142,296 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters>
             <parameter name="orderId"/>
             <parameter name="orderRevision" type="Integer"/>
+            <parameter name="statusId"><description>The order's status after the edit: a credit check may hold it, and the last open line closed cancels it</description></parameter>
         </out-parameters>
         <actions>
-            <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/order/SalesOrders.js').execute('deleteLine', context)"/>
+            <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/order/SalesOrderEdits.js').execute('deleteLine', context)"/>
             <set field="orderId" from="out.orderId"/>
             <set field="orderRevision" from="out.orderRevision"/>
+            <set field="statusId" from="out.statusId"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/EditOrder -->
+    <service verb="close" noun="SalesOrderLine" allow-remote="false">
+        <description>A placed order's line kept with all of its quantity cancelled (cancel#OrderItem). Refuses as
+            store#SalesOrderLine does, a charge line (ITEM_TYPE_INVALID) and a line already closed (NOTHING_TO_CANCEL).</description>
+        <in-parameters>
+            <parameter name="orderId" required="true"/>
+            <parameter name="orderRevision" required="true"/>
+            <parameter name="orderItemSeqId" required="true"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="orderId"/>
+            <parameter name="orderRevision" type="Integer"/>
+            <parameter name="statusId"><description>The order's status after the edit: a credit check may hold it, and the last open line closed cancels it</description></parameter>
+        </out-parameters>
+        <actions>
+            <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/order/SalesOrderEdits.js').execute('closeLine', context)"/>
+            <set field="orderId" from="out.orderId"/>
+            <set field="orderRevision" from="out.orderRevision"/>
+            <set field="statusId" from="out.statusId"/>
+        </actions>
+    </service>
+    <!-- hemp: mr-mantle:process/EditOrder -->
+    <service verb="update" noun="SalesOrder" allow-remote="false">
+        <description>An order's name, and its customer reference and settlement term on the part named, else on each part. A
+            field not given stays, and a blank one is cleared. A new term counts as a commercial change (PART_BILLED once the part is
+            on an invoice). Refuses as store#SalesOrderLine does.</description>
+        <in-parameters>
+            <parameter name="orderId" required="true"/>
+            <parameter name="orderRevision" required="true"/>
+            <parameter name="orderPartSeqId"/>
+            <parameter name="orderName"/>
+            <parameter name="otherPartyOrderId"/>
+            <parameter name="settlementTermId"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="orderId"/>
+            <parameter name="orderRevision" type="Integer"/>
+            <parameter name="statusId"><description>The order's status after the edit: a credit check may hold it, and the last open line closed cancels it</description></parameter>
+        </out-parameters>
+        <actions>
+            <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/order/SalesOrderEdits.js').execute('updateOrder', context)"/>
+            <set field="orderId" from="out.orderId"/>
+            <set field="orderRevision" from="out.orderRevision"/>
+            <set field="statusId" from="out.statusId"/>
+        </actions>
+    </service>
+    <!-- hemp: mr-mantle:process/EditOrder -->
+    <service verb="update" noun="SalesOrderPart" allow-remote="false">
+        <description>Where, how and when a part ships: a current address of its customer or a new one, the phone number, carrier and
+            method, the dates, instructions and gift. A field not given stays, and a blank one is cleared. A new address, phone,
+            carrier or method is refused once the part is on a shipment (PART_ON_SHIPMENT) or an invoice (PART_BILLED); the shipping
+            charge and tax of a store's order follow it. Refuses as store#SalesOrderLine does, and ADDRESS_INVALID, PHONE_INVALID,
+            METHOD_INVALID, CARRIER_INVALID and DATE_INVALID.</description>
+        <in-parameters>
+            <parameter name="orderId" required="true"/>
+            <parameter name="orderRevision" required="true"/>
+            <parameter name="orderPartSeqId"/>
+            <parameter name="postalContactMechId"/>
+            <parameter name="telecomContactMechId"/>
+            <parameter name="address" type="Map"><description>A new ship-to address, kept with the customer's: toName, attnName, address1, address2, city, stateProvinceGeoId, postalCode, countryGeoId, and countryCode, areaCode and contactNumber of its phone</description></parameter>
+            <parameter name="carrierAndShipmentMethod"><description>carrierPartyId:shipmentMethodEnumId, as get#SalesOrderEditOptions gives them</description></parameter>
+            <parameter name="carrierPartyId"/>
+            <parameter name="shipmentMethodEnumId"/>
+            <parameter name="shipAfterDate" type="Timestamp"/>
+            <parameter name="shipBeforeDate" type="Timestamp"/>
+            <parameter name="estimatedShipDate" type="Timestamp"/>
+            <parameter name="estimatedDeliveryDate" type="Timestamp"/>
+            <parameter name="shippingInstructions"/>
+            <parameter name="giftMessage"/>
+            <parameter name="isGift"/>
+            <parameter name="maySplit"/>
+            <parameter name="signatureRequiredEnumId"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="orderId"/>
+            <parameter name="orderRevision" type="Integer"/>
+            <parameter name="statusId"><description>The order's status after the edit: a credit check may hold it, and the last open line closed cancels it</description></parameter>
+            <parameter name="orderPartSeqId"/>
+        </out-parameters>
+        <actions>
+            <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/order/SalesOrderEdits.js').execute('updatePart', context)"/>
+            <set field="orderId" from="out.orderId"/>
+            <set field="orderRevision" from="out.orderRevision"/>
+            <set field="statusId" from="out.statusId"/>
+            <set field="orderPartSeqId" from="out.orderPartSeqId"/>
+        </actions>
+    </service>
+    <!-- hemp: mr-mantle:process/EditOrder -->
+    <service verb="add" noun="SalesOrderPayment" allow-remote="false">
+        <description>A promised payment of a part by its customer or bill-to party, for what the order still needs unless an amount is
+            given; nothing is sent to a gateway. The order's payments never come to more than its total (PAYMENT_EXCEEDS_ORDER,
+            NOTHING_DUE), and a method or account is a payer's (PAYMENT_METHOD_UNAVAILABLE). With an operationKey, a repeat answers
+            the first payment. Refuses as store#SalesOrderLine does.</description>
+        <in-parameters>
+            <parameter name="orderId" required="true"/>
+            <parameter name="orderRevision" required="true"/>
+            <parameter name="orderPartSeqId"/>
+            <parameter name="paymentInstrumentEnumId"/>
+            <parameter name="paymentMethodId"/>
+            <parameter name="finAccountId"/>
+            <parameter name="amount" type="BigDecimal"/>
+            <parameter name="comments"/>
+            <parameter name="operationKey"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="orderId"/>
+            <parameter name="orderRevision" type="Integer"/>
+            <parameter name="statusId"><description>The order's status after the edit: a credit check may hold it, and the last open line closed cancels it</description></parameter>
+            <parameter name="paymentId"/>
+        </out-parameters>
+        <actions>
+            <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/order/SalesOrderEdits.js').execute('addPayment', context)"/>
+            <set field="orderId" from="out.orderId"/>
+            <set field="orderRevision" from="out.orderRevision"/>
+            <set field="statusId" from="out.statusId"/>
+            <set field="paymentId" from="out.paymentId"/>
+        </actions>
+    </service>
+    <!-- hemp: mr-mantle:process/EditOrder -->
+    <service verb="update" noun="SalesOrderPayment" allow-remote="false">
+        <description>The amount, instrument and method of an order's payment that is proposed or promised (PAYMENT_NOT_EDITABLE
+            otherwise). lastUpdated is the payment's stamp as read (REVISION_CHANGED when it changed since). Refuses as
+            add#SalesOrderPayment does, and a payment shared by the orders of a checkout (GROUP_PAYMENT).</description>
+        <in-parameters>
+            <parameter name="orderId" required="true"/>
+            <parameter name="orderRevision" required="true"/>
+            <parameter name="paymentId" required="true"/>
+            <parameter name="lastUpdated" required="true"/>
+            <parameter name="paymentInstrumentEnumId"/>
+            <parameter name="paymentMethodId"/>
+            <parameter name="finAccountId"/>
+            <parameter name="amount" type="BigDecimal"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="orderId"/>
+            <parameter name="orderRevision" type="Integer"/>
+            <parameter name="statusId"><description>The order's status after the edit: a credit check may hold it, and the last open line closed cancels it</description></parameter>
+            <parameter name="paymentId"/>
+        </out-parameters>
+        <actions>
+            <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/order/SalesOrderEdits.js').execute('updatePayment', context)"/>
+            <set field="orderId" from="out.orderId"/>
+            <set field="orderRevision" from="out.orderRevision"/>
+            <set field="statusId" from="out.statusId"/>
+            <set field="paymentId" from="out.paymentId"/>
+        </actions>
+    </service>
+    <!-- hemp: mr-mantle:process/EditOrder -->
+    <service verb="authorize" noun="SalesOrderPayment" allow-remote="false">
+        <description>An order's promised, proposed or declined payment sent to its gateway for authorization. The gateway's answer is
+            the outcome and never an error, so what was sent stays recorded. Refuses a draft's (ORDER_NOT_PLACED), a payment with no
+            method (PAYMENT_METHOD_REQUIRED) or gateway (GATEWAY_UNAVAILABLE), one made on the customer's payment page
+            (PAYMENT_ATTEMPT), and a gateway that takes the money at once unless the caller has PAYMENT_EDIT (CAPTURE_DENIED).
+            Capture, void and refund are Accounting's.</description>
+        <in-parameters>
+            <parameter name="orderId" required="true"/>
+            <parameter name="orderRevision" required="true"/>
+            <parameter name="paymentId" required="true"/>
+            <parameter name="lastUpdated" required="true"/>
+            <parameter name="operationKey"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="orderId"/>
+            <parameter name="orderRevision" type="Integer"/>
+            <parameter name="statusId"><description>The order's status after the edit: a credit check may hold it, and the last open line closed cancels it</description></parameter>
+            <parameter name="paymentId"/>
+            <parameter name="outcome"><description>authorized, declined, pending or failed</description></parameter>
+            <parameter name="paymentStatusId"/>
+            <parameter name="message"><description>What the gateway said, when not authorized</description></parameter>
+        </out-parameters>
+        <actions>
+            <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/order/SalesOrderEdits.js').execute('authorizePayment', context)"/>
+            <set field="orderId" from="out.orderId"/>
+            <set field="orderRevision" from="out.orderRevision"/>
+            <set field="statusId" from="out.statusId"/>
+            <set field="paymentId" from="out.paymentId"/>
+            <set field="outcome" from="out.outcome"/>
+            <set field="paymentStatusId" from="out.paymentStatusId"/>
+            <set field="message" from="out.message"/>
+        </actions>
+    </service>
+    <!-- hemp: mr-mantle:process/EditOrder -->
+    <service verb="add" noun="SalesOrderPromoCode" allow-remote="false">
+        <description>A promotion code of the order's store on a store order, its promotions, shipping and tax worked out again. A code
+            that does not apply is refused with the reason (PROMO_CODE_REFUSED); an order of no store takes none (PROMO_STORE_ONLY).
+            Refuses as store#SalesOrderLine does, once anything of the order is shipped, picked, billed or returned.</description>
+        <in-parameters>
+            <parameter name="orderId" required="true"/>
+            <parameter name="orderRevision" required="true"/>
+            <parameter name="promoCode" required="true"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="orderId"/>
+            <parameter name="orderRevision" type="Integer"/>
+            <parameter name="statusId"><description>The order's status after the edit: a credit check may hold it, and the last open line closed cancels it</description></parameter>
+            <parameter name="promoCodeId"/>
+        </out-parameters>
+        <actions>
+            <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/order/SalesOrderEdits.js').execute('addPromoCode', context)"/>
+            <set field="orderId" from="out.orderId"/>
+            <set field="orderRevision" from="out.orderRevision"/>
+            <set field="statusId" from="out.statusId"/>
+            <set field="promoCodeId" from="out.promoCodeId"/>
+        </actions>
+    </service>
+    <!-- hemp: mr-mantle:process/EditOrder -->
+    <service verb="remove" noun="SalesOrderPromoCode" allow-remote="false">
+        <description>A promotion code taken off an order with its discounts. Refuses as add#SalesOrderPromoCode does.</description>
+        <in-parameters>
+            <parameter name="orderId" required="true"/>
+            <parameter name="orderRevision" required="true"/>
+            <parameter name="promoCodeId" required="true"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="orderId"/>
+            <parameter name="orderRevision" type="Integer"/>
+            <parameter name="statusId"><description>The order's status after the edit: a credit check may hold it, and the last open line closed cancels it</description></parameter>
+        </out-parameters>
+        <actions>
+            <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/order/SalesOrderEdits.js').execute('removePromoCode', context)"/>
+            <set field="orderId" from="out.orderId"/>
+            <set field="orderRevision" from="out.orderRevision"/>
+            <set field="statusId" from="out.statusId"/>
+        </actions>
+    </service>
+    <!-- hemp: mr-mantle:process/EditOrder -->
+    <service verb="cancel" noun="SalesOrder" allow-remote="false">
+        <description>The whole order cancelled with its reason (cancel#Order), while nothing of it is shipped, picked, billed or
+            returned. Its payments stay as they are, for Accounting to void or refund. Refuses as store#SalesOrderLine does.</description>
+        <in-parameters>
+            <parameter name="orderId" required="true"/>
+            <parameter name="orderRevision" required="true"/>
+            <parameter name="reason" required="true"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="orderId"/>
+            <parameter name="orderRevision" type="Integer"/>
+            <parameter name="statusId"><description>The order's status after the edit: a credit check may hold it, and the last open line closed cancels it</description></parameter>
+        </out-parameters>
+        <actions>
+            <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/order/SalesOrderEdits.js').execute('cancelOrder', context)"/>
+            <set field="orderId" from="out.orderId"/>
+            <set field="orderRevision" from="out.orderRevision"/>
+            <set field="statusId" from="out.statusId"/>
+        </actions>
+    </service>
+    <service verb="get" noun="SalesOrderEditOptions" allow-remote="false" read-only="true">
+        <description>What an editor's dialogs choose from, for the part named (else the first): the customer's current addresses and
+            phone numbers, the delivery methods (of the store, with the carriers' rates when getRates is true), the payers' payment
+            methods with their last digits only, the payment instruments, signature choices and settlement terms. Each option is
+            {value, label}; a delivery option also has carrierPartyId, shipmentMethodEnumId and shippingTotal. Needs
+            SALES_ORDER_EDIT on an order the caller may change.</description>
+        <in-parameters>
+            <parameter name="orderId" required="true"/>
+            <parameter name="orderPartSeqId"/>
+            <parameter name="getRates" type="Boolean" default="false"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="orderPartSeqId"/>
+            <parameter name="addressOptions" type="List"/>
+            <parameter name="phoneOptions" type="List"/>
+            <parameter name="deliveryOptions" type="List"/>
+            <parameter name="paymentMethodOptions" type="List"/>
+            <parameter name="instrumentOptions" type="List"/>
+            <parameter name="signatureOptions" type="List"/>
+            <parameter name="termOptions" type="List"/>
+        </out-parameters>
+        <actions>
+            <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/order/SalesOrderEdits.js').execute('editOptions', context)"/>
+            <set field="orderPartSeqId" from="out.orderPartSeqId"/>
+            <set field="addressOptions" from="out.addressOptions"/>
+            <set field="phoneOptions" from="out.phoneOptions"/>
+            <set field="deliveryOptions" from="out.deliveryOptions"/>
+            <set field="paymentMethodOptions" from="out.paymentMethodOptions"/>
+            <set field="instrumentOptions" from="out.instrumentOptions"/>
+            <set field="signatureOptions" from="out.signatureOptions"/>
+            <set field="termOptions" from="out.termOptions"/>
+        </actions>
+    </service>
+
+    <!-- ===== the order's lifecycle ===== -->
     <service verb="place" noun="SalesOrder" allow-remote="false">
         <description>Place a direct order draft through place#Order (impl-sales §2: every placement goes through it), at the
             revision read. Needs SALES_ORDER_EDIT on an order the caller may change; refuses one that is not a direct draft
@@ -140,6 +468,7 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="orderId" required="true"/>
             <parameter name="orderRevision" required="true"/>
+            <parameter name="orderPartSeqId"><description>The part, else the order's first</description></parameter>
             <parameter name="facilityId"/>
         </in-parameters>
         <out-parameters>
@@ -155,8 +484,8 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="check" noun="SalesOrderAddress" allow-remote="false">
-        <description>Check a sales order's ship-to with the carrier gateway when the order is taken (Big-Reviews1 E:C1-9): the first
-            part's address, sent to the order's own gateway (the store's for the part's carrier, else the seller's
+        <description>Check a sales order's ship-to with the carrier gateway when the order is taken: the part's
+            address, sent to the order's own gateway (the store's for the part's carrier, else the seller's
             DefaultShipmentGatewayConfigId; never one the caller names), through validate#PostalAddress without the order, so
             nothing of the order changes: the gateway's answer is the address's trust and message, and an address it corrects is
             the customer's new address, a draft answered as correction that confirm#SalesOrderAddress puts on the order once a
@@ -166,6 +495,7 @@ along with this software (see the LICENSE.md file). If not, see
             (GATEWAY_UNAVAILABLE). The gateway's message is its own text, answered as text.</description>
         <in-parameters>
             <parameter name="orderId" required="true"/>
+            <parameter name="orderPartSeqId"><description>The part, else the order's first</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="orderId"/>
@@ -198,6 +528,7 @@ along with this software (see the LICENSE.md file). If not, see
             order the caller may change (RECORD_UNAVAILABLE, PERMISSION_DENIED), open or a direct draft (ORDER_NOT_OPEN).</description>
         <in-parameters>
             <parameter name="orderId" required="true"/>
+            <parameter name="orderPartSeqId"><description>The part, else the order's first</description></parameter>
             <parameter name="contactMechId" required="true"/>
         </in-parameters>
         <out-parameters>
@@ -254,13 +585,15 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="hold" noun="SalesOrder" allow-remote="false">
-        <description>Put an order the caller sees on a Manual or a Change hold with its reason, through hold#Order (which needs the
+        <description>Put an order the caller sees in Sales or changes at the order desk on a Manual or a Change hold with its reason,
+            through hold#Order (which needs the
             type's permission: ORDER_APPROVE, or SALES_ORDER_APPROVE in a sales scope that covers the seller, for Manual
-            (PurchaseOrders.js manualHoldAllowed), ORDER_CHANGE_HOLD_RELEASE or SALES_ORDER_CHANGE for Change, and checks the
+            (PurchaseOrders.js manualHoldAllowed), ORDER_CHANGE_HOLD_RELEASE, ORDER_CHANGE_APPLY or SALES_ORDER_CHANGE for Change, and checks the
             order's organization). Sales never places a Credit, Purchase or Payment hold (HOLD_TYPE_INVALID); a comment is required
             (COMMENT_REQUIRED).</description>
         <in-parameters>
             <parameter name="orderId" required="true"/>
+            <parameter name="orderRevision"><description>The revision read; another edit since is REVISION_CHANGED</description></parameter>
             <parameter name="holdTypeEnumId"/>
             <parameter name="holdComment" required="true"/>
         </in-parameters>
@@ -281,12 +614,14 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="release" noun="SalesOrderHold" allow-remote="false">
-        <description>Release a Manual or a Change hold of an order the caller sees with a comment, through release#OrderHold (the
+        <description>Release a Manual or a Change hold of an order the caller sees in Sales or changes at the order desk with a comment,
+            through release#OrderHold (the
             type's permission, the order's organization; the order returns where it was once no other hold is open). Another
             type's hold is its owner's (HOLD_TYPE_DENIED); another organization's hold, or one of an order the caller does not see,
             answers as missing (HOLD_UNAVAILABLE).</description>
         <in-parameters>
             <parameter name="orderHoldReasonId" required="true"/>
+            <parameter name="orderRevision"><description>The revision read; another edit since is REVISION_CHANGED</description></parameter>
             <parameter name="releaseComment" required="true"/>
         </in-parameters>
         <out-parameters>
@@ -304,7 +639,7 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="cancel" noun="SalesOrderRemainder" allow-remote="false">
         <description>Cancel what is left of an open order the caller may change (SALES_ORDER_EDIT on an assigned order): each line's
             quantity not yet issued, through cancel#OrderItem, the shipped and billed history kept (design §6). Refuses an order
-            that is not open (ORDER_NOT_OPEN), a stale revision (REVISION_CHANGED) and one with nothing left (NOTHING_TO_CANCEL).</description>
+            that is not open (ORDER_NOT_OPEN), an approved one at the order desk (ORDER_APPROVED: propose a change), a stale revision (REVISION_CHANGED) and one with nothing left (NOTHING_TO_CANCEL).</description>
         <in-parameters>
             <parameter name="orderId" required="true"/>
             <parameter name="orderRevision" required="true"/>

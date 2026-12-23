@@ -24,6 +24,8 @@
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const salesAccess = ec.resource.script("component://mr-mantle/service/mantle/sales/SalesAccess.js")
 const {find, one, rows, denied, call, ms} = lib
+const orderFacts = ec.resource.script("component://mr-mantle/service/mantle/order/OrderFacts.js")
+const {addressText, correctionOf, shipToOf} = orderFacts
 const approvals = () => ec.resource.script("component://mr-mantle/service/mantle/order/SalesApprovals.js")
 const quotes = () => ec.resource.script("component://mr-mantle/service/mantle/order/SalesQuotes.js")
 const confirmations = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderConfirmations.js")
@@ -57,9 +59,13 @@ const lists = {
     cancelled: ["OrderCancelled"]
 }
 
-const {blank, textOrNull: text, yes: flag, enumText, statusText} = ec.resource.script(
-    "component://framework/service/org/moqui/ScriptLib.js"
-)
+const {
+    blank,
+    textOrNull: text,
+    yes: flag,
+    enumText,
+    statusText
+} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const L = value => ec.l10n.localize(value)
 const revisionOf = order => Number(order?.orderRevision ?? 1)
 const partyName = partyId => (partyId ? lib.partyNames([partyId])[partyId] || partyId : "")
@@ -139,31 +145,11 @@ function requireDirectDraft(so) {
     if (!isDirectDraft(so))
         denied("ORDER_NOT_DRAFT", "Order " + so.order.orderId + " is " + orderText(so.order.statusId) + ", not a draft")
 }
-// The order as the quote line editor reads a draft (SalesQuotes.js storeLineOf).
-const asDraft = so => ({
-    order: so.order,
-    part: so.part,
-    organizationPartyId: so.organizationPartyId,
-    customerPartyId: so.customerPartyId,
-    canEdit: so.canEdit
-})
 const linesOf = orderId => rows(ITEM, {orderId}).filter(item => lineTypes.includes(item.itemTypeEnumId) && !item.parentItemSeqId)
 
-// ===== create#SalesOrder, its lines, place#SalesOrder =====
+// ===== create#SalesOrder, place#SalesOrder =====
 function createOrder(p) {
     return quotes().createDraft(p)
-}
-function storeLine(p) {
-    const userScope = salesAccess.scope()
-    const so = salesAccess.requireOrder(userScope, text(p.orderId), true)
-    requireDirectDraft(so)
-    return quotes().storeLineOf(userScope, asDraft(so), p)
-}
-function deleteLine(p) {
-    const userScope = salesAccess.scope()
-    const so = salesAccess.requireOrder(userScope, text(p.orderId), true)
-    requireDirectDraft(so)
-    return quotes().deleteLineOf(asDraft(so), p)
 }
 // The outcome of a placement or an approval: placed, approved or held (the order or a part on hold, or a hold open).
 function outcomeOf(orderId) {
@@ -187,7 +173,7 @@ function outcomeOf(orderId) {
 }
 function placeOrder(p) {
     const userScope = salesAccess.scope()
-    const so = salesAccess.requireOrder(userScope, text(p.orderId), true)
+    const so = salesAccess.requireEditableOrder(userScope, text(p.orderId))
     requireDirectDraft(so)
     requireRevision(so.order, p.orderRevision)
     if (!linesOf(so.order.orderId).some(item => item.itemTypeEnumId === "ItemProduct"))
@@ -217,53 +203,6 @@ function orderGateway(order, part) {
         }).settingValue
     return gatewayId ? one("mantle.shipment.carrier.ShippingGatewayConfig", {shippingGatewayConfigId: gatewayId}) : null
 }
-const geoName = geoId => (blank(geoId) ? null : one("moqui.basic.Geo", {geoId})?.geoName || geoId)
-// An address in words.
-function addressText(contactMechId) {
-    const address = one("mantle.party.contact.PostalAddress", {contactMechId})
-    if (!address) return contactMechId
-    return [
-        address.toName,
-        address.address1,
-        address.address2,
-        address.city,
-        geoName(address.stateProvinceGeoId),
-        address.postalCode,
-        geoName(address.countryGeoId)
-    ]
-        .filter(value => !blank(value))
-        .join(", ")
-}
-// The carrier's correction of the part's ship-to, waiting for a person to confirm it: the newest postal address of the
-// part's customer that replaces it (ContactMech.replacesContactMechId, as validate#PostalAddress's gateway writes one), or null.
-function correctionOf(part) {
-    const from = part.postalContactMechId
-    if (!from || !part.customerPartyId) return null
-    const owned = new Set(
-        rows("mantle.party.contact.PartyContactMech", {partyId: part.customerPartyId}).map(row => row.contactMechId)
-    )
-    const replacing = rows("mantle.party.contact.ContactMech", {replacesContactMechId: from})
-        .filter(
-            row => owned.has(row.contactMechId) && one("mantle.party.contact.PostalAddress", {contactMechId: row.contactMechId})
-        )
-        .sort((a, b) => String(b.contactMechId).localeCompare(String(a.contactMechId)))
-    return replacing.length ? {contactMechId: replacing[0].contactMechId, text: addressText(replacing[0].contactMechId)} : null
-}
-// The part's ship-to as the order shows it: the address in words, what the last check of it said (the gateway's message
-// is the gateway's own text, shown as text), and the carrier's correction waiting to be confirmed.
-function shipToOf(part) {
-    const contactMechId = part.postalContactMechId
-    if (!contactMechId) return null
-    const mech = one("mantle.party.contact.ContactMech", {contactMechId})
-    return {
-        contactMechId,
-        text: addressText(contactMechId),
-        trustLevelEnumId: mech?.trustLevelEnumId || null,
-        trustText: mech?.trustLevelEnumId ? enumText(mech.trustLevelEnumId) : L("Not checked"),
-        validateMessage: mech?.validateMessage || "",
-        correction: correctionOf(part)
-    }
-}
 // Whether the order's ship-to may be checked or its correction confirmed now: one who may change it, the order a direct draft
 // or open, with an address.
 function addressEditable(so) {
@@ -273,12 +212,19 @@ function addressEditable(so) {
 function addressCheckable(so) {
     return addressEditable(so) && !blank(orderGateway(so.order, so.part)?.validateAddressServiceName)
 }
+// The part a verb is for: the one named, else the order's first.
+function partNamed(target, orderPartSeqId) {
+    if (blank(orderPartSeqId)) return target
+    const part = target.parts.find(row => row.orderPartSeqId === String(orderPartSeqId))
+    if (!part) denied("PART_REQUIRED", "Part " + orderPartSeqId + " is not on order " + target.order.orderId)
+    return Object.assign({}, target, {part})
+}
 // The order a ship-to check or its confirmation is for: one the caller may change (SALES_ORDER_EDIT), a direct draft or open,
-// with a ship-to.
+// with a ship-to on the part named (the first when none is).
 function addressTarget(p) {
     const userScope = salesAccess.scope()
     const orderId = text(p.orderId)
-    const target = salesAccess.requireOrder(userScope, orderId, true)
+    const target = partNamed(salesAccess.requireEditableOrder(userScope, orderId), p.orderPartSeqId)
     if (!isDirectDraft(target) && !openStatuses.includes(target.order.statusId))
         denied("ORDER_NOT_OPEN", "Order " + orderId + " is " + orderText(target.order.statusId))
     if (!target.part.postalContactMechId) denied("ADDRESS_REQUIRED", "Order " + orderId + " has no ship-to address to check")
@@ -373,6 +319,7 @@ function updateFacility(p) {
                 "Quote " + orderId + " is " + statusLabels().statusLabel(target.order.statusId, "salesQuote") + ", not a draft"
             )
     }
+    target = partNamed(target, p.orderPartSeqId)
     requireRevision(target.order, p.orderRevision)
     const facilityId = text(p.facilityId)
     if (!facilityId) denied("FACILITY_REQUIRED", "Choose the facility to ship from")
@@ -432,10 +379,13 @@ function approveOrder(p) {
 // ===== holds =====
 // hold#SalesOrder: a Manual or a Change hold of an order the caller sees (hold#Order checks the type's permission: ORDER_APPROVE,
 // or SALES_ORDER_APPROVE in a sales scope that covers the seller, for Manual; ORDER_CHANGE_HOLD_RELEASE or SALES_ORDER_CHANGE for
-// Change); Sales never places a Credit, Purchase or Payment hold.
+// Change; the order desk's ORDER_CHANGE_APPLY too); Sales never places a Credit, Purchase or Payment hold. A revision given is the
+// one the user read, and must be the order's.
 function holdOrder(p) {
     const userScope = salesAccess.scope()
-    const so = salesAccess.requireOrder(userScope, text(p.orderId))
+    const so = salesAccess.editableOrderOf(userScope, text(p.orderId))
+    if (!so) denied("RECORD_UNAVAILABLE", "Order " + (p.orderId || "") + " is not available")
+    if (!blank(p.orderRevision)) requireRevision(so.order, p.orderRevision)
     const holdTypeEnumId = text(p.holdTypeEnumId) || "OhtManual"
     if (!salesHolds.includes(holdTypeEnumId)) denied("HOLD_TYPE_INVALID", "Sales places a Manual or a Change hold")
     const holdComment = text(p.holdComment)
@@ -448,10 +398,11 @@ function holdOrder(p) {
 function releaseHold(p) {
     const userScope = salesAccess.scope()
     const reason = blank(p.orderHoldReasonId) ? null : one(HOLD, {orderHoldReasonId: String(p.orderHoldReasonId)})
-    const so = reason ? salesAccess.orderOf(userScope, reason.orderId) : null
+    const so = reason ? salesAccess.editableOrderOf(userScope, reason.orderId) : null
     if (!reason || !so) denied("HOLD_UNAVAILABLE", "The hold is not available")
     if (!salesHolds.includes(reason.holdTypeEnumId))
         denied("HOLD_TYPE_DENIED", enumText(reason.holdTypeEnumId) + " holds are released by their owner, not in Sales")
+    if (!blank(p.orderRevision)) requireRevision(so.order, p.orderRevision)
     const releaseComment = text(p.releaseComment)
     if (!releaseComment) denied("COMMENT_REQUIRED", "Give the reason for the release")
     call("mantle.order.OrderServices.release#OrderHold", {orderHoldReasonId: reason.orderHoldReasonId, releaseComment})
@@ -463,9 +414,12 @@ function releaseHold(p) {
 // for an order the caller may change, at its revision, while it is open.
 function cancelRemainder(p) {
     const userScope = salesAccess.scope()
-    const so = salesAccess.requireOrder(userScope, text(p.orderId), true)
+    const so = salesAccess.requireEditableOrder(userScope, text(p.orderId))
     if (!openStatuses.includes(so.order.statusId))
         denied("ORDER_NOT_OPEN", "Order " + so.order.orderId + " is " + orderText(so.order.statusId))
+    // the order desk changes an approved order by a proposed change alone
+    if (so.orderDesk && so.order.statusId === "OrderApproved")
+        denied("ORDER_APPROVED", "Order " + so.order.orderId + " is " + orderText(so.order.statusId) + "; propose a change of it")
     requireRevision(so.order, p.orderRevision)
     let cancelledCount = 0
     for (const item of linesOf(so.order.orderId)) {
@@ -847,24 +801,22 @@ function getOrder(p) {
     const contactPartyId = roleParty(salesAccess.quoteRoles.contact)
     const account = salesAccess.accountOf(userScope, so.customerPartyId)
     const store = order.productStoreId ? one("mantle.product.store.ProductStore", {productStoreId: order.productStoreId}) : null
+    const facts = orderFacts.factsOf(orderId)
     const shippedBy = {}
     const shipmentIds = []
-    for (const row of rows(SOURCE, {orderId})) {
+    for (const row of facts.sources) {
         shippedBy[row.orderItemSeqId] = toDecimal(shippedBy[row.orderItemSeqId] ?? 0).add(toDecimal(row.quantity ?? 0))
         if (!shipmentIds.includes(row.shipmentId)) shipmentIds.push(row.shipmentId)
     }
     const billedBy = {}
-    const invoiceIds = []
-    for (const row of rows(BILLING, {orderId})) {
+    const {invoiceIds} = facts
+    for (const row of facts.billings) {
         billedBy[row.orderItemSeqId] = toDecimal(billedBy[row.orderItemSeqId] ?? 0).add(toDecimal(row.quantity ?? 0))
-        if (row.invoiceId && !invoiceIds.includes(row.invoiceId)) invoiceIds.push(row.invoiceId)
     }
-    const items = rows(ITEM, {orderId})
     // tax as the order totals it (get#OrderTotals, each line rounded to the currency; Big-Reviews1 3.6)
-    const taxTotal = toDecimal(call("mantle.order.OrderServices.get#OrderTotals", {orderId}).taxTotal ?? 0)
-    const lines = items
+    const taxTotal = orderFacts.totalsOf(facts.items, order.currencyUomId).tax
+    const lines = facts.items
         .filter(item => lineTypes.includes(item.itemTypeEnumId) && !item.parentItemSeqId)
-        .sort((a, b) => String(a.orderItemSeqId).localeCompare(String(b.orderItemSeqId)))
         .map(item => {
             const quantity = toDecimal(item.quantity ?? 0)
             const product = item.productId ? one("mantle.product.Product", {productId: item.productId}) : null
@@ -883,22 +835,20 @@ function getOrder(p) {
                 priceSourceText: item.priceSource === "manual" ? L("Entered") : item.priceSource === "free" ? L("Free") : ""
             }
         })
-    const holds = rows(HOLD, {orderId})
-        .filter(row => !row.releasedDate)
-        .map(row => {
-            const holdType = one("moqui.basic.Enumeration", {enumId: row.holdTypeEnumId})
-            return {
-                orderHoldReasonId: row.orderHoldReasonId,
-                holdTypeEnumId: row.holdTypeEnumId,
-                typeText: holdType?.description || row.holdTypeEnumId,
-                comment: row.holdComment || "",
-                placedText: lib.dateText(row.placedDate),
-                canRelease:
-                    salesHolds.includes(row.holdTypeEnumId) &&
-                    ((!!holdType?.enumCode && ec.user.hasPermission(holdType.enumCode)) ||
-                        (row.holdTypeEnumId === "OhtManual" && !!userScope.capabilities.orderApprove))
-            }
-        })
+    const holds = orderFacts.openHolds(facts).map(row => {
+        const holdType = one("moqui.basic.Enumeration", {enumId: row.holdTypeEnumId})
+        return {
+            orderHoldReasonId: row.orderHoldReasonId,
+            holdTypeEnumId: row.holdTypeEnumId,
+            typeText: holdType?.description || row.holdTypeEnumId,
+            comment: row.holdComment || "",
+            placedText: lib.dateText(row.placedDate),
+            canRelease:
+                salesHolds.includes(row.holdTypeEnumId) &&
+                ((!!holdType?.enumCode && ec.user.hasPermission(holdType.enumCode)) ||
+                    (row.holdTypeEnumId === "OhtManual" && !!userScope.capabilities.orderApprove))
+        }
+    })
     const waiting = ["OrderPlaced", "OrderHold"].includes(order.statusId)
     const approval = waiting ? approvals().orderApprovalOf(userScope, order, part) : null
     const warnings = waiting ? warningsOf(orderId) : []
@@ -930,7 +880,7 @@ function getOrder(p) {
           })
         : []
     const payments = money
-        ? ec.resource.script("component://mr-mantle/service/mantle/order/OrderGroups.js").displayPayments(orderId).map(payment => ({
+        ? facts.payments.map(payment => ({
               paymentId: payment.paymentId,
               statusText: statusText(payment.statusId),
               amountText: moneyText(payment.amount ?? 0, payment.amountUomId || order.currencyUomId)
@@ -1176,8 +1126,6 @@ function workSummary(p) {
 
 const operations = {
     createOrder,
-    storeLine,
-    deleteLine,
     placeOrder,
     updateFacility,
     checkAddress,
@@ -1203,6 +1151,20 @@ const operations = {
     systemApproval,
     // P11: respond#Quote's net-terms option (SalesQuoteIssues.js)
     approveAccepted,
+    // the edits of an order (SalesOrderEdits.js) and the order record (OrderRecords.js)
+    openStatuses,
+    salesHolds,
+    requireRevision,
+    revisionOf,
+    isDirectDraft,
+    orderText,
+    kindText,
+    addressCheckable,
+    addressEditable,
+    partEditable,
+    salesOwned,
+    warningsOf,
+    confirmable,
     execute: (op, parameters) => {
         if (!operations[op]) throw new Error("Unknown sales order operation " + op)
         return operations[op](parameters || {})

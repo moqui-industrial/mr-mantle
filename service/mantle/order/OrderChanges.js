@@ -89,7 +89,6 @@ const financePermissions = ["ACCOUNTING_VIEW", "RECEIVABLE_VIEW"]
 // a completed order may still have a package not shipped (pack#Shipment completes the part); its shipped lines are refused
 const changeableOrderStatuses = ["OrderOpen", "OrderPlaced", "OrderProcessing", "OrderApproved", "OrderHold", "OrderCompleted"]
 const shippedStatuses = ["ShipShipped", "ShipDelivered"]
-const deadShipmentStatuses = ["ShipCancelled", "ShipRejected"]
 const substituteTypes = ["PatEquivalent", "PatReplacement"]
 const defaultApprovalDays = 7
 
@@ -283,65 +282,8 @@ const openStatuses = ["ReqSubmitted", "ReqWaitingCustomer"]
 
 // ===== the facts of an order line =====
 // What a line has: its quantity, cancelled, reserved, picked, issued (packed on a shipment not shipped yet), shipped and
-// billed (on a finalized invoice, or one still in process from the pack), and the shipments it is on.
-function lineFacts(orderId, orderItemSeqId) {
-    const item = one(ORDER_ITEM, {orderId, orderItemSeqId})
-    if (!item) return null
-    const reserved = rows("mantle.product.issuance.AssetReservation", {orderId, orderItemSeqId}).reduce(
-        (sum, row) => sum + number(row.quantity),
-        0
-    )
-    const sources = rows(SOURCE, {orderId, orderItemSeqId}).filter(row => row.statusId !== "SisCancelled")
-    const shipments = new Map()
-    const shipmentOf = shipmentId => {
-        if (!shipmentId) return null
-        if (!shipments.has(shipmentId)) shipments.set(shipmentId, one(SHIPMENT, {shipmentId}))
-        return shipments.get(shipmentId)
-    }
-    const liveSources = sources.filter(row => !deadShipmentStatuses.includes(shipmentOf(row.shipmentId)?.statusId))
-    const picked = liveSources.reduce((sum, row) => sum + number(row.quantityPicked), 0)
-    let issued = 0,
-        shipped = 0
-    const packed = new Map()
-    for (const issuance of rows("mantle.product.issuance.AssetIssuance", {orderId, orderItemSeqId})) {
-        const quantity = number(issuance.quantity)
-        if (quantity <= 0) continue
-        issued += quantity
-        const shipment = shipmentOf(issuance.shipmentId)
-        if (!shipment || shippedStatuses.includes(shipment.statusId)) shipped += quantity
-        else packed.set(shipment.shipmentId, (packed.get(shipment.shipmentId) || 0) + quantity)
-    }
-    let billedFinal = 0,
-        billedInProcess = 0
-    for (const billing of rows("mantle.order.OrderItemBilling", {orderId, orderItemSeqId})) {
-        const invoice = one("mantle.account.invoice.Invoice", {invoiceId: billing.invoiceId})
-        if (!invoice || invoice.statusId === "InvoiceCancelled") continue
-        if (invoice.statusId === "InvoiceInProcess") billedInProcess += number(billing.quantity)
-        else billedFinal += number(billing.quantity)
-    }
-    const short = liveSources
-        .flatMap(row => rows(EXCEPTION, {shipmentItemSourceId: row.shipmentItemSourceId}))
-        .reduce((sum, row) => sum + number(row.quantityShort), 0)
-    const quantity = number(item.quantity)
-    return {
-        item,
-        orderItemSeqId: String(orderItemSeqId),
-        productId: item.productId,
-        quantity,
-        cancelled: number(item.quantityCancelled),
-        reserved,
-        picked,
-        issued,
-        shipped,
-        packed,
-        billedFinal,
-        billedInProcess,
-        short,
-        open: Math.max(0, quantity - issued),
-        sources: liveSources,
-        shipments
-    }
-}
+// billed (on a finalized invoice, or one still in process from the pack), and the shipments it is on (OrderFacts.js).
+const {lineFacts} = ec.resource.script("component://mr-mantle/service/mantle/order/OrderFacts.js")
 // The fingerprint of the fulfillment facts a preview shows and apply compares (STOCK_CHANGED).
 const factsVersion = facts =>
     lib.hash(facts.map(f => [f.orderItemSeqId, f.quantity, f.cancelled, f.reserved, f.picked, f.issued, f.shipped, f.short]))
@@ -593,7 +535,8 @@ function linesFrom(p, kind) {
 const proposedBy = (request, partyId) =>
     (!!partyId && partyId === request.filedByPartyId) ||
     (!!ec.user.userId && engine().contributorsOf(REQUEST, request.requestId).includes(ec.user.userId))
-function save(p) {
+// ask: whether the approvers are asked now (propose asks them itself, only when the change is not applied at once).
+function save(p, ask = true) {
     const existing = blank(p.requestId) ? null : changeOf(p.requestId, {lock: true, scoped: hasAny(readPermissions)})
     const orderId = existing ? existing.so.orderId : text(p.orderId)
     const staff = has("ORDER_CHANGE_REQUEST")
@@ -756,7 +699,7 @@ function save(p) {
         applyChange(changeOf(requestId, {lock: true, lockOrder: true, scoped: false}), {sourceRevision: revision}, {policy: true})
         result = Object.assign(result, {statusId: "ReqCompleted", immediate: true, stateText: "Cancelled"})
     } else {
-        result.notifiedCount = askApproval(ch)
+        result.notifiedCount = ask ? askApproval(ch) : 0
         result.stateText = staff || salesFiler ? stateTexts.requested : "Cancellation requested"
     }
     if (operation) lib.complete(operation, REQUEST, requestId, result)
@@ -944,6 +887,87 @@ function apply(p) {
     const result = applyChange(ch, p, {policy: false})
     lib.complete(operation, REQUEST, ch.requestId, result)
     return Object.assign(result, {alreadyApplied: false})
+}
+// ===== propose =====
+// Why the user may not decide and apply a change of the kind at once: null when the organization's ServicePolicy allows
+// self-approval (orderChangeSelfApproval) and they hold the kind's approval, its owner's apply permission and the release of the
+// Change hold an apply places.
+function oneStepRefusal(so, kind) {
+    if (cases().policyOf(so.organizationPartyId)?.orderChangeSelfApproval !== "Y")
+        return {code: "SELF_APPROVAL", message: "Another approver decides a change you propose"}
+    const permission = approvePermission(kind)
+    if (!has(permission)) return {code: "PERMISSION_DENIED", message: permission + " is required to approve it"}
+    if (appliedKinds.includes(kind) ? !has("ORDER_CHANGE_APPLY") : !sales().mayApply({so}))
+        return {
+            code: "PERMISSION_DENIED",
+            message: (appliedKinds.includes(kind) ? "ORDER_CHANGE_APPLY" : "SALES_ORDER_CHANGE") + " is required to apply it"
+        }
+    if (!has("ORDER_CHANGE_HOLD_RELEASE"))
+        return {code: "PERMISSION_DENIED", message: "ORDER_CHANGE_HOLD_RELEASE is required to apply it"}
+    return null
+}
+// The kinds of change the user may propose of an order, each with whether they may also approve and apply it at once (oneStep),
+// and why none may be proposed now, "" when one may: {kinds: [{value, label, oneStep}], reason}.
+function proposals(orderId) {
+    let so
+    try {
+        so = orderOf(orderId)
+    } catch (error) {
+        if (lib.reasonCode(error) !== "RECORD_UNAVAILABLE") throw error
+        return {kinds: [], reason: ""}
+    }
+    const kinds = has("ORDER_CHANGE_REQUEST")
+        ? Object.keys(kindActions)
+        : sales().canFile(so.orderId)
+          ? Object.keys(kindActions).filter(kind => !appliedKinds.includes(kind))
+          : []
+    return {
+        kinds: kinds.map(kind => ({value: kind, label: enumText(kind), oneStep: !oneStepRefusal(so, kind)})),
+        reason: changeableOrderStatuses.includes(so.order.statusId)
+            ? ""
+            : "Order " + so.orderId + " is " + statusText(so.order.statusId) + " and takes no change"
+    }
+}
+// propose#OrderChange: a change filed from its order, and with applyNow also approved and applied, all in the one transaction and
+// by the same checks as the three steps. One that cannot go through at once (another approver decides, a conflict with the order as
+// it is) is filed and waits, with the reason.
+function propose(p) {
+    const now = truthy(p.applyNow)
+    if (now && blank(p.expectedOrderRevision)) denied("REVISION_REQUIRED", "Reload the order and try again")
+    const filed = save(Object.assign({}, p, {requestId: null}), !now)
+    const ch = changeOf(filed.requestId, {scoped: false})
+    const answer = extra =>
+        Object.assign(
+            {
+                requestId: filed.requestId,
+                sourceRevision: filed.sourceRevision,
+                outcome: "waiting",
+                conflicts: [],
+                reason: "",
+                orderId: ch.so.orderId
+            },
+            extra
+        )
+    if (filed.alreadyApplied || filed.immediate || !now)
+        return answer({outcome: ch.request.statusId === "ReqCompleted" ? "applied" : "waiting"})
+    const waits = (reason, conflicts = []) => {
+        askApproval(ch)
+        return answer({reason, conflicts})
+    }
+    const refused = oneStepRefusal(ch.so, ch.kind)
+    if (refused) return waits(refused.message)
+    const seen = preview({requestId: ch.requestId}).preview
+    if (seen.conflicts.length) return waits(seen.conflicts[0].message, seen.conflicts)
+    if (!decide({requestId: ch.requestId, sourceRevision: filed.sourceRevision, decision: "approve"}).complete)
+        return waits("Another approver decides it too")
+    apply({
+        requestId: ch.requestId,
+        sourceRevision: filed.sourceRevision,
+        previewVersion: seen.previewVersion,
+        confirmed: "Y",
+        operationKey: "propose:" + ch.requestId
+    })
+    return answer({outcome: "applied"})
 }
 // The checks under the lock and the writes; a policy decision (a customer's immediate cancel) skips the user's preview.
 function applyChange(ch, p, options) {
@@ -1609,6 +1633,7 @@ const salesTools = {
 }
 const operations = {
     save,
+    propose,
     withdraw,
     get,
     preview,
@@ -1628,6 +1653,10 @@ const operations = {
     linesOf,
     stateOf,
     changeOf,
+    // the kinds an order's page offers to propose (OrderRecords.js)
+    proposals,
+    // a direct edit takes the same locks in the same order (SalesOrderEdits.js)
+    lockShipmentsOf,
     // each operation checks its own permission and organization, and reads and writes with artifact authorization off
     execute: (op, parameters) => {
         if (!operations[op]) throw new Error("Unknown order change operation " + op)

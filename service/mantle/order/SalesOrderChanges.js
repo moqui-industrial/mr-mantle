@@ -3,8 +3,8 @@
 // OrderChanges.js files a proposal of any kind and decides the commercial kinds under SALES_APPROVE; this module is the order owner's
 // part of the same services, which OrderChanges.js calls for the commercial kinds (price, quantity increase and a new line, ship
 // date, address, ship method, carrier):
-// - who may file one (canFile: SALES_ORDER_CHANGE in the seller's sales scope, or the order's editor in Sales) and who reads one
-//   (seesOrder: a Sales reader who sees the order), beside Customer Service's permissions;
+// - who may file one (canFile: SALES_ORDER_CHANGE in the seller's sales scope, or the order's editor in Sales or at the order desk)
+//   and who reads one (seesOrder: a Sales reader who sees the order), beside Customer Service's permissions;
 // - each kind's fields when it is filed (validateSave) and its conflicts against the order as it is now (checkLines): an active pick
 //   (ACTIVE_PICK), a shipped quantity (ALREADY_SHIPPED), a finalized invoice (BILLING_CONFLICT), a packed quantity whose draft invoice
 //   only a receivables editor may release (BILLING_CONFLICT), a new line's product or price (PRODUCT_NOT_USABLE, PRICE_UNAVAILABLE);
@@ -62,12 +62,11 @@ function seesOrder(orderId) {
     const userScope = salesAccess.scope()
     return !!userScope.capabilities.anyRead && !!salesAccess.orderOf(userScope, orderId)
 }
-// Whether the user may file a commercial change of the order in Sales: SALES_ORDER_CHANGE in the seller's sales scope, or the order's
-// editor (SALES_ORDER_EDIT on an order of theirs or their team's, or the organization's for SALES_TEAM_VIEW).
+// Whether the user may file a commercial change of the order: SALES_ORDER_CHANGE in the seller's sales scope, or the order's editor
+// (SALES_ORDER_EDIT on an order of theirs or their team's, on the organization's for SALES_TEAM_VIEW, or at the order desk).
 function canFile(orderId) {
     const userScope = salesAccess.scope()
-    if (!userScope.capabilities.anyRead || blank(orderId)) return false
-    const found = salesAccess.orderOf(userScope, orderId)
+    const found = blank(orderId) ? null : salesAccess.editableOrderOf(userScope, orderId)
     if (!found) return false
     return !!userScope.capabilities.orderChange || !!found.canEdit
 }
@@ -125,25 +124,31 @@ function validateSave(so, kind, lines, p) {
     if (!partKinds.includes(kind)) return {orderPartSeqId: null}
     const part = partOf(so, p.orderPartSeqId)
     if (kind === "OckAddress") {
-        const contactMechId = text(p.addressContactMechId)
-        if (!contactMechId) denied("ADDRESS_REQUIRED", "Choose the new ship-to address")
-        const isAddress = !!one("mantle.party.contact.PostalAddress", {contactMechId})
-        const customerOwns = rows("mantle.party.contact.PartyContactMech", {partyId: part.customerPartyId, contactMechId}).some(
-            row => lib.active(row)
-        )
-        if (!isAddress || !customerOwns) denied("ADDRESS_INVALID", "The address is not one of the customer's")
-    } else if (kind === "OckShipMethod") {
-        const method = blank(p.shipmentMethodEnumId) ? null : one("moqui.basic.Enumeration", {enumId: p.shipmentMethodEnumId})
-        if (method?.enumTypeId !== "ShipmentMethod") denied("METHOD_INVALID", "Choose a ship method")
-    } else if (kind === "OckCarrier") {
-        const carrierPartyId = text(p.carrierPartyId)
-        if (
-            !carrierPartyId ||
-            (carrierPartyId !== "_NA_" && !one("mantle.party.PartyRole", {partyId: carrierPartyId, roleTypeId: "Carrier"}))
-        )
-            denied("CARRIER_INVALID", "Choose a carrier")
-    }
+        requireCustomerAddress(part, text(p.addressContactMechId))
+    } else if (kind === "OckShipMethod") requireMethod(text(p.shipmentMethodEnumId))
+    else if (kind === "OckCarrier") requireCarrier(text(p.carrierPartyId))
     return {orderPartSeqId: part.orderPartSeqId}
+}
+// What a part's delivery may be changed to, here and by a direct edit (SalesOrderEdits.js): a current postal address of its
+// customer, a shipment method, a carrier (or none, _NA_).
+function requireCustomerAddress(part, contactMechId) {
+    if (!contactMechId) denied("ADDRESS_REQUIRED", "Choose the new ship-to address")
+    const isAddress = !!one("mantle.party.contact.PostalAddress", {contactMechId})
+    const customerOwns = rows("mantle.party.contact.PartyContactMech", {partyId: part.customerPartyId, contactMechId}).some(row =>
+        lib.active(row)
+    )
+    if (!isAddress || !customerOwns) denied("ADDRESS_INVALID", "The address is not one of the customer's")
+}
+function requireMethod(shipmentMethodEnumId) {
+    const method = shipmentMethodEnumId ? one("moqui.basic.Enumeration", {enumId: shipmentMethodEnumId}) : null
+    if (method?.enumTypeId !== "ShipmentMethod") denied("METHOD_INVALID", "Choose a ship method")
+}
+function requireCarrier(carrierPartyId) {
+    if (
+        !carrierPartyId ||
+        (carrierPartyId !== "_NA_" && !one("mantle.party.PartyRole", {partyId: carrierPartyId, roleTypeId: "Carrier"}))
+    )
+        denied("CARRIER_INVALID", "Choose a carrier")
 }
 
 // ===== the order as it is now =====
@@ -767,5 +772,9 @@ function checkInvoice(p) {
     validateSave,
     checkLines,
     effects,
-    apply
+    apply,
+    // the same checks of a direct edit (SalesOrderEdits.js)
+    requireCustomerAddress,
+    requireMethod,
+    requireCarrier
 })

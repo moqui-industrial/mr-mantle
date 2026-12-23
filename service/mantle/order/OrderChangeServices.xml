@@ -44,8 +44,8 @@ along with this software (see the LICENSE.md file). If not, see
             revision, so earlier decisions no longer count; an applied, withdrawn or rejected one is refused (CHANGE_CLOSED).
             The proposal goes to its approvers (OrderChangeApproval): ORDER_CHANGE_APPROVE holders for cancel and substitute,
             SALES_APPROVE holders for the commercial kinds. Requires ORDER_CHANGE_REQUEST and an order of the user's
-            organizations, or for a commercial kind (impl-sales P14) SALES_ORDER_CHANGE or the order's editor in Sales
-            (SALES_ORDER_EDIT on an order of the user's sales scope they may change); without them a customer contact (the customer's own party, or a current contact or employee of it)
+            organizations, or for a commercial kind (impl-sales P14) SALES_ORDER_CHANGE or the order's editor in Sales or at
+            the order desk (SALES_ORDER_EDIT on an order they may change); without them a customer contact (the customer's own party, or a current contact or employee of it)
             may file a cancel of their own order, which under the organization's ServicePolicy.customerImmediateCancel (off by
             default) is applied at once, with the policy as its decision, while nothing on its lines is reserved, picked,
             shipped or invoiced and the order is not approved (immediate); otherwise it waits for an agent ("Cancellation
@@ -83,6 +83,49 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <set field="saved" from="ec.resource.script('component://mr-mantle/service/mantle/order/OrderChanges.js').execute('save', context)"/>
             <script>ec.context.putAll(saved)</script>
+        </actions>
+    </service>
+    <!-- hemp: mr-mantle:process/OrderChange -->
+    <service verb="propose" noun="OrderChange" allow-remote="false">
+        <description>Propose a change from its order and line, and with applyNow approve and apply it at once, in one transaction.
+            It files the proposal as save#OrderChange does, with its checks and refusals; at once it then needs what the three
+            steps need: the organization's ServicePolicy.orderChangeSelfApproval, the kind's approval permission
+            (ORDER_CHANGE_APPROVE, SALES_APPROVE for a commercial kind), its apply permission (ORDER_CHANGE_APPLY,
+            SALES_ORDER_CHANGE for a commercial kind) and ORDER_CHANGE_HOLD_RELEASE, and the order's revision as read (REVISION_REQUIRED, STALE_ORDER). A
+            proposal that may not be approved or applied by the user, or that conflicts with the order as it is (picked,
+            shipped, billed), is filed and waits for its approvers (outcome waiting, with the reason and the conflicts).</description>
+        <in-parameters>
+            <parameter name="orderId" required="true"/>
+            <parameter name="orderChangeKindEnumId" required="true"/>
+            <parameter name="expectedOrderRevision" type="Integer"/>
+            <parameter name="applyNow" type="Boolean" default="false"/>
+            <parameter name="reason"/>
+            <parameter name="cancellationReason"/>
+            <parameter name="customerConsentRef"/>
+            <parameter name="addressContactMechId"/>
+            <parameter name="shipmentMethodEnumId"/>
+            <parameter name="carrierPartyId"/>
+            <parameter name="orderPartSeqId"/>
+            <parameter name="caseRequestId"/>
+            <parameter name="lines" type="List"><description>As save#OrderChange takes them</description></parameter>
+            <parameter name="operationKey"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="orderId"/>
+            <parameter name="requestId"/>
+            <parameter name="sourceRevision" type="Long"/>
+            <parameter name="outcome"><description>applied or waiting</description></parameter>
+            <parameter name="reason"><description>Why it waits, when it was to be applied at once</description></parameter>
+            <parameter name="conflicts" type="List"><description>Each {code, message}</description></parameter>
+        </out-parameters>
+        <actions>
+            <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/order/OrderChanges.js').execute('propose', context)"/>
+            <set field="orderId" from="out.orderId"/>
+            <set field="requestId" from="out.requestId"/>
+            <set field="sourceRevision" from="out.sourceRevision"/>
+            <set field="outcome" from="out.outcome"/>
+            <set field="reason" from="out.reason"/>
+            <set field="conflicts" from="out.conflicts"/>
         </actions>
     </service>
     <service verb="withdraw" noun="OrderChange" allow-remote="false">

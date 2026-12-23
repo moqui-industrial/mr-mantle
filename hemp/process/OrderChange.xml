@@ -22,6 +22,7 @@ along with this software (see the LICENSE.md file). If not, see
     <link type="designs" ref="story/ManageOrders#a476p"/>
     <link type="designs" ref="story/ManageOrders#a0c8p"/>
     <link type="implements" artifact="service:mantle.order.OrderChangeServices.save#OrderChange"/>
+    <link type="implements" artifact="service:mantle.order.OrderChangeServices.propose#OrderChange"/>
     <link type="implements" artifact="service:mantle.order.OrderChangeServices.preview#OrderChange"/>
     <link type="implements" artifact="service:mantle.order.OrderChangeServices.decide#OrderChange"/>
     <link type="implements" artifact="service:mantle.order.OrderChangeServices.apply#OrderChange"/>
@@ -33,6 +34,8 @@ along with this software (see the LICENSE.md file). If not, see
     <step id="tsuzs"><text>Work out the new prices, tax and total.</text></step>
     <step id="tjpl2"><text>Have someone else approve it; the approval holds for some days. A customer's own
         cancellation of an order not approved yet is applied at once where the organization allows that.</text></step>
+    <step id="tn7qk"><text>Where the organization lets people approve their own changes and the clerk may approve and
+        apply this kind, propose, approve and apply it in one step; otherwise leave it waiting and say why.</text></step>
     <step id="tls5y"><text>Refuse when the order, its stock, its shipments or its invoices changed since the
         proposal.</text></step>
     <step id="t8ukj"><text>Hold the order while the change is applied.</text></step>
