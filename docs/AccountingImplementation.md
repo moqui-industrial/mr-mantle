@@ -854,6 +854,12 @@ caller are scoped (F6), and answers `asOf` with `complete` and the reasons a fig
 - **`get#PeriodSeriesSummary`** totals the same rows by period and class; `get#AccountLedgerInfo` opens from the period's
   summary row and reads its entries by book day; a reader without `PAYROLL_VIEW` gets payroll's as one "Payroll" line after
   the opening balance, so the account adds up.
+- **What is stored is everyone's.** A balance, total or count that is stored, or that decides a change, is made from every
+  record, whatever its user is shown (payroll's, `PayrollOrigin.js`): the recalculations of an account's balances
+  (`recalculate#GlAccountOrgSummaries`, `recalculate#GlAccountOrgTimePeriodAmounts`), the unposted transactions a period or
+  a journal closes with, an invoice's and a payment's applied totals, the reversal of an application's postings, the refunds
+  and payments already made for a payment or invoice, a bank line's candidates and a payment method's open payments. Such a
+  read has authorization off, after the service's own check of the user.
 - **`run#PostedAmountSummary`** answers each account's posted debits, credits, net and balance before and after, in one
   currency, by book day (`PostedAmountSummary` gained `accountingDate` and `isPosted` for its conditions); a fiscal period
   sets the days; without one the through date is included, as it always was.

@@ -312,8 +312,10 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- NOTE: out paymentMethodId set from service-call.@out-map=context -->
 
             <if condition="origPaymentMethodId &amp;&amp; origPaymentMethodId != paymentMethodId">
-                <!-- update Payment.paymentMethodId and .toPaymentMethodId on open Payment records -->
-                <entity-find entity-name="mantle.account.payment.Payment" list="paymentList">
+                <!-- update Payment.paymentMethodId and .toPaymentMethodId on open Payment records, on those the user is not shown
+                    (payroll's) too, which the messages do not name -->
+                <set field="payrollRead" from="ec.resource.script('component://mr-mantle/service/mantle/account/PayrollOrigin.js').canRead()"/>
+                <entity-find entity-name="mantle.account.payment.Payment" list="paymentList" disable-authz="true">
                     <econdition field-name="paymentMethodId" from="origPaymentMethodId"/>
                     <econdition field-name="statusId" operator="in" value="PmntProposed,PmntPromised,PmntAuthorized,PmntDeclined"/>
                     <econdition field-name="paymentAuthCode" operator="is-null"/>
@@ -321,16 +323,18 @@ along with this software (see the LICENSE.md file). If not, see
                 <iterate list="paymentList" entry="payment">
                     <set field="payment.paymentMethodId" from="paymentMethodId"/>
                     <entity-update value-field="payment"/>
-                    <message>Updated Payment Method on Payment ${payment.paymentId}</message>
+                    <if condition="payrollRead || payment.payrollOrigin != 'Y'">
+                        <message>Updated Payment Method on Payment ${payment.paymentId}</message></if>
                 </iterate>
-                <entity-find entity-name="mantle.account.payment.Payment" list="toPaymentList">
+                <entity-find entity-name="mantle.account.payment.Payment" list="toPaymentList" disable-authz="true">
                     <econdition field-name="toPaymentMethodId" from="origPaymentMethodId"/>
                     <econdition field-name="statusId" operator="in" value="PmntProposed,PmntPromised,PmntAuthorized,PmntDeclined"/>
                 </entity-find>
                 <iterate list="toPaymentList" entry="toPayment">
                     <set field="toPayment.toPaymentMethodId" from="paymentMethodId"/>
                     <entity-update value-field="toPayment"/>
-                    <message>Updated To Payment Method on Payment ${toPayment.paymentId}</message>
+                    <if condition="payrollRead || toPayment.payrollOrigin != 'Y'">
+                        <message>Updated To Payment Method on Payment ${toPayment.paymentId}</message></if>
                 </iterate>
             </if>
         </actions>
@@ -373,7 +377,8 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <actions>
             <script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentMethodAccess.js').requireChange(paymentMethodId)</script>
-            <entity-find-count entity-name="mantle.account.payment.Payment" count-field="paymentCount">
+            <!-- every open payment counts, one the user is not shown (payroll's) too -->
+            <entity-find-count entity-name="mantle.account.payment.Payment" count-field="paymentCount" disable-authz="true">
                 <econditions combine="or">
                     <econdition field-name="paymentMethodId"/>
                     <econdition field-name="toPaymentMethodId" from="paymentMethodId"/>

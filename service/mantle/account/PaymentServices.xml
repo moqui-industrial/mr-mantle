@@ -692,13 +692,18 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="!amountUomId"><set field="amountUomId" from="invoice.currencyUomId"/></if>
             <if condition="amount != null &amp;&amp; toDecimal(amount).isZero()"><return message="Not creating payment for invoice ${invoiceId}, unpaid total is zero"/></if>
 
-            <!-- Check if this a duplicate -->
-            <entity-find entity-name="mantle.account.payment.Payment" list="paymentList">
+            <!-- Check if this a duplicate; every payment counts, one the user is not shown (payroll's) too, which the message does
+                not name -->
+            <entity-find entity-name="mantle.account.payment.Payment" list="paymentList" disable-authz="true">
                 <econdition field-name="forInvoiceId" from="invoiceId"/>
                 <econdition field-name="statusId" operator="not-in" value="PmntCancelled,PmntVoid,PmntDeclined"/>
             </entity-find>
             <set field="forTotal" from="paymentList.length ? Array.from(paymentList).reduce((total, pmt) =&gt; total.add(pmt.amount ?? 0), toDecimal(0)) : null"/>
-            <if condition="forTotal != null &amp;&amp; forTotal.compare(invoice.invoiceTotal ?? 0) &gt;= 0"><return message="Not creating payment for invoice ${invoiceId}, found payments [${Array.from(paymentList).map(pmt =&gt; pmt.paymentId).join(', ')}] for this invoice"/></if>
+            <if condition="forTotal != null &amp;&amp; forTotal.compare(invoice.invoiceTotal ?? 0) &gt;= 0">
+                <set field="foundPaymentIds" from="ec.resource.script('component://mr-mantle/service/mantle/account/PayrollOrigin.js')
+                        .visibleRows(Array.from(paymentList), {payment: ['paymentId']}).map(pmt =&gt; pmt.paymentId).join(', ')"/>
+                <return message="Not creating payment for invoice ${invoiceId}, found payments [${foundPaymentIds}] for this invoice"/>
+            </if>
 
             <set field="initialStatusId" from="statusId == 'PmntProposed' ? statusId : 'PmntPromised'"/>
             <service-call name="create#mantle.account.payment.Payment" out-map="context"
@@ -776,7 +781,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="amount == null || toDecimal(amount).isZero()"><return message="Amount is zero, not creating refund payment"/></if>
 
             <!-- the original's other refunds, pending ones included, limit this one -->
-            <entity-find entity-name="mantle.account.payment.Payment" list="otherRefundPaymentList">
+            <entity-find entity-name="mantle.account.payment.Payment" list="otherRefundPaymentList" disable-authz="true">
                 <econdition field-name="refundForPaymentId"/>
                 <econdition field-name="statusId" operator="not-in" value="PmntCancelled,PmntVoid,PmntDeclined"/>
                 <select-field field-name="paymentId,amount"/>
@@ -845,7 +850,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <return error="true" message="To Party ${refundForPayment.toPartyId} on original (refund for) payment ${refundForPaymentId} does not match From Party ${payment.fromPartyId} on refund payment ${paymentId}"/></if>
 
             <!-- check refundable remaining of original payment -->
-            <entity-find entity-name="mantle.account.payment.Payment" list="otherRefundPaymentList">
+            <entity-find entity-name="mantle.account.payment.Payment" list="otherRefundPaymentList" disable-authz="true">
                 <econdition field-name="refundForPaymentId" from="refundForPaymentId"/>
                 <econdition field-name="paymentId" operator="not-equals" from="paymentId"/>
                 <econdition field-name="statusId" operator="not-in" value="PmntCancelled,PmntVoid,PmntDeclined"/>
@@ -1430,12 +1435,22 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="unapply" noun="PaymentApplication">
         <description>Set an application's amount to zero, keeping the amount in amountOriginallyApplied, and set a paid
             invoice back to unpaid; the PaymentApplicationRevertGlPost SECA reverses its posting. Refuses the application
-            that funds a completed refund.</description>
+            that funds a completed refund, and a person's own call for an invoice or payment they are not shown
+            (payroll's).</description>
         <in-parameters>
             <parameter name="paymentApplicationId" required="true"/>
         </in-parameters>
         <actions>
             <entity-find-one entity-name="mantle.account.payment.PaymentApplication" value-field="paymentApplication" for-update="true"/>
+            <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()">
+                <script>
+                    const payroll = ec.resource.script('component://mr-mantle/service/mantle/account/PayrollOrigin.js')
+                    payroll.requirePayment(paymentApplication?.paymentId)
+                    payroll.requirePayment(paymentApplication?.toPaymentId)
+                    payroll.requireInvoice(paymentApplication?.invoiceId)
+                    payroll.requireInvoice(paymentApplication?.toInvoiceId)
+                </script>
+            </if>
             <if condition="!toDecimal(paymentApplication.amountApplied ?? 0).isZero()">
                 <script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentSettlement.js')
                     .execute('checkUnapply', {paymentApplication:paymentApplication})</script>
@@ -2509,7 +2524,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="amount == null || toDecimal(amount).isZero()"><return error="true" message="Refund amount cannot be zero"/></if>
 
             <!-- check prior/other refunds recorded -->
-            <entity-find entity-name="mantle.account.payment.Payment" list="otherRefundPaymentList">
+            <entity-find entity-name="mantle.account.payment.Payment" list="otherRefundPaymentList" disable-authz="true">
                 <econdition field-name="refundForPaymentId" from="paymentId"/>
                 <econdition field-name="paymentId" operator="not-equals" from="refundPaymentId" ignore-if-empty="true"/>
                 <econdition field-name="statusId" operator="not-in" value="PmntCancelled,PmntVoid,PmntDeclined"/>

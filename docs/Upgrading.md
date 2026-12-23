@@ -334,3 +334,9 @@ answers no `canViewPay` or `canEditPay`: a page goes by `hiddenPartyIds` and `lo
 A bank file with a payroll-origin payment is downloaded and sent with `PAYROLL_VIEW` beside `PAYMENT_RUN_APPROVE`
 (`PAYROLL_VIEW_REQUIRED`), and one a user without it makes from a bank account leaves payroll's payments for payroll's file.
 `PaymentMethodFile.payrollOrigin` keeps the mark on a cancelled file; one cancelled before this version has none.
+
+A person's call of `LedgerServices` `recalculate#GlAccountOrgTimePeriodAmounts` and `close#FinancialTimePeriod` needs
+`FISCAL_CLOSE` in the period's organization, `reopen#FinancialTimePeriod` `FISCAL_REOPEN` there, and
+`recalculate#GlAccountOrgSummaries` `FISCAL_CLOSE`: with no organization given it recalculates the active one, else each of
+the user's; the hourly job still recalculates every one. `post#GlJournal` with `closeJournal` leaves a journal open that has
+a transaction not posted.
