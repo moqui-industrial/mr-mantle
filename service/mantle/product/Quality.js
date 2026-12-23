@@ -584,8 +584,8 @@ function heldForReinspection(userScope, qualityInspectionId) {
 // An inspection (QiDraft) for a source: an asset (its facility, product, lot and on-hand quantity), a receipt (its asset,
 // shipment and order line) or a facility and product; the template given (published, of the organization) or the one
 // that applies; the items read as of now; the stock held when the asset is quarantined; the demand of a run's
-// OrderItemWorkEffort when none is given. Called by create#Inspection after its permission, and by the receipt guard in its
-// own operation (that entry point's check, impl-warehouse §2).
+// OrderItemWorkEffort, or the run's own, when none is given and it sells the product. Called by create#Inspection after its
+// permission, and by the receipt guard in its own operation (that entry point's check, impl-warehouse §2).
 const inspectionFields = [
     "assetReceiptId",
     "assetId",
@@ -716,6 +716,12 @@ function createInspection(userScope, given, gate = null) {
             demandOrderId = run.demandOrderId
             demandOrderItemSeqId = run.demandOrderItemSeqId
         }
+        // a run made for a kit's line makes its component (Production.js checkDemand): that line sells another product, so
+        // the inspection carries no demand; one given by the caller is checked as it is
+        const line = demandOrderId
+            ? one("mantle.order.OrderItem", {orderId: demandOrderId, orderItemSeqId: demandOrderItemSeqId})
+            : null
+        if (line && line.productId !== productId) demandOrderId = demandOrderItemSeqId = null
     }
     if (demandOrderId) checkDemand(userScope, demandOrderId, demandOrderItemSeqId, productId, organizationPartyId)
     const sourceTypeEnumId =

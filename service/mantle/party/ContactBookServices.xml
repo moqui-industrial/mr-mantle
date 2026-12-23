@@ -1263,7 +1263,8 @@ along with this software (see the LICENSE.md file). If not, see
             const byParty = ['mantle.party.contact.ContactBookGroupParty', 'mantle.party.contact.ContactBookParty', 'mantle.party.contact.PartyContactMech',
                 'mantle.party.PartyClassificationAppl', 'mantle.party.PartyContent', 'mantle.party.PartyDimension', 'mantle.party.PartyGeoPoint',
                 'mantle.party.PartyIdentification', 'mantle.party.PartyRole', 'mantle.party.PartySetting']
-            for (const entityName of byParty) ec.entity.find(entityName).condition('partyId', partyId).deleteAll()
+            // all of them, a slot the user does not read included: the checks above are what deleting asks
+            for (const entityName of byParty) ec.entity.find(entityName).condition('partyId', partyId).disableAuthz().deleteAll()
             ec.entity.find('mantle.party.PartyRelationship').condition('fromPartyId', partyId).deleteAll()
             ec.entity.find('mantle.party.PartyNotDuplicate').condition(cf.makeCondition([cf.makeCondition('partyId', 'equals', partyId),
                     cf.makeCondition('otherPartyId', 'equals', partyId)], 'or')).deleteAll()

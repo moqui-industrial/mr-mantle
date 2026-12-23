@@ -432,8 +432,9 @@ along with this software (see the LICENSE.md file). If not, see
             (else it becomes a top-level task there; a parentWorkEffortId given with it must be in the new project), and the
             memberships of the subtree in the old project's milestones, releases, sprints and components end. A parent given is a
             task (PARENT_NOT_TASK). A user (authorization on) moves a task only into a project (WetProject) they see
-            (get#VisibleProjectInfo, PROJECT_UNAVAILABLE); a root of another kind is not checked here. A user (authorization on, not
-            through another Mantle service) changes only a task they may update (get#TaskAccess; WorkAccess.js).</description>
+            (get#VisibleProjectInfo, PROJECT_UNAVAILABLE). A user (authorization on, not through another Mantle service) changes only
+            a task they may update (get#TaskAccess), keeps it a task, and puts it under another task, or a root that is no project,
+            only when they may change that one too (WorkAccess.js requireTaskUpdate).</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <auto-parameters entity-name="mantle.work.effort.WorkEffort" include="nonpk"/>
@@ -447,8 +448,8 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="ec.message.hasError()"><return/></if>
             <service-call name="mantle.work.ProcessServices.check#ManagedWork" in-map="{workEffortId:workEffortId}"/>
             <if condition="ec.message.hasError()"><return/></if>
-            <!-- who may change it (WorkAccess.js: get#TaskAccess, a project's get#ProjectAccess; Mantle's own callers pass) -->
-            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireChange(workEffortId)"><return/></if>
+            <!-- who may change it, and put it there (WorkAccess.js requireTaskUpdate; Mantle's own callers pass) -->
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireTaskUpdate(context)"><return/></if>
             <!-- a task's parent is a task (impl-people follow-up 2: never a goal, an event, a project or a milestone) -->
             <if condition="parentWorkEffortId">
                 <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="parentTask" disable-authz="true">
@@ -465,7 +466,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <if condition="ec.user.userId &amp;&amp; !ec.artifactExecution.authzDisabled()">
                         <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="targetRoot" disable-authz="true">
                             <field-map field-name="workEffortId" from="rootWorkEffortId"/></entity-find-one>
-                        <!-- only a project is checked: a root of another kind (a production run's, a goal's) is no project -->
+                        <!-- a root of another kind is requireTaskUpdate's to check -->
                         <if condition="targetRoot?.workEffortTypeEnumId == 'WetProject'">
                             <service-call name="mantle.work.ProjectServices.get#VisibleProjectInfo" out-map="visibleInfo"/>
                             <if condition="!visibleInfo.allProjects &amp;&amp; !Array.from(visibleInfo.visibleProjectIds || []).includes(rootWorkEffortId)">
@@ -526,6 +527,7 @@ along with this software (see the LICENSE.md file). If not, see
         ]]></script></actions>
     </service>
     <service verb="set" noun="TaskMilestone">
+        <description>The task's milestone, one of its project (set#TaskPlanItem WeatMilestone), in place of any other.</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="milestoneWorkEffortId" required="true"/>
@@ -534,22 +536,10 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen"
                     in-map="{workEffortId:workEffortId, targetWorkEffortId:milestoneWorkEffortId}"/>
             <if condition="ec.message.hasError()"><return/></if>
-            <!-- if milestoneWorkEffortId is different from currently associated milestone, expire all milestones and assoc with new one -->
-            <entity-find entity-name="mantle.work.effort.WorkEffortAssoc" list="weaList">
-                <date-filter/>
-                <econdition field-name="toWorkEffortId" from="workEffortId"/>
-                <econdition field-name="workEffortAssocTypeEnumId" value="WeatMilestone"/>
-            </entity-find>
-            <set field="foundMilestone" from="false"/>
-            <iterate list="weaList" entry="wea"><if condition="wea.workEffortId == milestoneWorkEffortId">
-                <set field="foundMilestone" from="true"/>
-                <else><set field="wea.thruDate" from="ec.user.nowTimestamp"/><entity-update value-field="wea"/></else>
-            </if></iterate>
-            <if condition="!foundMilestone">
-                <service-call name="create#mantle.work.effort.WorkEffortAssoc"
-                    in-map="{workEffortId:milestoneWorkEffortId, toWorkEffortId:workEffortId,
-                        workEffortAssocTypeEnumId:'WeatMilestone', fromDate:ec.user.nowTimestamp}"/>
-            </if>
+            <!-- who may change it (WorkAccess.js requireTask; Mantle's own callers pass) -->
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireTask(workEffortId)"><return/></if>
+            <service-call name="mantle.work.TaskServices.set#TaskPlanItem" in-map="{workEffortId:workEffortId, assocTypeEnumId:'WeatMilestone',
+                    planWorkEffortId:milestoneWorkEffortId}"/>
         </actions>
     </service>
     <!-- ========== Plan items, status, the tree, labels, recurrence (design-projects.md §15 Work model; impl-projects.md P2) ========== -->
@@ -567,6 +557,8 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
             <if condition="ec.message.hasError()"><return/></if>
+            <!-- who may change it (WorkAccess.js requireTask; Mantle's own callers pass) -->
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireTask(workEffortId)"><return/></if>
             <script><![CDATA[
             const kinds = {WeatMilestone: 'WetMilestone', WeatRelease: 'WetRelease', WeatSprint: 'WetSprint', WeatComponent: 'WetComponent'}
             if (!kinds[assocTypeEnumId]) { ec.message.addError(ec.resource.expand('${assocTypeEnumId} is not a kind of plan item', '', {assocTypeEnumId})); return }
@@ -594,14 +586,22 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="set" noun="TaskRelease">
         <description>The task's release (set#TaskPlanItem WeatRelease); empty takes it out of its release.</description>
         <in-parameters><parameter name="workEffortId" required="true"/><parameter name="releaseWorkEffortId"/></in-parameters>
-        <actions><service-call name="mantle.work.TaskServices.set#TaskPlanItem" in-map="{workEffortId:workEffortId, assocTypeEnumId:'WeatRelease',
-                planWorkEffortId:releaseWorkEffortId}"/></actions>
+        <actions>
+            <!-- who may change it (WorkAccess.js requireTask; Mantle's own callers pass) -->
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireTask(workEffortId)"><return/></if>
+            <service-call name="mantle.work.TaskServices.set#TaskPlanItem" in-map="{workEffortId:workEffortId, assocTypeEnumId:'WeatRelease',
+                    planWorkEffortId:releaseWorkEffortId}"/>
+        </actions>
     </service>
     <service verb="set" noun="TaskComponent">
         <description>The task's component (set#TaskPlanItem WeatComponent); empty takes it out of its component.</description>
         <in-parameters><parameter name="workEffortId" required="true"/><parameter name="componentWorkEffortId"/></in-parameters>
-        <actions><service-call name="mantle.work.TaskServices.set#TaskPlanItem" in-map="{workEffortId:workEffortId, assocTypeEnumId:'WeatComponent',
-                planWorkEffortId:componentWorkEffortId}"/></actions>
+        <actions>
+            <!-- who may change it (WorkAccess.js requireTask; Mantle's own callers pass) -->
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireTask(workEffortId)"><return/></if>
+            <service-call name="mantle.work.TaskServices.set#TaskPlanItem" in-map="{workEffortId:workEffortId, assocTypeEnumId:'WeatComponent',
+                    planWorkEffortId:componentWorkEffortId}"/>
+        </actions>
     </service>
     <service verb="set" noun="TaskSprint">
         <description>The task's sprint (set#TaskPlanItem WeatSprint); empty takes it back to the backlog. A sprint that is
@@ -612,6 +612,8 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
             <if condition="ec.message.hasError()"><return/></if>
+            <!-- who may change it (WorkAccess.js requireTask; Mantle's own callers pass) -->
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireTask(workEffortId)"><return/></if>
             <script><![CDATA[
             changed = false
             const find = (id) => id ? ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', id).one() : null
@@ -649,6 +651,8 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
             <if condition="ec.message.hasError()"><return/></if>
+            <!-- who may change it (WorkAccess.js requireTask; Mantle's own callers pass) -->
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireTask(workEffortId)"><return/></if>
             <script><![CDATA[
             renumbered = false
             const task = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', workEffortId).one()
@@ -716,8 +720,8 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen"
                     in-map="{workEffortId:workEffortId, targetWorkEffortId:toWorkEffortId}"/>
             <if condition="ec.message.hasError()"><return/></if>
-            <!-- who may change it (WorkAccess.js: get#TaskAccess, a project's get#ProjectAccess; Mantle's own callers pass) -->
-            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireChange(workEffortId)"><return/></if>
+            <!-- who may change it (WorkAccess.js requireTask: get#TaskAccess, which knows a task alone; Mantle's own callers pass) -->
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireTask(workEffortId)"><return/></if>
             <!-- impl-maintenance P6 (F110): managed work (a work order's tree, a procedure and its steps) keeps its own
                 dependencies and time; its own services change them -->
             <service-call name="mantle.work.ProcessServices.check#ManagedWork" in-map="{workEffortIdList:[workEffortId, toWorkEffortId]}"/>
@@ -781,8 +785,8 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
             <if condition="ec.message.hasError()"><return/></if>
-            <!-- who may change it (WorkAccess.js: get#TaskAccess, a project's get#ProjectAccess; Mantle's own callers pass) -->
-            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireChange(workEffortId)"><return/></if>
+            <!-- who may change it (WorkAccess.js requireTask: get#TaskAccess, which knows a task alone; Mantle's own callers pass) -->
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireTask(workEffortId)"><return/></if>
             <!-- impl-maintenance P6 (F110): managed work (a work order's tree, a procedure and its steps) keeps its own
                 dependencies and time; its own services change them -->
             <service-call name="mantle.work.ProcessServices.check#ManagedWork" in-map="{workEffortIdList:[workEffortId, toWorkEffortId]}"/>
@@ -830,6 +834,8 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
             <if condition="ec.message.hasError()"><return/></if>
+            <!-- who may change it, by its kind (WorkAccess.js requireChange; Mantle's own callers pass) -->
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireChange(workEffortId)"><return/></if>
             <service-call name="mantle.work.ProcessServices.check#ManagedWork" in-map="{workEffortId:workEffortId}"/>
             <if condition="ec.message.hasError()"><return/></if>
             <script><![CDATA[
@@ -1020,8 +1026,8 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
             <if condition="ec.message.hasError()"><return/></if>
-            <!-- who may change it (WorkAccess.js: get#TaskAccess, a project's get#ProjectAccess; Mantle's own callers pass) -->
-            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireChange(workEffortId)"><return/></if>
+            <!-- who may change it (WorkAccess.js requireTask: get#TaskAccess, which knows a task alone; Mantle's own callers pass) -->
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireTask(workEffortId)"><return/></if>
             <service-call name="mantle.work.ProcessServices.check#ManagedWork" in-map="{workEffortId:workEffortId}"/>
             <if condition="ec.message.hasError()"><return/></if>
             <service-call name="mantle.work.TaskServices.get#TaskStatusFlow" in-map="{workEffortId:workEffortId}" out-map="flow"/>
@@ -1075,12 +1081,14 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="mantle.work.ProcessServices.check#ManagedWork" in-map="{workEffortId:workEffortId}"/>
             <if condition="ec.message.hasError()"><return/></if>
             <!-- who may change it (WorkAccess.js: get#TaskAccess; Mantle's own callers pass) -->
-            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireChange(workEffortId)"><return/></if>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireTask(workEffortId)"><return/></if>
             <script><![CDATA[
             const find = (id) => id ? ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', id).one() : null
             const task = find(workEffortId)
             if (task == null || task.workEffortTypeEnumId !== 'WetTask') { ec.message.addError(ec.resource.expand('Task ${workEffortId} not found', '', {workEffortId})); return }
             const parentId = parentWorkEffortId || null
+            // in no project the parent may be anyone's: one the user may update too (WorkAccess.js requireTask)
+            if (parentId && !task.rootWorkEffortId && !ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireTask(parentId)) return
             if (parentId) {
                 const parent = find(parentId)
                 if (parent == null || parent.workEffortTypeEnumId !== 'WetTask') { ec.message.addError(ec.resource.expand('Task ${parentId} not found', '', {parentId})); return }
@@ -1132,6 +1140,8 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
             <if condition="ec.message.hasError()"><return/></if>
+            <!-- who may change it (WorkAccess.js requireTask; Mantle's own callers pass) -->
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireTask(workEffortId)"><return/></if>
             <script><![CDATA[
             renumbered = false
             const task = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', workEffortId).one()
@@ -1187,7 +1197,7 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
             <if condition="ec.message.hasError()"><return/></if>
             <!-- who may change it (WorkAccess.js: get#TaskAccess by its project's rule; Mantle's own callers pass) -->
-            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireChange(workEffortId)"><return/></if>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireTask(workEffortId)"><return/></if>
             <entity-find-one entity-name="mantle.work.effort.WorkEffortCategory" value-field="label"/>
             <if condition="label == null || label.categoryTypeEnumId != 'WcatLabel'">
                 <return error="true" message="${workEffortCategoryId} is not a label"/></if>
@@ -1208,7 +1218,7 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
             <if condition="ec.message.hasError()"><return/></if>
             <!-- who may change it (WorkAccess.js: get#TaskAccess by its project's rule; Mantle's own callers pass) -->
-            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireChange(workEffortId)"><return/></if>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireTask(workEffortId)"><return/></if>
             <entity-find-one entity-name="mantle.work.effort.WorkEffortCategoryAppl" value-field="appl"/>
             <if condition="appl != null"><entity-delete value-field="appl"/></if>
         </actions>
@@ -1323,7 +1333,7 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
             <if condition="ec.message.hasError()"><return/></if>
             <!-- who may change it (WorkAccess.js: get#TaskAccess by its project's rule; Mantle's own callers pass) -->
-            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireChange(workEffortId)"><return/></if>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireTask(workEffortId)"><return/></if>
             <service-call name="mantle.work.ProcessServices.check#ManagedWork" in-map="{workEffortId:workEffortId}"/>
             <if condition="ec.message.hasError()"><return/></if>
             <script><![CDATA[
@@ -1535,7 +1545,9 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- A task's comments go by the rule of every record's notes (check#RecordNoteAccess), as its timeline has them -->
     <service verb="add" noun="TaskComment">
+        <description>Adds a comment to a task the user sees (get#RecordLinkInfo).</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="subject"/>
@@ -1546,6 +1558,9 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
             <if condition="ec.message.hasError()"><return/></if>
+            <service-call name="mantle.party.CommunicationServices.get#RecordLinkInfo" out-map="taskInfo"
+                    in-map="{recordEntityName:'mantle.work.effort.WorkEffort', recordId:workEffortId}"/>
+            <if condition="ec.message.hasError()"><return/></if>
             <service-call name="create#mantle.party.communication.CommunicationEvent" out-map="context"
                     in-map="{communicationEventTypeId:'Comment', contactMechTypeEnumId:'CmtWebForm', statusId:'CeSent',
                         fromPartyId:ec.user.userAccount.partyId, entryDate:ec.user.nowTimestamp,
@@ -1555,6 +1570,9 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="update" noun="TaskComment">
+        <description>Changes the text of a comment on a task, or of a reply to one, by its author only
+            (mantle.party.CommunicationServices.check#RecordNoteAccess, action update). The author stays; editedDate is set,
+            which a timeline shows as edited.</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="communicationEventId" required="true"/>
@@ -1565,12 +1583,19 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
             <if condition="ec.message.hasError()"><return/></if>
-            <service-call name="update#mantle.party.communication.CommunicationEvent" out-map="context"
-                  in-map="{communicationEventId:communicationEventId, fromPartyId:ec.user.userAccount.partyId,
-                        contentType:contentType, subject:subject, body:body}"/>
+            <service-call name="mantle.party.CommunicationServices.check#RecordNoteAccess" out-map="commentOut"
+                    in-map="{recordEntityName:'mantle.work.effort.WorkEffort', recordId:workEffortId,
+                        communicationEventId:communicationEventId, action:'update'}"/>
+            <if condition="ec.message.hasError()"><return/></if>
+            <service-call name="update#mantle.party.communication.CommunicationEvent"
+                  in-map="{communicationEventId:communicationEventId, contentType:contentType, subject:subject, body:body,
+                        editedDate:ec.user.nowTimestamp}"/>
         </actions>
     </service>
     <service verb="delete" noun="TaskComment">
+        <description>Deletes a comment on a task, or a reply to one, that has no replies, by its author or a holder of
+            RECORD_NOTE_ADMIN (mantle.party.CommunicationServices.check#RecordNoteAccess, action delete), with its join, party,
+            purpose and content rows (delete#CommunicationEventRows).</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="communicationEventId" required="true"/>
@@ -1578,10 +1603,11 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
             <if condition="ec.message.hasError()"><return/></if>
-            <service-call name="delete#mantle.work.effort.WorkEffortCommEvent"
-                    in-map="{workEffortId:workEffortId, communicationEventId:communicationEventId}"/>
-            <service-call name="delete#mantle.party.communication.CommunicationEvent"
-                    in-map="{communicationEventId:communicationEventId}"/>
+            <service-call name="mantle.party.CommunicationServices.check#RecordNoteAccess" out-map="commentOut"
+                    in-map="{recordEntityName:'mantle.work.effort.WorkEffort', recordId:workEffortId,
+                        communicationEventId:communicationEventId, action:'delete'}"/>
+            <if condition="ec.message.hasError()"><return/></if>
+            <service-call name="mantle.party.CommunicationServices.delete#CommunicationEventRows" in-map="{communicationEventId:communicationEventId}"/>
         </actions>
     </service>
 

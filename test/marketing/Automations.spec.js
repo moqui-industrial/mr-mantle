@@ -504,7 +504,17 @@ feature("a goal met ends an enrollment; a stopped enrollment does not resume; st
             reason: "Again"
         })
         const leeNewKey = enroll(users.audience, "Lee", "l2")
+        // with no owner to run it the automation pauses, and the person filed is admitted once it runs again
+        system(() => run("update#" + AUTOMATION, {marketingAutomationId: id, activatedByUserId: null}))
+        const mia = enroll(users.audience, "Mia", "m1")
+        const pausedStatusId = row(AUTOMATION, {marketingAutomationId: id}).statusId
+        const resumed = activate(users.dispatcher, id)
+        admit(id)
         return {
+            mia,
+            pausedStatusId,
+            resumed,
+            miaEnrollment: enrollmentOf(id, "Mia"),
             byAuthor,
             noEvidence,
             kim,
@@ -530,6 +540,9 @@ feature("a goal met ends an enrollment; a stopped enrollment does not resume; st
         r.leeAfter.statusId == "AenStopped" && r.leeSteps == 0
         r.stopAgain.refusal.includes("STATUS_INVALID")
         r.leeNewKey.admitted == false && r.leeNewKey.reasonCode == "ALREADY_ENROLLED"
+        r.mia.refusal == "" && r.mia.admitted == false && r.pausedStatusId == "MaPaused"
+        r.mia.reasonCode == "WAITING" && r.mia.reasonText == "Waits for the automation's next run"
+        r.resumed.refusal == "" && r.miaEnrollment.statusId == "AenActive"
         r.mail == 0
     }
 })

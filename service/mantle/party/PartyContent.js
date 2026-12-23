@@ -69,17 +69,19 @@ function mayRead(row) {
         })?.canRead === true
     )
 }
-// Whether the user reads what is under name in the content folder of a party they see (party/<partyId>/<name>/...). The slot
-// is found by its id, whichever party holds it: a merged party's stays in the folder it was saved in.
+// Whether the user reads what is under name in the content folder of a party they see (party/<partyId>/<name>/...). A slot is
+// found by its id, whichever party holds it: a merged party's stays in the folder it was saved in. An attachment's folder is
+// named the same way by an id of its own, so a slot counts only when its file is in this folder, or it names none.
 function inFolder(partyId, name) {
     if (/^constitution$/i.test(name)) return mayRead({partyId, partyContentTypeEnumId: CONSTITUTION})
     const partyContentId = /^content_(.+)$/i.exec(name)?.[1]
     if (!partyContentId) return true
     // a store may read a folder's name in any case
     const ids = [partyContentId, partyContentId.toUpperCase(), partyContentId.toLowerCase()]
-    return Array.from(
-        ec.entity.find("mantle.party.PartyContent").condition("partyContentId", "in", ids).disableAuthz().list()
-    ).every(mayRead)
+    const folder = ("/party/" + partyId + "/").toLowerCase()
+    return Array.from(ec.entity.find("mantle.party.PartyContent").condition("partyContentId", "in", ids).disableAuthz().list())
+        .filter(row => !row.contentLocation || String(row.contentLocation).toLowerCase().includes(folder))
+        .every(mayRead)
 }
 // The content types a form offers the user for the party: an attachment's, and the slots they may give it (a system
 // administrator every type but the Constitution).
