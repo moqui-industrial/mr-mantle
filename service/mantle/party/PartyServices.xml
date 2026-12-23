@@ -949,7 +949,11 @@ along with this software (see the LICENSE.md file). If not, see
         <description>Create a UserAccount for a Party, and set EmailPrimary if applicable. A userGroupId is given through
             org.moqui.admin.AccessServices.store#Membership (ADMIN_ACCESS_MANAGE and its bundle rules) for a caller with
             authorization on, and must be of a type groupTypeEnumIdList names when it names any (SEC-ADM-91). A person's call
-            (EntityLib personCall) is refused another user's personal contact (RECORD_UNAVAILABLE).</description>
+            (EntityLib personCall) is refused another user's personal contact (RECORD_UNAVAILABLE) and, with authorization on,
+            needs ADMIN_IDENTITY_MANAGE, a party the user reads that has no account (ACCOUNT_EXISTS) and works for no
+            organization the user does not administer (IDENTITY_GLOBAL), and gives no password (PASSWORD_NOT_GIVEN; an instance
+            administrator may): the user sets one through the reset password reset#Password mails. A registration, an accepted
+            invitation, a staff account and other Mantle callers answer for themselves.</description>
         <in-parameters>
             <!-- NOTE: these are the same excludes as org.moqui.impl.UserServices.create#UserAccount -->
             <auto-parameters entity-name="moqui.security.UserAccount" include="nonpk"><exclude field-name="currentPassword"/>
@@ -988,6 +992,8 @@ along with this software (see the LICENSE.md file). If not, see
                 privacy rule of MANTLE_PRIVATE_CONTACT); Mantle's own callers beneath (an accepted invitation) check their own -->
             <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall() &amp;&amp; !ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').partyVisible(partyId)">
                 <return error="true" message="RECORD_UNAVAILABLE: Party ${partyId} is not available"/></if>
+            <!-- a person's call needs an account administrator's right to this party (Identity.js requireNewAccount) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/party/Identity.js').requireNewAccount({partyId:partyId, newPassword:newPassword})</script>
 
             <!-- handle emailAddress, EmailPrimary -->
             <entity-find entity-name="mantle.party.contact.PartyContactMech" list="primaryEmailList">
@@ -1092,6 +1098,9 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <service verb="create" noun="Person">
+        <description>A new person. As a person calls it (a screen, REST), the role is Customer, Supplier or Contact, or one the
+            user may give (ensure#PartyRole's rule), and the party is owned by none or an organization of the user's and private
+            to no one else (PartyNotes.js requireNewParty); Mantle's own callers and a call with no user pass.</description>
         <in-parameters>
             <auto-parameters entity-name="mantle.party.Party"/>
             <auto-parameters entity-name="mantle.party.Person" include="nonpk"/>
@@ -1102,6 +1111,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="partyId"/></out-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyNotes.js').execute('requireNewParty', context)</script>
             <service-call name="create#mantle.party.Party" in-map="Object.assign({}, context, {partyTypeEnumId:'PtyPerson'})" out-map="context"/>
             <service-call name="create#mantle.party.Person" in-map="context"/>
             <if condition="roleTypeId"><service-call name="create#mantle.party.PartyRole" in-map="{partyId:partyId, roleTypeId:roleTypeId}"/></if>
@@ -1110,6 +1120,9 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="create" noun="PersonCustomer">
+        <description>A new customer with contact information, a card, the sales account they are a contact of and a user account.
+            As a person calls it, the role as create#Person's, an account the user reads, and the user account as
+            create#PartyUserAccount's (ADMIN_IDENTITY_MANAGE and no password).</description>
         <in-parameters>
             <!-- create#Person fields -->
             <parameter name="partyId"/>
@@ -1170,6 +1183,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="userId"/>
         </out-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyNotes.js').execute('requireNewParty', context)</script>
+            <set field="makesAccount" from="createUserAccount || (createUserAccount == null &amp;&amp; emailAddress &amp;&amp; newPassword)"/>
+            <if condition="makesAccount"><script>ec.resource.script('component://mr-mantle/service/mantle/party/Identity.js').requireNewAccount({newPassword:newPassword})</script></if>
             <service-call name="mantle.party.PartyServices.create#Person" in-map="context" out-map="context"/>
             <service-call name="mantle.party.ContactServices.store#PartyContactInfo" in-map="context" out-map="context"/>
             <if condition="cardNumber">
@@ -1184,13 +1200,17 @@ along with this software (see the LICENSE.md file). If not, see
                         relationshipTypeEnumId:'PrtContact', fromPartyId:partyId, toPartyId:accountPartyId,
                         fromRoleTypeId:'Contact', toRoleTypeId:'Account'}"/>
             </if>
-            <if condition="createUserAccount || (createUserAccount == null &amp;&amp; emailAddress &amp;&amp; newPassword)">
+            <if condition="makesAccount">
                 <service-call name="mantle.party.PartyServices.create#PartyUserAccount" in-map="context" out-map="context"/>
             </if>
         </actions>
     </service>
 
     <service verb="create" noun="PersonEmployee">
+        <description>A new employee with contact information, an employer and a user account. As a person calls it, the Employee
+            role and an employer that is an internal organization need PEOPLE_HR_EDIT, the employer one of the user's own
+            (PartyNotes.js requireNewParty), and the user account is as create#PartyUserAccount's. People's hire#Employee makes
+            the whole employment.</description>
         <in-parameters>
             <!-- create#Person fields -->
             <parameter name="pseudoId"/>
@@ -1244,9 +1264,12 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="userId"/>
         </out-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyNotes.js').execute('requireNewParty', context)</script>
+            <set field="makesAccount" from="createUserAccount || (createUserAccount == null &amp;&amp; emailAddress &amp;&amp; userGroupId)"/>
+            <if condition="makesAccount"><script>ec.resource.script('component://mr-mantle/service/mantle/party/Identity.js').requireNewAccount({newPassword:newPassword})</script></if>
             <service-call name="mantle.party.PartyServices.create#Person" in-map="context" out-map="context"/>
             <service-call name="mantle.party.ContactServices.store#PartyContactInfo" in-map="context" out-map="context"/>
-            <if condition="createUserAccount || (createUserAccount == null &amp;&amp; emailAddress &amp;&amp; userGroupId)">
+            <if condition="makesAccount">
                 <service-call name="mantle.party.PartyServices.create#PartyUserAccount" in-map="context" out-map="context"/>
             </if>
             <if condition="employerPartyId">
@@ -1258,6 +1281,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <service verb="create" noun="Organization">
+        <description>A new organization. As a person calls it, its role and its owner as create#Person's.</description>
         <in-parameters>
             <auto-parameters entity-name="mantle.party.Party"/>
             <auto-parameters entity-name="mantle.party.Organization" include="nonpk"/>
@@ -1266,6 +1290,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="partyId"/></out-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyNotes.js').execute('requireNewParty', context)</script>
             <service-call name="create#mantle.party.Party" in-map="Object.assign({}, context, {partyTypeEnumId:'PtyOrganization'})" out-map="context"/>
             <service-call name="create#mantle.party.Organization" in-map="context"/>
             <if condition="roleTypeId"><service-call name="create#mantle.party.PartyRole" in-map="{partyId:partyId, roleTypeId:roleTypeId}"/></if></actions>
