@@ -57,8 +57,30 @@ function changed(row) {
         } else if (!made && itemOf(workEffortId)) notify("notify#WorkItemChanged", change)
     }
 }
+// A new link or person of a work item. Its audit rows are written before the row itself, so changed() finds no item by them;
+// they are read here once the row is there.
+function added(entityName, row) {
+    if (!itemsOf([row.workEffortId, row.toWorkEffortId].filter(id => id)).size) return
+    const pkPrimaryValue = entityName === ASSOC ? row.workEffortAssocId : row.workEffortPartyId
+    const rows = Array.from(find(AUDIT, {changedEntityName: entityName, pkPrimaryValue, changeOperation: "create"}).list())
+    const first = rows.find(audit => audit.auditHistorySeqId === audit.changeId)
+    if (first) changed(first)
+}
+// Registers the one notice of the changes. Those committed already, each in a transaction of its own, are told of now, so
+// also when the caller fails after them; the others when the transaction in place commits.
+function notifyTogether(changes) {
+    const committed = ec.transaction.runRequireNew(null, "The changes of work items were not told of", () => {
+        const seqIds = changes.map(change => change.auditHistorySeqId)
+        const rows = find(AUDIT).condition("auditHistorySeqId", "in", seqIds).selectField("auditHistorySeqId").list()
+        const seen = new Set(Array.from(rows, row => row.auditHistorySeqId))
+        if (seen.size) notify("notify#WorkItemsChanged", {changes: changes.filter(change => seen.has(change.auditHistorySeqId))})
+        return seen
+    })
+    const pending = changes.filter(change => !committed.has(change.auditHistorySeqId))
+    if (pending.length) notify("notify#WorkItemsChanged", {changes: pending})
+}
 // Runs body, a change of several items, whether in a transaction or each in its own: what it changes is told in one notice a
-// user, when the transaction of the caller commits.
+// user.
 function together(body) {
     if (ec.context.sharedMap[TOGETHER]) return body()
     ec.context.sharedMap[TOGETHER] = []
@@ -69,7 +91,7 @@ function together(body) {
         ec.context.sharedMap[TOGETHER] = null
         const made = new Set(all.filter(change => change.made).map(change => change.workEffortId))
         const changes = all.filter(change => !made.has(change.workEffortId))
-        if (changes.length) notify("notify#WorkItemsChanged", {changes})
+        if (changes.length) notifyTogether(changes)
     }
 }
 
@@ -232,4 +254,4 @@ function send({changes, accessScreenLocation}) {
     return toldUserIds
 }
 
-;({changed, together, send})
+;({changed, added, together, send})

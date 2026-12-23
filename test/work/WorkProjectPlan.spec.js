@@ -323,3 +323,31 @@ feature("the same file again: the rows already imported are skipped, or updated,
         count == 4
     },
 })
+
+feature("a release and a sprint completed with items still open tell their assignee of the moves in one notice each", {
+    when() {
+        const items = ["PJ-3", "PJ-5"].map((key) => byKey(key).workEffortId).sort()
+        const plan = (name, type) => call(`${PS}.create#${name}`, { rootWorkEffortId: "PIM", workEffortName: `PIM ${name}` }).workEffortId
+        const planned = [[plan("Release"), "WeatRelease"], [plan("Sprint"), "WeatSprint"]]
+        for (const [planWorkEffortId, assocTypeEnumId] of planned)
+            for (const workEffortId of items) call(`${TASK}.set#TaskPlanItem`, { workEffortId, assocTypeEnumId, planWorkEffortId })
+        call("update#mantle.work.effort.WorkEffort", { workEffortId: planned[1][0], statusId: "WeInProgress" })
+        const told = () => {
+            assert(ec.factory.waitWorkerPoolEmpty(50), "The notices were not sent")
+            return Array.from(ec.entity.find("moqui.security.user.NotificationMessageByUser").condition({ userId: "EX_JOHN_DOE", topic: "WorkItemChanged" })
+                .orderBy("notificationMessageId").list(), (row) => JSON.parse(row.messageJson))
+        }
+        const before = told().length
+        ec.user.logoutLocal()
+        ec.artifactExecution.disableAuthz()
+        call(`${PS}.release#Release`, { workEffortId: planned[0][0], moveUnfinishedTo: "none", publish: false, notify: false })
+        const release = told().slice(before)
+        call(`${PS}.complete#Sprint`, { workEffortId: planned[1][0], carryTo: "backlog" })
+        const itemsOf = (list) => list.map((notice) => Array.from(notice.itemList || [], (item) => item.workEffortId).sort())
+        return { items, release: itemsOf(release), sprint: itemsOf(told().slice(before + release.length)) }
+    },
+    then({ items, release, sprint }) {
+        release == [items]
+        sprint == [items]
+    },
+})
