@@ -79,12 +79,17 @@ function fulfillmentText(order, shipments, digital = []) {
     if (order.statusId === "OrderCompleted") return L("Completed")
     return openStatuses.includes(order.statusId) ? L("Not shipped") : ""
 }
-// The stored confirmation and its sends: each with its recipient, when, and the result on its message.
+// The newest stored confirmation and the sends of any: each with its recipient, when, which one it was, and the result on its
+// message.
 function confirmationOf(orderId, timeText = dateText) {
-    const stored =
-        rows("mantle.order.OrderContent", {orderId, orderContentTypeEnumId: "OctOrderConfirmation"}).sort(
-            (a, b) => ms(a.contentDate) - ms(b.contentDate)
-        )[0] || null
+    const versions = rows("mantle.order.OrderContent", {orderId, orderContentTypeEnumId: "OctOrderConfirmation"}).sort(
+        (a, b) => ms(a.contentDate) - ms(b.contentDate)
+    )
+    const stored = versions[versions.length - 1] || null
+    const versionText = orderContentId => {
+        const at = versions.findIndex(row => row.orderContentId === orderContentId)
+        return at === 0 ? L("As placed") : at > 0 ? L("As changed") + " " + timeText(versions[at].contentDate) : orderContentId
+    }
     const sent = rows("mantle.order.OrderEmailMessage", {orderId}).filter(row => row.orderContentId)
     const messages = byId(
         rowsIn("moqui.basic.email.EmailMessage", "emailMessageId", unique(sent.map(row => row.emailMessageId))),
@@ -101,7 +106,7 @@ function confirmationOf(orderId, timeText = dateText) {
                 sentText: timeText(message?.sentDate || message?.messageDate),
                 sortDate: ms(message?.sentDate || message?.messageDate) || 0,
                 statusText: message ? statusText(message.statusId) : "",
-                versionText: row.orderContentId === stored?.orderContentId ? L("As placed") : row.orderContentId
+                versionText: versionText(row.orderContentId)
             }
         })
         .sort((a, b) => b.sortDate - a.sortDate)

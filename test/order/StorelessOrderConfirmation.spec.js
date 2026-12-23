@@ -1,8 +1,8 @@
 // Sales' storeless confirmation (impl-sales P11, X1, §4 Nov 11, F15, F16; design-sales §16; mantle.order.SalesOrderServices
 // send#OrderConfirmation over the delivery ledger, the OrderPlacedSalesConfirmation rule): a storeless direct order placed sends one
 // confirmation (Customer Service's stored confirmation as placed, attached, from the seller's own address) to its customer; its
-// approval, and a hold released back to Approved, send none again; a store order of the seller sends none (its store mail is the
-// store's). The seller's own confirmation template is used. Standalone: SalesQuoteIssueFixtures (C storeless with a tax gateway, A with a store) and a spec-local user.
+// approval, and a hold released back to Approved, send none again; one released after a change of the order sends the changed
+// confirmation, and one after a send that failed sends it; a store order of the seller sends none (its store mail is the store's). The seller's own confirmation template is used. Standalone: SalesQuoteIssueFixtures (C storeless with a tax gateway, A with a store) and a spec-local user.
 // Run: ./moq test mr-mantle --spec StorelessOrderConfirmation
 const fx = ec.resource.script("component://mr-mantle/test/order/SalesQuoteIssueFixtures.js")
 const {call, system, as, make, one, revision, status} = fx
@@ -103,5 +103,58 @@ feature("a storeless order's placement sends one confirmation; its approval and 
         after.length == 1
         stored == 1
         storeDeliveries.length == 0
+    }
+})
+
+feature("a hold released after a change sends the changed confirmation once, and one whose last send failed goes out again", {
+    when() {
+        const orderId = placedOrder(f.orgC, f.accounts.c, null)
+        drain()
+        capture.clear()
+        // held, with the line's new quantity if any, and released
+        const holdAndRelease = quantity => {
+            const {orderHoldReasonId} = as(seller, orders + "hold#SalesOrder", {
+                orderId,
+                holdTypeEnumId: "OhtManual",
+                holdComment: "Check the order"
+            })
+            const line = {orderId, orderItemSeqId: "01", quantity}
+            const {refused} = quantity
+                ? as(seller, orders + "store#SalesOrderLine", {...line, orderRevision: revision(orderId)})
+                : {}
+            as(seller, orders + "release#SalesOrderHold", {orderHoldReasonId, releaseComment: "Confirmed"})
+            drain()
+            return refused || deliveries(orderId).length
+        }
+        const counts = [holdAndRelease(), holdAndRelease(3), holdAndRelease()]
+        const [mail] = capture.getMessages().filter(message => String(message.subject).includes(orderId))
+        const stored = system(() =>
+            Array.from(
+                ec.entity
+                    .find("mantle.order.OrderContent")
+                    .condition({orderId, orderContentTypeEnumId: "OctOrderConfirmation"})
+                    .orderBy("contentDate")
+                    .list()
+            )
+        )
+        const [last] = deliveries(orderId).filter(row => row.eventKey.endsWith("@2"))
+        system(() =>
+            call("mantle.party.MessageServices.record#DeliveryReceipt", {
+                deliveryId: last.messageDeliveryId,
+                out: {deliveryOutcome: "permanent", sendError: "Spec: refused"}
+            })
+        )
+        counts.push(holdAndRelease())
+        return {counts, mail, stored, last, statusId: status(orderId)}
+    },
+    then({counts, mail, stored, last, statusId}) {
+        counts == [1, 2, 2, 3]
+        statusId == "OrderPlaced"
+        last.statusId == "MdsSent"
+        mail.body.includes("It replaces the one sent before")
+        stored.length == 2
+        stored[1].description.includes("as changed")
+        stored[1].contentDigest == last.contentDigest
+        stored[0].contentDigest != last.contentDigest
     }
 })

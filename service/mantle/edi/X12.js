@@ -992,7 +992,7 @@ function recordException(p) {
 
 // Record a document to send for a business record, in its business transaction: the next revision for the record and
 // set, with an older one not produced yet superseded; sent after the commit unless the connection batches.
-function recordEvent(c, transactionSetId, keys, businessKey) {
+function recordEvent(c, transactionSetId, keys, businessKey, values = {}) {
     const previous = rows(
         E.DOCUMENT,
         Object.assign({directionEnumId: OUT, transactionSetId, systemMessageRemoteId: c.systemMessageRemoteId}, keys)
@@ -1021,7 +1021,8 @@ function recordEvent(c, transactionSetId, keys, businessKey) {
                 businessKey,
                 eventDate: ec.user.nowTimestamp
             },
-            keys
+            keys,
+            values
         )
     ).ediDocumentId
     if (c.conn.sendOnCommit !== "N") {
@@ -1039,14 +1040,27 @@ function recordEvent(c, transactionSetId, keys, businessKey) {
     }
     return {ediDocumentId}
 }
-// record#OrderAcknowledgment: an 855 for an EDI order's decision (approved, cancelled or rejected).
+// record#OrderAcknowledgment: an 855 for an EDI order's decision (approved, cancelled or rejected), once: not again when the last
+// one told the same decision of the same content, as when a hold of an approved order is released.
 function recordOrderAck(p) {
     const order = one("mantle.order.OrderHeader", {orderId: p.orderId})
     if (!order || !["OrderApproved", "OrderCancelled", "OrderRejected"].includes(order.statusId)) return {}
     const po = x.purchaseOrderOf(p.orderId)
     const c = po ? x.connection(po.systemMessageRemoteId) : null
     if (!c || !x.profileDocument(c, "855", OUT)) return {}
-    return recordEvent(c, "855", {orderId: p.orderId}, po.businessKey)
+    const notices = ec.resource.script("component://mr-mantle/service/mantle/order/OrderNotices.js")
+    const contentDigest = lib.hash([order.statusId, notices.contentDigest(p.orderId)])
+    const told = rows(E.DOCUMENT, {
+        directionEnumId: OUT,
+        transactionSetId: "855",
+        systemMessageRemoteId: c.systemMessageRemoteId,
+        orderId: p.orderId
+    })
+        .filter(row => ["EdocPending", "EdocProduced", "EdocSent", "EdocAccepted"].includes(row.statusId))
+        .sort((a, b) => Number(a.documentRevision) - Number(b.documentRevision))
+        .pop()
+    if (told?.contentDigest === contentDigest) return {}
+    return recordEvent(c, "855", {orderId: p.orderId}, po.businessKey, {contentDigest})
 }
 // record#ShipNotice: an 856 for a shipped shipment of EDI orders, one per connection of its orders.
 function recordShipNotice(p) {

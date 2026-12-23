@@ -130,6 +130,7 @@ function queue(p) {
         Object.assign({}, key, {
             recordEntityName: text(p.recordEntityName) || null,
             recordId: text(p.recordId) || null,
+            contentDigest: text(p.contentDigest) || null,
             sourceEnumId: p.sourceEnumId,
             toAddress: text(p.toAddress) || null,
             siteId: p.siteId || null,

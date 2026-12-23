@@ -13,8 +13,9 @@ along with this software (see the LICENSE.md file). If not, see
 <http://creativecommons.org/publicdomain/zero/1.0/>.
 -->
 <!-- A sales order's confirmation as placed (design-customer-service §4 OrderDetail; impl-customer-service §4, P3, F29, F55;
-    OrderConfirmations.js): the order as placed, read back from the audit log, rendered to a PDF and stored once as an
-    OrderContent (OctOrderConfirmation); each resend attaches the stored PDF to a mail client draft sent through
+    OrderConfirmations.js): the order as placed, read back from the audit log, rendered to a PDF and stored as an OrderContent
+    (OctOrderConfirmation), and stored again only when the order is placed or approved with other lines, prices, delivery or total,
+    as after a change during a hold; each resend attaches the newest stored PDF to a mail client draft sent through
     mantle.party.CommunicationServices.send#EmailDraft to a checked recipient and is recorded as an OrderEmailMessage with
     the content it sent. An organization with SalesPolicy.orderConfirmationOnPlace Y has it stored when an order is
     placed (store#PlacedOrderConfirmation, OrderReturn.secas.xml); the flag is off by default, so Mantle's placement path is
@@ -51,8 +52,8 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="store" noun="OrderConfirmation" allow-remote="false">
-        <description>The order's stored confirmation: the OctOrderConfirmation OrderContent when it has one (stored false),
-            else the confirmation as placed (get#OrderConfirmationPrint's print) rendered to a PDF and stored once under the
+        <description>The order's stored confirmation: its newest OctOrderConfirmation OrderContent when it has one (stored false),
+            else the confirmation as placed (get#OrderConfirmationPrint's print) rendered to a PDF and stored under the
             order's lock (stored true). Refuses as get#OrderConfirmationPrint does, but for the amount permission: the PDF is
             stored and sent, not shown.</description>
         <in-parameters>
@@ -77,9 +78,9 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="store" noun="PlacedOrderConfirmation" allow-remote="false">
         <description>Internal, for the OrderPlacedStoreConfirmation rule: when the selling organization's
-            SalesPolicy.orderConfirmationOnPlace is Y, store the placed sales order's confirmation as
-            store#OrderConfirmation does, without the user's permission or organization checks (the placing user may be a
-            store customer); else nothing. Stores nothing for a purchase order or an order not placed. Never fails: a failure
+            SalesPolicy.orderConfirmationOnPlace is Y, store the placed sales order's confirmation as the order is, or nothing
+            when the newest stored one tells the same (an order placed again by the release of a hold), without the user's
+            permission or organization checks (the placing user may be a store customer); else nothing. Stores nothing for a purchase order or an order not placed. Never fails: a failure
             is logged with the order and answered as stored false.</description>
         <in-parameters><parameter name="orderId" required="true"/></in-parameters>
         <out-parameters>
@@ -108,7 +109,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="resend" noun="OrderConfirmation" allow-remote="false">
-        <description>Send the order's stored confirmation again (store#OrderConfirmation; never a new render once stored) to
+        <description>Send the order's newest stored confirmation again (store#OrderConfirmation; never a new render once stored) to
             one checked recipient: an email address of the order's customer or of a current contact, employee or
             representative of it. A mail client draft in the account the user sends from (emailAccountId, else their account
             of the selling organization, else their first they may send from) with the PDF attached, sent through

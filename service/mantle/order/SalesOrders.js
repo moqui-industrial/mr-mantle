@@ -19,8 +19,8 @@
 // - find#SalesOrders (OrderList): the scoped orders by saved list (awaiting approval, held, to fulfill, part fulfilled, to invoice,
 //   recent, drafts), with holds and shipped and billed progress by line unit and currency; carts, bases and templates excluded.
 // - send#OrderConfirmation (X1, §4 Nov 11): a storeless sales order of Sales' (a direct order, an accepted quote) placed or approved
-//   sends Customer Service's stored confirmation as placed (OrderConfirmations.js, F15) through the delivery ledger (MdsrcSalesOrder-
-//   Confirmation), once for the order's revision and recipient; a store order keeps its store mail.
+//   sends Customer Service's stored confirmation (OrderConfirmations.js, F15) through the delivery ledger (MdsrcSalesOrder-
+//   Confirmation), once to a recipient for what it tells (OrderNotices.js); a store order keeps its store mail.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const salesAccess = ec.resource.script("component://mr-mantle/service/mantle/sales/SalesAccess.js")
 const {find, one, rows, denied, call, ms} = lib
@@ -31,6 +31,7 @@ const quotes = () => ec.resource.script("component://mr-mantle/service/mantle/or
 const edits = () => ec.resource.script("component://mr-mantle/service/mantle/order/SalesOrderEdits.js")
 const orderChanges = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderChanges.js")
 const confirmations = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderConfirmations.js")
+const notices = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderNotices.js")
 
 const ORDER = "mantle.order.OrderHeader"
 const PART = "mantle.order.OrderPart"
@@ -995,8 +996,9 @@ function confirmable(order, part) {
 function recipientOf(orderId, part) {
     return rows(PART_PARTY, {orderId, roleTypeId: salesAccess.quoteRoles.contact})[0]?.partyId || part.customerPartyId
 }
-// send#OrderConfirmation (OrderPlacedSalesConfirmation, after the placement or approval commits): queue the confirmation once for the
-// order's revision and recipient (the ledger's key) and try it now; the build stores and attaches the confirmation as placed. A
+// send#OrderConfirmation (OrderPlacedSalesConfirmation, after the placement or approval commits): queue the confirmation and try it
+// now, when the recipient was told nothing yet or the order's lines, prices, delivery or total are not what they were last told; the
+// build stores and attaches the order as it is. A hold's release, which places or approves the order again, sends none twice. A
 // store order, a purchase order and another app's order send nothing. Never fails its caller: a failure is logged with the order.
 function sendConfirmation(p) {
     try {
@@ -1004,10 +1006,15 @@ function sendConfirmation(p) {
         const part = order ? rows(PART, {orderId: order.orderId})[0] : null
         if (!confirmable(order, part)) return {queued: false}
         const recipientPartyId = recipientOf(order.orderId, part)
+        const notice = notices().confirmation(order.orderId, recipientPartyId, confirmationSource)
+        if (!notice.due) return {queued: false}
         const templateKey = approvals().policyOf(part.vendorPartyId)?.confirmationEmailTemplateId || confirmationTemplate
         // The placement rule supplies only the order ID. The order fixes the party, template and delivery key.
         const delivery = {
-            eventKey: "SalesOrderConfirmation:" + order.orderId + "@" + revisionOf(order),
+            eventKey: "SalesOrderConfirmation:" + order.orderId + "@" + notice.number,
+            recordEntityName: ORDER,
+            recordId: order.orderId,
+            contentDigest: notice.contentDigest,
             sourceEnumId: confirmationSource,
             recipientPartyId,
             templateKey,
@@ -1055,9 +1062,10 @@ function orderLink(order, part) {
         return null
     }
 }
-// build#OrderConfirmationMessage (each attempt): the stored confirmation as placed (store#PlacedOrderConfirmation's document, made
-// once), from the selling organization's own email (never a person's; none fails the delivery, sent again once it has one), to the
-// recipient's current email; suppressed once the order is cancelled or no longer confirmable.
+// build#OrderConfirmationMessage (each attempt): the stored confirmation of the order as it is (store#PlacedOrderConfirmation's
+// document, made again only when the order changed), from the selling organization's own email (never a person's; none fails the
+// delivery, sent again once it has one), to the recipient's current email; suppressed once the order is cancelled or no longer
+// confirmable, or a later confirmation follows it.
 function buildConfirmation(p) {
     const orderId = String(p.eventKey || "")
         .replace(/^SalesOrderConfirmation:/, "")
@@ -1066,6 +1074,9 @@ function buildConfirmation(p) {
     const part = order ? rows(PART, {orderId})[0] : null
     if (!confirmable(order, part)) return {suppress: "The order is not a storeless sales order"}
     if (order.statusId === "OrderCancelled") return {suppress: "The order is cancelled"}
+    const delivery = one("mantle.party.MessageDelivery", {messageDeliveryId: p.deliveryId})
+    const told = notices().toldBeside(delivery)
+    if (told.after) return {suppress: "A later confirmation of the order follows"}
     const fromAddress = emailOf(part.vendorPartyId)
     if (!fromAddress) throw new Error(partyName(part.vendorPartyId) + " has no email address to send the confirmation from")
     const stored = confirmations().storeAsSystem(orderId)
@@ -1087,6 +1098,7 @@ function buildConfirmation(p) {
         placedText: lib.dateText(order.placedDate),
         reference: part.otherPartyOrderId || "",
         totalText: moneyText(order.grandTotal ?? 0, order.currencyUomId),
+        changed: told.before,
         // P17: this recipient's own link to the order's page
         orderUrl: orderLink(order, part) || ""
     })

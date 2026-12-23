@@ -13,14 +13,15 @@ along with this software (see the LICENSE.md file). If not, see
 <http://creativecommons.org/publicdomain/zero/1.0/>.
 -->
 <secas xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-eca.xsd">
-    <!-- Order Notifications -->
+    <!-- Order Notifications: a rule runs again when the release of a hold returns the order to Placed or Approved, so each service
+        sends or stores only what the last one did not tell (service/mantle/order/OrderNotices.js) -->
     <!-- hemp: mr-mantle:process/PlaceOrder -->
     <seca id="OrderPlacedSendEmail" service="update#mantle.order.OrderHeader" when="tx-commit">
         <condition><expression>statusChanged &amp;&amp; statusId == 'OrderPlaced'</expression></condition>
         <actions><service-call name="mantle.order.OrderInfoServices.send#OrderStoreEmail"
                 in-map="{orderId:orderId, emailTypeEnumId:'PsetOrderPlaced'}"/></actions>
     </seca>
-    <!-- the confirmation as placed stored at placement, for an organization whose orderConfirmationOnPlace is Y (off by
+    <!-- the confirmation stored at placement, for an organization whose orderConfirmationOnPlace is Y (off by
         default; impl-customer-service P3, F55): after the placement commits, in a transaction of its own, so a render failure
         never fails the place (store#PlacedOrderConfirmation logs it). Not async: an async call runs as the placing user and
         updates their UserAccount when it ends, which deadlocks against a caller still holding that row (a data load placing

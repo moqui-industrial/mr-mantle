@@ -749,9 +749,10 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="send" noun="OrderConfirmation" allow-remote="false">
         <description>Internal, for the OrderPlacedSalesConfirmation rule (X1, design §16): a storeless sales order of Sales' (a
-            direct order, an accepted quote) placed or approved has Customer Service's stored confirmation as placed sent to its
-            contact, else its customer, through the delivery ledger (MdsrcSalesOrderConfirmation, the seller's confirmation
-            template or MANTLE_SALES_ORDER_CONFIRMATION), once for the order's revision and recipient, tried at once. A store order
+            direct order, an accepted quote) placed or approved has Customer Service's stored confirmation sent to its contact,
+            else its customer, through the delivery ledger (MdsrcSalesOrderConfirmation, the seller's confirmation template or
+            MANTLE_SALES_ORDER_CONFIRMATION), tried at once: when that recipient was sent none, the last one failed, or the order's
+            lines, prices, delivery or total are not what it told, so never twice for the release of a hold alone. A store order
             keeps its store mail; another order sends nothing. Never fails: a failure is logged with the order.</description>
         <in-parameters><parameter name="orderId" required="true"/></in-parameters>
         <out-parameters>
@@ -769,8 +770,8 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="build" noun="OrderConfirmationMessage" allow-remote="false">
-        <description>The delivery ledger's build of a storeless confirmation (each attempt): suppressed once the order is cancelled;
-            else the stored confirmation as placed (made once) attached, from the selling organization's own email (none fails the
+        <description>The delivery ledger's build of a storeless confirmation (each attempt): suppressed once the order is cancelled
+            or a later confirmation follows; else the stored confirmation of the order as it is (made once for its content) attached, from the selling organization's own email (none fails the
             delivery, to be sent again), to the recipient's current email.</description>
         <in-parameters>
             <parameter name="deliveryId"/>

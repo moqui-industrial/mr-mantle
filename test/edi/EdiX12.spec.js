@@ -897,13 +897,21 @@ feature("an 855 reports a changed quantity and a cancelled line (AC with IQ and 
         call("mantle.order.OrderServices.cancel#OrderItem", {orderId: doc.orderId, orderItemSeqId: items[1].orderItemSeqId})
         call("mantle.order.OrderServices.approve#Order", {orderId: doc.orderId})
         const changed = sendAll().posted.find(body => body.includes("BAK*"))
+        // approved again, as by the release of a hold: none goes again for the same content, and a changed quantity's does
+        const approvedAgain = () => !!call(S + "record#OrderAcknowledgment", {orderId: doc.orderId}).ediDocumentId
+        const same = approvedAgain()
+        const line = {orderId: doc.orderId, orderItemSeqId: items[0].orderItemSeqId, unitAmount: 10}
+        call("mantle.order.OrderServices.update#OrderItem", {...line, quantity: 3})
+        const again = [same, approvedAgain(), approvedAgain()]
+        sendAll()
         const other = documentsOf(receive(interchange([{sets: [po("0002", "PO-9102", [lineA(1)])]}])).systemMessageId)[0]
         call("mantle.order.OrderServices.cancel#Order", {orderId: other.orderId})
         const cancelled = sendAll().posted.find(body => body.includes("BAK*"))
-        return {changed, cancelled}
+        return {changed, again, cancelled}
     },
-    then({changed, cancelled}) {
+    then({changed, again, cancelled}) {
         changed.includes("BAK*00*AC*PO-9101*")
+        again == [false, true, false]
         changed.includes("PO1*1*6*EA*10*PE*VN*EDI_A*BP*BUYER-A~ACK*IQ*4*EA~PO1*2*2*EA*25.5*PE*UP*" + UPC_B + "~ACK*IR*0*EA~")
         cancelled.includes("BAK*00*RD*PO-9102*")
         cancelled.includes("ACK*IR*0*EA~")

@@ -85,6 +85,8 @@ function factsOf(orderId, orderItemSeqId = null) {
     })
     return facts
 }
+// A line with nothing left of it: all that was ordered is cancelled.
+const cancelledWhole = item => number(item.quantity) <= 0 && number(item.quantityCancelled) > 0
 // The parts a change of the whole order's status moves with it.
 const movedParts = (parts, statusId) => {
     const left = statusId === "OrderHold" ? finishedStatuses : cancelledStatuses
@@ -446,6 +448,7 @@ function shipToOf(part) {
     factsOf,
     openHolds,
     approvedStatuses,
+    cancelledWhole,
     movedParts,
     finishedRefusal,
     standingStatus,
