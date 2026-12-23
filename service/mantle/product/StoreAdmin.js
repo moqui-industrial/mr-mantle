@@ -1391,6 +1391,24 @@ function cloneStore(p) {
     return result
 }
 
+// ===== a person's own call (EntityLib.personCall) of StoreServices' services beneath the guarded ones =====
+// create#StoreShippingOption (store#ShippingOption is its guard): a store they change.
+function requireStoreEdit(productStoreId) {
+    if (lib.personCall()) storeOf(scope("edit"), productStoreId)
+}
+// clone#ProductStore (cloneStore is its guard): a store they change, by a user not limited to stores of theirs, for the same
+// organization; another's is cloneStore's, which reviews the references a clone carries. Answers the values the new store
+// takes from the call: a person's its name.
+function cloneValues(p) {
+    if (!lib.personCall()) return p
+    const s = scope("edit")
+    if (s.storeLimit) denied("STORE_LIMITED", "A store-limited staff member does not start stores")
+    const base = storeOf(s, p.baseProductStoreId)
+    if (p.organizationPartyId && p.organizationPartyId !== base.organizationPartyId)
+        denied("ORGANIZATION_UNAVAILABLE", "A store is cloned for another organization with its references reviewed (clone#Store)")
+    return text(p.storeName) ? {storeName: p.storeName} : {}
+}
+
 // ===== readiness =====
 // What a store needs before it sells, each finding with the area it belongs to, whether it blocks or only warns, and the
 // section that fixes it (fix: general, sites, facilities, emails, settings, checkout), never a screen path: the app maps the section
@@ -1781,6 +1799,8 @@ const operations = {
     scope,
     storeQuery,
     storeOf,
+    requireStoreEdit,
+    cloneValues,
     staffedStore,
     staffedGroup,
     // P3 (StoreMerchandising.js): the dated save, the date and reason checks and row dates, shared by the store modules

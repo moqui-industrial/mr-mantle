@@ -322,6 +322,16 @@ the component. `update#BankAccount` takes no `ownerPartyId`. `store#PaymentMetho
 right, and for another contact purpose needs the right to change the party; `get#PartyPaymentMethodInfo` answers for a party
 the user reads.
 
+A person's call of `ProductServices`' content, category member, feature, clone and delete services and of `StoreServices`'
+URL slugs needs `PRODUCT_CATALOG_EDIT` over the owner of the product or category, as the catalog's other services do
+(`service/mantle/product/CatalogPolicy.js`, `Content.js`): one of an organization of theirs, a shared product or the content of
+a shared category by a system administrator, and another change of a shared category with `PRODUCT_CATALOG_ADMIN`. A clone of a
+shared product is of the user's organization, and `clone#Product` leaves out, with a message, the categories, features,
+associations and prices the user could not add. A new document takes only an editor's fields from the call.
+`delete#Product` and `delete#VariantProducts` take a `callOutServiceName` only from another Mantle service: do the work before
+the delete in the component's own service. `StoreServices.clone#ProductStore` needs `COMMERCE_STORE_EDIT`, stays in the base
+store's organization and takes only `storeName` from the call.
+
 A person's call of `RateServices.create#RateAmount` and `update#RateAmount` is of a project or task they see or of an
 organization of theirs (`service/mantle/humanres/RateAccess.js`). A client or worker rate of no project keeps the
 organization given, or the user's only one; a user of several names one (`ORGANIZATION_REQUIRED`), and a rate shared by every
