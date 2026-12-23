@@ -746,6 +746,6 @@ const operations = {
     },
     execute: (op, parameters) => {
         if (!operations[op]) throw new Error("Unknown sales order edit " + op)
-        return operations[op](parameters || {})
+        return lib.refuseConflict(() => operations[op](parameters || {}))
     }
 })

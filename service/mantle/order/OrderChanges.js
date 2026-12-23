@@ -930,7 +930,7 @@ function proposals(orderId) {
 }
 // propose#OrderChange: a change filed from its order, and with applyNow also approved and applied, all in the one transaction and
 // by the same checks as the three steps. One that cannot go through at once (another approver decides, a conflict with the order as
-// it is) is filed and waits, with the reason.
+// it is) is filed and waits, with the reason; one refused while it is applied is not filed either.
 function propose(p) {
     const now = truthy(p.applyNow)
     if (now && blank(p.expectedOrderRevision)) denied("REVISION_REQUIRED", "Reload the order and try again")
@@ -1662,7 +1662,7 @@ const operations = {
         if (!operations[op]) throw new Error("Unknown order change operation " + op)
         const wasDisabled = ec.artifactExecution.disableAuthz()
         try {
-            return operations[op](parameters)
+            return lib.refuseConflict(() => operations[op](parameters))
         } finally {
             if (!wasDisabled) ec.artifactExecution.enableAuthz()
         }

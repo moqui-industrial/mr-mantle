@@ -93,7 +93,9 @@ along with this software (see the LICENSE.md file). If not, see
             (ORDER_CHANGE_APPROVE, SALES_APPROVE for a commercial kind), its apply permission (ORDER_CHANGE_APPLY,
             SALES_ORDER_CHANGE for a commercial kind) and ORDER_CHANGE_HOLD_RELEASE, and the order's revision as read (REVISION_REQUIRED, STALE_ORDER). A
             proposal that may not be approved or applied by the user, or that conflicts with the order as it is (picked,
-            shipped, billed), is filed and waits for its approvers (outcome waiting, with the reason and the conflicts).</description>
+            shipped, billed), is filed and waits for its approvers (outcome waiting, with the reason and the conflicts). One the
+            order moves away from while it is applied (STOCK_CHANGED, REVISION_CHANGED) is refused whole, its filing too: propose it
+            again.</description>
         <in-parameters>
             <parameter name="orderId" required="true"/>
             <parameter name="orderChangeKindEnumId" required="true"/>
