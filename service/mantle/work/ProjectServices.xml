@@ -1507,8 +1507,6 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="workEffortId"/>
             <parameter name="term"/>
             <parameter name="roleTypeId"/>
-            <parameter name="searchIndexName" default-value="mantle"/>
-            <parameter name="searchPartyDocType" default-value="MantleParty"/>
             <parameter name="pageIndex" type="Integer" default="0"/>
             <parameter name="pageSize" type="Integer" default="20"/>
             <parameter name="addOptional" type="Boolean" default="true"/>
@@ -1559,7 +1557,7 @@ along with this software (see the LICENSE.md file). If not, see
                         let queryString = '(' + (term.includes('*') ? term : term.split(' ').map((word) => word + '* ').join('')) + ')'
                         if (roleTypeId) queryString += ' AND roles.roleTypeId:(' + roleTypeId.replace(/,/g, ' OR ') + ')'
                         queryString += ' AND (NOT disabled:Y)'
-                        partySearch = {queryString: queryString, indexName: searchIndexName, documentType: searchPartyDocType}
+                        partySearch = {queryString: queryString, indexName: 'mantle', documentType: 'MantleParty'}
 
                         // the organizations a party find is held to (SearchScope.js) and shared parties (_NA_), as a trusted
                         // filter, so it does not change scores and the user query cannot widen it
