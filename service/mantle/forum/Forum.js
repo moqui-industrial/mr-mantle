@@ -3691,7 +3691,9 @@ methods.searchForum = (p) =>
                       500,
                   ).map((v) => v.rootCommEventId)
                 : null
-        const allowed = []
+        // helpLists: categories where the reader may open only the topics they wrote or took part in
+        const allowed = [],
+            helpLists = []
         for (const c of ownConversations
             ? []
             : rows(F + 'ForumCategory', { siteId: p.siteId }, 1000)) {
@@ -3702,9 +3704,29 @@ methods.searchForum = (p) =>
                 (!p.contactListId || p.contactListId === c.contactListId) &&
                 (!within || within.has(c.contactListId))
             )
-                allowed.push(c.contactListId)
+                (a.canRead || a.canModerate ? allowed : helpLists).push(
+                    c.contactListId,
+                )
         }
-        if (!(ownConversations || allowed).length)
+        // The query itself takes only those topics: what the page or its cursor says is never of another member's.
+        const helpTopics = helpLists.length
+            ? [
+                  ...new Set(
+                      Array.from(
+                          find(E + 'CommunicationEvent', {
+                              fromPartyId: requireUser(),
+                          })
+                              .condition('contactListId', 'in', helpLists)
+                              .selectField('communicationEventId')
+                              .selectField('rootCommEventId')
+                              .orderBy('-entryDate,communicationEventId')
+                              .limit(1000)
+                              .list(),
+                      ).map((e) => e.rootCommEventId || e.communicationEventId),
+                  ),
+              ]
+            : []
+        if (![...(ownConversations || allowed), ...helpTopics].length)
             return { topicList: [], nextCursor: null }
         const pg = page(
                 p,
@@ -3720,97 +3742,111 @@ methods.searchForum = (p) =>
                     (p.scopeContactListId || ''),
             ),
             cf = ec.entity.conditionFactory
-        const candidates = Array.from(
-            find(F + 'ForumPostSearch', {
-                siteId: p.siteId,
-                statusId: 'FpsApproved',
-            })
-                // a staff post is in no search (#32)
-                .condition(publicAudience(cf))
-                .condition(
-                    ownConversations ? 'rootCommEventId' : 'contactListId',
-                    'in',
-                    ownConversations || allowed,
-                )
-                .condition(
-                    cf.makeCondition('unlisted', 'not-equals', 'Y', true),
-                )
-                .condition(
-                    cf.makeCondition(
-                        [
-                            // Replies keep the subject from when they were posted; only the root carries the title.
-                            // Both ignore case, as the literal check below does.
-                            cf.makeCondition(
-                                [
-                                    cf
-                                        .makeCondition(
-                                            'subject',
-                                            'like',
-                                            '%' + p.query + '%',
-                                        )
-                                        .ignoreCase(),
-                                    cf.makeCondition('ordinal', 'equals', 1),
-                                ],
-                                'and',
-                            ),
-                            cf
-                                .makeCondition(
-                                    'body',
-                                    'like',
-                                    '%' + p.query + '%',
-                                )
-                                .ignoreCase(),
-                        ],
-                        'or',
-                    ),
-                )
-                .orderBy('-entryDate,communicationEventId')
-                .offset(pg.offset)
-                .limit(pg.limit + 1)
-                .list(),
-        )
+        const inList = (field, ids) => cf.makeCondition(field, 'in', ids)
+        const places = ownConversations
+            ? [inList('rootCommEventId', ownConversations)]
+            : [
+                  ...(allowed.length ? [inList('contactListId', allowed)] : []),
+                  ...(helpTopics.length
+                      ? [inList('rootCommEventId', helpTopics)]
+                      : []),
+              ]
+        const candidates = (offset) =>
+            Array.from(
+                find(F + 'ForumPostSearch', {
+                    siteId: p.siteId,
+                    statusId: 'FpsApproved',
+                })
+                    // a staff post is in no search (#32)
+                    .condition(publicAudience(cf))
+                    .condition(cf.makeCondition(places, 'or'))
+                    .condition(
+                        cf.makeCondition('unlisted', 'not-equals', 'Y', true),
+                    )
+                    .condition(
+                        cf.makeCondition(
+                            [
+                                // Replies keep the subject from when they were posted; only the root carries the title.
+                                // Both ignore case, as the literal check below does.
+                                cf.makeCondition(
+                                    [
+                                        cf
+                                            .makeCondition(
+                                                'subject',
+                                                'like',
+                                                '%' + p.query + '%',
+                                            )
+                                            .ignoreCase(),
+                                        cf.makeCondition('ordinal', 'equals', 1),
+                                    ],
+                                    'and',
+                                ),
+                                cf
+                                    .makeCondition(
+                                        'body',
+                                        'like',
+                                        '%' + p.query + '%',
+                                    )
+                                    .ignoreCase(),
+                            ],
+                            'or',
+                        ),
+                    )
+                    .orderBy('-entryDate,communicationEventId')
+                    .offset(offset)
+                    .limit(100)
+                    .list(),
+            )
         const literal = /[%_]/.test(p.query)
             ? String(p.query).toLowerCase()
             : null
         const list = []
-        for (const candidate of candidates.slice(0, pg.limit)) {
-            let out
-            try {
-                out = topic(candidate.rootCommEventId, p.siteId)
-            } catch (e) {
-                if (e.moquiErrorKind === 'NotFound') continue
-                throw e
-            }
-            if (!postVisible(candidate, candidate, out.a)) continue
-            const text = plainText(candidate.body)
-            // LIKE treats % and _ as wildcards; keep only literal matches.
-            if (
-                literal &&
-                !(
-                    (Number(candidate.ordinal) === 1 &&
-                        String(out.event.subject || '')
-                            .toLowerCase()
-                            .includes(literal)) ||
-                    text.toLowerCase().includes(literal)
+        let offset = pg.offset,
+            more = false
+        // A row is decided before it counts toward the page, so a next page means one more result this reader may
+        // open. After 10 batches without one the search ends here, and says nothing of what it passed over.
+        search: for (let batch = 0; batch < 10; batch++) {
+            const found = candidates(offset)
+            for (const candidate of found) {
+                offset++
+                let out
+                try {
+                    out = topic(candidate.rootCommEventId, p.siteId)
+                } catch (e) {
+                    if (e.moquiErrorKind === 'NotFound') continue
+                    throw e
+                }
+                if (!postVisible(candidate, candidate, out.a)) continue
+                const text = plainText(candidate.body)
+                // LIKE treats % and _ as wildcards; keep only literal matches.
+                if (
+                    literal &&
+                    !(
+                        (Number(candidate.ordinal) === 1 &&
+                            String(out.event.subject || '')
+                                .toLowerCase()
+                                .includes(literal)) ||
+                        text.toLowerCase().includes(literal)
+                    )
                 )
-            )
-                continue
-            list.push({
-                rootCommEventId: candidate.rootCommEventId,
-                postId: candidate.communicationEventId,
-                title: out.event.subject,
-                snippet: text.slice(0, 240),
-                entryDate: candidate.entryDate,
-                capabilities: capabilities(out.a),
-            })
+                    continue
+                if (list.length === pg.limit) {
+                    more = true
+                    offset--
+                    break search
+                }
+                list.push({
+                    rootCommEventId: candidate.rootCommEventId,
+                    postId: candidate.communicationEventId,
+                    title: out.event.subject,
+                    snippet: text.slice(0, 240),
+                    entryDate: candidate.entryDate,
+                    capabilities: capabilities(out.a),
+                })
+            }
+            if (found.length < 100) break
         }
-        return {
-            topicList: list,
-            nextCursor:
-                candidates.length > pg.limit
-                    ? pg.next(pg.offset + pg.limit)
-                    : null,
-        }
+        return { topicList: list, nextCursor: more ? pg.next(offset) : null }
     })
 methods.getFeed = (p) => {
     const s = one(S + 'PublicSite', { siteId: p.siteId })
@@ -4137,20 +4173,28 @@ methods.findTags = (p) =>
                 'like',
                 '%' + tagKey(p.query).replace(/[%_\\]/g, '\\$&') + '%',
             )
-        const candidates = Array.from(
-            q
-                .orderBy('normalizedName,forumTagId')
-                .offset(pg.offset)
-                .limit(pg.limit + 1)
-                .list(),
-        )
+        // The tags this reader may see: only another one of them gives a cursor. A page reads at most 1,000 rows for them.
+        q = q.orderBy('normalizedName,forumTagId')
+        const shown = []
+        let nextOffset = null
+        for (let from = pg.offset; from < pg.offset + 1000 && nextOffset == null; from += 200) {
+            const batch = Array.from(q.offset(from).limit(200).list())
+            for (const [index, tag] of batch.entries()) {
+                if (!tagDiscoverable(tag)) continue
+                if (shown.length === pg.limit) {
+                    nextOffset = from + index
+                    break
+                }
+                shown.push(tag)
+            }
+            if (batch.length < 200) break
+        }
         const list = []
         // the topics one call inspects to count, 50 a tag and 1,000 across its tags (SEC-PFS-98): a page of 100 tags of
         // 1,000 topics each was 100,000 topic reads for one anonymous request; a count past its share is a lower bound
         // (topicCountMore)
         let budget = 1000
-        for (const tag of candidates.slice(0, pg.limit)) {
-            if (!tagDiscoverable(tag)) continue
+        for (const tag of shown) {
             // in a scope: the tags that are used there, each with the count of its topics there
             const limitedTo = tagCategories(tag.forumTagId)
             if (
@@ -4182,10 +4226,7 @@ methods.findTags = (p) =>
         }
         return {
             tagList: list,
-            nextCursor:
-                candidates.length > pg.limit
-                    ? pg.next(pg.offset + pg.limit)
-                    : null,
+            nextCursor: nextOffset == null ? null : pg.next(nextOffset),
         }
     })
 methods.storeTag = (p) =>

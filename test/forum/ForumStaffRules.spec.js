@@ -265,14 +265,21 @@ feature("K3: a tag's key is forumTagId on its row, and the API still takes and a
             operationId: operationId()
         })
         const listed = (op(null, "findTags", {query: "fsrkeyed"}).tagList || []).map(row => row.tagId)
-        return {stored, name, changed, listed}
+        // page by page: a cursor while another tag follows
+        const other = op("FSR_OWNER", "storeTag", {name: "fsrkeyed-zed", reason: "K3", operationId: operationId()})
+        const first = op(null, "findTags", {query: "fsrkeyed", limit: 1})
+        const second = op(null, "findTags", {query: "fsrkeyed", limit: 1, cursor: first.nextCursor})
+        const pages = [first, second].map(page => page.tagList.map(row => row.tagId))
+        return {stored, name, changed, listed, other, pages, last: second.nextCursor}
     },
-    then({stored, name, changed, listed}) {
+    then({stored, name, changed, listed, other, pages, last}) {
         stored.tagId != null
         stored.forumTagId == null
         name == "fsrkeyed"
         changed.tagId == stored.tagId
         listed == [stored.tagId]
+        pages == [[stored.tagId], [other.tagId]]
+        last == null
     }
 })
 feature("SEC-PFS-104: a bulk review decision answers each item's failure as the authority's envelope does", {
