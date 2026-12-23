@@ -276,8 +276,8 @@ feature("a registered client's sign-in has a code sent to a factor it was offere
             const sent = code(), again = code()
             ec.factory.waitWorkerPoolEmpty(50)
             // its own only: in a full run a mail that an earlier spec left to a worker may arrive now
-            const own = capture.getMessages().filter(row => Array.from(row.toList).includes("paspec.mail@example.test"))
-            const mails = own.length, mail = own.at(-1)
+            const own = () => capture.getMessages().filter(row => Array.from(row.toList).includes("paspec.mail@example.test"))
+            const mails = own().length, mail = own().at(-1)
             const done = action("challenge", {code: mail?.body.match(/code is: (\d{6})/)?.[1]})
             // the signed-in visitor's own forms: each call by the delegation, with no session of the authority's kept between
             const by = (credential, name, input) => {
@@ -291,7 +291,7 @@ feature("a registered client's sign-in has a code sent to a factor it was offere
                 .forEach(row => { row.set("fromDate", Date.now() - 60000); row.update() }))
             by(credential, "code", {factorId: "PASPEC_MAIL_1"})
             ec.factory.waitWorkerPoolEmpty(50)
-            const own = capture.last()?.body.match(/code is: (\d{6})/)?.[1]
+            const formCode = own().at(-1)?.body.match(/code is: (\d{6})/)?.[1]
             // another sign-in of the account, at the same site
             const other = sys(() => {
                 logout()
@@ -301,7 +301,7 @@ feature("a registered client's sign-in has a code sent to a factor it was offere
             })
             const fresh = "Granite-willow-73!"
             const change = held => by(held, "security",
-                {action: "password", oldPassword: "Harbour-quartz-62!", newPassword: fresh, newPasswordVerify: fresh, code: own})
+                {action: "password", oldPassword: "Harbour-quartz-62!", newPassword: fresh, newPasswordVerify: fresh, code: formCode})
             const elsewhere = change(other), changed = change(credential)
             return {nobody, started, sent, again, mails, to: Array.from(mail?.toList || []), done, offered, other, elsewhere, changed}
         } finally {
