@@ -1,9 +1,10 @@
 // Accounting's typed payment-attempt coordinator (AC-02, X9; mr-pass impl-shop P5, F13, F15, F32): each worker selects its
 // own purpose, so Billing's job, result and refresh never touch a Shop checkout attempt and Shop's reconciliation never
 // touches an invoice attempt; authorize#OrderPayments skips a promised payment whose attempt is unresolved and a declined
-// one whose attempt is settled, and authorizes one with none as before, after a hold only one never sent, and none that takes the
-// payments over the order's total, which a part's one payment follows (update#OrderPartTotal); a hosted page's
-// pending payment with no reference is looked up, and one with neither still has nothing to look up; the Payment hold is placed by the reconciliation (and a failed capture of a Shop payment after
+// one whose attempt is settled, and authorizes one with none as before, after a hold only one never sent by its present
+// method and for its present amount, and none that takes the payments over the order's total, which a part's one payment
+// follows (update#OrderPartTotal); a hosted page's pending payment with no reference is looked up, and one with neither still
+// has nothing to look up; the Payment hold is placed by the reconciliation (and a failed capture of a Shop payment after
 // placement) and released only with PAYMENT_HOLD_RELEASE, a failed capture of any other payment holding nothing.
 // Standalone: spec-local organization, customer, store, gateways, orders and payments. Run:
 // ./moq test mr-mantle --spec PaymentAttemptPurpose
@@ -232,7 +233,7 @@ feature("authorize#OrderPayments skips a promised payment with an unresolved att
 })
 
 feature(
-    "an order back from a hold authorizes only a payment never sent: not one authorized, expired, declined or refused before",
+    "an order back from a hold authorizes a payment never sent, or changed since: not one authorized, expired, declined or refused",
     {
         when() {
             const refusing = prefix + "_REFUSE"
@@ -241,12 +242,15 @@ feature(
                 paymentGatewayTypeEnumId: "PgtTest",
                 authorizeServiceName: T + "alwaysDecline#PaymentAuthorization"
             })
-            const refusedMethodId = make("mantle.account.method.PaymentMethod", {
-                paymentMethodTypeEnumId: "PmtCreditCard",
-                ownerPartyId: ids.customer,
-                paymentGatewayConfigId: refusing,
-                fromDate: ec.user.nowTimestamp
-            }).paymentMethodId
+            const [refusedMethodId, otherMethodId] = [refusing, ids.approve].map(
+                paymentGatewayConfigId =>
+                    make("mantle.account.method.PaymentMethod", {
+                        paymentMethodTypeEnumId: "PmtCreditCard",
+                        ownerPartyId: ids.customer,
+                        paymentGatewayConfigId,
+                        fromDate: ec.user.nowTimestamp
+                    }).paymentMethodId
+            )
             const orderId = order(1000)
             const paid = (fields = {}) =>
                 payment(Object.assign({orderId, orderPartSeqId: "01", paymentMethodId: state.methodId}, fields))
@@ -258,12 +262,20 @@ feature(
                             paymentId,
                             paymentGatewayConfigId: ids.approve,
                             paymentOperationEnumId: "PgoAuthorize",
+                            paymentMethodId: state.methodId,
+                            amount: "20.00",
                             transactionDate: ec.user.nowTimestamp
                         },
                         values
                     )
                 )
-            const payments = {authorized: paid(), expired: paid(), declined: paid({paymentMethodId: refusedMethodId})}
+            const payments = {
+                authorized: paid(),
+                expired: paid(),
+                declined: paid({paymentMethodId: refusedMethodId}),
+                expiredChanged: paid(),
+                declinedChanged: paid({paymentMethodId: refusedMethodId})
+            }
             sys(O + "place#Order", {orderId})
             const state1 = () =>
                 Object.fromEntries(
@@ -280,20 +292,43 @@ feature(
                     authorizationExpiresDate: new Date(Number(ec.user.nowTimestamp) - 1000)
                 })
             // what the gateway's lookup makes of an authorization that expired there
-            ec.entity
-                .find("mantle.account.payment.Payment")
-                .condition({paymentId: payments.expired})
-                .disableAuthz()
-                .updateAll({statusId: "PmntPromised"})
-            Object.assign(payments, {promised: paid(), failed: paid(), noFunds: paid()})
-            answered(payments.failed, {resultError: "Y"})
-            answered(payments.noFunds, {resultSuccess: "N", resultNsf: "Y"})
+            const rowsOf = (entity, paymentId) => ec.entity.find(entity).condition({paymentId}).disableAuthz()
+            const paymentRow = paymentId => rowsOf("mantle.account.payment.Payment", paymentId)
+            for (const paymentId of [payments.expired, payments.expiredChanged]) {
+                paymentRow(paymentId).updateAll({statusId: "PmntPromised", paymentAuthCode: "APPROVAL"})
+                rowsOf("mantle.account.method.PaymentGatewayResponse", paymentId).updateAll({approvalCode: "APPROVAL"})
+            }
+            // another card on one that expired and one declined: the authorization's code goes with the card it was given for
+            const codeOf = paymentId => one("mantle.account.payment.Payment", {paymentId}).paymentAuthCode || ""
+            const codes = [codeOf(payments.expiredChanged)]
+            sys("mantle.account.PaymentServices.update#Payment", {
+                paymentId: payments.expiredChanged,
+                paymentMethodId: otherMethodId
+            })
+            paymentRow(payments.declinedChanged).updateAll({paymentMethodId: otherMethodId})
+            codes.push(codeOf(payments.expiredChanged))
+            sys("mantle.account.PaymentServices.update#Payment", {paymentId: payments.expired, comments: "Same card"})
+            codes.push(codeOf(payments.expired))
+            const more = {promised: paid(), failed: paid(), noFunds: paid(), otherAmount: paid(), imported: paid()}
+            Object.assign(payments, more)
+            paymentRow(more.imported).updateAll({paymentAuthCode: "THEIRS"})
+            answered(more.failed, {resultError: "Y"})
+            answered(more.noFunds, {resultSuccess: "N", resultNsf: "Y"})
+            answered(more.otherAmount, {resultSuccess: "N", resultNsf: "Y", amount: "25.00"})
             const held = state1()
             sys(O + "release#OrderHold", {orderHoldReasonId, releaseComment: "Spec"})
-            return {placed, held, released: state1(), statusId: one("mantle.order.OrderHeader", {orderId}).statusId}
+            return {placed, held, codes, released: state1(), statusId: one("mantle.order.OrderHeader", {orderId}).statusId}
         },
-        then({placed, held, released, statusId}) {
-            placed == {authorized: "PmntAuthorized 1", expired: "PmntAuthorized 1", declined: "PmntDeclined 1"}
+        then({placed, held, codes, released, statusId}) {
+            placed ==
+                {
+                    authorized: "PmntAuthorized 1",
+                    expired: "PmntAuthorized 1",
+                    declined: "PmntDeclined 1",
+                    expiredChanged: "PmntAuthorized 1",
+                    declinedChanged: "PmntDeclined 1"
+                }
+            codes.map(code => !!code) == [true, false, true]
             statusId == "OrderPlaced"
             released.authorized == held.authorized
             released.expired == "PmntPromised 1"
@@ -301,6 +336,10 @@ feature(
             released.noFunds == "PmntPromised 1"
             released.promised == "PmntAuthorized 1"
             released.failed == "PmntAuthorized 2"
+            released.expiredChanged == "PmntAuthorized 2"
+            released.declinedChanged == "PmntAuthorized 2"
+            released.otherAmount == "PmntAuthorized 2"
+            released.imported == "PmntPromised 0"
         }
     }
 )

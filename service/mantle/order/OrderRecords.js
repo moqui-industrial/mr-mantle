@@ -478,7 +478,7 @@ function paymentRows(facts, audience, editor) {
             approvalCode: audience.finance ? row.approvalCode || "" : ""
         }))
         const shown = editor && payment.isGroupPayment !== "Y"
-        // promised again after its authorization expired or was released, or refused without a decline
+        // promised again after its authorization expired or was released, refused without a decline, or changed since it was sent
         const waits = payment.statusId === "PmntPromised" && (audience.finance || editor)
         return {
             paymentId: payment.paymentId,
@@ -565,6 +565,8 @@ function alertsOf(facts, record, audience) {
             add("paymentDeclined", "warning", [L("Payment declined"), payment.gatewayText].filter(Boolean).join(" · "), extra)
         else if (payment.authorizationResult === "approved")
             add("paymentLapsed", "warning", L("A payment's authorization expired or was released; authorize it again"), extra)
+        else if (payment.authorizationResult === "changed")
+            add("paymentChanged", "warning", L("A payment changed since it was sent to its gateway; authorize it again"), extra)
     }
     const total = toDecimal(order.grandTotal ?? 0)
     // the payments promised, authorized and taken against the total; then what of them is not authorized yet

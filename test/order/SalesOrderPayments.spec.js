@@ -105,6 +105,7 @@ feature("payments: within the order's total, by its payer's method, authorized o
         find("mantle.account.payment.Payment", {paymentId}).updateAll({statusId: "PmntPromised"})
         const alertsNow = () => run(state.sales, "mantle.order.OrderRecordServices.get#OrderRecord", {orderId}).alerts
         const alerts = alertsNow()
+        // its amount another one than was authorized
         find("mantle.account.payment.Payment", {paymentId}).updateAll({amount: 13})
         const overTotalAlerts = alertsNow().filter(alert => alert.key.startsWith("payment"))
         return {
@@ -172,7 +173,7 @@ feature("payments: within the order's total, by its payer's method, authorized o
         r.lapsed == [["paymentLapsed", "authorize"]]
         r.overAlerts ==
             [
-                ["paymentLapsed", null],
+                ["paymentChanged", null],
                 ["paymentDifference", "changePayment"]
             ]
         r.count === 3

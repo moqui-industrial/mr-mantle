@@ -219,17 +219,33 @@ function totalsOf(items, currencyUomId) {
 // ===== payments =====
 const voidPaymentStatuses = ["PmntCancelled", "PmntVoid", "PmntDeclined"]
 const waitingPaymentStatuses = ["PmntPromised", "PmntProposed"]
-// What the gateway made of a payment's authorizations: "approved" once it approved one, whatever became of it since; "refused" when
-// it declined or refused them; "" when it did neither, as for a payment never sent or one that failed on the way. answers are the
-// payment's gateway responses, read unless given.
+// What the gateway made of a payment's authorizations by its present method and for its present amount: "approved" once it approved
+// one, whatever became of it since; "refused" when it declined or refused them; "changed" when it answered for another method or
+// amount only; "" when it did neither, as for a payment never sent or one that failed on the way. answers are the payment's gateway
+// responses, read unless given.
 function authorizationResult(
     payment,
     answers = rows("mantle.account.method.PaymentGatewayResponse", {paymentId: payment.paymentId})
 ) {
     const sent = answers.filter(row => ["PgoAuthorize", "PgoAuthAndCapture"].includes(row.paymentOperationEnumId))
-    if (payment.paymentAuthCode || sent.some(row => row.resultSuccess === "Y" || row.outcomeFound === "Y")) return "approved"
+    const approvals = sent.filter(row => row.resultSuccess === "Y" || row.outcomeFound === "Y")
+    const code = payment.paymentAuthCode
+    // update#Payment clears the code with the method it was given for, so an approval with it is the present method's: a hosted
+    // page's approval names no method, and its payment gets one after it
+    const ofMethod = row =>
+        row.paymentMethodId
+            ? row.paymentMethodId === payment.paymentMethodId
+            : !payment.paymentMethodId || (!!code && row.approvalCode === code)
+    const present = row =>
+        ofMethod(row) &&
+        (!payment.finAccountId || !row.finAccountId || row.finAccountId === payment.finAccountId) &&
+        (row.amount == null || toDecimal(row.amount).compare(payment.amount ?? 0) === 0)
+    // a code no answer has came from elsewhere, as with an imported order
+    if (approvals.some(present) || (code && !approvals.some(row => row.approvalCode === code))) return "approved"
     const refusals = ["resultDeclined", "resultNsf", "resultBadExpire", "resultBadCardNumber"]
-    return payment.statusId === "PmntDeclined" || sent.some(row => refusals.some(name => row[name] === "Y")) ? "refused" : ""
+    const refused = sent.filter(row => refusals.some(name => row[name] === "Y"))
+    if (refused.some(present) || (payment.statusId === "PmntDeclined" && !refused.length)) return "refused"
+    return approvals.length || refused.length ? "changed" : ""
 }
 // What the order's live payments come to: captured, authorized, promised (or proposed) and all of them. A refund is none of them.
 function paymentTotals(payments) {

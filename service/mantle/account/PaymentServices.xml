@@ -977,6 +977,12 @@ along with this software (see the LICENSE.md file). If not, see
                     {fromPartyId, toPartyId, statusId, amount, paymentMethodId, toPaymentMethodId, finAccountId})</script>
             <script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentOrganizations.js')
                 .overrides(paymentId,organizationPartyId,direction,overrideGlAccountId,overrideTypeGlAccountId)</script>
+            <!-- an authorization's code is of the method it was given for: a payment not authorized now loses it with the method -->
+            <if condition="payment.paymentAuthCode &amp;&amp; !paymentAuthCode
+                    &amp;&amp; ['PmntProposed', 'PmntPromised', 'PmntDeclined'].includes(payment.statusId)
+                    &amp;&amp; ((paymentMethodId != null &amp;&amp; (paymentMethodId || null) != (payment.paymentMethodId || null))
+                        || (finAccountId != null &amp;&amp; (finAccountId || null) != (payment.finAccountId || null)))">
+                <set field="paymentAuthCode" value=""/></if>
             <entity-set value-field="payment" set-if-empty="true"/>
 
             <service-call name="mantle.account.PaymentServices.set#PaymentAutoInfo" in-map="payment.getMap()" out-map="context"/>
@@ -1710,8 +1716,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="orderId" required="true"/>
             <parameter name="cardSecurityCodeByPaymentId" type="Map"/>
             <parameter name="afterHold" type="Boolean" default="false"><description>The order comes back from a hold: only a
-                payment whose authorization the gateway never approved or refused is sent. One authorized before, expired or
-                released since too, and one declined are a person's to send again.</description></parameter>
+                payment whose authorization the gateway never approved or refused, by its present method and for its present
+                amount, is sent. One authorized before, expired or released since too, and one declined are a person's to send
+                again.</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="authFailed" type="Boolean"/>
@@ -1742,7 +1749,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <if condition="afterHold">
                     <set field="authorizationResult" from="ec.resource.script('component://mr-mantle/service/mantle/order/OrderFacts.js')
                             .authorizationResult(payment)"/>
-                    <if condition="authorizationResult">
+                    <if condition="['approved', 'refused'].includes(authorizationResult)">
                         <log message="Not authorizing payment ${payment.paymentId} after the hold of order ${orderId}: it was ${authorizationResult} before"/>
                         <continue/>
                     </if>
