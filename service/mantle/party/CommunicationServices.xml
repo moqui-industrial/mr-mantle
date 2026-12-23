@@ -3758,7 +3758,7 @@ along with this software (see the LICENSE.md file). If not, see
             source (the entity or service it came from)} with the fields of its kind:
             communicationEventId, communicationEventTypeId, fromPartyId, toPartyId, parentCommEventId, rootCommEventId,
             emailMessageId, contactListId, editedDate (when its author last changed its text, update#RecordNote) and
-            attachments and audienceEnumId for a message or a Comment note (RecPrivate for a private note of a work item, which
+            attachments, reactions ({reactionKey, partyIds}, a note's) and audienceEnumId for a message or a Comment note (RecPrivate for a private note of a work item, which
             only a reader who may has: PrivateNotes.js); workEffortId and purposeEnumId for an activity;
             auditHistorySeqId, fieldName, oldValue, newValue, oldValueDescription and newValueDescription (status
             descriptions) and changeReason for a change; contentKey, contentLocation and contentTypeEnumId for a file;
@@ -4190,6 +4190,12 @@ along with this software (see the LICENSE.md file). If not, see
                 }
                 for (const entry of page) if (entry.communicationEventId) entry.attachments = byEvent[entry.communicationEventId] ?? []
             })
+            const shownNotes = page.filter((entry) => entry.kind === 'note' && entry.communicationEventId)
+            if (shownNotes.length) runSource('reactions', () => {
+                const byNote = ec.resource.script('component://mr-mantle/service/mantle/party/NoteReactions.js')
+                        .byEvent(shownNotes.map((entry) => entry.communicationEventId))
+                for (const entry of shownNotes) entry.reactions = byNote[entry.communicationEventId] ?? []
+            })
             // the author's party of the entries that have only a user
             const userIds = Array.from(new Set(page.filter((entry) => entry.authorUserId && !entry.authorPartyId).map((entry) => entry.authorUserId)))
             if (userIds.length) runSource('authors', () => {
@@ -4214,6 +4220,8 @@ along with this software (see the LICENSE.md file). If not, see
             A private note (isPrivate, and any answer to one) is a work item's, by a user who may write them
             (PrivateNotes.js); only those mentioned and following who may read it are told, and the others are in
             unreachedUserIds.
+            Files with the note (contentFiles) are kept as the note's own, and are there or not as the note is; a private note and
+            one of a confidential case take none.
         </description>
         <in-parameters>
             <parameter name="recordEntityName" required="true"/>
@@ -4223,6 +4231,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="contentType" default-value="text/plain"/>
             <parameter name="parentCommEventId"><description>The note or message this answers</description></parameter>
             <parameter name="isPrivate" type="Boolean" default="false"/>
+            <parameter name="contentFiles" type="List"><description>Uploaded files, each a FileItem</description></parameter>
             <parameter name="mentionUserIds" type="List"/>
             <parameter name="mentionPartyIds" type="List"/>
             <parameter name="recordUrl"><description>The record's screen, for the notifications' link</description></parameter>
@@ -4251,6 +4260,7 @@ along with this software (see the LICENSE.md file). If not, see
                         .parameters({recordEntityName: recordEntityName, recordId: recordId}).call()
                 if (ec.message.hasError()) return
                 if (info.recordEntityName !== 'mantle.work.effort.WorkEffort') { ec.message.addError('Only a work item has private notes'); return }
+                if (contentFiles?.length) { ec.message.addError('A private note takes no files'); return }
                 communicationEventId = privateNotes.create(recordId, {body: body, contentType: contentType, subject: subject, parentCommEventId: parentCommEventId})
                 if (ec.message.hasError()) return
                 noteRecord = info.recordEntityName
@@ -4272,6 +4282,12 @@ along with this software (see the LICENSE.md file). If not, see
                 linkEntityName = linkOut.linkEntityName
                 ec.resource.script('component://mr-mantle/service/mantle/record/RecordNotes.js').changed(linkOut.recordEntityName, recordId)
                 noteRecord = linkOut.recordEntityName
+                if (contentFiles?.length) {
+                    if (noteRecord === 'mantle.request.Request' && ec.resource.script('component://mr-mantle/service/mantle/request/PeopleCases.js').isCase(recordId)) {
+                        ec.message.addError('A note of a confidential case takes no files: add them to the case'); return }
+                    const files = ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')
+                    for (const contentFile of contentFiles) files.create('mantle.party.communication.CommunicationEvent', communicationEventId, {contentFile})
+                }
             }
 
             const notifyParameters = {recordEntityName: noteRecord, recordId: recordId, communicationEventId: communicationEventId,
@@ -4295,7 +4311,8 @@ along with this software (see the LICENSE.md file). If not, see
 
     <service verb="check" noun="RecordNoteAccess" allow-remote="false">
         <description>
-            Whether the current user may change (action update) or delete (action delete) a note on a record's timeline: a
+            Whether the current user may read (action read), change (action update) or delete (action delete) a note on a record's
+            timeline: a
             Comment communication event (a note, a comment or a reply to one, not cancelled; a Message or an email once sent
             stays as it is) on a record the user may see (get#RecordLinkInfo with checkRecord: the entity filters and the
             per-user rules of IronStone R5 and R28). The note is on the record through the record's own join or a
@@ -4309,7 +4326,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="recordEntityName" required="true"/>
             <parameter name="recordId" required="true"/>
             <parameter name="communicationEventId" required="true"/>
-            <parameter name="action" default-value="update"><description>update or delete</description></parameter>
+            <parameter name="action" default-value="update"><description>read, update or delete</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="recordEntityName"><description>The full entity name</description></parameter>
@@ -4325,7 +4342,7 @@ along with this software (see the LICENSE.md file). If not, see
             isAdmin = false
             isPrivate = false
             ownJoin = null
-            if (action !== 'update' && action !== 'delete') { ec.message.addError(`Note action ${action} is not update or delete`); return }
+            if (!['read', 'update', 'delete'].includes(action)) { ec.message.addError(`Note action ${action} is not read, update or delete`); return }
             const info = ec.service.sync().name('mantle.party.CommunicationServices.get#RecordLinkInfo')
                     .parameters({recordEntityName: recordEntityName, recordId: recordId}).call()
             if (ec.message.hasError()) return
@@ -4368,6 +4385,8 @@ along with this software (see the LICENSE.md file). If not, see
                 return
             }
             isAuthor = notes.author(value)
+            // another organization's internal note on a record two of them share
+            if (action === 'read' && !notes.writerReadable(value)) { notFound(); return }
             // another user's note deleted: RECORD_NOTE_ADMIN (ADMIN's by seed)
             isAdmin = !!ec.user.userId && ec.user.hasPermission('RECORD_NOTE_ADMIN')
             if (action === 'update' && !isAuthor) { ec.message.addError('You may change only your own notes'); return }
@@ -4492,11 +4511,41 @@ along with this software (see the LICENSE.md file). If not, see
             deleted = true
         ]]></script></actions>
     </service>
+    <service verb="react" noun="RecordNote">
+        <description>
+            Puts the user's reaction on another person's note on a record they may read (check#RecordNoteAccess, action read), or
+            takes it off (on false): like, thanks, insightful, agree or laugh, the forum's (NoteReactions.js), each once a person.
+            Nobody is told. A client contact has no notes to react to, so to one the note is not found.
+        </description>
+        <in-parameters>
+            <parameter name="recordEntityName" required="true"/>
+            <parameter name="recordId" required="true"/>
+            <parameter name="communicationEventId" required="true"/>
+            <parameter name="reactionKey" required="true"/>
+            <parameter name="on" type="Boolean" default="true"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="reactions" type="List"><description>The note's now: {reactionKey, partyIds}</description></parameter>
+        </out-parameters>
+        <actions><script><![CDATA[
+            const notes = ec.resource.script('component://mr-mantle/service/mantle/party/NoteReactions.js')
+            if (!notes.KEYS.includes(reactionKey)) { ec.message.addError('Choose one of the reactions'); return }
+            if (ec.user.hasPermission('PROJECT_CLIENT')) { ec.message.addError(`Note ${communicationEventId} not found`); return }
+            const access = ec.service.sync().name('mantle.party.CommunicationServices.check#RecordNoteAccess').parameters({
+                recordEntityName: recordEntityName, recordId: recordId, communicationEventId: communicationEventId, action: 'read'}).call()
+            if (ec.message.hasError()) return
+            if (access.isAuthor) { ec.message.addError('You may not react to your own note'); return }
+            const partyId = ec.user.userAccount?.partyId
+            if (!partyId) { ec.message.addError('Your account has no person, so it may not react'); return }
+            notes.set(access.commEvent, partyId, reactionKey, on !== false)
+            reactions = notes.byEvent([communicationEventId])[communicationEventId] || []
+        ]]></script></actions>
+    </service>
     <service verb="delete" noun="CommunicationEventRows" allow-remote="false">
         <description>
             Deletes a communication event with the rows that name it: its links to records (CommunicationEventRecord,
             RequestCommEvent, WorkEffortCommEvent, OrderCommunicationEvent, WikiPageCommunicationEvent), its
-            CommunicationEventParty, CommunicationEventPurpose and CommunicationEventProduct rows, and its
+            CommunicationEventParty, CommunicationEventPurpose, CommunicationEventProduct and ForumReaction rows, and its
             CommunicationEventContent rows with their files under the event's content folder (a file that cannot be
             deleted is logged; its row is gone). An event with replies is not deleted. For the callers that checked who may
             delete it (delete#RecordNote, mantle.request.RequestServices.delete#RequestComment).
@@ -4517,7 +4566,8 @@ along with this software (see the LICENSE.md file). If not, see
             for (const entityName of ['mantle.party.communication.CommunicationEventRecord', 'mantle.request.RequestCommEvent',
                     'mantle.work.effort.WorkEffortCommEvent', 'mantle.order.OrderCommunicationEvent',
                     'mantle.party.communication.WikiPageCommunicationEvent', 'mantle.party.communication.CommunicationEventParty',
-                    'mantle.party.communication.CommunicationEventPurpose', 'mantle.party.communication.CommunicationEventProduct']) {
+                    'mantle.party.communication.CommunicationEventPurpose', 'mantle.party.communication.CommunicationEventProduct',
+                    'mantle.forum.ForumReaction']) {
                 ec.entity.find(entityName).condition('communicationEventId', communicationEventId).deleteAll()
             }
             // the attachments: a file of the event's own content folder goes with its row (save#CommunicationEventContentFile)
