@@ -60,8 +60,9 @@
     <moqui.basic.LocalizedMessage locale="default" original="FacilityLocationNameTemplate"
             localized="${locationSeqId||''} ${description||''} [${areaId||' '}:${aisleId||' '}:${sectionId||' '}:${levelId||' '}:${positionId||' '}] ${type?.description||(locationTypeEnumId?locationTypeEnumId.substring(3):null)||''}"/>
 
+    <!-- by its id, never its code, which spends the balance: this text is in answers, messages and a payment's gateway responses -->
     <moqui.basic.LocalizedMessage locale="default" original="FinancialAccountNameTemplate"
-            localized="${finAccountCode || finAccountId}: ${finAccountName} (${ec.l10n.format(availableBalance || 0.0, '#,##0.00')})"/>
+            localized="${finAccountId}: ${finAccountName} (${ec.l10n.format(availableBalance || 0.0, '#,##0.00')})"/>
     <moqui.basic.LocalizedMessage locale="default" original="GlAccountNameTemplate"
             localized="${accountCodeFormatter != null ? accountCodeFormatter.valueToString(accountCode) : accountCode}: ${accountName}"/>
     <moqui.basic.LocalizedMessage locale="default" original="PayrollInvoicePayDescription"

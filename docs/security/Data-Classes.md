@@ -13,7 +13,7 @@ where the table says.
 | --- | --- | --- |
 | `CreditCard.cardNumber`, `BankAccount.accountNumber` | Card and bank account numbers | The owner's own user, and `PAYMENT_NUMBER_VIEW`; masked to anyone else. A pay run's bank file has the account numbers |
 | `CreditCard.cardSecurityCode` | The card's security code | Nobody. Cleared after the authorization it was given for, and by the hourly job `clear_StaleCardSecurityCodes` when none came within an hour |
-| `FinancialAccount.finAccountCode`, `FinancialAccount.finAccountPin` | The code and PIN that spend an account's balance, a gift card's among them | - |
+| `FinancialAccount.finAccountCode`, `FinancialAccount.finAccountPin` | The code and PIN that spend an account's balance, a gift card's among them | Nobody; a message or a payment's gateway response names the account by its id. Marble ERP alone shows an account's code, never its PIN, to who may open the account there: on the account's record, as a column the account list offers, and in the prints of a statement, a payment and a check's stub |
 | `PaymentGatewayAccessToken.accessToken` | A payment provider's access token; its login is in the framework's `SystemMessageRemote` | Nobody |
 | `EventRegistrationOffer.entryCodeKey`, `CalendarShare.publishToken` | What entry codes and publish links are made from | The link, to who shares the calendar |
 
