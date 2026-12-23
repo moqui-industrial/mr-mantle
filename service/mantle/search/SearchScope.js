@@ -117,23 +117,24 @@ function privateClause() {
         : notPrivate
 }
 
-// Whether a task is kept from the user by a rule of its own, whichever project or organization it is in: a protected People
-// task, the task of a confidential Smithy issue, a maintenance work order outside the user's reach (hitHidden, and
-// work/WorkAccess.js seenWork)
-function taskKept(workEffortId, userPartyId) {
+// The tasks of the ids kept from the user by a rule of their own, whichever project or organization they are in, as a Set: a
+// protected People task, the task of a confidential Smithy issue, a maintenance work order outside the user's reach (hitHidden,
+// and work/WorkAccess.js seenWork). Each rule reads the list once, and asks only the tasks it is about one by one.
+function keptTasks(workEffortIds, userPartyId) {
+    const ids = Array.from(new Set(workEffortIds))
+    if (!ids.length) return new Set()
     const script = location => ec.resource.script("component://mr-mantle/service/mantle/" + location)
-    if (
-        script("request/PeopleCases.js").protectedTaskIds([workEffortId]).length > 0 &&
-        script("humanres/Checklists.js").hiddenTaskIds([workEffortId], userPartyId).length > 0
-    )
-        return true
-    const smithy = ec.service
-        .sync()
-        .name("mantle.smithy.SmithyIssueServices.check#TaskHidden")
-        .parameter("workEffortId", workEffortId)
-        .disableAuthz()
-        .call()
-    return smithy?.hidden !== false || script("work/MaintenanceAccess.js").workHidden(workEffortId, userPartyId)
+    const smithy = (name, parameters) =>
+        ec.service.sync().name("mantle.smithy.SmithyIssueServices." + name).parameters(parameters).disableAuthz().call()
+    const protectedIds = script("request/PeopleCases.js").protectedTaskIds(ids)
+    const kept = new Set(protectedIds.length ? script("humanres/Checklists.js").hiddenTaskIds(protectedIds, userPartyId) : [])
+    // of a list the confidential issues' tasks first (all of it when they are not answered), then check#TaskHidden decides
+    const issues =
+        ids.length > 1 ? smithy("get#HiddenTaskIds", {userId: ec.user.userId, workEffortIdList: ids})?.workEffortIdList : null
+    for (const workEffortId of Array.from(issues || ids))
+        if (smithy("check#TaskHidden", {workEffortId})?.hidden !== false) kept.add(workEffortId)
+    for (const workEffortId of script("work/MaintenanceAccess.js").hiddenWork(ids, userPartyId)) kept.add(workEffortId)
+    return kept
 }
 
 // Whether a hit's record is kept from the user inside their organizations, by the record's own rule as get#RecordLinkInfo
@@ -166,7 +167,7 @@ function hitHidden(documentId, current, userPartyId) {
     )
         return true
     if (documentId === "MantleTask") {
-        if (taskKept(current.workEffortId, userPartyId)) return true
+        if (keptTasks([current.workEffortId], userPartyId).size) return true
         // a task the user may not name by the record's own rule: sharing the organization does not open a members-only
         // project's task, nor a restricted or confidential one to more than its parties and its project's managers; so no
         // count of a search tells that one matches (Big-Reviews1 small faults 2)
@@ -270,7 +271,7 @@ function hideClauses(type) {
     findOrganizations,
     scopeClauses,
     privateClause,
-    taskKept,
+    keptTasks,
     hitHidden,
     recordSeen,
     financeHidden,
