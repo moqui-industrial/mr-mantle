@@ -28,6 +28,8 @@ const orderFacts = ec.resource.script("component://mr-mantle/service/mantle/orde
 const {addressText, correctionOf, shipToOf} = orderFacts
 const approvals = () => ec.resource.script("component://mr-mantle/service/mantle/order/SalesApprovals.js")
 const quotes = () => ec.resource.script("component://mr-mantle/service/mantle/order/SalesQuotes.js")
+const edits = () => ec.resource.script("component://mr-mantle/service/mantle/order/SalesOrderEdits.js")
+const orderChanges = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderChanges.js")
 const confirmations = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderConfirmations.js")
 
 const ORDER = "mantle.order.OrderHeader"
@@ -330,6 +332,13 @@ function updateFacility(p) {
     return {orderId, facilityId, orderRevision: revisionOf(one(ORDER, {orderId}))}
 }
 
+// The order under its lock, taken after its shipments and parts as every change of an order takes them (OrderChanges.js
+// lockShipmentsOf): one that waits for another sees what it did, and the two never wait for each other.
+function lockOrder(orderId) {
+    orderChanges().lockShipmentsOf(orderId)
+    return find(ORDER, {orderId}).forUpdate(true).one()
+}
+
 // ===== approve#SalesOrder =====
 // The approval of a placed sales order the caller sees, at the revision they read: SALES_ORDER_APPROVE where the seller's setting
 // is on, SALES_ORDER_APPROVE (approve#Order then asks a sales scope that covers the seller) or ORDER_APPROVE elsewhere
@@ -361,7 +370,7 @@ function approveOrder(p) {
                 " is required to approve order " +
                 so.order.orderId
         )
-    const order = find(ORDER, {orderId: so.order.orderId}).forUpdate(true).one()
+    const order = lockOrder(so.order.orderId)
     if (order.statusId !== "OrderPlaced")
         denied("ORDER_NOT_PLACED", "Order " + order.orderId + " is " + orderText(order.statusId) + ", not waiting for approval")
     requireRevision(order, p.orderRevision)
@@ -1167,6 +1176,6 @@ const operations = {
     confirmable,
     execute: (op, parameters) => {
         if (!operations[op]) throw new Error("Unknown sales order operation " + op)
-        return operations[op](parameters || {})
+        return lib.refuseConflict(() => operations[op](parameters || {}))
     }
 })
