@@ -238,11 +238,14 @@ feature("a box of three shipped a piece at a time is billed at the price of one 
         call("create#mantle.order.OrderItem", {...box, parentItemSeqId: "04", itemTypeEnumId: "ItemDiscount", quantity: 1, unitAmount: -1.5})
         // two cents for three parts
         call("create#mantle.order.OrderItem", {...box, parentItemSeqId: "01", itemTypeEnumId: "ItemMiscCharge", quantity: 1, unitAmount: 0.02})
+        const unbilled = []
         const left = [0, 1, 2].map(() => {
             bill(ship(box, 1))
             const show = "mantle.order.OrderInfoServices."
-            return [call(show + "get#OrderDisplayInfo", {orderId: box.orderId}).quantityNotShippedByPart["01"],
-                call(show + "get#OrderItemDisplayInfo", {orderId: box.orderId, orderItemSeqId: "01"}).itemQuantityNotShipped].map(String).join(" ")
+            const order = call(show + "get#OrderDisplayInfo", {orderId: box.orderId}),
+                line = call(show + "get#OrderItemDisplayInfo", {orderId: box.orderId, orderItemSeqId: "01"})
+            unbilled.push([order.totalNotBilledByItem["01"], line.itemAmountNotBilled].map(amount => toDecimal(amount).toNumber()).join(" "))
+            return [order.quantityNotShippedByPart["01"], line.itemQuantityNotShipped].map(String).join(" ")
         })
         const prepaid = soldIn("SHS_bx3", 2, 10, 6)
         call(invoices + "create#EntireOrderPartInvoice", prepaid)
@@ -261,13 +264,14 @@ feature("a box of three shipped a piece at a time is billed at the price of one 
         const [{shipmentId}] = billed(box.orderId).filter(row => row.invoiceId == first)
         const made = Object.values(bill(shipmentId).invoiceIdByOrderPartIdMap)
         const names = lines(shipmentId).map(row => row.invoiceId)
-        return {left, ...parts, freight, names, made, again, last: byLine(box.orderId), prepaid: billed(prepaid.orderId), prepaidTotals: totals(prepaid.orderId)}
+        return {left, unbilled, ...parts, freight, names, made, again, last: byLine(box.orderId), prepaid: billed(prepaid.orderId), prepaidTotals: totals(prepaid.orderId)}
     },
-    then({left, box, boxTotals, freight, names, made, again, last, prepaid, prepaidTotals}) {
+    then({left, unbilled, box, boxTotals, freight, names, made, again, last, prepaid, prepaidTotals}) {
         made.length == 1 && names.includes(made[0])
         last == again
         left.slice(0, 2) == ["0.666667 0.666667", "0.333333 0.333333"]
         left[2].split(" ").every(quantity => Number(quantity) == 0)
+        unbilled == ["6.67 6.67", "3.33 3.33", "0 0"]
         const sum = seq => box.filter(row => row.orderItemSeqId == seq).reduce((all, row) => all.add(row.quantity), toDecimal(0))
         sum("01").eq(1)
         sum("02").eq(1)

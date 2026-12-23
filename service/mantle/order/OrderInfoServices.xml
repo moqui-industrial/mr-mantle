@@ -338,9 +338,9 @@ along with this software (see the LICENSE.md file). If not, see
                     const billedQuantity = toDecimal(orderItemBilling.quantity ?? 1)
                     addToMap(curOrderItem.orderItemSeqId, billedQuantity.multiply(-1), quantityNotBilledByItem)
                     addToMap(curOrderItem.orderPartSeqId, billedQuantity.multiply(-1), quantityNotBilledByPart)
-                    // need to do query to get InvoiceItem for actual amount
-                    const curInvoiceItem = orderItemBilling.invoiceItem
-                    const billedTotal = ec.l10n.roundCurrency(billedQuantity.multiply(curInvoiceItem?.amount ?? 0), orderHeader.currencyUomId)
+                    // a part of a line in another unit keeps what it came to; else a query to get InvoiceItem for actual amount
+                    const billedTotal = orderItemBilling.partAmount ??
+                        ec.l10n.roundCurrency(billedQuantity.multiply(orderItemBilling.invoiceItem?.amount ?? 0), orderHeader.currencyUomId)
                     addToMap(curOrderItem.orderItemSeqId, toDecimal(billedTotal).multiply(-1), totalNotBilledByItem)
                 }
             ]]></script></iterate>
@@ -707,8 +707,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="billedQuantity" from="toDecimal(orderItemBilling.quantity ?? 1)"/>
                 <set field="itemQuantityBilled" from="toDecimal(itemQuantityBilled).add(billedQuantity)"/>
 
-                <set field="curInvoiceItem" from="orderItemBilling.invoiceItem"/>
-                <set field="itemAmountBilled" from="toDecimal(itemAmountBilled).add(ec.l10n.roundCurrency(billedQuantity.multiply(curInvoiceItem?.amount ?? 0), orderItem.header?.currencyUomId || null))"/>
+                <set field="itemAmountBilled" from="toDecimal(itemAmountBilled).add(orderItemBilling.partAmount ??
+                    ec.l10n.roundCurrency(billedQuantity.multiply(orderItemBilling.invoiceItem?.amount ?? 0), orderItem.header?.currencyUomId || null))"/>
             </iterate>
 
             <set field="itemQuantityNotBilled" from="toDecimal(orderItemQuantity ?? 0).subtract(itemQuantityBilled)"/>
