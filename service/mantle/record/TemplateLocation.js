@@ -2,9 +2,11 @@
 // and all but a locked template (.fancy-locked, which sees only the map it is given) run as server script, so such a location
 // is a component's own file, never a stored one (dbresource://, a file or a URL), which a user may have written. A fixed
 // location in Mantle's own code needs no check. The framework asks the same of a screen's text (template_location_allowed).
+// The renderer goes by the file's name, before a #version (template.rs renderer_for), and so does the test here. A locked
+// template is on this server, as a screen is (definition.rs remote_location).
 //
 // - componentFile(location): a file of a component, by its plain path (no version, no segment that starts with a dot)
-// - template(location): a component's file or a locked template, which ec.resource.template may render
+// - template(location): a component's file or a locked template of this server, which ec.resource.template may render
 // - render(location, map): that template with the map; empty when there is no such file, or logged when it is no such template
 // - print(location, configured): a component's file that is the print configured (a setting's value) or one of Mantle's own
 // - requireSetting(location): refuses a setting's value that is not a component's file (TEMPLATE_LOCATION_INVALID)
@@ -14,7 +16,11 @@ const path = /^component:\/\/[A-Za-z0-9_][A-Za-z0-9_.-]*(\/[A-Za-z0-9_-][A-Za-z0
 const ownTemplates = "component://mr-mantle/template/"
 
 const componentFile = location => path.test(String(location ?? ""))
-const template = location => componentFile(location) || String(location ?? "").endsWith(".fancy-locked")
+const locked = location => {
+    const file = String(location ?? "").split("#")[0]
+    return file.endsWith(".fancy-locked") && !/^\s*(https?|ftps?):/i.test(file)
+}
+const template = location => componentFile(location) || locked(location)
 const print = (location, configured) =>
     componentFile(location) && (location === configured || String(location).startsWith(ownTemplates))
 function render(location, map) {
