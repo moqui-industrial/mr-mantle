@@ -127,7 +127,8 @@ along with this software (see the LICENSE.md file). If not, see
             correctionOfInputId, a difference to a finalized input of the employment (negative allowed). The date's period must be
             prepared for the employment's primary pay group. A reason is required. With payrollInputId, a waiting adjustment
             changed (amount or quantity, component, reason, evidence) and asked for again, or withdrawn (void, with a reason)
-            while not finalized, at its revision (expectedRevision). Refuses a caller without PAYROLL_VIEW and PAYROLL_EDIT
+            while not finalized, at its revision (expectedRevision); an approved adjustment of the caller's own pay is
+            withdrawn by another payroll editor (SELF_APPROVAL). Refuses a caller without PAYROLL_VIEW and PAYROLL_EDIT
             (PERMISSION_DENIED), another employer's employment, component or input (RECORD_UNAVAILABLE), TYPE_INVALID,
             REASON_REQUIRED, DATE_OUTSIDE, NO_PAY_GROUP, PERIOD_NOT_PREPARED, KIND_INVALID, COMPONENT_ENDED,
             COMPONENT_NOT_IN_EFFECT, CURRENCY_MISMATCH, AMOUNT_REQUIRED, AMOUNT_INVALID, QUANTITY_REQUIRED, QUANTITY_INVALID,

@@ -106,6 +106,41 @@ feature("a discounted group is charged its net total by a gateway that takes one
         last.charges === "90" && last.applications === 2 && toDecimal(credit).eq(5)
     }
 })
+feature("a renewal approved in a change that then failed is not asked for again: the next try captures from it", {
+    when() {
+        const {run, state, expire, paymentId} = group("multiple_kept")
+        run(0)
+        expire()
+        // the change ends after the renewal and before the capture
+        const captureBy = captureServiceName =>
+            ec.transaction.runUseOrBegin(null, "Change the test gateway", () =>
+                helper().call("update#mantle.account.method.PaymentGatewayConfig", {
+                    paymentGatewayConfigId: "SPLIT_multiple_kept",
+                    captureServiceName
+                })
+            )
+        captureBy(null)
+        let failed = ""
+        try {
+            ec.transaction.runRequireNew(null, "Spec", () => {
+                run(1)
+                throw new Error("a later change failed")
+            })
+        } catch (error) {
+            failed = String(error.message)
+        }
+        const lost = state()
+        captureBy(adapters + "alwaysApprove#PaymentCapture")
+        run(1)
+        return {failed, lost, last: state(), reference: helper().lib.one(payment, {paymentId}).paymentRefNum}
+    },
+    then({failed, lost, last, reference}) {
+        failed.includes("a later change failed")
+        lost.authorized === "100" && lost.charges === "60"
+        last.authorized === "40,100" && last.charges === "40,60" && last.status === "PmntDelivered"
+        reference === "TEST"
+    }
+})
 feature("retrying a shipment cannot double capture and a renewal authorizes only the uncaptured amount", {
     when() {
         const {run,state,expire} = group("multiple")

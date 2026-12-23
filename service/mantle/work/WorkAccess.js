@@ -1,8 +1,8 @@
 /* Who may change a work effort through Mantle's generic work services (MR-Upgrade §6.1 and §6.14 in mr-marble's plan). The task
  * services (TaskServices.xml: update#Task, set#TaskStatus, move#Task, the dependencies, labels, ranks, plan items and the repeat
  * rule) ask requireTask: a task, by one who may update it (mantle.work.TaskServices.get#TaskAccess, by the rule of its project
- * when it has one). The services for any kind (update# and delete#WorkEffort, add#WorkEffortProduct, set#TaskDates, a plan
- * item's changes) ask requireChange, which has a rule for each kind and refuses a kind that has none; the parties of a work
+ * when it has one). The services for any kind (update# and delete#WorkEffort, add# and update#WorkEffortProduct, set#TaskDates,
+ * a plan item's changes) ask requireChange, which has a rule for each kind and refuses a kind that has none; the parties of a work
  * effort are requirePartyAdd's, its files requireContent's and requireContentChange's, a project's plan and repositories
  * requireProject's and requireRepository's. The check is the person's or the app's:
  * a Mantle service beneath this one on the artifact stack (a recurring task, a checklist, a closed issue, a timer) is
@@ -192,6 +192,26 @@ function requireRepository(workEffortId, repositoryId, linking) {
             ? "PERMISSION_DENIED: Only the maintainers of " + repositoryId + " link it to a project"
             : "RECORD_UNAVAILABLE: Repository " + repositoryId + " is not available"
     )
+}
+/* true when the user may see the task, by the projects rule or Commons' (get#TaskAccess), or the project (get#ProjectAccess),
+ * which a comment on it needs; else, and for a work effort of another kind, an error that does not say whether there is one is
+ * added and false is answered. Mantle's own callers pass, as above. */
+function requireView(workEffortId) {
+    if (!workEffortId || systemCall()) return true
+    const row = ec.entity
+        .find("mantle.work.effort.WorkEffort")
+        .condition("workEffortId", String(workEffortId))
+        .disableAuthz()
+        .one()
+    const sees = app => quiet("mantle.work.TaskServices.get#TaskAccess", {workEffortId, need: "check", app}).visible
+    if (row?.workEffortTypeEnumId === "WetTask" && (sees("projects") || sees("commons"))) return true
+    if (
+        row?.workEffortTypeEnumId === "WetProject" &&
+        quiet("mantle.work.ProjectServices.get#ProjectAccess", {workEffortId, need: "none"}).canView
+    )
+        return true
+    ec.message.addError(ec.resource.expand("Task ${workEffortId} is not available", "", {workEffortId}))
+    return false
 }
 /* true when the user manages money (ProjectBillingServices.check#Money: TIME_ENTRY_RATE or ADMIN, never a client), for a
  * client billing rate or a contractor's worker rate (humanres.RateServices create#RateAmount, update#RateAmount; an employee's
@@ -699,6 +719,7 @@ function requireCopy(workEffortId, p) {
 }
 ;({
     requireChange,
+    requireView,
     requireTask,
     requireTaskUpdate,
     requireWork,

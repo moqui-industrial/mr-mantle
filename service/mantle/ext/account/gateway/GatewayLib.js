@@ -65,8 +65,12 @@ function refuse(base, reasonCode, message) {
 const response = paymentGatewayResponseId => paymentGatewayResponseId && one(R, {paymentGatewayResponseId})
 
 // The common start of a payment operation: the payment, the gateway and the base of its response; problem says why it
-// cannot be sent.
+// cannot be sent. Nothing is sent before the adapter says sending(), so an error until then leaves no lost answer
+// (GatewaySends.js).
+const sends = () => ec.resource.script("component://mr-mantle/service/mantle/account/GatewaySends.js")
+const sending = () => sends().say("sent")
 function start(p, gw, operationEnumId, amount) {
+    sends().say("preparing")
     const payment = one(P, {paymentId: p.paymentId})
     const base = {
         gw,
@@ -117,6 +121,14 @@ function otherRefundCount(payment, refundPaymentId) {
     if (refundPaymentId) others = others.condition("paymentId", "not-equals", refundPaymentId)
     return others.count()
 }
+// What a void of the payment's transaction means for it: its authorization is void; one that was never recorded as approved, such
+// as one voided in the gateway's review, is declined; a captured payment was refunded before settlement and stays with its refund.
+const voidedStatus = payment =>
+    payment.statusId === "PmntAuthorized"
+        ? "PmntVoid"
+        : ["PmntPromised", "PmntDeclined"].includes(payment.statusId)
+          ? "PmntDeclined"
+          : null
 // The transaction status of the payment's last PgoTxDetails response: a details lookup records a change only.
 function lastDetailsStatus(paymentId) {
     const last = Array.from(
@@ -303,11 +315,13 @@ function dispatch(label, operations, op, input) {
     refuse,
     response,
     start,
+    sending,
     providerAmount,
     describe,
     isRefund,
     authorizedTransaction,
     otherRefundCount,
+    voidedStatus,
     lastDetailsStatus,
     lostResponse,
     pastGrace,

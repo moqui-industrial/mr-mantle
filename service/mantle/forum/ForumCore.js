@@ -219,6 +219,14 @@ const active = (row) =>
 const grantActive = (g) => active(g) && !g.revokedDate
 const member = (siteId, partyId = me()) =>
     partyId ? one(S + 'PublicSiteParty', { siteId, partyId }) : null
+/* Whether the site's staff suspended or ended a membership: a decision that stands until staff change it, so the member
+   cannot join again, and Smithy counts it as a suspension. One the member ended, and none at all, are not. */
+const heldOut = (m) =>
+    !!m &&
+    (m.statusId === 'PspSuspended' ||
+        (m.statusId === 'PspEnded' &&
+            !!m.stateSetByPartyId &&
+            m.stateSetByPartyId !== m.partyId))
 /* A party's membership of a site while it counts: active, in its dates and not suspended on the site; else null. */
 function joinedMember(siteId, partyId = me()) {
     const m = member(siteId, partyId)
@@ -2306,6 +2314,7 @@ function privateTopic(t) {
     grantActive,
     member,
     joinedMember,
+    heldOut,
     isOperator,
     isSiteStaff,
     site,

@@ -585,11 +585,13 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="get" noun="Request" allow-remote="false">
-        <description>A leave request the caller reads (the person, who asked for it, HR of the employer, the person's manager there,
-            an approver of it; another is refused as missing, RECORD_UNAVAILABLE): the request (person, employer, leave type, policy,
+        <description>A leave request the caller reads (the person, HR of the employer, the person's manager there, an approver of the
+            step waiting, and who asked for it or decided it while they belong to the employer; another is refused as missing,
+            RECORD_UNAVAILABLE): the request (person, employer, leave type, policy,
             days, what it charges, state, dates, the reason only to the person, who asked, the approvers and HR, and its revision), its
             segments, each day with what it charges, the balance statement (the balance, what the other requests reserve, this
-            request, whether it is reserved or taken, what is left), blocked days on it, the approval (steps, decisions, who decides
+            request, whether it is reserved or taken, what is left: to the person, HR, the manager there and the approver of the
+            step waiting; null to one who only asked for it or decided it once), blocked days on it, the approval (steps, decisions, who decides
             now, canDecide), the decision notice (the outcome, who decided, when, a refusal's reason) and what the caller may do:
             canDecide (an approver of the step waiting), canWithdraw (the person or who asked, while it waits), canAskCancel (the
             person, of approved leave), canCancel (an HR editor of the employer, at once).</description>

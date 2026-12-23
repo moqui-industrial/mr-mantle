@@ -18,7 +18,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- mantle.request.requirement -->
     <!-- ========================================================= -->
     <!-- hemp: mr-mantle:data-statement/Requirement#d07e1 -->
-    <entity entity-name="Requirement" package="mantle.request.requirement" cache="never">
+    <entity entity-name="Requirement" package="mantle.request.requirement" cache="never" custom-fields="true">
         <field name="organizationPartyId" type="id" enable-audit-log="true"/>
         <field name="requirementId" type="id" is-pk="true"/>
         <field name="requirementTypeEnumId" type="id"/>

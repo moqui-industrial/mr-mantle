@@ -562,6 +562,8 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="providerMessageId" type="text-medium"/>
     <field name="createdDate" type="date-time"/>
     <field name="sentDate" type="date-time"/>
+    <field name="contentDigest" type="text-medium"><description>A digest of what the message tells, for a source that sends of a record
+      again only when that changed (an order's confirmation, OrderNotices.js)</description></field>
     <field name="recordEntityName" type="text-medium"><description>The record the event is about (an invoice), with recordId: the
       deliveries of a record are a find, and a party merge or the import sees the id that is inside eventKey</description></field>
     <field name="recordId" type="id"><description>With recordEntityName, a record pair (M3): it names a record of any registered
@@ -971,7 +973,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- mantle.party -->
     <!-- ========================================================= -->
     <!-- hemp: mr-mantle:data-statement/Party#dzl4a -->
-    <entity entity-name="Party" package="mantle.party" short-alias="parties">
+    <entity entity-name="Party" package="mantle.party" short-alias="parties" custom-fields="true">
         <field name="partyId" type="id" is-pk="true"/>
         <field name="pseudoId" type="text-short" default="partyId"/>
         <field name="partyTypeEnumId" type="id"/>

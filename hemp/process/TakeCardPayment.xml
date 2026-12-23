@@ -26,14 +26,19 @@ along with this software (see the LICENSE.md file). If not, see
     <link type="implements" artifact="service:mantle.account.PaymentServices.release#SinglePayment"/>
     <link type="implements" artifact="service:mantle.account.PaymentServices.refund#SinglePayment"/>
     <link type="implements" artifact="service:mantle.account.PaymentServices.get#SinglePaymentGatewayDetails"/>
+    <link type="implements" artifact="service:mantle.account.PaymentServices.record#PaymentGatewayOutcome"/>
     <link type="implements" artifact="seca:component://mr-mantle/service/AccountingPayment.secas.xml#OrderPlacedAuthorizePayments"/>
     <trigger>An order of a store is placed.</trigger>
     <step id="tx1n2"><text>Authorize each of the order's payments that has a payment method or a financial account
-        and is not authorized yet; an order without a store is left to people.</text></step>
+        and is not authorized yet; an order without a store is left to people. When an order comes back from a hold,
+        only a payment never authorized or declined is sent.</text></step>
     <step id="tyy7y"><text>Find the payment processor by the payment method, then by the payment itself, then by the
         store.</text></step>
-    <step id="t8blh"><text>If the same request was sent before, answer with its first result; if an earlier answer
-        was lost, ask the processor what became of it before anything new is sent.</text></step>
+    <step id="t8blh"><text>Note that the request goes out before it does, and the answer when it comes, whatever fails
+        after it. If the same request was sent before, answer with its first result; if an earlier answer was lost or the
+        processor holds the payment for review, ask what became of it before anything new is sent. A person records it where the
+        processor cannot be asked, or still cannot tell after a day. Until then the payment keeps the amount and the method it was
+        sent with.</text></step>
     <step id="t52d7"><text>When the payments cover the order, let it be approved (ApproveOrder); when one is
         declined, say why and leave the order placed.</text></step>
     <step id="tnil8"><text>When the order is invoiced, first check that the payment could be applied and posted,

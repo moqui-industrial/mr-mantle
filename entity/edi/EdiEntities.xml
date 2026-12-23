@@ -297,6 +297,10 @@ along with this software (see the LICENSE.md file). If not, see
             <description>A hash of the business content, without the envelope
             and control numbers</description>
         </field>
+        <field name="contentDigest" type="text-medium">
+            <description>For an 855: what it tells, the decision and the order's content (OrderNotices.js), so the same decision of
+                the same order is sent once</description>
+        </field>
         <field name="documentRevision" type="number-integer"/>
         <field name="purposeCode" type="text-short"/>
         <field name="orderId" type="id"/>

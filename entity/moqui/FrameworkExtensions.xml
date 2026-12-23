@@ -27,6 +27,13 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="fractionDigits" type="number-integer" enable-audit-log="update"/>
     </extend-entity>
 
+    <!-- the notices of a record are a find: the last high priority notice of an order (OrderNotices.js staffNotice) -->
+    <extend-entity entity-name="NotificationMessage" package="moqui.security.user">
+        <index name="NOTMSG_RECORD">
+            <index-field name="recordEntityName"/><index-field name="recordId"/>
+        </index>
+    </extend-entity>
+
     <!-- an HR vocabulary value ended, never deleted (PeopleServices.store#Lookup): the records that hold it keep it, and no new
         record takes it. Other families ignore it. -->
     <extend-entity entity-name="Enumeration" package="moqui.basic">

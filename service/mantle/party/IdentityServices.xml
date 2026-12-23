@@ -89,9 +89,10 @@ along with this software (see the LICENSE.md file). If not, see
             partyRelationshipId and expectedRevision its end at thruDate (now when empty), or with changeTitle its job title
             (relationshipName) alone, the staff title Commons no longer changes (SEC-BOS-89). Ended rows are kept; the dates and the title are
             audit-logged with the reason. Refused for an overlapping relationship of the same kind or a stale revision, and without
-            ADMIN_IDENTITY_GLOBAL for a person with an account of no internal organization (a site identity) or one that works
-            for an organization the caller does not administer (another organization's staff, F78). Needs
-            ADMIN_IDENTITY_MANAGE.</description>
+            ADMIN_IDENTITY_GLOBAL for a person who works for an organization the caller does not administer (another
+            organization's staff, F78), one with an account of no internal organization (a site identity), or one that no
+            organization the caller administers knows: it owns the person's party, has a relationship with them, they applied to
+            it, or they are a contact of a company of its. Needs ADMIN_IDENTITY_MANAGE.</description>
         <in-parameters>
             <parameter name="partyRelationshipId"/>
             <parameter name="expectedRevision"/>
@@ -119,7 +120,8 @@ along with this software (see the LICENSE.md file). If not, see
             mantle.party.PartyServices.create#PartyUserAccount with no password (the reset password reset#Password mails, unless
             sendReset is false, lets the user set one), and the memberships of the grant proposal (bundleGroupIdList, registered
             bundles the app supplies, checked and applied by the framework's AccessServices), all or nothing. An existing person
-            who works for an organization the caller does not administer needs ADMIN_IDENTITY_GLOBAL. Needs
+            who works for an organization the caller does not administer, or whom none they administer knows (as
+            store#OrganizationMembership asks it), needs ADMIN_IDENTITY_GLOBAL. Needs
             ADMIN_IDENTITY_MANAGE.</description>
         <in-parameters>
             <parameter name="partyId"/>
@@ -212,7 +214,8 @@ along with this software (see the LICENSE.md file). If not, see
             invitation of the address to the organization is refused (resend it); a retry with the same operationKey answers
             the invitation it made (retried). An existing person (the one chosen, or the owner of the address's account) who works for
             an organization the caller does not administer, or who has an account and works for no internal organization (a site
-            identity), needs ADMIN_IDENTITY_GLOBAL (IDENTITY_GLOBAL); an address of another person's account is refused
+            identity), or whom no organization the caller administers knows (as store#OrganizationMembership asks it), needs
+            ADMIN_IDENTITY_GLOBAL (IDENTITY_GLOBAL); an address of another person's account is refused
             (ADDRESS_IN_USE). Needs ADMIN_IDENTITY_MANAGE.</description>
         <in-parameters>
             <parameter name="emailAddress" required="true"><text-email/></parameter>

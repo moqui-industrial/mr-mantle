@@ -2599,14 +2599,21 @@ along with this software (see the LICENSE.md file). If not, see
             Reverses from and to parties and negates all InvoiceItem amounts.
             May only be run on invoices not applied to anything, and in the InvoiceInProcess, InvoiceIncoming, or InvoiceReceived statuses.
             Should only be run on invoices with a negative total but that is not enforced.
+            Called by a person (a screen), the checks of delete#InvoiceItem: the edit permission of the side the invoice is on
+            in an organization the user works in, and no posting that stands (InvoiceWorkflow.js legacyEdit).
         </description>
-        <in-parameters><parameter name="invoiceId" required="true"/></in-parameters>
+        <in-parameters>
+            <parameter name="invoiceId" required="true"/>
+            <parameter name="organizationPartyId"/>
+        </in-parameters>
         <actions>
             <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="invoice" for-update="true"/>
 
             <!-- check status -->
             <if condition="!(ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceOrganizations.js').editable(invoice))">
                 <return type="danger" message="Cannot reverse invoice ${invoiceId} in status ${invoice.status?.description}, must be In Process, Incoming, or Received"/></if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('legacyEdit',
+                {invoiceId:invoiceId, organizationPartyId:organizationPartyId, personOnly:true})</script>
 
             <!-- check applications - should never happen given status but just in case -->
             <entity-find-count entity-name="mantle.account.payment.PaymentApplication" count-field="applCount">
@@ -2711,7 +2718,12 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="invoiceId"/></entity-find>
             <iterate list="paymentApplicationList" entry="paymentApplication">
                 <if condition="paymentApplication.paymentId &amp;&amp; !paymentIdSet.includes(paymentApplication.paymentId)"><script>paymentIdSet.push(paymentApplication.paymentId)</script></if></iterate>
-            <script>paymentIdSet.sort()</script>
+            <script>paymentIdSet.sort()
+            const gatewaySends = ec.resource.script('component://mr-mantle/service/mantle/account/GatewaySends.js')
+            for (const endedId of paymentIdSet) {
+                const ended = ec.entity.find("mantle.account.payment.Payment").condition("paymentId", endedId).one()
+                if (ended.isGroupPayment !== "Y") gatewaySends.requireAnswered(ended)
+            }</script>
 
             <!-- most of the work is done through SECA rules, so here we just have to set statuses -->
             <service-call name="update#mantle.account.invoice.Invoice" in-map="{invoiceId:invoiceId, statusId:'InvoiceCancelled'}"/>
@@ -2758,11 +2770,16 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ========== Invoice Item Detail Services ========== -->
 
     <service verb="create" noun="InvoiceItemDetail">
+        <description>A part of an invoice line for one facility, asset or party. With createNoQuantity false a row with no
+            quantity is passed over. Called by a person, the checks of create#InvoiceItem: the side's edit permission in an
+            organization the user works in, no posting that stands (INVOICE_POSTED), and an invoice in a status in which its
+            lines change (INVOICE_NOT_EDITABLE; InvoiceWorkflow.js splitEdit).</description>
         <in-parameters>
             <auto-parameters entity-name="mantle.account.invoice.InvoiceItemDetail" include="nonpk"/>
             <parameter name="invoiceId" required="true"/>
             <parameter name="invoiceItemSeqId" required="true"/>
             <parameter name="createNoQuantity" type="Boolean" default="true"/>
+            <parameter name="organizationPartyId"/>
         </in-parameters>
         <out-parameters><parameter name="invoiceItemDetailId"/></out-parameters>
         <actions>
@@ -2772,6 +2789,8 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="assetId &amp;&amp; facilityId"><return error="true" message="Both asset and facility specified, choose only one"/></if>
             <if condition="assetId &amp;&amp; partyId"><return error="true" message="Both asset and party specified, choose only one"/></if>
             <if condition="facilityId &amp;&amp; partyId"><return error="true" message="Both facility and party specified, choose only one"/></if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('splitEdit',
+                {invoiceId:invoiceId, organizationPartyId:organizationPartyId})</script>
 
             <if condition="assetId"><then>
                 <entity-find entity-name="mantle.account.invoice.InvoiceItemDetail" list="iidList">
@@ -2789,12 +2808,50 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="create#mantle.account.invoice.InvoiceItemDetail" in-map="context" out-map="context"/>
         </actions>
     </service>
+    <service verb="update" noun="InvoiceItemDetail">
+        <description>The quantity of a part of an invoice line (none clears it); the part keeps its line and its facility,
+            asset or party. The checks of create#InvoiceItemDetail, for the invoice the part is on.</description>
+        <in-parameters>
+            <parameter name="invoiceItemDetailId" required="true"/>
+            <parameter name="quantity" type="BigDecimal"/>
+            <parameter name="organizationPartyId"/>
+        </in-parameters>
+        <actions>
+            <entity-find-one entity-name="mantle.account.invoice.InvoiceItemDetail" value-field="detail"/>
+            <if condition="detail == null">
+                <return error="true" message="DETAIL_UNAVAILABLE: Invoice line detail ${invoiceItemDetailId} not found"/></if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('splitEdit',
+                {invoiceId:detail.invoiceId, organizationPartyId:organizationPartyId})</script>
+            <service-call name="update#mantle.account.invoice.InvoiceItemDetail"
+                    in-map="{invoiceItemDetailId:invoiceItemDetailId, quantity:quantity ?? null}"/>
+        </actions>
+    </service>
+    <service verb="delete" noun="InvoiceItemDetail">
+        <description>Remove a part of an invoice line. The checks of update#InvoiceItemDetail.</description>
+        <in-parameters>
+            <parameter name="invoiceItemDetailId" required="true"/>
+            <parameter name="organizationPartyId"/>
+        </in-parameters>
+        <actions>
+            <entity-find-one entity-name="mantle.account.invoice.InvoiceItemDetail" value-field="detail"/>
+            <if condition="detail == null">
+                <return error="true" message="DETAIL_UNAVAILABLE: Invoice line detail ${invoiceItemDetailId} not found"/></if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('splitEdit',
+                {invoiceId:detail.invoiceId, organizationPartyId:organizationPartyId})</script>
+            <service-call name="delete#mantle.account.invoice.InvoiceItemDetail" in-map="{invoiceItemDetailId:invoiceItemDetailId}"/>
+        </actions>
+    </service>
     <service verb="distribute" noun="InvoiceItemDetail">
+        <description>Divide what is left of an invoice line's quantity over its facility parts that have none, by the size of
+            each facility. The checks of create#InvoiceItemDetail.</description>
         <in-parameters>
             <parameter name="invoiceId" required="true"/>
             <parameter name="invoiceItemSeqId" required="true"/>
+            <parameter name="organizationPartyId"/>
         </in-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('splitEdit',
+                {invoiceId:invoiceId, organizationPartyId:organizationPartyId})</script>
             <entity-find-one entity-name="mantle.account.invoice.InvoiceItem" value-field="invoiceItem"/>
             <entity-find entity-name="mantle.account.invoice.InvoiceItemDetail" list="detailList">
                 <econdition field-name="invoiceId"/><econdition field-name="invoiceItemSeqId"/></entity-find>
@@ -2853,8 +2910,12 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="invoiceId" required="true"/>
             <parameter name="orderId" required="true"/>
             <parameter name="orderPartSeqId"/>
+            <parameter name="organizationPartyId"><description>The organization whose side the invoice is changed in, of a person's
+                call for one between two internal organizations</description></parameter>
         </in-parameters>
         <actions>
+            <!-- a person's call: the edit permission of the invoice's side (InvoiceWorkflow.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('linkEdit', {invoiceId, organizationPartyId})</script>
             <entity-find entity-name="mantle.account.invoice.InvoiceItem" list="invoiceItemList">
                 <econdition field-name="invoiceId"/></entity-find>
             <iterate list="invoiceItemList" entry="invoiceItem">
@@ -2869,8 +2930,12 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="invoiceItemSeqId" required="true"/>
             <parameter name="orderId" required="true"/>
             <parameter name="orderPartSeqId"/>
+            <parameter name="organizationPartyId"><description>The organization whose side the invoice is changed in, of a person's
+                call for one between two internal organizations</description></parameter>
         </in-parameters>
         <actions>
+            <!-- a person's call: the edit permission of the invoice's side (InvoiceWorkflow.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('linkEdit', {invoiceId, organizationPartyId})</script>
             <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="invoice"/>
             <entity-find-one entity-name="mantle.account.invoice.InvoiceItem" value-field="invoiceItem"/>
 
@@ -3028,8 +3093,12 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="invoiceId" required="true"/>
             <parameter name="orderItemBillingId" required="true"/>
+            <parameter name="organizationPartyId"><description>The organization whose side the invoice is changed in, of a person's
+                call for one between two internal organizations</description></parameter>
         </in-parameters>
         <actions>
+            <!-- a person's call: the edit permission of the invoice's side (InvoiceWorkflow.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('linkEdit', {invoiceId, organizationPartyId})</script>
             <entity-find-one entity-name="mantle.order.OrderItemBilling" value-field="orderItemBilling" for-update="true"/>
             <if condition="orderItemBilling?.invoiceId != invoiceId"><return error="true" message="Invoice ID did not match, not unapplying"/></if>
 
@@ -3044,8 +3113,12 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="invoiceId" required="true"/>
             <parameter name="shipmentId" required="true"/>
+            <parameter name="organizationPartyId"><description>The organization whose side the invoice is changed in, of a person's
+                call for one between two internal organizations</description></parameter>
         </in-parameters>
         <actions>
+            <!-- a person's call: the edit permission of the invoice's side (InvoiceWorkflow.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('linkEdit', {invoiceId, organizationPartyId})</script>
             <entity-find entity-name="moqui.basic.EnumGroupMember" list="productItemTypeEgms" cache="true">
                 <econdition field-name="enumGroupEnumId" value="EngItemsProduct"/></entity-find>
             <set field="productItemTypes" from="Array.from(productItemTypeEgms).map((it) => it.enumId)"/>
@@ -3064,8 +3137,12 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="invoiceId" required="true"/>
             <parameter name="invoiceItemSeqId" required="true"/>
             <parameter name="shipmentId" required="true"/>
+            <parameter name="organizationPartyId"><description>The organization whose side the invoice is changed in, of a person's
+                call for one between two internal organizations</description></parameter>
         </in-parameters>
         <actions>
+            <!-- a person's call: the edit permission of the invoice's side (InvoiceWorkflow.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('linkEdit', {invoiceId, organizationPartyId})</script>
             <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="invoice"/>
             <entity-find-one entity-name="mantle.account.invoice.InvoiceItem" value-field="invoiceItem"/>
             <if condition="!invoiceItem.productId"><return message="Invoice ${invoiceId} item ${invoiceItemSeqId} has no product"/></if>
@@ -3133,8 +3210,12 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="invoiceId" required="true"/>
             <parameter name="shipmentItemSourceId" required="true"/>
+            <parameter name="organizationPartyId"><description>The organization whose side the invoice is changed in, of a person's
+                call for one between two internal organizations</description></parameter>
         </in-parameters>
         <actions>
+            <!-- a person's call: the edit permission of the invoice's side (InvoiceWorkflow.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('linkEdit', {invoiceId, organizationPartyId})</script>
             <entity-find-one entity-name="mantle.shipment.ShipmentItemSource" value-field="shipmentItemSource" for-update="true"/>
             <if condition="shipmentItemSource?.invoiceId != invoiceId"><return error="true" message="Invoice ID did not match, not unapplying"/></if>
 
@@ -3380,6 +3461,9 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="send" noun="CustomerPastDueEmail">
+        <description>Send a customer the store's past due email for its unpaid invoices of an organization, to its billing addresses or
+            those given. A person's call needs RECEIVABLE_EDIT in the organization, and sends to an address of the customer or of its
+            contacts only (RECIPIENT_UNCHECKED).</description>
         <in-parameters>
             <parameter name="fromPartyId" required="true"/>
             <parameter name="toPartyId" required="true"/>
@@ -3401,6 +3485,8 @@ along with this software (see the LICENSE.md file). If not, see
 
             <set field="toAddressesList" from="Array.from(toAddressList ?? [])"/>
             <if condition="toAddresses"><script>for (const address of toAddresses.split(',')) toAddressesList.push(address.trim())</script></if>
+            <!-- a person's call: who may send it, and where to (InvoiceWorkflow.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('pastDueSend', {fromPartyId, toPartyId, toAddresses:toAddressesList})</script>
 
             <if condition="!toAddressesList.length">
                 <!-- see if customer has a EmailBilling address, or if also primary then look for EmailPrimary too -->

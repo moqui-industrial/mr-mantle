@@ -589,7 +589,7 @@ along with this software (see the LICENSE.md file). If not, see
             drafted by a recruiter with PEOPLE_RECRUIT_EDIT or an HR editor of its employer (PERMISSION_DENIED; RECORD_UNAVAILABLE
             outside), which moves the application to Offer; or a change of an offer's terms at the revision read (REVISION_CHANGED)
             while it is a draft, waiting or approved (OFFER_LOCKED): changed terms make a waiting or approved offer a draft again and
-            supersede its approval. The terms: a seat of the opening (POSITION_REQUIRED, POSITION_NOT_OF_OPENING) checked as a hire
+            supersede its approval; who drafted it or changed its terms or pay does not decide it. The terms: a seat of the opening (POSITION_REQUIRED, POSITION_NOT_OF_OPENING) checked as a hire
             checks it (POSITION_NOT_IN_EFFECT, POSITION_INACTIVE, POSITION_OCCUPIED), its department, a manager employed by the
             employer (MANAGER_NOT_EMPLOYED), a work location of the employer (FACILITY_OUTSIDE), a working schedule of the employer
             in effect then, the start (START_REQUIRED) before an optional end (DATES_INVALID), the expiry and a note (NO_EXPRESSIONS).

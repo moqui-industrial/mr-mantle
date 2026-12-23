@@ -3,8 +3,8 @@
 // OrderChanges.js files a proposal of any kind and decides the commercial kinds under SALES_APPROVE; this module is the order owner's
 // part of the same services, which OrderChanges.js calls for the commercial kinds (price, quantity increase and a new line, ship
 // date, address, ship method, carrier):
-// - who may file one (canFile: SALES_ORDER_CHANGE in the seller's sales scope, or the order's editor in Sales) and who reads one
-//   (seesOrder: a Sales reader who sees the order), beside Customer Service's permissions;
+// - who may file one (canFile: SALES_ORDER_CHANGE in the seller's sales scope, or the order's editor in Sales or at the order desk)
+//   and who reads one (seesOrder: a Sales reader who sees the order), beside Customer Service's permissions;
 // - each kind's fields when it is filed (validateSave) and its conflicts against the order as it is now (checkLines): an active pick
 //   (ACTIVE_PICK), a shipped quantity (ALREADY_SHIPPED), a finalized invoice (BILLING_CONFLICT), a packed quantity whose draft invoice
 //   only a receivables editor may release (BILLING_CONFLICT), a new line's product or price (PRODUCT_NOT_USABLE, PRICE_UNAVAILABLE);
@@ -21,6 +21,7 @@
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const salesAccess = ec.resource.script("component://mr-mantle/service/mantle/sales/SalesAccess.js")
 const {find, one, rows, call, denied, access} = lib
+const orderFacts = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderFacts.js")
 
 const ORDER = "mantle.order.OrderHeader",
     PART = "mantle.order.OrderPart",
@@ -33,6 +34,7 @@ const deadShipmentStatuses = ["ShipCancelled", "ShipRejected"]
 const openStatuses = ["ReqSubmitted", "ReqWaitingCustomer"]
 
 const {blank, textOrNull: text, statusText, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {finishedRefusal} = ec.resource.script("component://mr-mantle/service/mantle/order/OrderFacts.js")
 const number = value => (value == null || value === "" ? 0 : Number(String(value)))
 const quantityText = value => ec.l10n.format(toDecimal(value ?? 0), "#,##0.###")
 const has = permission => access.has(permission)
@@ -62,12 +64,11 @@ function seesOrder(orderId) {
     const userScope = salesAccess.scope()
     return !!userScope.capabilities.anyRead && !!salesAccess.orderOf(userScope, orderId)
 }
-// Whether the user may file a commercial change of the order in Sales: SALES_ORDER_CHANGE in the seller's sales scope, or the order's
-// editor (SALES_ORDER_EDIT on an order of theirs or their team's, or the organization's for SALES_TEAM_VIEW).
+// Whether the user may file a commercial change of the order: SALES_ORDER_CHANGE in the seller's sales scope, or the order's editor
+// (SALES_ORDER_EDIT on an order of theirs or their team's, on the organization's for SALES_TEAM_VIEW, or at the order desk).
 function canFile(orderId) {
     const userScope = salesAccess.scope()
-    if (!userScope.capabilities.anyRead || blank(orderId)) return false
-    const found = salesAccess.orderOf(userScope, orderId)
+    const found = blank(orderId) ? null : salesAccess.editableOrderOf(userScope, orderId)
     if (!found) return false
     return !!userScope.capabilities.orderChange || !!found.canEdit
 }
@@ -125,25 +126,31 @@ function validateSave(so, kind, lines, p) {
     if (!partKinds.includes(kind)) return {orderPartSeqId: null}
     const part = partOf(so, p.orderPartSeqId)
     if (kind === "OckAddress") {
-        const contactMechId = text(p.addressContactMechId)
-        if (!contactMechId) denied("ADDRESS_REQUIRED", "Choose the new ship-to address")
-        const isAddress = !!one("mantle.party.contact.PostalAddress", {contactMechId})
-        const customerOwns = rows("mantle.party.contact.PartyContactMech", {partyId: part.customerPartyId, contactMechId}).some(
-            row => lib.active(row)
-        )
-        if (!isAddress || !customerOwns) denied("ADDRESS_INVALID", "The address is not one of the customer's")
-    } else if (kind === "OckShipMethod") {
-        const method = blank(p.shipmentMethodEnumId) ? null : one("moqui.basic.Enumeration", {enumId: p.shipmentMethodEnumId})
-        if (method?.enumTypeId !== "ShipmentMethod") denied("METHOD_INVALID", "Choose a ship method")
-    } else if (kind === "OckCarrier") {
-        const carrierPartyId = text(p.carrierPartyId)
-        if (
-            !carrierPartyId ||
-            (carrierPartyId !== "_NA_" && !one("mantle.party.PartyRole", {partyId: carrierPartyId, roleTypeId: "Carrier"}))
-        )
-            denied("CARRIER_INVALID", "Choose a carrier")
-    }
+        requireCustomerAddress(part, text(p.addressContactMechId))
+    } else if (kind === "OckShipMethod") requireMethod(text(p.shipmentMethodEnumId))
+    else if (kind === "OckCarrier") requireCarrier(text(p.carrierPartyId))
     return {orderPartSeqId: part.orderPartSeqId}
+}
+// What a part's delivery may be changed to, here and by a direct edit (SalesOrderEdits.js): a current postal address of its
+// customer, a shipment method, a carrier (or none, _NA_).
+function requireCustomerAddress(part, contactMechId) {
+    if (!contactMechId) denied("ADDRESS_REQUIRED", "Choose the new ship-to address")
+    const isAddress = !!one("mantle.party.contact.PostalAddress", {contactMechId})
+    const customerOwns = rows("mantle.party.contact.PartyContactMech", {partyId: part.customerPartyId, contactMechId}).some(row =>
+        lib.active(row)
+    )
+    if (!isAddress || !customerOwns) denied("ADDRESS_INVALID", "The address is not one of the customer's")
+}
+function requireMethod(shipmentMethodEnumId) {
+    const method = shipmentMethodEnumId ? one("moqui.basic.Enumeration", {enumId: shipmentMethodEnumId}) : null
+    if (method?.enumTypeId !== "ShipmentMethod") denied("METHOD_INVALID", "Choose a ship method")
+}
+function requireCarrier(carrierPartyId) {
+    if (
+        !carrierPartyId ||
+        (carrierPartyId !== "_NA_" && !one("mantle.party.PartyRole", {partyId: carrierPartyId, roleTypeId: "Carrier"}))
+    )
+        denied("CARRIER_INVALID", "Choose a carrier")
 }
 
 // ===== the order as it is now =====
@@ -253,9 +260,15 @@ function checkLines(ch, lineRows, strict, tools) {
         if (strict) denied(code, message)
         conflicts.push({code, message})
     }
+    // a finished part, of a change nothing else stops
+    const finishedPart = (part, found) => {
+        const refusal = conflicts.length === found ? finishedRefusal(so.orderId, part) : null
+        if (refusal) conflict(refusal.code, refusal.message)
+    }
     const currency = so.currencyUomId
     const checked = []
     for (const {item, orderItemSeqId} of lineRows) {
+        const found = conflicts.length
         const action = item.changeActionEnumId
         const facts = orderItemSeqId ? tools.lineFacts(so.orderId, orderItemSeqId) : null
         const entry = {
@@ -364,8 +377,10 @@ function checkLines(ch, lineRows, strict, tools) {
             entry.afterText = quantityText(newQuantity) + " × " + productText(facts.productId)
             entry.beforePrint = quantityText(facts.quantity) + " × " + productText(facts.productId)
         } else if (action === "OclQuantity") {
-            // a new line on the first part (or the one its proposal names), at the seller's price for the order's customer
-            const orderPartSeqId = ch.request.orderPartSeqId || so.parts[0].orderPartSeqId
+            // a new line on the first part not finished (or the one its proposal names), at the seller's price for the order's customer
+            const orderPartSeqId =
+                ch.request.orderPartSeqId ||
+                (so.parts.find(part => !finishedRefusal(so.orderId, part)) || so.parts[0]).orderPartSeqId
             const quantity = number(item.quantity)
             const usable = usableForSale(item.productId, quantity, so)
             if (!usable.usable)
@@ -392,6 +407,10 @@ function checkLines(ch, lineRows, strict, tools) {
                 productText(facts.productId) +
                 (facts.item.requiredByDate ? " by " + lib.dateText(facts.item.requiredByDate) : "")
         }
+        finishedPart(
+            so.parts.find(part => part.orderPartSeqId === entry.facts.item.orderPartSeqId),
+            found
+        )
         checked.push(entry)
     }
     // a part's address, method or carrier: no shipment of the part being prepared
@@ -401,6 +420,7 @@ function checkLines(ch, lineRows, strict, tools) {
         const part = orderPartSeqId ? so.parts.find(row => row.orderPartSeqId === orderPartSeqId) : null
         if (!part) conflict("PART_REQUIRED", "The change names no part of order " + so.orderId)
         else {
+            const found = conflicts.length
             for (const shipment of openShipmentsOf(so.orderId, part.orderPartSeqId))
                 conflict(
                     "ACTIVE_PICK",
@@ -408,6 +428,7 @@ function checkLines(ch, lineRows, strict, tools) {
                         shipment.shipmentId +
                         " of this part is being prepared; it waits until Warehouse ships or cancels it"
                 )
+            finishedPart(part, found)
             const field = {
                 OckAddress: "postalContactMechId",
                 OckShipMethod: "shipmentMethodEnumId",
@@ -585,8 +606,11 @@ function apply(ch, p, revision, tools) {
                 priceOverrideUserId: ec.user.userId,
                 priceOverrideDate: ec.user.nowTimestamp
             })
-        if (line.newQuantity != null)
+        if (line.newQuantity != null) {
             Object.assign(update, {quantity: line.newQuantity, quantity_changeReason: reason, requireInventory: false})
+            const quantityCancelled = orderFacts().cancelledAfter(f.item, line.newQuantity)
+            if (quantityCancelled) update.quantityCancelled = quantityCancelled
+        }
         if (line.newDate != null) update.requiredByDate = line.newDate
         call("mantle.order.OrderServices.update#OrderItem", update)
         changed.push({orderItemSeqId: line.orderItemSeqId, action: line.item.changeActionEnumId})
@@ -601,14 +625,14 @@ function apply(ch, p, revision, tools) {
     // 4. the part retaxed (and a store's shipping) while the order is held: X1 for a storeless order, the store's rules otherwise
     for (const orderPartSeqId of [...parts].filter(Boolean).sort())
         call("mantle.order.OrderServices.handle#OrderMajorChange", {orderId: so.orderId, orderPartSeqId})
-    // 5. Accounting's credit check on a higher total (it may leave a Credit hold, which keeps the order held): a part held by
-    // this Change hold alone is checked as the status it returns to (an approved order's included, SEC-BAP-91)
+    // 5. Accounting's credit check on a higher total (it may leave a Credit hold, which keeps the order held): a part on hold is
+    // checked as the status it returns to (an approved order's included, SEC-BAP-91)
     const after = one(ORDER, {orderId: so.orderId})
     if (toDecimal(after.grandTotal ?? 0).compare(toDecimal(so.order.grandTotal ?? 0)) > 0)
         call("mantle.account.CreditServices.evaluate#OrderCredit", {
             orderId: so.orderId,
             placeHold: true,
-            changeHoldReasonId: hold && !hold.alreadyHeld ? hold.orderHoldReasonId : null
+            forChange: true
         })
     // 6. only its own Change hold released; another open hold (a Credit hold) keeps the order held
     let stillHeld = false
@@ -767,5 +791,9 @@ function checkInvoice(p) {
     validateSave,
     checkLines,
     effects,
-    apply
+    apply,
+    // the same checks of a direct edit (SalesOrderEdits.js)
+    requireCustomerAddress,
+    requireMethod,
+    requireCarrier
 })

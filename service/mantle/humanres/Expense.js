@@ -120,19 +120,12 @@ function accessKinds(userScope, partyId, organizationPartyId) {
     if (managedEmployers(userScope).includes(organizationPartyId)) kinds.push("manage")
     return kinds
 }
-// whether a party decided a step of a record's approval requests
-function decidedBy(kind, recordId, partyId) {
-    if (!partyId) return false
-    return approvals()
-        .decisionsOf(kind, recordId)
-        .some(row => row.decidedByPartyId === partyId)
-}
 // The ways the caller reads a claim (or an advance): their access kinds, and approver when they may decide its step waiting or
-// decided one; with its approval summary.
+// decided one and still belong to the employer; with its approval summary.
 function recordAccess(userScope, record, kind, recordId) {
     const kinds = accessKinds(userScope, record.partyId, record.organizationPartyId)
     const summary = approvals().summary(kind, recordId)
-    if (summary?.canDecide || decidedBy(kind, recordId, userScope.partyId)) kinds.push("approver")
+    if (summary?.canDecide || approvals().decidedBy(kind, recordId, userScope, record.organizationPartyId)) kinds.push("approver")
     return {kinds, summary}
 }
 // who changes a claim or asks an advance for a person: the person themselves, or a holder of PEOPLE_EXPENSE_MANAGE at the employer

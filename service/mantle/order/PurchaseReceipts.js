@@ -216,9 +216,7 @@ function lines(p) {
             undecided: zero(),
             inspectionIds: []
         }
-        const ordered = dec(item.quantity).multiply(factor)
-        const cancelled = dec(item.quantityCancelled).multiply(factor)
-        const expected = ordered.subtract(cancelled)
+        const expected = dec(item.quantity).multiply(factor)
         const received = dockAccepted.add(dockRejected)
         let remaining = expected.subtract(received)
         if (remaining.compare(0) < 0) remaining = zero()
