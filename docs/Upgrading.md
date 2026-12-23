@@ -13,6 +13,34 @@ it (the log says `TEST_GATEWAY_PRODUCTION`). Connect the store to a real carrier
 `mantle@allow-test-gateways` to `true` (`MoquiConf.xml`), which allows the test payment gateways too: they approve without a
 charge, so never on a store that sells.
 
+## Entity filters hold writes: what a user may create (December 2026)
+
+The filters of a user's grant now hold their writes as they hold their lists, as the conf's `write-filters` says (mr-moqui
+`docs/dev/Practices-App-Dev.md`, Entity filters hold writes too). `EntityFilter` has a new field, `writeMap`, which the table
+check adds: the rows a user may create that a filter which lists their rows by id cannot name yet. It is on these filters, all
+of them initial data, which a seed load leaves out:
+
+- `data/15-seed-initial/AreaFilters.xml`: maintenance procedures (`MA_MAINTENANCE_WorkEffort`), project work
+  (`MA_PROJECT_STAFF_WorkEffort`), and sales opportunities and orders (`MA_SALES_SalesOpportunity`, `MA_SALES_OrderHeader`,
+  `MA_SALES_OrderPart`, `MA_SALES_OrderItem`, `MA_SALES_OrderPartParty`);
+- `data/15-seed-initial/OrganizationFilters.xml`: requests (`MANTLE_USER_ORG_Request`), posting operations
+  (`MANTLE_USER_ORG_PostingOperation`, `MANTLE_ACTIVE_ORG_PostingOperation`) and facilities (`MANTLE_USER_ORG_F`,
+  `MANTLE_STOCK_FACILITY_F`).
+
+On a database made before, load both files with the server stopped:
+
+```
+moqui load location=runtime/components/addon/mr-mantle/data/15-seed-initial/AreaFilters.xml
+moqui load location=runtime/components/addon/mr-mantle/data/15-seed-initial/OrganizationFilters.xml
+```
+
+They write the rows of the filter sets as shipped, so redo a deployment's own changes to those sets afterwards. Without them
+each such record a user of a filtered grant makes is a warning in the log with `write-filters="log"`, and is refused with
+`refuse`: load them before setting that. MR Marble has two filters of its own (mr-marble `docs/Upgrading.md`).
+
+An accepted staff invitation and an author's change to a maintenance procedure that an earlier version left unstored for
+such a user are not made good: the invitation still shows as open, and the procedure is changed again.
+
 ## Mail to a list that does not name it waits for a moderator (December 2026)
 
 A message to a mailing list whose To and Cc name no address of the list is held for the list's moderators, with a new
