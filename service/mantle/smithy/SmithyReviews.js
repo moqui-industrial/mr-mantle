@@ -1378,17 +1378,17 @@ kit => {
             .filter(words => words.length > 1 && !words[0].startsWith("#") && words.slice(1).includes("filter=lfs"))
             .some(words => {
                 const pattern = words[0].replace(/^\//, "")
-                const expression = new RegExp(
+                const expression =
                     "^" +
-                        pattern
-                            .replace(/[.+^${}()|[\]\\]/g, "\\$&")
-                            .replace(/\*\*\/?/g, "\u0000")
-                            .replace(/\*/g, "[^/]*")
-                            .replace(/\?/g, "[^/]")
-                            .replace(/\u0000/g, ".*") +
-                        "(/.*)?$"
-                )
-                return expression.test(pattern.includes("/") ? path : name)
+                    pattern
+                        .replace(/[.+^${}()|[\]\\]/g, "\\$&")
+                        .replace(/\*\*\/?/g, "\u0000")
+                        .replace(/\*/g, "[^/]*")
+                        .replace(/\?/g, "[^/]")
+                        .replace(/\u0000/g, ".*") +
+                    "(/.*)?$"
+                // the pattern is the repository's: matched in linear time, and one too long for that names no file
+                return expression.length <= 1000 && StringUtilities.regexTest(expression, pattern.includes("/") ? path : name)
             })
     }
     const entryAt = (repositoryId, commitId, path) => {
