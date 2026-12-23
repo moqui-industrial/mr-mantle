@@ -860,7 +860,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- start with full item quantity, in the product's stock unit as issuances and reservations are (LineUnits.js) -->
             <set field="units" from="ec.resource.script('component://mr-mantle/service/mantle/order/LineUnits.js').of(orderItem)"/>
-            <set field="quantityRemaining" from="componentQuantity != null ? componentQuantity : units.converted ? units.stockQuantity : orderItem.quantity"/>
+            <set field="quantityRemaining" from="componentQuantity != null ? componentQuantity : units.needs"/>
 
             <!-- if componentProductId skip the AssetIssuance check, should be handled in calling instance for Pick Assembly type Product -->
             <if condition="!componentProductId">

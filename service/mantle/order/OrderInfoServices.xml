@@ -1254,6 +1254,8 @@ along with this software (see the LICENSE.md file). If not, see
                     </iterate>
                     <iterate list="arUnavailableMap" key="orderItemSeqId" entry="quantityNotAvailable">
                         <set field="curOrderItem" from="orderItemList.find((it) =&gt; it.orderItemSeqId === orderItemSeqId)"/>
+                        <!-- reserved in the product's stock unit, shown in the line's (LineUnits.js) -->
+                        <set field="quantityNotAvailable" from="ec.resource.script('component://mr-mantle/service/mantle/order/LineUnits.js').of(curOrderItem).line(quantityNotAvailable)"/>
                         <script>approveWarnings.push(ec.resource.expand(
                                 'Item ${orderItemSeqId} has ${ec.l10n.format(quantityNotAvailable, "0.##")} of ${ec.l10n.format(curOrderItem.quantity, "0.##")} not available in inventory', null))</script>
                     </iterate>
@@ -1326,7 +1328,8 @@ along with this software (see the LICENSE.md file). If not, see
                         <set field="productId" from="orderItem.productId"/>
                         <if condition="!productId || !productItemTypes.includes(orderItem.itemTypeEnumId)"><continue/></if>
                         <script>if (!productIdSet.includes(productId)) productIdSet.push(productId)</script>
-                        <set field="quantity" from="orderItem.quantity"/>
+                        <!-- in the product's stock unit, as the inventory is (LineUnits.js) -->
+                        <set field="quantity" from="ec.resource.script('component://mr-mantle/service/mantle/order/LineUnits.js').of(orderItem).needs"/>
                         <!-- TODO: make the 5 configurable (by ProductStore) -->
                         <if condition="quantity == null || toDecimal(quantity).compare(5) &lt; 0"><continue/></if>
                         <set field="curOrderPart" from="orderPartList.find((it) =&gt; it.orderPartSeqId === orderItem.orderPartSeqId)"/>

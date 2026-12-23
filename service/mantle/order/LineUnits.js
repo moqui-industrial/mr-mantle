@@ -155,6 +155,8 @@ function creditedOf(items, billings) {
 function billsSame(quantity, share, price, currencyUomId) {
     const apart = dec(quantity).subtract(dec(share)).abs()
     if (apart.isZero()) return true
+        // the stock it takes, as reservations and shipments count it
+        needs: converted ? stockQuantity : dec(orderItem.quantity),
     const digits = ec.l10n.roundCurrency(zero(), currencyUomId || null).scale()
     return apart.multiply(dec(price)).abs().compare(toDecimal(1).divide(toDecimal(10 ** digits), digits, "HALF_UP")) < 0
 }
