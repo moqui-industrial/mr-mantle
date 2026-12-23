@@ -637,8 +637,9 @@ function alertsOf(facts, record, audience) {
         const waiting = under ? null : record.payments.find(row => row.statusId === "PmntPromised")
         const text = under
             ? compared === secured
-                ? L("Less is authorized than the order's total")
-                : L("The payments come to less than the order's total")
+                ? L("Payment short, less is authorized than the order's total")
+                : L("Payment short, the payments come to less than the order's total")
+
             : waiting
               ? L("The payments come to more than the order's total; lower one not authorized yet")
               : L("The payments come to more than the order's total")
