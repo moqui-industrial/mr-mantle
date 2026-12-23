@@ -1830,9 +1830,10 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- hemp: mr-mantle:process/BillApprovedTime -->
     <service verb="create" noun="ProjectInvoiceItems">
         <description>A project's time billed to its client (RaprClient), with its expenses, or a worker's time billed to its vendor
-            (RaprVendor), on a new invoice or a draft given. A person's call needs a project the user sees (PROJECT_UNAVAILABLE),
-            RECEIVABLE_EDIT or PAYABLE_EDIT in the organization that bills it, and a draft between the same parties; one's own
-            time, and the workers' time of one who manages money and the project, need no such permission. Mantle's services
+            (RaprVendor), on a new invoice or a draft given. A person's call needs a project the user sees or one of an
+            organization they bill for (PROJECT_UNAVAILABLE), RECEIVABLE_EDIT or PAYABLE_EDIT in the organization that bills it,
+            and a draft between the same parties; one's own time, and the workers' time of one who manages money and the project,
+            need no such permission. Mantle's services
             beneath check their own.</description>
         <in-parameters>
             <parameter name="invoiceId"><description>If specified add item(s) to this Invoice. If empty an Invoice will be created.</description></parameter>
@@ -2127,8 +2128,8 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- InvoiceItems based on TimeEntry -->
     <service verb="create" noun="TimeEntryInvoiceItems">
         <description>The lines of time entries on an invoice. A person's call needs a draft invoice the user may change
-            (InvoiceWorkflowLib.writeInvoice), whose organization's time alone is billed, and a project the user sees when one is
-            given.</description>
+            (InvoiceWorkflowLib.writeInvoice), whose organization's time alone is billed, and, when a project is given, one the user
+            sees or one of an organization they bill for.</description>
         <in-parameters>
             <parameter name="invoiceId" required="true"/>
             <parameter name="workEffortId"><description>If specified filter TimeEntry query by the specified WorkEffort and all WorkEfforts matching on rootWorkEffortId (for projects, etc) or parentWorkEffortId</description></parameter>

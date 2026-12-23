@@ -13,6 +13,7 @@
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const purchaseOrders = () => ec.resource.script("component://mr-mantle/service/mantle/order/PurchaseOrders.js")
 const orderBatch = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderBatch.js")
+const approvedOrders = () => ec.resource.script("component://mr-mantle/service/mantle/order/ApprovedOrders.js")
 const partyNotes = () => ec.resource.script("component://mr-mantle/service/mantle/party/PartyNotes.js")
 const {one, rows, call, denied} = lib
 
@@ -217,6 +218,20 @@ function storePartAddress(p) {
 // set, but for its seller and customer. A payment method or account given is the customer's (requirePayer). changes holds
 // the fields given.
 const SHIP_TO = ["postalContactMechId", "telecomContactMechId", "facilityId"]
+// What is not a term of the order: its computed total, the customer's reference (increment#OrderRevision) and what pays for it
+const NOT_TERMS = [
+    "partTotal",
+    "otherPartyOrderId",
+    "otherPartyOrderDate",
+    "isNewCustomer",
+    "paymentId",
+    "paymentInstrumentEnumId",
+    "paymentMethodId",
+    "toPaymentMethodId",
+    "finAccountId"
+]
+// Placed, and still editable
+const PLACED = ["OrderPlaced", "OrderProcessing", "OrderHold"]
 // What a customer sets on their own cart (an open part of their party): its shipping, and the payment under requirePayer
 const CART_FIELDS = [
     "postalContactMechId",
@@ -294,11 +309,19 @@ function requirePartChange(orderId, orderPartSeqId, changes) {
             "STATUS_FLOW",
             "Order part " + orderId + ":" + orderPartSeqId + "'s status changes through its own actions, not an update"
         )
+    // the total is of the part's lines (update#OrderPartTotal)
+    if (!blank(changes.partTotal) && !toDecimal(changes.partTotal).eq(part.partTotal ?? 0))
+        denied("TOTAL_COMPUTED", "The total of order part " + orderId + ":" + orderPartSeqId + " is computed from its lines")
+    // an approved order's parties and terms wait for its revision; its ship-to has its own check below
+    if (given.some(name => changed(name) && !SHIP_TO.includes(name) && !NOT_TERMS.includes(name)))
+        approvedOrders().requireChange(orderId)
     const next = Object.assign({}, part, {
         vendorPartyId: changed("vendorPartyId") ? text(changes.vendorPartyId) : part.vendorPartyId,
         customerPartyId: changed("customerPartyId") ? text(changes.customerPartyId) : part.customerPartyId
     })
     if (changed("vendorPartyId") || changed("customerPartyId")) {
+        // who sells and who buys is settled when the order is approved
+        if (closed(part)) denied("PART_NOT_EDITABLE", "Order part " + orderId + ":" + orderPartSeqId + " is " + part.statusId)
         // a party the user reads (PartyNotes.readable: PARTY_UNAVAILABLE), whose addresses the part may then take
         for (const name of ["vendorPartyId", "customerPartyId"])
             if (changed(name) && next[name]) partyNotes().readable(next[name])
@@ -313,6 +336,9 @@ function requirePartChange(orderId, orderPartSeqId, changes) {
                 !userScope.memberPartyIds.includes(partyId)
             )
                 denied("ORDER_UNAVAILABLE", "Organization " + partyId + " is not available")
+        // a placed purchase order's new supplier passes the buying policy, as its first did when it was placed
+        if (changed("vendorPartyId") && PLACED.includes(part.statusId) && purchaseOrders().isPurchasePart(next))
+            purchaseOrders().supplierCheck(next.customerPartyId, next.vendorPartyId)
     }
     if (SHIP_TO.some(changed)) {
         if (closed(part)) denied("PART_NOT_EDITABLE", "Order part " + orderId + ":" + orderPartSeqId + " is " + part.statusId)

@@ -1254,13 +1254,15 @@ const placersOf = orderId =>
         pkPrimaryValue: orderId,
         newValueText: "OrderPlaced"
     }).map(row => row.changedByUserId)
-// The parties and users who may not decide an order rule unless it allows it: the order's owner, who entered it and who placed it,
-// and who entered a line the rule names.
+// Who changed a placed order's lines or terms (ApprovedOrders.js requireChange).
+const changersOf = orderId => engine().contributorsOf(ORDER, orderId)
+// The parties and users who may not decide an order rule unless it allows it: the order's owner, who entered it, who placed it and
+// who changed it since, and who entered a line the rule names.
 function orderAuthors(order, requirement) {
     const owners = rows(PART_PARTY, {orderId: order.orderId, roleTypeId: salesAccess.quoteRoles.owner}).map(row => row.partyId)
     return {
         partyIds: owners.concat(order.enteredByPartyId ? [order.enteredByPartyId] : []),
-        userIds: placersOf(order.orderId).concat(requirement.authorUserIds).filter(Boolean)
+        userIds: placersOf(order.orderId).concat(changersOf(order.orderId), requirement.authorUserIds).filter(Boolean)
     }
 }
 // Why the user may not decide an order rule ({code, message}), or null.
@@ -1272,7 +1274,7 @@ function orderDecideRefusal(userScope, order, requirement) {
     if (!requirement.selfApprovalAllowed) {
         const authors = orderAuthors(order, requirement)
         if ((userScope.partyId && authors.partyIds.includes(userScope.partyId)) || authors.userIds.includes(ec.user.userId))
-            return {code: "SELF_APPROVAL", message: "Another approver decides an order you own, entered or placed"}
+            return {code: "SELF_APPROVAL", message: "Another approver decides an order you own, entered, placed or changed"}
     }
     return null
 }
@@ -1371,11 +1373,14 @@ function usersOf(partyIds) {
     )
 }
 // Who wrote what every rule of the kind covers on the order, beside each rule's line authors: its owner (a quote's, an order's) and,
-// for a sales order, who entered and who placed it.
+// for a sales order, who entered it, who placed it and who changed it since.
 function baseAuthors(order, purposeEnumId) {
     const owners = rows(PART_PARTY, {orderId: order.orderId, roleTypeId: salesAccess.quoteRoles.owner}).map(row => row.partyId)
     if (purposeEnumId !== purposes.order) return usersOf(owners)
-    return usersOf(owners.concat(order.enteredByPartyId ? [order.enteredByPartyId] : [])).concat(placersOf(order.orderId))
+    return usersOf(owners.concat(order.enteredByPartyId ? [order.enteredByPartyId] : [])).concat(
+        placersOf(order.orderId),
+        changersOf(order.orderId)
+    )
 }
 // The permissions that decide a step of each kind (the kind's own and the hook's decidePermissionIds).
 const kindPermissions = {SapQuote: ["SALES_APPROVE"], SapOrder: ["SALES_ORDER_APPROVE", "ORDER_APPROVE"]}
