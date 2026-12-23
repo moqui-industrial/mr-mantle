@@ -39,6 +39,8 @@ const AGREEMENT = "mantle.party.agreement.Agreement",
     ORDER_ITEM = "mantle.order.OrderItem"
 const editableStatuses = ["AgmStDraft", "AgmStActive"]
 const readPermissions = ["PURCHASE_ORDER_EDIT", "PURCHASE_APPROVE", "PURCHASE_ORDER_APPROVE"]
+// who sees the prices of purchase documents: those, and a reader of supplier prices or of the books
+const pricePermissions = [...readPermissions, "SUPPLIER_PRICE_VIEW", "ACCOUNTING_VIEW"]
 // the statuses of an order whose release no longer uses the agreement
 const deadOrderStatuses = ["OrderCancelled", "OrderRejected"]
 const headerFields = ["otherPartyId", "fromDate", "thruDate", "currencyUomId"]
@@ -1064,6 +1066,10 @@ function storeApprovedPdf(agreementId, revision) {
     )
 }
 
+// Whether the user, who sees the agreement, reads what is under name in its content folder (agreement/<agreementId>/<name>/...):
+// its approved PDF shows its prices.
+const readsFile = name => pricePermissions.some(access.has) || !files.isTypeFolder(AGREEMENT, "AcntApprovedVersion", name)
+
 // ===== history and the print as of a time =====
 // The audit rows of the agreement, its items and its terms, oldest first.
 function auditRows(agreementId) {
@@ -1369,6 +1375,7 @@ const operations = {store, storeItem, balance, release, submit, decide, print, e
     historyOf,
     releaseRefusal,
     pending,
+    readsFile,
     execute: (op, parameters) => {
         if (!operations[op]) throw new Error("Unknown purchase agreement operation " + op)
         return operations[op](parameters)

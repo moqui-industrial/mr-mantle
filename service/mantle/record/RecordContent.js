@@ -226,6 +226,21 @@ function purposeOf(row) {
     }
     return "attachment"
 }
+// Whether name, a folder in a record's own content folder, is that of a file of this type (pathFor: content_<its id>).
+function isTypeFolder(recordEntityName, contentTypeEnumId, name) {
+    const recordContentId = /^content_(.+)$/i.exec(name)?.[1]
+    if (!recordContentId) return false
+    // a store may read a folder's name in any case
+    const ids = [recordContentId, recordContentId.toUpperCase(), recordContentId.toLowerCase()]
+    return (
+        ec.entity
+            .find(CONTENT)
+            .condition({recordEntityName, contentTypeEnumId})
+            .condition("recordContentId", "in", ids)
+            .disableAuthz()
+            .count() > 0
+    )
+}
 const RETAIN = "mantle.record.RecordContent.retain"
 const evidenceLib = () => ec.resource.script("component://mr-mantle/service/mantle/record/Evidence.js")
 // The organization whose evidence a record's kept file is: the one its attachments are scoped to (parentScope).
@@ -586,5 +601,6 @@ function verify(recordContentId) {
     save,
     retain,
     bytes,
+    isTypeFolder,
     move
 })

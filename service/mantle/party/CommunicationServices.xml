@@ -2316,7 +2316,8 @@ along with this software (see the LICENSE.md file). If not, see
                 not checked (checkRecord false)</description></parameter>
             <parameter name="fileRule" type="Boolean"><description>With checkOnly, whether some who see the record do not read
                 all its files, so each is asked for (recordFile): a party's kept slots and its Constitution (PartyContent.js), a
-                payment's check images (PaymentWorkflow.js treasury)</description></parameter>
+                payment's check images (PaymentWorkflow.js treasury), an agreement's approved document, which shows its prices
+                (PurchaseAgreements.js)</description></parameter>
             <parameter name="notVisibleReason"><description>With checkOnly, why recordVisible is false (for a log, not for the
                 user)</description></parameter>
         </out-parameters>
@@ -3088,7 +3089,9 @@ along with this software (see the LICENSE.md file). If not, see
             const fileRules = {
                 [PARTY]: () => ec.resource.script('component://mr-mantle/service/mantle/party/PartyContent.js').inFolder(recordId, recordFile),
                 'mantle.account.payment.Payment': () => ec.resource.script('component://mr-mantle/service/mantle/account/PaymentWorkflow.js')
-                        .readsFile(recordId, recordFile)
+                        .readsFile(recordId, recordFile),
+                'mantle.party.agreement.Agreement': () => ec.resource.script('component://mr-mantle/service/mantle/party/PurchaseAgreements.js')
+                        .readsFile(recordFile)
             }
             fileRule = checkOnly && Object.hasOwn(fileRules, recordEntityName)
             ec.message.pushErrors()
