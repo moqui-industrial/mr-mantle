@@ -58,11 +58,11 @@ feature("a work item is not completed over open sub-items or blockers nor cancel
         const programmer = (workEffortId) => call("mantle.work.WorkEffortServices.add#WorkEffortParty", { workEffortId, partyId: "EX_JOHN_DOE",
             roleTypeId: "Programmer", statusId: "WeptAssigned" })
         programmer("PWC-8")
-        // one save of a field, a link and a person
+        // one save of a field, a person and a link
         ec.transaction.runUseOrBegin(null, "Not saved", () => {
-            link("PWC-8", "PWC-9", "WeatRelatesTo")
-            programmer("PWC-9")
             call("update#mantle.work.effort.WorkEffort", { workEffortId: "PWC-9", priority: 3 })
+            programmer("PWC-9")
+            link("PWC-8", "PWC-9", "WeatRelatesTo")
         })
         // an action that makes an item and then changes it, each in a transaction of its own, as an import does
         let fresh = null
@@ -145,7 +145,7 @@ feature("a work item is not completed over open sub-items or blockers nor cancel
         later == { link: [], person: [state.wendyUserId] }
         notices.filter((row) => row.authorName === "John Doe" && row.itemCount === 1).map((row) => row.changeList.map((change) => change.text).join()) == ["Added John Doe"]
         notices.filter((row) => row.itemCount === 2).map((row) => row.itemList.map((item) => item.summary).sort()).sort() == [["Duplicated by: Added PWC-9 Mirrored too", "Duplicates: Added PWC-8 Mirrored"],
-            ["Priority: 5 → 3; Relates to: Added PWC-8 Mirrored; Programmer: Added John Doe", "Relates to: Added PWC-9 Mirrored too"]]
+            ["Priority: 5 → 3; Programmer: Added John Doe; Relates to: Added PWC-8 Mirrored", "Relates to: Added PWC-9 Mirrored too"]]
         notices.find((row) => row.authorName == null).title.startsWith("PWC-8 Mirrored changed: Status")
         ofNew == []
         shipment == null
