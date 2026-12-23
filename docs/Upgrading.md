@@ -23,6 +23,25 @@ Until then reports that list messages, contacts or parties are offered as before
 a party's files are not filtered. The file writes the rows of the filter sets as shipped, so redo a deployment's own changes to those
 sets afterwards. With MR Marble load its groups' file as well (mr-marble `docs/Upgrading.md`).
 
+## Who sees, changes and brings in people (December 2026)
+
+Rules that change what some people can do from the day of the upgrade. No data has to change.
+
+- HR of a former employer no longer reads the private data of a person whom another internal organization employs now; the
+  record of the ended employment stays with it.
+- A person known only by a job application (no other role, no relationship, no account) is found by the recruiters and the
+  interview panel of the application alone, in every look-up and in Contacts.
+- A party's classifications and identifications are changed by who may change the party.
+- Where there are several internal organizations, making a member or a staff account of a person none of the operator's
+  organizations knows (by a relationship, an application or an owner) needs `ADMIN_IDENTITY_GLOBAL`. A staff invitation sent
+  before for such a person is refused when it is accepted, and says so: the permission's holder adds the person.
+- A member whom staff suspended or ended on a site loses its Smithy projects too, until staff reinstate them.
+- Who drafted or changed an offer of employment, or planned or changed a position, does not decide its approval. With two HR
+  officers only, give the approval rule `selfApprovalAllowed` or assign the step to somebody else. An approved purchase
+  request line whose description, maximum amount or an emptied field changes is asked again.
+- A contact whose relationship to a customer or supplier ends loses their access to its records on the public sites, and gets
+  it again by an invitation.
+
 ## The test carrier answers nothing on a production instance (December 2026)
 
 On an instance whose `instance@purpose` is `production` the test carrier (`TEST_SHIPPING`,

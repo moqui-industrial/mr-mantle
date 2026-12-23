@@ -460,8 +460,9 @@ function startChecklist(p) {
     return {workEffortId: made.workEffortId, repeated: false}
 }
 // A separation's equipment return (its own transaction): one task per AssetPartyAssignment the person holds from the employer
-// (holdingsAt) on the separation's date, under a root of its own (People's policy, protected, due on the date, assigned to the leaver's manager of that employment,
-// from its assignment, else the HR officer who asked for the separation; the user's call, Nov 11), each naming its assignment by a WorkEffortAssetAssign of the asset and a WorkEffortParty of the holder in the
+// (holdingsAt) on the separation's date, under a root of its own (People's policy, protected, due on the date, assigned to the
+// leaver's manager of that employment, from its assignment, else the HR officer who asked for the separation; the user's call,
+// Nov 11), each naming its assignment by a WorkEffortAssetAssign of the asset and a WorkEffortParty of the holder in the
 // assignment's role. An assignment with an open return task already is left (a retry makes none again).
 function startEquipmentReturn(p) {
     const change = appliedChange(p.employmentChangeId)
