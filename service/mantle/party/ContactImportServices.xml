@@ -29,7 +29,8 @@ along with this software (see the LICENSE.md file). If not, see
             framework's FileItem.getString and stream getText), except that a file that starts with a UTF-16 byte order
             mark is read as UTF-16 whatever was chosen, and UTF-16 chosen for a file without one is read little-endian, as
             Windows writes it. The byte order mark is not in text. characterSetUsed is the set the file was read in. text is
-            null for a location with no file. read#ContactRows reads its file so, and an app that keeps the file's text
+            null for a location with no file. A file over 10 MB is refused before it is read (ImportFiles.js, which holds the
+            limits of the contact, work item, time and calendar imports). read#ContactRows reads its file so, and an app that keeps the file's text
             (IronStone BOSS's import draft) reads it with this service.
         </description>
         <in-parameters>
@@ -44,6 +45,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><script><![CDATA[
             text = null
             characterSetUsed = null
+            const {tooLarge} = ec.resource.script('component://mr-mantle/service/mantle/party/ImportFiles.js')
             const chosen = String(characterSet || 'UTF-8').trim().toUpperCase()
             const decode = (bytes, read) => {
                 const bom16 = bytes.length >= 2 && ((bytes[0] === 0xFF && bytes[1] === 0xFE) || (bytes[0] === 0xFE && bytes[1] === 0xFF))
@@ -54,9 +56,12 @@ along with this software (see the LICENSE.md file). If not, see
             }
             try {
                 if (contactFile != null) {
+                    if (tooLarge(contactFile.size)) return
                     text = decode(contactFile.getInputStream().readAllBytes(), (charset) => contactFile.getString(charset))
                 } else if (fileLocation) {
-                    const stream = ec.resource.getLocationReference(fileLocation).openStream()
+                    const source = ec.resource.getLocationReference(fileLocation)
+                    if (tooLarge(source.getSize())) return
+                    const stream = source.openStream()
                     if (stream == null) return
                     try { text = decode(stream.readAllBytes(), (charset) => stream.getText(charset)) } finally { stream.close() }
                 }
