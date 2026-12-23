@@ -409,6 +409,41 @@ feature("a guest checks out a physical item through the hosted page; the return'
 
 // Shop P6 (F83, F85): an amount the provider reports that differs is an exception, the order placed and held with its money
 // for Accounting; a signed-in buyer who asked keeps the card through the gateway's hosted profile
+// OWASP ASVS 5.0.0 2.2.3 at checkout (ShopCustomer's feature proves the rule itself, EntityLib.js regionOfCountry).
+feature("v5.0.0-2.2.3: a checkout's delivery and billing state is one of the country chosen", {
+    when() {
+        const {token} = op(CART + "add#CartItem", {productId: ids.mug, quantity: "1"}).result
+        checkout("begin#Checkout", {token})
+        checkout("set#CheckoutContact", {token, emailAddress: "region@shco.example.test", name: "Regina Region"})
+        const street = {address1: "1 Region Way", city: "Springfield", postalCode: "62701"}
+        const billing = {billingSame: "N", billingAddress1: "2 Region Way", billingCity: "Toronto", billingPostalCode: "M5H 2N2"}
+        const set = input => checkout("set#CheckoutAddresses", {
+            token,
+            expectedRevision: checkout("get#Checkout", {token}).result.checkout.revision,
+            ...street,
+            ...input
+        })
+        return {
+            delivery: set({countryGeoId: "USA", stateProvinceGeoId: "CAN_ON"}),
+            billing: set({
+                countryGeoId: "USA", stateProvinceGeoId: "USA_IL", ...billing,
+                billingCountryGeoId: "CAN", billingStateProvinceGeoId: "USA_IL"
+            }),
+            // the control: each state one of its own country's
+            taken: set({
+                countryGeoId: "USA", stateProvinceGeoId: "USA_IL", ...billing,
+                billingCountryGeoId: "CAN", billingStateProvinceGeoId: "CAN_ON"
+            })
+        }
+    },
+    then(r) {
+        r.delivery.error.includes("VALUE_INVALID[stateProvinceGeoId]")
+        r.billing.error.includes("VALUE_INVALID[billingStateProvinceGeoId]")
+        !r.taken.error
+        !!r.taken.result.checkout
+    }
+})
+
 feature("an amount mismatch holds the placed order; a signed-in buyer's kept card is saved after the approval", {
     when() {
         const {token, view} = readyCart(ids.book, 1)

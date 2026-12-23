@@ -771,7 +771,7 @@ function setCheckoutContact(p) {
     return remember(replay, checkout, view(restate(reached)))
 }
 // An address's fields from the input (prefix "" for delivery, "billing" for billing), checked: the street, city and
-// postal code, a country (one of the store's destinations when it limits them) and its state or province when given.
+// postal code, a country (one of the store's destinations when it limits them) and a state or province of that country when given.
 function addressFields(p, prefix, policy) {
     const key = name => (prefix ? prefix + name.charAt(0).toUpperCase() + name.slice(1) : name)
     const field = name => text(p[key(name)])
@@ -799,8 +799,8 @@ function addressFields(p, prefix, policy) {
         .filter(Boolean)
     if (!prefix && destinations.length && !destinations.includes(values.countryGeoId))
         invalid(key("countryGeoId"), "This store does not deliver there")
-    if (values.stateProvinceGeoId && !one("moqui.basic.Geo", {geoId: values.stateProvinceGeoId}))
-        invalid(key("stateProvinceGeoId"), "Choose a state or province")
+    if (values.stateProvinceGeoId && !lib.regionOfCountry(values.stateProvinceGeoId, values.countryGeoId))
+        invalid(key("stateProvinceGeoId"), "Choose a state or province of the country")
     return values
 }
 // An address of the signed-in account's own (a postal address of its party), else refused.
