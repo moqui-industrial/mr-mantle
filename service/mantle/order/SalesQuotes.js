@@ -513,6 +513,12 @@ function resolvedPrice(quote, productId, quantity, quantityUomId) {
         validDate: ec.user.nowTimestamp
     })
 }
+// The unit of measure given, null with none.
+function unitOf(value) {
+    const uomId = text(value)
+    if (uomId && !one("moqui.basic.Uom", {uomId})) denied("UOM_INVALID", "Choose a unit of measure")
+    return uomId
+}
 // A line a person changes: not a tax line nor a line of another (its tax, its discount), which follow theirs.
 function lineOf(quote, orderItemSeqId) {
     const orderId = quote.order.orderId
@@ -603,8 +609,8 @@ function storeLineOf(userScope, quote, p) {
 const nounOf = quote => (quote.order.orderPurposeEnumId === purpose && !quote.order.placedDate ? "quote" : "order")
 // A line's product, quantity and price written on the part of a quote or an order (store#SalesOrderLine, SalesOrderEdits.js), whose
 // status, revision and permission the caller has checked. A new line goes on the part given. A draft's line is priced again each
-// time; a placed order's (quote.placed) keeps the price agreed unless one is entered or the calculated one is asked for
-// (useCalculatedPrice), and is written by create#OrderItem and update#OrderItem, which check the store's stock rule and carry a
+// time; a placed order's (quote.placed) keeps the price agreed unless one is entered, its unit changes or the calculated one is
+// asked for (useCalculatedPrice), and is written by create#OrderItem and update#OrderItem, which check the store's stock rule and carry a
 // changed quantity to a shipment being planned.
 function writeLine(userScope, quote, p) {
     const orderId = quote.order.orderId
@@ -619,14 +625,18 @@ function writeLine(userScope, quote, p) {
             if (!blank(p.unitAmount)) changes.unitAmount = decimal(p.unitAmount, "shipping amount", true)
         } else {
             const quantity = blank(p.quantity) ? toDecimal(item.quantity ?? 1) : decimal(p.quantity, "quantity", false)
-            const quantityUomId = text(p.quantityUomId) || item.quantityUomId
+            const quantityUomId = unitOf(p.quantityUomId) || item.quantityUomId
             changes.quantity = quantity
             if (quantityUomId) changes.quantityUomId = quantityUomId
-            const repriced = !quote.placed || !blank(p.unitAmount) || flag(p.freeLine) || flag(p.useCalculatedPrice)
+            const entered = !blank(p.unitAmount) || flag(p.freeLine)
+            // a price agreed is for the unit it was agreed in
+            const unitChanged = quote.placed && !entered && (quantityUomId || "") !== (item.quantityUomId || "")
+            const repriced = !quote.placed || entered || unitChanged || flag(p.useCalculatedPrice)
             if (item.productId && !repriced) changes.unitAmount = item.unitAmount
             else if (item.productId) {
                 const price = resolvedPrice(quote, item.productId, quantity, quantityUomId)
-                Object.assign(changes, priceFields(userScope, quote, item.productId, price, p, item))
+                const choice = unitChanged ? Object.assign({}, p, {useCalculatedPrice: true}) : p
+                Object.assign(changes, priceFields(userScope, quote, item.productId, price, choice, item))
             } else if (!blank(p.unitAmount)) changes.unitAmount = decimal(p.unitAmount, "price", true)
         }
         call(quote.placed ? "mantle.order.OrderServices.update#OrderItem" : "update#" + ITEM, changes)
@@ -662,7 +672,7 @@ function writeLine(userScope, quote, p) {
         customerPartyId: quote.customerPartyId
     })
     if (!usable.usable) denied("PRODUCT_NOT_USABLE", usable.reason || productId + " is not usable for selling")
-    const quantityUomId = text(p.quantityUomId)
+    const quantityUomId = unitOf(p.quantityUomId)
     const price = resolvedPrice(quote, productId, quantity, quantityUomId)
     const link = rows(ORDER_LINK, {orderId})[0]
     const line = Object.assign(

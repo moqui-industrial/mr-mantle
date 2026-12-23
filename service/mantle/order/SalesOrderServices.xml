@@ -65,13 +65,14 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="store" noun="SalesOrderLine" allow-remote="false">
         <description>A product or shipping charge line of an order, changed or new, as store#QuoteLine stores a quote's (the seller's
             price for the customer unless one is entered with its reason; a free line under the approval rules). A placed order's
-            line keeps the price agreed unless a price is entered or the calculated one is asked for (useCalculatedPrice). Needs
-            SALES_ORDER_EDIT on an order the caller may change (RECORD_UNAVAILABLE, PERMISSION_DENIED). Refuses a stale revision
-            (REVISION_CHANGED), an approved or sent order (ORDER_APPROVED: propose a change), another status (ORDER_NOT_EDITABLE,
-            PART_NOT_EDITABLE), a part on an invoice (PART_BILLED), and a line shipped (ALREADY_SHIPPED), picked (ACTIVE_PICK),
-            billed (BILLING_CONFLICT), returned (ALREADY_RETURNED), of a promotion (PROMOTION_LINE) or not on the order
-            (ITEM_UNAVAILABLE). The part's promotions, tax and totals and the line's reservations follow, and the order's revision
-            moves.</description>
+            line keeps the price agreed unless a price is entered, its unit changes or the calculated one is asked for
+            (useCalculatedPrice); an unknown unit is refused (UOM_INVALID). Needs SALES_ORDER_EDIT on an order the caller may
+            change (RECORD_UNAVAILABLE, PERMISSION_DENIED). Refuses a stale revision (REVISION_CHANGED), an approved
+            or sent order, on hold too (ORDER_APPROVED: propose a change), such a part or another status (PART_NOT_EDITABLE,
+            ORDER_NOT_EDITABLE), a part on an invoice (PART_BILLED), and a line shipped (ALREADY_SHIPPED), picked (ACTIVE_PICK), on a
+            shipment (LINE_ON_SHIPMENT), billed (BILLING_CONFLICT), returned (ALREADY_RETURNED), of a promotion (PROMOTION_LINE) or
+            not on the order (ITEM_UNAVAILABLE). The part's promotions, tax and totals and the line's reservations follow, and the
+            order's revision moves.</description>
         <in-parameters>
             <parameter name="orderId" required="true"/>
             <parameter name="orderRevision" required="true"/>
