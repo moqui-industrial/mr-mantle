@@ -1041,6 +1041,12 @@ function resolvePath(siteId, path) {
         }
     return missing()
 }
+/* Whether the caller sees a repository's runs, r its evaluated rights: with pipelines on whoever views the repository, and
+ * with pipelines off only who manages it, a Maintainer, for the record of what has run. */
+function seesPipelines(r) {
+    if (r.repo.pipelinesEnabled === "Y") return true
+    return r.rank >= RANK.SmrMaintainer && !!ec.user.userId && !r.access.suspended && confirmedAddress().currentConfirmed()
+}
 ;({
     M,
     GIT,
@@ -1122,5 +1128,6 @@ function resolvePath(siteId, path) {
     mounted,
     // of an account by its userId (none: false), and of the signed-in account
     confirmed: userId => confirmedAddress().confirmed(userId),
-    confirmedNow: () => confirmedAddress().currentConfirmed()
+    confirmedNow: () => confirmedAddress().currentConfirmed(),
+    seesPipelines
 })

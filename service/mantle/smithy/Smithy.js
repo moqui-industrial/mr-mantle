@@ -223,6 +223,8 @@ function repositoryCapabilities(r) {
         canTriage: holds("SmrReporter"),
         canMerge: holds("SmrMaintainer"),
         canAdminister: confirmed && r.rank >= RANK.SmrMaintainer,
+        // the runs' pages: everyone's with pipelines on, a Maintainer's with them off
+        canViewPipelines: core.seesPipelines(r),
         canOwn: confirmed && r.rank >= RANK.SmrOwner,
         // DG12: the pin on its group's Overview is that group's Owner's (updateRepository's rule)
         canPin: confirmed && r.rank >= RANK.SmrOwner && (r.chain?.[0] ? core.groupRights(r.chain[0], core.actor()).rank >= RANK.SmrOwner : true),
