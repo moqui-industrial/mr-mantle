@@ -20,7 +20,9 @@ const {
     check,
     errorsError,
     call,
+    uncheckedCall,
     probe,
+    uncheckedProbe,
     json
 } = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 // a Date's own millis: its text has none, so Date.parse of it would move it to the start of its second
@@ -544,7 +546,9 @@ function previous(op) {
     check,
     errorsError,
     call,
+    uncheckedCall,
     probe,
+    uncheckedProbe,
     json,
     money,
     amount,
