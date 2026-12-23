@@ -93,7 +93,7 @@ along with this software (see the LICENSE.md file). If not, see
     </extend-entity>
 
     <extend-entity entity-name="UserAccount" package="moqui.security">
-        <field name="partyId" type="id"/>
+        <field name="partyId" type="id" enable-audit-log="update"/>
         <relationship type="one" related="mantle.party.Party"/>
     </extend-entity>
 

@@ -25,7 +25,7 @@ REST client too: keep it promised, ask with `request#PaymentApproval` and have a
 changed it call `approve#Payment`. A refund above the amount stays promised, asked for, and is delivered by `deliver#RefundPayment`. What
 the amount does not cover is in [AccountingImplementation](AccountingImplementation.md) (Payment approval).
 
-## An order's issued files are kept (December 2026)
+## An order's issued files are kept, and more changes are audited (December 2026)
 
 An order's confirmation, issued quote and purchase order, applied change, a supplier's quote, acknowledgement and delivery report and
 accepted service work are files its own services store (`order/OrderFiles.js` names their types). A person no longer adds a file as one
@@ -33,6 +33,10 @@ of these types (`CONTENT_TYPE_RESERVED`) nor replaces, retypes or removes one (`
 `save#OrderContent...`, on the entity and in BOSS's files of a record; its description may change. A file of the type that a person added
 before stays, and is kept too. The order's confirmation that the customer, staff and a resend get is the first one generated for the order
 that is still as it was stored; one that is not is left out, with a warning in the log, and a confirmation is made again.
+
+These changes now write audit rows: an own bank account's routing and account number and bank-assigned identifiers changed in place (the
+account number encrypted, also in the audit log), a `RateAmount`'s amount, currency, unit and dates, and the person of a user account
+(`UserAccount.partyId`). Nothing is to do.
 
 ## Organization filters: which ones hold some records only, and a party's files (December 2026)
 
