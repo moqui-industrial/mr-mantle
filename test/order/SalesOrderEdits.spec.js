@@ -8,24 +8,49 @@ const lib = ec.resource.script("component://mr-mantle/test/order/SalesOrderEditF
 const {S, O, since, find, one, rows, n, code, user, run, orderOf, partOf, itemOf, revisionOf, reserved, hold, release} = lib
 const fx = lib.fixtures("SOE")
 const {org, customer, otherCustomer, productA, productB, state, salesOrder, edit} = fx
-// two calls at the same moment, each {username, service, parameters} in a transaction of its own: their error texts, "" for none
-const race = calls =>
+// Two calls at the same moment, each {username, service, parameters} in a transaction of its own: their error texts, "" for none. A
+// third thread holds the order's row until both wait, the second begun once the first does, so who holds what when the row is let
+// go is the same in every run. Each marks its connection by an advisory lock, as other work on the order may wait for the row too.
+const race = (orderId, calls) =>
     parallel(
-        2,
-        (index, args) => {
-            const {username, service, parameters} = args[index]
+        3,
+        (index, {orderId, calls}) => {
+            const mark = 20711
+            const count = text => Number(ec.entity.runSqlStatement("transactional", text, 1).records[0][0])
+            const marked = (thread, extra = "") =>
+                count(
+                    "SELECT count(*) FROM pg_locks m JOIN pg_database d ON d.oid = m.database WHERE m.locktype = 'advisory' AND " +
+                        `m.classid = ${mark} AND m.objid = ${thread} AND m.granted AND d.datname = current_database() ${extra}`
+                ) > 0
+            const waits = thread => marked(thread, "AND EXISTS (SELECT 1 FROM pg_locks w WHERE w.pid = m.pid AND NOT w.granted)")
+            const until = test => {
+                for (let waited = 0; !test(); waited += 10) {
+                    if (waited > 10000) throw new Error("The other calls did not come to wait")
+                    sleep(10)
+                }
+            }
+            const holding = 2
+            const {username, service, parameters} = calls[index] || {username: "john.doe"}
             login(username)
             ec.artifactExecution.disableAuthz()
+            if (index < holding) until(() => marked(holding) && (index === 0 || waits(0)))
+            let told = ""
             try {
-                ec.service.sync().name(service).parameters(parameters).requireNewTransaction(true).call()
-                return ec.message.hasError() ? ec.message.getErrorsString() : ""
+                ec.transaction.runRequireNew(60, "Error in a race", () => {
+                    if (index === holding) ec.entity.find("mantle.order.OrderHeader").condition({orderId}).forUpdate(true).one()
+                    count(`SELECT 1 FROM (SELECT pg_advisory_xact_lock(${mark}, ${index})) l`)
+                    if (index === holding) until(() => waits(0) && waits(1))
+                    else ec.service.sync().name(service).parameters(parameters).call()
+                    if (ec.message.hasError()) told = ec.message.getErrorsString()
+                })
             } catch (error) {
-                return String(error.message || error)
+                told = told || String(error.message || error)
             } finally {
                 ec.message.clearErrors()
             }
+            return told
         },
-        calls,
+        {orderId, calls},
         {transaction: false}
     )
 
@@ -317,7 +342,7 @@ feature("an order raised over the customer's credit is held for it, placed or pr
     }
 })
 
-feature("of two changes of an order at the same moment one is done and the other is refused in words, an approval's too", {
+feature("of two changes of an order at the same moment the first is done and the second refused in words, an approval's too", {
     when() {
         const line = (orderId, quantity) => ({
             username: state.desk,
@@ -325,16 +350,18 @@ feature("of two changes of an order at the same moment one is done and the other
             parameters: {orderId, orderRevision: revisionOf(orderId), orderItemSeqId: "01", quantity}
         })
         const edited = salesOrder([[productA, 2, 5]])
-        const editors = race([line(edited, 3), line(edited, 4)])
-        const approvals = [1, 2].map(() => {
-            const orderId = salesOrder([[productA, 2, 5]])
-            const approval = {
-                username: state.approver,
-                service: S + "approve#SalesOrder",
-                parameters: {orderId, orderRevision: revisionOf(orderId)}
-            }
-            return race([line(orderId, 3), approval]).concat(orderOf(orderId).statusId, n(itemOf(orderId, "01").quantity))
+        const editors = race(edited, [line(edited, 3), line(edited, 4)])
+        // an edit and an approval, each of them the first once
+        const approval = orderId => ({
+            username: state.approver,
+            service: S + "approve#SalesOrder",
+            parameters: {orderId, orderRevision: revisionOf(orderId)}
         })
+        const both = inOrder => {
+            const orderId = salesOrder([[productA, 2, 5]])
+            const errors = race(orderId, inOrder([line(orderId, 3), approval(orderId)]))
+            return {errors, statusId: orderOf(orderId).statusId, quantity: n(itemOf(orderId, "01").quantity)}
+        }
         // what the database ends all the same is told as a refusal, never in its words
         const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
         const told = message => {
@@ -349,20 +376,26 @@ feature("of two changes of an order at the same moment one is done and the other
         return {
             editors,
             quantity: n(itemOf(edited, "01").quantity),
-            approvals,
+            editFirst: both(calls => calls),
+            approvalFirst: both(calls => calls.reverse()),
             deadlock: told("postgres query: deadlock detected"),
             other: told("another error")
         }
     },
     then(r) {
-        r.editors.filter(error => error === "").length === 1
-        r.editors.filter(error => error.includes("REVISION_CHANGED: ")).length === 1
-        r.quantity === (r.editors[0] === "" ? 3 : 4)
-        r.approvals.every(([edit, approval]) => (edit === "") !== (approval === ""))
-        // neither ended by the database: each waits for the other
-        r.approvals.every(([edit, approval]) => /(REVISION_CHANGED|ORDER_APPROVED): Order /.test(edit + approval))
-        r.approvals.every(([edit, , statusId]) => statusId === (edit === "" ? "OrderPlaced" : "OrderApproved"))
-        r.approvals.every(([edit, , , quantity]) => quantity === (edit === "" ? 3 : 2))
+        r.editors[0] === ""
+        r.editors[2] === ""
+        r.editors[1].includes("REVISION_CHANGED: ")
+        r.quantity === 3
+        // neither ended by the database: the second waits for the first
+        r.editFirst.errors[0] === ""
+        r.editFirst.errors[1].includes("REVISION_CHANGED: Order ")
+        r.editFirst.statusId === "OrderPlaced"
+        r.editFirst.quantity === 3
+        r.approvalFirst.errors[0] === ""
+        r.approvalFirst.errors[1].includes("REVISION_CHANGED: Order ")
+        r.approvalFirst.statusId === "OrderApproved"
+        r.approvalFirst.quantity === 2
         r.deadlock.startsWith("REVISION_CHANGED: ")
         r.deadlock.includes("deadlock") === false
         r.other === "another error"
