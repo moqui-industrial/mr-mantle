@@ -1568,19 +1568,21 @@ along with this software (see the LICENSE.md file). If not, see
             and its reporter unless they follow it with changes off, and the topic's subscribers to every notice; not who made
             the change, nor one it assigns (notify#TaskAssigned tells them), nor a client contact. Each gets one notice, with
             the changes they may see of the item, or with the number of the items and the first of them; one who may not open an
-            item is told nothing of it. The WorkItemChangedNotify rule of WorkEffort.secas.xml has it run once the save is
-            committed. A failed notice is logged.</description>
+            item is told nothing of it. A note written with the changes (WorkNotices.js noted) is quoted to those who may read it,
+            and its followers who are told of no change get its own notice (notify#RecordFollowers). The WorkItemChangedNotify rule
+            of WorkEffort.secas.xml has it run once the save is committed. A failed notice is logged.</description>
         <in-parameters>
-            <parameter name="transactionIds" type="List" required="true"><description>The changedInTransactionId of the audit log's
+            <parameter name="transactionIds" type="List"><description>The changedInTransactionId of the audit log's
                 rows of each save</description></parameter>
-            <parameter name="fromDate" type="Timestamp" required="true"><description>The time of the first of these rows, or one
+            <parameter name="fromDate" type="Timestamp"><description>The time of the first of these rows, or one
                 before it: the log is read from it on</description></parameter>
+            <parameter name="notes" type="List"><description>The notes, as WorkNotices.js noted has them</description></parameter>
             <parameter name="accessScreenLocation"><description>The screens the change was made in, comma separated: a reader who
                 holds none of the apps that open work items (mantle.record.RecordLinkScreen) is asked under them</description></parameter>
         </in-parameters>
         <out-parameters><parameter name="notifiedUserIds" type="List"/></out-parameters>
         <actions><script>notifiedUserIds = ec.resource.script('component://mr-mantle/service/mantle/work/WorkNotices.js')
-            .send({transactionIds: Array.from(transactionIds), fromDate, accessScreenLocation})</script></actions>
+            .send({transactionIds: Array.from(transactionIds || []), fromDate, notes: Array.from(notes || []), accessScreenLocation})</script></actions>
     </service>
 
     <service verb="set" noun="TaskDefaults">

@@ -4165,7 +4165,8 @@ along with this software (see the LICENSE.md file). If not, see
             followers of notes on topic RecordFollow, leaving out the author and those mentioned; one who may not open the
             record, or whose access could not be confirmed, is told without it (notify#RecordMention), and is in
             mentionedUserIds and withheldUserIds. A failed
-            notification is logged; the note stays.
+            notification is logged; the note stays. The followers of a note written together with changes of its work item
+            (WorkNotices.js together) are told in the notice of the changes, and are not in notifiedFollowerUserIds.
             A private note (isPrivate, and any answer to one) is a work item's, by a user who may write them
             (PrivateNotes.js); only those mentioned and following who may read it are told, and the others are in
             unreachedUserIds.
@@ -4239,6 +4240,8 @@ along with this software (see the LICENSE.md file). If not, see
                 withheldUserIds = Array.from(mentionOut.withheldUserIds || [])
                 unreachedUserIds = Array.from(mentionOut.unreachedUserIds || [])
             }
+            if (noteRecord === 'mantle.work.effort.WorkEffort' && ec.resource.script('component://mr-mantle/service/mantle/work/WorkNotices.js')
+                    .noted(Object.assign({authorUserId: ec.user.userId, excludeUserIds: Array.from(mentionedUserIds || [])}, notifyParameters))) return
             const followerOut = ec.service.sync().name('mantle.party.CommunicationServices.notify#RecordFollowers')
                     .parameters(Object.assign({kind: 'notes', excludeUserIds: mentionedUserIds}, notifyParameters)).call()
             if (ec.message.hasError()) return
