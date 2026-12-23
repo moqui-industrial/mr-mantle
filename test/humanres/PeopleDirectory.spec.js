@@ -356,6 +356,56 @@ feature(
     }
 )
 
+// The private data is one record a person: the employer that has them now keeps it, a former employer the employment it had
+// (People.js keepsPerson); a leaver nobody else employs stays the last employer's to read and correct
+feature(
+    "a person who moved to another employer: its HR reads and corrects the personal information, the former one's the employment it had; a leaver's record stays with the last employer",
+    {
+        when() {
+            const now = ec.user.timestampMillis(ec.user.nowTimestamp)
+            const movedId = person("MOVED")
+            const formerId = employ(movedId, orgA, since, now - 20 * day)
+            const presentId = employ(movedId, orgB, now - 10 * day)
+            contact(movedId, {telecomContactMechPurposeId: "PhoneHome"}, {contactNumber: "555-0177"})
+            const read = (user, partyId) => run(user, S + "get#Employee360", {partyId})
+            const present = read(state.hrB, movedId)
+            const corrected = run(state.hrB, S + "store#PersonalInfo", {
+                partyId: movedId,
+                expectedRevision: present.personalInfo?.revision,
+                homePhone: "555-0178"
+            })
+            const leaver = read(state.hr, state.ENDED)
+            return {
+                formerId,
+                presentId,
+                present,
+                corrected,
+                after: read(state.hrB, movedId).personalInfo?.homePhone,
+                former: read(state.hr, movedId),
+                history: run(state.hr, S + "get#EmploymentHistory", {partyId: movedId}).history,
+                leaver,
+                leaverCorrected: run(state.hr, S + "store#PersonalInfo", {
+                    partyId: state.ENDED,
+                    expectedRevision: leaver.personalInfo?.revision,
+                    homePhone: "555-0179"
+                })
+            }
+        },
+        then({formerId, presentId, present, corrected, after, former, history, leaver, leaverCorrected}) {
+            present.regions == ["overview", "employmentHistory", "personalInfo", "filesAndActivity"]
+            present.hostEmploymentId == presentId
+            present.personalInfo.homePhone == "555-0177"
+            corrected.error == ""
+            after == "555-0178"
+            former.regions == ["overview", "employmentHistory", "filesAndActivity"]
+            former.hostEmploymentId == formerId
+            history.map(row => row.partyRelationshipId) == [formerId]
+            leaver.regions == ["overview", "employmentHistory", "personalInfo", "filesAndActivity"]
+            leaverCorrected.error == ""
+        }
+    }
+)
+
 feature(
     "an employment's files and activity open to an HR reader of its employer, edited with PEOPLE_HR_EDIT; another employer's HR, a directory reader and the person are refused, through get#RecordLinkInfo too",
     {

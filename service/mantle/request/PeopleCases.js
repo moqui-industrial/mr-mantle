@@ -100,16 +100,33 @@ function partyRows(requestIds, partyId) {
     }
     return found
 }
-// The current user's part in each case of the ids: "handler" (an Assignee row and PEOPLE_CASE_HANDLE) or "filer"; a case they have
-// no part in is absent. A call with no user has none.
+// The cases among the ids of the employers a party works for now.
+function casesWhereWorking(requestIds, partyId) {
+    const organizationIds = requestIds.length ? organizationsOf(partyId) : []
+    if (!organizationIds.length) return new Set()
+    return new Set(
+        Array.from(
+            find(CASE)
+                .condition("requestId", "in", requestIds)
+                .condition("organizationPartyId", "in", organizationIds)
+                .selectField("requestId")
+                .list()
+        ).map(row => row.requestId)
+    )
+}
+// The current user's part in each case of the ids: "handler" (an Assignee row and PEOPLE_CASE_HANDLE, while they work for the case's
+// employer: one who left reads its finished cases no more either) or "filer"; a case they have no part in is absent. A call with no
+// user has none.
 function userRoles(requestIds) {
     const cases = caseIds(requestIds)
     const roles = {}
     const partyId = myPartyId()
     if (!cases.length || !partyId) return roles
-    const handles = ec.user.hasPermission(HANDLE)
-    for (const [requestId, found] of Object.entries(partyRows(cases, partyId))) {
-        if (found.handler && handles) roles[requestId] = "handler"
+    const parts = Object.entries(partyRows(cases, partyId))
+    const handled = parts.filter(([, found]) => found.handler).map(([requestId]) => requestId)
+    const handles = casesWhereWorking(handled.length && ec.user.hasPermission(HANDLE) ? handled : [], partyId)
+    for (const [requestId, found] of parts) {
+        if (handles.has(requestId)) roles[requestId] = "handler"
         else if (found.filer) roles[requestId] = "filer"
     }
     return roles
@@ -227,11 +244,10 @@ function handlesCases(partyId) {
         find("moqui.security.UserPermissionCheck").condition("userId", "in", userIds).condition("userPermissionId", HANDLE).list()
     ).some(row => open(row.groupFromDate, row.groupThruDate) && open(row.permissionFromDate, row.permissionThruDate))
 }
-// Whether a party works for the organization now (its internal organizations, as a staff reader's are read).
-function worksFor(partyId, organizationPartyId) {
-    const info = call("mantle.party.PartyServices.get#PartyInternalOrgIds", {partyId})
-    return Array.from(info.userOrgIds || []).includes(organizationPartyId)
-}
+// The organizations a party works for now (its internal organizations, as a staff reader's are read).
+const organizationsOf = partyId =>
+    partyId ? Array.from(call("mantle.party.PartyServices.get#PartyInternalOrgIds", {partyId}).userOrgIds || []) : []
+const worksFor = (partyId, organizationPartyId) => organizationsOf(partyId).includes(organizationPartyId)
 // Whether a party may handle a case of the employer: an account holding PEOPLE_CASE_HANDLE, working for the employer.
 const eligibleHandler = (partyId, organizationPartyId) =>
     !!partyId && handlesCases(partyId) && worksFor(partyId, organizationPartyId)
@@ -279,13 +295,18 @@ function unfollow(requestId, partyId) {
     if (userIds.length)
         find(FOLLOWER).condition({recordEntityName: REQUEST, recordId: requestId}).condition("userId", "in", userIds).deleteAll()
 }
-// A PeopleCaseUpdate notice to the case's people (or the parties given) but the current user: the case's id and fixed words, no
+// A PeopleCaseUpdate notice to the case's people, its handlers while they work for its employer (or the parties given), but the
+// current user: the case's id and fixed words, no
 // push, to them alone (directOnly: a Tools subscription to every message of the topic receives none; the user's call of Nov 12,
 // 2026, People follow-up 1). A failure is logged and the change stays.
 function tell(requestId, noticeKind, partyIds = null) {
     try {
-        const people = peopleOf(requestId)
-        const parties = partyIds || [people.filerPartyId].concat(people.handlerPartyIds)
+        const casePeople = () => {
+            const {filerPartyId, handlerPartyIds} = peopleOf(requestId)
+            const organizationPartyId = one(CASE, {requestId})?.organizationPartyId
+            return [filerPartyId].concat(handlerPartyIds.filter(partyId => worksFor(partyId, organizationPartyId)))
+        }
+        const parties = partyIds || casePeople()
         const userIds = unique(Object.values(accountsOf(parties.filter(Boolean))).flat()).filter(
             userId => userId !== ec.user.userId
         )
@@ -312,8 +333,8 @@ function tellUpdate(p) {
 
 // ===== a handler who leaves (the user's call of Nov 12, 2026) =====
 // The open cases of an employer whose handlers no longer handle cases there (they left it, or lost PEOPLE_CASE_HANDLE): each such
-// handler is taken off the case (their Assignee row ended, no longer following it), so a leaver reads none of the employer's
-// cases; a case left with no handler goes back to the employer's intake handlers (PeopleCaseIntake, those eligible now, never its
+// handler is taken off the case (their Assignee row ended, no longer following it); a finished case keeps the row, which opens
+// nothing to one who left (userRoles). A case left with no handler goes back to the employer's intake handlers (PeopleCaseIntake, those eligible now, never its
 // employee), who are told on PeopleCaseUpdate with a title that names nothing. A case with no intake handler to go to keeps its
 // employee and waits (logged), and is routed by the next call. Employment.js calls it for the employer of a separation once it is
 // in effect, and the daily job for the employers of the changes come since, naming the leavers (taken off whatever this

@@ -47,7 +47,6 @@ const NOTE = "mantle.humanres.ability.PerformanceNote"
 const GOAL = "mantle.humanres.ability.PersonGoal"
 const WORK = "mantle.work.effort.WorkEffort"
 const INVITATION = "mantle.party.FormInvitation"
-const RELATIONSHIP = "mantle.party.PartyRelationship"
 const ENUM = "moqui.basic.Enumeration"
 const REVIEW_PURPOSE = "DbfpReview"
 const approvalKind = "PakReview"
@@ -125,23 +124,7 @@ const stampDayText = value => (value == null || value === "" ? "" : ec.l10n.form
 const isCurrent = row => !!row && (ms(row.thruDate) ?? Infinity) > nowMs()
 
 // ===== scope and access =====
-// The employers the party works for now (an employee or agent).
-function worksFor(partyId) {
-    if (!partyId) return []
-    return unique(
-        Array.from(
-            people
-                .current(
-                    find(RELATIONSHIP)
-                        .condition("relationshipTypeEnumId", "in", ["PrtEmployee", "PrtAgent"])
-                        .condition("fromPartyId", partyId)
-                        .selectField("toPartyId"),
-                    nowMs()
-                )
-                .list()
-        ).map(row => row.toPartyId)
-    )
-}
+const worksFor = people.workEmployers
 // The caller's People scope with the employers whose reviews they administer (a development reader's) and those they work for now.
 function reviewScope() {
     const userScope = people.scopeOf()
@@ -152,18 +135,16 @@ function reviewScope() {
 const reviewOf = performanceReviewId =>
     text(performanceReviewId) ? one(REVIEW, {performanceReviewId: text(performanceReviewId)}) : null
 const stepsOf = performanceReviewId => rows(STEP, {performanceReviewId})
-// whether the caller decided, or may decide now, the review's approval
+// whether the caller may decide the review's approval now, or decided a step of it and still belongs to its employer
 function approverOf(userScope, review) {
     if (!userScope.partyId) return {approver: false, summary: null}
     const summary = approvals().summary(approvalKind, review.performanceReviewId)
     if (summary?.canDecide) return {approver: true, summary}
-    const decided = approvals()
-        .decisionsOf(approvalKind, review.performanceReviewId)
-        .some(row => row.decidedByPartyId === userScope.partyId)
-    return {approver: decided, summary}
+    const approver = approvals().decidedBy(approvalKind, review.performanceReviewId, userScope, review.organizationPartyId)
+    return {approver, summary}
 }
 // How the caller reads a review: the person (self, which no staff reading of theirs widens), its reviewer while they work for its
-// employer, a giver of feedback on it, an approver of its approval, a development reader (develop) or editor (developEdit) of its
+// employer, a giver of feedback on it while they do too, an approver of its approval, a development reader (develop) or editor (developEdit) of its
 // employer; full: every step (never a note).
 function accessOf(userScope, review, steps = stepsOf(review.performanceReviewId)) {
     const partyId = userScope.partyId
@@ -172,7 +153,7 @@ function accessOf(userScope, review, steps = stepsOf(review.performanceReviewId)
     const developEdit = develop && !!userScope.capabilities.developEdit
     const reviewer =
         !self && !!partyId && review.managerPartyId === partyId && userScope.workEmployers.includes(review.organizationPartyId)
-    const feedbackSteps = partyId
+    const feedbackSteps = userScope.workEmployers.includes(review.organizationPartyId)
         ? steps.filter(step => step.stepKindEnumId === FEEDBACK && step.partyId === partyId && step.statusId !== CANCELLED)
         : []
     const decision = self ? {approver: false, summary: null} : approverOf(userScope, review)

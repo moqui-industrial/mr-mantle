@@ -120,17 +120,31 @@ const recruits = (userScope, organizationPartyId) =>
     !!userScope.capabilities.recruitView && Array.from(userScope.organizationPartyIds).includes(organizationPartyId)
 const recruitEdits = (userScope, organizationPartyId) =>
     recruits(userScope, organizationPartyId) && !!userScope.capabilities.recruitEdit
-// The scorecard assignments (FormInvitation) of a party, of the applications given or every one.
+// The scorecard assignments (FormInvitation) of a party, of the applications given or every one, at the employers they work for
+// now: one who left an employer reads its applications and interviews no more, and answers no scorecard of them.
 function panelInvitations(partyId, applicationIds = null) {
-    if (!partyId) return []
+    const employers = people.workEmployers(partyId)
+    if (!employers.length) return []
     let query = find(INVITATION).condition("partyId", partyId).condition("recordEntityName", APPLICATION)
     if (applicationIds) {
         if (!applicationIds.length) return []
         query = query.condition("recordId", "in", applicationIds)
     }
-    return Array.from(query.list())
+    const found = Array.from(query.list())
+    if (!found.length) return []
+    const theirs = new Set(
+        Array.from(
+            find(APPLICATION)
+                .condition("employmentApplicationId", "in", unique(found.map(row => row.recordId)))
+                .condition("organizationPartyId", "in", employers)
+                .selectField("employmentApplicationId")
+                .list()
+        ).map(row => row.employmentApplicationId)
+    )
+    return found.filter(row => theirs.has(row.recordId))
 }
-// How the caller reads an application: recruiter (of its employer), panel (assigned a scorecard of it), or null.
+// How the caller reads an application: recruiter (of its employer), panel (assigned a scorecard of it, while they work for the
+// employer), or null.
 function accessOf(userScope, application) {
     if (!application) return null
     if (recruits(userScope, application.organizationPartyId)) return "recruiter"
@@ -1251,18 +1265,15 @@ function closeCallLink(callLinkId) {
         }
     })
 }
-// submit#Scorecard: a panel member answers the scorecard assigned to them (the invitation's party is the caller's: another's is
-// not available), once (ALREADY_ANSWERED), the values checked against the form as of now (FORM_VALUES_INVALID).
+// submit#Scorecard: a panel member answers the scorecard assigned to them (panelInvitations: another's, or one of an employer they
+// left, is not available), once (ALREADY_ANSWERED), the values checked against the form as of now (FORM_VALUES_INVALID).
 function submitScorecard(p) {
     const userScope = people.scopeOf()
-    const invitation = blank(p.invitationId) ? null : one(INVITATION, {formInvitationId: text(p.invitationId)})
-    if (
-        !invitation ||
-        invitation.recordEntityName !== APPLICATION ||
-        !userScope.partyId ||
-        invitation.partyId !== userScope.partyId
-    )
-        unavailable("Scorecard", p.invitationId)
+    const asked = blank(p.invitationId) ? null : one(INVITATION, {formInvitationId: text(p.invitationId)})
+    const invitation = asked?.recordId
+        ? panelInvitations(userScope.partyId, [asked.recordId]).find(row => row.formInvitationId === asked.formInvitationId)
+        : null
+    if (!invitation) unavailable("Scorecard", p.invitationId)
     if (invitation.formResponseId) denied("ALREADY_ANSWERED", "You submitted this scorecard " + dateText(invitation.responseDate))
     const values = typeof p.values === "string" ? lib.json(p.values, {}) : Object.assign({}, p.values || {})
     const formResponseId = forms().recordAnswer(invitation.formId, values)

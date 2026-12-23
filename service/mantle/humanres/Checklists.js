@@ -75,12 +75,12 @@ function templateIn(userScope, workEffortId) {
         denied("RECORD_UNAVAILABLE", "Checklist " + id + " is not available")
     return row
 }
-// The employers a person is or was employed by (any dates).
-function employersOf(partyId) {
-    return unique(rows(RELATIONSHIP, {relationshipTypeEnumId: "PrtEmployee", fromPartyId: partyId}).map(row => row.toPartyId))
-}
+// Whether the caller reads a person as HR: an employer in their scope employs or employed them (its leavers too).
 const hrReads = (userScope, partyId) =>
-    !!userScope.capabilities.hrView && employersOf(partyId).some(org => userScope.organizationPartyIds.includes(org))
+    !!userScope.capabilities.hrView &&
+    rows(RELATIONSHIP, {relationshipTypeEnumId: "PrtEmployee", fromPartyId: partyId}).some(row =>
+        userScope.organizationPartyIds.includes(row.toPartyId)
+    )
 
 // ===== find#Checklists =====
 // The templates of the employers in the caller's scope (organizationPartyId narrows; ended ones with includeEnded), each with its
@@ -459,16 +459,19 @@ function startChecklist(p) {
     })
     return {workEffortId: made.workEffortId, repeated: false}
 }
-// A separation's equipment return (its own transaction): one task per AssetPartyAssignment the person holds on the separation's
-// date, under a root of its own (People's policy, protected, due on the date, assigned to the leaver's manager of that employment,
+// A separation's equipment return (its own transaction): one task per AssetPartyAssignment the person holds from the employer
+// (holdingsAt) on the separation's date, under a root of its own (People's policy, protected, due on the date, assigned to the leaver's manager of that employment,
 // from its assignment, else the HR officer who asked for the separation; the user's call, Nov 11), each naming its assignment by a WorkEffortAssetAssign of the asset and a WorkEffortParty of the holder in the
 // assignment's role. An assignment with an open return task already is left (a retry makes none again).
 function startEquipmentReturn(p) {
     const change = appliedChange(p.employmentChangeId)
     if (!change || change.changeKindEnumId !== "EckSeparation") denied("RECORD_UNAVAILABLE", "The separation is not available")
     const at = ms(change.effectiveDate) ?? nowMs()
-    const held = rows(CUSTODY, {partyId: change.partyId}).filter(
-        row => (ms(row.thruDate) ?? Infinity) > at && (ms(row.fromDate) ?? -Infinity) <= Math.max(at, nowMs())
+    const held = holdingsAt(
+        [change.organizationPartyId],
+        rows(CUSTODY, {partyId: change.partyId}).filter(
+            row => (ms(row.thruDate) ?? Infinity) > at && (ms(row.fromDate) ?? -Infinity) <= Math.max(at, nowMs())
+        )
     )
     const pending = held.filter(row => !openReturnTasks(row.assetId, row.partyId, row.roleTypeId).length)
     if (!pending.length) return {workEffortId: null, taskCount: 0}
@@ -803,8 +806,43 @@ function submitExitInterview(p) {
 }
 
 // ===== equipment =====
-// get#AssignedEquipment: the equipment a person holds now (current AssetPartyAssignment rows), for the person themselves or an HR
-// reader of an employer of theirs; refused alike when missing or outside (RECORD_UNAVAILABLE). No cost.
+// The holdings (AssetPartyAssignment rows) that are the organizations' to read and to take back: those of a person they employ or
+// employed (a leaver's unreturned equipment too), of equipment one of them owns; and of equipment that is no other employer's of the
+// person (shared, leased or a parent's), a holding that began before the person left them. What a person holds from another
+// employer is that employer's.
+const ownerOf = asset => (asset.ownerPartyId && asset.ownerPartyId !== "_NA_" ? asset.ownerPartyId : null)
+function holdingsAt(organizationPartyIds, holdings) {
+    const organizationIds = Array.from(organizationPartyIds || [])
+    if (!organizationIds.length || !holdings.length) return []
+    const owners = new Map(
+        Array.from(
+            find("mantle.product.asset.Asset")
+                .condition("assetId", "in", unique(holdings.map(row => row.assetId)))
+                .selectField(["assetId", "ownerPartyId"])
+                .list()
+        ).map(row => [row.assetId, ownerOf(row)])
+    )
+    const employments = Array.from(
+        people
+            .employmentFind()
+            .condition("fromPartyId", "in", unique(holdings.map(row => row.partyId)))
+            .list()
+    )
+    return holdings.filter(holding => {
+        const theirs = employments.filter(row => row.fromPartyId === holding.partyId)
+        const here = theirs.filter(row => organizationIds.includes(row.toPartyId))
+        const ownerPartyId = owners.get(holding.assetId)
+        if (organizationIds.includes(ownerPartyId)) return here.length > 0
+        if (ownerPartyId && theirs.some(row => row.toPartyId === ownerPartyId)) return false
+        const began = ms(holding.fromDate) ?? -Infinity
+        return here.some(row => began < (ms(row.thruDate) ?? Infinity))
+    })
+}
+const hrHoldings = (userScope, holdings) =>
+    userScope.capabilities.hrView ? holdingsAt(userScope.organizationPartyIds, holdings) : []
+// get#AssignedEquipment: the equipment a person holds now (current AssetPartyAssignment rows), for the person themselves (all of
+// it) or an HR reader of an employer of theirs (what they hold from it, hrHoldings); refused alike when missing or outside
+// (RECORD_UNAVAILABLE). No cost.
 function getAssignedEquipment(p) {
     const userScope = people.scopeOf()
     const partyId = text(p.partyId)
@@ -817,7 +855,10 @@ function getAssignedEquipment(p) {
     }
     const at = nowMs()
     const held = rows(CUSTODY, {partyId}).filter(row => openAt(row, at))
-    return {equipmentList: equipmentRows(held), canReturn: !!userScope.capabilities.hrEdit && hrReads(userScope, partyId)}
+    return {
+        equipmentList: equipmentRows(self ? held : hrHoldings(userScope, held)),
+        canReturn: !!userScope.capabilities.hrEdit && hrReads(userScope, partyId)
+    }
 }
 function equipmentRows(assignments) {
     if (!assignments.length) return []
@@ -868,23 +909,34 @@ function equipmentRows(assignments) {
         }
     })
 }
-// get#EquipmentCustody: an asset People's EquipmentDetail may show: one a person the caller reads as HR holds or held (or the
-// caller themselves); its identity (product, serial, status, location; never cost) and its custody history, with each open
-// return task, and whether the caller may end a holding (an HR editor of the holder's employer).
+// get#EquipmentCustody: an asset People's EquipmentDetail may show: one held, now or before, by the caller themselves or in a
+// holding they read as HR (hrHoldings); its identity (product, serial, status, location; never cost) and its custody history, with
+// each open return task, and whether the caller may end a holding (an HR editor of the employer it is held from). The history is
+// whole for HR of the employer that owns the asset, and of shared equipment no other employer's people held; otherwise it is the
+// holdings the caller reads, the holder's own alone for a person.
 function getEquipmentCustody(p) {
     const userScope = people.scopeOf()
     const assetId = text(p.assetId)
     const asset = assetId ? one("mantle.product.asset.Asset", {assetId}) : null
     const history = asset ? rows(CUSTODY, {assetId}).sort((a, b) => ms(b.fromDate) - ms(a.fromDate)) : []
-    const admitted = history.filter(
-        row => (row.partyId === userScope.partyId && userScope.capabilities.self) || hrReads(userScope, row.partyId)
-    )
-    if (!asset || !admitted.length) denied("RECORD_UNAVAILABLE", "Equipment " + assetId + " is not available in People")
-    const names = people.personNames(unique(history.map(row => row.partyId)))
-    const rowsOut = equipmentRows(history).map(row =>
+    const asHr = hrHoldings(userScope, history)
+    const own = row => row.partyId === userScope.partyId && !!userScope.capabilities.self
+    const inScope = organizationPartyId => userScope.organizationPartyIds.includes(organizationPartyId)
+    const holderIds = unique(history.map(row => row.partyId))
+    const whole =
+        asHr.length > 0 &&
+        (ownerOf(asset)
+            ? inScope(ownerOf(asset))
+            : Array.from(people.employmentFind().condition("fromPartyId", "in", holderIds).list()).every(row =>
+                  inScope(row.toPartyId)
+              ))
+    const shown = history.filter(row => whole || asHr.includes(row) || own(row))
+    if (!asset || !shown.length) denied("RECORD_UNAVAILABLE", "Equipment " + assetId + " is not available in People")
+    const names = people.personNames(unique(shown.map(row => row.partyId)))
+    const rowsOut = equipmentRows(shown).map((row, index) =>
         Object.assign(row, {
             holderName: names[row.partyId] || row.partyId,
-            canReturn: row.current && !!userScope.capabilities.hrEdit && hrReads(userScope, row.partyId)
+            canReturn: row.current && !!userScope.capabilities.hrEdit && asHr.includes(shown[index])
         })
     )
     const product = asset.productId ? one("mantle.product.Product", {productId: asset.productId}) : null
@@ -904,7 +956,7 @@ function getEquipmentCustody(p) {
     }
 }
 // return#Equipment: a holding ended by its return to the receiving custodian (replace#AssetPartyAssignment, which requires the
-// new holder and ends every other holder of the role, F52), for an HR editor of the holder's employer; the receiving custodian is
+// new holder and ends every other holder of the role, F52), for an HR editor of the employer it is held from (hrHoldings); the receiving custodian is
 // a person employed now by one of the caller's employers, not the holder (CUSTODIAN_INVALID). The rule on the assignment's end
 // completes its return task.
 function returnEquipment(p) {
@@ -913,7 +965,7 @@ function returnEquipment(p) {
     const partyId = text(p.partyId)
     const roleTypeId = text(p.roleTypeId)
     const holding = rows(CUSTODY, {assetId, partyId, roleTypeId}).find(row => openAt(row, nowMs()))
-    if (!holding || !hrReads(userScope, partyId) || (p.assetPartyAssignmentId && p.assetPartyAssignmentId !== holding.assetPartyAssignmentId))
+    if (!holding || !hrHoldings(userScope, [holding]).length || (p.assetPartyAssignmentId && p.assetPartyAssignmentId !== holding.assetPartyAssignmentId))
         denied("RECORD_UNAVAILABLE", "This holding is not available")
     const newPartyId = text(p.newPartyId)
     if (!newPartyId || newPartyId === partyId) denied("CUSTODIAN_INVALID", "Choose who receives the equipment")

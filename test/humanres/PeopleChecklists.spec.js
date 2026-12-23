@@ -500,6 +500,75 @@ feature(
     }
 )
 
+// Checklists.js holdingsAt: equipment is the employer's it is held from, after the person has left too
+feature(
+    "a person who moved to another employer: HR of each reads what they hold from it, and the former one takes its own back; they read all of it, and of an asset their own holding",
+    {
+        when() {
+            const mover = person("MOVER")
+            const now = ec.user.timestampMillis(ec.user.nowTimestamp)
+            const term = (organizationPartyId, fromDate, thruDate) =>
+                call("mantle.humanres.EmploymentServices.create#Employment", {
+                    fromPartyId: mover,
+                    toPartyId: organizationPartyId,
+                    fromDate,
+                    thruDate
+                })
+            const day = 24 * 60 * 60 * 1000
+            term(orgA, since, now - 20 * day)
+            term(orgB, now - 10 * day, null)
+            const uMover = user("MOVER", ["PEOPLE_SELF_SERVICE"], [], mover)
+            const issue = (name, ownerPartyId, partyId, fromDate, thruDate = null) => {
+                const assetId = call("create#mantle.product.asset.Asset", {
+                    assetTypeEnumId: "AstTpEquipment",
+                    assetName: name,
+                    ownerPartyId
+                }).assetId
+                hold(assetId, partyId, fromDate, thruDate)
+                return assetId
+            }
+            const hold = (assetId, partyId, fromDate, thruDate = null) =>
+                call("create#mantle.product.asset.AssetPartyAssignment", {
+                    assetId,
+                    partyId,
+                    roleTypeId: "Custodian",
+                    fromDate,
+                    thruDate
+                })
+            const laptopA = issue("Chkl laptop A", orgA, state.it, since, now - 60 * day)
+            hold(laptopA, mover, now - 60 * day)
+            issue("Chkl laptop B", orgB, mover, now - 9 * day)
+            issue("Chkl badge", null, mover, now - 50 * day)
+            const names = username =>
+                (run(username, P + "get#AssignedEquipment", {partyId: mover}).equipmentList || []).map(row => row.assetName).sort()
+            const out = {hr: names(state.hr), hrB: names(state.hrB), self: names(uMover)}
+            const holders = username =>
+                (run(username, P + "get#EquipmentCustody", {assetId: laptopA}).custodyList || []).map(row => row.partyId)
+            out.custody = holders(state.hr)
+            out.own = holders(uMover)
+            const returned = run(state.hr, P + "return#Equipment", {
+                assetId: laptopA,
+                partyId: mover,
+                roleTypeId: "Custodian",
+                newPartyId: state.mgr
+            })
+            out.returned = returned.error
+            out.after = holders(state.hr)
+            out.mover = mover
+            return out
+        },
+        then(out) {
+            out.hr == ["Chkl badge", "Chkl laptop A"]
+            out.hrB == ["Chkl badge", "Chkl laptop B"]
+            out.self == ["Chkl badge", "Chkl laptop A", "Chkl laptop B"]
+            out.custody == [out.mover, state.it]
+            out.own == [out.mover]
+            out.returned == ""
+            out.after == [state.mgr, out.mover, state.it]
+        }
+    }
+)
+
 feature(
     "a dated custody change (Maintenance's change#MaintenanceCustody passes replace#AssetPartyAssignment an effectiveDate) ends the holding on that date and completes its return task; a later date is refused and changes nothing",
     {

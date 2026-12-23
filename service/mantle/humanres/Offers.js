@@ -113,7 +113,8 @@ const hires = (userScope, kinds) => kinds.includes("hr") && !!userScope.capabili
 // The latest approval of an offer as its record shows it (Approvals.js: state, steps, decisions, canDecide); null when none.
 const approvalOf = offer => approvals().summary(offerKind, offer.employmentOfferId)
 // An offer the caller reads, with how: as recruiter, HR or payroll of its employer, or as an approver of the step waiting (or who
-// decided a step of it), who reads it without pay. Refused alike when missing (RECORD_UNAVAILABLE).
+// decided a step of its latest approval and still belongs to the employer), who reads it without pay. Refused alike when
+// missing (RECORD_UNAVAILABLE).
 function readableOffer(userScope, employmentOfferId) {
     const id = text(employmentOfferId)
     const offer = id ? one(OFFER, {employmentOfferId: id}) : null
@@ -122,12 +123,8 @@ function readableOffer(userScope, employmentOfferId) {
     let approval = null
     if (!kinds.length) {
         approval = approvalOf(offer)
-        const decided =
-            !!approval &&
-            approvals()
-                .decisionsOf(offerKind, offer.employmentOfferId)
-                .some(row => row.approvalId === approval.approvalId && row.decidedByUserId === ec.user.userId)
-        if (!approval?.canDecide && !decided) unavailable(id)
+        const decided = () => approvals().decidedBy(offerKind, id, userScope, offer.organizationPartyId, approval.approvalId)
+        if (!approval || !(approval.canDecide || decided())) unavailable(id)
         kinds = ["approver"]
     }
     return {offer, kinds, approval}
