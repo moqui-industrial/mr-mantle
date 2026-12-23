@@ -16,7 +16,8 @@ along with this software (see the LICENSE.md file). If not, see
 
     <service verb="get" noun="PartyPaymentMethodInfo">
         <description>A party's payment method for its edit form: refused for a method another party owns (the partyId given is
-            the owner's), and the card's security code is never answered. The whole card and bank account numbers are
+            the owner's), and in a person's call for one of a party the user does not read; the card's security code is never
+            answered. The whole card and bank account numbers are
             answered only to the owner's own user and to a holder of PAYMENT_NUMBER_VIEW (fullNumbers true); anyone else,
             a holder of CARD_NUMBER_EDIT or PAYMENT_EDIT too, gets maskedCardNumber and maskedAccountNumber only, and the form
             shows those, not the number.</description>
@@ -56,7 +57,9 @@ along with this software (see the LICENSE.md file). If not, see
                      || ec.user.hasPermission('PAYMENT_NUMBER_VIEW')"/>
             <if condition="paymentMethodId">
                 <entity-find-one entity-name="mantle.account.method.PaymentMethodDetail" value-field="visibleMethod"/>
-                <if condition="visibleMethod == null || visibleMethod.ownerPartyId != partyId">
+                <if condition="visibleMethod == null || visibleMethod.ownerPartyId != partyId ||
+                        (ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall() &amp;&amp;
+                        !ec.resource.script('component://mr-mantle/service/mantle/party/PartyNotes.js').reads(partyId))">
                     <return error="true" message="Payment method ${paymentMethodId} not found for party ${partyId}"/></if>
                 <entity-find-one entity-name="mantle.account.method.PaymentMethod" value-field="paymentMethod"/>
             </if>
@@ -184,7 +187,8 @@ along with this software (see the LICENSE.md file). If not, see
         <description>Create a payment method or update one with its billing contacts. On an existing card, submitting
             a number or security code requires CARD_NUMBER_EDIT. An empty number keeps the stored number. A person's call needs
             the right to change such a method of the party (PaymentMethodAccess.js): a bank account PAYMENT_EDIT and
-            BANK_RECONCILE, a card the permissions of who sells to the party or collects from them.</description>
+            BANK_RECONCILE, a card the permissions of who sells to the party or collects from them. For a contact purpose
+            other than the billing ones it needs the right to change the party.</description>
         <in-parameters>
             <parameter name="partyId" required="true"/>
 
@@ -251,6 +255,7 @@ along with this software (see the LICENSE.md file). If not, see
                 const access = ec.resource.script('component://mr-mantle/service/mantle/account/PaymentMethodAccess.js')
                 if (paymentMethodId) access.requireChange(paymentMethodId, context)
                 else access.requireCreate(partyId, paymentMethodTypeEnumId, context)
+                access.requireBilling(partyId, context)
             }</script>
             <!-- a billing contact named in a person's call is one of the party's (PartyContacts.js), or the payment method's own -->
             <script>{

@@ -318,7 +318,9 @@ service of the component that is not beneath a Mantle one is a person's call too
 A person's call of `PaymentMethodServices` needs the right to change the method (`service/mantle/account/PaymentMethodAccess.js`,
 [Accounting](AccountingImplementation.md)): a customer's or supplier's bank account `PAYMENT_EDIT` and `BANK_RECONCILE`, a
 card one of the sales or finance permissions. Give them to the groups of people who keep bank accounts through a screen of
-the component. `update#BankAccount` takes no `ownerPartyId`.
+the component. `update#BankAccount` takes no `ownerPartyId`. `store#PaymentMethodInfo` keeps the billing contact with that
+right, and for another contact purpose needs the right to change the party; `get#PartyPaymentMethodInfo` answers for a party
+the user reads.
 
 A person's call of `RateServices.create#RateAmount` and `update#RateAmount` is of a project or task they see or of an
 organization of theirs (`service/mantle/humanres/RateAccess.js`). A client or worker rate of no project keeps the

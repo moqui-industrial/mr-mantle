@@ -11,6 +11,8 @@
 //   internal organization's own needs PAYMENT_EDIT in it.
 // - The party is one the user reads, with records in one of the user's organizations, or in none yet.
 // - One's own methods are one's own to change, but for payroll's.
+// - The contact information stored with a method is the party's billing contact; for another purpose the user may change the
+//   party (requireBilling, PartyNotes.js requirePartyEdit).
 // - What finance decides about a method (financeFields: trust, ledger account, gateway profile, balances) needs PAYMENT_EDIT,
 //   also of its owner; the bank account of an internal organization is its reconciler's with those.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
@@ -140,6 +142,19 @@ function requireChange(paymentMethodId, values = {}, typeEnumId = null) {
     if (refused) denied(...refused)
     requireFields(method.ownerPartyId, type, values, method)
 }
+// The purposes store#PaymentMethodInfo keeps the party's address, phone number and email address for.
+const billingPurposes = {
+    postalContactMechPurposeId: "PostalBilling",
+    telecomContactMechPurposeId: "PhoneBilling",
+    emailContactMechPurposeId: "EmailBilling"
+}
+// The right to change a method covers the billing contact; a person's call for another purpose needs the right to change the
+// party.
+function requireBilling(partyId, values) {
+    if (!personCall()) return
+    if (Object.entries(billingPurposes).some(([name, purposeId]) => !blank(values[name]) && values[name] !== purposeId))
+        partyNotes().requirePartyEdit(partyId)
+}
 // Removing a method and all it replaced from the database is finance's.
 function requireExpunge(paymentMethodId) {
     if (!personCall()) return
@@ -162,4 +177,4 @@ const changeable = ownerPartyId => ({
 const isAmong = (kinds, method) =>
     method.paymentMethodTypeEnumId !== BANK ? kinds.card : method.purposeEnumId === PAYROLL ? kinds.payroll : kinds.bank
 
-;({requireCreate, requireChange, requireExpunge, mayChange, mayChangeFinance, changeable, isAmong})
+;({requireCreate, requireChange, requireBilling, requireExpunge, mayChange, mayChangeFinance, changeable, isAmong})
