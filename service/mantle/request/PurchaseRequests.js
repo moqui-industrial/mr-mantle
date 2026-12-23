@@ -117,6 +117,18 @@ function requireEdit(pr) {
             "Purchase request " + pr.requestId + " is its requester's, or PURCHASE_ORDER_EDIT is required"
         )
 }
+// The request's status set by an action its service has checked: the requester's, a buyer's of the organization, or the approver's
+// whose step waits. A buyer or an approver need not be in the project the request is for, which their entity filters ask, so
+// the one write runs with authorization off.
+function setStatus(pr, statusId) {
+    ec.service
+        .sync()
+        .name("update#" + REQUEST)
+        .parameters({requestId: pr.requestId, statusId})
+        .disableAuthz()
+        .throwOnError(true)
+        .call()
+}
 function requireRead(pr) {
     if (!pr.own && !readPermissions.some(permission => access.has(permission)))
         denied("PERMISSION_DENIED", "Purchase request " + pr.requestId + " is its people's, or " + readPermissions.join(" or "))
@@ -392,7 +404,7 @@ function submit(p) {
     for (const item of items)
         if (dec(item.quantity).compare(0) <= 0 || (!item.productId && blank(item.description)))
             denied("ITEM_INVALID", "Line " + item.requestItemSeqId + " needs a product or description and a quantity")
-    call("update#" + REQUEST, {requestId: pr.requestId, statusId: "ReqSubmitted"})
+    setStatus(pr, "ReqSubmitted")
     for (const item of items)
         call("update#" + ITEM, {requestId: pr.requestId, requestItemSeqId: item.requestItemSeqId, statusId: "ReqSubmitted"})
     const source = requestSource(purchaseRequest(pr.requestId))
@@ -569,7 +581,7 @@ function decide(p) {
         } else {
             result.requirementIds = requirementsOf(pr)
             result.reservedCount = reserveRequest(pr, source.revision, p.budgetOverrideReason)
-            call("update#" + REQUEST, {requestId: pr.requestId, statusId: "ReqInProgress"})
+            setStatus(pr, "ReqInProgress")
             for (const item of itemsOf(pr.requestId))
                 call("update#" + ITEM, {
                     requestId: pr.requestId,
@@ -595,7 +607,7 @@ function cancel(p) {
     if (closedStatuses.includes(pr.request.statusId))
         denied("REQUEST_CLOSED", "Purchase request " + pr.requestId + " is " + requestText(pr.request.statusId))
     ec.context.putAll({statusId_changeReason: reason})
-    call("update#" + REQUEST, {requestId: pr.requestId, statusId: "ReqCancelled"})
+    setStatus(pr, "ReqCancelled")
     const covered = planning().coveredOf
     for (const link of rows(REQUIREMENT_ITEM, {requestId: pr.requestId})) {
         const requirement = find(REQUIREMENT, {requirementId: link.requirementId}).forUpdate(true).one()
@@ -680,7 +692,7 @@ function complete(p) {
                 " not received in full"
         )
     ec.context.putAll({statusId_changeReason: reason || "Received in full"})
-    call("update#" + REQUEST, {requestId: pr.requestId, statusId: "ReqCompleted"})
+    setStatus(pr, "ReqCompleted")
     for (const line of lines.filter(each => each.short)) {
         if (line.sourced.compare(0) <= 0)
             call("update#" + REQUIREMENT, {requirementId: line.requirement.requirementId, statusId: "RqmtStRejected", reason})

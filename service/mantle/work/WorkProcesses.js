@@ -140,7 +140,9 @@ function storeStep(p) {
         const fields = {workEffortId: stepId}
         for (const field of ["workEffortName", "description", "sequenceNum", "estimatedWorkTime"])
             if (p[field] != null) fields[field] = p[field] === "" ? null : p[field]
-        if (Object.keys(fields).length > 1) call("update#" + WORK, fields)
+        // a step of a template the caller has checked for its user, whose entity filters may list work alone
+        if (Object.keys(fields).length > 1)
+            ec.service.sync().name("update#" + WORK).parameters(fields).disableAuthz().throwOnError(true).call()
         const next = {
             isRequired: p.isRequired != null ? (truthy(p.isRequired) ? "Y" : "N") : before?.isRequired || "Y",
             roleTypeId: p.roleTypeId != null ? text(p.roleTypeId) || null : before?.roleTypeId || null,
