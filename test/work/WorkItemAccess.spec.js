@@ -3,26 +3,20 @@
 // their sign-in has, not with what an access token or an agent's run is without; and an app that opens work items with no
 // organization filter tells of none. New spec, no Groovy original.
 // Run: ./moq test mr-mantle --spec WorkItemAccess
-const effectiveTime = Date.now()
-const dayMillis = 86400000
 const ADD = "mantle.work.TaskServices.add#TaskComment"
 const state = {}
 const grants = ec.resource.script("component://mr-mantle/test/ServiceGrants.js")
+const {errorOf, we, as, errorOfAs, organization, employee} = ec.resource.script(
+    "component://mr-mantle/test/work/WorkAccessSpecLib.js"
+)
 
 spec({
     stepwise: true,
     setupSpec() {
         login("john.doe")
-        ec.user.setEffectiveTime(effectiveTime)
         ec.artifactExecution.disableAuthz()
-        for (const [orgId, name] of [
-            ["WIA_ORG", "Item Access Works"],
-            ["WIA_ORG2", "Item Access Other"]
-        ]) {
-            call("create#mantle.party.Party", {partyId: orgId, partyTypeEnumId: "PtyOrganization", ownerPartyId: "_NA_"})
-            call("create#mantle.party.Organization", {partyId: orgId, organizationName: name})
-            call("create#mantle.party.PartyRole", {partyId: orgId, roleTypeId: "OrgInternal"})
-        }
+        organization("WIA_ORG", "Item Access Works")
+        organization("WIA_ORG2", "Item Access Other")
         call("mantle.work.ProjectServices.create#Project", {
             workEffortId: "WIAWG",
             workEffortName: "Item access project",
@@ -36,22 +30,8 @@ spec({
             workEffortName: "First task"
         })
         // Rita: an employee not on the Work group project, who opens work items in an app of the spec's
-        const partyId = call("mantle.party.PartyServices.create#Person", {firstName: "Rita", lastName: "Access"}).partyId
-        state.rita = call("mantle.party.PartyServices.create#PartyUserAccount", {
-            partyId,
-            emailAddress: "wia.rita@example.com",
-            username: "wia.rita",
-            newPassword: "moqui1!!",
-            newPasswordVerify: "moqui1!!"
-        }).userId
-        call("create#mantle.party.PartyRelationship", {
-            relationshipTypeEnumId: "PrtEmployee",
-            fromPartyId: partyId,
-            fromRoleTypeId: "Employee",
-            toPartyId: "WIA_ORG",
-            toRoleTypeId: "OrgInternal",
-            fromDate: effectiveTime - dayMillis
-        })
+        const {userId, partyId} = employee("wia.rita", "Rita", "WIA_ORG")
+        state.rita = userId
         grants.workItemScreen("WIAN_SCREEN")
         grants.services("WIAN_SCREEN", [ADD])
         for (const userId of [state.rita, "EX_JOHN_DOE"])
@@ -67,32 +47,7 @@ spec({
     }
 })
 
-function errorOf(name, params) {
-    try {
-        call(name, params)
-    } catch (e) {
-        ec.message.clearErrors()
-        return String(e.message)
-    }
-    return null
-}
-const we = id => ec.entity.find("mantle.work.effort.WorkEffort").condition("workEffortId", id).one()
-// as the user, authorization on, with Mantle's work services granted as an app would grant them
-function as(username, run) {
-    login(username, "moqui1!!")
-    ec.artifactExecution.enableAuthz()
-    try {
-        return run()
-    } finally {
-        ec.artifactExecution.disableAuthz()
-        login("john.doe")
-    }
-}
-function errorOfAs(username, name, params) {
-    return as(username, () => errorOf(name, params))
-}
-
-feature("a comment is added by one who sees the task, not by another who names its number", {
+feature("a comment is added by one who sees the task or the project, not by another, nor to work of another kind", {
     when() {
         const add = workEffortId => errorOfAs("wia.rita", ADD, {workEffortId, body: "Rita's words"})
         const comments = id =>
@@ -136,7 +91,6 @@ feature("what a user may open is asked with what their sign-in has: not with wha
             toWorkEffortId: "WIAN2",
             workEffortAssocTypeEnumId: "WeatDuplicates"
         })
-        grants.services("WIAN_SCREEN", ["mantle.work.TaskServices.set#TaskStatus"])
         const rita = as("wia.rita", () => ({
             whole: opens(),
             withheld: withWithheld({artifactGroups: ["WIAN_SCREEN"]}, opens),
@@ -147,13 +101,11 @@ feature("what a user may open is asked with what their sign-in has: not with wha
         ec.user.logoutUser()
         const signedIn = ec.user.loginUserKey(token, "git")
         const byToken = {opens: opens(), user: ec.user.userId}
-        ec.message.clearAll()
-        const error = errorOf("mantle.work.TaskServices.set#TaskStatus", {workEffortId: "WIAN2", statusId: "WeComplete"})
-        const told = Array.from(ec.message.getMessages()).join(" | ")
         login("john.doe")
-        return {rita, john, signedIn, byToken, error, told, own: we("WIAN2").statusId, twin: we("WIAS-1").statusId}
+        state.token = token
+        return {rita, john, signedIn, byToken}
     },
-    then({rita, john, signedIn, byToken, error, told, own, twin}) {
+    then({rita, john, signedIn, byToken}) {
         rita.whole == ["WIAN1"]
         rita.withheld == []
         rita.after == ["WIAN1"]
@@ -162,6 +114,22 @@ feature("what a user may open is asked with what their sign-in has: not with wha
         signedIn
         byToken.user == "EX_JOHN_DOE"
         !byToken.opens.includes("WIAS-1")
+    }
+})
+
+feature("an item completed with a token leaves a duplicate that the token may not change open, and tells nothing of it", {
+    when() {
+        grants.services("WIAN_SCREEN", ["mantle.work.TaskServices.set#TaskStatus"])
+        ec.user.logoutUser()
+        const signedIn = ec.user.loginUserKey(state.token, "git")
+        ec.message.clearAll()
+        const error = errorOf("mantle.work.TaskServices.set#TaskStatus", {workEffortId: "WIAN2", statusId: "WeComplete"})
+        const told = Array.from(ec.message.getMessages()).join(" | ")
+        login("john.doe")
+        return {signedIn, error, told, own: we("WIAN2").statusId, twin: we("WIAS-1").statusId}
+    },
+    then({signedIn, error, told, own, twin}) {
+        signedIn
         error == null
         own == "WeComplete"
         twin == "WeInPlanning"
