@@ -22,7 +22,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- mantle.shipment -->
     <!-- ========================================================= -->
     <!-- hemp: mr-mantle:data-statement/Shipment#dsc3u -->
-    <entity entity-name="Shipment" package="mantle.shipment" short-alias="shipments" cache="never">
+    <entity entity-name="Shipment" package="mantle.shipment" short-alias="shipments" cache="never" custom-fields="true">
         <field name="shipmentId" type="id" is-pk="true"/>
         <!-- hemp: mr-mantle:data-statement/Shipment#dsc3u -->
         <field name="shipmentTypeEnumId" type="id"/>
