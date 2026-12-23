@@ -3765,7 +3765,8 @@ along with this software (see the LICENSE.md file). If not, see
             a work item's change is one save (WorkHistory.js): changeList has each of its changes, {fieldName, label, oldValue,
             newValue, oldText, newText (as the user reads them; null for none), text (the change in words)}, and for the
             description diffHtml, diffStats and clipped (longer than the log keeps) in place of oldText and newText; title is the labels, body a line for each, and fieldName
-            to newValueDescription are set when it changed one thing;
+            to newValueDescription are set when it changed one thing; a save of only the remaining hours, made as time was logged,
+            is told in the time entry where the answer has those;
             the changes of a work item and the notes that one save wrote have the same group, 1, 2 and so on among the entries of the
             answer: an entry that is with no other of its save here has none, so nothing tells of one the user may not read, and a
             page does not end between them (it may be some entries longer, which the next pageIndex has again and the cursor has not);
@@ -3980,7 +3981,7 @@ along with this software (see the LICENSE.md file). If not, see
                 if (!clientMode && recordEntityName === 'mantle.work.effort.WorkEffort'
                         && ec.resource.script('component://mr-mantle/service/mantle/work/WorkItems.js').itemOf(recordId)) {
                     const history = ec.resource.script('component://mr-mantle/service/mantle/work/WorkHistory.js')
-                    for (const save of history.entries(recordId, before, fetch)) {
+                    for (const save of history.entries(recordId, before, fetch, wants('time'))) {
                         const only = save.changeList.length === 1 ? save.changeList[0] : {}
                         const entryKey = `save:${save.auditHistorySeqId}`
                         if (save.transactionId) transactions.set(entryKey, save.transactionId)

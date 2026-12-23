@@ -20,7 +20,7 @@ const {find, one, unique, toMillis} = ec.resource.script("component://framework/
 const {WORK, itemOf, itemsOf, visibleProjects, accessOf, mayName, employed, nameOf} = ec.resource.script(
     "component://mr-mantle/service/mantle/work/WorkItems.js"
 )
-const {AUDIT, ASSOC, PARTY, changedIn, madeIn, changesOf, reader} = ec.resource.script(
+const {AUDIT, ASSOC, PARTY, changedIn, madeIn, changesOf, onlyRemaining, reader} = ec.resource.script(
     "component://mr-mantle/service/mantle/work/WorkHistory.js"
 )
 const readers = ec.resource.script("component://mr-mantle/service/mantle/record/RecordReaders.js")
@@ -187,7 +187,7 @@ function toldOf({item, save}, app, read) {
     const access = accessOf(item, app.projects)
     if (!access.visible || (!app.listed && !access.isOwner && !access.isParty)) return null
     const changeList = changesOf(save, read).map(({fieldName, label, text}) => ({fieldName, label, text}))
-    if (changeList.every(change => change.fieldName === "remainingWorkTime")) return null
+    if (onlyRemaining(changeList)) return null
     return {workEffortId: item.workEffortId, workEffortName: item.workEffortName, changeList}
 }
 // Whether the signed-in reader may read a note of an item they may open.
