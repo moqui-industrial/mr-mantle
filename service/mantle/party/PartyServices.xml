@@ -1296,6 +1296,10 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="roleTypeId"><service-call name="create#mantle.party.PartyRole" in-map="{partyId:partyId, roleTypeId:roleTypeId}"/></if></actions>
     </service>
     <service verb="update" noun="PartyDetail">
+        <description>The descriptive fields of a party, its person or its organization. A person's call needs the right to change
+            the party, as its contact information (PartyNotes.js requirePartyEdit), and changes neither whose personal contact
+            it is, its owner organization, its kind, whether it is hidden, what it was merged into nor its gateway id
+            (PARTY_FIELD_RESTRICTED; PartyDetails.js says which service does).</description>
         <in-parameters>
             <auto-parameters entity-name="mantle.party.Party" include="nonpk"/>
             <auto-parameters entity-name="mantle.party.Person" include="nonpk"/>
@@ -1305,6 +1309,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <entity-find-one entity-name="mantle.party.Party" value-field="party"/>
             <if condition="party == null"><return error="true" message="Party ${partyId} not found"/></if>
+            <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/PartyDetails.js').execute('keepDecided', context))</script>
             <entity-set value-field="party" include="nonpk" set-if-empty="true"/>
             <entity-update value-field="party"/>
             <if condition="party.partyTypeEnumId == 'PtyPerson'">
@@ -1314,14 +1319,29 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <service verb="set" noun="PartyVisibility" allow-remote="false">
+        <description>Whether a party is hidden (disabled Y) and the organization that owns it (_NA_ for none: shared), each changed
+            only when given and different. By a contact administrator (CONTACT_ADMIN), for an organization they work in
+            (PARTY_UNAVAILABLE) and while no other organization has records with the party (DEPENDENCY_OTHER_ORGANIZATION); an
+            internal organization's and that of a party with a user account by a system administrator (PARTY_PROTECTED); never
+            one's own party (OWN_PARTY) nor a merged one shown again (PARTY_MERGED). PartyDetails.js.</description>
+        <in-parameters>
+            <parameter name="partyId" required="true"/>
+            <parameter name="disabled"/>
+            <parameter name="ownerPartyId"/>
+        </in-parameters>
+        <out-parameters><parameter name="changed" type="Boolean"/></out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/PartyDetails.js').execute('setVisibility', context))</script></actions>
+    </service>
     <service verb="convert" noun="PartyToOrganization">
-        <description>Convert another type Party to an Organization type.
+        <description>Convert another type Party to an Organization type, by who may change the party (as update#PartyDetail).
             If organizationName not specified is generated from Person firstName, middleName, and lastName.</description>
         <in-parameters>
             <parameter name="partyId" required="true"/>
             <auto-parameters entity-name="mantle.party.Organization" include="nonpk"/>
         </in-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyDetails.js').execute('requireConvert', context)</script>
             <entity-find-one entity-name="mantle.party.Party" value-field="party" for-update="true"/>
             <if condition="party.partyTypeEnumId == 'PtyOrganization'">
                 <return message="Party ${party.pseudoId} is already an organization"/></if>
@@ -1337,13 +1357,14 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="convert" noun="PartyToPerson">
-        <description>Convert another type Party to a Person type.
+        <description>Convert another type Party to a Person type, by who may change the party (as update#PartyDetail).
             If firstName, lastName are not specified tries to split organizationName.</description>
         <in-parameters>
             <parameter name="partyId" required="true"/>
             <auto-parameters entity-name="mantle.party.Person" include="nonpk"/>
         </in-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyDetails.js').execute('requireConvert', context)</script>
             <entity-find-one entity-name="mantle.party.Party" value-field="party" for-update="true"/>
             <if condition="party.partyTypeEnumId == 'PtyPerson'">
                 <return message="Party ${party.pseudoId} is already a person"/></if>

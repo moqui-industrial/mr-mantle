@@ -396,6 +396,8 @@ const entry = {
 ;({
     readable,
     internalAbove,
+    worksIn,
+    newPartyRoles,
     requirePartyEdit,
     requireContactEdit,
     shipToContact,
