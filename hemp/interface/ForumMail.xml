@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<system-interface title="Mailing list and forum mail" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>Reading and writing in the forum by mail, on top of the mail the framework takes in and sends
+        out.</description>
+    <link type="designs" ref="story/DiscussInForum#a1pbl"/>
+    <link type="designs" ref="story/DiscussInForum#abist"/>
+    <link type="designs" ref="story/DiscussInForum#ate5i"/>
+    <link type="designs" ref="story/HostCode#agfu4"/>
+    <link type="implements" artifact="service:mantle.forum.DeliveryServices.process#Inbound"/>
+    <link type="implements" artifact="service:mantle.forum.DeliveryWorkerServices.build#ForumNotice"/>
+    <link type="implements" artifact="service:mantle.forum.DeliveryServices.apply#OptOut"/>
+    <link type="implements" artifact="service:mantle.forum.DeliveryServices.store#Route"/>
+    <format>Internet mail (RFC 5322) with text or HTML; quoted text and signatures are cut from a reply.</format>
+    <transport>SMTP. In: to the address of a category, to a reply address or to a security address, through a mail
+        server that checks the sender (Authentication-Results). Out: from the site's own sender address.</transport>
+    <field id="f9hjo" label="Delivered-To">
+        <description>the address decides the category; a part after + is the key of a reply</description>
+        <link type="maps" artifact="field:mantle.forum.ForumMailRoute.address"/>
+    </field>
+    <field id="f8bpq" label="From">
+        <description>one plain address, which must be a member's confirmed one</description>
+    </field>
+    <field id="fzdgq" label="Authentication-Results">
+        <description>read only as written by the trusted mail server</description>
+    </field>
+    <field id="frikx" label="In-Reply-To, References">
+        <description>the message that is answered, and by it the topic</description>
+    </field>
+    <field id="fxj9h" label="List-Id, List-Post, List-Archive">
+        <description>out: the mailing list and its address</description>
+    </field>
+    <field id="fg8ml" label="List-Unsubscribe, List-Unsubscribe-Post">
+        <description>out: ends the mail by one click</description>
+    </field>
+    <field id="fl2ji" label="Auto-Submitted, Precedence">
+        <description>automatic mail is never posted</description>
+    </field>
+</system-interface>

@@ -24,6 +24,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ========================================================= -->
     <!-- mantle.humanres.ability -->
     <!-- ========================================================= -->
+    <!-- hemp: mr-mantle:data-statement/Ability#df201 -->
     <entity entity-name="PartySkill" package="mantle.humanres.ability" use="nontransactional">
         <description>A party's current level of a skill. IronStone People (design §10, PE-14; impl-people P18) keeps each
             evaluation as a PartySkillEvaluation and the accepted level here: an evaluation (sourceEnumId SksEvaluated, or
@@ -33,6 +34,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="partyId" type="id" is-pk="true"/>
         <field name="skillTypeEnumId" type="id" is-pk="true"/>
         <field name="rating" type="number-integer"/>
+        <!-- hemp: mr-mantle:data-statement/Ability#df201 -->
         <field name="skillLevel" type="number-integer"><description>The level, a SkillLevel value's number (enumCode, 1 to 5)</description></field>
         <field name="startedUsingDate" type="date-time"/>
         <field name="yearsExperience" type="number-integer"/>
@@ -59,6 +61,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Ability#df201 -->
     <entity entity-name="PartySkillEvaluation" package="mantle.humanres.ability" cache="never">
         <description>One evaluation of a party's skill (IronStone People design §10, PE-14; impl-people P18): a self-declaration
             or an evaluation by an assessor, with its level, date and evidence (text, and a qualification it rests on). Kept as
@@ -87,6 +90,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="PTY_SKL_EVAL_PARTY"><index-field name="partyId"/><index-field name="skillTypeEnumId"/></index>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Ability#dhfr2 -->
     <entity entity-name="PartyQualification" package="mantle.humanres.ability" cache="never">
         <description>A person's qualification: a degree, certificate, licence, work experience, identity document or work permit
             (IronStone People design §10 Qualifications, PE-14; impl-people P18; refined from the commented sketch, F6). Each has
@@ -109,12 +113,14 @@ along with this software (see the LICENSE.md file). If not, see
             the number</description></field>
         <field name="fromDate" type="date-time"><description>Issued, or valid from</description></field>
         <field name="thruDate" type="date-time"><description>Expires: required for an identity document or work permit</description></field>
+        <!-- hemp: mr-mantle:data-statement/Ability#dhfr2 -->
         <field name="verificationStatusId" type="id" enable-audit-log="true"/>
         <field name="submittedByUserId" type="id"/>
         <field name="submittedDate" type="date-time"/>
         <field name="verifiedByUserId" type="id"/>
         <field name="verifiedDate" type="date-time"/>
         <field name="decisionReason" type="text-medium"><description>Why it was rejected or revoked</description></field>
+        <!-- hemp: mr-mantle:data-statement/Ability#dhfr2 -->
         <field name="renewsQualificationId" type="id"><description>The earlier qualification of the same person and type this
             one renews</description></field>
         <field name="reminderThruDate" type="date-time"><description>The expiry the person was last reminded of, so a reminder
@@ -190,6 +196,7 @@ along with this software (see the LICENSE.md file). If not, see
         impl-people P19; refined from the commented PersonTraining and TrainingClass sketches, F6): a course of an employer, its
         sessions (each a WepTraining event of Commons' calendar with its session facts), a person's enrollment in a session with its
         own identity, and each assessment of it. Written through mantle.humanres.DevelopmentServices (Training.js). -->
+    <!-- hemp: mr-mantle:data-statement/Ability#di99y -->
     <entity entity-name="TrainingClass" package="mantle.humanres.ability" cache="never">
         <description>A course an employer offers: its title, kind, what passing it grants (a qualification type, valid for
             validityMonths from the completion; never an identity document or work permit) and whether its completion needs an
@@ -229,6 +236,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Ability#di99y -->
     <entity entity-name="TrainingSession" package="mantle.humanres.ability" cache="never">
         <description>A session of a course: the facts of a WepTraining event (the WorkEffort keyed here, a private event of
             Commons' calendar whose attendees are its trainer and the people enrolled), its employer, trainer, seats and
@@ -256,6 +264,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="TRN_SESSION_ORG"><index-field name="organizationPartyId"/></index>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Ability#di99y -->
     <entity entity-name="PersonTraining" package="mantle.humanres.ability" cache="never">
         <description>A person's enrollment in a training session, with its own identity: requested by the person (waiting for a
             People approval of kind PakTraining, PeopleTrainingApproval) or enrolled by a development editor of the employer;
@@ -321,6 +330,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Ability#di99y -->
     <entity entity-name="PersonTrainingResult" package="mantle.humanres.ability" cache="never">
         <description>One assessment of an enrollment, kept: passed or failed, with its score, the assessor (the session's trainer
             or a development editor of the employer, never the person), the date, evidence and, when the session has an
@@ -402,6 +412,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="REV_TMPL_ORG"><index-field name="organizationPartyId"/></index>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Ability#du1ta -->
     <entity entity-name="ReviewCycle" package="mantle.humanres.ability" cache="never">
         <description>A review period of an employer, or of one of its units and the units under it: its template, the period
             reviewed and the due dates of the self and reviewer assessments. A draft is changed and started by a development editor
@@ -443,6 +454,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Ability#du1ta -->
     <entity entity-name="PerformanceReview" package="mantle.humanres.ability" cache="never">
         <description>A person's review in a cycle (refined from the sketch, F6), for one employment: its reviewer (the manager of
             the employment's live reporting line when the cycle started; reassigned by development or when the reviewer leaves or the
@@ -455,6 +467,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="partyRelationshipId" type="id"><description>The employment reviewed</description></field>
         <field name="organizationPartyId" type="id"/>
         <field name="departmentPartyId" type="id"><description>The person's department when the review started (approvals route by it)</description></field>
+        <!-- hemp: mr-mantle:data-statement/Ability#du1ta -->
         <field name="managerPartyId" type="id" enable-audit-log="true"><description>The reviewer</description></field>
         <field name="statusId" type="id" enable-audit-log="true"/>
         <field name="ratingEnumId" type="id"><description>The reviewer's overall rating (PerformanceReviewRating)</description></field>
@@ -516,6 +529,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Ability#du1ta -->
     <entity entity-name="PerformanceReviewStep" package="mantle.humanres.ability" cache="never">
         <description>A step of a review, with its own identity: the person's self assessment, the reviewer's assessment, or
             feedback the reviewer (or development) asked of a colleague. Each is its assignee's to answer once, on the step's review
@@ -571,6 +585,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Ability#d8krv -->
     <entity entity-name="PerformanceNote" package="mantle.humanres.ability" cache="never">
         <description>A reviewer's private note on a review (refined from the sketch, F6): read and changed only by its author,
             never by the person, a later reviewer, development, HR or an approver; never in the released review, an export, Chatter,
@@ -578,6 +593,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="performanceNoteId" type="id" is-pk="true"/>
         <field name="performanceReviewId" type="id"/>
         <field name="partyId" type="id"><description>The person reviewed</description></field>
+        <!-- hemp: mr-mantle:data-statement/Ability#d8krv -->
         <field name="authorPartyId" type="id"/>
         <field name="authorUserId" type="id"/>
         <field name="noteDate" type="date-time"/>
@@ -599,6 +615,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </extend-entity>
 
+    <!-- hemp: mr-mantle:data-statement/Ability#d15dg -->
     <entity entity-name="PersonGoal" package="mantle.humanres.ability" cache="never">
         <description>A goal's measure and owner, keyed by its WorkEffort (IronStone People design §11 Goals, PE-16): a WorkEffort of
             the WetGoal type and the WepGoal purpose (its title, description, period in estimatedStartDate and
@@ -613,7 +630,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="partyRelationshipId" type="id"/>
         <field name="organizationPartyId" type="id"/>
         <field name="performanceReviewId" type="id"><description>The review it was agreed in, if any</description></field>
+        <!-- hemp: mr-mantle:data-statement/Ability#d15dg -->
         <field name="measureText" type="text-medium"/>
+        <!-- hemp: mr-mantle:data-statement/Ability#d15dg -->
         <field name="targetValue" type="number-decimal"/>
         <field name="actualValue" type="number-decimal"/>
         <field name="unitText" type="text-short"/>

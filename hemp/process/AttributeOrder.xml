@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Credit an order to a campaign" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/RunCampaigns#af2vw"/>
+    <link type="designs" ref="story/RunCampaigns#a7uoq"/>
+    <link type="designs" ref="story/RunCampaigns#ax6i8"/>
+    <link type="implements" artifact="service:mantle.marketing.TrackingServices.resolve#TrackingLink"/>
+    <link type="implements" artifact="service:mantle.marketing.TrackingServices.record#TrackingEvent"/>
+    <link type="implements" artifact="service:mantle.marketing.TrackingServices.handle#OrderPlaced"/>
+    <link type="implements" artifact="service:mantle.marketing.TrackingServices.record#OrderAttribution"/>
+    <link type="implements" artifact="service:mantle.marketing.TrackingServices.run#OrderAttributions"/>
+    <link type="implements" artifact="service:mantle.marketing.TrackingServices.correct#OrderAttribution"/>
+    <link type="implements" artifact="seca:component://mr-mantle/service/MarketingTracking.secas.xml#OrderPlacedRecordAttribution"/>
+    <link type="code" file="service/mantle/marketing/MarketingAttribution.js"/>
+    <link type="code" file="service/mantle/marketing/MarketingTracking.js"/>
+    <trigger>Someone follows a campaign's link, and later an order is placed.</trigger>
+    <step id="tkowl"><text>Send the visitor where the link leads, and to its safe address once it has
+        ended.</text></step>
+    <step id="t3u68"><text>Note the visit; note who it was only if the organization's policy or the person's consent
+        allows it.</text></step>
+    <step id="tjsye"><text>When the order is placed, credit the campaign of the last visit within the link's
+        lifetime.</text></step>
+    <step id="tgm6w"><text>With no such visit, credit the campaign of the opportunity the order came from, else
+        none.</text></step>
+    <step id="tpknl"><text>Keep one decision for each order; a later run decides the orders that were
+        missed.</text></step>
+    <step id="t0gwh"><text>Correct a decision with a new one that names who and why; the earlier one
+        stays.</text></step>
+</process-outline>

@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Deliver a message once" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>The delivery ledger, for notices, campaign mail, forum mail, reminders and text messages
+        alike.</description>
+    <link type="designs" ref="story/KeepLists#axjbu"/>
+    <link type="designs" ref="story/KeepLists#alt98"/>
+    <link type="designs" ref="story/RunCampaigns#aet5b"/>
+    <link type="designs" ref="story/HoldEvents#anz9y"/>
+    <link type="implements" artifact="service:mantle.party.MessageServices.queue#Delivery"/>
+    <link type="implements" artifact="service:mantle.party.MessageServices.attempt#Delivery"/>
+    <link type="implements" artifact="service:mantle.party.MessageServices.run#Deliveries"/>
+    <link type="implements" artifact="service:mantle.party.MessageServices.resolve#Delivery"/>
+    <link type="implements" artifact="service:mantle.party.MessageServices.process#DeliveryReport"/>
+    <link type="implements" artifact="service:mantle.party.MessageServices.store#Suppression"/>
+    <link type="implements" artifact="eeca:component://mr-mantle/entity/EmailMessage.eecas.xml#DeliveryReportEdgeBounce"/>
+    <link type="code" file="service/mantle/party/MessageDeliveries.js"/>
+    <link type="code" file="service/mantle/party/MessageDeliveryReports.js"/>
+    <trigger>Something happened that a person is to hear of.</trigger>
+    <step id="t5f5p"><text>Keep one delivery for each event, recipient, channel and template; asked for again,
+        answer the one that is there.</text></step>
+    <step id="tjn9o"><text>At each attempt, build the message anew from the record it is about.</text></step>
+    <step id="t8sl2"><text>Refuse a blocked address. An address that does not exist is blocked for every message,
+        any other block holds for advertising only.</text></step>
+    <step id="th3p7"><text>Send advertising only while the consent for its purpose holds.</text></step>
+    <step id="tzfi7"><text>Record the attempt before the message leaves, so it is not sent twice after a
+        failure.</text></step>
+    <step id="tqaia"><text>Try again later after a passing failure, and give up after a lasting one.</text></step>
+    <step id="tqyxp"><text>If it is not known whether it left, wait until a person says so.</text></step>
+    <step id="tua38"><text>Read the reports of mail servers. A lasting failure blocks the address for every
+        organization, a complaint for the one that sent it, a passing failure blocks nothing.</text></step>
+</process-outline>

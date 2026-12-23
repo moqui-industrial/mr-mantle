@@ -17,6 +17,7 @@ along with this software (see the LICENSE.md file). If not, see
     hook service implements. -->
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
 
+    <!-- hemp: mr-mantle:process/DecideApproval -->
     <service verb="define" noun="Kind" type="interface">
         <description>The hook of a kind of approval (ApprovalKind.hookServiceName): one service per domain, called by the engine
             as the current user, for the kind named and one hookOperation. It only reads, and declares authz-action="view": a

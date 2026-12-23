@@ -646,6 +646,7 @@ along with this software (see the LICENSE.md file). If not, see
         ]]></script></actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/InviteToMeeting -->
     <service verb="create" noun="Event">
         <in-parameters>
             <auto-parameters entity-name="mantle.work.effort.WorkEffort" include="nonpk"/>
@@ -1005,6 +1006,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <!-- ========== Changing and cancelling events, one occurrence of a recurring event, or this and following ========== -->
 
+    <!-- hemp: mr-mantle:process/InviteToMeeting -->
     <service verb="update" noun="EventOccurrence">
         <description>
             Changes an event's time (a move or resize on a calendar grid, or the When of an event screen) and optionally its
@@ -1508,6 +1510,7 @@ along with this software (see the LICENSE.md file). If not, see
         ]]></script></actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/InviteToMeeting -->
     <service verb="cancel" noun="EventOccurrence">
         <description>
             Cancels an event (WeCancelled), with edit access (check#EventAccess); a recurring event by scope as
@@ -1780,6 +1783,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <!-- ========== Invitations and answers (RSVP) ========== -->
 
+    <!-- hemp: mr-mantle:process/InviteToMeeting -->
     <service verb="respond" noun="EventInvitation">
         <description>
             The current user's answer to an event invitation, on the user's own current WorkEffortParty rows of the event:
@@ -1943,6 +1947,7 @@ along with this software (see the LICENSE.md file). If not, see
             }
         ]]></script></actions>
     </service>
+    <!-- hemp: mr-mantle:process/InviteToMeeting -->
     <service verb="send" noun="EventInvitations">
         <description>
             Sends the invitations of an event (edit access) to its new or changed attendees only: the current
@@ -2750,6 +2755,7 @@ along with this software (see the LICENSE.md file). If not, see
         ]]></script></actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/InviteToMeeting -->
     <service verb="send" noun="DueReminders" authenticate="anonymous-all">
         <description>
             The reminder job (every minute): each WorkEffortReminder that is due is sent to its party, each in a

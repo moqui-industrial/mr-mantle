@@ -17,6 +17,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ========================================================= -->
     <!-- mantle.account.invoice -->
     <!-- ========================================================= -->
+    <!-- hemp: mr-mantle:data-statement/Invoice#dvigd -->
     <entity entity-name="InvoiceOrganization" package="mantle.account.invoice" cache="never">
         <description>One book's receivable or payable on the shared invoice. Its status follows issue and cancellation
             until a local receipt, approval, payment or write-off supersedes the shared status. The book's approval is an
@@ -26,7 +27,9 @@ along with this software (see the LICENSE.md file). If not, see
             (SEC-BOS-126). InvoiceApprovals.js reads and records it.</description>
         <field name="invoiceId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id" is-pk="true"/>
+        <!-- hemp: mr-mantle:data-statement/Invoice#dvigd -->
         <field name="direction" type="text-short" is-pk="true"/>
+        <!-- hemp: mr-mantle:data-statement/Invoice#dvigd -->
         <field name="statusId" type="id" enable-audit-log="true"/>
         <field name="paidDate" type="date-time" enable-audit-log="true"/>
         <field name="acctgTransResultEnumId" type="id"/>
@@ -64,10 +67,13 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </extend-entity>
 
+    <!-- hemp: mr-mantle:data-statement/Invoice#d2jg6 -->
     <entity entity-name="Invoice" package="mantle.account.invoice" short-alias="invoices" cache="never" optimistic-lock="true">
         <field name="invoiceId" type="id" is-pk="true"/>
         <field name="invoiceTypeEnumId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/Invoice#d2jg6 -->
         <field name="fromPartyId" type="id" enable-audit-log="update"/>
+        <!-- hemp: mr-mantle:data-statement/Invoice#d2jg6 -->
         <field name="toPartyId" type="id" enable-audit-log="update"/>
         <field name="statusId" type="id" enable-audit-log="true"/>
         <field name="billingAccountId" type="id" deprecated="true">
@@ -78,10 +84,12 @@ along with this software (see the LICENSE.md file). If not, see
             organization's books: the same day for every reader, overdue from the day after</description></field>
         <field name="settlementTermId" type="id"/>
         <field name="invoiceMessage" type="text-long"/>
+        <!-- hemp: mr-mantle:data-statement/Invoice#d531m -->
         <field name="referenceNumber" type="text-medium" enable-audit-log="update">
             <description>Vendor or other invoice number.</description></field>
         <field name="otherPartyOrderId" type="text-short" enable-audit-log="update"/>
         <field name="description" type="text-medium"/>
+        <!-- hemp: mr-mantle:data-statement/Invoice#d2jg6 -->
         <field name="currencyUomId" type="id"><description>The original (external) currency</description></field>
         <!-- maybe better not to track these here on Invoice (or Payment, etc) because would be redundant with AcctgTrans and would need the 2 currency UOMs for from and to parties when both are internal orgs
         <field name="baseCurrencyUomId" type="id"><description>The unit of account (base) currency used to post to the GL, must match PartyAcctgPreference.baseCurrencyUomId</description></field>
@@ -97,9 +105,12 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="externalId" type="text-short"><description>ID for the invoice in the direct upstream system it came from if it came from an external system</description></field>
         <field name="originId" type="text-short"><description>ID for the invoice in the original system it came from if not the direct upstream system</description></field>
 
+        <!-- hemp: mr-mantle:data-statement/Invoice#dq5o2 -->
         <field name="invoiceTotal" type="currency-amount"/>
+        <!-- hemp: mr-mantle:data-statement/Invoice#domzh -->
         <field name="appliedPaymentsTotal" type="currency-amount">
             <description>Total of all PaymentApplication records by invoiceId or toInvoiceId, ie includes payments and invoices applied to/from this invoice.</description></field>
+        <!-- hemp: mr-mantle:data-statement/Invoice#domzh -->
         <field name="unpaidTotal" type="currency-amount"/>
 
         <relationship type="one" title="InvoiceType" related="moqui.basic.Enumeration" short-alias="type">
@@ -388,10 +399,12 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="moqui.basic.email.EmailMessage"/>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Invoice#dq5o2 -->
     <entity entity-name="InvoiceItem" package="mantle.account.invoice" cache="never">
         <field name="invoiceId" type="id" is-pk="true"/>
         <field name="invoiceItemSeqId" type="id" is-pk="true"/>
         <field name="parentItemSeqId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/Invoice#dq5o2 -->
         <field name="itemTypeEnumId" type="id" enable-audit-log="update"/>
         <field name="overrideGlAccountId" type="id" enable-audit-log="update"><description>The override or actual glAccountId used for the
             AcctgTransEntry based on the InvoiceItem. If empty the glAccountId will be determined based on configuration
@@ -409,6 +422,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="itemDate" type="date-time" enable-audit-log="update"/>
         <field name="isAdjustment" type="text-indicator"/>
         <field name="salesOpportunityId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/Tax#dfkk9 -->
         <field name="taxAuthorityId" type="id"/>
         <field name="payrollAdjustmentId" type="id"/>
         <field name="finAccountId" type="id"/>
@@ -416,8 +430,10 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="billThruVendorName" type="text-medium">
             <description>For tracking purposes when there is no associated bill through invoice with InvoiceItemAssoc records</description></field>
         <field name="billThruVendorRef" type="text-short"/>
+        <!-- hemp: mr-mantle:data-statement/Tax#dfkk9 -->
         <field name="taxAuthorityRateId" type="id">
             <description>For a calculated tax line, the rate version applied.</description></field>
+        <!-- hemp: mr-mantle:data-statement/Tax#dfkk9 -->
         <field name="taxableAmount" type="currency-precise">
             <description>For a calculated tax line, its base.</description></field>
         <field name="taxPercentage" type="number-decimal"><description>For a calculated tax line, its rate.</description></field>
@@ -540,6 +556,7 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
     -->
 
+    <!-- hemp: mr-mantle:data-statement/InvoiceTerms#d44cg -->
     <entity entity-name="SettlementTerm" package="mantle.account.invoice" cache="true">
         <field name="settlementTermId" type="id" is-pk="true"/>
         <field name="termTypeEnumId" type="id"/>
@@ -648,6 +665,7 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <!-- ========== Collections ========== -->
+    <!-- hemp: mr-mantle:data-statement/CustomerCredit#dc1wm -->
     <entity entity-name="CollectionActivity" package="mantle.account.invoice" cache="never">
         <description>A collection contact or next action of an organization with a customer. The activity itself is a
             WorkEffort (a call, email or to-do, linked to the customer by WorkEffortRecord, so it shows on the customer's
@@ -655,6 +673,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="workEffortId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id"/>
         <field name="customerPartyId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/CustomerCredit#dc1wm -->
         <field name="outcomeEnumId" type="id"/>
         <relationship type="one" related="mantle.work.effort.WorkEffort"/>
         <relationship type="many" related="mantle.account.invoice.CollectionActivityInvoice" short-alias="invoices">
@@ -687,6 +706,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- D2: the invoices a record names, one row each, in place of a comma separated text, so "which activities, promises and
         notices name this invoice" is a find. The invoice is one-nofk: an invoice made and found empty is deleted
         (InvoiceServices), and a new child must not make an older member's delete fail. -->
+    <!-- hemp: mr-mantle:data-statement/CustomerCredit#dc1wm -->
     <entity entity-name="CollectionActivityInvoice" package="mantle.account.invoice" cache="never">
         <description>An invoice a collection activity is about.</description>
         <field name="workEffortId" type="id" is-pk="true"/>
@@ -696,6 +716,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="COLL_ACT_INV_INVOICE"><index-field name="invoiceId"/></index>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/CustomerCredit#dmwce -->
     <entity entity-name="CollectionPromise" package="mantle.account.invoice" cache="never">
         <description>A customer's promise to pay an organization an amount by a date, with the invoices it covers. It is
             kept when the customer's payments received from its date through the promised day reach the amount, and broken
@@ -705,6 +726,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="customerPartyId" type="id"/>
         <field name="currencyUomId" type="id"/>
         <field name="amount" type="currency-amount" enable-audit-log="true"/>
+        <!-- hemp: mr-mantle:data-statement/CustomerCredit#dmwce -->
         <field name="promisedDate" type="date" enable-audit-log="true"/>
         <field name="comments" type="text-medium"/>
         <field name="statusId" type="id" enable-audit-log="true"/>
@@ -735,6 +757,7 @@ along with this software (see the LICENSE.md file). If not, see
                     transitionName="Cancel"/>
         </seed-data>
     </entity>
+    <!-- hemp: mr-mantle:data-statement/CustomerCredit#dmwce -->
     <entity entity-name="CollectionPromiseInvoice" package="mantle.account.invoice" cache="never">
         <description>An invoice a promise to pay covers.</description>
         <field name="collectionPromiseId" type="id" is-pk="true"/>
@@ -745,6 +768,7 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <!-- ========== Dunning ========== -->
+    <!-- hemp: mr-mantle:data-statement/CustomerCredit#dfeyw -->
     <entity entity-name="DunningLevel" package="mantle.account.invoice" cache="never">
         <description>A level of an organization's payment reminders, as effective-dated rows with audit-logged fields: from
             how many days overdue it applies, how many days must pass before the same customer gets this level again, the
@@ -755,7 +779,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="organizationPartyId" type="id" enable-audit-log="true"/>
         <field name="sequenceNum" type="number-integer" enable-audit-log="true"/>
         <field name="description" type="text-medium" enable-audit-log="true"/>
+        <!-- hemp: mr-mantle:data-statement/CustomerCredit#dfeyw -->
         <field name="daysOverdueFrom" type="number-integer" enable-audit-log="true"/>
+        <!-- hemp: mr-mantle:data-statement/CustomerCredit#dfeyw -->
         <field name="cadenceDays" type="number-integer" enable-audit-log="true"/>
         <field name="emailTemplateId" type="id" enable-audit-log="true"/>
         <field name="excludeDisputed" type="text-indicator" enable-audit-log="true"/>
@@ -813,6 +839,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/CustomerCredit#d0yia -->
     <entity entity-name="DunningNotice" package="mantle.account.invoice" cache="never">
         <description>A reminder of a run: one customer, currency and level, the overdue invoices it names (DunningNoticeInvoice) and
             their amount, its key (organization, customer, currency and level: a customer is not reminded at the same
@@ -829,6 +856,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="oldestDueDate" type="date"/>
         <field name="noticeKey" type="text-medium"/>
         <field name="statusId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/CustomerCredit#d0yia -->
         <field name="excludedReason" type="text-medium"/>
         <field name="toAddresses" type="text-medium"/>
         <field name="emailMessageId" type="id"/>
@@ -879,6 +907,7 @@ along with this software (see the LICENSE.md file). If not, see
                     transitionName="Leave out"/>
         </seed-data>
     </entity>
+    <!-- hemp: mr-mantle:data-statement/CustomerCredit#d0yia -->
     <entity entity-name="DunningNoticeInvoice" package="mantle.account.invoice" cache="never">
         <description>An overdue invoice a reminder names: as previewed, then those it was sent for.</description>
         <field name="dunningRunId" type="id" is-pk="true"/>
@@ -890,6 +919,7 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <!-- ========== Recurring invoices ========== -->
+    <!-- hemp: mr-mantle:data-statement/InvoiceTerms#dws36 -->
     <entity entity-name="InvoiceSchedule" package="mantle.account.invoice" cache="never">
         <description>An invoice-only cadence (rent, a retainer, a recurring supplier bill): the template invoice whose lines
             each occurrence copies into a new draft, the interval, the first and last days and the next day due. A change
@@ -899,9 +929,11 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="organizationPartyId" type="id" enable-audit-log="true"/>
         <field name="partyId" type="id" enable-audit-log="true"><description>The customer, or the supplier of a recurring
             bill.</description></field>
+        <!-- hemp: mr-mantle:data-statement/InvoiceTerms#dws36 -->
         <field name="templateInvoiceId" type="id" enable-audit-log="true"/>
         <field name="description" type="text-medium" enable-audit-log="true"/>
         <field name="intervalUomId" type="id" enable-audit-log="true"><description>TF_wk, TF_mon or TF_yr.</description></field>
+        <!-- hemp: mr-mantle:data-statement/InvoiceTerms#dws36 -->
         <field name="intervalQuantity" type="number-integer" enable-audit-log="true"/>
         <field name="startDate" type="date" enable-audit-log="true"/>
         <field name="endDate" type="date" enable-audit-log="true"/>
@@ -940,13 +972,16 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/InvoiceTerms#defow -->
     <entity entity-name="InvoiceScheduleOccurrence" package="mantle.account.invoice" cache="never">
         <description>One period of a schedule, keyed by its day: the draft invoice it made, or why making it failed. A
             period makes one invoice however often generation is retried.</description>
         <field name="invoiceScheduleId" type="id" is-pk="true"/>
         <field name="occurrenceDate" type="date" is-pk="true"/>
+        <!-- hemp: mr-mantle:data-statement/InvoiceTerms#defow -->
         <field name="invoiceId" type="id"/>
         <field name="statusId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/InvoiceTerms#defow -->
         <field name="errorMessage" type="text-medium"/>
         <field name="attemptCount" type="number-integer"/>
         <field name="lastAttemptDate" type="date-time"/>
@@ -963,12 +998,14 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Invoice#daleh -->
     <entity entity-name="InvoiceHold" package="mantle.account.invoice" cache="never">
         <description>A hold on a bill: while it is open (no releasedDate) the bill is not approved and no payment is applied
             to it. Placed by hold#Invoice, a release asked for by request#HoldRelease and released by another user through
             release#InvoiceHold.</description>
         <field name="invoiceHoldId" type="id" is-pk="true"/>
         <field name="invoiceId" type="id" enable-audit-log="true"/>
+        <!-- hemp: mr-mantle:data-statement/Invoice#daleh -->
         <field name="holdReasonEnumId" type="id" enable-audit-log="true"/>
         <field name="holdComment" type="text-medium" enable-audit-log="true"/>
         <field name="reviewDate" type="date-time" enable-audit-log="true">
@@ -979,6 +1016,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="releaseRequestedDate" type="date-time" enable-audit-log="true"/>
         <field name="releaseRequestNote" type="text-medium" enable-audit-log="true"/>
         <field name="releasedByUserId" type="id" enable-audit-log="true"/>
+        <!-- hemp: mr-mantle:data-statement/Invoice#daleh -->
         <field name="releasedDate" type="date-time" enable-audit-log="true"/>
         <field name="releaseComment" type="text-medium" enable-audit-log="true"/>
         <relationship type="one" related="mantle.account.invoice.Invoice"/>
@@ -1007,6 +1045,7 @@ along with this software (see the LICENSE.md file). If not, see
 <!-- Payment terms and payment runs: a term's installment and early-payment discount lines, the due schedule an invoice
     keeps from its term when it is issued, and the supplier payment runs that pay due bills
     (mantle.ledger.SetupServices.store#SettlementTerm, mantle.account.PaymentRunServices). -->
+    <!-- hemp: mr-mantle:data-statement/InvoiceTerms#d44cg -->
     <entity entity-name="SettlementTermLine" package="mantle.account.invoice" cache="never">
         <description>One portion of a payment term, as effective-dated rows: a share of the invoice due a number of days
             after the invoice date, and an early-payment discount taken when paid within its days. A term without lines in
@@ -1018,12 +1057,15 @@ along with this software (see the LICENSE.md file). If not, see
             administration published the line (store#SettlementTerm's); the term itself is shared and its readers do not filter
             by it</description></field>
         <field name="sequenceNum" type="number-integer" enable-audit-log="true"/>
+        <!-- hemp: mr-mantle:data-statement/InvoiceTerms#d44cg -->
         <field name="portionPercent" type="number-decimal" enable-audit-log="true">
             <description>The share of the invoice total this line makes due; a term's lines in effect add up to
                 100.</description></field>
         <field name="daysBasis" type="number-integer" enable-audit-log="true">
             <description>Days after the invoice date the portion is due.</description></field>
+        <!-- hemp: mr-mantle:data-statement/InvoiceTerms#dupf4 -->
         <field name="discountPercent" type="number-decimal" enable-audit-log="true"/>
+        <!-- hemp: mr-mantle:data-statement/InvoiceTerms#dupf4 -->
         <field name="discountDays" type="number-integer" enable-audit-log="true">
             <description>Days after the invoice date within which the discount may be taken.</description></field>
         <field name="fromDate" type="date-time" enable-audit-log="true"/>
@@ -1047,6 +1089,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/InvoiceTerms#dlpsb -->
     <entity entity-name="InvoiceDueSchedule" package="mantle.account.invoice" cache="never">
         <description>What an issued invoice is due and when, written once when it is issued (finalized, or approved for a
             bill) from its term's lines in effect on the invoice date: each portion's due date and amount, and the discount
@@ -1056,9 +1099,11 @@ along with this software (see the LICENSE.md file). If not, see
             in the invoice's own status audit log.</description>
         <field name="invoiceId" type="id" is-pk="true"/>
         <field name="dueScheduleSeqId" type="id" is-pk="true"/>
+        <!-- hemp: mr-mantle:data-statement/InvoiceTerms#dlpsb -->
         <field name="dueDate" type="date"><description>A calendar day: the invoice's book day and the
             portion's days.</description></field>
         <field name="amount" type="currency-amount"/>
+        <!-- hemp: mr-mantle:data-statement/InvoiceTerms#dlpsb -->
         <field name="discountDate" type="date">
             <description>The last calendar day the discount may be taken.</description></field>
         <field name="discountAmount" type="currency-amount"/>
@@ -1105,6 +1150,7 @@ along with this software (see the LICENSE.md file). If not, see
 <!-- Bill matching (mantle.account.InvoiceMatchServices): a bill's lines matched to purchase order lines and their accepted
     receipts, the match policy of an organization as effective-dated rows, and the matches a source change has made
     stale. -->
+    <!-- hemp: mr-mantle:data-statement/BillMatch#d1ihn -->
     <entity entity-name="InvoiceMatchPolicy" package="mantle.account.invoice" cache="never">
         <description>How an organization matches its suppliers' bills, as effective-dated rows: a change ends the row in
             effect and starts the next (store#MatchPolicy). A row for a product wins over one for a category of the
@@ -1116,6 +1162,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="productId" type="id" enable-audit-log="true"/>
         <field name="fromDate" type="date-time" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
+        <!-- hemp: mr-mantle:data-statement/BillMatch#d1ihn -->
         <field name="billBasisEnumId" type="id" enable-audit-log="true">
             <description>ImbReceived: a bill line matches the accepted quantity of the order line's receipts (three-way);
                 ImbOrdered: the ordered quantity (two-way).</description></field>
@@ -1128,8 +1175,10 @@ along with this software (see the LICENSE.md file). If not, see
                 line (a PtService product) matches the quantity its ServiceAcceptance rows accepted, since a service has no
                 receipt; N, a service line matches its ordered quantity.</description>
         </field>
+        <!-- hemp: mr-mantle:data-statement/BillMatch#d1ihn -->
         <field name="quantityTolerancePercent" type="number-decimal" enable-audit-log="true"/>
         <field name="quantityToleranceQuantity" type="number-decimal" enable-audit-log="true"/>
+        <!-- hemp: mr-mantle:data-statement/BillMatch#d1ihn -->
         <field name="priceTolerancePercent" type="number-decimal" enable-audit-log="true"/>
         <field name="priceToleranceAmount" type="currency-precise" enable-audit-log="true"/>
         <field name="varianceActionEnumId" type="id" enable-audit-log="true">
@@ -1168,6 +1217,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="INV_MATCH_POLICY_ORG"><index-field name="organizationPartyId"/><index-field name="fromDate"/></index>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/BillMatch#d49qo -->
     <entity entity-name="InvoiceMatch" package="mantle.account.invoice" cache="never">
         <description>A bill's applied match (apply#InvoiceMatch, apply#LegacyMatches): its lines are the allocations to
             order lines and receipts, written also as OrderItemBilling. Unapplying ends it (ImUnapplied) and reverses the
@@ -1184,7 +1234,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="appliedDate" type="date-time"/>
         <field name="appliedByUserId" type="id"/>
         <field name="evaluatedDate" type="date-time"/>
+        <!-- hemp: mr-mantle:data-statement/BillMatch#dd54l -->
         <field name="staleDate" type="date-time"/>
+        <!-- hemp: mr-mantle:data-statement/BillMatch#dd54l -->
         <field name="staleReason" type="text-medium"/>
         <field name="unappliedDate" type="date-time"/>
         <field name="unappliedByUserId" type="id"/>
@@ -1225,6 +1277,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="INV_MATCH_STALE"><index-field name="staleDate"/></index>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/BillMatch#d49qo -->
     <entity entity-name="InvoiceMatchLine" package="mantle.account.invoice" cache="never">
         <description>One line of a match: a bill line's quantity allocated to an order line, and to one of its receipts on
             the received basis, with the snapshot it was checked against (ordered, accepted, held and earlier billed
@@ -1237,6 +1290,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="invoiceItemSeqId" type="id"/>
         <field name="orderId" type="id"/>
         <field name="orderItemSeqId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/BillMatch#d49qo -->
         <field name="assetReceiptId" type="id"/>
         <field name="shipmentId" type="id"/>
         <field name="quantity" type="number-decimal"/>
@@ -1248,10 +1302,12 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="heldQuantity" type="number-decimal"><description>Accepted quantity still held for inspection, left out
             of the match (CX-QUALITY's get#SourceInspectionStatus).</description></field>
         <field name="priorBilledQuantity" type="number-decimal"/>
+        <!-- hemp: mr-mantle:data-statement/BillMatch#d49qo -->
         <field name="priceVariance" type="currency-precise"/>
         <field name="currencyUomId" type="id"/>
         <field name="billBasisEnumId" type="id"/>
         <field name="invoiceMatchPolicyId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/BillMatch#d10xo -->
         <field name="exceptionEnumId" type="id"/>
         <field name="exceptionCodes" type="text-medium"><description>Every exception code of the line, comma-separated;
             the re-evaluation holds a bill again only for a code not recorded here.</description></field>
@@ -1297,6 +1353,7 @@ along with this software (see the LICENSE.md file). If not, see
 
 <!-- Inventory valuation and landed costs (mantle.ledger.AssetBookServices preview#/post#LandedCost,
     mantle.product.InventoryReportServices run#InventoryValuation), and the scrap account of a count variance. -->
+    <!-- hemp: mr-mantle:data-statement/AssetValue#dds2t -->
     <entity entity-name="LandedCostAllocation" package="mantle.account.invoice" cache="never">
         <description>One receipt line's share of a landed cost charge (a freight, duty or broker line of a bill), posted
             by post#LandedCost: the share of the receipt's stock still on hand raised that asset's cost, the share
@@ -1320,7 +1377,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="onHandAmount" type="currency-amount"/>
         <field name="issuedAmount" type="currency-amount"/>
         <field name="amountUomId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/AssetValue#dds2t -->
         <field name="previousUnitCost" type="currency-precise"/>
+        <!-- hemp: mr-mantle:data-statement/AssetValue#dds2t -->
         <field name="newUnitCost" type="currency-precise"/>
         <field name="assetGlAccountId" type="id"/>
         <field name="issuedGlAccountId" type="id"/>

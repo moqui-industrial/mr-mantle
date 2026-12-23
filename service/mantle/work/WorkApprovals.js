@@ -17,6 +17,7 @@
 //   revision is what it allocates (the person, role, skill, days and hours).
 // The notices stay the domains' own (MilestoneApproval, WorkProcessApproval, RoutingRelease, BomRelease, AllocationRequest): the
 // kinds have no topic, so the engine sends none.
+// hemp: mr-mantle:process/PlanProject
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {find, one, rows, call, denied} = lib
 

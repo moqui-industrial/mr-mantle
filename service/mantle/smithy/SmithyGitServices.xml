@@ -6,6 +6,7 @@
         API (MoquiConf.xml, git-server lfs-upload-check-service). Each returns at once for a repository with no
         SmithyRepository row, so a Projects-only repository is pushed to as before. An error refuses, and its text is what
         the git client shows. Who may push at all is mantle.work.GitServices.check#GitRepositoryAuthz's to say. -->
+    <!-- hemp: mr-mantle:process/AcceptChange -->
     <service verb="check" noun="Push" authenticate="anonymous-all" allow-remote="false">
         <description>The push gate. For a repository Smithy has, refuses a push (refs/for/* included): by an account
             without a confirmed address, or by no account; by an account suspended on the site; on a site that no

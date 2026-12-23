@@ -14,6 +14,7 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
+    <!-- hemp: mr-mantle:process/PostTransaction -->
     <service verb="store" noun="Lock" allow-remote="false">
         <description>Create or change an organization posting lock of a scope (all, sales, purchases or tax) through a
             date. Refuses a user without finance administration, a lock of another organization, a stale revision and
@@ -72,6 +73,7 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/PostTransaction -->
     <service verb="grant" noun="Exception" allow-remote="false">
         <description>Grant one user or group a named, expiring exception to a soft lock, optionally for one journal entry.
             Refuses a user without finance administration, a hard lock or one of another organization, both or neither
@@ -159,6 +161,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="items" from="checked.items"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ClosePeriodBooks -->
     <service verb="get" noun="Checklist" allow-remote="false">
         <description>What keeps an organization's fiscal period from closing: its dates and order (ended, previous period
             and child periods closed), then each PeriodCloseCheck row in order with its count and up to 20 named items. A
@@ -188,6 +191,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="closeRuns" from="checked.closeRuns"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ClosePeriodBooks -->
     <service verb="close" noun="Period" allow-remote="false" transaction-timeout="1800">
         <description>Close an organization's fiscal period (FISCAL_CLOSE) in one transaction: under the period's lock the
             checklist again, refused (CLOSE_BLOCKED) naming each blocked or unavailable row; then Mantle's
@@ -217,6 +221,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="alreadyApplied" from="!!closed.alreadyApplied"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ClosePeriodBooks -->
     <service verb="close" noun="Year" allow-remote="false" transaction="ignore">
         <description>Close an organization's fiscal year in one action (FISCAL_CLOSE, a reason): its open periods within
             it in order, each month before the quarter it ends and the year last, each through close#Period in a
@@ -250,6 +255,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="refusal" from="closedYear.refusal"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ClosePeriodBooks -->
     <service verb="reopen" noun="Period" allow-remote="false">
         <description>Reopen a closed fiscal period with a reason (FISCAL_REOPEN), through Mantle's
             reopen#FinancialTimePeriod, which refuses while the next or the parent period is closed. The period's close

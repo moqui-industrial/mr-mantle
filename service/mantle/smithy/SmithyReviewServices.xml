@@ -22,6 +22,7 @@
         <out-parameters><parameter name="result" type="Map"/></out-parameters>
         <actions><script>result = ec.resource.script("component://mr-mantle/service/mantle/smithy/Smithy.js").execute("getMergeRequestChanges", input)</script></actions>
     </service>
+    <!-- hemp: mr-mantle:process/AcceptChange -->
     <service verb="create" noun="MergeRequest" authenticate="anonymous-all" allow-remote="false">
         <description>Open a merge request into a branch of the repository (the default branch when targetRef is empty) from a branch of it, or of a fork (sourceRepositoryId), by an account with a confirmed address that may push to the source (a Developer there) and view the target. The title and the text pass the post gate: its refusals, or state pending for a held text, which hides the merge request until a moderator lets it through. Conflict when the same source and target have an open one; Unprocessable when the source has nothing the target lacks; reviewerHandles are a Developer's of the target. The same operationId answers the first result.</description>
         <in-parameters><parameter name="input" type="Map"/></in-parameters>
@@ -40,6 +41,7 @@
         <out-parameters><parameter name="result" type="Map"/></out-parameters>
         <actions><script>result = ec.resource.script("component://mr-mantle/service/mantle/smithy/Smithy.js").execute("setMergeRequestReviewers", input)</script></actions>
     </service>
+    <!-- hemp: mr-mantle:process/AcceptChange -->
     <service verb="submit" noun="Review" authenticate="anonymous-all" allow-remote="false">
         <description>A review at the merge request's head by an account with a confirmed address: comment by any viewer; approve and request_changes by a Developer (accessDenied to anyone else), and nobody approves their own. The summary is a post of the conversation through the gate, the pending line comments (commentList) posts with their anchors, and a decision a line of the conversation.</description>
         <in-parameters><parameter name="input" type="Map"/></in-parameters>
@@ -64,12 +66,14 @@
         <out-parameters><parameter name="result" type="Map"/></out-parameters>
         <actions><script>result = ec.resource.script("component://mr-mantle/service/mantle/smithy/Smithy.js").execute("setMergeRequestState", input)</script></actions>
     </service>
+    <!-- hemp: mr-mantle:process/AcceptChange -->
     <service verb="merge" noun="MergeRequest" authenticate="anonymous-all" allow-remote="false">
         <description>Merge an open merge request by a method the branch rules allow: by a Maintainer when the target branch is protected by a rule, by a Developer when it is not (Smithy's own rule; the git host asks only for the update right). Refused: Conflict when the head moved since expectedHeadCommitId or it does not merge cleanly; checksRequired; agreementUnsigned where the agreement is required and not signed by everyone; squashFoldsSignature for a squash that would put one person's signature in another's commit; Unprocessable for a method the rules do not allow or missing approvals; and while its text is held.</description>
         <in-parameters><parameter name="input" type="Map"/></in-parameters>
         <out-parameters><parameter name="result" type="Map"/></out-parameters>
         <actions><script>result = ec.resource.script("component://mr-mantle/service/mantle/smithy/Smithy.js").execute("mergeMergeRequest", input)</script></actions>
     </service>
+    <!-- hemp: mr-mantle:process/AcceptChange -->
     <service verb="fork" noun="Repository" authenticate="anonymous-all" allow-remote="false">
         <description>Fork a repository the caller may view into the caller's namespace, or a group where the caller is a Maintainer (targetGroupId), by the site's fork policy and within the namespace's count: a new repository that names its parent and shares its objects, with issues, pipelines, forum and docs off and merge requests on. Its visibility is the narrowest of the parent's effective one, the namespace's ceiling and what is asked. Refused: nameInvalid, nameTaken, policyRefused, quotaExceeded, repositoryArchived.</description>
         <in-parameters><parameter name="input" type="Map"/></in-parameters>

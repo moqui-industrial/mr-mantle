@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="A transaction is checked and posted" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>Every posting ends here, whether it comes from a document or from an entry of Accountant.</description>
+    <link type="designs" ref="story/PostToLedger#af4co"/>
+    <link type="designs" ref="story/PostToLedger#adwyr"/>
+    <link type="designs" ref="story/ClosePeriod#agwx2"/>
+    <link type="implements" artifact="service:mantle.ledger.LedgerServices.post#AcctgTrans"/>
+    <link type="implements" artifact="service:mantle.ledger.CloseServices.store#Lock"/>
+    <link type="implements" artifact="service:mantle.ledger.CloseServices.grant#Exception"/>
+    <link type="code" file="service/mantle/ledger/PostingGuard.js"/>
+    <link type="code" file="service/mantle/ledger/Currencies.js"/>
+    <trigger>A transaction of an organization is ready to post.</trigger>
+    <step id="trd7o"><text>If it is in another currency, convert it to the base currency at the rate of its document
+        or day, and keep the original amounts.</text></step>
+    <step id="tsfpr"><text>Check that debits and credits are equal, and that each account takes postings.</text></step>
+    <step id="t057k"><text>Check that the organization and those above it have an open period for its
+        date.</text></step>
+    <step id="tuzwn"><text>Check the posting locks up to a day for sales, purchases, tax or everything; only a lock
+        that is not hard lets those pass who have an exception.</text></step>
+    <step id="tt0ta"><text>If the organization uses strict posting, also check that each account is assigned to it
+        on that day, and that required facilities and cost centers are given.</text></step>
+    <step id="twwfc"><text>Mark it posted and update the balances of its accounts.</text></step>
+    <step id="tfmm6"><text>If a check fails, the document's own change is refused, or the transaction is kept in the
+        error journal with the reason until someone puts it right.</text></step>
+</process-outline>

@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-story title="Product Manager records what the organization buys, makes and sells"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>Products with their features, units, numbers and categories (entity/product). Prices and costs are
+        in PriceProducts, how a product is made in DefineProduction.</description>
+    <activity id="allpi" actors="ProductManager">
+        <action>records a product with its type, its unit and how its stock is tracked</action>
+    </activity>
+    <activity id="a0l1x" actors="ProductManager">
+        <action>adds descriptions, pictures and documents, in each language it is sold in</action>
+    </activity>
+    <activity id="a2tty" actors="ProductManager">
+        <action>records the numbers others know the product by, such as its barcode</action>
+    </activity>
+    <activity id="acdum" actors="ProductManager">
+        <action>records its weight and size, and how many go in a box</action>
+    </activity>
+    <activity id="aswcq" actors="ProductManager">
+        <action>puts the product in the categories it belongs to</action>
+    </activity>
+    <activity id="aontv" actors="ProductManager">
+        <action>arranges the categories under each other</action>
+    </activity>
+    <activity id="az2f2" actors="ProductManager">
+        <action>names its substitutes, spare parts and accessories</action>
+    </activity>
+    <break/>
+    <activity id="aenen" actors="ProductManager">
+        <condition>If a product comes in sizes, colors or other choices</condition>
+        <action>records the features it can have, and which of them do not go together</action>
+    </activity>
+    <activity id="a01yd" actors="ProductManager">
+        <condition>When the features are recorded</condition>
+        <action>creates a variant for each combination that is offered</action>
+    </activity>
+    <activity id="a2j0e" actors="ProductManager">
+        <condition>If products are sold together as one</condition>
+        <action>records the components of the kit</action>
+    </activity>
+    <activity id="aed4s" actors="ProductManager">
+        <condition>If many products come in a file</condition>
+        <action>reviews what the file would change, and records it</action>
+    </activity>
+    <break/>
+    <activity id="a9opv" actors="ProductManager">
+        <condition>When everything needed is recorded</condition>
+        <action>releases the product for use</action>
+    </activity>
+    <activity id="abdh8" actors="ProductManager">
+        <condition>When a product is no longer bought or made</condition>
+        <action>discontinues it, so that only what is left is sold</action>
+    </activity>
+    <activity id="ago1y" actors="ProductManager">
+        <condition>When nothing of a discontinued product is left</condition>
+        <action>marks it as obsolete</action>
+    </activity>
+</process-story>

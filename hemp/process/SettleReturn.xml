@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Receive and settle a customer's return" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>Where an organization requires a settlement, a person decides it line by line; otherwise what was
+        agreed on is done as soon as the return is received.</description>
+    <link type="designs" ref="story/ReturnProducts#azpl2"/>
+    <link type="designs" ref="story/ReturnProducts#a3dzh"/>
+    <link type="designs" ref="story/ReturnProducts#a4z9w"/>
+    <link type="implements" artifact="service:mantle.shipment.WarehouseTaskServices.receive#ReturnItems"/>
+    <link type="implements" artifact="service:mantle.order.ReturnServices.preview#ReturnSettlement"/>
+    <link type="implements" artifact="service:mantle.order.ReturnServices.settle#Return"/>
+    <link type="implements" artifact="service:mantle.order.ReturnServices.process#ReturnItemResponses"/>
+    <link type="implements" artifact="seca:component://mr-mantle/service/OrderReturn.secas.xml#ShipmentDeliveredReturnReceive"/>
+    <link type="implements" artifact="seca:component://mr-mantle/service/OrderReturn.secas.xml#ReturnReceivedProcess"/>
+    <link type="implements" artifact="service:mantle.order.ReturnPolicyServices.close#ReturnRemainder"/>
+    <trigger>The products of a return arrive.</trigger>
+    <step id="tqb99"><text>Take in no more than was authorized; where a settlement is required, into quarantine and
+        with an inspection.</text></step>
+    <step id="t987t"><text>Where a settlement is required, work out what each line may get at most, from what was
+        invoiced for it.</text></step>
+    <step id="t9qgf"><text>Record a credit memo, and keep it as a credit, pay it back or order a replacement, as
+        agreed.</text></step>
+    <step id="tqbql"><text>Ask the payment processor for each refund on its own, and show one that is pending or
+        declined.</text></step>
+    <step id="tn748"><text>Complete each line that is settled, and the return when all are.</text></step>
+    <step id="tu51s"><text>Close what never arrived, with a reason.</text></step>
+</process-outline>

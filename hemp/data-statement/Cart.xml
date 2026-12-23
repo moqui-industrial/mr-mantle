@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<data-concept title="Cart and checkout" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <statement id="d4ufe">
+        <text>Cart is an order that is not placed, with who may use it: an account, or a visitor who holds its
+            key.</text>
+        <link type="designs" ref="story/ShopOnline#ansez"/>
+        <link type="designs" ref="story/ShopOnline#al7i0"/>
+        <link type="implements" artifact="entity:mantle.order.StoreCartAccess"/>
+        <link type="implements" artifact="entity:mantle.order.OrderHeader"/>
+    </statement>
+    <statement id="dlsrc">
+        <text>Order can have promotion codes.</text>
+        <link type="designs" ref="story/ShopOnline#a34mf"/>
+        <link type="implements" artifact="entity:mantle.order.OrderPromoCode"/>
+    </statement>
+    <statement id="d787q">
+        <text>Checkout is one attempt to buy a cart, with contact, addresses, delivery and total.</text>
+        <link type="designs" ref="story/ShopOnline#aqya0"/>
+        <link type="implements" artifact="entity:mantle.order.StoreCheckout"/>
+    </statement>
+    <statement id="dmxk0">
+        <text>Checkout keeps which version of the terms the customer agreed to, and when.</text>
+        <link type="designs" ref="story/ShopOnline#a0dit"/>
+        <link type="implements" artifact="field:mantle.order.StoreCheckout.termsVersion"/>
+        <link type="implements" artifact="field:mantle.order.StoreCheckout.termsAcceptedDate"/>
+    </statement>
+    <statement id="dk12s">
+        <text>Checkout keeps what was bought as it was when the customer agreed to pay.</text>
+        <link type="designs" ref="story/ShopOnline#a0dit"/>
+        <link type="implements" artifact="field:mantle.order.StoreCheckout.frozenDate"/>
+        <link type="implements" artifact="field:mantle.order.StoreCheckout.snapshotHash"/>
+    </statement>
+    <statement id="dkfxm">
+        <text>Line that needs no shipping has a fulfillment of its own, from invoice and payment to the notice.</text>
+        <link type="designs" ref="story/ShopOnline#a7axm"/>
+        <link type="implements" artifact="entity:mantle.product.store.StoreItemFulfillment"/>
+    </statement>
+    <statement id="dgpql">
+        <text>Download grant lets one customer download one file of a product, and ends when it is revoked.</text>
+        <link type="designs" ref="story/ShopOnline#a7axm"/>
+        <link type="implements" artifact="entity:mantle.product.store.StoreDownloadGrant"/>
+    </statement>
+</data-concept>

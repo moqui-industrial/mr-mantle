@@ -446,6 +446,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/AccrueLeave -->
     <service verb="run" noun="Accrual" allow-remote="false" operation="people.leave.accrual.run">
         <description>An HR editor's run of the leave accrual by asOfDate (now when empty, never later) for a policy of their employers
             (leavePolicyId; RECORD_UNAVAILABLE outside the scope) or every policy of them: each assignment in its own transaction
@@ -470,6 +471,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/AccrueLeave -->
     <service verb="run" noun="AccrualJob" authenticate="anonymous-all" allow-remote="false" transaction-timeout="1800"
             operation="people.leave.accrual.job">
         <description>The run_LeaveAccrual job (daily): every policy assignment started by now and not ended more than a year ago (or
@@ -493,6 +495,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/AccrueLeave -->
     <service verb="accrue" noun="Assignment" authenticate="anonymous-all" allow-remote="false" transaction="force-new"
             operation="people.leave.accrual" operation-ref="leavePolicyAssignmentId">
         <description>Internal to run#Accrual and run#AccrualJob, which check the caller: what one policy assignment has due by
@@ -527,6 +530,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="dayPartEnumId"/>
         </in-parameters>
     </service>
+    <!-- hemp: mr-mantle:process/DecideLeave -->
     <service verb="preview" noun="Request" allow-remote="false">
         <description>What a leave request would be, before it is made: the policy of its type the employment is under on its
             first day, each day with the hours its working schedule plans (a standard Monday-to-Friday week of 8 hours with none),
@@ -552,6 +556,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="preview" from="ec.resource.script('component://mr-mantle/service/mantle/humanres/Leave.js').execute('previewRequest', context)"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/DecideLeave -->
     <service verb="submit" noun="Request" allow-remote="false">
         <description>A leave request made: assessed again under the employment's lock as preview#Request does and refused with its
             first problem (the code, every message), then kept with its segments, what it charges (reserved while it waits) and the
@@ -619,6 +624,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="canCancel" from="out.canCancel"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/DecideLeave -->
     <service verb="decide" noun="Request" allow-remote="false">
         <description>A leave request decided, under its employment's lock. approve or refuse: the step waiting, through
             PeopleApprovalServices.record#Decision at the request's revision (recordRevision from a notice); the last approval of a

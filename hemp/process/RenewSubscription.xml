@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Renew a subscription" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/SellSubscriptions#arw5i"/>
+    <link type="designs" ref="story/SellSubscriptions#a3qs3"/>
+    <link type="designs" ref="story/SellSubscriptions#arze9"/>
+    <link type="designs" ref="story/SellSubscriptions#a0edd"/>
+    <link type="designs" ref="story/SellSubscriptions#akedp"/>
+    <link type="implements" artifact="service:mantle.product.ShopSubscriptionServices.store#RecurringOffer"/>
+    <link type="implements" artifact="service:mantle.product.ShopSubscriptionServices.begin#SubscriptionPurchase"/>
+    <link type="implements" artifact="service:mantle.product.ShopSubscriptionServices.dispatch#Renewal"/>
+    <link type="implements" artifact="service:mantle.product.ShopSubscriptionServices.run#Renewals"/>
+    <link type="implements" artifact="service:mantle.product.ShopSubscriptionServices.run#RenewalStep"/>
+    <link type="implements" artifact="service:mantle.product.ShopSubscriptionServices.change#SubscriptionMethod"/>
+    <link type="implements" artifact="service:mantle.product.ShopSubscriptionServices.resume#Renewal"/>
+    <link type="implements" artifact="service:mantle.product.ShopSubscriptionServices.retry#Renewal"/>
+    <link type="implements" artifact="service:mantle.product.ShopSubscriptionServices.cancel#Subscription"/>
+    <link type="implements" artifact="service:mantle.product.ShopSubscriptionServices.cancel#RecurringContract"/>
+    <link type="code" file="service/mantle/product/ShopSubscriptions.js"/>
+    <trigger>The next period of a subscription that renews is due.</trigger>
+    <step id="tket9"><text>Claim the period once, so that no period is ordered or charged twice.</text></step>
+    <step id="t971h"><text>Copy the subscription's order for it, without its payment.</text></step>
+    <step id="tczaf"><text>Charge the way of payment the subscriber agreed to for renewals; with no such consent,
+        charge nothing.</text></step>
+    <step id="txl8f"><text>Place the order; its approval gives the access for the period.</text></step>
+    <step id="tahu6"><text>If the charge fails, try again on the days the offer says, then wait for the subscriber
+        to pay another way.</text></step>
+    <step id="tx1tx"><text>Let staff try it again, with the consent the subscriber gave, or cancel it; neither while
+        a payment is under way.</text></step>
+    <step id="tutda"><text>On a cancellation, stop what is to come and keep the access to the end of the period that
+        was paid.</text></step>
+</process-outline>

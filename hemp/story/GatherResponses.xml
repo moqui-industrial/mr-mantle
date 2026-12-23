@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-story title="Marketer asks and Prospect answers in forms and surveys"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <activity id="acqdl" actors="Marketer">
+        <action>writes the questions, which must be answered, and which depend on an earlier answer</action>
+    </activity>
+    <activity id="azk32" actors="Marketer">
+        <action>publishes the form for anyone, for those with an account or for those invited, and for how long</action>
+    </activity>
+    <activity id="anfl5" actors="Marketer">
+        <condition>If only certain people are asked</condition>
+        <action>invites them by mail</action>
+    </activity>
+    <activity id="ahd6l" actors="Prospect">
+        <action>answers the questions</action>
+    </activity>
+    <activity id="al6v1" actors="Customer">
+        <condition>When they are invited to a survey</condition>
+        <action>answers it once</action>
+    </activity>
+    <activity id="alis1" actors="Marketer">
+        <condition>If an answer may show a need</condition>
+        <action>decides which answers become leads, and for which sales team</action>
+    </activity>
+    <activity id="amcec" actors="Marketer">
+        <condition>If a question must change</condition>
+        <action>changes the form and publishes it again; answers given before stay as they were</action>
+    </activity>
+    <activity id="aog3m" actors="Marketer">
+        <condition>If an answer did not reach the sales team</condition>
+        <action>hands it over again</action>
+    </activity>
+    <activity id="auifr" actors="Marketer">
+        <action>reads the answers</action>
+    </activity>
+    <activity id="ao3ci" actors="Marketer">
+        <condition>When enough answers are in</condition>
+        <action>closes the form</action>
+    </activity>
+</process-story>

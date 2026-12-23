@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-story title="Employee and Manager plan and approve leave"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <activity id="am980" actors="HumanResourcesManager">
+        <action>sets which kinds of leave there are, and how much of each people get or earn</action>
+    </activity>
+    <activity id="acu12" actors="HumanResourcesManager">
+        <condition>If someone is to have more or less</condition>
+        <action>adds to the balance or takes from it, with a reason</action>
+    </activity>
+    <activity id="atxax" actors="HumanResourcesManager">
+        <condition>If nobody can be spared on some days</condition>
+        <action>keeps those days free of leave</action>
+    </activity>
+    <break/>
+    <activity id="a09go" actors="Employee">
+        <action>looks up how much leave is left</action>
+    </activity>
+    <activity id="aguw6" actors="Employee Manager">
+        <action>see who else is away</action>
+    </activity>
+    <activity id="abdqu" actors="Employee">
+        <action>asks for leave from one day to another</action>
+    </activity>
+    <activity id="a75xa" actors="Manager">
+        <action>approves the leave, or refuses it with a reason</action>
+    </activity>
+    <activity id="aoqfv" actors="Employee">
+        <condition>If plans change</condition>
+        <action>takes the request back, or asks to cancel leave that was approved</action>
+    </activity>
+    <activity id="aty0i" actors="HumanResourcesManager">
+        <condition>If an approved leave can no longer be taken</condition>
+        <action>cancels it and gives the days back</action>
+    </activity>
+</process-story>

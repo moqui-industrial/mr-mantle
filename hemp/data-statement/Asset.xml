@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<data-concept title="Asset" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>Stock, supplies and equipment.</description>
+    <statement id="diz0p">
+        <text>Asset is a quantity of a product, or a single piece, with one owner, one place and one cost.</text>
+        <link type="designs" ref="story/KeepStock#a3g32"/>
+        <link type="designs" ref="story/ReceiveShipments#achmk"/>
+        <link type="designs" ref="story/MaintainAssets#a58u9"/>
+        <link type="implements" artifact="entity:mantle.product.asset.Asset"/>
+        <link type="implements" artifact="field:mantle.product.asset.Asset.ownerPartyId"/>
+    </statement>
+    <statement id="dvpe6">
+        <text>Asset has a quantity on hand and a quantity available to promise, which is less by what is
+            reserved.</text>
+        <link type="designs" ref="story/PlaceOrder#all7a"/>
+        <link type="designs" ref="story/KeepStock#aj5i4"/>
+        <link type="implements" artifact="field:mantle.product.asset.Asset.quantityOnHandTotal"/>
+        <link type="implements" artifact="field:mantle.product.asset.Asset.availableToPromiseTotal"/>
+    </statement>
+    <statement id="d06ld">
+        <text>Asset Detail is one change of these quantities with its cause: a receipt, an issue, a reservation, a
+            count or a move.</text>
+        <link type="designs" ref="story/KeepStock#aewjy"/>
+        <link type="designs" ref="story/KeepStock#aj5i4"/>
+        <link type="implements" artifact="entity:mantle.product.asset.AssetDetail"/>
+    </statement>
+    <statement id="d44sr">
+        <text>Asset is in a location of a facility, on its own or in a Container.</text>
+        <link type="designs" ref="story/KeepStock#a3g32"/>
+        <link type="implements" artifact="field:mantle.product.asset.Asset.locationSeqId"/>
+        <link type="implements" artifact="entity:mantle.product.asset.Container"/>
+    </statement>
+    <statement id="d2kt5">
+        <text>Asset can be of a Lot with its maker, its number and its expiration date, or have a serial number of
+            its own.</text>
+        <link type="designs" ref="story/ReceiveShipments#azyi2"/>
+        <link type="designs" ref="story/KeepStock#a3gl0"/>
+        <link type="implements" artifact="entity:mantle.product.asset.Lot"/>
+        <link type="implements" artifact="field:mantle.product.asset.Lot.expirationDate"/>
+        <link type="implements" artifact="field:mantle.product.asset.Asset.serialNumber"/>
+    </statement>
+    <statement id="da3vn">
+        <text>Asset's status says whether it may be used: available, in quarantine, scrapped and others.</text>
+        <link type="designs" ref="story/KeepStock#aqeu3"/>
+        <link type="designs" ref="story/KeepStock#auoo0"/>
+        <link type="designs" ref="story/AssureQuality#ayvt1"/>
+        <link type="implements" artifact="field:mantle.product.asset.Asset.statusId"/>
+    </statement>
+    <statement id="dx79g">
+        <text>Asset Receipt has what was accepted and rejected, from which order, shipment, return or production
+            order.</text>
+        <link type="designs" ref="story/ReceiveShipments#achmk"/>
+        <link type="designs" ref="story/ReceiveShipments#ag9g5"/>
+        <link type="designs" ref="story/MakeProducts#alshp"/>
+        <link type="implements" artifact="entity:mantle.product.receipt.AssetReceipt"/>
+        <link type="implements" artifact="field:mantle.product.receipt.AssetReceipt.quantityRejected"/>
+    </statement>
+    <statement id="d7umz">
+        <text>Asset Issuance is stock that left, to an order's shipment, a production order, a transfer or
+            maintenance.</text>
+        <link type="designs" ref="story/FulfillOrder#ae5zk"/>
+        <link type="designs" ref="story/MakeProducts#axy6b"/>
+        <link type="designs" ref="story/KeepStock#ahti5"/>
+        <link type="designs" ref="story/MaintainAssets#ax0gp"/>
+        <link type="implements" artifact="entity:mantle.product.issuance.AssetIssuance"/>
+    </statement>
+</data-concept>

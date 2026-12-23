@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-story title="Sales Representative wins customers and Sales Manager follows what is likely to be won"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>From the first word of a prospect to an account that orders. What is offered is told in Quote
+        prices.</description>
+    <activity id="arkls" actors="Prospect">
+        <action>asks about the organization's products, in a form, by mail or at an event</action>
+    </activity>
+    <activity id="aen43" actors="SalesRepresentative">
+        <condition>When a prospect asks, or is found</condition>
+        <action>records the lead and where it came from</action>
+    </activity>
+    <activity id="ae9p7" actors="SalesManager">
+        <action>gives leads and accounts to sales representatives, and passes them on when someone leaves</action>
+    </activity>
+    <activity id="ajchb" actors="SalesRepresentative">
+        <action>talks with the prospect, and records the call and what is next</action>
+    </activity>
+    <activity id="a0a4h" actors="SalesRepresentative">
+        <condition>If there is a need the organization can meet</condition>
+        <action>makes the lead an opportunity with an account</action>
+    </activity>
+    <activity id="aresk" actors="SalesRepresentative">
+        <condition>If there is no need the organization can meet</condition>
+        <action>drops the lead with the reason</action>
+    </activity>
+    <activity id="au34v" actors="SalesRepresentative">
+        <action>records who takes part in the decision, and which competitors are considered</action>
+    </activity>
+    <activity id="acyiz" actors="SalesRepresentative">
+        <condition>When the sale comes nearer or its amount changes</condition>
+        <action>moves the opportunity to its stage and corrects amount and date</action>
+    </activity>
+    <activity id="ayire" actors="SalesRepresentative Customer" detail="story/QuotePrices">
+        <action>agree on prices and terms</action>
+    </activity>
+    <activity id="akugo" actors="SalesRepresentative">
+        <condition>When the prospect has decided</condition>
+        <action>closes the opportunity as won, or as lost with the reason</action>
+    </activity>
+    <activity id="a54po" actors="SalesRepresentative">
+        <condition>If a closed opportunity comes back</condition>
+        <action>reopens it</action>
+    </activity>
+    <break/>
+    <activity id="a731h" actors="SalesManager">
+        <action>sets the pipelines and their stages, the sales teams, and the reasons for a loss</action>
+    </activity>
+    <activity id="ax03g" actors="SalesManager">
+        <action>sets where leads come from, and which address or link leads to which team</action>
+    </activity>
+    <activity id="agt6f" actors="SalesManager">
+        <condition>Before a period</condition>
+        <action>sets targets for teams and sales representatives</action>
+    </activity>
+    <activity id="a2li2" actors="SalesRepresentative SalesManager">
+        <action>say what they expect to win in the period</action>
+    </activity>
+    <activity id="ac6cz" actors="SalesManager">
+        <action>compares targets and forecasts with what was won, and looks into wins and losses</action>
+    </activity>
+</process-story>

@@ -19,6 +19,7 @@ along with this software (see the LICENSE.md file). If not, see
     checks the caller itself, then reads and writes with authorization off. Not exposed to MCP or the assistant (design §1.4). -->
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
 
+    <!-- hemp: mr-mantle:process/KeepConfidential -->
     <service verb="create" noun="PeopleCase" allow-remote="false">
         <description>An employee files a confidential case with their employer: the subject, what happened, the day it happened and
             how they want to be contacted, under a current employment of their own (partyRelationshipId; the only one when empty). Its
@@ -95,6 +96,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>for (const key of Object.keys(found)) ec.context.put(key, found[key])</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/KeepConfidential -->
     <service verb="change" noun="PeopleCase" allow-remote="false">
         <description>A move of a confidential case at the revision read: a handler's start (to In progress), resolve (Resolved, with an
             outcome note), close (closed without action, with a note) and reopen (a resolved case back to In progress); the employee's
@@ -117,6 +119,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="stateText" from="found.stateText"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/KeepConfidential -->
     <service verb="assign" noun="PeopleCaseHandler" allow-remote="false">
         <description>A handler of an open confidential case adds another case handler of the employer (PEOPLE_CASE_HANDLE, working
             for it, never the employee who filed it), who is told on PeopleCaseUpdate; or, with remove, takes a handler off, never the
@@ -139,6 +142,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="removed" from="!!found.removed"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/KeepConfidential -->
     <service verb="add" noun="PeopleCaseTask" allow-remote="false">
         <description>A handler of an open confidential case asks someone for work on it: a task (its name the handler's words, a due
             day) assigned to that person and linked to the case (RequestWorkEffort). The task is protected: left out of the CalDAV
@@ -175,6 +179,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="role" from="found.role"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/KeepConfidential -->
     <service verb="notify" noun="PeopleCaseUpdate" authenticate="anonymous-all" allow-remote="false">
         <description>Internal, for the record notices (mantle.party.CommunicationServices notify#RecordMention and
             notify#RecordFollowers): a note or message on a confidential case tells its people on PeopleCaseUpdate (no push, a title

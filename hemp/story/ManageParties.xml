@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-story title="Employee records the people and organizations the organization deals with"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>A party is a person or an organization. The same record serves whether it is a customer, a
+        supplier, an employee or all of them.</description>
+    <activity id="aw6rl" actors="Employee">
+        <condition>Before a new party is recorded</condition>
+        <action>looks for one that is there already</action>
+    </activity>
+    <activity id="a9viu" actors="Employee">
+        <action>records a person or an organization and the roles they have</action>
+    </activity>
+    <activity id="a1qye" actors="Employee">
+        <action>records their addresses, phone numbers and email addresses, and what each is for</action>
+    </activity>
+    <activity id="arzjs" actors="Employee">
+        <condition>If the party belongs to or works with another one</condition>
+        <action>records the relationship and since when it holds</action>
+    </activity>
+    <activity id="aae3o" actors="Employee">
+        <action>records the numbers others know the party by</action>
+    </activity>
+    <activity id="aqa28" actors="Employee">
+        <action>sorts the party into classes, such as industry or size</action>
+    </activity>
+    <activity id="andcr" actors="PayablesClerk ReceivablesClerk">
+        <action>record the bank accounts and cards the party is paid by or pays with</action>
+    </activity>
+    <break/>
+    <activity id="av421" actors="Employee">
+        <action>keeps contacts in contact books and shares a book with others</action>
+    </activity>
+    <activity id="asxgo" actors="Employee">
+        <condition>If contacts come from elsewhere</condition>
+        <action>imports them from a file, after a look at which are known already</action>
+    </activity>
+    <activity id="acm9x" actors="Employee">
+        <condition>After a call, a meeting or a message</condition>
+        <action>records what was said, for those who may read it</action>
+    </activity>
+    <activity id="abn9j" actors="SalesManager">
+        <condition>If terms hold for more than one order</condition>
+        <action>records the agreement with the party and brings it into effect</action>
+    </activity>
+    <break/>
+    <activity id="ai8w5" actors="Employee">
+        <condition>If two records may be the same party</condition>
+        <action>compares them</action>
+    </activity>
+    <activity id="awlyy" actors="SalesManager">
+        <condition>If they are not the same party</condition>
+        <action>says so, and they are not proposed again</action>
+    </activity>
+    <activity id="a3pd4" actors="SalesManager">
+        <condition>If they are the same party</condition>
+        <action>merges them into the one that is kept</action>
+    </activity>
+    <activity id="ah32n" actors="Employee">
+        <condition>When the organization no longer deals with a party</condition>
+        <action>disables its record</action>
+    </activity>
+</process-story>

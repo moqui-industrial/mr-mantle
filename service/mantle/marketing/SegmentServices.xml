@@ -134,6 +134,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="marketSegmentId" from="found.marketSegmentId"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/FindAudience -->
     <service verb="store" noun="SegmentRules" allow-remote="false">
         <description>One change of a rule segment's native rules (design §4 NativeRules) at the segment's revision: action addClassification or removeClassification (partyClassificationId), addGeo or removeGeo (geoId: an area, or a group of areas), storeDimension (uomDimensionTypeId, uomId, its default when empty, and minValue, maxValue or both, inclusive, min no more than max) or removeDimension. Classification rows are alternatives, geography rows are alternatives, dimension bounds all hold, and the families populated all hold. The definition's revision rises. Needs MARKETING_AUDIENCE_EDIT (PERMISSION_DENIED); refuses RECORD_UNAVAILABLE, SEGMENT_ARCHIVED, KIND_INVALID (a segment of explicit members), RULE_INVALID, REVISION_REQUIRED and STALE_REVISION.</description>
         <in-parameters>
@@ -185,6 +186,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="filterText" from="found.filterText"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/FindAudience -->
     <service verb="store" noun="SegmentMember" allow-remote="false">
         <description>An explicit member of a segment (design §4 ExplicitMembers; MarketSegmentParty, dated): action add (the default) includes (MspInclude, the default) or excludes (MspExclude, which wins over every match) a party from fromDate (now) until thruDate (none), in a role (none: _NA_); end ends the member's row now. A row is never deleted; a party added again gets a new period. Select the current period by marketSegmentPartyId. The party exists, is not disabled or merged and is not another user's personal contact. The member row's revision (expectedRevision) is named when the row exists. An explicit member subscribes no one. Needs MARKETING_AUDIENCE_EDIT (PERMISSION_DENIED); refuses RECORD_UNAVAILABLE, SEGMENT_ARCHIVED, KIND_INVALID, DATE_INVALID, REVISION_REQUIRED and STALE_REVISION.</description>
         <in-parameters>
@@ -209,6 +211,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="ended" from="found.ended"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/FindAudience -->
     <service verb="evaluate" noun="Segment" allow-remote="false" read-only="true">
         <description>A segment evaluated as of a time (asOf, now by default; design §4 Evaluation): bounded to the organization's audience (its lists' current members, the parties it owns, the segment's explicit members and what the filter's sources discover; AUDIENCE_TOO_LARGE past 5,000), the rule match joined by the explicit inclusions, within the parent's match, less the explicit exclusions; paged (evaluationList; show matched, the default, excluded or all), each row the party, its name, the rule it matched by or the reason it is left out. Nothing is stored and no one is subscribed. Needs MARKETING_AUDIENCE_VIEW (PERMISSION_DENIED); refuses RECORD_UNAVAILABLE, PARENT_CYCLE and SOURCE_UNAVAILABLE (a filter, its own or a parent's, on a source the caller cannot read: no count is answered).</description>
         <in-parameters>
@@ -245,6 +248,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <!-- ===== audience eligibility (design §4 AudiencePreview; impl-marketing §1: what P8 prepares and P11 admits with) ===== -->
+    <!-- hemp: mr-mantle:process/FindAudience -->
     <service verb="preview" noun="Audience" allow-remote="false" read-only="true">
         <description>An audience explained (design §4 AudienceSelection, Eligibility, RecipientPreview): for a topic (topicListId, a Marketing list, not archived) as of a time (asOf, now by default), the people of its lists (listIds; the topic itself when none and no segment) and segments (segmentIds), less those of excludeListIds and excludeSegmentIds, each put in one bucket by precedence: not available (inactive, merged or private), no valid address, suppressed (promotional), withdrawn or not subscribed (the topic's membership, its consent, the purpose by organization, the address's solicitation, another person's withdrawal at the same address), needs evidence (a legacy member with no evidenced grant), duplicate address (one chosen by the lowest party id, deduplicated by normalized address in the organization and channel), eligible (with the untracked flag: no PcpTracking grant). The buckets sum to the matched total (bucketList), with the reasons (reasonList), the memberships and exclusions counted, and the rows paged (recipientList; bucket to show one): names and whole addresses for an audience reader (MARKETING_AUDIENCE_VIEW), for anyone else the address masked and no name or party; a person the caller may not see is a count only. previewKey (from what was asked) and resultHash (from who is eligible) identify the preview for the send prepared from it. Subscribes no one. Needs a Marketing read with MARKETING_AUDIENCE_VIEW, MARKETING_SEND_EDIT or MARKETING_DISPATCH (PERMISSION_DENIED); refuses RECORD_UNAVAILABLE (a list or segment missing, of another organization than the topic's or unowned), LIST_ARCHIVED, SEGMENT_ARCHIVED, CHANNEL_MISMATCH, PURPOSE_INVALID, TOO_MANY_SOURCES (over 20), SOURCE_UNAVAILABLE and AUDIENCE_TOO_LARGE.</description>
         <in-parameters>

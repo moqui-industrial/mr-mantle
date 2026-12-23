@@ -23,6 +23,7 @@
 // organizations; a current StoreStaff row's stores, F51): a binding, a message or a batch outside it is refused as a
 // missing one (RECORD_UNAVAILABLE). A message's text is never returned: its summary is the canonical fields, and its
 // errors a first line. Decimals are read with their methods, never with + or comparison.
+// hemp: mr-mantle:process/TakeChannelOrder
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const stores = ec.resource.script("component://mr-mantle/service/mantle/product/StoreAdmin.js")
 const {find, one, rows, denied, call, ms, dateText, access, json, hash, probe} = lib

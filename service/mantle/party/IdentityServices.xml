@@ -82,6 +82,7 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters><parameter name="eventList" type="List"/></out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/Identity.js').execute('getAccountHistory', context))</script></actions>
     </service>
+    <!-- hemp: mr-mantle:process/GiveAccess -->
     <service verb="store" noun="OrganizationMembership" allow-remote="false">
         <description>A dated relationship of a person to an internal organization the caller administers (relationshipTypeEnumId
             PrtEmployee by default, PrtAgent, PrtMember or PrtRepresentative): a new one from fromDate (now when empty), or with
@@ -198,6 +199,7 @@ along with this software (see the LICENSE.md file). If not, see
         inviter's (ADMIN_IDENTITY_MANAGE, ADMIN_IDENTITY_VIEW to read, an organization in scope); check#InvitationToken,
         get#InvitationSummary, accept#Invitation and confirm#InvitationFactor the token holder's, signed in or not (the token
         route /i/<token>), each checking the token first. A token is never an out-parameter but of reveal#InvitationLink, once. -->
+    <!-- hemp: mr-mantle:process/GiveAccess -->
     <service verb="invite" noun="User" allow-remote="false">
         <description>One staff invitation: emailAddress (an existing person's, partyId, or a new person's with firstName and
             lastName), an internal organization the caller administers, the relationship (relationshipTypeEnumId, PrtEmployee by
@@ -260,6 +262,7 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/Invitations.js').execute('findInvitations', context))</script></actions>
     </service>
+    <!-- hemp: mr-mantle:process/GiveAccess -->
     <service verb="resend" noun="Invitation" allow-remote="false">
         <description>A new token for a pending or expired invitation at its revision (expectedRevision), with a new expiry: the
             earlier token no longer matches. Mailed, or linkPending as invite#User. The proposal and invite#User's
@@ -284,6 +287,7 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/Invitations.js').execute('resendInvitation', context))</script></actions>
     </service>
+    <!-- hemp: mr-mantle:process/GiveAccess -->
     <service verb="revoke" noun="Invitation" allow-remote="false">
         <description>Revoke a pending or expired invitation at its revision, with the reason audit-logged; its token then reads
             as no longer valid. Needs ADMIN_IDENTITY_MANAGE.</description>
@@ -373,6 +377,7 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/Invitations.js').execute('getInvitationSummary', context))</script></actions>
     </service>
+    <!-- hemp: mr-mantle:process/GiveAccess -->
     <service verb="accept" noun="Invitation" authenticate="anonymous-all" allow-remote="false">
         <description>Accept an open invitation as its token's holder: the signed-in account with the invited address, or with no
             one signed in a new account (username, userFullName, newPassword, newPasswordVerify; the invited address, through
@@ -425,6 +430,7 @@ along with this software (see the LICENSE.md file). If not, see
         a global operation, or a removal that ends memberships, is account-wide (ADMIN_IDENTITY_GLOBAL for a shared identity; never
         an account holding a privileged group or sealed permission the caller lacks); nothing that leaves no administration path;
         never the caller's own account. -->
+    <!-- hemp: mr-mantle:process/GiveAccess -->
     <service verb="preview" noun="Lifecycle" allow-remote="false">
         <description>What a lifecycle operation of an identity in scope would do, without doing it: the relationships and
             memberships that end, the credentials and live sessions it revokes (counts and metadata only), whether owned resources
@@ -462,6 +468,7 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/Lifecycle.js').execute('previewLifecycle', context))</script></actions>
     </service>
+    <!-- hemp: mr-mantle:process/GiveAccess -->
     <service verb="start" noun="Lifecycle" allow-remote="false">
         <description>Record a lifecycle operation of an identity in scope and run its steps, each on its own: a disable revokes the
             account's access (the framework's revoke#AccountAccess, its own transaction) and disables it for good, or with a future
@@ -532,6 +539,7 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/Lifecycle.js').execute('findLifecycleOperations', context))</script></actions>
     </service>
+    <!-- hemp: mr-mantle:process/GiveAccess -->
     <service verb="retry" noun="LifecycleStep" allow-remote="false">
         <description>Run a failed or waiting step of an operation in scope again: the account's own step (for a global
             operation the identity in scope and the account-wide rules again), a participant's pause, or a transfer to
@@ -561,6 +569,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- People's entry into the lifecycle (Lifecycle.js; impl-people P7, design-admin §4.1 Provisioning from People): the mr-boss
         tx-commit rule on a People hire or separation calls ironstone.admin.LifecycleServices request#Provisioning or
         request#AccessEnd, which call these with the app's grant proposal. -->
+    <!-- hemp: mr-mantle:process/GiveAccess -->
     <service verb="request" noun="Provisioning" allow-remote="false">
         <description>A People hire's provisioning (an applied hire, EmploymentChange employmentChangeId, whose HR officer asked an
             account for, accessRequested), keyed by the change (operationKey, else people-provision- and its id: a retry answers
@@ -589,6 +598,7 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/Lifecycle.js').execute('requestProvisioning', context))</script></actions>
     </service>
+    <!-- hemp: mr-mantle:process/GiveAccess -->
     <service verb="request" noun="AccessEnd" allow-remote="false">
         <description>A People separation's access end (an applied separation, EmploymentChange employmentChangeId), keyed by the
             change (operationKey, else people-access-end- and its id; a retry answers the first): an Organization removal

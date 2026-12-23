@@ -182,6 +182,7 @@
             <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/Costs.js').execute('approved',context))</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/CostEstimate -->
     <service verb="approve" noun="ProductStandardCost" allow-remote="false">
         <implements service="mantle.product.CostServices.define#StandardCostParameters"/>
         <actions>
@@ -204,12 +205,14 @@
             <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/Costs.js').execute('print',context))</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/CostEstimate -->
     <service verb="preview" noun="ProductCostRollup" transaction="cache" allow-remote="false">
         <implements service="mantle.product.CostServices.define#CostRollupPreviewParameters"/>
         <actions>
             <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/Costs.js').execute('preview',context))</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/CostEstimate -->
     <service verb="save" noun="ProductCostRollup" allow-remote="false">
         <implements service="mantle.product.CostServices.define#CostRollupPreviewParameters"/>
         <actions>

@@ -55,6 +55,7 @@ along with this software (see the LICENSE.md file). If not, see
                 .execute('saveQuoteResponse', input)"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/RequestQuotes -->
     <service verb="submit" noun="QuoteResponse" authenticate="anonymous-all" allow-remote="false">
         <description>The supplier's quote for the request's current revision (confirm, operationId), through store#SupplierQuoteItem
             and store#SupplierQuote on the supplier's claim of that quote: the quote moves to OrderProposed,
@@ -82,6 +83,7 @@ along with this software (see the LICENSE.md file). If not, see
                 .execute('getPublishedPurchaseOrder', input)"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ApprovePurchase -->
     <service verb="acknowledge" noun="PurchaseOrder" authenticate="anonymous-all" allow-remote="false">
         <description>The supplier's acknowledgement of the order's current revision through record#Acknowledgement on its claim of
             that order: accepted, accepted with changes or rejected, its reference, note, each line's promised
@@ -95,6 +97,7 @@ along with this software (see the LICENSE.md file). If not, see
                 .execute('acknowledgePurchaseOrder', input)"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/DropShip -->
     <service verb="report" noun="DropShipDelivery" authenticate="anonymous-all" allow-remote="false">
         <description>A drop-ship supplier's report of what it shipped to the buyer's customer (each line's quantity, tracking code,
             date), kept as the order's content (OctSupplierDeliveryReport) for the buyer to confirm through

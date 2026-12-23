@@ -370,6 +370,7 @@ along with this software (see the LICENSE.md file). If not, see
         ]]></script></actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/ShareCalendar -->
     <service verb="share" noun="Calendar">
         <description>
             Needs manage permission. Opens the calendar to a user, a user group or a party (a person, or an organization
@@ -462,6 +463,7 @@ along with this software (see the LICENSE.md file). If not, see
                 thruDate: thruDate}).call()?.calendarShareId
         ]]></script></actions>
     </service>
+    <!-- hemp: mr-mantle:process/ShareCalendar -->
     <service verb="unshare" noun="Calendar">
         <description>Needs manage permission. Ends (thruDate now) the current shares named by calendarShareId, userId,
             userGroupId or partyId, or with publish=true the publish link; the last manage share of a calendar an
@@ -577,6 +579,7 @@ along with this software (see the LICENSE.md file). If not, see
         ]]></script></actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/ShareCalendar -->
     <service verb="open" noun="PublishedCalendar" authenticate="anonymous-view">
         <description>Opens a published calendar's link that has a password (the public route): the publish token is checked, then
             the password, once, for a grant (ec.resource.makeGrant, an hour, keyed by the share and its password hash) that
@@ -614,6 +617,7 @@ along with this software (see the LICENSE.md file). If not, see
         ]]></script></actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/ShareCalendar -->
     <service verb="get" noun="PublishedCalendarEvents" authenticate="anonymous-view">
         <description>The events of a published calendar for anyone with its link (the public route): the publish token, and for a
             link with a password the grant open#PublishedCalendar gave, are checked before anything is read (no password is
@@ -819,6 +823,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <!-- ========== Subscriptions, export and import (the framework's ICalendar tool) ========== -->
 
+    <!-- hemp: mr-mantle:process/ShareCalendar -->
     <service verb="subscribe" noun="Calendar">
         <description>
             Subscribes the current user to an external calendar: a subscription calendar (kind CalkSubscription, owned by
@@ -858,6 +863,7 @@ along with this software (see the LICENSE.md file). If not, see
         ]]></script></actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/ShareCalendar -->
     <service verb="fetch" noun="CalendarSubscriptions" authenticate="anonymous-all">
         <description>
             The fetch job: each subscription due (never fetched, or fetched refreshMinutes ago; all with force) is read
@@ -1261,6 +1267,7 @@ along with this software (see the LICENSE.md file). If not, see
         ]]></script></actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/ShareCalendar -->
     <service verb="export" noun="Calendar">
         <description>The events of a calendar (view permission; not the cancelled ones) as an iCalendar file, written by the
             framework's ICalendar tool (write, method PUBLISH) from the event maps of
@@ -1289,6 +1296,7 @@ along with this software (see the LICENSE.md file). If not, see
             contentType = 'text/calendar'
         ]]></script></actions>
     </service>
+    <!-- hemp: mr-mantle:process/ShareCalendar -->
     <service verb="import" noun="Calendar">
         <description>Reads an iCalendar file into a calendar (edit permission; not a subscription calendar) through the
             framework's ICalendar tool (parse): new UIDs become events, known ones are updated; an error when the tool is

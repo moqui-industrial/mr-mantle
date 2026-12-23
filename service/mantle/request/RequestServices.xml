@@ -854,6 +854,7 @@ along with this software (see the LICENSE.md file). If not, see
         ]]></script></actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/OpenCase -->
     <service verb="create" noun="IntakeRequest" authenticate="anonymous-all" allow-remote="false">
         <description>
             A request from a project's public form (/r/&lt;token&gt;), for a visitor who is not signed in: the token picks
@@ -1058,6 +1059,7 @@ along with this software (see the LICENSE.md file). If not, see
         ]]></script></actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/OpenCase -->
     <service verb="create" noun="RequestFromEmail" authenticate="anonymous-all" allow-remote="false">
         <description>
             The createRequest action of the mail client's rules (org.moqui.mail.EmailClientServices.run#EmailRules, through

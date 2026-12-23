@@ -14,6 +14,7 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <entities xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-entity-definition.xsd">
+    <!-- hemp: mr-mantle:data-statement/AssetValue#d146u -->
     <entity entity-name="AssetBookEvent" package="mantle.product.asset" cache="never" create-only="true">
         <description>An Accounting book fact with ledger links. Revaluation changes the forward inventory cost without reposting historical movements. Partly issued assets are split to preserve the old asset and its posted history.</description>
         <field name="assetBookEventId" type="id" is-pk="true"/>
@@ -23,6 +24,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="productId" type="id" enable-audit-log="true"/>
         <field name="organizationPartyId" type="id" enable-audit-log="true"/>
         <field name="facilityId" type="id" enable-audit-log="true"/>
+        <!-- hemp: mr-mantle:data-statement/AssetValue#d146u -->
         <field name="eventTypeEnumId" type="id" enable-audit-log="true"/>
         <field name="eventDate" type="date-time" enable-audit-log="true"/>
         <field name="quantity" type="number-decimal" enable-audit-log="true"/>
@@ -32,6 +34,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="amount" type="currency-amount" enable-audit-log="true"/>
         <field name="amountUomId" type="id" enable-audit-log="true"/>
         <field name="productStandardCostId" type="id" enable-audit-log="true"/>
+        <!-- hemp: mr-mantle:data-statement/AssetValue#d146u -->
         <field name="acctgTransId" type="id" enable-audit-log="true"/>
         <field name="assetGlAccountId" type="id" enable-audit-log="true"/>
         <field name="offsetGlAccountId" type="id" enable-audit-log="true"/>
@@ -96,6 +99,7 @@ along with this software (see the LICENSE.md file). If not, see
 <!-- Fixed asset books (mantle.ledger.AssetBookServices, logic in ledger/FixedAssets.js): an organization's book defaults by
     asset class, and the book facts of capitalization, adjustment, disposal, reversal and acquire cost repair on
     AssetBookEvent, which Products' revaluation began. -->
+    <!-- hemp: mr-mantle:data-statement/AssetValue#dyp0m -->
     <entity entity-name="FixedAssetClass" package="mantle.product.asset" cache="never">
         <description>An organization's book defaults for an asset class (the AssetClass enumeration, which named classes
             before and gave no defaults), as dated versions: AssetBookServices.store#Class ends the version in effect where
@@ -110,9 +114,12 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="changeReason" type="text-long" enable-audit-log="true"/>
         <field name="createdByUserId" type="id" create-only="true"/>
+        <!-- hemp: mr-mantle:data-statement/AssetValue#dyp0m -->
         <field name="usefulLifeYears" type="number-integer" enable-audit-log="true"/>
+        <!-- hemp: mr-mantle:data-statement/AssetValue#dyp0m -->
         <field name="salvagePercent" type="number-decimal" enable-audit-log="true">
             <description>The residual value as a percent of the acquire cost</description></field>
+        <!-- hemp: mr-mantle:data-statement/AssetValue#dyp0m -->
         <field name="depreciationTypeEnumId" type="id" enable-audit-log="true"/>
         <field name="taxDepreciationTypeEnumId" type="id" enable-audit-log="true"/>
         <field name="assetGlAccountId" type="id" enable-audit-log="true"/>
@@ -156,14 +163,17 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ========================================================= -->
     <!-- mantle.product.asset -->
     <!-- ========================================================= -->
+    <!-- hemp: mr-mantle:data-statement/Asset#diz0p mr-mantle:data-statement/AssetValue#dtt91 -->
     <entity entity-name="Asset" package="mantle.product.asset" short-alias="assets" cache="never">
         <field name="assetId" type="id" is-pk="true"/>
         <field name="parentAssetId" type="id"/>
         <field name="assetTypeEnumId" type="id"/>
         <field name="classEnumId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/Asset#da3vn -->
         <field name="statusId" type="id" enable-audit-log="true"/>
         <!-- ownerPartyId, facilityId, locationSeqId and lotId are audit-logged on create as well, so a value first set by an
             update is logged too and get#InventoryAtDate reads an asset's place at any time (impl-warehouse P17, F381) -->
+        <!-- hemp: mr-mantle:data-statement/Asset#diz0p -->
         <field name="ownerPartyId" type="id" enable-audit-log="true"/>
         <field name="assetPoolId" type="id" enable-audit-log="update"/>
 
@@ -174,7 +184,9 @@ along with this software (see the LICENSE.md file). If not, see
 
         <field name="hasQuantity" type="text-indicator"><description>If Y asset has a quantity and QOH/ATP may be
             greater than one. If N (default) asset is a single item and may have a serial number, etc.</description></field>
+        <!-- hemp: mr-mantle:data-statement/Asset#dvpe6 -->
         <field name="quantityOnHandTotal" type="number-decimal"/>
+        <!-- hemp: mr-mantle:data-statement/Asset#dvpe6 -->
         <field name="availableToPromiseTotal" type="number-decimal"/>
 
         <field name="originalQuantity" type="number-decimal"/>
@@ -185,6 +197,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="assetName" type="text-medium" enable-audit-log="true"/>
         <field name="comments" type="text-long" enable-audit-log="true"/>
 
+        <!-- hemp: mr-mantle:data-statement/Asset#d2kt5 -->
         <field name="serialNumber" type="text-medium" enable-audit-log="update"/>
         <field name="softIdentifier" type="text-medium"/>
         <field name="activationNumber" type="text-medium"/>
@@ -207,6 +220,7 @@ along with this software (see the LICENSE.md file). If not, see
 
         <field name="facilityId" type="id" enable-audit-log="true">
             <description>Current Facility, where stored.</description></field>
+        <!-- hemp: mr-mantle:data-statement/Asset#d44sr -->
         <field name="locationSeqId" type="id" enable-audit-log="true"/>
         <field name="containerId" type="id" enable-audit-log="update"><description>
             Container stored in, if specified the current facilityId and locationSeqId should come from the container
@@ -223,7 +237,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="acquireOrderItemSeqId" type="id"/>
         <field name="acquireWorkEffortId" type="id"><description>For assets created from production runs, etc.</description></field>
         <field name="acquireShipmentId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/AssetValue#dtt91 -->
         <field name="acquireCost" type="currency-amount" enable-audit-log="update"/>
+        <!-- hemp: mr-mantle:data-statement/AssetValue#dtt91 -->
         <field name="acquireCostUomId" type="id" enable-audit-log="update"/>
 
         <field name="salvageValue" type="currency-amount" enable-audit-log="update"/>
@@ -475,6 +491,7 @@ along with this software (see the LICENSE.md file). If not, see
         </master>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Asset#d06ld -->
     <entity entity-name="AssetDetail" package="mantle.product.asset" create-only="true" cache="never">
         <field name="assetDetailId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id" create-only="true" not-null="true" audit-identity="true"/>
@@ -500,6 +517,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="assetReceiptId" type="id"/>
         <field name="physicalInventoryId" type="id"/>
         <field name="physicalInventoryCountId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/StockCount#d43s6 -->
         <field name="varianceReasonEnumId" type="id"/>
         <field name="description" type="text-medium"/>
         <field name="acctgTransResultEnumId" type="id" create-only="false"/>
@@ -551,9 +569,11 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </extend-entity>
 
+    <!-- hemp: mr-mantle:data-statement/AssetValue#dqhlz -->
     <entity entity-name="AssetDepreciation" package="mantle.product.asset" cache="never">
         <field name="assetId" type="id" is-pk="true"/>
         <field name="timePeriodId" type="id" is-pk="true"/>
+        <!-- hemp: mr-mantle:data-statement/AssetValue#dqhlz -->
         <field name="monthlyDepreciation" type="currency-amount"/>
         <field name="annualDepreciation" type="currency-amount"/>
         <field name="yearBeginDepreciation" type="currency-amount"/>
@@ -719,6 +739,7 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
     -->
 
+    <!-- hemp: mr-mantle:data-statement/Asset#d44sr -->
     <entity entity-name="Container" package="mantle.product.asset" sequence-primary-prefix="C" cache="never">
         <!-- Sequence prefix of "C" is mostly to differentiate from Asset IDs; in inventory situations either may be scanned/entered -->
         <field name="containerId" type="id" is-pk="true"/>
@@ -758,18 +779,21 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Asset#d2kt5 -->
     <entity entity-name="Lot" package="mantle.product.asset" cache="never">
         <field name="lotId" type="id" is-pk="true"/>
         <field name="mfgPartyId" type="id" enable-audit-log="update"/>
         <field name="lotNumber" type="text-short" enable-audit-log="update"/>
         <field name="quantity" type="number-decimal"/>
         <field name="manufacturedDate" type="date-time" enable-audit-log="update"/>
+        <!-- hemp: mr-mantle:data-statement/Asset#d2kt5 -->
         <field name="expirationDate" type="date" enable-audit-log="update"/>
         <relationship type="one" title="Mfg" related="mantle.party.Party" short-alias="mfgParty">
             <key-map field-name="mfgPartyId"/></relationship>
         <index name="LOT_MFG_ID_LOT" unique="true"><index-field name="mfgPartyId"/><index-field name="lotNumber"/></index>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/StockCount#d3726 -->
     <entity entity-name="PhysicalInventory" package="mantle.product.asset" cache="never">
         <field name="physicalInventoryId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id" create-only="true" not-null="true" audit-identity="true"/>
@@ -793,6 +817,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/StockCount#dxfus -->
     <entity entity-name="PhysicalInventoryCount" package="mantle.product.asset" cache="never">
         <field name="physicalInventoryCountId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id" create-only="true" not-null="true" audit-identity="true"/>

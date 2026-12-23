@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-story title="Payables Clerk checks and pays what suppliers bill"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <activity id="ak4ev" actors="Supplier">
+        <condition>When products were delivered or work was done</condition>
+        <action>bills the organization</action>
+    </activity>
+    <activity id="aa969" actors="PayablesClerk">
+        <condition>When a bill comes in</condition>
+        <action>records it with the supplier's own number, once</action>
+    </activity>
+    <activity id="aidhj" actors="PayablesClerk">
+        <condition>If it is agreed that the organization makes the supplier's bill</condition>
+        <action>makes it from what was received</action>
+    </activity>
+    <activity id="aa9g8" actors="Controller">
+        <action>decides how far a bill may differ from what was ordered and received</action>
+    </activity>
+    <activity id="az2um" actors="PayablesClerk">
+        <action>compares the bill with what was ordered and what was received</action>
+    </activity>
+    <activity id="a34n9" actors="PayablesClerk Buyer">
+        <condition>If quantity or price differ by more than is allowed</condition>
+        <action>settle the difference with the supplier while the bill is on hold</action>
+    </activity>
+    <activity id="akkja" actors="PayablesClerk">
+        <condition>If something else is not clear</condition>
+        <action>puts the bill on hold with the reason</action>
+    </activity>
+    <activity id="a22dh" actors="Controller">
+        <condition>When the reason for the hold is settled</condition>
+        <action>releases the bill with a comment, if someone else put it on hold</action>
+    </activity>
+    <activity id="at5ph" actors="Manager">
+        <condition>When the bill is right</condition>
+        <action>approves a bill that someone else recorded</action>
+    </activity>
+    <activity id="art4d" actors="PayablesClerk">
+        <condition>If the supplier owes something back</condition>
+        <action>sets the supplier's credit against what is to be paid</action>
+    </activity>
+    <break/>
+    <activity id="akx9g" actors="PayablesClerk">
+        <condition>When bills are about to be due, or a discount is about to end</condition>
+        <action>chooses which bills are paid, from which account and on what day</action>
+    </activity>
+    <activity id="an70q" actors="Controller">
+        <action>approves the payments that someone else chose</action>
+    </activity>
+    <activity id="am20v" actors="PayablesClerk">
+        <condition>On the day of payment</condition>
+        <action>pays each supplier, by check or by bank transfer</action>
+    </activity>
+    <activity id="a9fqb" actors="PayablesClerk">
+        <action>hands the bank the file of transfers it is to make, or of checks it is to expect</action>
+    </activity>
+    <activity id="azvg1" actors="PayablesClerk">
+        <condition>If the bank returns a payment</condition>
+        <action>has the supplier's account details corrected and pays the bill again</action>
+    </activity>
+    <activity id="a454x" actors="PayablesClerk">
+        <condition>If a payment was wrong or a check was lost</condition>
+        <action>voids it, and its bills are open again</action>
+    </activity>
+</process-story>

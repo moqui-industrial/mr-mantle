@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Authorize a customer's return" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/ReturnProducts#ad7h7"/>
+    <link type="designs" ref="story/ReturnProducts#acibh"/>
+    <link type="designs" ref="story/ReturnProducts#a5v7w"/>
+    <link type="designs" ref="story/ReturnProducts#alpp0"/>
+    <link type="designs" ref="story/ReturnProducts#aq8y7"/>
+    <link type="implements" artifact="service:mantle.order.ReturnPolicyServices.submit#CustomerReturn"/>
+    <link type="implements" artifact="service:mantle.order.ReturnPolicyServices.evaluate#ReturnPolicy"/>
+    <link type="implements" artifact="service:mantle.order.ReturnPolicyServices.request#ReturnException"/>
+    <link type="implements" artifact="service:mantle.order.ReturnPolicyServices.decide#ReturnException"/>
+    <link type="implements" artifact="service:mantle.order.ReturnPolicyServices.authorize#Return"/>
+    <link type="implements" artifact="seca:component://mr-mantle/service/OrderReturn.secas.xml#ReturnApprovedProcess"/>
+    <link type="implements" artifact="service:mantle.order.ReturnPolicyServices.send#ReturnAuthorization"/>
+    <link type="implements" artifact="service:mantle.shipment.WarehouseTaskServices.request#ReturnLabel"/>
+    <trigger>A customer asks for a return, or a clerk records one.</trigger>
+    <step id="t1geg"><text>Allow no more than was shipped and invoiced, less what was returned before.</text></step>
+    <step id="tz6fh"><text>Compare each line with the policy: the days since it was shipped or delivered, the reason
+        and what the customer wants. It is allowed, looked at by a person, possible as an exception, or not
+        allowed.</text></step>
+    <step id="tiesa"><text>Have an exception decided before the return goes on.</text></step>
+    <step id="tb05f"><text>Approve the return with the date it is valid until.</text></step>
+    <step id="t1hy1"><text>Create the shipment it is expected with.</text></step>
+    <step id="tjj01"><text>Send the customer the authorization.</text></step>
+    <step id="t9t8x"><text>If asked, buy a label for the way back.</text></step>
+</process-outline>

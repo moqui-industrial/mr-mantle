@@ -226,6 +226,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="canLink" from="found.canLink"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ApproveMarketing -->
     <service verb="start" noun="Campaign" allow-remote="false">
         <description>Starts an approved campaign (Approved to In progress, its start date now): it needs the approval of its current revision (APPROVAL_REQUIRED); STATUS_INVALID otherwise. At the revision read (expectedRevision: REVISION_REQUIRED, STALE_REVISION). Needs MARKETING_CAMPAIGN_EDIT on a campaign of the scope (PERMISSION_DENIED, RECORD_UNAVAILABLE).</description>
         <in-parameters>
@@ -376,6 +377,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <!-- ===== P2: approvals (design §3 Approvals; F42, §4 Nov 11; MarketingApprovals.js) ===== -->
+    <!-- hemp: mr-mantle:process/ApproveMarketing -->
     <service verb="request" noun="MarketingApproval" allow-remote="false">
         <description>Asks for approval of a target at its current revision (targetKind campaign; send P8; automation P11: a draft automation with what approval needs, an approved campaign, a ready promotional profile, a send step and its trigger's source, MARKETING_SEND_EDIT): a planned campaign (STATUS_INVALID) with what approval needs (NOT_READY naming it: an organization, dates, a budget currency, a manager), none pending at that revision (APPROVAL_PENDING); a stale targetRevision when given STALE_REVISION. The request is an Approval of the target's kind (MakCampaign, MakSend, MakAutomation, MakPage; mantle.approval) at the revision, and who may decide it told: the holders of MARKETING_APPROVE who work for the organization (MarketingCampaignApproval, its title the campaign's name and revision), its authors and the requester left out unless the one-person-team flag lets them decide; a failed notice is logged. Needs the author's edit permission (MARKETING_CAMPAIGN_EDIT) on a target of the scope (RECORD_UNAVAILABLE).</description>
         <in-parameters>
@@ -396,6 +398,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="notifiedCount" from="found.notifiedCount"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ApproveMarketing -->
     <service verb="decide" noun="MarketingApproval" allow-remote="false">
         <description>A decision on the pending request of a target (design §3 Approvals): approve or refuse (REASON_REQUIRED for a refusal; DECISION_INVALID) at the revision named (REVISION_REQUIRED; STALE_REVISION naming the current one), the target read locked so a draft is decided once (ALREADY_DECIDED; APPROVAL_NOT_REQUESTED when none is pending). An author (who started it, made its current revision's material change, or asked) never decides their own (SELF_APPROVAL) unless the organization's MarketingPolicy has the one-person-team flag on, for a campaign or a send to fewer than 500 recipients, recorded as a self-approval (the decision's isSelfApproved). The decision is the engine's (mantle.approval decide: NOT_APPROVER for a holder not admitted to the step); an approval checks what approval needs again (NOT_READY) and, once every step the organization's rules ask is approved (complete), approves the campaign (Planned to Approved); a refusal leaves it planned. The approvers' notices are read. Needs MARKETING_APPROVE (PERMISSION_DENIED) on a target of the scope (RECORD_UNAVAILABLE).</description>
         <in-parameters>
@@ -535,6 +538,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="pendingCount" from="found.pendingCount"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ApproveMarketing -->
     <service verb="store" noun="MarketingPolicy" allow-remote="false">
         <description>A new MarketingPolicy for an organization from now, ending the one in effect (named as read: expectedPolicyId, empty for the first; STALE_REVISION otherwise): its currency, the one-person-team flag (selfApprovalAllowed, off by default), whether a manager is required, the audience limit, frequency cap and retention days, why it starts (changeReason), the test allowlist of a send's test message (P8: at most ten addresses, VALUE_INVALID), and its tracking settings (P15: the external hosts a tracking link may lead to, at most twenty host names, VALUE_INVALID; whether public tracking sets a visitor key). Refuses as preview#MarketingPolicy.</description>
         <in-parameters>

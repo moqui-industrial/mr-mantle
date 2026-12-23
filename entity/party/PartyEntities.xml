@@ -91,6 +91,7 @@ along with this software (see the LICENSE.md file). If not, see
     as submitted: the framework's update#FormResponse and delete#FormResponse refuse it (FormPublication.eecas.xml,
     mantle.party.FormPublicationServices.guard#FormResponse). Case feedback's delivery policy and follow-up are
     Customer Service's (entity/request/SupportEntities.xml). -->
+    <!-- hemp: mr-mantle:data-statement/Form#dye3t -->
     <entity entity-name="FormPublication" package="mantle.party" cache="never">
         <description>A DbForm offered for a purpose by an organization: its context record when the publication is of one
             (a campaign, an event; empty for case feedback, whose invitations carry their own), the PASS site it is answered
@@ -198,6 +199,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Form#d94c6 -->
     <entity entity-name="FormSubmission" package="mantle.party" cache="never">
         <description>impl-marketing P12 (design-drawers-commons §19; design-marketing §13 SubmitForm): one accepted public answer of a
             publication (mantle.party.FormPublicationServices accept#Submission): the response it made (formResponseId, read with the
@@ -243,6 +245,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Form#d4dgf -->
     <entity entity-name="FormInvitation" package="mantle.party" cache="never">
         <description>One recipient's invitation to answer a publication once: the recipient (partyId, the party the answer is
             of: a case's customer) and who it is sent to (contactPartyId, emailAddress), its context record (contextRecordEntityName
@@ -499,6 +502,7 @@ along with this software (see the LICENSE.md file). If not, see
     by the job with backoff, a permanent one stops, and an uncertain one waits for review, never a blind resend. Its first
     source is Shop's download-ready notice; Commerce's review requests and cart recovery and Shop's renewal notices follow.
     The existing store emails keep their own senders until Comms moves them (impl-shop §4). -->
+  <!-- hemp: mr-mantle:data-statement/Message#dhe2g -->
   <entity entity-name="MessageDelivery" package="mantle.party" cache="never">
     <description>One message to one recipient for one event: the event (its source's key, such as
       shopDownloads:ORDER), the recipient (a party and the address it went to), the channel and template key, the consent
@@ -530,8 +534,10 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="receiptDate" type="date-time"/>
     <field name="parametersJson" type="text-very-long"><description>The template's body parameters as handed off, without
       secrets kept elsewhere (a link's token is put in only for the send and never stored).</description></field>
+    <!-- hemp: mr-mantle:data-statement/Message#dbz9z -->
     <field name="transactional" type="text-indicator"><description>Y for a notice of the recipient's own purchase or
       account, which needs no marketing consent.</description></field>
+    <!-- hemp: mr-mantle:data-statement/Message#dbz9z -->
     <field name="consentPurposeEnumId" type="id"><description>What a promotional delivery's consent is asked by, as queued: the
       purpose (PartyConsentPurpose)</description></field>
     <field name="consentOptOut" type="text-indicator"><description>Y: it goes unless the purpose is withdrawn for its site (a notice
@@ -652,6 +658,7 @@ along with this software (see the LICENSE.md file). If not, see
     </seed-data>
   </entity>
 
+  <!-- hemp: mr-mantle:data-statement/Message#dzzf4 -->
   <entity entity-name="MessageDeliveryAttempt" package="mantle.party" cache="never">
     <description>One hand-off of a delivery to its channel: when, the outcome (sent, retryable, permanent, uncertain,
       suppressed; pending from its claim until the hand-off's answer is recorded; abandoned when a run found its lease ended and
@@ -680,6 +687,7 @@ along with this software (see the LICENSE.md file). If not, see
     from list membership and consent. A subscription never ends one; only a holder of MESSAGE_SUPPRESSION_REVIEW ends one, with new
     evidence, and the row and its source event stay. mantle.party.MessageServices find#Suppressions, store#Suppression and
     check#Suppressions; attempt#Delivery refuses a suppressed destination. -->
+  <!-- hemp: mr-mantle:data-statement/Consent#dh14h -->
   <entity entity-name="MessageSuppression" package="mantle.party" cache="never">
     <description>A block on one destination of a channel (an email address, normalized: trimmed and in lower case), for every
       organization (organizationPartyId empty) or one, by its reason (a hard bounce, a complaint, staff, repeated soft failures)
@@ -701,6 +709,7 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="thruDate" type="date-time"/>
     <field name="createdByUserId" type="id"/>
     <field name="endedByUserId" type="id"/>
+    <!-- hemp: mr-mantle:data-statement/Consent#d5jlw -->
     <field name="endEvidenceText" type="text-long"/>
     <relationship type="one" title="MessageDeliveryChannel" related="moqui.basic.Enumeration">
       <key-map field-name="channelEnumId" related="enumId"/>
@@ -746,6 +755,7 @@ along with this software (see the LICENSE.md file). If not, see
     changed (a change is a new draft, published at its own date, which ends the one before). mantle.party.MessageServices
     find#Templates, create#Template, store#Template, store#TemplateContent, preview#Template, publish#Template, end#Template
     (MessageTemplates.js). -->
+  <!-- hemp: mr-mantle:data-statement/Message#dtuj0 -->
   <entity entity-name="MessageTemplate" package="mantle.party" cache="never">
     <description>A reusable message of an organization: its name, channel (MessageDeliveryChannel), purpose (MessageTemplatePurpose:
       promotional or transactional, different kinds of one library, not delivery permissions), locale, its EmailTemplate for email
@@ -788,6 +798,7 @@ along with this software (see the LICENSE.md file). If not, see
     </seed-data>
   </entity>
 
+  <!-- hemp: mr-mantle:data-statement/Message#dtuj0 -->
   <entity entity-name="MessageTemplateContent" package="mantle.party" cache="never">
     <description>One dated content of a template: its subject and preheader, the body as a dbresource:// file named .html.fancy-locked
       and the text alternative as a .fancy-locked file (F78: the locked renderer renders by location with an explicit map, so each
@@ -821,6 +832,7 @@ along with this software (see the LICENSE.md file). If not, see
     owns), with the sender, reply-to, purpose, throttle, quiet hours, tracking policy, bounce domain and permitted site; a profile shows
     readiness, never a host or credential. find#SendingProfiles, get#SendingProfile, store#SendingProfile, check#SendingProfile
     (MessageSendingProfiles.js). -->
+  <!-- hemp: mr-mantle:data-statement/Message#dbdfs -->
   <entity entity-name="MessageSendingProfile" package="mantle.party" cache="never">
     <description>A sending profile of an organization: its name, channel, the relay it sends through (emailServerId: an EmailServer no
       mail account owns), the sender (fromAddress, fromName) and reply-to, its purpose (MessageTemplatePurpose; empty: both), a throttle
@@ -875,6 +887,7 @@ along with this software (see the LICENSE.md file). If not, see
   <!-- The ledger's receipts (F14): the later facts of a delivery apart from its hand-off, each kind recorded once; and each report
     the intake read (process#DeliveryReport; MessageDeliveryReports.js), so a report read again changes nothing and the ones it
     could not read stay listed. -->
+  <!-- hemp: mr-mantle:data-statement/Message#d2u2v -->
   <entity entity-name="MessageDeliveryReceipt" package="mantle.party" cache="never">
     <description>One later fact of a delivery, once per kind (MessageDeliveryReceipt: delivered, soft bounce, hard bounce,
       complaint): when, the report it came from and its safe detail (a status code and the remote server's diagnostic).</description>
@@ -956,12 +969,15 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ========================================================= -->
     <!-- mantle.party -->
     <!-- ========================================================= -->
+    <!-- hemp: mr-mantle:data-statement/Party#dzl4a -->
     <entity entity-name="Party" package="mantle.party" short-alias="parties">
         <field name="partyId" type="id" is-pk="true"/>
         <field name="pseudoId" type="text-short" default="partyId"/>
         <field name="partyTypeEnumId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/Party#dwtww -->
         <field name="disabled" type="text-indicator" enable-audit-log="true" default="'N'"/>
         <field name="customerStatusId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/Party#d5h2x -->
         <field name="ownerPartyId" type="id" enable-audit-log="update" default="'_NA_'">
             <description>If applicable, such as for customer records, the other Party that 'owns' the data for this Party.</description></field>
         <field name="externalId" type="id"/>
@@ -971,7 +987,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="shippingInstructions" type="text-long"/>
         <field name="hasDuplicates" type="text-indicator"/>
         <field name="lastDupCheckDate" type="date-time"/>
+        <!-- hemp: mr-mantle:data-statement/Party#dwtww -->
         <field name="mergedToPartyId" type="id"/><!-- no fk to avoid circular dependency, set automatically -->
+        <!-- hemp: mr-mantle:data-statement/Party#d5h2x -->
         <field name="privateOwnerUserId" type="id" enable-audit-log="update">
             <description>For a personal contact, the user it belongs to: only that user sees the party (the MANTLE_USER_ORG and
                 MANTLE_ACTIVE_ORG entity filters, and the party finds, searches, lookups and duplicate services). Empty for a
@@ -1093,6 +1111,7 @@ along with this software (see the LICENSE.md file). If not, see
         </master>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Party#dzl4a -->
     <entity entity-name="Organization" package="mantle.party">
         <field name="partyId" type="id" is-pk="true"/>
         <field name="organizationName" type="text-medium"/>
@@ -1105,6 +1124,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="PTY_ORG_NAME_IDX"><index-field name="organizationName"/></index>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Party#dzl4a -->
     <entity entity-name="Person" package="mantle.party">
         <field name="partyId" type="id" is-pk="true"/>
         <field name="salutation" type="text-medium"/>
@@ -1206,6 +1226,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Party#d32mu -->
     <entity entity-name="PartyClassification" package="mantle.party" cache="true">
         <field name="partyClassificationId" type="id" is-pk="true"/>
         <!-- Retyping a shared class could move every historical period into a conflicting schedule. -->
@@ -1241,6 +1262,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Party#d32mu -->
     <entity entity-name="PartyClassificationAppl" package="mantle.party">
         <description>A classification period belongs to one party, with at most one active class of each type.
             A correction retains the period ID. A return after a gap starts a new period.</description>
@@ -1298,6 +1320,7 @@ along with this software (see the LICENSE.md file). If not, see
         </index>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Consent#dd2yf mr-mantle:data-statement/Consent#dmxic -->
     <entity entity-name="PartyConsent" package="mantle.party" cache="never">
         <description>A party's consent, granted or withdrawn, for a purpose (marketing email, SMS, phone, data processing):
             for one of its addresses (contactMechId) or the party as a whole (none), and for a list subscription change
@@ -1313,7 +1336,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="purposeEnumId" type="id"/>
         <field name="statusId" type="id"/>
         <field name="consentDate" type="date-time" default="ec.user.nowTimestamp"/>
+        <!-- hemp: mr-mantle:data-statement/Consent#d5b0v -->
         <field name="sourceEnumId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/Consent#d5b0v -->
         <field name="evidenceText" type="text-long"><description>What shows the consent or its withdrawal: the form and
             its wording, the import file, the message whose link was used</description></field>
         <field name="contactListId" type="id"><description>Set on a list subscription change</description></field>
@@ -1430,6 +1455,7 @@ along with this software (see the LICENSE.md file). If not, see
         </index>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Party#dca42 -->
     <entity entity-name="PartyIdentification" package="mantle.party">
         <description>An identifier of a party, a row for each: a renewed document, or a second identifier of a type, is another
             row (plans/archive/Data-Model-Review.md K2, 12 #1). A reader of "the" identifier of a type takes the open or latest
@@ -1474,6 +1500,7 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
 
+    <!-- hemp: mr-mantle:data-statement/Party#drbdk -->
     <entity entity-name="PartyNotDuplicate" package="mantle.party" cache="never">
         <description>A decision that two parties are not duplicates (mantle.party.DuplicateServices mark#PartyNotDuplicate and
             unmark#PartyNotDuplicate). The duplicate services leave the pair out: find#PartyDuplicates, find#PartyHasDuplicates,
@@ -1493,6 +1520,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="PTY_NOTDUP_OTHER"><index-field name="otherPartyId"/></index>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Employment#dvv12 mr-mantle:data-statement/Party#d3k7x -->
     <entity entity-name="PartyRelationship" package="mantle.party">
         <field name="partyRelationshipId" type="id" is-pk="true"/>
         <field name="relationshipTypeEnumId" type="id"/>
@@ -1548,6 +1576,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Party#djff4 -->
     <entity entity-name="PartyRole" package="mantle.party">
         <field name="partyId" type="id" is-pk="true"/>
         <field name="roleTypeId" type="id" is-pk="true"/>
@@ -1569,6 +1598,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Party#djff4 -->
     <entity entity-name="RoleType" package="mantle.party" cache="true">
         <!-- NOTE: RoleType is not moved to Enumeration because there are many of them (ID conflicts) and it is referred to in many places. -->
         <field name="roleTypeId" type="id" is-pk="true"/>

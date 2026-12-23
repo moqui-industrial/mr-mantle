@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-story title="Recruiter and Applicant come to an agreement on employment"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <activity id="aspn3" actors="Manager">
+        <condition>When there is more work than people</condition>
+        <action>asks for a position, with what it is for and what it needs</action>
+    </activity>
+    <activity id="ayzry" actors="HumanResourcesManager">
+        <action>plans the position and asks for its approval</action>
+    </activity>
+    <activity id="amo2e" actors="Manager">
+        <action>approves the position</action>
+    </activity>
+    <activity id="a6i6z" actors="Recruiter">
+        <action>opens the position for applications and describes it</action>
+    </activity>
+    <activity id="as33i" actors="Recruiter">
+        <action>makes it known where people look for work</action>
+    </activity>
+    <activity id="atdpp" actors="Applicant">
+        <action>applies with a resume</action>
+    </activity>
+    <activity id="ahnbv" actors="Recruiter">
+        <action>reads the applications and decides who goes on</action>
+    </activity>
+    <activity id="aqtpr" actors="Recruiter">
+        <condition>If an applicant does not fit</condition>
+        <action>tells them so</action>
+    </activity>
+    <break/>
+    <activity id="aa8nz" actors="Recruiter Applicant">
+        <condition>If an applicant fits</condition>
+        <action>agree on a time to meet, and with whom</action>
+    </activity>
+    <activity id="aaahh" actors="Manager Employee">
+        <condition>After the interview</condition>
+        <action>record, each for themselves, what they think of the applicant</action>
+    </activity>
+    <break/>
+    <activity id="acfrm" actors="Recruiter">
+        <condition>When an applicant is chosen</condition>
+        <action>writes an offer with the position, the pay and the first day</action>
+    </activity>
+    <activity id="ay478" actors="HumanResourcesManager">
+        <condition>Before the offer goes out</condition>
+        <action>approves it</action>
+    </activity>
+    <activity id="azfvj" actors="Recruiter">
+        <action>sends the applicant the letter with the offer</action>
+    </activity>
+    <activity id="aovi4" actors="Applicant">
+        <condition>Before the offer runs out</condition>
+        <action>accepts or declines it</action>
+    </activity>
+    <activity id="a8e57" actors="HumanResourcesManager" detail="story/EmployPeople">
+        <condition>If the applicant accepts</condition>
+        <action>employs them on the terms of the offer</action>
+    </activity>
+</process-story>

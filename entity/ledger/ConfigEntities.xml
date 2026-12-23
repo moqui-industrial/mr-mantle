@@ -14,10 +14,13 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <entities xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-entity-definition.xsd">
+    <!-- hemp: mr-mantle:data-statement/AccountingSettings#djcm6 -->
     <entity entity-name="AccountingLock" package="mantle.ledger.config" cache="never">
         <field name="accountingLockId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id" enable-audit-log="true"/>
+        <!-- hemp: mr-mantle:data-statement/AccountingSettings#djcm6 -->
         <field name="lockScope" type="text-short" enable-audit-log="true"/>
+        <!-- hemp: mr-mantle:data-statement/AccountingSettings#djcm6 -->
         <field name="lockThroughDate" type="date" enable-audit-log="true"/>
         <field name="isHard" type="text-indicator" enable-audit-log="true"/>
         <field name="changeReason" type="text-medium" enable-audit-log="true"/>
@@ -28,6 +31,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/AccountingSettings#djcm6 -->
     <entity entity-name="AccountingLockException" package="mantle.ledger.config" cache="never">
         <field name="accountingLockExceptionId" type="id" is-pk="true"/>
         <field name="accountingLockId" type="id" enable-audit-log="true"/>
@@ -51,6 +55,7 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <!-- A rate a provider proposed (refresh#Rates); it is active only when a finance user accepts it (store#Rate). -->
+    <!-- hemp: mr-mantle:data-statement/AccountingSettings#d8v9v -->
     <entity entity-name="CurrencyRateProposal" package="mantle.ledger.config" cache="never">
         <field name="currencyRateProposalId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id"/>
@@ -61,6 +66,7 @@ along with this software (see the LICENSE.md file). If not, see
             start</description></field>
         <field name="rateSource" type="text-medium"/>
         <field name="providerServiceName" type="text-medium"/>
+        <!-- hemp: mr-mantle:data-statement/AccountingSettings#d8v9v -->
         <field name="statusId" type="id"><description>RateProposed, RateAccepted or RateRejected</description></field>
         <field name="fetchedDate" type="date-time"/>
         <field name="fetchedByUserId" type="id"/>
@@ -112,6 +118,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ========================================================= -->
     <!-- mantle.ledger.config -->
     <!-- ========================================================= -->
+    <!-- hemp: mr-mantle:data-statement/GlAccount#dsymj -->
     <entity entity-name="AssetTypeGlAccount" package="mantle.ledger.config" use="configuration">
         <description>Found by assetId, then by assetTypeEnumId and classEnumId, then by just assetTypeEnumId</description>
         <!--
@@ -292,6 +299,7 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
     -->
 
+    <!-- hemp: mr-mantle:data-statement/GlAccount#dsymj -->
     <entity entity-name="GlAccountTypeDefault" package="mantle.ledger.config" use="configuration">
         <field name="glAccountTypeEnumId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id" is-pk="true"/>
@@ -327,6 +335,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="INV_TT_ORG_TYPE"><index-field name="organizationPartyId"/><index-field name="invoiceTypeEnumId"/></index>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/GlAccount#dsymj -->
     <entity entity-name="ItemTypeGlAccount" package="mantle.ledger.config" use="configuration">
         <field name="itemTypeGlAccountId" type="id" is-pk="true"/>
         <field name="itemTypeEnumId" type="id"/>
@@ -356,6 +365,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="PMT_INS_GLA_ORG_TYPE"><index-field name="organizationPartyId"/><index-field name="paymentInstrumentEnumId"/></index>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/GlAccount#dsymj -->
     <entity entity-name="PaymentTypeGlAccount" package="mantle.ledger.config" use="configuration">
         <field name="paymentTypeGlAccountId" type="id" is-pk="true"/>
         <field name="paymentTypeEnumId" type="id"/>
@@ -372,6 +382,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="PMT_TYP_GLA_ORG_TYPE"><index-field name="organizationPartyId"/><index-field name="paymentTypeEnumId"/></index>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/GlAccount#dsymj -->
     <entity entity-name="ProductCategoryGlAccount" package="mantle.ledger.config" use="configuration">
         <field name="productCategoryId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id" is-pk="true"/>
@@ -388,6 +399,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.ledger.account.GlAccount"/>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/GlAccount#dsymj -->
     <entity entity-name="ProductGlAccount" package="mantle.ledger.config" use="configuration">
         <field name="productId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id" is-pk="true"/>
@@ -404,6 +416,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.ledger.account.GlAccount"/>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/GlAccount#dsymj -->
     <entity entity-name="TaxAuthorityGlAccount" package="mantle.ledger.config" use="configuration">
         <field name="taxAuthorityGlAccountId" type="id" is-pk="true"/>
         <field name="taxAuthorityId" type="id"/>
@@ -429,11 +442,13 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="VAR_RSN_GLA_ORG"><index-field name="organizationPartyId"/><index-field name="varianceReasonEnumId"/></index>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/AccountingSettings#d07vf -->
     <entity entity-name="PartyAcctgPreference" package="mantle.ledger.config" use="configuration">
         <!-- TODO: consider refactoring to split out frequently updated fields like invoiceLastNumber, orderLastNumber;
             caching dilemma for entity as it contains fields that are used frequently, and others that are
             updated frequently -->
         <field name="organizationPartyId" type="id" is-pk="true"/>
+        <!-- hemp: mr-mantle:data-statement/AccountingSettings#d07vf -->
         <field name="fiscalYearStartMonth" type="number-integer"/>
         <field name="fiscalYearStartDay" type="number-integer"/>
         <field name="realTimeGlSummary" type="text-indicator">
@@ -444,7 +459,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="payrollTaxFormEnumId" type="id"/>
         <field name="taxClassificationEnumId" type="id"/>
         <field name="employerClassEnumId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/AccountingSettings#d07vf -->
         <field name="cogsMethodEnumId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/AccountingSettings#d07vf -->
         <field name="baseCurrencyUomId" type="id"><description>The unit of account currency for the Internal Organization</description></field>
         <field name="localCurrencyUomId" type="id"><description>For unstable local currencies when different from a more stable base currency</description></field>
         <field name="invoiceSequenceEnumId" type="id"/>
@@ -566,6 +583,7 @@ along with this software (see the LICENSE.md file). If not, see
     now of the organization whose PartyAcctgPreference governs it (its own, else the one it inherits through the rollup:
     OrganizationPolicies.js accounting and document); with none every switch is off. invoiceApprovalRequired and allowAccountingSelfApproval stay on PartyAcctgPreference, which
     the approval kind reads. -->
+    <!-- hemp: mr-mantle:data-statement/AccountingSettings#dpruh -->
     <entity entity-name="AccountingPolicy" package="mantle.ledger.config">
         <description>An organization's accounting switches from a date: the posting guard and its required dimensions, the
             forward reposts of issuances and receipts, project cost posting, inventory revaluation, receipt bills for
@@ -573,8 +591,10 @@ along with this software (see the LICENSE.md file). If not, see
             payment gateway and the exchange rate provider. One row is in effect at a time.</description>
         <field name="accountingPolicyId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id" not-null="true" enable-audit-log="true"/>
+        <!-- hemp: mr-mantle:data-statement/AccountingSettings#dpruh -->
         <field name="fromDate" type="date-time" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
+        <!-- hemp: mr-mantle:data-statement/AccountingSettings#dpruh -->
         <field name="postingGuardEnabled" type="text-indicator" default="'N'" enable-audit-log="true">
             <description>Y: every posting is checked for locks, the organization and its dimensions (PostingGuard.js)</description></field>
         <field name="requiredLedgerDimensionsEnabled" type="text-indicator" default="'N'" enable-audit-log="true">
@@ -649,6 +669,7 @@ along with this software (see the LICENSE.md file). If not, see
 <!-- Accounting setup and activation (mantle.ledger.SetupServices store#SetupRun, preview#OpeningBalances,
     import#OpenItems, check#Readiness and activate#Accounting): an organization's one setup run, its opening trial
     balance and the open invoices and bills imported at cutover. -->
+    <!-- hemp: mr-mantle:data-statement/AccountingSettings#dyws5 -->
     <entity entity-name="AccountingSetupRun" package="mantle.ledger.config" cache="never">
         <description>An organization's accounting setup: the chart template it was set up from, the opening day, the
             migration clearing account the opening items and balances post against, and its version, which each change
@@ -661,12 +682,14 @@ along with this software (see the LICENSE.md file). If not, see
             <description>The chart template (a party with the OrgAccountingTemplate role) copied by
                 init#PartyAccountingConfiguration, when the organization had no configuration of its own.</description>
         </field>
+        <!-- hemp: mr-mantle:data-statement/AccountingSettings#dyws5 -->
         <field name="openingDate" type="date" enable-audit-log="true"/>
         <field name="migrationGlAccountId" type="id" enable-audit-log="true"/>
         <field name="runVersion" type="number-integer" enable-audit-log="true"/>
         <field name="createdByUserId" type="id"/>
         <field name="createdDate" type="date-time"/>
         <field name="activatedAcctgTransId" type="id" enable-audit-log="true"/>
+        <!-- hemp: mr-mantle:data-statement/AccountingSettings#dyws5 -->
         <field name="activatedDate" type="date-time" enable-audit-log="true"/>
         <field name="activatedByUserId" type="id" enable-audit-log="true"/>
         <field name="lastImportJson" type="text-very-long">
@@ -707,6 +730,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/AccountingSettings#dyws5 -->
     <entity entity-name="AccountingSetupBalance" package="mantle.ledger.config" cache="never">
         <description>A line of a setup run's opening trial balance: an account's debit or credit balance on the opening
             day, in the base currency. A line on a receivable or payable control account is carried by the open items,

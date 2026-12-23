@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-story title="Customer Service Representative settles what customers ask for"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>A customer's request in the care of customer service is a case. Products that come back are told in
+        Return products, and what people inside the organization ask for in Run projects and Buy products.</description>
+    <activity id="a72oi" actors="Customer">
+        <condition>When something is wrong or they need help</condition>
+        <action>reports it, by mail, on the site or by phone</action>
+    </activity>
+    <activity id="aqt15" actors="CustomerServiceRepresentative">
+        <condition>If it is not clear who is asking</condition>
+        <action>finds the customer, or dismisses the message</action>
+    </activity>
+    <activity id="a5vof" actors="CustomerServiceRepresentative">
+        <action>takes the case, or gives it to someone who can help</action>
+    </activity>
+    <activity id="aargd" actors="CustomerServiceRepresentative Customer">
+        <action>write to each other until it is clear what to do</action>
+    </activity>
+    <activity id="aetuw" actors="CustomerServiceRepresentative">
+        <condition>If others have asked the same</condition>
+        <action>answers with an article, or writes one from the case</action>
+    </activity>
+    <activity id="a1yca" actors="CustomerServiceRepresentative Worker">
+        <condition>If something must be done or mended</condition>
+        <action>agree on the work</action>
+    </activity>
+    <activity id="ahthk" actors="CustomerServiceRepresentative">
+        <condition>If a product fails</condition>
+        <action>decides whether the warranty covers it</action>
+    </activity>
+    <activity id="aifot" actors="ServiceManager">
+        <condition>If the organization is to pay though the warranty does not cover it</condition>
+        <action>approves that or refuses it</action>
+    </activity>
+    <activity id="a5nd0" actors="ServiceManager">
+        <condition>If two cases are about the same</condition>
+        <action>merges them</action>
+    </activity>
+    <activity id="axfst" actors="CustomerServiceRepresentative">
+        <condition>If a case is about two things</condition>
+        <action>splits it</action>
+    </activity>
+    <activity id="a9ts1" actors="CustomerServiceRepresentative">
+        <condition>When the customer has what they need</condition>
+        <action>resolves the case and says how</action>
+    </activity>
+    <activity id="ay8t0" actors="Customer">
+        <condition>If they no longer need it</condition>
+        <action>takes the request back</action>
+    </activity>
+    <activity id="ar2o0" actors="Customer">
+        <condition>If it is not settled after all</condition>
+        <action>says so, and the case goes on</action>
+    </activity>
+    <activity id="adg6j" actors="Customer">
+        <condition>When they are asked</condition>
+        <action>says how well they were helped</action>
+    </activity>
+    <break/>
+    <activity id="abtmr" actors="Employee HumanResourcesManager">
+        <condition>If an employee has a complaint they do not want known</condition>
+        <action>settle it with only those who deal with it knowing</action>
+    </activity>
+</process-story>

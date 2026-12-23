@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Deliver what is downloaded" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/ShopOnline#a7axm"/>
+    <link type="designs" ref="story/ShopOnline#ayvey"/>
+    <link type="implements" artifact="service:mantle.product.ShopFulfillmentServices.fulfill#ShopOrder"/>
+    <link type="implements" artifact="service:mantle.product.ShopFulfillmentServices.fulfill#StoreItems"/>
+    <link type="implements" artifact="service:mantle.product.ShopFulfillmentServices.issue#Download"/>
+    <link type="implements" artifact="service:mantle.product.ShopFulfillmentServices.get#DownloadFile"/>
+    <link type="implements" artifact="service:mantle.product.ShopFulfillmentServices.reconcile#RefundedItem"/>
+    <link type="implements" artifact="seca:component://mr-mantle/service/ShopFulfillment.secas.xml#ShopOrderApprovedFulfillDigital"/>
+    <link type="implements" artifact="seca:component://mr-mantle/service/ShopFulfillment.secas.xml#PaymentRefundedReconcileAccess"/>
+    <link type="implements" artifact="seca:component://mr-mantle/service/ShopFulfillment.secas.xml#ReturnSettledReconcileAccess"/>
+    <trigger>An order of the store with a product that is a file is approved.</trigger>
+    <step id="tmj7y"><text>Collect the payment, invoice the line and apply the payment to the invoice.</text></step>
+    <step id="t3mvx"><text>Complete the line, give the customer access to the file and tell them.</text></step>
+    <step id="t8eoo"><text>Do each step once; after a failure, go on where it stopped.</text></step>
+    <step id="tbp8f"><text>For each download, give a link that works for ten minutes.</text></step>
+    <step id="txmcy"><text>End the access when the product is refunded, returned or its payment no longer covers
+        it.</text></step>
+</process-outline>

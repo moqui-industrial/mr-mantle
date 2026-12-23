@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<data-concept title="What a budget records" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <statement id="duh5c">
+        <text>A budget is of one organization for one period, usually a year, in one currency.</text>
+        <link type="designs" ref="story/PlanBudgets#a7gvb"/>
+        <link type="implements" artifact="entity:mantle.other.budget.Budget"/>
+        <link type="implements" artifact="field:mantle.other.budget.Budget.timePeriodId"/>
+    </statement>
+    <statement id="ddzf8">
+        <text>It has an amount for each account, and can divide it over months or quarters.</text>
+        <link type="designs" ref="story/PlanBudgets#a7gvb"/>
+        <link type="designs" ref="story/PlanBudgets#alfyr"/>
+        <link type="implements" artifact="entity:mantle.other.budget.BudgetItem"/>
+        <link type="implements" artifact="field:mantle.other.budget.BudgetItem.glAccountId"/>
+        <link type="implements" artifact="field:mantle.other.budget.BudgetItem.subTimePeriodId"/>
+    </statement>
+    <statement id="dmfdk">
+        <text>Each revision after the approval keeps the amounts it changed and why, so the budget can be read as it
+            was at any time.</text>
+        <link type="designs" ref="story/PlanBudgets#aofxe"/>
+        <link type="designs" ref="story/PlanBudgets#a4ct7"/>
+        <link type="implements" artifact="entity:mantle.other.budget.BudgetRevision"/>
+        <link type="implements" artifact="entity:mantle.other.budget.BudgetRevisionImpact"/>
+        <link type="implements" artifact="field:mantle.other.budget.BudgetRevisionImpact.revisedAmount"/>
+    </statement>
+    <statement id="dfop3">
+        <text>A policy says what happens when spending passes a percentage of the budget: nothing, a warning or a
+            stop.</text>
+        <link type="designs" ref="story/PlanBudgets#acnm4"/>
+        <link type="implements" artifact="entity:mantle.other.budget.BudgetControlPolicy"/>
+        <link type="implements" artifact="field:mantle.other.budget.BudgetControlPolicy.thresholdPercent"/>
+        <link type="implements" artifact="field:mantle.other.budget.BudgetControlPolicy.actionEnumId"/>
+    </statement>
+    <statement id="dg4f4">
+        <text>A commitment holds the amount of a requested or ordered item until the bill takes its place or it is
+            released.</text>
+        <link type="designs" ref="story/PlanBudgets#a9uj6"/>
+        <link type="designs" ref="story/PlanBudgets#amzjg"/>
+        <link type="implements" artifact="entity:mantle.other.budget.BudgetCommitment"/>
+        <link type="implements" artifact="field:mantle.other.budget.BudgetCommitment.statusId"/>
+        <link type="implements" artifact="field:mantle.other.budget.BudgetCommitment.convertedFromId"/>
+        <link type="implements" artifact="field:mantle.other.budget.BudgetCommitment.overrideReason"/>
+    </statement>
+</data-concept>

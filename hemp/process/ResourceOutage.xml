@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Record that equipment or a facility cannot be used" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/MaintainAssets#ai1i3"/>
+    <link type="designs" ref="story/MakeProducts#ak9cv"/>
+    <link type="implements" artifact="service:mantle.work.ResourceBookingServices.record#ResourceUnavailability"/>
+    <link type="implements" artifact="service:mantle.work.ResourceBookingServices.end#ResourceUnavailability"/>
+    <trigger>Equipment or a facility fails, or is to be closed for a time.</trigger>
+    <step id="t8hhl"><text>When it has an open outage already, link the new report to it.</text></step>
+    <step id="th8z5"><text>Otherwise record the outage with its start and reason, or for a planned closure also its
+        end.</text></step>
+    <step id="t6bej"><text>Keep the bookings it covers, and name them to be looked at.</text></step>
+    <step id="twa4k"><text>End an outage only when someone responsible says it can be used again, with or without
+        restrictions; finishing the repair does not end it.</text></step>
+</process-outline>

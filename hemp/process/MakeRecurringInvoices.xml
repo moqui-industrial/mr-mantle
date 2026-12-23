@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Recurring invoices are drafted on their days" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/BillCustomers#ay2ue"/>
+    <link type="designs" ref="story/BusinessByTheClock#a528r"/>
+    <link type="implements" artifact="service:mantle.account.RecurringInvoiceServices.run#Schedules"/>
+    <link type="implements" artifact="service:mantle.account.RecurringInvoiceServices.generate#Invoices"/>
+    <link type="code" file="service/mantle/account/RecurringInvoices.js"/>
+    <trigger>Every night, or when a person asks for the next period of one schedule.</trigger>
+    <step id="tvueu"><text>For each active schedule find its days up to today in the time zone of its organization
+        that have no invoice yet, at most twelve in a run.</text></step>
+    <step id="tl60h"><text>For each day copy the items of the template invoice into a new draft, without its
+        calculated tax, dated that day and due by the schedule's term.</text></step>
+    <step id="tdi8m"><text>Record the day with its invoice; when the same day is asked for again, answer with that
+        invoice.</text></step>
+    <step id="t41dp"><text>If a day fails, record why, tell those who invoice for the organization, go on with the
+        others and try it again the next night.</text></step>
+    <step id="t9072"><text>Leave the drafts for a person to check, finalize and send.</text></step>
+</process-outline>

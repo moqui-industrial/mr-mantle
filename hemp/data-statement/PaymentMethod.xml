@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<data-concept title="How money is paid, and where it is" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <statement id="dk7xs">
+        <text>A payment method belongs to a party: a bank account, a card and others, from one day until another.</text>
+        <link type="designs" ref="story/SetUpAccounting#ag7ng"/>
+        <link type="designs" ref="story/PayEmployees#a01vj"/>
+        <link type="implements" artifact="entity:mantle.account.method.PaymentMethod"/>
+        <link type="implements" artifact="entity:mantle.account.method.BankAccount"/>
+        <link type="implements" artifact="entity:mantle.account.method.CreditCard"/>
+        <link type="implements" artifact="field:mantle.account.method.PaymentMethod.ownerPartyId"/>
+    </statement>
+    <statement id="dj4ot">
+        <text>A card that is to be used again can be kept by the payment processor, and only its reference there is
+            recorded.</text>
+        <link type="designs" ref="story/SetUpAccounting#at6hs"/>
+        <link type="designs" ref="story/CollectPayments#acagh"/>
+        <link type="implements" artifact="field:mantle.account.method.PaymentMethod.gatewayCimId"/>
+        <link type="implements" artifact="field:mantle.account.method.PaymentMethod.paymentGatewayConfigId"/>
+    </statement>
+    <statement id="di6u1">
+        <text>What the bank reports of an account is kept as lines, each with the bank's own identity and the
+            payment or ledger entry it stands for, or why it has none.</text>
+        <link type="designs" ref="story/ManageCash#ac7rm"/>
+        <link type="designs" ref="story/ManageCash#apv80"/>
+        <link type="designs" ref="story/ManageCash#an6l0"/>
+        <link type="implements" artifact="entity:mantle.account.method.PaymentMethodTrans"/>
+        <link type="implements" artifact="field:mantle.account.method.PaymentMethodTrans.fitId"/>
+        <link type="implements" artifact="field:mantle.account.method.PaymentMethodTrans.paymentId"/>
+        <link type="implements" artifact="field:mantle.account.method.PaymentMethodTrans.noReconcile"/>
+    </statement>
+    <statement id="dw4e7">
+        <text>A statement has its days, an opening and a closing balance and the lines it cleared; a line is cleared
+            by one statement only, and the days of two do not overlap.</text>
+        <link type="designs" ref="story/ManageCash#augba"/>
+        <link type="implements" artifact="entity:mantle.account.method.BankReconciliation"/>
+        <link type="implements" artifact="entity:mantle.account.method.BankReconciliationLine"/>
+        <link type="implements" artifact="field:mantle.account.method.BankReconciliation.openingBalance"/>
+        <link type="implements" artifact="field:mantle.account.method.BankReconciliation.closingBalance"/>
+    </statement>
+    <statement id="dzlag">
+        <text>A rule names a text in the lines of an account and the party whose payments they are.</text>
+        <link type="designs" ref="story/ManageCash#abacs"/>
+        <link type="implements" artifact="entity:mantle.account.method.BankMatchRule"/>
+        <link type="implements" artifact="field:mantle.account.method.BankMatchRule.matchText"/>
+        <link type="implements" artifact="field:mantle.account.method.BankMatchRule.partyId"/>
+    </statement>
+    <statement id="dkn6o">
+        <text>A check number is used once for each bank account.</text>
+        <link type="designs" ref="story/PayBills#am20v"/>
+        <link type="implements" artifact="entity:mantle.account.method.BankAccountCheck"/>
+        <link type="implements" artifact="field:mantle.account.method.BankAccountCheck.checkNumber"/>
+    </statement>
+</data-concept>

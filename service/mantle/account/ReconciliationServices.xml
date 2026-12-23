@@ -24,6 +24,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><script>ec.context.putAll(ec.resource.script("component://mr-mantle/service/mantle/account/BankReconciliation.js")
             .execute("statementDocument", context))</script></actions>
     </service>
+    <!-- hemp: mr-mantle:process/ReconcileBank -->
     <service verb="match" noun="PaymentMethodTransUnmatched">
         <description>Reconcile the open bank lines of a bank account with the one payment or ledger entry each matches: by
             check or reference number, else by amount within lookBackDays before the line. A line with more than one
@@ -429,6 +430,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/account/BankReconciliation.js')
             .execute('linePaymentPreview', context))</script></actions>
     </service>
+    <!-- hemp: mr-mantle:process/ReconcileBank -->
     <service verb="record" noun="BankLinePayment" allow-remote="false">
         <description>Record a bank line that matches nothing as a delivered payment of its amount on its day, through
             create#TransPayment, which posts it and reconciles the line with it: a bank fee to the bank posted to the
@@ -945,6 +947,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:interface/BankStatements -->
     <service verb="preview" noun="CsvStatement" allow-remote="false">
         <description>Read a CSV statement with its column mapping and show its columns and first rows as they would be
             imported, each with its error; nothing is stored. Needs BANK_RECONCILE for the bank account.</description>
@@ -992,6 +995,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="fileErrors" from="parsed.fileErrors"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:interface/BankStatements mr-mantle:process/ReconcileBank -->
     <service verb="review" noun="StatementImport" allow-remote="false">
         <description>Read a statement file (BAI2, OFX or CSV with its mapping) for a bank account and keep it for review:
             each row is new, a duplicate of a line already imported or of a row before it in the file (by its identity: the
@@ -1127,6 +1131,7 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:interface/BankStatements mr-mantle:process/ReconcileBank -->
     <service verb="commit" noun="StatementImport" allow-remote="false">
         <description>Create the new lines of a reviewed statement import, each in its own transaction: a line another
             import created since the review is counted a duplicate, and a line that fails is named and the others go on.
@@ -1412,6 +1417,7 @@ along with this software (see the LICENSE.md file). If not, see
             </entity-find-count>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ReconcileBank -->
     <service verb="finish" noun="Reconciliation" allow-remote="false">
         <description>Finish a statement session: every bank line of the period is cleared by it, each still matched or not
             reconciled with a reason, and the opening balance and the cleared lines add up to the statement's closing
@@ -1565,6 +1571,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="ambiguousCount" from="tested.ambiguousCount"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ReconcileBank -->
     <service verb="apply" noun="Rules" allow-remote="false">
         <description>Reconcile the open bank lines of the organization (or of one bank account) that its rules match
             exactly: one rule with autoApply matches the line, no other rule does, and it finds exactly one payment, which

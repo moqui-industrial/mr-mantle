@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Find the price of a product" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>The one price for a product, a quantity, a date, a seller and a customer. Purchase prices never
+        come from selling prices, nor the other way round.</description>
+    <link type="designs" ref="story/PriceProducts#amh4g"/>
+    <link type="designs" ref="story/PriceProducts#al9y1"/>
+    <link type="designs" ref="story/PriceProducts#anv1u"/>
+    <link type="designs" ref="story/PriceProducts#aadn0"/>
+    <link type="designs" ref="story/PlaceOrder#a8xhk"/>
+    <link type="implements" artifact="service:mantle.product.PriceServices.get#ProductPrice"/>
+    <link type="implements" artifact="service:mantle.product.PriceServices.get#OrderProductPrice"/>
+    <link type="implements" artifact="service:mantle.product.PriceServices.modify#ProductPriceList"/>
+    <link type="code" file="service/mantle/product/PriceResolver.js"/>
+    <trigger>An order line, a quote or a list of products needs a price.</trigger>
+    <step id="txe7d"><text>Take the product's prices that hold on the date, in the currency, for the parties and the
+        store, and from a quantity that is reached.</text></step>
+    <step id="t118n"><text>Prefer the price of an active agreement, then the one made for the most particular case,
+        then the one for the largest quantity, then the latest.</text></step>
+    <step id="tzwpm"><text>When a variant has no price, take the price of the product it is a variant of, and add
+        what its features cost extra.</text></step>
+    <step id="twt32"><text>When there is no current price, take the list price.</text></step>
+    <step id="tvfnf"><text>When a published price list fits, let the first of its rules that fits set the price:
+        from a fixed price, another price, another list or the standard cost, with its percentage, amount, rounding and
+        limits.</text></step>
+    <step id="t74mm"><text>Run the other price modifiers in their order; one that fails is logged and
+        skipped.</text></step>
+    <step id="tqx4g"><text>Tell those who may see it which prices and rules were considered, and why each was taken
+        or not.</text></step>
+</process-outline>

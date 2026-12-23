@@ -13,6 +13,7 @@
 // SUPPORT_CASE_MANAGE or SUPPORT_POLICY_EDIT and the case's organization (FacilityScope requestScope, get#PartyOrganizationInfo); they
 // write the Request through its entity so Mantle's update#Request guard, which refuses a case's due date, resolution or close
 // from any other path, does not stop them. Refusals carry reason codes (EntityLib.denied).
+// hemp: mr-mantle:process/OpenCase
 const queueAccess = ec.resource.script("component://mr-mantle/service/mantle/request/QueueAccess.js")
 const recordNotes = ec.resource.script("component://mr-mantle/service/mantle/record/RecordNotes.js")
 const recordTags = ec.resource.script("component://mr-mantle/service/mantle/record/RecordTags.js")

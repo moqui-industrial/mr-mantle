@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Hand out or erase a member's data" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/DiscussInForum#adnav"/>
+    <link type="designs" ref="story/ModerateForum#ajtir"/>
+    <link type="implements" artifact="service:mantle.forum.OperationServices.request#PersonalDataAction"/>
+    <link type="implements" artifact="service:mantle.forum.OperationServices.decide#DataRequest"/>
+    <link type="code" file="service/mantle/forum/ForumOperations.js"/>
+    <trigger>A member asks for their data, or to have it erased.</trigger>
+    <step id="tk826"><text>Take one open request of each kind at a time.</text></step>
+    <step id="te6fd"><text>Prepare the export at once, without asking anyone.</text></step>
+    <step id="troqv"><text>Have a site owner approve an erasure or refuse it with a reason; the last owner of a site
+        cannot be erased.</text></step>
+    <step id="t7rbp"><text>Take the name, picture and text from the profile, delete drafts and bookmarks, stop the
+        mail and end the membership.</text></step>
+    <step id="tzp8u"><text>Keep the posts and the record of what was done, as those of a former member.</text></step>
+</process-outline>

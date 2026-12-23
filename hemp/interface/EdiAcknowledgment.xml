@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<system-interface title="Acknowledgment by EDI (X12 997)" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>Each side tells the other which documents it could read. It does not say that an order is accepted.
+        docs/EdiX12.md.</description>
+    <link type="designs" ref="story/PlaceOrder#atikl"/>
+    <link type="implements" artifact="service:mantle.edi.EdiServices.record#GroupAcknowledgment"/>
+    <link type="implements" artifact="service:mantle.edi.EdiServices.produce#FunctionalAck"/>
+    <link type="implements" artifact="service:mantle.edi.EdiServices.apply#FunctionalAck"/>
+    <link type="implements" artifact="service:mantle.edi.EdiServices.find#OverdueAcknowledgments"/>
+    <link type="implements" artifact="service:mantle.edi.EdiServices.retry#Document"/>
+    <link type="implements" artifact="service:mantle.edi.EdiServices.retry#Receipt"/>
+    <format>ANSI X12 version 4010, transaction set 997, for each group received; a 997 is never acknowledged
+        itself.</format>
+    <transport>As the partner's connection says.</transport>
+    <field id="f22v4" label="Group">
+        <description>AK102</description>
+        <link type="maps" artifact="field:mantle.edi.EdiGroup.controlNumber"/>
+    </field>
+    <field id="f5hbr" label="Result of the group">
+        <description>AK901: accepted, in part or rejected</description>
+        <link type="maps" artifact="field:mantle.edi.EdiGroup.ackCode"/>
+    </field>
+    <field id="f1hfl" label="Document">
+        <description>AK202</description>
+        <link type="maps" artifact="field:mantle.edi.EdiDocument.controlNumber"/>
+    </field>
+    <field id="f3rmq" label="State of a document">
+        <description>an accepted, rejected or overdue document can be found and sent again</description>
+        <link type="maps" artifact="field:mantle.edi.EdiDocument.statusId"/>
+    </field>
+</system-interface>

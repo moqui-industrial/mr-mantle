@@ -63,6 +63,7 @@ along with this software (see the LICENSE.md file). If not, see
     mantle.work.MaintenanceServices changes it. Equipment work has one primary AssetMaintenance (assetMaintenanceId), which
     follows the root's status; facility work has none and its facility is WorkEffort.facilityId. The organization's work policy is
     a dated MaintenancePolicy row: a change starts a new row and ends the one in effect. -->
+    <!-- hemp: mr-mantle:data-statement/Maintenance#dks3c -->
     <entity entity-name="MaintenanceWorkOrder" package="mantle.work.maintenance" cache="never">
         <description>A maintenance work order: the extension of its root WorkEffort (workEffortId), with its target equipment
             (assetId; a facility's work has none and names WorkEffort.facilityId), its primary AssetMaintenance, its kind, type,
@@ -85,6 +86,7 @@ along with this software (see the LICENSE.md file). If not, see
             to</description></field>
         <field name="cancelReasonEnumId" type="id"/>
         <field name="outcomeEnumId" type="id"><description>MaintenanceOutcome, entered at completion</description></field>
+        <!-- hemp: mr-mantle:data-statement/Maintenance#dks3c -->
         <field name="dispositionEnumId" type="id"><description>MaintenanceDisposition: the resource's state the technician
             declared at completion (completion does not imply restoration)</description></field>
         <field name="costCenterId" type="id" enable-audit-log="update"/>
@@ -200,6 +202,7 @@ along with this software (see the LICENSE.md file). If not, see
     plan's terms ends the term in effect and starts the next, so earlier terms and the work done under them stay as they were. A
     term field left empty takes the model default's value (the plan shows the origin of each). Only
     mantle.work.MaintenancePlanServices writes these; P14 adds the occurrences and sets a generated work order's plan. -->
+    <!-- hemp: mr-mantle:data-statement/Maintenance#d2o6h -->
     <entity entity-name="MaintenanceSchedule" package="mantle.work.maintenance" cache="never">
         <description>A preventive maintenance plan of one piece of equipment (assetId) or one facility (facilityId), never both:
             its name, the equipment model's maintenance default it follows (productMaintenanceId, equipment only), its
@@ -257,6 +260,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Maintenance#d2o6h -->
     <entity entity-name="MaintenanceScheduleTerm" package="mantle.work.maintenance" cache="never">
         <description>A plan's terms from fromDate (the one in effect has no thruDate in the past). One trigger: a calendar
             (intervalQuantity of intervalUomId: days, weeks, months or years; a fixed cadence from firstDueLocal, the first
@@ -272,6 +276,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="maintenanceScheduleId" type="id" not-null="true" create-only="true" audit-identity="true"/>
         <field name="fromDate" type="date-time" not-null="true" enable-audit-log="true" audit-identity="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="update"/>
+        <!-- hemp: mr-mantle:data-statement/Maintenance#d2o6h -->
         <field name="triggerEnumId" type="id" enable-audit-log="update"/>
         <field name="cadenceEnumId" type="id" enable-audit-log="update"/>
         <field name="intervalQuantity" type="number-decimal" enable-audit-log="update"/>
@@ -316,6 +321,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <!-- P14 (design §5.1 occurrences, DueMaintenance, PlanDetail's Due history, §8 PreventiveComplianceReport): an obligation of a
         plan has its own identity, apart from the work that executes it -->
+    <!-- hemp: mr-mantle:data-statement/Maintenance#d3xl8 -->
     <entity entity-name="MaintenanceOccurrence" package="mantle.work.maintenance" cache="never">
         <description>One obligation of a plan, kept once it is acted on: generated (work made for it), completed (that work
             complete or closed), skipped (with a reason), coalesced into a catch-up (coveredByOccurrenceId, whose work counts for it),
@@ -442,6 +448,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="MNT_TEAM_DATE"><index-field name="teamPartyId"/><index-field name="fromDate"/></index>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/ProductionMethod#datqn -->
     <entity entity-name="MethodReleaseDecision" package="mantle.work.method" create-only="true">
         <description>A method's release, what took effect, not a method version: audit references identify the values approved;
             stamped line facts are its children. Its approval is the one approval model's (mantle.approval, kind WakRoutingRelease
@@ -472,6 +479,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- What a work effort of purpose WepRouting (a routing: draft, changeReason) or WepRoutingTask (its operation, or with no
         parent an operation template) has beside a work effort's own fields. Read and written with it by WorkMethods.js, under
         the parameter names of the routing services (methodDraft and the rest). -->
+    <!-- hemp: mr-mantle:data-statement/ProductionMethod#dscq1 -->
     <entity entity-name="WorkEffortMethod" package="mantle.work.method" cache="never">
         <field name="workEffortId" type="id" is-pk="true"/>
         <field name="draft" type="text-indicator" enable-audit-log="true"><description>Y while it has changes no release has
@@ -515,6 +523,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="predecessorWorkEffortId" related="workEffortId"/></relationship>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/ProductionMethod#dscq1 -->
     <entity entity-name="RoutingOperationStandard" package="mantle.work.method" cache="never">
         <description>One operation under one routing approval. A later release closes its period and stamps new standards.</description>
         <field name="routingOperationStandardId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.work.method.RoutingOperationStandard')"/>
@@ -560,9 +569,11 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ========================================================= -->
     <!-- mantle.work.time -->
     <!-- ========================================================= -->
+    <!-- hemp: mr-mantle:data-statement/WorkedTime#dqhtf -->
     <entity entity-name="TimeEntry" package="mantle.work.time" short-alias="timeEntries" cache="never">
         <field name="timeEntryId" type="id" is-pk="true"/>
         <field name="parentEntryId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/WorkedTime#d4xnv -->
         <field name="timesheetId" type="id"/>
         <field name="partyId" type="id"><description>The party performing work (worker, may be the vendor or work for the vendor)</description></field>
         <field name="teamPartyId" type="id"/>
@@ -576,13 +587,16 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="emplPositionClassId" type="id"/>
         <field name="hasModifiedRates" type="text-indicator"><description>Set to Y when *Rate fields are manually set and not from RateAmount lookups</description></field>
         <field name="rateAmountId" type="id"><description>Client/customer hourly RateAmount reference</description></field>
+        <!-- hemp: mr-mantle:data-statement/WorkedTime#dqhtf -->
         <field name="clientHourRate" type="number-decimal"/>
         <field name="vendorRateAmountId" type="id"><description>Vendor/worker hourly RateAmount reference</description></field>
+        <!-- hemp: mr-mantle:data-statement/WorkedTime#dqhtf -->
         <field name="vendorHourRate" type="number-decimal" ai-opt-out="true"><description>The worker's rate, an employee's pay
             rate copied on the entry: opted out of AI (IronStone People PE-21, the user's call of Nov 12, 2026), as a view's alias of
             it is</description></field>
         <field name="fromDate" type="date-time"/>
         <field name="thruDate" type="date-time"/>
+        <!-- hemp: mr-mantle:data-statement/WorkedTime#dqhtf -->
         <field name="hours" type="number-decimal"/>
         <field name="breakHours" type="number-decimal"><description>Non-paid break hours e.g. Lunch</description></field>
         <field name="pieceCount" type="number-decimal"/>
@@ -594,7 +608,9 @@ along with this software (see the LICENSE.md file). If not, see
             AI as vendorHourRate is</description></field>
         <field name="comments" type="text-long"/>
         <field name="facilityId" type="id"><description>Where the work was done; if null and workEffortId is set get from WorkEffort.facilityId</description></field>
+        <!-- hemp: mr-mantle:data-statement/WorkedTime#dqhtf -->
         <field name="workEffortId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/WorkedTime#dxwht -->
         <field name="invoiceId" type="id"/>
         <field name="invoiceItemSeqId" type="id"/>
         <field name="vendorInvoiceId" type="id"/>
@@ -639,12 +655,14 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="vendorPartyId" related="partyId"/></relationship>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/WorkedTime#d4xnv -->
     <entity entity-name="Timesheet" package="mantle.work.time" cache="never">
         <field name="timesheetId" type="id" is-pk="true"/>
         <field name="partyId" type="id"/>
         <field name="clientPartyId" type="id"/>
         <field name="fromDate" type="date-time"/>
         <field name="thruDate" type="date-time"/>
+        <!-- hemp: mr-mantle:data-statement/WorkedTime#d4xnv -->
         <field name="statusId" type="id" enable-audit-log="true"/>
         <field name="comments" type="text-medium"/>
         <relationship type="one" related="mantle.party.Party"/>

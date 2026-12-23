@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Send messages that follow an event" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/RunCampaigns#appcg"/>
+    <link type="implements" artifact="service:mantle.marketing.AutomationServices.activate#Automation"/>
+    <link type="implements" artifact="service:mantle.marketing.AutomationServices.run#AutomationAdmission"/>
+    <link type="implements" artifact="service:mantle.marketing.AutomationServices.admit#SourceEvent"/>
+    <link type="implements" artifact="service:mantle.marketing.AutomationServices.run#AutomationSteps"/>
+    <link type="implements" artifact="service:mantle.marketing.AutomationServices.process#EnrollmentStep"/>
+    <link type="implements" artifact="service:mantle.marketing.AutomationServices.pause#Automation"/>
+    <link type="code" file="service/mantle/marketing/MarketingAutomations.js"/>
+    <trigger>An approved automation is activated by someone who neither wrote nor approved it.</trigger>
+    <step id="tqka5"><text>Take in each person once for what starts it: a confirmed subscription, a match with a
+        segment, a cart left behind, an order placed, an event registered for or attended, or a marketer who adds
+        them.</text></step>
+    <step id="t5zzm"><text>Work with the rights of the person who activated it. If they lost them, pause the
+        automation and say why.</text></step>
+    <step id="t0ht2"><text>Before each step, stop if the campaign ended or the person withdrew, and finish if the
+        goal is reached.</text></step>
+    <step id="t0zjq"><text>Wait, check a condition or send, one step after the other and each once for a
+        person.</text></step>
+    <step id="tfu08"><text>Put a message off in quiet hours, or when the person has had as many as the organization
+        allows.</text></step>
+</process-outline>

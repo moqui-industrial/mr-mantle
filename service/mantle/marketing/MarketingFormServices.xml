@@ -57,6 +57,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="created" from="out.created"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/AnswerForm -->
     <service verb="publish" noun="Publication" allow-remote="false">
         <description>A publication opens at fromDate (now or later) once its readiness holds (NOT_READY naming what is missing: the
             form's questions published, a site whose Marketing pages serve the organization, and for invitations a campaign), by a
@@ -110,6 +111,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/marketing/MarketingForms.js').execute('getPublication', context))</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/AnswerForm -->
     <service verb="create" noun="Invitations" allow-remote="false">
         <description>An invitation send of a publication of invited recipients (PUBLICATION_NOT_OFFERED, PUBLICATION_CLOSED; a campaign
             and a site first: CAMPAIGN_REQUIRED, NOT_READY), by a send author (MARKETING_SEND_EDIT): a draft CampaignSend of the
@@ -231,6 +233,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/marketing/MarketingLeads.js').execute('getLeadRule', context))</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/AnswerForm -->
     <service verb="store" noun="LeadRule" allow-remote="false">
         <description>A new lead rule of a lead form's publication (publicationId; RULE_EXISTS when it has a current one), a change of a
             current rule (leadRuleId at expectedRevision: a new rule from now replacing it, REVISION_CHANGED, RULE_ENDED), or its end
@@ -347,6 +350,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/marketing/MarketingLeads.js').execute('processLeadCaptures', context))</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/AnswerForm -->
     <service verb="run" noun="LeadCaptures" authenticate="anonymous-all" allow-remote="false" operation="marketing.lead.capture.run">
         <description>The capture job (run_MarketingLeadCaptures; design §15.3 Capture handoff), as the system: each lead rule's accepted
             answers of the last 30 days with no capture captured once (P18: each event offer rule's confirmed places or attendances
@@ -363,6 +367,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/marketing/MarketingLeads.js').execute('runLeadCaptures', context))</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/AnswerForm -->
     <service verb="capture" noun="FormSubmission" authenticate="anonymous-all" allow-remote="false" operation="marketing.lead.capture.submission" operation-ref="formSubmissionId">
         <description>Internal (after a lead form's answer commits, and the capture job), in a transaction of its own, as the system: an
             accepted submission of a lead form captured once by the rule in effect when it was submitted (one capture per rule and
@@ -397,6 +402,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="salesOpportunityId" from="out.salesOpportunityId || null"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/AnswerForm -->
     <service verb="hand" noun="LeadCapture" authenticate="anonymous-all" allow-remote="false" operation="marketing.lead.capture.hand" operation-ref="leadCaptureId">
         <description>Internal (capture#FormSubmission, the capture job, process#LeadCaptures), in a transaction of its own: one capture under
             its lock handed to Sales' mantle.sales.OpportunityServices.store#LeadIntake as the system, in Sales' own transaction, under the

@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="A bill is compared with order and receipt" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/PayBills#az2um"/>
+    <link type="designs" ref="story/PayBills#a34n9"/>
+    <link type="designs" ref="story/PayBills#akkja"/>
+    <link type="designs" ref="story/BusinessByTheClock#aqua0"/>
+    <link type="implements" artifact="service:mantle.account.InvoiceMatchServices.evaluate#InvoiceMatch"/>
+    <link type="implements" artifact="service:mantle.account.InvoiceMatchServices.apply#InvoiceMatch"/>
+    <link type="implements" artifact="service:mantle.account.InvoiceMatchServices.unapply#InvoiceMatch"/>
+    <link type="implements" artifact="service:mantle.account.InvoiceMatchServices.run#MatchReevaluation"/>
+    <link type="implements" artifact="eeca:component://mr-mantle/entity/InvoiceMatch.eecas.xml#AssetReceiptQueueMatchReevaluation"/>
+    <link type="code" file="service/mantle/account/InvoiceMatch.js"/>
+    <trigger>Payables Clerk matches a bill.</trigger>
+    <step id="tcnkt"><text>For each item take the match policy of its product, category or organization; without
+        one, a bill is compared with what was received and nothing may differ.</text></step>
+    <step id="t7qwq"><text>Propose the order items the bill already names, or else the oldest approved order items
+        of the same product from this supplier.</text></step>
+    <step id="t3e2j"><text>Compare the quantity with what was accepted, or ordered if the policy says so, less what
+        other bills took and what went back to the supplier; compare the price with the order's; goods still held for
+        inspection are an exception.</text></step>
+    <step id="tz23w"><text>A difference within the policy's percent or amount passes.</text></step>
+    <step id="t5god"><text>A larger one puts the bill on hold or warns, as the policy says; a hold goes to Buyer to
+        settle, and someone else than who placed it releases it.</text></step>
+    <step id="twala"><text>Record which order item and receipt each part of the bill is for, so that nothing is
+        billed twice.</text></step>
+    <step id="ty7ox"><text>When a receipt or an item of a matched bill changes, compare it again within five
+        minutes.</text></step>
+</process-outline>

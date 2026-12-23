@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-story title="Marketer makes the organization known with campaigns"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>Whom a campaign may write to is told in Keep lists.</description>
+    <activity id="avks8" actors="Marketer">
+        <condition>Before the first message</condition>
+        <action>sets which address or number messages come from</action>
+    </activity>
+    <activity id="an98h" actors="Marketer">
+        <action>plans a campaign: its purpose, time, budget and those who work on it</action>
+    </activity>
+    <activity id="a5hqh" actors="Marketer">
+        <action>describes who is to be reached, and sees how many of them may be written to</action>
+    </activity>
+    <activity id="aene5" actors="Marketer">
+        <action>writes the message and the page it leads to</action>
+    </activity>
+    <activity id="alu3e" actors="Marketer">
+        <action>sends the message to colleagues as a test</action>
+    </activity>
+    <activity id="aiobc" actors="framework:Reviewer">
+        <condition>Before a campaign starts or a message goes out</condition>
+        <action>approves it, or refuses it with a reason</action>
+    </activity>
+    <activity id="aq2bc" actors="Marketer">
+        <condition>When the campaign is approved</condition>
+        <action>starts it</action>
+    </activity>
+    <activity id="aet5b" actors="Marketer">
+        <condition>When the message is approved</condition>
+        <action>releases it, for now or for a later time</action>
+    </activity>
+    <activity id="appcg" actors="Marketer">
+        <condition>If the same is to happen for each person at their own time</condition>
+        <action>sets up the messages that follow a purchase, a sign-up or an event</action>
+    </activity>
+    <activity id="apcpk" actors="Marketer">
+        <condition>If two versions may work differently</condition>
+        <action>tries them on a part of the audience and sends the better one to the rest</action>
+    </activity>
+    <activity id="aja0f" actors="Marketer">
+        <condition>If something is wrong</condition>
+        <action>pauses or cancels what has not gone out yet</action>
+    </activity>
+    <break/>
+    <activity id="af2vw" actors="Prospect">
+        <action>follows a link in a message or an advertisement</action>
+    </activity>
+    <activity id="agve3" actors="Marketer">
+        <action>records what the campaign costs</action>
+    </activity>
+    <activity id="a7uoq" actors="Marketer">
+        <action>compares cost with visits, leads and orders that came of the campaign</action>
+    </activity>
+    <activity id="ax6i8" actors="Marketer">
+        <condition>If an order is credited to the wrong campaign</condition>
+        <action>corrects that and says why</action>
+    </activity>
+</process-story>

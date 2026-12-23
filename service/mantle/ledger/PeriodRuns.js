@@ -1,6 +1,7 @@
 // The period-run contract (PeriodRunServices): a kind of period calculation (PeriodRunKind: its calculation service in
 // enumCode, its posting service in optionValue) previewed into an AccountingPeriodRun with one AccountingPeriodRunResult per
 // source, then posted by its kind once the results are unchanged. A failed source is a failed result; the others stand.
+// hemp: mr-mantle:process/RunPeriodCalculation
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/AccountingPolicy.js")
 const {find, one, rows, call, display, denied} = lib
 const {oneWith} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")

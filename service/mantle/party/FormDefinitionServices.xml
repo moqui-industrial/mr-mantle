@@ -154,6 +154,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.resource.script('component://mr-mantle/service/mantle/party/FormDefinitions.js').execute('endPart', context)</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/AnswerForm -->
     <service verb="publish" noun="Form" allow-remote="false">
         <description>A form's drafts start at fromDate (now or later), each replacing the row it replaces; refused while the
             form has a problem (FORM_INVALID: no field, a choice with no option, an expression, a cycle). A response reads the

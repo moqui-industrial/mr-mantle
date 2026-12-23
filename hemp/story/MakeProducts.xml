@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-story title="Production Manager and Production Worker make products"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>A production order from its draft to its cost. The method is in DefineProduction, the entries in
+        the ledger in AccountForAssets.</description>
+    <activity id="artey" actors="ProductionPlanner">
+        <action>creates a production order for a product, a quantity and a date</action>
+    </activity>
+    <activity id="aheji" actors="ProductionManager">
+        <condition>When materials and work centers are ready</condition>
+        <action>releases the order to production</action>
+    </activity>
+    <activity id="a2b97" actors="ProductionManager">
+        <condition>If components are short</condition>
+        <action>decides to wait, to start without them or to use a substitute</action>
+    </activity>
+    <activity id="ac3n3" actors="ProductionPlanner">
+        <action>plans each operation at a work center, and settles what conflicts</action>
+    </activity>
+    <activity id="af72w" actors="ProductionManager">
+        <action>assigns people and equipment to the order</action>
+    </activity>
+    <activity id="ac6c6" actors="ProductionManager">
+        <condition>If something must be settled first</condition>
+        <action>holds the order with a reason</action>
+    </activity>
+    <break/>
+    <activity id="axy6b" actors="ProductionWorker">
+        <action>takes the components from stock for the order</action>
+    </activity>
+    <activity id="a2tuz" actors="ProductionWorker">
+        <condition>If components are left over</condition>
+        <action>brings them back to stock</action>
+    </activity>
+    <activity id="au3uy" actors="ProductionWorker">
+        <action>carries out an operation by its instructions, and records the time it took</action>
+    </activity>
+    <activity id="ab4bj" actors="ProductionWorker">
+        <condition>When the operation is done</condition>
+        <action>records how many are good, scrapped or need rework</action>
+    </activity>
+    <activity id="ak9cv" actors="ProductionWorker">
+        <condition>If a machine stops</condition>
+        <action>records since when and why</action>
+    </activity>
+    <activity id="a2l05" actors="ProductionPlanner Supplier">
+        <condition>If a supplier does part of the work</condition>
+        <action>have it done and brought back</action>
+    </activity>
+    <activity id="alshp" actors="ProductionWorker">
+        <action>brings what was made to stock</action>
+    </activity>
+    <break/>
+    <activity id="abg8l" actors="ProductionManager">
+        <condition>If more was lost than expected</condition>
+        <action>approves the loss, or refuses it</action>
+    </activity>
+    <activity id="adu0s" actors="ProductionManager">
+        <condition>When everything is accounted for</condition>
+        <action>completes the order</action>
+    </activity>
+    <activity id="a7qk1" actors="ProductionManager">
+        <action>reviews what the order cost against its standard, and puts it up for posting</action>
+    </activity>
+    <activity id="ah2gt" actors="ProductionManager">
+        <condition>If the order is not needed any more</condition>
+        <action>cancels it and has unused components returned</action>
+    </activity>
+</process-story>

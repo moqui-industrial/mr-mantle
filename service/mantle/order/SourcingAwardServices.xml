@@ -18,6 +18,7 @@ along with this software (see the LICENSE.md file). If not, see
     cancelled as Not awarded ("Cancel Quote"). Every verb checks its permission (PURCHASE_ORDER_EDIT; the comparison also a
     purchase approver; the award's decision PURCHASE_APPROVE) and the RFQ's organization. -->
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
+    <!-- hemp: mr-mantle:process/RequestQuotes -->
     <service verb="compare" noun="SupplierQuotes" authz-action="view" allow-remote="false">
         <description>An RFQ's quotes compared per demand line (its items, or the one chosen): each offer (a quote line linked to
             the item, or another line of the quote of a pack or declared substitute of its product) in the item's unit through
@@ -54,6 +55,7 @@ along with this software (see the LICENSE.md file). If not, see
                     .execute('compare', context))</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/RequestQuotes -->
     <service verb="preview" noun="Award" authz-action="view" allow-remote="false">
         <description>An award checked without writing anything: the allocations (allocations, or allocationsText) grouped per
             quote, each group with its supplier, amount, due date, the buying policy's supplier check, the budget decision of
@@ -94,6 +96,7 @@ along with this software (see the LICENSE.md file). If not, see
                     .execute('preview', context))</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/RequestQuotes -->
     <service verb="commit" noun="Award" allow-remote="false">
         <description>An award placed: each quote of the allocations in its own transaction (commit#AwardGroup), each chosen
             line's quantity set to its allocation (audit-logged, a tier price where one applies), the quote's other product lines
@@ -209,6 +212,7 @@ along with this software (see the LICENSE.md file). If not, see
                     .execute('recordDecision', context))</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/RequestQuotes -->
     <service verb="close" noun="QuoteRequest" allow-remote="false">
         <description>The losing side of an RFQ closed (R-PUR-35): each quote left (requested or proposed) cancelled as Not
             awarded ("Cancel Quote"; "Cancel Quote Request" for one never answered) with a note, its supplier pages' capabilities

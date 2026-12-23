@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Look after groups and repositories for public code" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/HostCode#a5hku"/>
+    <link type="designs" ref="story/HostCode#aud6e"/>
+    <link type="designs" ref="story/HostCode#apc6p"/>
+    <link type="designs" ref="story/HostCode#awbld"/>
+    <link type="designs" ref="story/HostCode#abopg"/>
+    <link type="implements" artifact="service:mantle.smithy.SmithyServices.store#Settings"/>
+    <link type="implements" artifact="service:mantle.smithy.SmithyServices.request#Group"/>
+    <link type="implements" artifact="service:mantle.smithy.SmithyServices.decide#GroupRequest"/>
+    <link type="implements" artifact="service:mantle.smithy.SmithyServices.set#Quota"/>
+    <link type="implements" artifact="service:mantle.smithy.SmithyServices.set#RepositoryVisibility"/>
+    <link type="implements" artifact="service:mantle.smithy.SmithyServices.transfer#Repository"/>
+    <link type="implements" artifact="service:mantle.smithy.SmithyServices.set#RepositoryArchived"/>
+    <link type="implements" artifact="service:mantle.smithy.SmithyServices.hide#Target"/>
+    <trigger>A member asks for a group, or an owner changes one.</trigger>
+    <step id="tmje5"><text>Make the group at once or have it wait for a site owner, as the site's policy says; who
+        asked becomes its owner.</text></step>
+    <step id="t3pgt"><text>Never let a repository be seen by more than its group is.</text></step>
+    <step id="t0emr"><text>Move a repository only for its owner, who also maintains the group it goes to; its
+        visibility narrows to that group's.</text></step>
+    <step id="t4xb5"><text>An archived repository can only be read, and its open merge requests are
+        closed.</text></step>
+    <step id="ty0zk"><text>Hold groups and members to the site's limits, or to those set for them.</text></step>
+    <step id="tazgl"><text>What the site's staff hides is seen only by its owners and the staff, also over
+        git.</text></step>
+</process-outline>

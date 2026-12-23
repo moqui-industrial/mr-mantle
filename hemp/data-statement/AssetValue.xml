@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<data-concept title="What an asset is worth in the books" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <statement id="dyp0m">
+        <text>A class of fixed assets sets for an organization how long they are used, what is left at the end, how
+            they are depreciated and their accounts, from a day on.</text>
+        <link type="designs" ref="story/AccountForAssets#aamgk"/>
+        <link type="implements" artifact="entity:mantle.product.asset.FixedAssetClass"/>
+        <link type="implements" artifact="field:mantle.product.asset.FixedAssetClass.usefulLifeYears"/>
+        <link type="implements" artifact="field:mantle.product.asset.FixedAssetClass.salvagePercent"/>
+        <link type="implements" artifact="field:mantle.product.asset.FixedAssetClass.depreciationTypeEnumId"/>
+    </statement>
+    <statement id="dtt91">
+        <text>An asset has the cost it was acquired for, in one currency; for stock this is the cost of one unit.</text>
+        <link type="designs" ref="story/AccountForAssets#awryc"/>
+        <link type="designs" ref="story/AccountForAssets#aleng"/>
+        <link type="implements" artifact="entity:mantle.product.asset.Asset"/>
+        <link type="implements" artifact="field:mantle.product.asset.Asset.acquireCost"/>
+        <link type="implements" artifact="field:mantle.product.asset.Asset.acquireCostUomId"/>
+    </statement>
+    <statement id="d146u">
+        <text>Each change of its value in the books is kept with its day, its reason and its transaction: taken on,
+            adjusted, revalued, disposed of or reversed.</text>
+        <link type="designs" ref="story/AccountForAssets#aol97"/>
+        <link type="designs" ref="story/AccountForAssets#a9zp8"/>
+        <link type="designs" ref="story/AccountForAssets#av9gf"/>
+        <link type="designs" ref="story/AccountForAssets#azqby"/>
+        <link type="implements" artifact="entity:mantle.product.asset.AssetBookEvent"/>
+        <link type="implements" artifact="field:mantle.product.asset.AssetBookEvent.eventTypeEnumId"/>
+        <link type="implements" artifact="field:mantle.product.asset.AssetBookEvent.acctgTransId"/>
+    </statement>
+    <statement id="dqhlz">
+        <text>What it lost in value is kept for each period.</text>
+        <link type="designs" ref="story/AccountForAssets#aq10d"/>
+        <link type="implements" artifact="entity:mantle.product.asset.AssetDepreciation"/>
+        <link type="implements" artifact="field:mantle.product.asset.AssetDepreciation.monthlyDepreciation"/>
+    </statement>
+    <statement id="dds2t">
+        <text>What of a freight or duty bill was put on each receipt is kept, with the unit cost before and
+            after.</text>
+        <link type="designs" ref="story/AccountForAssets#arskq"/>
+        <link type="implements" artifact="entity:mantle.account.invoice.LandedCostAllocation"/>
+        <link type="implements" artifact="field:mantle.account.invoice.LandedCostAllocation.previousUnitCost"/>
+        <link type="implements" artifact="field:mantle.account.invoice.LandedCostAllocation.newUnitCost"/>
+    </statement>
+</data-concept>

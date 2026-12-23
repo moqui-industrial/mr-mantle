@@ -19,6 +19,7 @@ along with this software (see the LICENSE.md file). If not, see
     say whether rules are below their minimum. -->
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
+    <!-- hemp: mr-mantle:process/ConvertSuggestions -->
     <service verb="preview" noun="ReorderLevels" authz-action="view" allow-remote="false">
         <description>Suggested reorder levels of products at a facility: per product its average daily demand over the
             history (what was issued from the facility and those under it), its lead time (its supplier's standard lead
@@ -60,6 +61,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="failedCount" from="out.failedCount"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ConvertSuggestions -->
     <service verb="apply" noun="ReorderLevels" allow-remote="false">
         <description>Apply levels to products' reorder rules: each row's minimum and maximum stock (and the reorder method
             given) through FacilityServices.store#ProductFacilityPolicy, in its own transaction with the reason given, so a

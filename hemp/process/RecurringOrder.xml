@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Make the orders of a recurring order" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/PlaceOrder#aqhwf"/>
+    <link type="designs" ref="story/SellSubscriptions#ay6b9"/>
+    <link type="designs" ref="story/SellSubscriptions#ady4t"/>
+    <link type="designs" ref="story/SellSubscriptions#agm5g"/>
+    <link type="implements" artifact="service:mantle.order.OrderServices.create#RecurringOrders"/>
+    <link type="implements" artifact="service:mantle.order.OrderServices.create#RecurringOrder"/>
+    <link type="implements" artifact="service:mantle.order.SalesRecurrenceServices.store#SalesRecurrence"/>
+    <link type="implements" artifact="service:mantle.order.SalesRecurrenceServices.invoice#RecurringOrder"/>
+    <link type="implements" artifact="seca:component://mr-mantle/service/SalesRecurrence.secas.xml#SalesRecurrenceApprovedInvoice"/>
+    <link type="implements" artifact="service:mantle.order.SalesRecurrenceServices.change#SalesRecurrence"/>
+    <link type="code" file="service/mantle/order/SalesRecurrence.js"/>
+    <trigger>A job looks for recurring orders that are due.</trigger>
+    <step id="tbba1"><text>Copy an approved order into a base with its schedule; the base itself is never reserved,
+        shipped or invoiced.</text></step>
+    <step id="tw9th"><text>Take each base whose last scheduled time in its own time zone is after its last order,
+        inside its dates and not paused.</text></step>
+    <step id="tte43"><text>Create the order from the base, place it and try to approve it, each base on its own; a
+        failure is noted on the base and the next one goes on.</text></step>
+    <step id="ta2j8"><text>Where the base says so, invoice the order when it is approved, once.</text></step>
+    <step id="tybr9"><text>While paused, skip the times that pass. If a time failed, make its order when asked
+        to.</text></step>
+</process-outline>

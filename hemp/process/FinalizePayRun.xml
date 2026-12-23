@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Approved pay becomes what is owed" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>Only for a group that is live. Of what comes with Mantle this is a group whose pay an outside
+        provider works out (PayrollExchange); a group calculated here needs a localization for its country that someone
+        adds.</description>
+    <link type="designs" ref="story/PayEmployees#ai58y"/>
+    <link type="designs" ref="story/PayEmployees#aqqpr"/>
+    <link type="designs" ref="story/PayEmployees#ap3xv"/>
+    <link type="designs" ref="story/PayEmployees#arhc8"/>
+    <link type="designs" ref="story/BusinessByTheClock#aftuc"/>
+    <link type="implements" artifact="service:mantle.humanres.PayrollRunServices.finalize#Run"/>
+    <link type="implements" artifact="service:mantle.humanres.PayrollResultServices.issue#Payslip"/>
+    <link type="code" file="service/mantle/humanres/PayrollObligations.js"/>
+    <link type="code" file="service/mantle/humanres/PayrollResults.js"/>
+    <link type="code" file="service/mantle/humanres/PayrollConfiguration.js"/>
+    <trigger>Payroll Manager finalizes an approved run.</trigger>
+    <step id="tncuo"><text>Refuse it if the group is in preview, if the approval does not hold any more, or if an
+        account is missing.</text></step>
+    <step id="t9om5"><text>For each employee make an invoice from them to the organization for the net pay: what was
+        earned to its expense accounts, what was taken off to its liability accounts.</text></step>
+    <step id="ttw5c"><text>Link the expense claims paid with it, without posting them again.</text></step>
+    <step id="tj3qy"><text>What an employee was paid too much is taken off the next runs, or invoiced to them if
+        they have left.</text></step>
+    <step id="tgdhd"><text>When every employee is done, make one invoice for each party that is owed what was taken
+        off or what the employer adds.</text></step>
+    <step id="t560s"><text>Only then hand all of them to finance to approve and to pay, as bills.</text></step>
+    <step id="t6jjf"><text>Give each employee their pay slip as a file and tell only them.</text></step>
+</process-outline>

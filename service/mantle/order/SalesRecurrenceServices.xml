@@ -50,6 +50,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/order/SalesRecurrence.js').execute('findRecurringSalesOrders', context))</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/RecurringOrder -->
     <service verb="store" noun="SalesRecurrence" allow-remote="false">
         <description>RecurrenceSettings (design §7): a base's schedule. With orderId, an approved sales order of the caller's scope becomes
             the source of a new base: a copy with no payments of every line (its charges and discounts with its products), approved,
@@ -89,6 +90,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/order/SalesRecurrence.js').execute('storeSalesRecurrence', context))</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/RecurringOrder -->
     <service verb="change" noun="SalesRecurrence" allow-remote="false">
         <description>RecurrenceAction (design §7) at the base's revision: pause (with a reason; the occurrences that fall in the pause
             are skipped), resume, end (with a reason, now or at a later date), or retry: the due occurrence ordered now through
@@ -167,6 +169,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/order/SalesRecurrence.js').execute('addSubscriptionFollowUp', context))</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/RecurringOrder -->
     <service verb="invoice" noun="RecurringOrder" authenticate="anonymous-all" allow-remote="false">
         <description>Internal (impl-sales follow-up 2; §4 Nov 14): run by the SalesRecurrenceApprovedInvoice SECA once an order's
             approval commits, by the job's automatic approval or a person's. An order the worker made for an occurrence of a base whose

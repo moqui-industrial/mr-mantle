@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<system-interface title="Ship notice and invoice by EDI (X12 856, 810)" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>What was shipped and what is owed for it, sent to a customer who ordered by EDI.
+        docs/EdiX12.md.</description>
+    <link type="designs" ref="story/FulfillOrder#apcmp"/>
+    <link type="designs" ref="story/FulfillOrder#aquab"/>
+    <link type="designs" ref="story/BillCustomers#a3omt"/>
+    <link type="implements" artifact="service:mantle.edi.EdiServices.record#ShipNotice"/>
+    <link type="implements" artifact="service:mantle.edi.EdiServices.record#InvoiceDocument"/>
+    <link type="implements" artifact="service:mantle.edi.shipment.X12ShipmentServices.produce#ShipNotice"/>
+    <link type="implements" artifact="service:mantle.edi.account.X12InvoiceServices.produce#Invoice"/>
+    <link type="implements" artifact="service:mantle.edi.EdiServices.send#PendingDocuments"/>
+    <format>ANSI X12 version 4010, transaction sets 856 (shipment, order, package, item) and 810.</format>
+    <transport>As the partner's connection says, after the shipment or invoice is recorded; a job sends what did not
+        go out.</transport>
+    <field id="fyhy9" label="Package">
+        <description>MAN, the package's serial code, or its tracking number</description>
+        <link type="maps" artifact="field:mantle.shipment.ShipmentPackage.sscc"/>
+    </field>
+    <field id="fuf29" label="Carrier">
+        <description>TD5</description>
+        <link type="maps" artifact="field:mantle.shipment.ShipmentRouteSegment.carrierPartyId"/>
+    </field>
+    <field id="fx6ww" label="Product and quantity">
+        <description>LIN and SN1</description>
+        <link type="maps" artifact="field:mantle.shipment.ShipmentPackageContent.quantity"/>
+    </field>
+    <field id="f8ssz" label="Purchase order number">
+        <description>PRF and BIG04</description>
+        <link type="maps" artifact="field:mantle.order.OrderPart.otherPartyOrderId"/>
+    </field>
+    <field id="fw4up" label="Invoice total">
+        <description>TDS01</description>
+        <link type="maps" artifact="field:mantle.account.invoice.Invoice.invoiceTotal"/>
+    </field>
+</system-interface>

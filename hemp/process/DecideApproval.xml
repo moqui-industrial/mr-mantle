@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="A request is approved by those the rules name" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>One set of rules decides on bills, payment runs, orders, budgets, leave, expense claims, offers,
+        pay runs and more. Timesheets have their own (ApproveTimesheet).</description>
+    <link type="designs" ref="story/ApproveRequests#aegmi"/>
+    <link type="designs" ref="story/ApproveRequests#a5ckl"/>
+    <link type="designs" ref="story/ApproveRequests#azf2p"/>
+    <link type="designs" ref="story/ApproveRequests#atklo"/>
+    <link type="designs" ref="story/ApproveRequests#axbv2"/>
+    <link type="designs" ref="story/ApproveRequests#a8y0m"/>
+    <link type="designs" ref="story/ApproveRequests#a0uxw"/>
+    <link type="designs" ref="story/ApproveRequests#a06nd"/>
+    <link type="designs" ref="story/ApproveRequests#as90a"/>
+    <link type="implements" artifact="service:mantle.approval.ApprovalServices.define#Kind"/>
+    <link type="implements" artifact="service:mantle.humanres.PeopleApprovalServices.store#Policy"/>
+    <link type="implements" artifact="service:mantle.humanres.PeopleApprovalServices.record#Decision"/>
+    <link type="implements" artifact="service:mantle.humanres.PeopleApprovalServices.assign#ApprovalStep"/>
+    <link type="implements" artifact="service:mantle.account.InvoiceApprovalServices.answer#ApprovalKind"/>
+    <link type="code" file="service/mantle/approval/Approvals.js"/>
+    <trigger>A record needs an approval.</trigger>
+    <step id="t6104"><text>Tie the request to the record as it is now; if the record changes, the request is void
+        and is asked again.</text></step>
+    <step id="t5drp"><text>Take the rules in effect for its kind and amount: those for the person it is about, else
+        for the nearest department, else for the organization, else the usual step of the kind.</text></step>
+    <step id="tdcyf"><text>Find who each step names: a person, a group, a manager, the head of the department or
+        those with a permission; else the stand-in, else whom the organization named for such cases.</text></step>
+    <step id="tzgh7"><text>Leave out who asked, whom it is about and who wrote it, unless the rule allows
+        it.</text></step>
+    <step id="tsf5q"><text>Tell those of the first step; if there is nobody, the request waits until someone is
+        assigned with a reason.</text></step>
+    <step id="t9qnr"><text>Record each decision once with its time and reason; to refuse or return needs a reason
+        and ends the request.</text></step>
+    <step id="tsruv"><text>When a step has as many approvals as it needs, tell those of the next.</text></step>
+    <step id="t1mj7"><text>After the last step the request is approved, and what waited for it goes on.</text></step>
+    <step id="t7r3f"><text>Before it is acted on, check that the approval still fits the record and has not run
+        out.</text></step>
+</process-outline>

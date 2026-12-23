@@ -62,6 +62,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="asOfDate" from="found.asOfDate"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/DecideApproval -->
     <service verb="store" noun="Policy" allow-remote="false">
         <description>A new approval rule row (ApprovalPolicy) of an employer and People kind from fromDate (now when empty): a
             step (sequenceNum, 1 when empty) decided by a role (AprDepartmentHead, AprManager, AprParty with approverPartyId,
@@ -138,6 +139,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="unresolved" from="route.unresolved"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/DecideApproval -->
     <service verb="record" noun="Decision" allow-remote="false">
         <description>The shared decision of a People approval the domain decision services call (decide#PositionApproval and the
             others): the steps waiting of the request (approvalId, else the latest of the kind's record) that the caller may decide
@@ -186,6 +188,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="repeated" from="decided.repeated"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/DecideApproval -->
     <service verb="assign" noun="ApprovalStep" allow-remote="false">
         <description>A waiting step of a People request that no one of its route, its alternate or the HR fallback may decide,
             given to a user of the employer with the reason (an ApprovalStepAssignment, which the candidates are derived from and

@@ -4,6 +4,7 @@
 // period run (PrkDepreciation) over Mantle's calculate#FixedAssetDepreciation and calculateAndPost#FixedAssetDepreciation,
 // each asset-period posted once, in its own transaction with its depreciation row. The organization is the asset's owner;
 // a book day in a closed fiscal period is refused.
+// hemp: mr-mantle:process/KeepAssetBook mr-mantle:process/RunPeriodCalculation
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/AccountingPolicy.js")
 const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
 const {find, one, rows, call, display, denied, ms} = lib

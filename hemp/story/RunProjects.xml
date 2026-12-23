@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-story title="Project Manager and Worker carry out projects"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <activity id="a4owm" actors="ProjectManager">
+        <action>plans the project with its customer, its days and its budget, from an earlier one if there is one
+            like it</action>
+    </activity>
+    <activity id="ae1g9" actors="ProjectManager">
+        <action>divides the work into milestones and tasks, and says what waits for what</action>
+    </activity>
+    <activity id="ad176" actors="ProjectManager">
+        <condition>If the customer decides on the cost first</condition>
+        <action>sends the customer the estimate</action>
+    </activity>
+    <activity id="a5gp0" actors="Customer">
+        <action>agrees to the estimate</action>
+    </activity>
+    <activity id="a514g" actors="ProjectManager Manager">
+        <action>agree on who works on the project and for how much of their time</action>
+    </activity>
+    <activity id="al7yc" actors="ProjectManager Controller">
+        <action>set what an hour of each person costs the customer and what the person gets for it</action>
+    </activity>
+    <break/>
+    <activity id="ayju7" actors="ProjectManager Worker">
+        <condition>If work is done in sprints</condition>
+        <action>choose the tasks of the next one</action>
+    </activity>
+    <activity id="a0ta6" actors="Worker">
+        <action>works on a task and records how far it is</action>
+    </activity>
+    <activity id="avjbf" actors="Worker" detail="story/RecordAttendance">
+        <action>records the time spent on it</action>
+    </activity>
+    <activity id="argx6" actors="Worker">
+        <condition>If the task changes code</condition>
+        <action>names the task in the commit or merge request</action>
+    </activity>
+    <break/>
+    <activity id="a6891" actors="ProjectManager">
+        <action>compares time and cost with the budget, and the work with its days</action>
+    </activity>
+    <activity id="a157c" actors="ProjectManager">
+        <condition>If time was recorded on the wrong task, or is not to be billed</condition>
+        <action>corrects it before it is invoiced</action>
+    </activity>
+    <activity id="amed2" actors="ProjectManager">
+        <action>tells the customer and the team how the project stands</action>
+    </activity>
+    <activity id="adc4h" actors="ProjectManager Customer">
+        <condition>When a milestone is reached</condition>
+        <action>agree that it is done</action>
+    </activity>
+    <activity id="aoxog" actors="ReceivablesClerk" detail="story/BillCustomers">
+        <action>invoices what was done</action>
+    </activity>
+    <activity id="adjvp" actors="ProjectManager">
+        <condition>When a version is finished</condition>
+        <action>releases it with notes on what is new</action>
+    </activity>
+</process-story>

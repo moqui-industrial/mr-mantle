@@ -37,6 +37,7 @@
             <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/CatalogImport.js').execute('kinds',context))</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ImportCatalog -->
     <service verb="stage" noun="CatalogImport" allow-remote="false">
         <implements service="mantle.product.ProductImportServices.define#CatalogImportParameters"/>
         <out-parameters>
@@ -75,6 +76,7 @@
             <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/CatalogImport.js').execute('stage',context))</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ImportCatalog -->
     <service verb="configure" noun="CatalogImport" allow-remote="false">
         <implements service="mantle.product.ProductImportServices.define#CatalogImportParameters"/>
         <out-parameters>
@@ -113,6 +115,7 @@
             <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/CatalogImport.js').execute('configure',context))</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ImportCatalog -->
     <service verb="validate" noun="CatalogImport" allow-remote="false">
         <implements service="mantle.product.ProductImportServices.define#CatalogImportParameters"/>
         <out-parameters>
@@ -151,6 +154,7 @@
             <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/CatalogImport.js').execute('validate',context))</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ImportCatalog -->
     <service verb="apply" noun="CatalogImport" allow-remote="false" transaction="ignore">
         <implements service="mantle.product.ProductImportServices.define#CatalogImportParameters"/>
         <out-parameters>

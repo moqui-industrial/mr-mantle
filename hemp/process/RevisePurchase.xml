@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Revise a purchase order that was sent" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/BuyProducts#ahhar"/>
+    <link type="designs" ref="story/BuyProducts#azqfv"/>
+    <link type="implements" artifact="service:mantle.order.PurchaseRevisionServices.start#PurchaseRevision"/>
+    <link type="implements" artifact="service:mantle.order.PurchaseRevisionServices.preview#PurchaseRevision"/>
+    <link type="implements" artifact="service:mantle.order.PurchaseRevisionServices.apply#PurchaseRevision"/>
+    <link type="implements" artifact="service:mantle.order.OrderServices.close#PurchaseRemainders"/>
+    <link type="implements" artifact="service:mantle.order.OrderServices.send#PurchaseOrder"/>
+    <trigger>Quantities, prices or dates of a sent order must change.</trigger>
+    <step id="thfff"><text>Hold the order while it is revised.</text></step>
+    <step id="tjuab"><text>Refuse less than was received or billed already.</text></step>
+    <step id="t88qx"><text>Change the lines, what is expected to arrive and the reserved budget, and count the
+        order's revision once.</text></step>
+    <step id="tz8ho"><text>Keep it on hold until it is approved again, where that is needed.</text></step>
+    <step id="t18ap"><text>On request, send the new revision to the supplier.</text></step>
+    <step id="tjyhc"><text>When nothing more is expected, close what is left of the lines.</text></step>
+</process-outline>

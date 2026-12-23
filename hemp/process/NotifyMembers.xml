@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Tell members of new posts" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/DiscussInForum#ate5i"/>
+    <link type="designs" ref="story/DiscussInForum#a1pbl"/>
+    <link type="designs" ref="story/DiscussInForum#aq184"/>
+    <link type="implements" artifact="service:mantle.forum.DeliveryWorkerServices.dispatch#Outbox"/>
+    <link type="implements" artifact="service:mantle.forum.DeliveryWorkerServices.prepare#Outbox"/>
+    <link type="implements" artifact="service:mantle.forum.DeliveryWorkerServices.build#ForumNotice"/>
+    <link type="implements" artifact="service:mantle.forum.DeliveryWorkerServices.send#Digests"/>
+    <link type="implements" artifact="service:mantle.forum.DeliveryServices.set#Preferences"/>
+    <link type="implements" artifact="service:mantle.forum.ForumServices.remind#Bookmarks"/>
+    <link type="code" file="service/mantle/forum/DeliveryWorker.js"/>
+    <trigger>A post is published.</trigger>
+    <step id="tjwko"><text>Take the author of the post it replies to, those mentioned, those who follow the topic,
+        the category or the site, and those who get every post by mail.</text></step>
+    <step id="tcyfg"><text>Use the member's choice for the topic, else for the category, else for the
+        site.</text></step>
+    <step id="tea51"><text>Leave out who muted the topic or its author, and who may not read it.</text></step>
+    <step id="tmxte"><text>Make one notice in the community and, if chosen, one mail for each member.</text></step>
+    <step id="th01n"><text>When the mail leaves, check again that the member may read the post and still wants
+        mail.</text></step>
+    <step id="tjpnd"><text>Send a summary at the times chosen to those who want that instead.</text></step>
+</process-outline>

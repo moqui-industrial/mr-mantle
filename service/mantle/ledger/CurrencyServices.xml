@@ -14,6 +14,7 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
+    <!-- hemp: mr-mantle:process/TakeExchangeRates -->
     <service verb="store" noun="Rate" allow-remote="false">
         <description>Store a dated currency rate labelled with its source. The rate in effect at its start ends there, and
             with no end of its own it ends where the next dated rate starts. The same rate stored again answers
@@ -198,6 +199,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="truncated" from="out.truncated"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/TakeExchangeRates -->
     <service verb="import" noun="Rates" allow-remote="false">
         <description>Import a CSV of rates (uomId, toUomId, fromDate, thruDate, conversionFactor, rateSource), each row
             stored by store#Rate in its own transaction; a failed row is named in the results and the others go on.
@@ -234,6 +236,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="rateSource"/>
         </out-parameters>
     </service>
+    <!-- hemp: mr-mantle:process/TakeExchangeRates -->
     <service verb="get" noun="EcbRates" allow-remote="false" transaction="ignore">
         <description>The European Central Bank's daily euro reference rates (free, no key), from its daily file or the
             copy given. Refuses a file over 1 MiB or without its day or rates, and an answer of the bank that is not a
@@ -254,6 +257,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="rateSource" from="fetched.rateSource"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/TakeExchangeRates -->
     <service verb="refresh" noun="Rates" allow-remote="false" transaction="ignore">
         <description>Ask the organization's rate provider (rateProviderServiceName) for the day's rates and propose a rate
             to the base currency for each currency the organization deals in (its invoices and payments), or each of
@@ -281,6 +285,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="rateDay" from="refreshed.rateDay"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/TakeExchangeRates -->
     <service verb="run" noun="RateFetch" authenticate="false" allow-remote="false" transaction="ignore">
         <description>The fetch_ExchangeRates job (Big-Reviews1 C1-11; paused until an administrator turns it on): the provider
             the conf names (mantle@rate-provider, an ExchangeRateProvider's service; empty, the job does nothing) is asked
@@ -358,6 +363,7 @@ along with this software (see the LICENSE.md file). If not, see
                     .execute('getProposals', context).proposals"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/TakeExchangeRates -->
     <service verb="accept" noun="RateProposals" allow-remote="false">
         <description>Accept proposed rates: each becomes an active dated rate through store#Rate, in its own transaction; a
             refused one (decided already, another organization's, or a rate already starting then) is named in the results
@@ -378,6 +384,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="complete" from="decided.complete"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/TakeExchangeRates -->
     <service verb="reject" noun="RateProposals" allow-remote="false">
         <description>Reject proposed rates, each in its own transaction; a refused one is named in the results. Refuses a
             user without finance administration and an empty selection.</description>

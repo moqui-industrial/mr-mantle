@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Approve what marketing sends out" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>The same rule for a campaign, a send, an automation and a page.</description>
+    <link type="designs" ref="story/RunCampaigns#aiobc"/>
+    <link type="designs" ref="story/RunCampaigns#aq2bc"/>
+    <link type="implements" artifact="service:mantle.marketing.CampaignServices.request#MarketingApproval"/>
+    <link type="implements" artifact="service:mantle.marketing.CampaignServices.decide#MarketingApproval"/>
+    <link type="implements" artifact="service:mantle.marketing.CampaignServices.start#Campaign"/>
+    <link type="implements" artifact="service:mantle.marketing.CampaignServices.store#MarketingPolicy"/>
+    <link type="code" file="service/mantle/marketing/MarketingApprovals.js"/>
+    <trigger>A marketer asks for an approval.</trigger>
+    <step id="tvtfe"><text>Refuse the question while something is missing, such as dates, a manager or a budget
+        currency of a campaign.</text></step>
+    <step id="tyl0l"><text>Tell those of the organization who may decide, but not the authors or the one who
+        asked.</text></step>
+    <step id="tq2a0"><text>Record the decision for exactly this revision; a refusal needs a reason.</text></step>
+    <step id="t54do"><text>Let nobody decide on their own work. Where the organization is set up as a team of one,
+        they may for a campaign and for a send to fewer than 500 recipients, never for an automation or a
+        page.</text></step>
+    <step id="tsf8w"><text>End the approval when something that matters is changed.</text></step>
+    <step id="ta6v2"><text>Start a campaign only with an approval of its current revision.</text></step>
+</process-outline>

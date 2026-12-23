@@ -20,6 +20,7 @@ along with this software (see the LICENSE.md file). If not, see
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
     <!-- ===== templates ===== -->
+    <!-- hemp: mr-mantle:process/InspectStock -->
     <service verb="store" noun="InspectionTemplate" allow-remote="false">
         <description>Create a draft template, or change one of the user's organizations' templates: the header when
             templateName is given (each header field takes the value given, an empty one clearing it: context, product,
@@ -138,6 +139,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <!-- ===== inspections ===== -->
+    <!-- hemp: mr-mantle:process/InspectStock -->
     <service verb="create" noun="Inspection" allow-remote="false">
         <description>A draft inspection of a source: an asset (its facility, product, lot and on-hand quantity), a receipt
             (its asset, shipment and order line; one open inspection per receipt), or a facility and product; the template
@@ -217,6 +219,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="inspectorPartyId" from="answer.inspectorPartyId"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/InspectStock -->
     <service verb="save" noun="InspectionReading" allow-remote="false">
         <description>A reading of a draft inspection: a characteristic its template had when it was created, a sample from 1
             to the sample size, and the value (a measured value, whose pass is computed from the characteristic's limits;
@@ -245,6 +248,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="passed" from="answer.passed"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/InspectStock -->
     <service verb="submit" noun="Inspection" allow-remote="false">
         <description>Submit a draft inspection's result once each mandatory characteristic has a reading: the accepted and
             rejected quantities, adding up to the quantity inspected, and the reason for a rejection; the result (accepted,
@@ -271,6 +275,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="resultEnumId" from="answer.resultEnumId"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/InspectStock -->
     <service verb="verify" noun="Inspection" allow-remote="false">
         <description>Verify a submitted inspection (Verified: ready for disposition; verification alone releases no stock),
             or with approve false return it to its inspector with the reason (Draft, readings kept); its inspector is
@@ -308,6 +313,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="statusId" from="answer.statusId"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/InspectStock -->
     <service verb="dispose" noun="Inspection" allow-remote="false">
         <description>A disposition of part of a verified inspection, through the Warehouse posting guard
             (StockPosting.js): Release takes the accepted quantity, the others (Quarantine, Rework or repair, Return to

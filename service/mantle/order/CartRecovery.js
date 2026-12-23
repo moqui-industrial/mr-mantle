@@ -33,6 +33,7 @@
  *   revision). Sending never changes the order or signs staff in as the shopper.
  * Reads and writes below the checks are the authority's own (authorization disabled).
  */
+// hemp: mr-mantle:process/KeepCart
 const ownership = ec.resource.script("component://mr-mantle/service/mantle/product/StoreOwnership.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {find, one, rows, denied, call, ms, dateText, active, access} = lib

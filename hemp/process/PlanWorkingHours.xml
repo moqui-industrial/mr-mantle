@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Working schedules, holidays and shifts are set" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>Leave, attendance and pay count from these hours.</description>
+    <link type="designs" ref="story/EmployPeople#a15t5"/>
+    <link type="designs" ref="story/RecordAttendance#a89ov"/>
+    <link type="implements" artifact="service:mantle.humanres.ScheduleServices.store#Schedule"/>
+    <link type="implements" artifact="service:mantle.humanres.ScheduleServices.store#ScheduleLine"/>
+    <link type="implements" artifact="service:mantle.humanres.ScheduleServices.assign#Schedule"/>
+    <link type="implements" artifact="service:mantle.humanres.ScheduleServices.store#HolidayCalendar"/>
+    <link type="implements" artifact="service:mantle.humanres.ScheduleServices.store#Holiday"/>
+    <link type="implements" artifact="service:mantle.humanres.ScheduleServices.store#Shift"/>
+    <link type="implements" artifact="service:mantle.humanres.ScheduleServices.publish#Shifts"/>
+    <trigger>Someone changes a schedule or a holiday, or plans shifts.</trigger>
+    <step id="t2r1d"><text>Change the hours of a schedule from a day on, so that past weeks keep theirs.</text></step>
+    <step id="tq8ii"><text>Have an employee follow a schedule from a day on, with its holidays or others.</text></step>
+    <step id="tag5f"><text>Keep a shift as a draft, and point out what speaks against it, such as approved leave or
+        another shift.</text></step>
+    <step id="ttjgo"><text>Publish the drafts of some days, each checked again; one that no longer fits is left out
+        with the reason.</text></step>
+    <step id="tkw6t"><text>Tell each worker once of the shifts published.</text></step>
+</process-outline>

@@ -28,6 +28,7 @@
  *   PsstGuestCartsHourly setting (StoreCheckout.js settingAt; default limits.storeGuestCarts).
  * Reads and writes are the authority's own (authorization disabled), after these checks.
  */
+// hemp: mr-mantle:process/KeepCart
 const ownership = ec.resource.script("component://mr-mantle/service/mantle/product/StoreOwnership.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const catalog = () => ec.resource.script("component://mr-mantle/service/mantle/product/ShopCatalog.js")

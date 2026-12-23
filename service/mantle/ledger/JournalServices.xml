@@ -26,6 +26,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
     </service>
 
+    <!-- hemp: mr-mantle:process/PostJournalEntry -->
     <service verb="store" noun="DraftEntry" allow-remote="false">
         <description>Create or change a draft journal entry's header; the currency defaults to the organization's base
             currency and the type to internal. Refuses a user without GL posting, a posted entry, a stale revision, a unit
@@ -147,6 +148,7 @@ along with this software (see the LICENSE.md file). If not, see
                 .execute('move', context))</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/PostJournalEntry -->
     <service verb="preview" noun="Entry" allow-remote="false">
         <description>Check a journal entry as posting would (balance, accounts, dimensions, periods and locks) and keep the
             reviewed fingerprint as a preview the user may post for ten minutes. Refuses an entry the user may not
@@ -169,6 +171,7 @@ along with this software (see the LICENSE.md file). If not, see
                 .execute('preview', context))</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/PostJournalEntry -->
     <service verb="post" noun="Entry" allow-remote="false">
         <description>Post a reviewed journal entry once per operation key, checking it again under lock; the same key and
             request again answers alreadyPosted. Refuses a missing preview or key, a key used for another request, a
@@ -192,6 +195,7 @@ along with this software (see the LICENSE.md file). If not, see
                 .execute('post', context))</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/PostJournalEntry -->
     <service verb="reverse" noun="Entry" allow-remote="false">
         <description>Post a dated reversal linked to a posted entry once per operation key; the original is kept. Refuses a
             user without GL posting, a missing date or key, a key used for another request and a reversal that does not
@@ -279,6 +283,7 @@ along with this software (see the LICENSE.md file). If not, see
                 .execute('validateBatch', context))</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/PostJournalEntry -->
     <service verb="post" noun="Batch" allow-remote="false">
         <description>Post each entry of a reviewed batch preview in its own transaction, report each failure and go on;
             the batch is posted when all its entries are. Refuses a user without GL posting, a preview of another user,
@@ -483,6 +488,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="acctgTransTemplateId" from="templateHeader.acctgTransTemplateId"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/PostJournalEntry -->
     <service verb="create" noun="FromTemplate" allow-remote="false">
         <description>Create an unposted draft entry from a published template in effect on its date, the named amount
             parameters taken from amounts. Refuses a user without GL posting, a template not published or not in effect,

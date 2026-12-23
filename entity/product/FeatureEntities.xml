@@ -214,6 +214,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ========================================================= -->
     <!-- mantle.product.feature -->
     <!-- ========================================================= -->
+    <!-- hemp: mr-mantle:data-statement/Product#dozkr -->
     <entity entity-name="ProductFeature" package="mantle.product.feature" short-alias="features">
         <field name="productFeatureId" type="id" is-pk="true"/>
         <field name="productFeatureTypeEnumId" type="id"/>
@@ -289,6 +290,7 @@ along with this software (see the LICENSE.md file). If not, see
         </master>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Product#dozkr -->
     <entity entity-name="ProductFeatureAppl" package="mantle.product.feature">
         <field name="productFeatureApplId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.product.feature.ProductFeatureAppl')"/>
         <field name="productId" type="id" not-null="true" create-only="true" audit-identity="true"/>
@@ -383,6 +385,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="PFGA_REVERSE"><index-field name="productFeatureId"/><index-field name="productFeatureGroupId"/></index>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Product#dozkr -->
     <entity entity-name="ProductFeatureIactn" package="mantle.product.feature">
         <field name="productFeatureId" type="id" is-pk="true"/>
         <field name="toProductFeatureId" type="id" is-pk="true"/>

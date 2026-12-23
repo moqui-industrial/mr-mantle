@@ -124,6 +124,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>for (const key of Object.keys(found)) ec.context.put(key, found[key])</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/RunReviewCycle -->
     <service verb="start" noun="Cycle" allow-remote="false" transaction-timeout="1800">
         <description>A draft or started review cycle (at its revision) started by a development editor of its employer: one review
             for each current employee of the employer in its scope who has none in it yet, each in its own transaction, with the
@@ -235,6 +236,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>for (const key of Object.keys(found)) ec.context.put(key, found[key])</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/RunReviewCycle -->
     <service verb="store" noun="Assessment" allow-remote="false">
         <description>The caller's own self assessment (the person) or reviewer's assessment (the reviewer, while they work for the
             employer) of a review in progress, answered once and locked: the step's review form (values, checked by
@@ -258,6 +260,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>for (const key of Object.keys(found)) ec.context.put(key, found[key])</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/RunReviewCycle -->
     <service verb="submit" noun="Feedback" allow-remote="false">
         <description>The caller's own feedback on a review in progress, asked of them by its reviewer: answered once on the
             template's feedback form (values) or as a summary, and locked. Read by its giver, the reviewer who asked, development and
@@ -279,6 +282,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>for (const key of Object.keys(found)) ec.context.put(key, found[key])</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/RunReviewCycle -->
     <service verb="change" noun="ReviewState" allow-remote="false">
         <description>A review's state changed by one who may, under the review's lock and at the revision read (expectedRevision):
             requestFeedback (the reviewer, the template allowing it: a colleague working for the employer, partyId, due dueDate,

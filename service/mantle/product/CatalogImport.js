@@ -1,4 +1,5 @@
 // Durable imports use the catalog operation manifest. Source and store adapters belong to their native domains.
+// hemp: mr-mantle:process/ImportCatalog
 const policy = () => ec.resource.script("component://mr-mantle/service/mantle/product/CatalogPolicy.js"),
     csv = () => ec.resource.script("component://mr-mantle/service/mantle/product/CatalogCsv.js"),
     access = () => ec.resource.script("component://mr-mantle/service/mantle/product/ProductAccess.js"),

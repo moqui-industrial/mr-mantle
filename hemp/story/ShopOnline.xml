@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-story title="Customer shops in the online store"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>From the first look to the order. How orders are fulfilled is told in Fulfill orders, how products
+        come back in Return products.</description>
+    <activity id="a4rr2" actors="Visitor">
+        <action>looks for products by category, features or words</action>
+    </activity>
+    <activity id="a21r5" actors="Visitor">
+        <action>reads what a product is, what it costs, whether it is in stock and what others say of it</action>
+    </activity>
+    <activity id="ansez" actors="Customer">
+        <action>puts products in the cart and changes quantities</action>
+    </activity>
+    <activity id="a34mf" actors="Customer">
+        <condition>If they have a promotion code</condition>
+        <action>uses it</action>
+    </activity>
+    <activity id="al7i0" actors="Customer">
+        <condition>If they have an account</condition>
+        <action>signs in, and keeps what was in the cart</action>
+    </activity>
+    <activity id="aqya0" actors="Customer">
+        <action>gives contact and address, and chooses how it is delivered</action>
+    </activity>
+    <activity id="a0dit" actors="Customer">
+        <action>agrees to the terms and pays the total shown</action>
+    </activity>
+    <activity id="a1e8c" actors="Customer">
+        <condition>If they left before paying</condition>
+        <action>comes back to the cart by the link in the reminder</action>
+    </activity>
+    <break/>
+    <activity id="a7axm" actors="Customer">
+        <condition>If a product is a file</condition>
+        <action>downloads it</action>
+    </activity>
+    <activity id="ayvey" actors="Customer">
+        <action>follows the order until it arrives, and gets its papers</action>
+    </activity>
+    <activity id="a4ao9" actors="Customer">
+        <action>orders the same products again</action>
+    </activity>
+    <activity id="akzxh" actors="Customer">
+        <action>keeps their addresses and ways to pay for next time</action>
+    </activity>
+    <activity id="abm0q" actors="Customer">
+        <condition>When they have got the product</condition>
+        <action>reviews it</action>
+    </activity>
+</process-story>

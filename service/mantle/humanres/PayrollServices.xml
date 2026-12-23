@@ -40,6 +40,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <!-- ========== Payroll Processing Services ========== -->
 
+    <!-- hemp: mr-mantle:process/ProcessPayrollPeriod -->
     <service verb="process" noun="TimePeriodPay" transaction-timeout="600" semaphore="fail" semaphore-parameter="timePeriodId">
         <in-parameters>
             <parameter name="timePeriodId" required="true"/>
@@ -302,6 +303,7 @@ along with this software (see the LICENSE.md file). If not, see
             </iterate>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ProcessPayrollPeriod -->
     <service verb="create" noun="PeriodPayments">
         <in-parameters>
             <parameter name="timePeriodId" required="true"/>
@@ -421,6 +423,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/ProcessPayrollPeriod -->
     <service verb="process" noun="EmploymentPay">
         <in-parameters>
             <parameter name="partyRelationshipId" required="true"/>
@@ -695,6 +698,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/ProcessPayrollPeriod -->
     <service verb="get" noun="EmploymentPayDetail">
         <in-parameters>
             <parameter name="partyRelationshipId"/> <!-- partyRelationshipId or employment is required -->

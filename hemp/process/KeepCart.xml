@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Keep a cart and bring its owner back to it" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>A cart is an order that is not placed.</description>
+    <link type="designs" ref="story/ShopOnline#ansez"/>
+    <link type="designs" ref="story/ShopOnline#al7i0"/>
+    <link type="designs" ref="story/ShopOnline#a1e8c"/>
+    <link type="designs" ref="story/RunStore#a0qt1"/>
+    <link type="implements" artifact="service:mantle.order.ShopCartServices.add#CartItem"/>
+    <link type="implements" artifact="service:mantle.order.ShopCartServices.update#CartItem"/>
+    <link type="implements" artifact="service:mantle.order.ShopCartServices.attach#Cart"/>
+    <link type="implements" artifact="service:mantle.order.ShopCartServices.recover#Cart"/>
+    <link type="implements" artifact="service:mantle.order.StoreOperationsServices.run#CartRecovery"/>
+    <link type="implements" artifact="service:mantle.order.StoreOperationsServices.queue#CartRecovery"/>
+    <link type="implements" artifact="service:mantle.product.StoreAdminServices.store#CartRecoveryPolicy"/>
+    <link type="implements" artifact="service:mantle.order.ShopOperationsServices.retire#ExpiredCarts"/>
+    <link type="code" file="service/mantle/order/ShopCart.js"/>
+    <link type="code" file="service/mantle/order/CartRecovery.js"/>
+    <trigger>A visitor puts the first product in the cart.</trigger>
+    <step id="tt8cm"><text>Take a product the store sells, at the store's price.</text></step>
+    <step id="tglyk"><text>At sign-in, give the cart to the account, or merge it once into the one the account has,
+        at the account's prices, and name what cannot be bought any more.</text></step>
+    <step id="thbgy"><text>If the store has turned reminders on, remind the owner of a cart left longer than the
+        delay, once for that time and only with their consent.</text></step>
+    <step id="t5umb"><text>The link in the reminder works once and only for the account the cart belongs
+        to.</text></step>
+    <step id="tm1sf"><text>Cancel carts past their time, unless a payment is under way or was made.</text></step>
+</process-outline>

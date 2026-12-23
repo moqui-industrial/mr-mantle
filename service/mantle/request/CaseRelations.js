@@ -21,6 +21,7 @@
 //   than its organization's autoCloseDays, keeping ReqCompleted; bounded batches, each case in its own transaction, a failing
 //   one named and the rest going on; a rerun changes nothing.
 // Refusals carry reason codes (EntityLib.denied). Nothing here acts on a request that is not a case.
+// hemp: mr-mantle:process/CloseCase
 const recordNotes = ec.resource.script("component://mr-mantle/service/mantle/record/RecordNotes.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const cases = ec.resource.script("component://mr-mantle/service/mantle/request/SupportCases.js")

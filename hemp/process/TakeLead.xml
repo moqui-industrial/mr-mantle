@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Take an inquiry as a lead" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/WinCustomers#arkls"/>
+    <link type="designs" ref="story/WinCustomers#aen43"/>
+    <link type="designs" ref="story/GatherResponses#alis1"/>
+    <link type="designs" ref="story/HoldEvents#aqeak"/>
+    <link type="implements" artifact="service:mantle.sales.OpportunityServices.store#LeadIntake"/>
+    <link type="implements" artifact="service:mantle.sales.OpportunityServices.create#LeadFromEmail"/>
+    <link type="implements" artifact="service:mantle.sales.OpportunityServices.purge#LeadIntakes"/>
+    <link type="code" file="service/mantle/sales/SalesIntake.js"/>
+    <trigger>An inquiry arrives: a mail to a sales team's address, a message or voicemail, a form's answer, an event
+        registration, or one that a sales representative records.</trigger>
+    <step id="tx5l7"><text>Answer an inquiry from the same source that was taken before with its first
+        result.</text></step>
+    <step id="tzvz6"><text>Keep what the inquirer gave (name, organization, email, phone) with the intake; make no
+        party of it yet.</text></step>
+    <step id="tkhnx"><text>Take the lead's source from the organization's map of campaign parameters, else the
+        default, and its campaign from the tracking code where none is given.</text></step>
+    <step id="tay9v"><text>Join an open lead of the organization that has the same email address, for someone to
+        review.</text></step>
+    <step id="t7egg"><text>Otherwise make a lead in the queue of the sales team.</text></step>
+    <step id="trp5j"><text>Each night, blank what was given in unverified inquiries older than the organization
+        keeps them (30 days unless it says otherwise) whose lead never qualified, and close as lost the leads nobody
+        touched.</text></step>
+</process-outline>

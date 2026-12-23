@@ -18,6 +18,7 @@ along with this software (see the LICENSE.md file). If not, see
     record that did not come by EDI; the invoice rule takes any status change, since the profile's invoiceStatusId
     (the billing event) can be any invoice status. -->
 <secas xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-eca.xsd">
+    <!-- hemp: mr-mantle:process/ApproveOrder -->
     <seca id="EdiOrderDecidedRecordAck" service="update#mantle.order.OrderHeader" when="post-service">
         <condition>
             <expression>statusChanged &amp;&amp; ['OrderApproved', 'OrderCancelled', 'OrderRejected'].includes(statusId)</expression>
@@ -26,6 +27,7 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="mantle.edi.EdiServices.record#OrderAcknowledgment" in-map="{orderId}"/>
         </actions>
     </seca>
+    <!-- hemp: mr-mantle:process/ShipShipment -->
     <seca id="EdiShipmentShippedRecordNotice" service="update#mantle.shipment.Shipment" when="post-service">
         <condition>
             <!-- not when an Un-deliver takes a delivered shipment back to shipped: its 856 was sent (Big-Reviews1 E:C1-6) -->
@@ -35,6 +37,7 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="mantle.edi.EdiServices.record#ShipNotice" in-map="{shipmentId}"/>
         </actions>
     </seca>
+    <!-- hemp: mr-mantle:process/IssueInvoice -->
     <seca id="EdiInvoiceStatusRecordDocument" service="update#mantle.account.invoice.Invoice" when="post-service">
         <condition>
             <expression>statusChanged</expression>

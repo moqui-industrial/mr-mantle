@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<data-concept title="Agreement" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <statement id="dgf5r">
+        <text>Agreement is between an organization of the group and another party, each in a role, from one date to
+            another.</text>
+        <link type="designs" ref="story/ManageParties#abn9j"/>
+        <link type="implements" artifact="entity:mantle.party.agreement.Agreement"/>
+    </statement>
+    <statement id="d0uq2">
+        <text>Agreement is of a type, such as sales, purchase or service.</text>
+        <link type="designs" ref="story/ManageParties#abn9j"/>
+        <link type="implements" artifact="field:mantle.party.agreement.Agreement.agreementTypeEnumId"/>
+    </statement>
+    <statement id="d9ja8">
+        <text>Agreement has items, which can name a product and a quantity.</text>
+        <link type="designs" ref="story/ManageParties#abn9j"/>
+        <link type="implements" artifact="entity:mantle.party.agreement.AgreementItem"/>
+    </statement>
+    <statement id="d724b">
+        <text>Agreement has terms, such as those of payment or warranty.</text>
+        <link type="designs" ref="story/ManageParties#abn9j"/>
+        <link type="designs" ref="story/HandleRequests#ahthk"/>
+        <link type="implements" artifact="entity:mantle.party.agreement.AgreementTerm"/>
+    </statement>
+    <statement id="d0489">
+        <text>Agreement can name more parties, each in a role.</text>
+        <link type="designs" ref="story/ManageParties#abn9j"/>
+        <link type="implements" artifact="entity:mantle.party.agreement.AgreementParty"/>
+    </statement>
+</data-concept>

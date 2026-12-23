@@ -120,6 +120,7 @@
             <script>const prepared=ec.resource.script('component://mr-mantle/service/mantle/product/CatalogRecords.js').prepareRow(context);normalizedParameters=prepared.parameters;beforeRows=prepared.beforeRows;recordEntityName=prepared.recordEntityName;product=prepared.product</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ProductUse -->
     <service verb="transition" noun="ProductStatus" allow-remote="false">
         <description>Move a product through its lifecycle: Draft to Active, Active to Discontinued, Discontinued back to Active
             or on to Obsolete; a product with no status is Active, or Discontinued once its sales discontinuation date has

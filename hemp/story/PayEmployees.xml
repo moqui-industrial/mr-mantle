@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-story title="Payroll Manager pays the employees"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>An organization uses either pay runs, or the older payroll of a whole period, not both for one
+        period. Mantle works out pay from an organization's own rules, but holds no country's tax and social security
+        rules for it. For wages that are really paid, an outside payroll provider works out the amounts, or the
+        organization adds the rules of its country.</description>
+    <activity id="alpl0" actors="PayrollManager">
+        <action>sets what pay is made of, and how each part is worked out</action>
+    </activity>
+    <activity id="a4hr6" actors="PayrollManager">
+        <action>groups those who are paid on the same days, and sets those days</action>
+    </activity>
+    <activity id="a01vj" actors="PayrollManager">
+        <condition>When someone is employed, or changes banks</condition>
+        <action>records the account their pay goes to</action>
+    </activity>
+    <break/>
+    <activity id="ay89u" actors="PayrollManager">
+        <condition>Before payday</condition>
+        <action>gathers the approved time, leave and expenses of the period</action>
+    </activity>
+    <activity id="akcp5" actors="PayrollManager">
+        <condition>If someone gets a bonus, or something is to be kept back</condition>
+        <action>records it for approval</action>
+    </activity>
+    <activity id="ao14t" actors="PayrollManager">
+        <action>works out what each employee earned and what is taken off</action>
+    </activity>
+    <activity id="aklw2" actors="PayrollManager">
+        <condition>If an outside provider works out the pay</condition>
+        <action>sends it the hours of the period and takes over its results</action>
+    </activity>
+    <activity id="apdw4" actors="PayrollManager">
+        <condition>If the pay of someone cannot be worked out</condition>
+        <action>puts right what is missing</action>
+    </activity>
+    <activity id="a70c6" actors="Controller">
+        <action>approves the pay that someone else worked out</action>
+    </activity>
+    <break/>
+    <activity id="ai58y" actors="PayrollManager">
+        <condition>On payday</condition>
+        <action>pays the employees</action>
+    </activity>
+    <activity id="aqqpr" actors="PayrollManager">
+        <action>gives each employee a pay slip</action>
+    </activity>
+    <activity id="ap3xv" actors="PayablesClerk" detail="story/PayBills">
+        <action>pays what was kept back to those it is owed to</action>
+    </activity>
+    <activity id="arhc8" actors="PayrollManager">
+        <condition>If someone was paid too much or too little</condition>
+        <action>corrects it with a pay run of its own</action>
+    </activity>
+    <activity id="adfn7" actors="PayrollManager">
+        <condition>After the end of the year</condition>
+        <action>gives each employee a statement of wages and taxes</action>
+    </activity>
+</process-story>

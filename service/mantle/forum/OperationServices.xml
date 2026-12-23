@@ -129,6 +129,7 @@
       <script>result=ec.resource.script('component://mr-mantle/service/mantle/forum/Forum.js').execute('startOperation',input || {})</script>
     </actions>
   </service>
+  <!-- hemp: mr-mantle:process/LeaveCommunity -->
   <service verb="request" noun="PersonalDataAction" authenticate="anonymous-all" allow-remote="false">
     <in-parameters>
       <parameter name="input" type="Map"/>
@@ -151,6 +152,7 @@
       <script>result=ec.resource.script('component://mr-mantle/service/mantle/forum/Forum.js').execute('findDataRequests',input || {})</script>
     </actions>
   </service>
+  <!-- hemp: mr-mantle:process/LeaveCommunity -->
   <service verb="decide" noun="DataRequest" authenticate="anonymous-all" allow-remote="false">
     <in-parameters>
       <parameter name="input" type="Map"/>

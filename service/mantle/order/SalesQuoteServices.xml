@@ -68,6 +68,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="quoteListPageRangeHigh" from="found.quoteListPageRangeHigh"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/IssueQuote -->
     <service verb="create" noun="Quote" allow-remote="false">
         <description>A draft quote (design §5 NewQuote) over create#Order: one selling part of an organization of the caller's scope
             (the one given, else the active or only one) for a customer that is an account of it or a shared one, one currency
@@ -172,6 +173,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="orderRevision" from="updated.orderRevision"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/IssueQuote -->
     <service verb="store" noun="QuoteLine" allow-remote="false">
         <description>A draft quote's line, new or changed (orderItemSeqId). A product line (ItemProduct, the default): a product
             usable for selling (check#ProductUsable, PRODUCT_NOT_USABLE) at the one resolver's price for the seller and the customer
@@ -338,6 +340,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="quotes" from="found.quotes || []"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/TakeQuoteRequest -->
     <service verb="create" noun="QuoteRequest" allow-remote="false">
         <description>A customer's request for quote (design §5 NewQuoteRequest; "Create RFQ" on a message in Comms) over
             create#Request: an RqtQuote request, Submitted, of an organization of the caller's scope (the one given, else the active
@@ -376,6 +379,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="alreadyApplied" from="!!made.alreadyApplied"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/TakeQuoteRequest -->
     <service verb="create" noun="QuoteRequestFromEmail" authenticate="anonymous-all" allow-remote="false">
         <description>The createQuoteRequest action of the mail client's rules (EmailRuleAction ErActCreateQuoteRequest,
             CX-MAIL-INTAKE): a received message to a sales team's plus-tag address, or to the team the action's value names, becomes
@@ -490,6 +494,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="requestRevision" from="updated.requestRevision"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/TakeQuoteRequest -->
     <service verb="create" noun="QuoteFromRequest" allow-remote="false">
         <description>A draft quote from a request's selected lines (design §5 QuoteRequestDetail's Create quote): one quote through
             create#Quote and store#QuoteLine (every quote rule: the seller of the caller's scope, the customer an account of it, the
@@ -549,6 +554,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="notifyText" from="found.notifyText"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/TakeQuoteRequest -->
     <service verb="decline" noun="QuoteRequest" allow-remote="false">
         <description>A request for quote declined (design §5 Decline RFQ): the reason as a note (REASON_REQUIRED), the request
             Cancelled with the resolution Rejected. With notify Y the requester is told, only at the address the preview showed
@@ -592,6 +598,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="canEdit" from="!!found.canEdit"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/TakeQuoteRequest -->
     <service verb="notify" noun="RepairToQuote" authenticate="anonymous-all" allow-remote="false">
         <description>Internal (service/SalesQuoteRequest.secas.xml, on decide#WarrantyClaim's commit; the user's call of Nov 13,
             2026): a warranty decision that is a chargeable repair (a charge estimate above zero), current on an open claim, tells the
@@ -608,6 +615,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <!-- ===== end of P8 ===== -->
     <!-- ===== Sales P9: the approval guard of a quote's proposal ===== -->
+    <!-- hemp: mr-mantle:process/IssueQuote -->
     <service verb="propose" noun="Quote" allow-remote="false">
         <description>Propose a draft quote (design §5; impl-sales P9 builds its approval guard, P10 the issue's checks): a draft the
             caller may edit, at its current revision, with lines and every approval it needs current at that revision

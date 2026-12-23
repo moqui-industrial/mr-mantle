@@ -22,6 +22,7 @@
             <set field="references" from="out.references"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/KeepCart -->
     <service verb="retire" noun="ExpiredCarts" authenticate="anonymous-all" allow-remote="false" transaction="ignore">
         <description>Each open cart whose access expired, oldest first, cancelled through the order path (cancel#Order) once no
             checkout waits for a payment or placement, no payment attempt is unsettled and no payment took money; its access
@@ -78,6 +79,7 @@
             <script>result = ec.resource.script("component://mr-mantle/service/mantle/order/ShopOperations.js").execute("runStep", input)</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/CheckOut -->
     <service verb="resolve" noun="StuckPlacement" allow-remote="false" operation="shop.placement.resolve" operation-ref="orderId">
         <description>impl-commerce F108: a cart whose Shop checkout waits for placement with its payment kept (refused
             ORDER_CHANGED or past its tries), resolved by staff: action retry (the tries reset and the placement run again; the

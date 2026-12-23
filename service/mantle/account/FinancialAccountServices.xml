@@ -118,6 +118,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <return error="true" message="PERMISSION_DENIED: Payment edit and payment view authority are required"/></if>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/KeepStoredValue -->
     <service verb="record" noun="FinancialAccountMovement" allow-remote="false">
         <description>A finance user's own deposit, withdrawal or adjustment of a stored-value account: after
             check#FinancialAccountAccess (edit), through deposit#, withdraw# or adjust#FinancialAccount, whose posting
@@ -355,6 +356,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/KeepStoredValue -->
     <service verb="adjust" noun="FinancialAccount">
         <in-parameters>
             <auto-parameters entity-name="mantle.account.financial.FinancialAccountTrans" include="nonpk">
@@ -397,6 +399,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/KeepStoredValue -->
     <service verb="deposit" noun="FinancialAccount">
         <in-parameters>
             <auto-parameters entity-name="mantle.account.financial.FinancialAccountTrans" include="nonpk">
@@ -440,6 +443,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <return error="true" message="Error adjusting financial account ${ec.resource.expand('FinancialAccountNameTemplate','',financialAccount)}, pre balance ${preBalance} and post balance ${postBalance} differ by ${differAmount} and not by transaction amount ${amount}"/></if>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/KeepStoredValue -->
     <service verb="withdraw" noun="FinancialAccount">
         <in-parameters>
             <auto-parameters entity-name="mantle.account.financial.FinancialAccountTrans" include="nonpk">
@@ -557,6 +561,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/KeepStoredValue -->
     <service verb="reverse" noun="FinancialAccountTrans">
         <in-parameters><parameter name="finAccountTransId"/></in-parameters>
         <out-parameters><parameter name="finAccountTransId"/></out-parameters>
@@ -602,6 +607,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/KeepStoredValue -->
     <service verb="authorize" noun="FinancialAccount">
         <in-parameters>
             <parameter name="finAccountId" required="true"/>
@@ -752,6 +758,7 @@ along with this software (see the LICENSE.md file). If not, see
             </iterate>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/KeepStoredValue -->
     <service verb="checkCreate" noun="InvoiceItemTrans">
         <description>If the InvoiceItem has a finAccountId but no finAccountTransId create a deposit or withdrawal and populate InvoiceItem.finAccountTransId</description>
         <in-parameters>
@@ -823,6 +830,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/KeepStoredValue -->
     <service verb="checkCreate" noun="PaymentTrans">
         <description>
             If the Payment has a finAccountId but no finAccountTransId create a deposit or withdrawal and populate Payment.finAccountTransId.

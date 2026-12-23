@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Ship a shipment" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/FulfillOrder#aquab"/>
+    <link type="designs" ref="story/FulfillOrder#apcmp"/>
+    <link type="designs" ref="story/FulfillOrder#auwpm"/>
+    <link type="implements" artifact="service:mantle.shipment.WarehouseTaskServices.ship#OutgoingShipment"/>
+    <link type="implements" artifact="service:mantle.shipment.ShipmentServices.ship#Shipment"/>
+    <link type="implements" artifact="service:mantle.shipment.WarehouseTaskServices.unship#Shipment"/>
+    <link type="implements" artifact="seca:component://mr-mantle/service/Shipment.secas.xml#ShipmentShippedSendEmail"/>
+    <link type="implements" artifact="seca:component://mr-mantle/service/AccountingInvoice.secas.xml#ShipmentShippedFinalizeInvoices"/>
+    <link type="implements" artifact="seca:component://mr-mantle/service/Edi.secas.xml#EdiShipmentShippedRecordNotice"/>
+    <trigger>The packages of a packed shipment leave the warehouse.</trigger>
+    <step id="tr3d6"><text>Refuse a package without a tracking number, unless the customer collects it.</text></step>
+    <step id="t0rea"><text>Refuse when the packages do not hold exactly what was issued, or hold stock that is on
+        hold, under inspection or expired.</text></step>
+    <step id="tsyvy"><text>Refuse when the period of the date is closed.</text></step>
+    <step id="ty4zl"><text>Set the shipment as shipped, with the date.</text></step>
+    <step id="t9ne3"><text>Send the customer the tracking number, finalize the invoice where it waited for this, and
+        record the ship notice for a customer who orders electronically.</text></step>
+    <step id="tahvb"><text>Let a shipment recorded too early be taken back one step with a reason; what was sent
+        because of it stays sent.</text></step>
+</process-outline>

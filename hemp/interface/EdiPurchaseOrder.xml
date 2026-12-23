@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<system-interface title="Purchase order by EDI (X12 850, 855)" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>A customer's purchase order comes in and becomes one placed sales order; the seller's decision on
+        it goes back. docs/EdiX12.md.</description>
+    <link type="designs" ref="story/PlaceOrder#atikl"/>
+    <link type="designs" ref="story/PlaceOrder#amrqm"/>
+    <link type="designs" ref="story/PlaceOrder#a66lr"/>
+    <link type="implements" artifact="service:mantle.edi.EdiServices.receive#X12Interchange"/>
+    <link type="implements" artifact="service:mantle.edi.EdiServices.consume#X12Interchange"/>
+    <link type="implements" artifact="service:mantle.edi.EdiServices.validate#InboundDocument"/>
+    <link type="implements" artifact="service:mantle.edi.EdiServices.apply#InboundDocument"/>
+    <link type="implements" artifact="service:mantle.edi.order.X12OrderServices.apply#PurchaseOrder"/>
+    <link type="implements" artifact="service:mantle.edi.order.X12OrderServices.produce#PurchaseOrderAck"/>
+    <format>ANSI X12 version 4010, transaction sets 850 (in) and 855 (out), one interchange for each document
+        sent.</format>
+    <transport>SFTP, or HTTPS POST to /rest/sm/EdiX12 with the partner's sign-in, as the connection says.</transport>
+    <field id="fc9td" label="Trading partner">
+        <description>known from the connection, never from what the document says</description>
+        <link type="maps" artifact="field:mantle.edi.EdiConnection.partnerPartyId"/>
+    </field>
+    <field id="fa50g" label="Purchase order number">
+        <description>BEG03; the same order again makes no second one, and with other content it waits for a
+            person</description>
+        <link type="maps" artifact="field:mantle.order.OrderPart.otherPartyOrderId"/>
+    </field>
+    <field id="fzkot" label="Ship to">
+        <description>N104, the partner's code of an address</description>
+        <link type="maps" artifact="field:mantle.edi.EdiLocation.idValue"/>
+    </field>
+    <field id="fb3v9" label="Product">
+        <description>PO1, by the kinds of numbers agreed with the partner</description>
+        <link type="maps" artifact="field:mantle.product.ProductIdentification.idValue"/>
+    </field>
+    <field id="fucj5" label="Quantity">
+        <description>PO102, in the unit of PO103</description>
+        <link type="maps" artifact="field:mantle.order.OrderItem.quantity"/>
+    </field>
+    <field id="f21dr" label="Price">
+        <description>PO104</description>
+        <link type="maps" artifact="field:mantle.order.OrderItem.unitAmount"/>
+    </field>
+    <field id="fpgzy" label="Outcome of a line">
+        <description>ACK01 of the 855: accepted, changed or rejected</description>
+    </field>
+</system-interface>

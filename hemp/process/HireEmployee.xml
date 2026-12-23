@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="An accepted offer becomes employment" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/HirePeople#acfrm"/>
+    <link type="designs" ref="story/HirePeople#ay478"/>
+    <link type="designs" ref="story/HirePeople#azfvj"/>
+    <link type="designs" ref="story/HirePeople#aovi4"/>
+    <link type="designs" ref="story/HirePeople#a8e57"/>
+    <link type="designs" ref="story/EmployPeople#a4c14"/>
+    <link type="designs" ref="story/EmployPeople#a2eso"/>
+    <link type="implements" artifact="service:mantle.humanres.RecruitingServices.change#OfferState"/>
+    <link type="implements" artifact="service:mantle.humanres.PeopleServices.preview#Hire"/>
+    <link type="implements" artifact="service:mantle.humanres.PeopleServices.hire#Employee"/>
+    <link type="implements" artifact="service:mantle.humanres.PeopleServices.start#Checklists"/>
+    <link type="implements" artifact="seca:component://mr-mantle/service/PeopleChecklists.secas.xml#PeopleHireChecklists"/>
+    <link type="code" file="service/mantle/humanres/Offers.js"/>
+    <link type="code" file="service/mantle/humanres/Employees.js"/>
+    <trigger>Recruiter asks for the approval of an offer.</trigger>
+    <step id="tc3fp"><text>Someone else than who asked, and not the applicant, approves its terms.</text></step>
+    <step id="t3m0l"><text>Make the letter once, keep it and mail it to the applicant.</text></step>
+    <step id="twkhl"><text>The applicant's answer is recorded before the offer runs out, an acceptance with the
+        signed letter.</text></step>
+    <step id="to8x9"><text>At the hire look for the person among those known, so that nobody is recorded
+        twice.</text></step>
+    <step id="t60r6"><text>Make one employment with its first assignment: department, position, manager and place,
+        from the first day, with the pay of the offer.</text></step>
+    <step id="tvp3q"><text>Start each checklist of the organization for new employees; one that fails does not undo
+        the hire.</text></step>
+</process-outline>

@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-story title="Controller sets up the books of an organization"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>Done once for each organization of the group that keeps books of its own, and looked after from
+        then on.</description>
+    <activity id="a4r9w" actors="Controller">
+        <action>starts the books of an organization of the group, with its base currency and the first day of its
+            fiscal year</action>
+    </activity>
+    <activity id="ar7p7" actors="Controller">
+        <action>takes over the chart of accounts of an organization that serves as the template</action>
+    </activity>
+    <activity id="afb1d" actors="Controller">
+        <action>adds the accounts that are missing, groups them, and decides which of them the organization posts
+            to</action>
+    </activity>
+    <activity id="amhvk" actors="Controller">
+        <action>decides which account each kind of product, item, payment, asset and tax posts to</action>
+    </activity>
+    <activity id="akz00" actors="Controller">
+        <action>sets the terms of payment, with their days and discounts for early payment</action>
+    </activity>
+    <activity id="ag7ng" actors="Controller">
+        <action>records the bank accounts and the other ways the organization pays and is paid</action>
+    </activity>
+    <activity id="at6hs" actors="Controller">
+        <condition>If customers pay by card</condition>
+        <action>connects the organization's account with the payment processor</action>
+    </activity>
+    <break/>
+    <activity id="aytx1" actors="Accountant">
+        <condition>If the organization did business before</condition>
+        <action>brings in the invoices and bills that are open on the opening day</action>
+    </activity>
+    <activity id="av532" actors="Accountant">
+        <condition>If the organization did business before</condition>
+        <action>records the balance each account opens with</action>
+    </activity>
+    <activity id="abjie" actors="Controller">
+        <action>goes through what still keeps the books from starting</action>
+    </activity>
+    <activity id="acc98" actors="Controller">
+        <condition>When nothing is missing any more</condition>
+        <action>opens the books on the opening day</action>
+    </activity>
+    <break/>
+    <activity id="a9iwm" actors="Accountant">
+        <condition>If the organization deals in other currencies</condition>
+        <action>records exchange rates, or accepts those a central bank published</action>
+    </activity>
+</process-story>

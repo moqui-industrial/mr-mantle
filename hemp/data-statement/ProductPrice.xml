@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<data-concept title="Price" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <statement id="d2ybb">
+        <text>Price is of a product, in a currency, for a time and from a quantity on.</text>
+        <link type="designs" ref="story/PriceProducts#amh4g"/>
+        <link type="implements" artifact="entity:mantle.product.ProductPrice"/>
+        <link type="implements" artifact="field:mantle.product.ProductPrice.minQuantity"/>
+    </statement>
+    <statement id="dq76y">
+        <text>Price that changes is ended, and a new one starts on that date.</text>
+        <link type="designs" ref="story/PriceProducts#auy1w"/>
+        <link type="designs" ref="story/PriceProducts#a1rlj"/>
+        <link type="implements" artifact="field:mantle.product.ProductPrice.fromDate"/>
+        <link type="implements" artifact="field:mantle.product.ProductPrice.thruDate"/>
+    </statement>
+    <statement id="d6ing">
+        <text>Price can be for one customer, one store or one agreement only.</text>
+        <link type="designs" ref="story/PriceProducts#amh4g"/>
+        <link type="designs" ref="story/PriceProducts#al9y1"/>
+        <link type="implements" artifact="field:mantle.product.ProductPrice.customerPartyId"/>
+        <link type="implements" artifact="field:mantle.product.ProductPrice.agreementId"/>
+    </statement>
+    <statement id="d09da">
+        <text>Supplier's price is a price with the supplier as its vendor, the supplier's own number for the product
+            and the lead time.</text>
+        <link type="designs" ref="story/PriceProducts#aadn0"/>
+        <link type="designs" ref="story/QualifySuppliers#aipta"/>
+        <link type="implements" artifact="field:mantle.product.ProductPrice.vendorPartyId"/>
+        <link type="implements" artifact="field:mantle.product.ProductPrice.otherPartyItemId"/>
+        <link type="implements" artifact="field:mantle.product.ProductPrice.standardLeadTimeDays"/>
+    </statement>
+    <statement id="d7qat">
+        <text>Price List is of one organization, for selling or for buying, and is used once it is published.</text>
+        <link type="designs" ref="story/PriceProducts#al9y1"/>
+        <link type="designs" ref="story/PriceProducts#a1rlj"/>
+        <link type="implements" artifact="entity:mantle.product.ProductPriceList"/>
+        <link type="implements" artifact="field:mantle.product.ProductPriceList.statusId"/>
+    </statement>
+    <statement id="dusck">
+        <text>Price List has rules in an order; each is for a product, a category or a feature, and sets a fixed
+            price or works one out from another.</text>
+        <link type="designs" ref="story/PriceProducts#al9y1"/>
+        <link type="designs" ref="story/PriceProducts#anv1u"/>
+        <link type="implements" artifact="entity:mantle.product.ProductPriceRule"/>
+        <link type="implements" artifact="field:mantle.product.ProductPriceRule.sequenceNum"/>
+    </statement>
+    <statement id="d3r97">
+        <text>Standard Cost is of a product and an organization, for a time, and has the materials, labor, machines
+            and overhead it is made up of.</text>
+        <link type="designs" ref="story/PriceProducts#ackea"/>
+        <link type="designs" ref="story/PriceProducts#aaij9"/>
+        <link type="implements" artifact="entity:mantle.product.cost.ProductStandardCost"/>
+        <link type="implements" artifact="entity:mantle.product.cost.ProductStandardCostComponent"/>
+    </statement>
+</data-concept>

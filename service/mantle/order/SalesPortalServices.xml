@@ -48,6 +48,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="result" from="ec.resource.script('component://mr-mantle/service/mantle/order/SalesPortal.js').execute('getQuoteDocument', input)"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/AnswerQuote -->
     <service verb="respond" noun="CustomerQuote" authenticate="anonymous-all" allow-remote="false">
         <description>respondSalesQuote (a bearer link's write, TOKEN_WRITES): the customer's acceptance (expectedRevision, acknowledge,
             purchaseOrder when the seller asks it, acceptorName and acceptorTitle) or decline (reason) of the issue it reaches, through

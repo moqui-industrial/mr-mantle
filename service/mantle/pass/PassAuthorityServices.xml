@@ -7,6 +7,7 @@
        parameter alone, which any in-process caller could pass. The REST servlet (script/PassApi.js)
        calls the same function. No transaction of its own: each operation's service has its own, as under the servlet, so
        a refusal is its error envelope rather than a rolled-back call. -->
+  <!-- hemp: mr-mantle:interface/PublicSiteApi -->
   <service verb="handle" noun="Call" authenticate="anonymous-all" allow-remote="false" transaction="ignore">
     <in-parameters>
       <parameter name="operation" required="true"/>

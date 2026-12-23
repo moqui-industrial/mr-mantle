@@ -39,6 +39,7 @@ General Order Placement and eCommerce Usage
 
     <!-- ========== Order Header and Part Services ========== -->
 
+    <!-- hemp: mr-mantle:interface/OrderRest -->
     <service verb="create" noun="Order">
         <description>
             Create an Order (OrderHeader and one OrderPart).
@@ -1338,6 +1339,8 @@ General Order Placement and eCommerce Usage
         <implements service="mantle.order.OrderServices.change#OrderStatusInterface"/>
         <actions><service-call name="mantle.order.OrderServices.update#OrderStatus" out-map="context" in-map="Object.assign({}, context, {statusId:'OrderProposed'})"/></actions>
     </service>
+    <!-- hemp: mr-mantle:interface/OrderRest mr-mantle:process/AnswerQuote mr-mantle:process/CheckOut
+         mr-mantle:process/PlaceOrder mr-mantle:process/TakeChannelOrder -->
     <service verb="place" noun="Order" transaction="cache">
         <!-- this used to use transaction="cache" but with record locks (for asset reservation) it is unreliable, gets old data from the TX cache -->
         <implements service="mantle.order.OrderServices.change#OrderStatusInterface"/>
@@ -1439,6 +1442,7 @@ General Order Placement and eCommerce Usage
             </if>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:interface/OrderRest mr-mantle:process/ApproveOrder -->
     <service verb="approve" noun="Order" transaction="cache">
         <description>For manual order approval, by direction (X4; impl-purchasing P3, F33): a sales part requires
             SALES_ORDER_APPROVE in a sales scope that covers its seller or ORDER_APPROVE, an internal part (both organizations
@@ -1543,6 +1547,7 @@ General Order Placement and eCommerce Usage
             </iterate>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/HoldOrder -->
     <service verb="hold" noun="Order" allow-remote="false">
         <description>Put an order (or one part) on hold for a reason (CX-ORDER-HOLD): an OrderHoldReason of the type
             (OrderHoldType: Credit, Change, Purchase, Manual, Payment) with its source record and comment, and the order (or the
@@ -1646,6 +1651,7 @@ General Order Placement and eCommerce Usage
             </if>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/HoldOrder -->
     <service verb="release" noun="OrderHold" allow-remote="false">
         <description>Release one hold reason with a comment, recording who released it and when. The order (or the reason's
             part) returns from OrderHold to the reason's return status only when no other reason is open on it (on that part,
@@ -1961,6 +1967,7 @@ General Order Placement and eCommerce Usage
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/ApproveOrder -->
     <service verb="autoApprove" noun="OrdersDelayed" authenticate="anonymous-all">
         <description>ServiceJob service (see default jobName 'autoApprove_OrdersDelayed') to try auto-approval for Placed orders in ProductStore with
             autoApproveDelay; can setup for specific store or all stores</description>
@@ -1993,6 +2000,7 @@ General Order Placement and eCommerce Usage
             </iterate>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ApproveOrder -->
     <service verb="autoApprove" noun="Order">
         <description>
             If order is in Placed status and has sufficient Authorized, Delivered, or Confirmed payments for the grandTotal
@@ -2210,6 +2218,7 @@ General Order Placement and eCommerce Usage
             </else></if>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/CompleteOrder -->
     <service verb="checkComplete" noun="OrderPart">
         <description>Checks to see if all items in the order part have been shipped and/or digitally (including
             subscription) fulfilled, and if so complete the order part. Also checks for receipt of purchase order items.</description>
@@ -2263,6 +2272,7 @@ General Order Placement and eCommerce Usage
             </if>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/CompleteOrder -->
     <service verb="checkCancelComplete" noun="Order">
         <in-parameters><parameter name="orderId"/></in-parameters>
         <out-parameters><parameter name="oldStatusId"/><parameter name="statusChanged" type="Boolean"/></out-parameters>
@@ -2351,6 +2361,7 @@ General Order Placement and eCommerce Usage
         <actions><service-call name="mantle.order.OrderServices.update#OrderStatus" out-map="context" in-map="Object.assign({}, context, {statusId:'OrderCompleted'})"/></actions>
     </service>
 
+    <!-- hemp: mr-mantle:interface/OrderRest mr-mantle:process/CompleteOrder -->
     <service verb="cancel" noun="Order">
         <description>Call when customer cancels the order. If no items shipped the order will be Cancelled.
             If partially shipped all items will be reduced to shipped quantity and the order will be Completed. A changeReason
@@ -2445,6 +2456,7 @@ General Order Placement and eCommerce Usage
             <service-call name="mantle.order.OrderServices.checkCancelComplete#Order" in-map="{orderId:orderId}"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/CompleteOrder -->
     <service verb="cancel" noun="OrderItem">
         <in-parameters>
             <parameter name="orderId" required="true"/>
@@ -2938,6 +2950,7 @@ General Order Placement and eCommerce Usage
     <!-- ========== Clone Order and Recurring Order Services ========== -->
     <!-- ============================================================== -->
 
+    <!-- hemp: mr-mantle:interface/OrderRest -->
     <service verb="clone" noun="Order">
         <description>Clone an order. Always copies the OrderHeader, OrderPart, and OrderItem records.</description>
         <in-parameters>
@@ -3136,6 +3149,7 @@ General Order Placement and eCommerce Usage
     </service>
 
     <!-- impl-sales P19 (design-sales §8 shipped definitions): the recurrence worker is the operation sales.recurrence.run -->
+    <!-- hemp: mr-mantle:process/RecurringOrder -->
     <service verb="create" noun="RecurringOrders" authenticate="anonymous-all" operation="sales.recurrence.run">
         <description>Called by scheduled ServiceJob to clone recurring orders, place, and try auto-approve. A Shop-linked base goes
             to Shop's occurrence coordinator. Every other base is due as Sales' recurrence reads it (impl-sales P16,
@@ -3168,6 +3182,7 @@ General Order Placement and eCommerce Usage
             </iterate>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/RecurringOrder -->
     <service verb="create" noun="RecurringOrder" authenticate="anonymous-all">
         <description>One occurrence of a recurring base, under the base's lock: refused unless it is Approved with a cadence and
             due (impl-sales P16, SalesRecurrence.js occurrenceOf: in its zone, inside its dates, not paused) and unless every
@@ -3822,6 +3837,7 @@ General Order Placement and eCommerce Usage
     </service>
 
     <!-- ===== Purchasing's close of purchase remainders (design-purchasing ClosePurchaseOrders; Warehouse P7) ===== -->
+    <!-- hemp: mr-mantle:process/RevisePurchase -->
     <service verb="close" noun="PurchaseRemainders" allow-remote="false">
         <description>Close what is left of a purchase order's product lines, explicitly and with a reason: per item the
             ordered quantity less what was received, accepted and rejected (OrderItem.quantity is already net of what was
@@ -3861,6 +3877,7 @@ General Order Placement and eCommerce Usage
     </service>
 
     <!-- ===== Purchasing's service acceptance (design-purchasing PUR-RECEIPT; Warehouse P16b) ===== -->
+    <!-- hemp: mr-mantle:process/SubcontractWork -->
     <service verb="accept" noun="ServiceItem" allow-remote="false">
         <description>Record the acceptance of a service or non-stock purchase line (design-purchasing RecordServiceAcceptance,
             R-PUR-09): the accepted quantity and unit, date, acceptor and evidence (an order file, the receipt and inspection
@@ -3922,6 +3939,7 @@ General Order Placement and eCommerce Usage
     <service-include verb="send" noun="PurchaseReminder" location="component://mr-mantle/service/mantle/order/PurchaseRevisionServices.xml"/>
     <!-- ===== Purchasing's purchase order send and print (design-purchasing §6 OrderDetail, R-PUR-02; impl-purchasing P3,
         F42; PurchaseOrderDocuments.js) ===== -->
+    <!-- hemp: mr-mantle:process/ApprovePurchase mr-mantle:process/RevisePurchase -->
     <service verb="send" noun="PurchaseOrder" allow-remote="false">
         <description>Send an approved purchase order's current revision to its supplier, on send#Invoice's path (F42): the
             print (get#PurchaseOrderPrint) rendered to a PDF stored once per print as an OrderContent of type
@@ -4019,6 +4037,7 @@ General Order Placement and eCommerce Usage
             <parameter name="facilityId" required="true"/>
         </in-parameters>
     </service>
+    <!-- hemp: mr-mantle:process/DropShip -->
     <service verb="create" noun="DropShipPurchaseOrder" allow-remote="false">
         <description>The purchase orders of a sales order's lines reserved at a supplier's drop-ship facility (FcTpDropShip):
             run once a sales order's approval commits (DropShipServices.handle#OrderApprovedDropShip, in a transaction of its
@@ -4051,6 +4070,7 @@ General Order Placement and eCommerce Usage
             <set field="unpricedItems" from="made.unpricedItems"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/DropShip -->
     <service verb="finalize" noun="DropShipPurchaseOrder" allow-remote="false">
         <description>The supplier's confirmation of a drop-ship purchase order, from its integration or the buyer: the
             purchase order's own delivery (a ShpTpPurchase shipment with the confirmed lines and tracking code) shipped and

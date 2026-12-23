@@ -43,6 +43,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="canEdit" from="out.canEdit"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/CloseProductionCost -->
     <service verb="store" noun="AllocationPolicy" allow-remote="false">
         <description>Change the organization's production allocation policy (CostingPolicies, finance administration): a new
             ProductionAllocationPolicy row from fromDate (now when empty) ending the row in effect, with its key fields
@@ -93,6 +94,7 @@ along with this software (see the LICENSE.md file). If not, see
                 where the effective policy allows explicit weights</description></parameter>
         </in-parameters>
     </service>
+    <!-- hemp: mr-mantle:process/CloseProductionCost -->
     <service verb="preview" noun="CostClose" allow-remote="false">
         <description>Preview a production run's cost close (design-accounting ProductionCostClose; D12, R-SA-01): the events
             not yet in the GL absorbed by cost component (Dr WIP; Cr applied labor, applied machine and overhead, the
@@ -137,6 +139,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.context.putAll(out)</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/CloseProductionCost -->
     <service verb="post" noun="CostClose" allow-remote="false">
         <description>Post a previewed production cost close in one run-level transaction (design-accounting
             ProductionCostClose; D12, R-SA-11): one AttManufacturing AcctgTrans of the preview's ledger lines (none when
@@ -201,6 +204,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.context.putAll(out)</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/CloseProductionCost -->
     <service verb="return" noun="CostReview" allow-remote="false">
         <description>Return a requested cost review to production with a note (PcrReturned), so Manufacturing may request it
             again: the reviewer's decision of its approval (returned, AdrReturned; kind WakCostReview), refused to who asked for
@@ -217,6 +221,7 @@ along with this software (see the LICENSE.md file). If not, see
                     .execute('returnReview', context)"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/CloseProductionCost -->
     <service verb="check" noun="ProductionClose" allow-remote="false">
         <description>The production rows of the period close checklist (CloseServices.define#CloseCheck): the WIP accounts at
             the period's end against the production runs' WIP from their cost events and allocations, with the runs that

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Pick the stock of a shipment" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/FulfillOrder#akdx2"/>
+    <link type="designs" ref="story/FulfillOrder#auuaf"/>
+    <link type="designs" ref="story/FulfillOrder#apzzc"/>
+    <link type="designs" ref="story/FulfillOrder#annca"/>
+    <link type="implements" artifact="service:mantle.shipment.WarehouseTaskServices.pick#ShipmentStock"/>
+    <link type="implements" artifact="service:mantle.shipment.WarehouseTaskServices.record#ShortPick"/>
+    <link type="implements" artifact="service:mantle.shipment.WarehouseTaskServices.reverse#Pick"/>
+    <link type="implements" artifact="service:mantle.shipment.WarehouseTaskServices.finish#Pick"/>
+    <link type="implements" artifact="service:mantle.work.ShipmentWorkServices.set#ShipmentLoadStatusOnShipmentStatus"/>
+    <trigger>Picker takes a product of a picklist from a location.</trigger>
+    <step id="tf9yc"><text>Move the stock reserved there into the container of the bin, with its reservation. The
+        same scan twice counts once.</text></step>
+    <step id="tz0cx"><text>If less is there, record the missing quantity, ask for a count of the location and tell
+        the warehouse. The stock record itself is corrected only by the count.</text></step>
+    <step id="tgksm"><text>On request, put picked stock back with its reservation.</text></step>
+    <step id="t7bqg"><text>Finish the pick when each line is picked, or what is missing is left for a later
+        shipment.</text></step>
+    <step id="t017w"><text>Set the status of the picklist from the status of its shipments.</text></step>
+</process-outline>

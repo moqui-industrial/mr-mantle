@@ -16,6 +16,7 @@
  * - The invoice's emails (InvoiceEmailMessage): linked when an attempt records its stored message (the InvoiceDeliveryMessage
  *   entity rule), as the direct sends linked theirs.
  */
+// hemp: mr-mantle:process/IssueInvoice
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {find, one, call} = lib
 const D = "mantle.party.MessageDelivery"

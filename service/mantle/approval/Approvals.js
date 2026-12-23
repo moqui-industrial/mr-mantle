@@ -33,6 +33,7 @@
 // approval and a return returns it; the last approval approves it and calls the hook's completed. A domain that authorized the
 // caller to enter another party's answer (decide's recordFor) records it as that party's decision, the caller recordedByUserId.
 // A requester the domain names (request's requestedByUserId: R40's supervisor naming who asked) is the requester, self as one.
+// hemp: mr-mantle:process/DecideApproval
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const people = ec.resource.script("component://mr-mantle/service/mantle/humanres/People.js")
 const receipts = ec.resource.script("component://framework/service/org/moqui/OperationReceipt.js")

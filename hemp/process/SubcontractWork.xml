@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Have a supplier do an operation" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/MakeProducts#a2l05"/>
+    <link type="designs" ref="story/BuyProducts#awzbs"/>
+    <link type="implements" artifact="service:mantle.work.ProductionServices.request#SubcontractService"/>
+    <link type="implements" artifact="service:mantle.shipment.WarehouseTaskServices.dispatch#SubcontractStock"/>
+    <link type="implements" artifact="service:mantle.work.ProductionServices.receive#SubcontractOutput"/>
+    <link type="implements" artifact="service:mantle.order.OrderServices.accept#ServiceItem"/>
+    <trigger>An operation of a released production order is done by a supplier.</trigger>
+    <step id="t80sq"><text>Record the service, its supplier and dates, and a requirement for it that the plan offers
+        to buy.</text></step>
+    <step id="t0awc"><text>Send the components to a facility in the supplier's custody; they stay the
+        organization's.</text></step>
+    <step id="tulg3"><text>When the work comes back, issue the components used from that facility and receive the
+        output to the production order.</text></step>
+    <step id="tukex"><text>Accept the service on the purchase order for the same quantity, once.</text></step>
+</process-outline>

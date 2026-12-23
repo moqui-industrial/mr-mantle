@@ -18,6 +18,7 @@
             <script>result = ec.resource.script("component://mr-mantle/service/mantle/product/ShopFulfillment.js").execute("getDownloads", input)</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/DeliverDownload -->
     <service verb="issue" noun="Download" authenticate="anonymous-all" allow-remote="false">
         <description>issueDownload (DownloadAction): a capability of ten minutes (SalesOrder, DownloadFile, the grant's order; no order link) for one grant the caller reaches that is in effect and fulfilled; the frontend streams the file with it at once (getShopDownload). Rate limited by requester; a revoked, expired or another's grant is NOT_AVAILABLE.</description>
         <in-parameters>
@@ -30,6 +31,7 @@
             <script>result = ec.resource.script("component://mr-mantle/service/mantle/product/ShopFulfillment.js").execute("issueDownload", input)</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/DeliverDownload -->
     <service verb="get" noun="DownloadFile" authenticate="anonymous-all" allow-remote="false">
         <description>getShopDownload: the download capability and the grant checked again (so a revoked grant or an expired capability reaches nothing, whatever a cache kept), the use counted, and the file's location for the transport to stream (it stays on the server) with its name, type and size, and the byte range asked (range: bytes=start-end).</description>
         <in-parameters>
@@ -42,6 +44,7 @@
             <script>result = ec.resource.script("component://mr-mantle/service/mantle/product/ShopFulfillment.js").execute("getDownloadFile", input)</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/DeliverDownload -->
     <service verb="fulfill" noun="ShopOrder" allow-remote="false" operation="shop.fulfillment.order" operation-ref="orderId">
         <description>The ShopOrderApprovedFulfillDigital SECA and the job: an approved Shop order's plain digital lines
             (StoreItemFulfillment, each step in a transaction of its own and resumable by its marker): the payment captured,
@@ -53,6 +56,7 @@
             <set field="fulfilled" from="ec.resource.script('component://mr-mantle/service/mantle/product/ShopFulfillment.js').execute('fulfillOrder', context).fulfilled"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/DeliverDownload -->
     <service verb="fulfill" noun="StoreItems" allow-remote="false" operation="shop.fulfillment.run">
         <description>The fulfill_StoreItems job: the Shop orders whose digital lines are not done and are due a try, and
             (Shop P8, impl-shop F96) the approved Shop orders completed in the last days with a line Shop fulfills and no
@@ -101,6 +105,7 @@
             <set field="suppress" from="out.suppress"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/DeliverDownload -->
     <service verb="reconcile" noun="RefundedItem" allow-remote="false">
         <description>The PaymentRefundedReconcileAccess and ReturnSettledReconcileAccess SECAs (and Accounting's chargeback
             intake, later): ends the download grants a refund, a return's settlement or a chargeback leaves unpaid: a settled

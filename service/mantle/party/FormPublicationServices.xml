@@ -17,6 +17,7 @@ along with this software (see the LICENSE.md file). If not, see
     mantle.request.CaseFeedbackServices); these are the parts every app shares. -->
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
+    <!-- hemp: mr-mantle:process/AnswerForm -->
     <service verb="guard" noun="FormResponse" authenticate="anonymous-all" allow-remote="false">
         <description>Refuses (RESPONSE_LOCKED) when the response answers a FormInvitation, which keeps it as submitted; the
             FormPublication.eecas.xml rules run the same check before every write of a response and its answers, so
@@ -46,6 +47,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- impl-marketing P12 (design-drawers-commons §19; design-marketing §10 SurveyDistribution, §13 SubmitForm; F20, F70): the
         publication services every app's forms share, beside open#Publication. Marketing's mantle.marketing.MarketingFormServices are
         thin wrappers adding the campaign, the site's Marketing mount and the promotional eligibility of invitations. -->
+    <!-- hemp: mr-mantle:process/AnswerForm -->
     <service verb="store" noun="Publication" allow-remote="false">
         <description>A new publication of a form (formId) or a change of one (publicationId, at expectedRevision: REVISION_CHANGED
             naming the current one) by the form's editor (its purpose's edit permission and organization; RECORD_UNAVAILABLE for a
@@ -123,6 +125,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="createdCount" from="out.createdCount"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/AnswerForm -->
     <service verb="accept" noun="Submission" authenticate="anonymous-all" allow-remote="false">
         <description>An answer to a publication, for an app's public page that checked the site, the visitor's limits and an
             invitation's link (invitationId) or a signed-in account (partyId) first: while the publication is open

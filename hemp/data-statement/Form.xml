@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<data-concept title="Form and answer" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <statement id="dye3t">
+        <text>Form can be published more than once, each time for a purpose, for certain people and for a time.</text>
+        <link type="designs" ref="story/GatherResponses#azk32"/>
+        <link type="designs" ref="story/GatherResponses#ao3ci"/>
+        <link type="implements" artifact="entity:mantle.party.FormPublication"/>
+    </statement>
+    <statement id="d4dgf">
+        <text>Invitation asks one person, by one address, for one answer until a date.</text>
+        <link type="designs" ref="story/GatherResponses#anfl5"/>
+        <link type="designs" ref="story/GatherResponses#al6v1"/>
+        <link type="designs" ref="story/HandleRequests#adg6j"/>
+        <link type="implements" artifact="entity:mantle.party.FormInvitation"/>
+    </statement>
+    <statement id="d94c6">
+        <text>Submission keeps one answer to a publication, as it was given.</text>
+        <link type="designs" ref="story/GatherResponses#ahd6l"/>
+        <link type="designs" ref="story/GatherResponses#auifr"/>
+        <link type="implements" artifact="entity:mantle.party.FormSubmission"/>
+    </statement>
+    <statement id="dao0z">
+        <text>Lead rule says which answers become leads, for which team, and which answer is the name and which the
+            address.</text>
+        <link type="designs" ref="story/GatherResponses#alis1"/>
+        <link type="implements" artifact="entity:mantle.marketing.lead.MarketingLeadRule"/>
+    </statement>
+    <statement id="dndjd">
+        <text>Capture is one answer or registration on its way to sales, with the lead it led to or why it
+            failed.</text>
+        <link type="designs" ref="story/GatherResponses#aog3m"/>
+        <link type="implements" artifact="entity:mantle.marketing.lead.MarketingLeadCapture"/>
+    </statement>
+</data-concept>

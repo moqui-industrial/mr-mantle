@@ -59,6 +59,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>for (const key of ['', 'Count', 'PageIndex', 'PageSize', 'PageMaxIndex', 'PageRangeLow', 'PageRangeHigh']) context['openings' + key] = found['openings' + key]</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/TakeApplications -->
     <service verb="store" noun="Opening" allow-remote="false">
         <description>A new opening (a draft, or open with action open) of an employer in the recruiter's scope, or a change of one at
             the revision read (REVISION_CHANGED); action open, close or reopen. PEOPLE_RECRUIT_VIEW and PEOPLE_RECRUIT_EDIT. Its seats
@@ -183,6 +184,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="employmentApplicationId" from="ec.resource.script('component://mr-mantle/service/mantle/humanres/Recruiting.js').execute('storeApplication', context).employmentApplicationId"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/TakeApplications -->
     <service verb="change" noun="ApplicationStage" allow-remote="false">
         <description>A recruiter (PEOPLE_RECRUIT_EDIT) moves applications (employmentApplicationIds, or one at its revision) to a
             stage, with the reason kept as the stage's audit change reason; each in its own transaction. A stage moves along its flow
@@ -209,6 +211,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/TakeApplications -->
     <service verb="schedule" noun="Interview" allow-remote="false">
         <description>A recruiter (PEOPLE_RECRUIT_EDIT) schedules an interview of an application before its offer
             (APPLICATION_CLOSED): a private event (WetEvent, WevRestricted) owned by the caller from startDate (DATE_PAST) for
@@ -307,6 +310,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="invitationProblem" from="out.invitationProblem"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/TakeApplications -->
     <service verb="submit" noun="Scorecard" allow-remote="false">
         <description>A panel member answers the scorecard assigned to them (invitationId: another's or a missing one is
             RECORD_UNAVAILABLE), once (ALREADY_ANSWERED), the values checked against the form as of now (its show and require
@@ -418,6 +422,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/TakeApplications -->
     <service verb="create" noun="ApplicationFromEmail" authenticate="anonymous-all" allow-remote="false">
         <description>The createApplication action of the mail client's rules (EmailRuleAction ErActCreateApplication, F65; run by
             org.moqui.mail.EmailClientServices.run#EmailRules with authorization off, so it checks itself what it does): a received
@@ -617,6 +622,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="changed" from="!!out.changed"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/HireEmployee -->
     <service verb="change" noun="OfferState" allow-remote="false">
         <description>An offer moved, under its lock (design §5 OfferDecision). submit: a draft asks for approval (a People approval
             of kind PakOffer, PeopleOfferApproval to the first step's approvers: the employer's HR officers unless a rule says

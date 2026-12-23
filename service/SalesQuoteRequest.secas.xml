@@ -17,6 +17,7 @@ along with this software (see the LICENSE.md file). If not, see
     (mantle.order.SalesQuoteServices.notify#RepairToQuote, which reads the decision and leaves every other one alone). A replayed
     decision (alreadyApplied) tells nobody again. Customer Service's decide#WarrantyClaim is unchanged. -->
 <secas xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-eca.xsd">
+    <!-- hemp: mr-mantle:process/TakeQuoteRequest -->
     <seca id="SalesRepairToQuote" service="mantle.request.WarrantyServices.decide#WarrantyClaim" when="tx-commit">
         <condition><expression>warrantyDecisionId &amp;&amp; !alreadyApplied</expression></condition>
         <actions><service-call name="mantle.order.SalesQuoteServices.notify#RepairToQuote"

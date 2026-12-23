@@ -37,6 +37,7 @@
 // Missing and unauthorized records are refused alike (RECORD_UNAVAILABLE). No leave reason is in a list, a notice or the calendar: a
 // request's reason (LeaveRequest.reason, ai-opt-out) is read on the request alone, by the person, who asked, their approvers and HR;
 // a legacy EmploymentLeave reason never; an allocation's reason by HR (P12, F202).
+// hemp: mr-mantle:process/AccrueLeave mr-mantle:process/DecideLeave
 const people = ec.resource.script("component://mr-mantle/service/mantle/humanres/People.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {find, one, oneWith, rows, denied, call, dateText} = lib

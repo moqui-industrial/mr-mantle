@@ -53,6 +53,7 @@
  *   (F73): DeliveryAnalysis shows hand-off outcomes for SMS.
  * Reads and writes are the authority's own (authorization disabled); only Mantle services call these.
  */
+// hemp: mr-mantle:process/DeliverMessage
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {find, one, rows, call, ms} = lib
 const suppressions = ec.resource.script("component://mr-mantle/service/mantle/party/MessageSuppressions.js")

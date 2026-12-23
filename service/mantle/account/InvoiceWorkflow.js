@@ -1,5 +1,6 @@
 // Invoice controls over Mantle's invoice services: the access scope, the period and lock check, the guarded state change,
 // the linked credit's cap, line allocation and application, and the receivables queue with its summary.
+// hemp: mr-mantle:process/ApproveBill mr-mantle:process/CreditInvoice mr-mantle:process/IssueInvoice
 const lib = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceWorkflowLib.js")
 const guard = ec.resource.script("component://mr-mantle/service/mantle/ledger/PostingGuard.js")
 const {find, one, rows, call, denied, has} = lib

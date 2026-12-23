@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-story title="Receivables Clerk and Customer settle what the customer owes"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <activity id="ait01" actors="ReceivablesClerk">
+        <condition>Before a customer buys on account</condition>
+        <action>decides how much the customer may owe and for how long</action>
+    </activity>
+    <activity id="amr73" actors="Controller">
+        <condition>If an order is on hold because the customer owes too much</condition>
+        <action>lets it go on with a reason, or leaves it on hold</action>
+    </activity>
+    <break/>
+    <activity id="ar93c" actors="PaymentProcessor">
+        <condition>When a customer orders with a card</condition>
+        <action>authorizes the amount of the order</action>
+    </activity>
+    <activity id="a1xas" actors="PaymentProcessor">
+        <condition>When what was ordered is invoiced</condition>
+        <action>takes the authorized amount from the card</action>
+    </activity>
+    <activity id="acagh" actors="Customer">
+        <condition>When an invoice is due</condition>
+        <action>pays it online, or sends the money through a bank</action>
+    </activity>
+    <activity id="a931t" actors="ReceivablesClerk">
+        <condition>When a check or a transfer comes in</condition>
+        <action>records the payment with its reference</action>
+    </activity>
+    <activity id="afnoq" actors="ReceivablesClerk">
+        <action>applies the payment to the invoices it is meant for</action>
+    </activity>
+    <activity id="ayw7k" actors="ReceivablesClerk">
+        <condition>If the customer paid a little less</condition>
+        <action>allows the discount for early payment, or writes the difference off</action>
+    </activity>
+    <activity id="agc4f" actors="Controller">
+        <condition>If the difference is more than a clerk may write off</condition>
+        <action>approves the credit for it</action>
+    </activity>
+    <break/>
+    <activity id="a22rl" actors="Controller">
+        <action>decides after how many days customers are reminded, and in what words</action>
+    </activity>
+    <activity id="ad1vf" actors="ReceivablesClerk">
+        <action>looks into who is late, with how much and for how long</action>
+    </activity>
+    <activity id="az8dz" actors="ReceivablesClerk">
+        <action>sends customers a statement of what is open</action>
+    </activity>
+    <activity id="aiqy1" actors="ReceivablesClerk">
+        <condition>When an invoice is overdue</condition>
+        <action>reminds the customer, more firmly each time</action>
+    </activity>
+    <activity id="aweso" actors="ReceivablesClerk">
+        <condition>If reminders do not help</condition>
+        <action>talks with the customer and records what was said and what is to be done next</action>
+    </activity>
+    <activity id="aykx8" actors="ReceivablesClerk">
+        <condition>If the customer disputes an invoice</condition>
+        <action>records what they object to, and does not remind them of it until it is settled</action>
+    </activity>
+    <activity id="ak2qu" actors="ReceivablesClerk">
+        <condition>If the customer promises to pay by a day</condition>
+        <action>records the promise and sees whether it is kept</action>
+    </activity>
+    <activity id="awm19" actors="ReceivablesClerk">
+        <condition>If the customer paid too much</condition>
+        <action>pays back what is left of the payment</action>
+    </activity>
+</process-story>

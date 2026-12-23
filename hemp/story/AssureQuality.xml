@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-story title="Quality Analyst inspects what came in and what was made"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>Inspections of receipts, returns and production, and what happens to what fails.</description>
+    <activity id="acblp" actors="QualityAnalyst">
+        <action>defines what is inspected of a product, with the limits of each reading and the size of the
+            sample</action>
+    </activity>
+    <activity id="af9vj" actors="QualityAnalyst">
+        <condition>When something is to be inspected</condition>
+        <action>assigns the inspection to a person and a date</action>
+    </activity>
+    <activity id="akiin" actors="QualityAnalyst">
+        <action>inspects the sample and records each reading</action>
+    </activity>
+    <activity id="aksxb" actors="QualityAnalyst">
+        <action>records how many are accepted and how many rejected, with the reason</action>
+    </activity>
+    <activity id="arrgx" actors="QualityAnalyst">
+        <condition>When someone else did the inspection</condition>
+        <action>verifies its result</action>
+    </activity>
+    <break/>
+    <activity id="ayvt1" actors="QualityAnalyst">
+        <condition>If the products are good</condition>
+        <action>releases them for use</action>
+    </activity>
+    <activity id="aebwh" actors="QualityAnalyst">
+        <condition>If they are not</condition>
+        <action>decides whether they are repaired, returned, scrapped or used as they are</action>
+    </activity>
+    <activity id="a48ne" actors="QualityAnalyst">
+        <condition>If an operation of production must pass an inspection</condition>
+        <action>inspects before the order goes on</action>
+    </activity>
+</process-story>

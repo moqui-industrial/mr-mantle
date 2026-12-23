@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<data-concept title="Lead and opportunity" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <statement id="donki">
+        <text>Lead and opportunity are one record: a lead becomes an opportunity when it is qualified.</text>
+        <link type="designs" ref="story/WinCustomers#aen43"/>
+        <link type="designs" ref="story/WinCustomers#a0a4h"/>
+        <link type="implements" artifact="entity:mantle.sales.opportunity.SalesOpportunity"/>
+        <link type="implements" artifact="field:mantle.sales.opportunity.SalesOpportunity.typeEnumId"/>
+    </statement>
+    <statement id="do8ev">
+        <text>Opportunity is with one account; a lead needs none.</text>
+        <link type="designs" ref="story/WinCustomers#a0a4h"/>
+        <link type="implements" artifact="field:mantle.sales.opportunity.SalesOpportunity.accountPartyId"/>
+    </statement>
+    <statement id="dbwns">
+        <text>Opportunity is in one stage of a pipeline; each stage has a default probability.</text>
+        <link type="designs" ref="story/WinCustomers#acyiz"/>
+        <link type="designs" ref="story/WinCustomers#a731h"/>
+        <link type="implements" artifact="entity:mantle.sales.opportunity.SalesPipeline"/>
+        <link type="implements" artifact="entity:mantle.sales.opportunity.SalesOpportunityStage"/>
+    </statement>
+    <statement id="dhpvf">
+        <text>Opportunity has an estimated amount, a probability and an expected date, and can have an amount that
+            comes back each period.</text>
+        <link type="designs" ref="story/WinCustomers#acyiz"/>
+        <link type="designs" ref="story/WinCustomers#a2li2"/>
+        <link type="implements" artifact="field:mantle.sales.opportunity.SalesOpportunity.estimatedAmount"/>
+        <link type="implements" artifact="field:mantle.sales.opportunity.SalesOpportunity.estimatedProbability"/>
+        <link type="implements" artifact="field:mantle.sales.opportunity.SalesOpportunity.estimatedCloseDate"/>
+    </statement>
+    <statement id="dgkt8">
+        <text>Opportunity has one main owner at a time, one team and any number of contacts, each for a time.</text>
+        <link type="designs" ref="story/WinCustomers#au34v"/>
+        <link type="designs" ref="story/WinCustomers#ae9p7"/>
+        <link type="implements" artifact="entity:mantle.sales.opportunity.SalesOpportunityParty"/>
+    </statement>
+    <statement id="dvv3o">
+        <text>Opportunity can have competitors, each with strengths and weaknesses.</text>
+        <link type="designs" ref="story/WinCustomers#au34v"/>
+        <link type="implements" artifact="entity:mantle.sales.opportunity.SalesOpportunityCompetitor"/>
+    </statement>
+    <statement id="ddouh">
+        <text>Intake keeps what someone gave when they asked, and where they came from; one or more intakes lead to
+            one lead.</text>
+        <link type="designs" ref="story/WinCustomers#aen43"/>
+        <link type="implements" artifact="entity:mantle.sales.opportunity.SalesLeadIntake"/>
+    </statement>
+    <statement id="daqgq">
+        <text>Lost opportunity has a reason.</text>
+        <link type="designs" ref="story/WinCustomers#akugo"/>
+        <link type="implements" artifact="field:mantle.sales.opportunity.SalesOpportunity.lostReasonEnumId"/>
+    </statement>
+</data-concept>

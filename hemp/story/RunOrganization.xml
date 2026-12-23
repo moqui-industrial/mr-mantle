@@ -1,0 +1,207 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-story title="An organization buys, makes, sells, serves, employs and accounts"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>The summary: each line is told in full in a story of its own. A trading company skips what is made,
+        a professional services company lives in projects and time, and a public community may be all there is of some
+        organizations. Applications show these stories to people in their own ways.</description>
+    <activity id="aeste" actors="Employee" detail="story/ManageParties">
+        <action>records the people and organizations the organization deals with</action>
+    </activity>
+    <activity id="al0cb" actors="Controller" detail="story/SetUpAccounting">
+        <condition>Before an organization does business</condition>
+        <action>sets up its books</action>
+    </activity>
+    <break/>
+    <activity id="agjrf" actors="ProductManager" detail="story/ManageProducts">
+        <action>records what the organization buys, makes and sells</action>
+    </activity>
+    <activity id="a3ke5" actors="ProductManager SalesManager" detail="story/PriceProducts">
+        <action>set prices and work out costs</action>
+    </activity>
+    <activity id="aotkf" actors="WarehouseManager" detail="story/SetUpFacilities">
+        <action>sets up warehouses and their locations</action>
+    </activity>
+    <activity id="ajt24" actors="StoreManager" detail="story/RunStore">
+        <condition>If the organization sells online</condition>
+        <action>sets up and runs a store</action>
+    </activity>
+    <activity id="awme7" actors="SiteOwner" detail="story/PublishSite">
+        <action>publishes a site for the public</action>
+    </activity>
+    <break/>
+    <activity id="a36xj" actors="Marketer" detail="story/RunCampaigns">
+        <action>makes the organization known with campaigns</action>
+    </activity>
+    <activity id="am6x8" actors="Marketer Subscriber" detail="story/KeepLists">
+        <action>keep lists of those who want to hear from the organization</action>
+    </activity>
+    <activity id="abtkq" actors="Marketer Prospect" detail="story/GatherResponses">
+        <action>ask and answer in forms and surveys</action>
+    </activity>
+    <activity id="afxjr" actors="Marketer Attendee" detail="story/HoldEvents">
+        <action>hold and come to events</action>
+    </activity>
+    <activity id="a61ao" actors="SalesRepresentative" detail="story/WinCustomers">
+        <action>wins customers</action>
+    </activity>
+    <activity id="ahpmx" actors="SalesRepresentative Customer" detail="story/QuotePrices">
+        <action>agree on prices and terms</action>
+    </activity>
+    <break/>
+    <activity id="a916d" actors="Customer OrderClerk" detail="story/PlaceOrder">
+        <action>place orders</action>
+    </activity>
+    <activity id="axdz3" actors="Customer" detail="story/ShopOnline">
+        <action>shops in the online store</action>
+    </activity>
+    <activity id="azvii" actors="Customer" detail="story/SellSubscriptions">
+        <action>gets products and services again and again on a subscription</action>
+    </activity>
+    <activity id="a2ez0" actors="OrderClerk" detail="story/ManageOrders">
+        <action>sees orders through to their end</action>
+    </activity>
+    <activity id="a0jtu" actors="Picker Packer ShipmentClerk" detail="story/FulfillOrder">
+        <condition>When products of an order are there</condition>
+        <action>ship them to the customer</action>
+    </activity>
+    <activity id="a408z" actors="Customer Receiver" detail="story/ReturnProducts">
+        <condition>If a customer is not satisfied</condition>
+        <action>return products and take them back</action>
+    </activity>
+    <activity id="axep1" actors="CustomerServiceRepresentative Customer" detail="story/HandleRequests">
+        <condition>When a customer needs help</condition>
+        <action>settle the customer's request</action>
+    </activity>
+    <activity id="au11i" actors="ServiceManager" detail="story/SetUpService">
+        <action>sets how customers are served</action>
+    </activity>
+    <break/>
+    <activity id="ahan8" actors="ProductionPlanner" detail="story/PlanSupply">
+        <action>plans what is to be bought and made</action>
+    </activity>
+    <activity id="alkei" actors="Buyer Supplier" detail="story/QualifySuppliers">
+        <action>agree on what the supplier provides, and on what terms</action>
+    </activity>
+    <activity id="ae72f" actors="Buyer" detail="story/BuyProducts">
+        <condition>When products are needed</condition>
+        <action>orders them from suppliers</action>
+    </activity>
+    <activity id="a0e5y" actors="Receiver Stocker" detail="story/ReceiveShipments">
+        <condition>When a shipment arrives</condition>
+        <action>receive it and put it away</action>
+    </activity>
+    <activity id="atfdj" actors="Buyer" detail="story/ReturnToSupplier">
+        <condition>If products are not as ordered</condition>
+        <action>returns them to the supplier</action>
+    </activity>
+    <activity id="a8523" actors="Stocker WarehouseManager" detail="story/KeepStock">
+        <action>keep stock where it belongs and its records right</action>
+    </activity>
+    <break/>
+    <activity id="a2esf" actors="ProductionManager" detail="story/DefineProduction">
+        <action>sets how products are made</action>
+    </activity>
+    <activity id="as39s" actors="ProductionManager ProductionWorker" detail="story/MakeProducts">
+        <condition>When products are to be made</condition>
+        <action>make them</action>
+    </activity>
+    <activity id="aprvv" actors="QualityAnalyst" detail="story/AssureQuality">
+        <action>inspects what came in and what was made</action>
+    </activity>
+    <activity id="ajece" actors="MaintenanceManager MaintenanceTechnician" detail="story/MaintainAssets">
+        <action>keep equipment and buildings in order</action>
+    </activity>
+    <break/>
+    <activity id="a4ct7" actors="ReceivablesClerk" detail="story/BillCustomers">
+        <condition>When products were shipped or work was done</condition>
+        <action>invoices the customer</action>
+    </activity>
+    <activity id="at3s9" actors="ReceivablesClerk Customer" detail="story/CollectPayments">
+        <action>settle what the customer owes</action>
+    </activity>
+    <activity id="az365" actors="PayablesClerk" detail="story/PayBills">
+        <condition>When a supplier bills the organization</condition>
+        <action>checks and pays the bill</action>
+    </activity>
+    <activity id="a7kkf" actors="Cashier" detail="story/ManageCash">
+        <action>looks after the organization's money</action>
+    </activity>
+    <activity id="auks7" actors="Accountant" detail="story/PostToLedger">
+        <action>keeps the general ledger</action>
+    </activity>
+    <activity id="aqveb" actors="Accountant" detail="story/AccountForAssets">
+        <action>accounts for assets and the value of stock</action>
+    </activity>
+    <activity id="aqrsd" actors="Accountant" detail="story/HandleTaxes">
+        <action>works out and reports taxes</action>
+    </activity>
+    <activity id="aatvb" actors="Controller Manager" detail="story/PlanBudgets">
+        <action>plan and follow budgets</action>
+    </activity>
+    <activity id="aupnw" actors="Accountant Controller" detail="story/ClosePeriod">
+        <condition>At the end of a period</condition>
+        <action>close its books and report on it</action>
+    </activity>
+    <break/>
+    <activity id="am1wo" actors="Recruiter Applicant" detail="story/HirePeople">
+        <condition>When a position is open</condition>
+        <action>come to an agreement on employment</action>
+    </activity>
+    <activity id="anxpu" actors="HumanResourcesManager" detail="story/EmployPeople">
+        <action>looks after employment from the first day to the last</action>
+    </activity>
+    <activity id="a1jzg" actors="Employee Manager" detail="story/RecordAttendance">
+        <action>record and approve the time worked</action>
+    </activity>
+    <activity id="aezvu" actors="Employee Manager" detail="story/TakeLeave">
+        <action>plan and approve leave</action>
+    </activity>
+    <activity id="afrxh" actors="Employee PayablesClerk" detail="story/ClaimExpenses">
+        <action>settle what the employee paid for the organization</action>
+    </activity>
+    <activity id="av193" actors="Employee Manager" detail="story/DevelopPeople">
+        <action>review how the employee does and what they learn</action>
+    </activity>
+    <activity id="aich2" actors="PayrollManager" detail="story/PayEmployees">
+        <condition>On payday</condition>
+        <action>pays the employees</action>
+    </activity>
+    <break/>
+    <activity id="a76en" actors="ProjectManager Worker" detail="story/RunProjects">
+        <action>carry out projects</action>
+    </activity>
+    <activity id="awt9b" actors="Employee" detail="story/PlanWork">
+        <action>plans their own days, tasks and meetings with others</action>
+    </activity>
+    <activity id="a9w1q" actors="Manager" detail="story/ApproveRequests">
+        <action>decides on what waits for an approval</action>
+    </activity>
+    <activity id="ajh9b" actors="Employee Manager Accountant" detail="story/BusinessByTheClock">
+        <condition>At set times</condition>
+        <action>find done or do what is due</action>
+    </activity>
+    <break/>
+    <activity id="akswt" actors="Member Visitor" detail="story/DiscussInForum">
+        <action>discuss with each other in the community</action>
+    </activity>
+    <activity id="al3pw" actors="Moderator" detail="story/ModerateForum">
+        <action>keeps the community in order</action>
+    </activity>
+    <activity id="a5g5z" actors="Member RepositoryMaintainer" detail="story/HostCode">
+        <action>work on public code together</action>
+    </activity>
+</process-story>

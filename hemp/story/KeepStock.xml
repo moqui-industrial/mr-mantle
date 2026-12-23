@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-story title="Stocker and Warehouse Manager keep stock where it belongs and its records right"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>Stock is assets: a quantity of a product at a location, with its owner, lot and cost
+        (mantle.product.asset).</description>
+    <activity id="a3g32" actors="Stocker">
+        <action>moves stock from one location to another</action>
+    </activity>
+    <activity id="ali56" actors="Stocker">
+        <condition>If products are kept and moved together</condition>
+        <action>puts them in a container</action>
+    </activity>
+    <activity id="afofr" actors="Stocker">
+        <condition>When a location for picking runs low</condition>
+        <action>fills it from storage</action>
+    </activity>
+    <activity id="aqeu3" actors="WarehouseManager">
+        <condition>If stock may not be used for now</condition>
+        <action>sets it aside with a reason</action>
+    </activity>
+    <activity id="a23um" actors="WarehouseManager">
+        <condition>When it may be used again</condition>
+        <action>releases it</action>
+    </activity>
+    <activity id="ac36e" actors="WarehouseManager">
+        <condition>If stock is meant for certain customers or stores</condition>
+        <action>sets it aside in a pool for them</action>
+    </activity>
+    <activity id="a3gl0" actors="WarehouseManager">
+        <action>reviews what expires soon and what already has</action>
+    </activity>
+    <activity id="auoo0" actors="WarehouseManager">
+        <condition>If stock can not be used any more</condition>
+        <action>writes it off with a reason</action>
+    </activity>
+    <break/>
+    <activity id="ahti5" actors="WarehouseManager">
+        <condition>If another warehouse needs stock</condition>
+        <action>has it shipped there</action>
+    </activity>
+    <activity id="aa5kn" actors="Receiver">
+        <condition>When the transfer arrives</condition>
+        <action>records how much of it came</action>
+    </activity>
+    <activity id="awnlg" actors="Employee">
+        <condition>When they need something from stock</condition>
+        <action>asks the warehouse for it</action>
+    </activity>
+    <activity id="amtpf" actors="WarehouseManager">
+        <condition>When the request is right</condition>
+        <action>approves it and allocates stock to it</action>
+    </activity>
+    <break/>
+    <activity id="a7oje" actors="WarehouseManager">
+        <action>decides how often each location is counted</action>
+    </activity>
+    <activity id="azhw9" actors="Stocker">
+        <action>counts what is at a location</action>
+    </activity>
+    <activity id="ak8k2" actors="WarehouseManager">
+        <action>compares the counts with the records, and has it counted again where they are far apart</action>
+    </activity>
+    <activity id="aj5i4" actors="WarehouseManager">
+        <condition>When the difference is confirmed</condition>
+        <action>corrects the record with a reason</action>
+    </activity>
+    <activity id="aewjy" actors="WarehouseManager">
+        <condition>If something is wrong with a lot</condition>
+        <action>finds where it came from and who got it</action>
+    </activity>
+</process-story>

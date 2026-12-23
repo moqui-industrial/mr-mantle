@@ -362,6 +362,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <!-- P5: a planned seat's activation (design §5 PositionDetail's Requisition, §12 ApprovalPolicies; impl-people P5) -->
+    <!-- hemp: mr-mantle:process/TakeApplications -->
     <service verb="request" noun="PositionApproval" allow-remote="false">
         <description>Ask for a planned position's activation (design §5 Requisition): an Approval of kind PakPosition at the
             position's revision read (expectedRevision), with the effective date and the justification, routed by the

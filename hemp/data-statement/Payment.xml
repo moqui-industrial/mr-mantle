@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<data-concept title="What a payment records" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <statement id="djmo9">
+        <text>A payment moves an amount in one currency from one party to another on a day, by cash, check, card,
+            transfer or from a financial account.</text>
+        <link type="designs" ref="story/CollectPayments#a931t"/>
+        <link type="designs" ref="story/PayBills#am20v"/>
+        <link type="implements" artifact="entity:mantle.account.payment.Payment"/>
+        <link type="implements" artifact="field:mantle.account.payment.Payment.paymentInstrumentEnumId"/>
+        <link type="implements" artifact="field:mantle.account.payment.Payment.effectiveDate"/>
+    </statement>
+    <statement id="d9fyb">
+        <text>It is proposed, promised, authorized, delivered when the money moved, and confirmed when it is known
+            to have arrived; or declined, cancelled or void.</text>
+        <link type="designs" ref="story/CollectPayments#ar93c"/>
+        <link type="designs" ref="story/CollectPayments#a1xas"/>
+        <link type="designs" ref="story/PayBills#azvg1"/>
+        <link type="implements" artifact="field:mantle.account.payment.Payment.statusId"/>
+    </statement>
+    <statement id="dzup5">
+        <text>It can be meant for an order or an invoice before it is applied to one.</text>
+        <link type="designs" ref="story/CollectPayments#ar93c"/>
+        <link type="designs" ref="story/CollectPayments#acagh"/>
+        <link type="implements" artifact="field:mantle.account.payment.Payment.orderId"/>
+        <link type="implements" artifact="field:mantle.account.payment.Payment.forInvoiceId"/>
+    </statement>
+    <statement id="dk6e2">
+        <text>A payment application says how much of a payment pays which invoice; one payment can pay several
+            invoices, and one invoice can be paid by several payments. A credit is applied to an invoice in the same
+            way.</text>
+        <link type="designs" ref="story/CollectPayments#afnoq"/>
+        <link type="designs" ref="story/PayBills#art4d"/>
+        <link type="designs" ref="story/ManageCash#apv80"/>
+        <link type="implements" artifact="entity:mantle.account.payment.PaymentApplication"/>
+        <link type="implements" artifact="field:mantle.account.payment.PaymentApplication.amountApplied"/>
+        <link type="implements" artifact="field:mantle.account.payment.PaymentApplication.toInvoiceId"/>
+    </statement>
+    <statement id="dfz48">
+        <text>What is not applied stays with the payment, and is owed back or can be applied later.</text>
+        <link type="designs" ref="story/CollectPayments#awm19"/>
+        <link type="implements" artifact="field:mantle.account.payment.Payment.unappliedTotal"/>
+    </statement>
+    <statement id="dxxbc">
+        <text>A refund is a payment of its own that names the one it pays back.</text>
+        <link type="designs" ref="story/CollectPayments#awm19"/>
+        <link type="implements" artifact="field:mantle.account.payment.Payment.refundForPaymentId"/>
+    </statement>
+    <statement id="d3afu">
+        <text>Each request to a payment processor and its answer are kept with the payment, with the processor's
+            reference.</text>
+        <link type="designs" ref="story/CollectPayments#a1xas"/>
+        <link type="designs" ref="story/PostToLedger#at94c"/>
+        <link type="implements" artifact="entity:mantle.account.method.PaymentGatewayResponse"/>
+        <link type="implements" artifact="field:mantle.account.method.PaymentGatewayResponse.referenceNum"/>
+        <link type="implements" artifact="field:mantle.account.method.PaymentGatewayResponse.paymentOperationEnumId"/>
+    </statement>
+    <statement id="dq5ki">
+        <text>Checks and cash taken to the bank together are one deposit, which the bank shows as one line.</text>
+        <link type="designs" ref="story/ManageCash#acgna"/>
+        <link type="implements" artifact="entity:mantle.account.payment.PaymentDeposit"/>
+        <link type="implements" artifact="field:mantle.account.payment.PaymentDeposit.totalAmount"/>
+    </statement>
+</data-concept>

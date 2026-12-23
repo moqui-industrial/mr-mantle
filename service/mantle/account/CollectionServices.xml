@@ -237,6 +237,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <!-- ========== Collections (AC-10; logic in Collections.js) ========== -->
+    <!-- hemp: mr-mantle:process/RemindOfOverdue -->
     <service verb="record" noun="Activity" allow-remote="false">
         <description>Record a contact with a customer, done now: a call, email or to-do with its outcome
             (CollectionOutcome) and note, a WorkEffort on the customer's record (so it shows on the customer and in
@@ -268,6 +269,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="nextWorkEffortId" from="recorded.nextWorkEffortId"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/RemindOfOverdue -->
     <service verb="store" noun="Promise" allow-remote="false">
         <description>Record a customer's promise to pay an amount by a day, with the invoices it covers; or, with
             collectionPromiseId and cancel Y, cancel one. A promise is kept by the customer's payments received through its
@@ -382,6 +384,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="dunningLevelId" from="stored.dunningLevelId"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/RemindOfOverdue -->
     <service verb="preview" noun="Dunning" allow-remote="false">
         <description>Preview a reminder run of the organization as of a day (today by default) and store it with its
             notices: for each customer and currency with overdue invoices, a notice at the level of its most overdue
@@ -408,6 +411,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.context.putAll(previewed)</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/RemindOfOverdue -->
     <service verb="send" noun="Dunning" allow-remote="false">
         <description>Send a previewed reminder run: each notice not yet sent marked sending, then prepared in its own
             transaction (prepare#DunningNotice), then sent through its level's email template to the customer's billing

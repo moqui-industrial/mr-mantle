@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Suppliers are paid in one run" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/PayBills#akx9g"/>
+    <link type="designs" ref="story/PayBills#an70q"/>
+    <link type="designs" ref="story/PayBills#am20v"/>
+    <link type="designs" ref="story/PayBills#a9fqb"/>
+    <link type="designs" ref="story/PayBills#azvg1"/>
+    <link type="designs" ref="story/BusinessByTheClock#ap2l9"/>
+    <link type="implements" artifact="service:mantle.account.PaymentRunServices.select#Bills"/>
+    <link type="implements" artifact="service:mantle.account.PaymentRunServices.approve#Run"/>
+    <link type="implements" artifact="service:mantle.account.PaymentRunServices.execute#Run"/>
+    <link type="implements" artifact="service:mantle.account.PaymentRunServices.generate#RunFile"/>
+    <link type="implements" artifact="service:mantle.account.PaymentRunServices.void#RunApproval"/>
+    <link type="implements" artifact="service:mantle.account.PaymentRunServices.mark#RunPaymentReturned"/>
+    <link type="implements" artifact="seca:component://mr-mantle/service/AccountingPayment.secas.xml#PaymentRunBankChangeVoid"/>
+    <link type="implements" artifact="seca:component://mr-mantle/service/AccountingPayment.secas.xml#RunPaymentReturned"/>
+    <link type="code" file="service/mantle/account/PaymentRuns.js"/>
+    <trigger>Payables Clerk starts a run for a bank account, a day of payment and a last due day.</trigger>
+    <step id="t8sqa"><text>Take the approved bills due by that day, or with a discount that is still open, oldest
+        first and at most five hundred.</text></step>
+    <step id="tx3kf"><text>Leave out, with the reason, bills on hold or in another run, and for transfers those of a
+        supplier without a bank account.</text></step>
+    <step id="tnyww"><text>Someone who neither made nor changed the run approves it, unless the organization allows
+        it; any change of its bills takes the approval back.</text></step>
+    <step id="te5ij"><text>If a supplier's bank account changes meanwhile, put the new one in the run and ask for
+        the approval again.</text></step>
+    <step id="tzzkc"><text>Check each bill again and pay each supplier with one payment, on its own; one that fails
+        keeps its reason and the others are paid.</text></step>
+    <step id="tbgmk"><text>A check gets the next number and is Delivered and applied at once, with the discount
+        taken as a credit.</text></step>
+    <step id="tlvok"><text>Transfers are written to one bank file, which makes them Delivered, and are applied
+        then.</text></step>
+    <step id="tf9r9"><text>If the bank returns a payment, it becomes Declined, its bill is open again without the
+        discount that was taken, and the run shows it.</text></step>
+</process-outline>

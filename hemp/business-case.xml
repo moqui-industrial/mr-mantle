@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<business-case title="Mantle" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>Why an organization would want what these stories tell. Reasonable for a common company, and a
+        draft for the people who know theirs to correct.</description>
+    <narrative title="Mission">Mantle is one set of business records and rules for an organization that buys, makes,
+        sells, serves, employs and accounts. An order, the stock it takes, the shipment, the invoice, the payment and
+        what they mean in the ledger are recorded once, whichever application someone works in, so that each application
+        can fit the people who use it without having books of its own.</narrative>
+    <objective id="obboi" priority="high">
+        <text>What happened in the business is recorded once, by whoever did it, and everyone after them works from
+            that.</text>
+        <objective id="ozx82" priority="high">
+            <text>A customer's order becomes a shipment, an invoice and a payment without being typed again.</text>
+            <link type="objective" ref="story/PlaceOrder#a285y"/>
+            <link type="objective" ref="story/FulfillOrder#aquab"/>
+            <link type="objective" ref="story/BillCustomers#a2zt2"/>
+            <link type="objective" ref="story/CollectPayments#afnoq"/>
+        </objective>
+        <objective id="ocrlu" priority="high">
+            <text>Nothing is paid that was not ordered and received, and nothing twice.</text>
+            <link type="objective" ref="story/BuyProducts#a4h2n"/>
+            <link type="objective" ref="story/ReceiveShipments#achmk"/>
+            <link type="objective" ref="story/PayBills#az2um"/>
+        </objective>
+        <objective id="oqy0z" priority="high">
+            <text>The books follow from the work, and each amount in them leads back to it.</text>
+            <link type="objective" ref="story/PostToLedger#at94c"/>
+            <link type="objective" ref="story/ClosePeriod#ak9zw"/>
+        </objective>
+    </objective>
+    <objective id="o9xer" priority="high">
+        <text>Customers get what they were promised, and know where it is.</text>
+        <objective id="oqyev" priority="high">
+            <text>What is offered is in stock or known to come.</text>
+            <link type="objective" ref="story/ManageOrders#ageeo"/>
+            <link type="objective" ref="story/PlanSupply#aiigv"/>
+            <link type="objective" ref="story/KeepStock#azhw9"/>
+        </objective>
+        <objective id="ofz0n" priority="medium">
+            <text>A customer tells the organization once what went wrong, and hears what is done about it.</text>
+            <link type="objective" ref="story/HandleRequests#a72oi"/>
+            <link type="objective" ref="story/HandleRequests#aargd"/>
+            <link type="objective" ref="story/ReturnProducts#a3dzh"/>
+        </objective>
+        <objective id="ohrsu" priority="medium">
+            <text>Customers and suppliers find and do things themselves at any hour.</text>
+            <link type="objective" ref="story/ShopOnline#aqya0"/>
+            <link type="objective" ref="story/QuotePrices#ai78n"/>
+            <link type="objective" ref="story/QualifySuppliers#aipta"/>
+        </objective>
+    </objective>
+    <objective id="oc5x1" priority="high">
+        <text>Less money is tied up and lost.</text>
+        <objective id="op6ne" priority="high">
+            <text>Stock covers what is needed, and not much more.</text>
+            <link type="objective" ref="story/PlanSupply#a6lfj"/>
+            <link type="objective" ref="story/KeepStock#aj5i4"/>
+        </objective>
+        <objective id="op0ih" priority="medium">
+            <text>Customers pay when they agreed to.</text>
+            <link type="objective" ref="story/CollectPayments#aiqy1"/>
+            <link type="objective" ref="story/CollectPayments#ait01"/>
+        </objective>
+        <objective id="ohje7" priority="medium">
+            <text>Equipment works when it is needed.</text>
+            <link type="objective" ref="story/MaintainAssets#a7ggo"/>
+            <link type="objective" ref="story/MaintainAssets#ae4cd"/>
+        </objective>
+    </objective>
+    <objective id="o74ek" priority="medium">
+        <text>The organization finds and keeps customers.</text>
+        <objective id="oxud5" priority="medium">
+            <text>No lead is forgotten, and everyone sees what is likely to be won.</text>
+            <link type="objective" ref="story/WinCustomers#aen43"/>
+            <link type="objective" ref="story/WinCustomers#a2li2"/>
+        </objective>
+        <objective id="o6sdr" priority="medium">
+            <text>News and offers go to those who want them, and it is known what came of them.</text>
+            <link type="objective" ref="story/KeepLists#aly3k"/>
+            <link type="objective" ref="story/RunCampaigns#a7uoq"/>
+        </objective>
+        <objective id="o3wk9" priority="low">
+            <text>Customers and developers help each other in public.</text>
+            <link type="objective" ref="story/DiscussInForum#advio"/>
+            <link type="objective" ref="story/HostCode#a4cnb"/>
+        </objective>
+    </objective>
+    <objective id="oy4xf" priority="medium">
+        <text>People are hired, paid and treated by the same rules.</text>
+        <objective id="o3y1d" priority="high">
+            <text>Each employee is paid the right amount on the right day.</text>
+            <link type="objective" ref="story/RecordAttendance#a6tk3"/>
+            <link type="objective" ref="story/PayEmployees#ai58y"/>
+        </objective>
+        <objective id="ozuw4" priority="low">
+            <text>People know what is expected of them and grow.</text>
+            <link type="objective" ref="story/DevelopPeople#a0teo"/>
+        </objective>
+    </objective>
+    <objective id="out7l" priority="high">
+        <text>Those who answer for the organization know where it stands and decide what is theirs to decide.</text>
+        <objective id="oerie" priority="high">
+            <text>What goes beyond someone's limits waits for the one who may allow it.</text>
+            <link type="objective" ref="story/ApproveRequests#atklo"/>
+            <link type="objective" ref="story/ManageOrders#asi4k"/>
+        </objective>
+        <objective id="ombyp" priority="medium">
+            <text>Budgets, forecasts and results are compared while there is time to act.</text>
+            <link type="objective" ref="story/PlanBudgets#a4ct7"/>
+            <link type="objective" ref="story/ClosePeriod#ay1uv"/>
+        </objective>
+    </objective>
+</business-case>

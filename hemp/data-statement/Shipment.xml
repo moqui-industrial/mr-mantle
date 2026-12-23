@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<data-concept title="Shipment" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <statement id="dsc3u">
+        <text>Shipment is outgoing, incoming, a return, a drop shipment or a transfer.</text>
+        <link type="designs" ref="story/FulfillOrder#aquab"/>
+        <link type="designs" ref="story/ReceiveShipments#achmk"/>
+        <link type="designs" ref="story/KeepStock#ahti5"/>
+        <link type="implements" artifact="entity:mantle.shipment.Shipment"/>
+        <link type="implements" artifact="field:mantle.shipment.Shipment.shipmentTypeEnumId"/>
+    </statement>
+    <statement id="dcqtf">
+        <text>Outgoing Shipment is scheduled, picked, packed, shipped and delivered, in this order.</text>
+        <link type="designs" ref="story/FulfillOrder#akdx2"/>
+        <link type="designs" ref="story/FulfillOrder#ae5zk"/>
+        <link type="designs" ref="story/FulfillOrder#aquab"/>
+        <link type="designs" ref="story/FulfillOrder#aooo8"/>
+        <link type="implements" artifact="field:mantle.shipment.Shipment.statusId"/>
+    </statement>
+    <statement id="dnfq7">
+        <text>Picklist is a work effort with the shipments that are picked together.</text>
+        <link type="designs" ref="story/FulfillOrder#apofn"/>
+        <link type="implements" artifact="field:mantle.shipment.Shipment.shipWorkEffortId"/>
+    </statement>
+    <statement id="d3gsz">
+        <text>Shipment has a quantity of each product, and where each quantity comes from: an order item or a return
+            item.</text>
+        <link type="designs" ref="story/FulfillOrder#apofn"/>
+        <link type="designs" ref="story/ReceiveShipments#am55b"/>
+        <link type="implements" artifact="entity:mantle.shipment.ShipmentItem"/>
+        <link type="implements" artifact="entity:mantle.shipment.ShipmentItemSource"/>
+    </statement>
+    <statement id="d1iz9">
+        <text>Order can be shipped in several shipments, and a shipment can hold items of several orders.</text>
+        <link type="designs" ref="story/FulfillOrder#apzzc"/>
+        <link type="designs" ref="story/ReceiveShipments#aoanf"/>
+        <link type="implements" artifact="entity:mantle.shipment.ShipmentItemSource"/>
+    </statement>
+    <statement id="d2luf">
+        <text>Shipment has Packages, each with its box, its weight and what is in it.</text>
+        <link type="designs" ref="story/FulfillOrder#ae5zk"/>
+        <link type="implements" artifact="entity:mantle.shipment.ShipmentPackage"/>
+        <link type="implements" artifact="entity:mantle.shipment.ShipmentPackageContent"/>
+    </statement>
+    <statement id="dy9bd">
+        <text>Box Type has its size and its own weight, and a facility has the Box Types it packs in.</text>
+        <link type="designs" ref="story/SetUpFacilities#a59x8"/>
+        <link type="designs" ref="story/FulfillOrder#ae5zk"/>
+        <link type="implements" artifact="entity:mantle.shipment.ShipmentBoxType"/>
+        <link type="implements" artifact="entity:mantle.facility.FacilityBoxType"/>
+    </statement>
+    <statement id="d84wn">
+        <text>Shipment has a Route Segment for each leg of its way, with where it starts and ends, the carrier and
+            the shipping method.</text>
+        <link type="designs" ref="story/FulfillOrder#afp7k"/>
+        <link type="designs" ref="story/FulfillOrder#aquab"/>
+        <link type="implements" artifact="entity:mantle.shipment.ShipmentRouteSegment"/>
+    </statement>
+    <statement id="dnx7z">
+        <text>Package has for each leg its tracking number, its label and where the carrier says it is.</text>
+        <link type="designs" ref="story/FulfillOrder#afp7k"/>
+        <link type="designs" ref="story/FulfillOrder#aooo8"/>
+        <link type="designs" ref="story/FulfillOrder#apcmp"/>
+        <link type="implements" artifact="entity:mantle.shipment.ShipmentPackageRouteSeg"/>
+        <link type="implements" artifact="field:mantle.shipment.ShipmentPackageRouteSeg.trackingCode"/>
+    </statement>
+    <statement id="dg0a1">
+        <text>Pick Exception has the quantity a picker did not find, where, and the count that was asked for.</text>
+        <link type="designs" ref="story/FulfillOrder#auuaf"/>
+        <link type="implements" artifact="entity:mantle.shipment.ShipmentPickException"/>
+    </statement>
+</data-concept>

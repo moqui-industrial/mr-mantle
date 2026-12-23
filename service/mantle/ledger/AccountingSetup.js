@@ -2,6 +2,7 @@
 // masked method identifiers. Only explicit business fields are accepted; credentials and services are absent. The
 // preference, due term and payment method services are inline XML Actions in SetupServices.xml, which read
 // preferenceFields from here.
+// hemp: mr-mantle:process/ActivateAccounting
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/AccountingPolicy.js")
 const {one, rows, find, map, call, pick, ms, hash} = lib
 const {oneWith} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")

@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="A bank statement is agreed with the records" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/ManageCash#ac7rm"/>
+    <link type="designs" ref="story/ManageCash#apv80"/>
+    <link type="designs" ref="story/ManageCash#abacs"/>
+    <link type="designs" ref="story/ManageCash#a00et"/>
+    <link type="designs" ref="story/ManageCash#an6l0"/>
+    <link type="designs" ref="story/ManageCash#augba"/>
+    <link type="designs" ref="story/BusinessByTheClock#a4ni9"/>
+    <link type="designs" ref="story/BusinessByTheClock#a6yrz"/>
+    <link type="implements" artifact="service:mantle.account.ReconciliationServices.review#StatementImport"/>
+    <link type="implements" artifact="service:mantle.account.ReconciliationServices.commit#StatementImport"/>
+    <link type="implements" artifact="service:mantle.account.ReconciliationServices.match#PaymentMethodTransUnmatched"/>
+    <link type="implements" artifact="service:mantle.account.ReconciliationServices.apply#Rules"/>
+    <link type="implements" artifact="service:mantle.account.ReconciliationServices.record#BankLinePayment"/>
+    <link type="implements" artifact="service:mantle.account.ReconciliationServices.finish#Reconciliation"/>
+    <link type="code" file="service/mantle/account/BankReconciliation.js"/>
+    <trigger>Cashier brings in a statement file, or the bank sends one.</trigger>
+    <step id="tmpyd"><text>Read its lines and mark each as new, a duplicate or refused; refuse a file that is of
+        another account.</text></step>
+    <step id="t4hfa"><text>Keep the new lines once the person has looked at them.</text></step>
+    <step id="ti1xo"><text>Match each line with the one payment or ledger entry of the same check or reference
+        number and amount, or else of the same amount in the days before; if there are several, leave the choice to the
+        person.</text></step>
+    <step id="t2l9v"><text>For lines whose text a rule knows, suggest the payments of its party, or match them if
+        the rule says so and there is only one.</text></step>
+    <step id="tnmdi"><text>Make a line that stands for nothing in the records into a payment of that day: a fee,
+        interest or an unapplied receipt.</text></step>
+    <step id="tnolh"><text>Leave a line out only with a reason.</text></step>
+    <step id="t2kgl"><text>Finish the statement when each line of its days is cleared and the opening balance and
+        the lines add up to the closing balance; its days take no more lines after that.</text></step>
+</process-outline>

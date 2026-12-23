@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Count stock" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/KeepStock#a7oje"/>
+    <link type="designs" ref="story/KeepStock#azhw9"/>
+    <link type="designs" ref="story/KeepStock#ak8k2"/>
+    <link type="designs" ref="story/KeepStock#aj5i4"/>
+    <link type="implements" artifact="service:mantle.product.InventoryCountServices.find#DueCounts"/>
+    <link type="implements" artifact="service:mantle.product.InventoryCountServices.notify#DueCounts"/>
+    <link type="implements" artifact="service:mantle.product.InventoryCountServices.create#Count"/>
+    <link type="implements" artifact="service:mantle.product.InventoryCountServices.start#Count"/>
+    <link type="implements" artifact="service:mantle.product.InventoryCountServices.record#CountLine"/>
+    <link type="implements" artifact="service:mantle.product.InventoryCountServices.review#Count"/>
+    <link type="implements" artifact="service:mantle.product.InventoryCountServices.resolve#CountConflict"/>
+    <link type="implements" artifact="service:mantle.product.InventoryCountServices.post#Count"/>
+    <trigger>A location is due by its schedule, its stock reached zero, a pick was short, or someone asks for a
+        count.</trigger>
+    <step id="tu46e"><text>Note what the records say when the count starts.</text></step>
+    <step id="tduao"><text>Record what is counted. This changes no stock, and the expected quantity can be kept from
+        who counts.</text></step>
+    <step id="t84sk"><text>Compare each line with the snapshot; when stock moved in between, mark a conflict to be
+        resolved or counted again.</text></step>
+    <step id="tan7v"><text>Correct the approved lines with their reason, each on its own; what fails is named and
+        can be posted again.</text></step>
+    <step id="tsbl9"><text>Change nothing where nothing was counted.</text></step>
+</process-outline>

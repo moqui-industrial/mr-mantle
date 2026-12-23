@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="A supplier's bill is taken in once" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/PayBills#ak4ev"/>
+    <link type="designs" ref="story/PayBills#aa969"/>
+    <link type="designs" ref="story/PayBills#aidhj"/>
+    <link type="implements" artifact="service:mantle.account.InvoiceServices.import#Bill"/>
+    <link type="implements" artifact="service:mantle.account.InvoiceServices.read#Bill"/>
+    <link type="implements" artifact="service:mantle.account.PortalServices.submit#SupplierBill"/>
+    <link type="implements" artifact="service:mantle.account.InvoiceServices.create#InvoiceFromSource"/>
+    <link type="implements" artifact="service:mantle.account.InvoiceServices.create#PurchaseShipmentInvoices"/>
+    <link type="implements" artifact="seca:component://mr-mantle/service/AccountingInvoice.secas.xml#ShipmentIncomingDeliveredCreateInvoices"/>
+    <link type="code" file="service/mantle/account/Payables.js"/>
+    <trigger>A supplier sends a bill, a person records one, or an incoming shipment is Delivered.</trigger>
+    <step id="tngop"><text>Refuse a second bill of the same supplier with the same reference, and name the
+        first.</text></step>
+    <step id="tgo39"><text>Make an Incoming invoice from the supplier to the organization with the reference, the
+        amount and the file.</text></step>
+    <step id="t3upp"><text>If asked, propose what the file says to the person, who decides what is
+        recorded.</text></step>
+    <step id="t69lc"><text>When a shipment is Delivered, make a bill from what was received and is not billed; if
+        the organization bills itself only for some suppliers, do this for those alone and for the accepted
+        quantity.</text></step>
+    <step id="t4ww5"><text>If the supplier's own bill comes for such a bill, attach it there instead of making a
+        second one.</text></step>
+</process-outline>

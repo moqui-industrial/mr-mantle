@@ -67,6 +67,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="costIncluded" from="found.costIncluded"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/StockQuantity -->
     <service verb="get" noun="Traceability" allow-remote="false">
         <description>The lineage of an asset, a lot (its assets), a shipment or a work effort, upstream (where it came from),
             downstream (where it went) or both, as nodes (assets, documents, counts, Unknown provenance) and edges (receipts,

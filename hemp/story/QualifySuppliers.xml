@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-story title="Buyer and Supplier agree on what is provided and on what terms"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>Who the organization buys from: approval, quotes, agreements and how they did.</description>
+    <activity id="anxl8" actors="Buyer">
+        <action>records a supplier with its contacts, payment terms and currency</action>
+    </activity>
+    <activity id="a0q0m" actors="Manager">
+        <condition>If the organization wants that before it orders from a new supplier</condition>
+        <action>approves the supplier</action>
+    </activity>
+    <activity id="ahih2" actors="Buyer">
+        <action>records what the supplier can provide</action>
+    </activity>
+    <break/>
+    <activity id="amz1r" actors="Buyer">
+        <condition>If it is open who provides something</condition>
+        <action>asks several suppliers for a quote by a date</action>
+    </activity>
+    <activity id="aipta" actors="Supplier">
+        <action>states its price, lead time and terms for each line, or declines</action>
+    </activity>
+    <activity id="a1bhx" actors="Buyer">
+        <condition>When the quotes are in</condition>
+        <action>compares them in the same unit and currency</action>
+    </activity>
+    <activity id="az890" actors="Buyer">
+        <action>awards each line to a supplier and lets the others know</action>
+    </activity>
+    <activity id="ash3f" actors="Buyer Supplier">
+        <condition>If they do business for a longer time</condition>
+        <action>agree on prices and quantities for a period</action>
+    </activity>
+    <break/>
+    <activity id="as924" actors="Buyer">
+        <action>rates suppliers by how punctual they are, their quality and their prices</action>
+    </activity>
+    <activity id="awffo" actors="Buyer">
+        <condition>If something may keep a supplier from delivering</condition>
+        <action>records the risk and what is done about it</action>
+    </activity>
+    <activity id="alyny" actors="Buyer">
+        <condition>If a supplier can no longer be relied on</condition>
+        <action>suspends it, so that nothing more is ordered from it</action>
+    </activity>
+</process-story>

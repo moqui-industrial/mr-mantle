@@ -6,6 +6,7 @@
 <secas xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-eca.xsd">
     <!-- an approved Shop order's plain digital lines: invoice, capture, finalize, complete, grant (each step its own
         transaction, after the approval commits) -->
+    <!-- hemp: mr-mantle:process/DeliverDownload -->
     <seca id="ShopOrderApprovedFulfillDigital" service="update#mantle.order.OrderHeader" when="tx-commit">
         <condition><expression>statusChanged &amp;&amp; statusId == 'OrderApproved'</expression></condition>
         <actions>
@@ -23,6 +24,7 @@
     </seca>
     <!-- a refund or a return's settlement ends the download grants it leaves unpaid (S2 serves no unpaid download; P7 adds
         paid access) -->
+    <!-- hemp: mr-mantle:process/DeliverDownload -->
     <seca id="PaymentRefundedReconcileAccess" service="mantle.account.PaymentServices.refund#OrderPayment" when="post-service" run-on-error="false">
         <condition><expression>refundPaymentId &amp;&amp; statusId != 'PmntDeclined'</expression></condition>
         <actions>
@@ -34,6 +36,7 @@
             </if>
         </actions>
     </seca>
+    <!-- hemp: mr-mantle:process/DeliverDownload -->
     <seca id="ReturnSettledReconcileAccess" service="mantle.order.ReturnServices.settle#Return" when="post-service" run-on-error="false">
         <condition><expression>returnId &amp;&amp; ['SETTLED', 'REFUND_PENDING'].includes(resultCode)</expression></condition>
         <actions>

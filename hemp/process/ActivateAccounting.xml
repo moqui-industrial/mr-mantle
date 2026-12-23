@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="The books of an organization are opened" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/SetUpAccounting#a4r9w"/>
+    <link type="designs" ref="story/SetUpAccounting#ar7p7"/>
+    <link type="designs" ref="story/SetUpAccounting#aytx1"/>
+    <link type="designs" ref="story/SetUpAccounting#av532"/>
+    <link type="designs" ref="story/SetUpAccounting#abjie"/>
+    <link type="designs" ref="story/SetUpAccounting#acc98"/>
+    <link type="implements" artifact="service:mantle.ledger.SetupServices.store#SetupRun"/>
+    <link type="implements" artifact="service:mantle.ledger.SetupServices.import#OpenItems"/>
+    <link type="implements" artifact="service:mantle.ledger.SetupServices.check#Readiness"/>
+    <link type="implements" artifact="service:mantle.ledger.SetupServices.activate#Accounting"/>
+    <link type="code" file="service/mantle/ledger/AccountingSetup.js"/>
+    <link type="code" file="service/mantle/ledger/AccountingActivation.js"/>
+    <trigger>Controller starts the setup of an organization's books.</trigger>
+    <step id="tviq4"><text>Copy the accounts and settings of the template organization, set the base currency and
+        fiscal year, and make the periods.</text></step>
+    <step id="tknrc"><text>Make each open invoice and bill a real one with one item against a clearing account,
+        dated the opening day; a row that is refused is named and the others are kept.</text></step>
+    <step id="tjj0p"><text>Keep the opening balance of each account.</text></step>
+    <step id="tebm9"><text>Name what is missing and blocks the start, such as accounts without a setting, periods or
+        rates, and what is only worth a look.</text></step>
+    <step id="tqlid"><text>Post the opening balances once in one transaction on the opening day; the clearing
+        account comes to zero.</text></step>
+</process-outline>

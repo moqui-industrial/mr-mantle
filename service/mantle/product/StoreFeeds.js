@@ -25,6 +25,7 @@
  * organizations, a store-limited staff member's stores). Reads and writes below the checks run without artifact
  * authorization. Prices are decimals: their text is the projection's, never arithmetic here.
  */
+// hemp: mr-mantle:process/BuildFeed
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const stores = () => ec.resource.script("component://mr-mantle/service/mantle/product/StoreAdmin.js")
 const catalog = () => ec.resource.script("component://mr-mantle/service/mantle/product/ShopCatalog.js")

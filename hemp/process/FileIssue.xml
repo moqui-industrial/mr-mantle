@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="File an issue" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/HostCode#a8qvw"/>
+    <link type="designs" ref="story/HostCode#agfu4"/>
+    <link type="designs" ref="story/HostCode#ai9w5"/>
+    <link type="implements" artifact="service:mantle.smithy.SmithyIssueServices.create#Issue"/>
+    <link type="implements" artifact="service:mantle.smithy.SmithyIssueServices.ensure#Issue"/>
+    <link type="implements" artifact="service:mantle.smithy.SmithyIssueServices.note#TaskStatus"/>
+    <link type="implements" artifact="service:mantle.smithy.SmithyIssueServices.set#IssueConfidential"/>
+    <link type="implements" artifact="service:mantle.smithy.SmithyIssueServices.convert#TopicToIssue"/>
+    <link type="implements" artifact="seca:component://mr-mantle/service/Smithy.secas.xml#SmithyIssueOfNewTask"/>
+    <link type="implements" artifact="seca:component://mr-mantle/service/Smithy.secas.xml#SmithyIssueOfPublicTask"/>
+    <link type="implements" artifact="seca:component://mr-mantle/service/Smithy.secas.xml#SmithyIssueStatusLine"/>
+    <link type="code" file="service/mantle/smithy/SmithyIssues.js"/>
+    <trigger>Someone reports a bug, or a task of the repository's project is made public.</trigger>
+    <step id="tc8br"><text>Take it from an account with a confirmed address that may see the repository.</text></step>
+    <step id="tl1vr"><text>Let its title and text through the same rules as a post in the forum.</text></step>
+    <step id="tapoj"><text>Make it a task of the repository's project with the next number of the repository, and a
+        conversation with the text as its first post.</text></step>
+    <step id="tnl6y"><text>Keep a confidential one to the owners and to whoever reported it, until an owner makes it
+        public.</text></step>
+    <step id="tnlyr"><text>When the task is closed or reopened, wherever that is done, say so in the
+        conversation.</text></step>
+</process-outline>

@@ -3,6 +3,7 @@
  * evaluator, idempotent write support, audit and shared policy. Forum.js and ForumModeration.js use one evaluation.
  * Entity access is privileged here; every object projection passes current domain policy first.
  */
+// hemp: mr-mantle:process/PostInForum
 const F = 'mantle.forum.',
     S = 'mantle.public.',
     E = 'mantle.party.communication.'

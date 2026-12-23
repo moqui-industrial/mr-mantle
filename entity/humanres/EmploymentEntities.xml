@@ -88,6 +88,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Employment#dvv12 -->
     <entity entity-name="Employment" package="mantle.humanres.employment" use="nontransactional">
         <description>This is a type of PartyRelationship so shares the ID with the related PartyRelationship record
             between employee (fromPartyId) and internal organization (toPartyId) with relationshipTypeEnumId=PrtEmployee.</description>
@@ -226,6 +227,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </extend-entity>
 
+    <!-- hemp: mr-mantle:data-statement/Employment#d6yqx -->
     <entity entity-name="EmploymentAssignment" package="mantle.humanres.employment" cache="never">
         <description>A dated assignment inside an employment (IronStone People design §4, PE-02; impl-people P6): the department,
             primary position, manager, work location and working schedule (P9) of the employment from fromDate until thruDate, and
@@ -246,10 +248,13 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="isPrimary" type="text-indicator" default="'Y'"/>
         <field name="statusId" type="id"><description>EmploymentAssignmentState: working, or on a leave of absence</description></field>
+        <!-- hemp: mr-mantle:data-statement/Employment#d6yqx -->
         <field name="departmentPartyId" type="id" enable-audit-log="true"><description>A department (OrgDepartment) of the employer</description></field>
         <field name="emplPositionId" type="id" enable-audit-log="true"><description>The primary position held</description></field>
+        <!-- hemp: mr-mantle:data-statement/Employment#d6yqx -->
         <field name="managerPartyId" type="id" enable-audit-log="true"><description>The manager at the employer</description></field>
         <field name="facilityId" type="id" enable-audit-log="true"><description>The work location, a facility of the employer</description></field>
+        <!-- hemp: mr-mantle:data-statement/Employment#d6yqx -->
         <field name="workingScheduleId" type="id" enable-audit-log="true"><description>The working schedule followed (impl-people P9,
             mantle.humanres.ScheduleServices.assign#Schedule): its intervals are the person's capacity (ResourceServices
             get#PartyCapacity) before their own working hours and the timesheet policy</description></field>
@@ -286,6 +291,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Employment#dek8j -->
     <entity entity-name="EmploymentChange" package="mantle.humanres.employment" cache="never">
         <description>A hire or a dated change of an employment (IronStone People design §4 HireEmployee and EmploymentChange, PE-02;
             impl-people P6), a fact of its own: what changes (a transfer, a manager change, a leave of absence, a separation), from
@@ -302,8 +308,10 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="partyRelationshipId" type="id"/>
         <field name="partyId" type="id"/>
         <field name="organizationPartyId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/Employment#dek8j -->
         <field name="changeKindEnumId" type="id"><description>EmploymentChangeKind</description></field>
         <field name="statusId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/Employment#dek8j -->
         <field name="effectiveDate" type="date-time"/>
         <field name="returnDate" type="date-time"><description>A leave of absence's end, when known</description></field>
         <field name="departmentPartyId" type="id"/>
@@ -445,12 +453,15 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="EMPL_DRAFT_USER"><index-field name="userId"/><index-field name="draftKind"/></index>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Recruiting#dmkbc -->
     <entity entity-name="EmploymentApplication" package="mantle.humanres.employment" use="nontransactional">
         <field name="employmentApplicationId" type="id" is-pk="true"/>
         <field name="emplPositionId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/Recruiting#dmkbc -->
         <field name="statusId" type="id" enable-audit-log="true"/>
         <field name="referredByEnumId" type="id"/>
         <field name="applicationDate" type="date-time"/>
+        <!-- hemp: mr-mantle:data-statement/Recruiting#dmkbc -->
         <field name="applyingPartyId" type="id"/>
         <field name="referredByPartyId" type="id"/>
         <field name="approverPartyId" type="id"/>
@@ -539,6 +550,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <!-- IronStone People P26 (design-people §8.4, §5 Q8): the legacy pay history is read only, by its own key, labelled historical
         and never recalculated (mantle.humanres.PayrollResultServices find#Payslips and get#Payslip); its amounts are opted out of AI -->
+    <!-- hemp: mr-mantle:data-statement/Payroll#d3ui5 -->
     <entity entity-name="EmploymentPayHistory" package="mantle.humanres.employment" use="transactional">
         <field name="employmentPayHistoryId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.humanres.employment.EmploymentPayHistory')"/>
         <field name="partyRelationshipId" type="id" not-null="true" create-only="true" audit-identity="true"/>
@@ -551,8 +563,10 @@ along with this software (see the LICENSE.md file). If not, see
             otherwise considered external pay used only for YTD calculations in payroll adjustments</description></field>
         <field name="payAmount" type="number-decimal" ai-opt-out="true"/>
         <field name="taxablePayAmount" type="number-decimal" ai-opt-out="true"/>
+        <!-- hemp: mr-mantle:data-statement/Payroll#d3ui5 -->
         <field name="netPayAmount" type="number-decimal" ai-opt-out="true"/>
         <field name="disposablePayAmount" type="number-decimal" ai-opt-out="true"/>
+        <!-- hemp: mr-mantle:data-statement/Payroll#d3ui5 -->
         <field name="taxableYtdIncome" type="number-decimal" ai-opt-out="true"/>
         <field name="currencyUomId" type="id"/>
         <relationship type="one" related="mantle.humanres.employment.Employment"/>
@@ -600,6 +614,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.humanres.employment.PayrollAdjCalcService"/>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Employment#d7we8 -->
     <entity entity-name="EmploymentSalary" package="mantle.humanres.employment" use="configuration">
         <description>The current and past actual salary amounts for Employment. Current salary found by standard date
             filter and sort (filter by fromDate, thruDate; sort by ascending fromDate; use first result).</description>
@@ -610,8 +625,10 @@ along with this software (see the LICENSE.md file). If not, see
             P23 review): a salary ends when the next starts, by an approved pay change or a data repair, with its reason</description></field>
         <field name="payGradeId" type="id"/>
         <field name="comments" type="text-medium"/>
+        <!-- hemp: mr-mantle:data-statement/Employment#d7we8 -->
         <field name="amount" type="currency-amount" ai-opt-out="true" enable-audit-log="true"/>
         <field name="currencyUomId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/Employment#d7we8 -->
         <field name="timePeriodTypeId" type="id"/>
         <relationship type="one" related="mantle.humanres.employment.Employment"/>
         <relationship type="one" related="mantle.humanres.rate.PayGrade"/>
@@ -892,6 +909,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </extend-entity>
 
+    <!-- hemp: mr-mantle:data-statement/Employment#dotwq -->
     <entity entity-name="EmploymentLetter" package="mantle.humanres.employment" cache="never">
         <description>A letter People issued (design §15 "Employment/offer and lifecycle letters"; impl-people P17): an offer's
             (employmentOfferId) or the lifecycle letter of an applied employment change (employmentChangeId: a hire's confirmation,
@@ -910,6 +928,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="organizationPartyId" type="id"/>
         <field name="partyRelationshipId" type="id"/>
         <field name="title" type="text-medium"/>
+        <!-- hemp: mr-mantle:data-statement/Employment#dotwq -->
         <field name="contentLocation" type="text-medium"/>
         <field name="contentType" type="text-short"/>
         <field name="fileName" type="text-medium"/>

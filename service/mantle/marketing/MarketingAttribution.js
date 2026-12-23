@@ -23,6 +23,7 @@
 //   a tracking event, never billable: marketing credit implies no affiliate payment.
 // - A staff correction (MARKETING_CONFIGURE in the seller's organization) names the decision it read, a campaign of the seller or
 //   none, and a reason; it ends that decision and starts its successor (the audited chain), never editing it.
+// hemp: mr-mantle:process/AttributeOrder
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const marketingAccess = ec.resource.script("component://mr-mantle/service/mantle/marketing/MarketingAccess.js")
 const salesAccess = () => ec.resource.script("component://mr-mantle/service/mantle/sales/SalesAccess.js")

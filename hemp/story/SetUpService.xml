@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-story title="Service Manager sets how customers are served"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <activity id="ad0ca" actors="ServiceManager">
+        <action>turns on customer service for the organization, and sets when a case closes and until when it can be
+            reopened</action>
+    </activity>
+    <activity id="ar82d" actors="ServiceManager">
+        <action>sets up queues, and which team looks after each</action>
+    </activity>
+    <activity id="agv0e" actors="ServiceManager">
+        <action>sets which mail address, form or forum category leads to which queue</action>
+    </activity>
+    <activity id="agtls" actors="ServiceManager">
+        <action>sets who gets which cases</action>
+    </activity>
+    <activity id="aq1zp" actors="ServiceManager">
+        <action>sets how soon customers are answered and helped, by agreement, customer and priority</action>
+    </activity>
+    <activity id="arj4y" actors="ServiceManager">
+        <action>sets the steps a case goes through, and which need a reason or a manager</action>
+    </activity>
+    <activity id="aco16" actors="ServiceManager">
+        <action>writes replies that are used again and again</action>
+    </activity>
+    <activity id="avxrk" actors="ServiceManager">
+        <action>sets which articles are offered to customers and which only to colleagues</action>
+    </activity>
+    <activity id="a3l1p" actors="ServiceManager">
+        <action>sets when customers are asked how they were helped</action>
+    </activity>
+    <break/>
+    <activity id="a8y1r" actors="ServiceManager CustomerServiceRepresentative">
+        <condition>When a case is about to be late</condition>
+        <action>hear of it and see to it</action>
+    </activity>
+    <activity id="au9n8" actors="ServiceManager">
+        <condition>If a time was measured wrong</condition>
+        <action>corrects it and says why</action>
+    </activity>
+    <activity id="al093" actors="ServiceManager">
+        <condition>When a customer was not satisfied</condition>
+        <action>sees that someone follows it up</action>
+    </activity>
+    <activity id="aaovj" actors="ServiceManager">
+        <condition>If readers say an article did not help</condition>
+        <action>decides whether it is changed</action>
+    </activity>
+</process-story>
