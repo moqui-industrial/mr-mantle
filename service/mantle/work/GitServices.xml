@@ -661,8 +661,11 @@ along with this software (see the LICENSE.md file). If not, see
                 <service-call name="mantle.work.GitServices.find#TaskReferences" disable-authz="true" out-map="refOut"
                         in-map="{repositoryId:repositoryId, text:found.commit.message, projectIdList:projectOut.projectIdList,
                             userId:userId}"/>
-                <iterate list="refOut.referenceList" entry="reference">
-                    <if condition="!reference.complete"><continue/></if>
+                <!-- a sub-item or a blocker the same message names first -->
+                <set field="closeOrder" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkClosing.js')
+                        .order(refOut.referenceList.filter(reference => reference.complete).map(reference => reference.workEffortId))"/>
+                <iterate list="closeOrder" entry="closeId">
+                    <set field="reference" from="refOut.referenceList.find(reference => reference.complete &amp;&amp; reference.workEffortId == closeId)"/>
                     <set field="link" from="projectOut.linkList.find(link => link.workEffortId == reference.rootWorkEffortId)"/>
                     <!-- a commit time has whole seconds -->
                     <if condition="!link || Number(found.commit.committerDate) + 999 &lt; Number(link.fromDate)"><continue/></if>
@@ -673,7 +676,8 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="complete" noun="TaskFromCommit">
-        <description>Complete and resolve a task when its status flow allows it from where it is.</description>
+        <description>Complete and resolve a task when its status flow allows it from where it is and nothing under it or
+            blocking it is open (WorkClosing.js).</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="commitId"/>
@@ -691,6 +695,11 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="toStatusId" value="WeComplete"/></entity-find>
             <if condition="!transitionList.length">
                 <log level="info" message="Task ${workEffortId} named by commit ${commitId} cannot go from ${task.statusId} to WeComplete"/>
+                <return/>
+            </if>
+            <set field="refusal" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkClosing.js').refusal(workEffortId, 'WeComplete')"/>
+            <if condition="refusal">
+                <log level="info" message="Commit ${commitId} does not complete task ${workEffortId}: ${refusal}"/>
                 <return/>
             </if>
             <script><![CDATA[

@@ -469,3 +469,57 @@ feature("a work item's history: each save is one entry with who, when, old and n
         !JSON.stringify(wendy).includes("Secret")
     },
 })
+
+feature("a work item is not completed over open sub-items or blockers nor cancelled over sub-items, and completing it completes its duplicates", {
+    when() {
+        call(`${PROJECT}.create#Project`, { workEffortId: "PWC", workEffortName: "Closing project", visibilityEnumId: "WevWorkGroup" })
+        call("mantle.work.WorkEffortServices.add#WorkEffortParty", { workEffortId: "PWC", partyId: parties.Wendy, roleTypeId: "Programmer", statusId: "WeptAssigned" })
+        for (const [name, more] of [["Whole", {}], ["Part", { parentWorkEffortId: "PWC-1" }], ["Before", {}], ["Same", {}], ["Same but bigger", {}],
+            ["Its part", { parentWorkEffortId: "PWC-5" }]]) task("PWC", name, more)
+        const link = (from, to, type) => call("create#mantle.work.effort.WorkEffortAssoc", { workEffortId: from, toWorkEffortId: to, workEffortAssocTypeEnumId: type })
+        for (const blocker of ["PWC-3", "PWHZ-1"]) link("PWC-1", blocker, "WeatDependsOn")
+        for (const duplicate of ["PWC-4", "PWC-5"]) link(duplicate, "PWC-1", "WeatDuplicates")
+        grants.services("PWH_READERS", [`${TASK}.set#TaskStatus`])
+        const set = (workEffortId, statusId, more) => errorOf(`${TASK}.set#TaskStatus`, Object.assign({ workEffortId, statusId }, more || {}))
+        login("pwi.wendy", "moqui1!!")
+        ec.artifactExecution.enableAuthz()
+        const complete = set("PWC-1", "WeComplete")
+        const cancel = set("PWC-1", "WeCancelled")
+        login("john.doe")
+        ec.artifactExecution.disableAuthz()
+        const direct = errorOf("update#mantle.work.effort.WorkEffort", { workEffortId: "PWC-1", statusId: "WeComplete" })
+        const byCommit = call("mantle.work.GitServices.complete#TaskFromCommit", { workEffortId: "PWC-1", commitId: "abc123" })
+        const order = Array.from(ec.resource.script("component://mr-mantle/service/mantle/work/WorkClosing.js").order(["PWC-1", "PWC-3", "PWC-2"]))
+        const before = we("PWC-1").statusId
+        const inOrder = ["PWC-3", "PWC-2", "PWHZ-1"].map((id) => set(id, "WeComplete"))
+        login("john.doe")
+        ec.artifactExecution.enableAuthz()
+        const completed = set("PWC-1", "WeComplete", { resolutionEnumId: "WerCannotReproduce" })
+        const history = Array.from(call("mantle.party.CommunicationServices.get#RecordTimeline", { recordEntityName: "mantle.work.effort.WorkEffort", recordId: "PWC-4",
+            kinds: "changes" }).entryList)
+        ec.artifactExecution.disableAuthz()
+        // a shipment's work has status rules of its own
+        call("create#mantle.work.effort.WorkEffort", { workEffortId: "PWCSHIP", workEffortTypeEnumId: "WetTask", purposeEnumId: "WepPickAssembly", statusId: "WeInProgress" })
+        call("create#mantle.work.effort.WorkEffort", { workEffortId: "PWCSHIP2", workEffortTypeEnumId: "WetTask", parentWorkEffortId: "PWCSHIP", statusId: "WeInProgress" })
+        const shipment = errorOf("update#mantle.work.effort.WorkEffort", { workEffortId: "PWCSHIP", statusId: "WeComplete" })
+        return { complete, cancel, direct, byCommit, order, before, inOrder, completed, history, shipment, same: we("PWC-4"), bigger: we("PWC-5") }
+    },
+    then({ complete, cancel, direct, byCommit, order, before, inOrder, completed, history, shipment, same, bigger }) {
+        complete.includes("open sub-items: PWC-2 Part; blocked by: PWC-3 Before, 1 you may not see")
+        !complete.includes("PWHZ")
+        cancel.includes("open sub-items: PWC-2 Part")
+        !cancel.includes("blocked by")
+        direct.includes("OPEN_WORK")
+        byCommit.completed == false
+        before == "WeInPlanning"
+        order == ["PWC-3", "PWC-2", "PWC-1"]
+        inOrder == [null, null, null]
+        completed == null
+        same.statusId == "WeComplete"
+        same.resolutionEnumId == "WerCannotReproduce"
+        same.actualCompletionDate != null
+        history[0].title.includes("Status, Resolution")
+        bigger.statusId == "WeInPlanning"
+        shipment == null
+    },
+})

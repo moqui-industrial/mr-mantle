@@ -1009,7 +1009,9 @@ along with this software (see the LICENSE.md file). If not, see
             with WorkEffortDevelopment's In Review and In Testing): a move the flow has not is refused with the framework's
             message. Complete takes the resolution given, else Completed, and the actual completion date; Cancelled the
             resolution given, else Won't Complete; going back to an open status from Complete, Closed or Cancelled clears them.
-            The update#WorkEffort it makes runs the status rules (recurring tasks, the dates). A user (authorization on, not through
+            The update#WorkEffort it makes runs the status rules (recurring tasks, the dates). A work item is not completed while
+            a sub-item or a blocker is open, nor cancelled while a sub-item is, and completing one completes its duplicates
+            (WorkClosing.js). A user (authorization on, not through
             another Mantle service) changes only a task they may update (get#TaskAccess; WorkAccess.js).</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
@@ -1045,6 +1047,8 @@ along with this software (see the LICENSE.md file). If not, see
                 ]]></script>
                 <return/>
             </if>
+            <set field="refusal" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkClosing.js').refusal(workEffortId, statusId)"/>
+            <if condition="refusal"><script>ec.message.addError(refusal)</script><return/></if>
             <script><![CDATA[
                 const fields = {workEffortId: workEffortId, statusId: statusId}
                 const done = ['WeComplete', 'WeClosed', 'WeCancelled']

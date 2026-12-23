@@ -400,7 +400,11 @@ along with this software (see the LICENSE.md file). If not, see
             }
             const idByKey = new Map()
             let rowsDone = 0
-            for (const row of planned) {
+            // the items the file changes, a sub-item or a blocker before the item its status holds open (WorkClosing.js)
+            const changed = new Map(planned.filter((row) => row.action === 'update').map((row) => [String(row.existingWorkEffortId), row]))
+            const closing = ec.resource.script('component://mr-mantle/service/mantle/work/WorkClosing.js').order(Array.from(changed.keys()))
+            const inOrder = planned.map((row) => changed.get(String(row.existingWorkEffortId)) === row ? changed.get(closing.shift()) : row)
+            for (const row of inOrder) {
                 if (rowsDone > 0 && rowsDone % 25 === 0) progress(rowsDone, false)
                 rowsDone++
                 for (const warning of row.warnings) warningList.push({rowNumber: row.rowNumber, key: row.key, warning: warning})
