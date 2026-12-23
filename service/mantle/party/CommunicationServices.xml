@@ -4800,7 +4800,9 @@ along with this software (see the LICENSE.md file). If not, see
             it (runAsUser). So the caller's grants are never theirs: an author's always-allow would make every record visible. A
             user who cannot sign in now, holds none of the screens, or whose check fails in any way is not one; with no screen to
             check under, none is. A user who may open the record only in another app, through a screen the writer did not use,
-            is not found either: the notice withholds the record without saying why. With communicationEventId, an internal
+            is not found either: the notice withholds the record without saying why. With anyApp such a user is one too when the
+            record is a work item, or of another type that an app opens any record of (mantle.record.RecordLinkScreen), and they may
+            open it there, as the notice of an item's changes asks (WorkNotices.js). With communicationEventId, an internal
             note with a writer's organization (Big-Reviews1 2.6) must also be found by the user under the same grant, so the
             other organization's staff on a shared record are not told its text, and a private note must be one the user may read
             (PrivateNotes.js). Never an error: a failure is logged.</description>
@@ -4810,6 +4812,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="userIds" type="List"/>
             <parameter name="accessScreenLocation"/>
             <parameter name="communicationEventId"><description>The note or message the notice is about</description></parameter>
+            <parameter name="anyApp" type="Boolean" default-value="false"/>
         </in-parameters>
         <out-parameters><parameter name="visibleUserIds" type="List"/></out-parameters>
         <actions><script><![CDATA[
@@ -4825,15 +4828,22 @@ along with this software (see the LICENSE.md file). If not, see
                     ? communicationEventId : null
             const privateNote = event?.audienceEnumId === 'RecPrivate' ? event : null
             const visible = []
-            const asked = readers.eachReader(userIds, [screens], `${recordEntityName} ${recordId}`, (account) => {
-                const info = ec.service.sync().name('mantle.party.CommunicationServices.get#RecordLinkInfo')
-                        .parameters({recordEntityName: recordEntityName, recordId: recordId, checkOnly: true}).call()
-                if (ec.message.hasError() || info?.recordVisible !== true) return
+            const shown = () => ec.service.sync().name('mantle.party.CommunicationServices.get#RecordLinkInfo')
+                    .parameters({recordEntityName: recordEntityName, recordId: recordId, checkOnly: true}).call()?.recordVisible === true
+            const left = () => Array.from(userIds || []).filter((id) => !visible.includes(id))
+            const ask = (apps, opens) => readers.eachReader(left(), apps, `${recordEntityName} ${recordId}`, (account) => {
+                if (!opens() || ec.message.hasError()) return
                 if (privateNote && !ec.resource.script('component://mr-mantle/service/mantle/work/PrivateNotes.js').readable(privateNote)) return
                 if (noteEventId && !ec.entity.find('mantle.party.communication.CommunicationEvent')
                         .condition('communicationEventId', noteEventId).count()) return
                 visible.push(account.userId)
             })
+            let asked = ask([screens], shown)
+            if (asked && anyApp) {
+                const workItems = ec.resource.script('component://mr-mantle/service/mantle/work/WorkItems.js')
+                asked = ask(readers.appsOf(recordEntityName), () => readers.limited()
+                        && (recordEntityName === workItems.WORK ? workItems.mayName(recordId) : shown()))
+            }
             visibleUserIds = asked ? visible : []
         ]]></script></actions>
     </service>
