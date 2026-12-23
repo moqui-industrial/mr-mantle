@@ -2247,10 +2247,17 @@ const ATTACHMENT_TYPES = [
     'application/pdf',
     'text/plain',
 ]
-const attachmentName = (name) =>
-    String(name || 'attachment')
+const attachmentName = (name, type = null) => {
+    const kept = String(name || 'attachment')
         .replace(/[^a-zA-Z0-9._ -]/g, '_')
         .slice(0, 100)
+    if (!type || ec.resource.contentTypeOf(kept) === type) return kept
+    // a name that says another type gets its own type's extension: a saved copy opens as what its bytes are
+    const { media } = ec.resource.script(
+        'component://mr-mantle/service/mantle/party/PortalMedia.js',
+    )
+    return kept.slice(0, 95) + '.' + media[type].extension
+}
 function privateTopic(t) {
     const event = one(E + 'CommunicationEvent', {
         communicationEventId: t.rootCommEventId,

@@ -2881,7 +2881,11 @@ methods.stageAttachment = (p) => {
         ownerPartyId: partyId,
         forumDraftId: p.draftId,
         location,
-        filename: core.attachmentName(file.name),
+        // a repository's file keeps the name it is committed by
+        filename: core.attachmentName(
+            file.name,
+            repositoryBytes == null ? type : null,
+        ),
         mimeType: type,
         byteSize: Number(file.size),
         statusId: 'FasPending',
