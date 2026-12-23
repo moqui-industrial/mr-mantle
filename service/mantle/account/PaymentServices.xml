@@ -1287,6 +1287,8 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions>
             <set field="settlement" value="component://mr-mantle/service/mantle/account/PaymentSettlement.js"/>
+            <!-- a person's call: both invoices' edit permission, and a customer credit's approver (InvoiceWorkflow.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('application', {invoiceId:invoiceId, toInvoiceId:toInvoiceId})</script>
             <script>ec.resource.script(settlement).execute('lockApplication',
                 {paymentIds:[], invoiceIds:[invoiceId, toInvoiceId]})</script>
             <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="invoice"/>

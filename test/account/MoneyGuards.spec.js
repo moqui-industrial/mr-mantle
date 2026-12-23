@@ -295,6 +295,7 @@ feature("the legacy invoice edits check the side's permission and organization, 
         // a receivables clerk of another organization
         const otherOrg = header(buyer.users.ar)
         const holder = header(f.users.ar)
+        const contributed = settle().lib.rows("mantle.approval.ApprovalContributor", {recordId: draft.invoiceId}).map(entry => entry.userId)
         // a line added and removed: refused to a non-holder and to another organization's clerk, done by the holder
         const line = (user, verb, extra) => {
             login(user)
@@ -363,6 +364,7 @@ feature("the legacy invoice edits check the side's permission and organization, 
             nonHolder,
             otherOrg,
             holder,
+            contributed,
             forged,
             postedLine,
             postedAdd,
@@ -386,6 +388,7 @@ feature("the legacy invoice edits check the side's permission and organization, 
         nonHolder,
         otherOrg,
         holder,
+        contributed,
         forged,
         postedLine,
         postedAdd,
@@ -415,6 +418,7 @@ feature("the legacy invoice edits check the side's permission and organization, 
         nonHolder.includes("PERMISSION_DENIED")
         otherOrg.includes("ORGANIZATION_DENIED")
         holder == "" && after.description == "Edited"
+        contributed.includes(f.users.ar)
         postedLine.includes("INVOICE_POSTED")
         editable == false
     }

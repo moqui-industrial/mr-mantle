@@ -669,7 +669,9 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="create" noun="Invoice">
         <description>Create an invoice manually (also used for an order part, shipment, project/work, etc). Initial
             status is InvoiceInProcess for an outgoing invoice or customer credit and InvoiceIncoming for a supplier bill.
-            An explicit organization and direction identify the book for a return or an override.</description>
+            An explicit organization and direction identify the book for a return or an override. Called by a person (a
+            screen, REST), it needs the side's edit permission in an organization the user works in, and the values
+            Accounting's services keep are not given (InvoiceWorkflow.js creation); a Mantle service checks its own.</description>
         <in-parameters>
             <auto-parameters entity-name="mantle.account.invoice.Invoice" include="nonpk">
                 <exclude field-name="statusId"/>
@@ -722,6 +724,9 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="organizationPartyId" from="financeOrganizationPartyId"/>
                 <set field="statusId" from="financeDirection == 'payable' ? 'InvoiceIncoming' : 'InvoiceInProcess'"/>
             </if>
+            <!-- a person's call: the side's edit permission in an organization of the user's (InvoiceWorkflow.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('creation',
+                {organizationPartyId:organizationPartyId, receivable:statusId == 'InvoiceInProcess', fields:context})</script>
             <!-- get configured currency for org if none specified -->
             <if condition="!currencyUomId">
                 <service-call name="mantle.ledger.LedgerServices.find#PartyAcctgPreference" out-map="context"
@@ -770,6 +775,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="invoice == null"><return error="true" message="INVOICE_UNAVAILABLE: Invoice ${invoiceId} not found"/></if>
             <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('legacyEdit',
                 {invoiceId:invoiceId, organizationPartyId:organizationPartyId, lastUpdatedStamp:lastUpdatedStamp})</script>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('serviceKept', {invoiceId:invoiceId, fields:context})</script>
             <if condition="!(ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceOrganizations.js').editable(invoice))">
                 <return error="true" message="Invoice ${invoiceId} is not in a status that allows change"/></if>
 
@@ -3567,9 +3573,11 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="invoiceContentId"/></out-parameters>
         <actions>
+            <!-- a person's call: the side's edit permission in the invoice's organization, and the file is theirs (InvoiceAttachments.js) -->
+            <set field="userId" from="ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceAttachments.js').execute('uploader', {invoiceId:invoiceId, userId:userId})"/>
             <service-call name="create#mantle.record.RecordContent" out-map="created" in-map="{
                 recordEntityName:'mantle.account.invoice.Invoice', recordId:invoiceId, description:description,
-                contentTypeEnumId:contentTypeEnumId, userId:userId || ec.user.userId, contentDate:contentDate || ec.user.nowTimestamp}"/>
+                contentTypeEnumId:contentTypeEnumId, userId:userId, contentDate:contentDate || ec.user.nowTimestamp}"/>
             <set field="invoiceContentId" from="created.recordContentId"/>
             <if condition="contentFile != null &amp;&amp; contentFile.size &gt; 0">
                 <service-call name="mantle.account.InvoiceServices.save#InvoiceContentFile" in-map="context"/></if>
@@ -3588,12 +3596,16 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <set field="attachments" value="component://mr-mantle/service/mantle/account/InvoiceAttachments.js"/>
             <set field="original" from="ec.resource.script(attachments).execute('assertMutable',{invoiceContentId:invoiceContentId,invoiceId:invoiceId})"/>
+            <!-- a person's call: the side's edit permission in the invoice's organization; who added the file stays -->
+            <script>ec.resource.script(attachments).execute('uploader', {invoiceId:original.invoiceId})</script>
             <if condition="contentFile != null &amp;&amp; contentFile.size &gt; 0">
                 <service-call name="mantle.account.InvoiceServices.save#InvoiceContentFile"
                         in-map="{invoiceId:original.invoiceId, invoiceContentId:invoiceContentId, contentFile:contentFile}"/>
             </if>
             <set field="metadata" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
                 .pick(context,['contentTypeEnumId','description','contentDate','userId'])"/>
+            <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()">
+                <script>delete metadata.userId</script></if>
             <if condition="Object.keys(metadata).length">
                 <service-call name="update#mantle.record.RecordContent" in-map="Object.assign(metadata, {recordContentId:invoiceContentId})"/>
             </if>
@@ -3608,6 +3620,8 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="contentLocation"/></out-parameters>
         <actions>
+            <!-- a person's call: the side's edit permission in the invoice's organization (InvoiceAttachments.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceAttachments.js').execute('uploader', {invoiceId:invoiceId})</script>
             <set field="attachments" value="component://mr-mantle/service/mantle/account/InvoiceAttachments.js"/>
             <script>ec.resource.script(attachments).execute('assertMutable', {invoiceContentId:invoiceContentId,invoiceId:invoiceId})</script>
             <set field="filename" from="contentFile.getName()"/>
