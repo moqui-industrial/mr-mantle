@@ -117,7 +117,9 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <service verb="read" noun="OrganizationConstitutionText" authenticate="false" allow-remote="false">
-        <description>The stored document of an organization (no access check: callers check first). Reads only.</description>
+        <description>The stored document of an organization (no access check: callers check first): the newest whose file is in
+            the organization's own folder, where store#OrganizationConstitution writes it (PartyContent.js constitution); a row
+            with its file anywhere else is no Constitution. Reads only.</description>
         <in-parameters><parameter name="organizationPartyId" required="true"/></in-parameters>
         <out-parameters>
             <parameter name="partyContentId"/>
@@ -125,18 +127,11 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="documentText"/>
         </out-parameters>
         <actions>
-            <entity-find entity-name="mantle.party.PartyContent" list="contentList" limit="1" disable-authz="true">
-                <econdition field-name="partyId" from="organizationPartyId"/>
-                <econdition field-name="partyContentTypeEnumId" value="PcntConstitution"/>
-                <order-by field-name="-contentDate"/></entity-find>
-            <if condition="!contentList.length"><return/></if>
-            <set field="partyContentId" from="contentList[0].partyContentId"/>
-            <set field="contentLocation" from="contentList[0].contentLocation"/>
-            <if condition="contentLocation"><then>
-                <set field="documentText" from="ec.resource.getLocationText(contentLocation, false)"/>
-            </then><else>
-                <set field="documentText" from="contentList[0].description"/>
-            </else></if>
+            <set field="stored" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyContent.js').constitution(organizationPartyId)"/>
+            <if condition="!stored"><return/></if>
+            <set field="partyContentId" from="stored.partyContentId"/>
+            <set field="contentLocation" from="stored.contentLocation"/>
+            <set field="documentText" from="ec.resource.getLocationText(contentLocation, false)"/>
         </actions>
     </service>
 
@@ -202,12 +197,10 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <service-call name="mantle.party.ConstitutionServices.read#OrganizationConstitutionText" out-map="stored"
                     in-map="{organizationPartyId: organizationPartyId}"/>
-            <set field="contentRoot" from="String(ec.factory.getConfValue('mantle@content-root') || 'dbresource://mantle/content').replace(/\/+$/, '')"/>
             <!-- the stored file is written again only under the content root, in the organization's own folder; any other
                 stored location gets a new file there (SEC-PFS-82) -->
-            <set field="ownFolder" from="contentRoot + '/party/' + organizationPartyId + '/constitution/'"/>
-            <set field="contentLocation" from="String(stored.contentLocation || '').startsWith(ownFolder) &amp;&amp; !String(stored.contentLocation).includes('#')
-                    &amp;&amp; !String(stored.contentLocation).split('/').includes('..') ? stored.contentLocation : ownFolder + 'Constitution.json'"/>
+            <set field="ownFolder" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyContent.js').constitutionFolder(organizationPartyId)"/>
+            <set field="contentLocation" from="String(stored.contentLocation || '').startsWith(ownFolder) ? stored.contentLocation : ownFolder + 'Constitution.json'"/>
             <script>ec.resource.getLocationReference(contentLocation).putText(documentText)</script>
             <if condition="stored.partyContentId"><then>
                 <service-call name="update#mantle.party.PartyContent" disable-authz="true"
@@ -242,10 +235,10 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find entity-name="mantle.party.PartyContent" list="contentList" disable-authz="true">
                 <econdition field-name="partyId" from="organizationPartyId"/>
                 <econdition field-name="partyContentTypeEnumId" value="PcntConstitution"/></entity-find>
-            <set field="ownFolder" from="String(ec.factory.getConfValue('mantle@content-root') || 'dbresource://mantle/content').replace(/\/+$/, '') + '/party/' + organizationPartyId + '/constitution/'"/>
+            <set field="slots" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyContent.js')"/>
             <iterate list="contentList" entry="content">
                 <!-- only a file in the organization's own folder under the content root is removed (SEC-PFS-82) -->
-                <if condition="content.contentLocation &amp;&amp; String(content.contentLocation).startsWith(ownFolder)"><script>
+                <if condition="slots.isConstitutionFile(content)"><script>
                     try { ec.resource.getLocationReference(content.contentLocation).delete() }
                     catch (e) { ec.logger.warn("The Constitution file " + content.contentLocation + " was not removed: " + e) }
                 </script></if>
