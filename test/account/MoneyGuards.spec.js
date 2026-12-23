@@ -10,7 +10,7 @@
 // The legacy invoice edits (update#Invoice, create#, update# and delete#InvoiceItem) check the side's permission and organization and refuse a
 // posted invoice to a person; a call with no user is not refused by the posting check. A line's split (create#, update# and
 // delete#InvoiceItemDetail) is a clerk's of the organization, on a draft. A settlement's effective date in a closed period is refused (preview#Settlement).
-// A stored-value account's movements are the finance clerk's of the organization.
+// A stored-value account's movements and a payment's application are the finance clerk's of the organization.
 // Run: ./moq test mr-mantle --spec MoneyGuards
 const settle = () => ec.resource.script("component://mr-mantle/test/account/AccountingSettlementFixtures.js")
 const I = "mantle.account.InvoiceServices."
@@ -555,6 +555,41 @@ feature("a clerk with payment edit moves the balance of the organization's store
     then({byReader, account}) {
         toDecimal(account.actualBalance).toNumber() == 40
         byReader.includes("PERMISSION_DENIED")
+    }
+})
+
+feature("a clerk with payment edit applies a receipt to an invoice and un-applies it, and a reader of payments does not", {
+    when() {
+        const P = "mantle.account.PaymentServices."
+        const invoiceId = settle().invoice(f, "100"), paymentId = settle().payment(f, "60")
+        const unpaid = () => toDecimal(row(invoiceId).unpaidTotal).toNumber()
+        login(reader)
+        const byReader = settle().rejected(P + "apply#InvoicePayment", {paymentId, invoiceId})
+        login(clerk)
+        const {paymentApplicationId, amountApplied} = settle().call(P + "apply#InvoicePayment", {paymentId, invoiceId})
+        const applied = unpaid()
+        settle().call(P + "unapply#PaymentApplication", {paymentApplicationId})
+        login("john.doe")
+        return {byReader, amountApplied, applied, after: unpaid()}
+    },
+    then({byReader, amountApplied, applied, after}) {
+        byReader.includes("PERMISSION_DENIED")
+        toDecimal(amountApplied).toNumber() == 60 && applied == 40 && after == 100
+    }
+})
+
+feature("a clerk sends an invoice's promised receipt: delivered with its reference, and applied", {
+    when() {
+        const invoiceId = settle().invoice(f, "100")
+        const paymentId = settle().payment(f, "30", "receivable", {statusId: "PmntPromised"})
+        login(clerk)
+        const sent = settle().call("mantle.account.PaymentServices.send#PromisedPayment", {paymentId, invoiceId, paymentRefNum: "SPEC-RCPT"})
+        login("john.doe")
+        return {sent, payment: paymentRow(paymentId)}
+    },
+    then({sent, payment}) {
+        toDecimal(sent.amountApplied).toNumber() == 30
+        payment.statusId == "PmntDelivered" && payment.paymentRefNum == "SPEC-RCPT"
     }
 })
 

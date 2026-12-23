@@ -259,6 +259,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="assign" noun="BankAccountCheckNumber">
         <in-parameters><parameter name="paymentId" required="true"/></in-parameters>
         <actions>
+            <!-- a person's call: who may change the payment (PaymentRuns.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentRuns.js').personPayments(paymentId)</script>
             <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment" for-update="true"/>
             <if condition="!payment?.paymentMethodId">
                 <return message="Payment [${paymentId}] has no From Payment Method, not assigning check number"/></if>
@@ -837,6 +839,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="refundForPaymentId" required="true"/>
         </in-parameters>
         <actions>
+            <!-- a person's call: who may change both payments (PaymentRuns.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentRuns.js').personPayments(paymentId, refundForPaymentId)</script>
             <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment" for-update="true"/>
 
             <entity-find-one entity-name="mantle.account.payment.Payment" value-field="refundForPayment" for-update="true">
@@ -924,6 +928,8 @@ along with this software (see the LICENSE.md file). If not, see
                     moneyMoves:['PmntDelivered', 'PmntConfirmed'].includes(statusId)}"/>
 
             <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment" for-update="true"/>
+            <!-- a person's call: who may change the payment, and send it (PaymentRuns.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentRuns.js').personSend(payment, context)</script>
             <if condition="amount == null || toDecimal(amount).isZero()"><set field="amount" from="payment.amount"/></if>
             <if condition="effectiveDate == null"><set field="effectiveDate" from="payment.effectiveDate || ec.user.nowTimestamp"/></if>
             <service-call name="update#mantle.account.payment.Payment" in-map="context"/>
@@ -1024,6 +1030,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="amountApplied" type="BigDecimal"/>
         </out-parameters>
         <actions>
+            <!-- a person's call: who may change the payment (PaymentRuns.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentRuns.js').personPayments(paymentId)</script>
             <set field="settlement" value="component://mr-mantle/service/mantle/account/PaymentSettlement.js"/>
             <script>ec.resource.script(settlement).execute('lockApplication',
                 {paymentIds:[paymentId], invoiceIds:[invoiceId]})</script>
@@ -1213,6 +1221,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="amountApplied" type="BigDecimal"/>
         </out-parameters>
         <actions>
+            <!-- a person's call: who may change both payments (PaymentRuns.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentRuns.js').personPayments(paymentId, toPaymentId)</script>
             <set field="settlement" value="component://mr-mantle/service/mantle/account/PaymentSettlement.js"/>
             <script>ec.resource.script(settlement).execute('lockApplication',
                 {paymentIds:[paymentId, toPaymentId], invoiceIds:[]})</script>
@@ -1418,6 +1428,8 @@ along with this software (see the LICENSE.md file). If not, see
             invoice if applied. May be called directly or through SECA rule on any of these statuses.</description>
         <in-parameters><parameter name="paymentId" required="true"/></in-parameters>
         <actions>
+            <!-- a person's call (REST): who may change the payment, and undo its posting (PaymentRuns.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentRuns.js').personVoid(paymentId)</script>
             <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment" for-update="true"/>
             <!-- NOTE: including PmntPromised, PmntAuthorized is funny here, but this is used when going from Delivered back to
                 Promised/Authorized; and PmntDeclined when the bank returns a delivered payment -->
@@ -1439,7 +1451,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>Set an application's amount to zero, keeping the amount in amountOriginallyApplied, and set a paid
             invoice back to unpaid; the PaymentApplicationRevertGlPost SECA reverses its posting. Refuses the application
             that funds a completed refund, and a person's own call for an invoice or payment they are not shown
-            (payroll's).</description>
+            (payroll's) or may not change.</description>
         <in-parameters>
             <parameter name="paymentApplicationId" required="true"/>
         </in-parameters>
@@ -1453,6 +1465,16 @@ along with this software (see the LICENSE.md file). If not, see
                     payroll.requireInvoice(paymentApplication?.invoiceId)
                     payroll.requireInvoice(paymentApplication?.toInvoiceId)
                 </script>
+                <!-- who may change its payments, or for a credit applied to an invoice both invoices, as applying them asks -->
+                <if condition="paymentApplication?.paymentId"><then>
+                    <script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentRuns.js').personPayments(paymentApplication.paymentId, paymentApplication.toPaymentId)</script>
+                </then><else>
+                    <script>
+                        const invoiceWorkflow = ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js')
+                        for (const appliedInvoiceId of [paymentApplication?.invoiceId, paymentApplication?.toInvoiceId])
+                            if (appliedInvoiceId) invoiceWorkflow.execute('linkEdit', {invoiceId:appliedInvoiceId})
+                    </script>
+                </else></if>
             </if>
             <if condition="!toDecimal(paymentApplication.amountApplied ?? 0).isZero()">
                 <script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentSettlement.js')

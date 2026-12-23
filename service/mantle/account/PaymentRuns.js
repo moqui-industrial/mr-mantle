@@ -1098,6 +1098,8 @@ function requirePersonEdit(payment) {
     orderNotes().requirePersonEdit(payment.orderId, payment.orderPartSeqId)
     return false
 }
+const unsent = payment => ["PmntProposed", "PmntPromised"].includes(payment.statusId)
+const requireFinance = () => denied("PERMISSION_DENIED", "PAYMENT_EDIT is required to change an authorized payment")
 function requirePersonUpdate(payment, p) {
     if (!payment) return
     const changed = name => {
@@ -1108,7 +1110,6 @@ function requirePersonUpdate(payment, p) {
         return String(given) !== String(stored ?? "")
     }
     const finance = requirePersonEdit(payment)
-    const unsent = ["PmntProposed", "PmntPromised"].includes(payment.statusId)
     // a system administrator keeps Mantle's legacy update of a payment's parties, status and amount (the ported flows, REST);
     // its methods are checked for anyone
     const admin = ec.resource.script("component://mr-mantle/service/mantle/product/ProductAccess.js").systemAdmin()
@@ -1132,10 +1133,10 @@ function requirePersonUpdate(payment, p) {
         p.amount != null &&
         String(p.amount) !== "" &&
         (payment.amount == null || !toDecimal(p.amount).eq(toDecimal(payment.amount))) &&
-        !unsent
+        !unsent(payment)
     )
         denied("PAYMENT_NOT_EDITABLE", "Payment " + payment.paymentId + " is " + payment.statusId + "; its amount stays")
-    if (!finance && !unsent) denied("PERMISSION_DENIED", "PAYMENT_EDIT is required to change an authorized payment")
+    if (!finance && !unsent(payment)) requireFinance()
     const internal = partyId => !!partyId && !!one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
     requireMethods(
         {
@@ -1184,6 +1185,42 @@ function requirePersonPayment(p) {
         p
     )
 }
+// Whether a person calls the running payment service: not another Mantle service, nor a rule of a payment's or an invoice's own
+// service (AccountingPayment.secas.xml, AccountingInvoice.secas.xml), whose change was asked.
+function personal() {
+    const {personCall, ruleBeneath} = lib.entityLib
+    return personCall() && !ruleBeneath()
+}
+// What a person's call that applies, unapplies, links or numbers payments (apply#InvoicePayment, apply#PaymentToPayment,
+// apply#OrderPaymentsToInvoice, unapply#PaymentApplication, set#PaymentRefundFor, assign#BankAccountCheckNumber; Marble, REST) asks of
+// each payment, found as the user: update#Payment's PAYMENT_EDIT in its organization, or its order's edit permission while it is
+// not authorized.
+function personPayments(...paymentIds) {
+    if (!personal()) return
+    for (const paymentId of paymentIds.filter(Boolean)) {
+        const payment = one(P, {paymentId})
+        if (!payment) denied("PAYMENT_UNAVAILABLE", "Payment " + paymentId + " is not available")
+        if (!requirePersonEdit(payment) && !unsent(payment)) requireFinance()
+    }
+}
+// void#Payment's check for a person's call (REST): the payment's, and ACCOUNTING_POSTED_EDIT when it is posted, as
+// cancel#PaymentWithInvoices asks.
+function personVoid(paymentId) {
+    if (!personal()) return
+    personPayments(paymentId)
+    if (find("mantle.ledger.transaction.AcctgTrans", {paymentId, isPosted: "Y"}).count() > 0)
+        ec.resource.script("component://mr-mantle/service/mantle/ledger/PostingGuard.js").requirePostedEdit("Voiding a posted payment")
+}
+// send#PromisedPayment's check for a person's call (Edit Invoice's Send & Apply, REST), of the payment found as the user: what
+// update#Payment asks of the values given, and the status as of a payment a person makes (requirePersonPayment): money that leaves
+// the organization is sent by the reviewed services.
+function personSend(payment, p) {
+    if (!personal()) return
+    if (!payment) denied("PAYMENT_UNAVAILABLE", "The payment is not available")
+    const {amount, effectiveDate, paymentRefNum, comments} = p
+    requirePersonUpdate(payment, {amount, effectiveDate, paymentRefNum, comments})
+    requirePersonPayment({fromPartyId: payment.fromPartyId, toPartyId: payment.toPartyId, statusId: p.statusId})
+}
 // authorize#SinglePayment's check for a person's call (Order Detail, Edit Payment, REST), of the payment it found as the user:
 // PAYMENT_EDIT, or for an order's payment who may edit the order. Answers whether the caller names the gateway themselves: an
 // instance administrator only, for anyone else it is the payment's, its method's or its store's.
@@ -1197,4 +1234,5 @@ function personAuthorize(payment) {
 function personGateway(payment) {
     if (ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js").personCall()) requirePersonEdit(payment)
 }
-;({execute: run, version, supplierBank, requireMethods, requirePersonUpdate, requirePersonPayment, personAuthorize, personGateway})
+;({execute: run, version, supplierBank, requireMethods, requirePersonUpdate, requirePersonPayment, personAuthorize, personGateway,
+    personal, personPayments, personVoid, personSend})
