@@ -23,6 +23,20 @@ Until then reports that list messages, contacts or parties are offered as before
 a party's files are not filtered. The file writes the rows of the filter sets as shipped, so redo a deployment's own changes to those
 sets afterwards. With MR Marble load its groups' file as well (mr-marble `docs/Upgrading.md`).
 
+## Searches and amounts (December 2026)
+
+`search#Universal` (Mantle's REST `search`, BOSS's Commons Search) and `search#MantleFiltered` (Marble's search) follow the user's
+reads of amounts:
+
+- An order's `grandTotal` and `currencyUomId` are in a result for a reader of that side's amounts (`PRICE_VIEW`,
+  `RECEIVABLE_VIEW` or `ACCOUNTING_VIEW` for a sale; a purchaser, an approver of purchases, `SUPPLIER_PRICE_VIEW` or
+  `ACCOUNTING_VIEW` for a purchase), and for one Sales or Commerce opens the order to.
+- A search by an amount (`grandTotal:`, `invoiceTotal:`, `unpaidTotal:`, `prices.price:`, or a number among the words) finds an
+  order or an invoice of a side whose amounts the user reads, and a product for a reader of both sales and supplier prices.
+  Other searches find what they found before.
+
+An integration that reads totals from the search signs in as a user with these permissions. The index is not changed.
+
 ## The test carrier answers nothing on a production instance (December 2026)
 
 On an instance whose `instance@purpose` is `production` the test carrier (`TEST_SHIPPING`,
