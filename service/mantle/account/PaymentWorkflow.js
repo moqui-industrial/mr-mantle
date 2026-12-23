@@ -664,6 +664,7 @@ function paymentCapabilities(scope, applicationRows = [], posted = false) {
         canGatewayRelease: false,
         canGatewayRefund: false,
         canGatewayLookup: false,
+        canRecordGatewayOutcome: false,
         canRefund: false,
         canPreviewRefund: false,
         canTransfer: Boolean(scope.broad && has("PAYMENT_EDIT")),
@@ -1011,9 +1012,9 @@ function paymentDetailRead(p) {
               )
             : []
     scope.gatewayManaged = maskedMethodRows.some(row => row.gatewayManaged)
-    scope.hasGatewayInstruction = Boolean(
-        find("mantle.account.method.PaymentGatewayResponse", {paymentId: p.paymentId}).limit(1).one()
-    )
+    scope.hasGatewayInstruction = ec.resource
+        .script("component://mr-mantle/service/mantle/account/GatewaySends.js")
+        .everSent(p.paymentId)
     scope.hasPriorFinancialHistory = apps.length > 0 || transactions.length > 0
     const visible = visibleApplications(scope, apps),
         capabilities = paymentCapabilities(scope, apps, posted),
@@ -1132,6 +1133,7 @@ function paymentDetailRead(p) {
         })
         const actions = Array.from(gateway.actionList || [])
         out.gatewayActions = lib.policy.pick(gateway, ["paymentGatewayConfigId", "gatewayDescription", "reasonCode"])
+        out.gatewayActions.lostOperation = gateway.lostOperation || null
         out.gatewayActions.actionList = actions
         out.refundSummary = gateway.refundSummary
         Object.assign(capabilities, {
@@ -1140,6 +1142,7 @@ function paymentDetailRead(p) {
             canGatewayRelease: actions.includes("release"),
             canGatewayRefund: actions.includes("refund"),
             canGatewayLookup: actions.includes("lookup"),
+            canRecordGatewayOutcome: actions.includes("record"),
             canRefund: gateway.canRefund === true,
             canPreviewRefund: gateway.canRefund === true,
             refundUnavailableReason: gateway.refundReasonCode || null

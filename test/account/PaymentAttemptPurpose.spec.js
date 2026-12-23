@@ -344,6 +344,58 @@ feature(
     }
 )
 
+feature("an answer lost at placement or at the release of a hold: neither sends the payment again", {
+    when() {
+        const losing = prefix + "_LOSING"
+        make("mantle.account.method.PaymentGatewayConfig", {
+            paymentGatewayConfigId: losing,
+            paymentGatewayTypeEnumId: "PgtTest",
+            authorizeServiceName: T + "alwaysConflict#PaymentAuthorization",
+            detailsServiceName: T + "alwaysApprove#PaymentDetails"
+        })
+        const paymentMethodId = make("mantle.account.method.PaymentMethod", {
+            paymentMethodTypeEnumId: "PmtCreditCard",
+            ownerPartyId: ids.customer,
+            paymentGatewayConfigId: losing,
+            fromDate: ec.user.nowTimestamp
+        }).paymentMethodId
+        const gateway = paymentGatewayConfigId =>
+            sys("update#mantle.account.method.PaymentMethod", {paymentMethodId, paymentGatewayConfigId})
+        const orderId = order(100)
+        const statusOf = () => one("mantle.order.OrderHeader", {orderId}).statusId
+        const now = paymentId =>
+            [
+                status(paymentId),
+                list("mantle.account.method.PaymentGatewaySend", {paymentId}).length,
+                responses(paymentId)
+                    .map(row => row.resultUnknown)
+                    .join("")
+            ].join(" ")
+        const first = payment({orderId, orderPartSeqId: "01", paymentMethodId})
+        const lost = [refusal(O + "place#Order", {orderId}, true) !== "", statusOf(), now(first)]
+        // the gateway would approve it now
+        gateway(ids.approve)
+        sys(O + "place#Order", {orderId})
+        const placed = [statusOf(), now(first)]
+        gateway(losing)
+        sys("mantle.account.PaymentServices.get#SinglePaymentGatewayDetails", {paymentId: first})
+        const {orderHoldReasonId} = sys(O + "hold#Order", {orderId, holdTypeEnumId: "OhtManual", holdComment: "Spec"})
+        const second = payment({orderId, orderPartSeqId: "01", paymentMethodId})
+        const release = () => refusal(O + "release#OrderHold", {orderHoldReasonId, releaseComment: "Spec"}, true)
+        const heldStill = [release() !== "", statusOf(), now(second)]
+        gateway(ids.approve)
+        const released = [release(), statusOf(), now(second)]
+        return {lost, placed, looked: now(first), heldStill, released}
+    },
+    then({lost, placed, looked, heldStill, released}) {
+        lost == [true, "OrderOpen", "PmntPromised 1 "]
+        placed == ["OrderPlaced", "PmntPromised 0 Y"]
+        looked.startsWith("PmntAuthorized 0 ")
+        heldStill == [true, "OrderHold", "PmntPromised 1 "]
+        released == ["", "OrderPlaced", "PmntPromised 0 Y"]
+    }
+})
+
 feature("a part's one payment not sent yet is for what the others leave of its total, and none is sent that takes them over it", {
     when() {
         const orderId = order(30)

@@ -189,6 +189,7 @@ function transactionFields(data, operationEnumId) {
     return {fields, accountNumber: response.accountNumber, accountType: response.accountType}
 }
 function transact(base, body) {
+    G.sending()
     const sent = send(base.gw, "createTransactionRequest", body)
     if (sent.unknown) {
         ec.logger.warn("Authorize.Net " + base.operationEnumId + " of payment " + base.payment.paymentId + ": outcome unknown")

@@ -1,0 +1,280 @@
+// A payment of a sales order that its gateway has not answered (mantle.account GatewaySends.js): it keeps the amount and the method it
+// was sent with and is not sent again, whatever is changed around it, until the gateway is asked or, where that is not possible,
+// Accounting records what it did. Standalone: SalesOrderEditFixtures.
+// Run: ./moq test mr-mantle --spec PaymentAnswers
+const lib = ec.resource.script("component://mr-mantle/test/order/SalesOrderEditFixtures.js")
+const {S, find, one, rows, n, code, user, run} = lib
+const fx = lib.fixtures("PAN")
+const {org, customer, productA, state, salesOrder, edit} = fx
+
+const T = "mantle.account.PaymentTestServices.",
+    P = "mantle.account.PaymentServices.",
+    PAYMENT = "mantle.account.payment.Payment",
+    ATTEMPT = "mantle.account.payment.PortalPaymentAttempt"
+const gateways = {
+    PAN_CONFLICT: ["alwaysConflict", "alwaysApprove#PaymentDetails"],
+    PAN_TIMEOUT: ["alwaysUnknown", "alwaysApprove#PaymentDetails"],
+    PAN_PENDING: ["alwaysPending", "alwaysApprove#PaymentDetails"],
+    PAN_NO_LOOKUP: ["alwaysConflict", null],
+    PAN_UNSENT: ["unsent", null]
+}
+const paymentOf = paymentId => one(PAYMENT, {paymentId})
+const now = paymentId => paymentOf(paymentId).statusId + " " + n(paymentOf(paymentId).amount)
+const sends = paymentId => rows("mantle.account.method.PaymentGatewaySend", {paymentId})
+const answers = paymentId => rows("mantle.account.method.PaymentGatewayResponse", {paymentId})
+const useGateway = paymentGatewayConfigId =>
+    call("update#mantle.account.method.PaymentMethod", {paymentMethodId: state.method, paymentGatewayConfigId})
+// an order of 20 with one payment for it
+function paidOrder() {
+    const orderId = salesOrder([[productA, 4, 5]])
+    return {orderId, paymentId: edit("add#SalesOrderPayment", orderId, {paymentMethodId: state.method}).paymentId}
+}
+const onPayment = (service, {orderId, paymentId}, parameters) =>
+    edit(service, orderId, Object.assign({paymentId, lastUpdated: paymentOf(paymentId).lastUpdatedStamp}, parameters))
+const authorize = (order, gateway) => {
+    if (gateway) useGateway(gateway)
+    return onPayment("authorize#SalesOrderPayment", order)
+}
+const quantity = ({orderId}, value) => edit("store#SalesOrderLine", orderId, {orderItemSeqId: "01", quantity: value})
+const alertOf = ({orderId, paymentId}, username, key = "paymentUnknown") =>
+    run(username, "mantle.order.OrderRecordServices.get#OrderRecord", {orderId}).alerts.find(
+        alert => alert.key === key && (!alert.paymentId || alert.paymentId === paymentId)
+    )
+
+spec({
+    setupSpec() {
+        fx.setup()
+        login("john.doe")
+        ec.artifactExecution.disableAuthz()
+        for (const [paymentGatewayConfigId, [authorization, details]] of Object.entries(gateways))
+            call("create#mantle.account.method.PaymentGatewayConfig", {
+                paymentGatewayConfigId,
+                paymentGatewayTypeEnumId: "PgtTest",
+                description: paymentGatewayConfigId,
+                authorizeServiceName: T + authorization + "#PaymentAuthorization",
+                detailsServiceName: details && T + details
+            })
+        state.otherMethod = call("create#mantle.account.method.PaymentMethod", {
+            paymentMethodTypeEnumId: "PmtCreditCard",
+            ownerPartyId: customer,
+            description: "Another card",
+            fromDate: ec.user.nowTimestamp
+        }).paymentMethodId
+        // Sales with and without the payments' authority
+        state.finance = user("PAN_FINANCE", ["PAYMENT_VIEW", "PAYMENT_EDIT", "RECEIVABLE_VIEW", "SALES_TEAM_VIEW"], org)
+        ec.artifactExecution.enableAuthz()
+    },
+    setup() {
+        ec.artifactExecution.disableAuthz()
+    },
+    cleanup() {
+        ec.message.clearErrors()
+        login("john.doe")
+        ec.artifactExecution.enableAuthz()
+    }
+})
+
+feature("an answer lost with the change that sent it: the payment stays as it was sent until the gateway is asked", {
+    when() {
+        const order = paidOrder()
+        const {paymentId} = order
+        const lost = authorize(order, "PAN_CONFLICT")
+        const sent = sends(paymentId)
+        const recorded = answers(paymentId).length
+        // sent again by nobody, though its gateway would approve it now
+        const again = authorize(order, "TEST_APPROVE")
+        const direct = run("john.doe", P + "authorize#SinglePayment", {paymentId})
+        const raised = quantity(order, 6)
+        const afterRaise = now(paymentId)
+        const byHand = onPayment("update#SalesOrderPayment", order, {amount: 5})
+        // the other ways to change it, end it or send it
+        const {invoiceId} = call("create#mantle.account.invoice.Invoice", {
+            invoiceTypeEnumId: "InvoiceSales",
+            statusId: "InvoiceInProcess",
+            fromPartyId: org,
+            toPartyId: customer,
+            currencyUomId: "USD"
+        })
+        find(PAYMENT, {paymentId}).updateAll({forInvoiceId: invoiceId})
+        const elsewhere = [
+            [P + "update#Payment", {paymentId, amount: 5}],
+            [P + "update#Payment", {paymentId, statusId: "PmntCancelled"}],
+            [
+                "mantle.order.OrderServices.set#OrderBillingShippingInfo",
+                {orderId: order.orderId, orderPartSeqId: "01", paymentId, paymentMethodId: state.otherMethod}
+            ],
+            [P + "send#PromisedPayment", {paymentId, invoiceId}],
+            [P + "cancel#PaymentAndInvoices", {paymentId}],
+            ["mantle.account.InvoiceServices.cancel#InvoiceAndPayments", {invoiceId}]
+        ].map(([service, parameters]) => code(run("john.doe", service, parameters)))
+        const shown = run(state.sales, "mantle.order.OrderRecordServices.get#OrderRecord", {orderId: order.orderId}).payments[0]
+        const alerts = {
+            sales: alertOf(order, state.sales),
+            finance: alertOf(order, state.finance),
+            less: alertOf(order, state.sales, "paymentDifference")
+        }
+        useGateway("PAN_CONFLICT")
+        const looked = run(state.finance, P + "lookup#PaymentGatewayDetails", {organizationPartyId: org, paymentId})
+        return {
+            lost,
+            sent,
+            recorded,
+            again,
+            direct,
+            raised,
+            afterRaise,
+            byHand,
+            elsewhere,
+            shown,
+            alerts,
+            looked,
+            found: now(paymentId),
+            reference: paymentOf(paymentId).paymentRefNum,
+            left: sends(paymentId).length,
+            history: answers(paymentId).map(row => row.paymentOperationEnumId + (row.outcomeResolvedDate ? " told" : "")),
+            alertAfter: alertOf(order, state.sales)
+        }
+    },
+    then(r) {
+        code(r.lost) === "GATEWAY_OUTCOME_UNKNOWN"
+        r.lost.error.includes("deadlock") === false
+        r.sent.map(row => [row.paymentOperationEnumId, n(row.amount), !!row.idempotencyKey]) == [["PgoAuthorize", 20, true]]
+        r.recorded === 0
+        code(r.again) === "GATEWAY_OUTCOME_UNKNOWN"
+        r.direct.reasonCode === "GATEWAY_OUTCOME_UNKNOWN"
+        r.raised.error === ""
+        r.afterRaise === "PmntPromised 20"
+        code(r.byHand) === "GATEWAY_OUTCOME_UNKNOWN"
+        r.elsewhere == Array(6).fill("GATEWAY_OUTCOME_UNKNOWN")
+        r.shown.gatewayText.startsWith("No answer yet")
+        r.shown.can.change.reason.includes("the answer is not known")
+        r.alerts.sales.level === "warning"
+        r.alerts.sales.action === null
+        r.alerts.finance.action === "lookup"
+        r.alerts.less.differenceText === "$10.00"
+        r.looked.error === ""
+        r.found === "PmntAuthorized 20"
+        r.reference === "TEST-" + r.sent[0].idempotencyKey.slice(0, 12)
+        r.left === 0
+        r.history == ["PgoAuthorize told", "PgoTxDetails"]
+        r.alertAfter == null
+    }
+})
+
+feature(
+    "a timeout, an answer still to come and the customer's open payment page: neither an edit nor a person changes the amount",
+    {
+        when() {
+            const tried = work => {
+                const order = paidOrder()
+                work(order)
+                return [
+                    quantity(order, 6).error,
+                    now(order.paymentId),
+                    code(onPayment("update#SalesOrderPayment", order, {amount: 5})),
+                    code(authorize(order, "TEST_APPROVE")),
+                    now(order.paymentId)
+                ]
+            }
+            const page = order => call("create#" + ATTEMPT, {paymentId: order.paymentId, createdDate: ec.user.nowTimestamp})
+            let pageOrder
+            const out = {
+                timeout: tried(order => authorize(order, "PAN_TIMEOUT")),
+                pending: tried(order => authorize(order, "PAN_PENDING")),
+                page: tried(order => page((pageOrder = order)))
+            }
+            // one the customer left without paying follows the order again
+            call("update#" + ATTEMPT, {paymentId: pageOrder.paymentId, settledDate: ec.user.nowTimestamp})
+            quantity(pageOrder, 7)
+            const answered = paidOrder()
+            const approved = authorize(answered, "TEST_APPROVE")
+            const declined = authorize(paidOrder(), "TEST_DECLINE")
+            return {
+                ...out,
+                left: now(pageOrder.paymentId),
+                approved: [approved.outcome, sends(answered.paymentId).length, answers(answered.paymentId).length],
+                declined: [declined.outcome, sends(declined.paymentId).length]
+            }
+        },
+        then({timeout, pending, page, left, approved, declined}) {
+            const kept = reasonCode => ["", "PmntPromised 20", reasonCode, reasonCode, "PmntPromised 20"]
+            timeout == kept("GATEWAY_OUTCOME_UNKNOWN")
+            pending == kept("GATEWAY_OUTCOME_PENDING")
+            page == kept("PAYMENT_ATTEMPT")
+            left === "PmntPromised 35"
+            approved == ["authorized", 0, 1]
+            declined == ["declined", 0]
+        }
+    }
+)
+
+feature("a gateway with no lookup: Accounting records what it did, with a reason; nothing sent leaves nothing to record", {
+    when() {
+        const done = paidOrder(),
+            notDone = paidOrder(),
+            unsent = paidOrder()
+        const lost = [done, notDone].map(order => code(authorize(order, "PAN_NO_LOOKUP")))
+        const record = (order, parameters, username = state.finance) =>
+            run(
+                username,
+                P + "record#PaymentGatewayOutcome",
+                Object.assign(
+                    {
+                        organizationPartyId: org,
+                        paymentId: order.paymentId,
+                        sentDate: Number(sends(order.paymentId)[0]?.sentDate || 0),
+                        outcome: "done",
+                        referenceNum: "REF-1",
+                        approvalCode: "A1",
+                        reason: "Seen at the gateway"
+                    },
+                    parameters
+                )
+            )
+        const refused = {
+            sales: code(record(done, {}, state.sales)),
+            outsider: code(record(done, {}, state.outsider)),
+            reason: code(record(done, {reason: " "})),
+            reference: code(record(done, {referenceNum: ""})),
+            outcome: code(record(done, {outcome: "maybe"})),
+            another: code(record(done, {sentDate: 1000})),
+            lookup: code(
+                run(state.finance, P + "lookup#PaymentGatewayDetails", {organizationPartyId: org, paymentId: done.paymentId})
+            )
+        }
+        const still = now(done.paymentId)
+        const alert = alertOf(done, state.finance)
+        const recorded = [record(done, {}), record(notDone, {outcome: "notDone", referenceNum: ""})]
+        const after = [now(done.paymentId), now(notDone.paymentId)]
+        const twice = code(record(done, {}))
+        const {paymentRefNum} = paymentOf(done.paymentId)
+        const story = answers(done.paymentId).find(row => row.paymentOperationEnumId === "PgoTxDetails").reasonMessage
+        const again = authorize(notDone, "TEST_APPROVE").outcome
+        const nothing = authorize(unsent, "PAN_UNSENT")
+        const nothingLeft = sends(unsent.paymentId).length + answers(unsent.paymentId).length
+        const later = authorize(unsent, "TEST_APPROVE").outcome
+        return {lost, refused, still, alert, recorded, after, twice, paymentRefNum, story, again, nothing, nothingLeft, later}
+    },
+    then(r) {
+        r.lost == ["GATEWAY_OUTCOME_UNKNOWN", "GATEWAY_OUTCOME_UNKNOWN"]
+        r.refused.sales !== ""
+        r.refused.outsider !== ""
+        r.refused.reason === "PAYMENT_REASON_REQUIRED"
+        r.refused.reference === "GATEWAY_REFERENCE_REQUIRED"
+        r.refused.outcome === "GATEWAY_OUTCOME_INVALID"
+        r.refused.another === "STALE_REVISION"
+        r.refused.lookup === "GATEWAY_ACTION_UNAVAILABLE"
+        r.still === "PmntPromised 20"
+        r.alert.action === "recordOutcome"
+        r.recorded.map(out => out.error) == ["", ""]
+        r.after == ["PmntAuthorized 20", "PmntPromised 20"]
+        r.twice === "GATEWAY_ACTION_UNAVAILABLE"
+        r.paymentRefNum === "REF-1"
+        r.story === "pan_finance: Seen at the gateway"
+        r.again === "authorized"
+        r.nothing.error.includes("before it was sent")
+        code(r.nothing) !== "GATEWAY_OUTCOME_UNKNOWN"
+        r.nothingLeft === 0
+        r.later === "authorized"
+    }
+})

@@ -429,6 +429,7 @@ function transactionFields(sent) {
     return {fields, wrongState: WRONG_STATE.includes(id)}
 }
 function transact(base, method, path, body) {
+    G.sending()
     const mapped = transactionFields(api(base.gw, method, path, body))
     if (mapped.fields.resultUnknown === "Y")
         ec.logger.warn("PayTrace " + base.operationEnumId + " of payment " + base.payment.paymentId + ": outcome unknown")

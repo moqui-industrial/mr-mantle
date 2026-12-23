@@ -79,7 +79,14 @@ function send(payment, config, operation, amount, identity) {
     const refusal = ec.resource.script("component://mr-mantle/service/mantle/account/TestGateways.js").refusal(config)
     if (refusal) denied("GATEWAY_UNAVAILABLE", refusal)
     const {idempotencyKey} = call(SVC + "make#GatewayIdempotencyKey", {...opts, payment, paymentGatewayConfigId})
-    const {paymentGatewayResponseId} = begin.replay ? begin.paymentGatewayResponse : call(service, {paymentId, paymentGatewayConfigId, amount, operationKey, idempotencyKey})
+    const parameters = {paymentId, paymentGatewayConfigId, amount, operationKey, idempotencyKey}
+    const {paymentGatewayResponseId} = begin.replay
+        ? begin.paymentGatewayResponse
+        : capture
+          ? call(service, parameters)
+          : ec.resource
+                .script("component://mr-mantle/service/mantle/account/GatewaySends.js")
+                .authorize({payment, config, parameters})
     const row = paymentGatewayResponseId && one(RESP, {paymentGatewayResponseId})
     if (!row || row.paymentId !== paymentId || row.paymentGatewayConfigId !== paymentGatewayConfigId ||
         row.paymentOperationEnumId !== (capture ? "PgoCapture" : "PgoAuthorize") ||

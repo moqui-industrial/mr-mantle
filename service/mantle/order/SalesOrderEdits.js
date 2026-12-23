@@ -25,6 +25,7 @@ const orderChangeRules = () => ec.resource.script("component://mr-mantle/service
 const quotes = () => ec.resource.script("component://mr-mantle/service/mantle/order/SalesQuotes.js")
 const orderNotes = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderNotes.js")
 const paymentRuns = () => ec.resource.script("component://mr-mantle/service/mantle/account/PaymentRuns.js")
+const gatewaySends = () => ec.resource.script("component://mr-mantle/service/mantle/account/GatewaySends.js")
 const {find, one, rows, denied, call, ms, access} = lib
 const {
     blank,
@@ -225,7 +226,12 @@ function paymentRefusal(facts, payment, statuses) {
         ? null
         : refusal("PAYMENT_NOT_EDITABLE", "Payment " + payment.paymentId + " is " + statusText(payment.statusId))
 }
-const changePaymentRefusal = (facts, payment) => paymentRefusal(facts, payment, changeablePayments)
+// A payment its gateway has not answered stays as it was sent, and is not sent again (GatewaySends.js).
+function unansweredRefusal(payment) {
+    const why = gatewaySends().unanswered(payment)
+    return why && refusal(why.reasonCode, why.message)
+}
+const changePaymentRefusal = (facts, payment) => paymentRefusal(facts, payment, changeablePayments) || unansweredRefusal(payment)
 // The gateway a payment is authorized at (authorize#StorePayment, authorize#SinglePayment): its method's, its own, its store's for
 // the instrument, else the local one for a financial account.
 function gatewayOf(facts, payment) {
@@ -252,9 +258,13 @@ function authorizeRefusal(facts, payment) {
         return refusal("ORDER_NOT_PLACED", "The payments of a draft are authorized when it is placed")
     if (!payment.paymentMethodId && !payment.finAccountId)
         return refusal("PAYMENT_METHOD_REQUIRED", "Payment " + payment.paymentId + " has no payment method to authorize")
-    // a hosted page's attempt is its provider's to settle, and a declined one it settled is closed (authorize#OrderPayments)
-    const attempts = rows("mantle.account.payment.PortalPaymentAttempt", {paymentId: payment.paymentId})
-    if (attempts.some(row => (payment.statusId === "PmntDeclined" ? row.settledDate : !row.settledDate)))
+    const notAnswered = unansweredRefusal(payment)
+    if (notAnswered) return notAnswered
+    // one declined on the customer's payment page is closed (authorize#OrderPayments)
+    if (
+        payment.statusId === "PmntDeclined" &&
+        rows("mantle.account.payment.PortalPaymentAttempt", {paymentId: payment.paymentId}).some(row => row.settledDate)
+    )
         return refusal(
             "PAYMENT_ATTEMPT",
             "Payment " + payment.paymentId + " was made on the customer's payment page; add a new one"
@@ -648,8 +658,8 @@ function updatePayment(p) {
 }
 // authorize#SalesOrderPayment: the payment sent to its gateway for authorization. The gateway's answer is the outcome, never an error,
 // so what was sent stays recorded: authorized, declined, pending (its review or an answer not known yet) or failed. The same operation
-// key answers the first outcome. When the database ends the transaction after the payment was sent, its answer goes with it: it is
-// recorded as not known, which stops another authorization until the gateway is asked what it did.
+// key answers the first outcome. When the change fails after the payment was sent, the answer goes with it and the refusal says so: what
+// was sent stays on record (GatewaySends.js), which stops another authorization until the gateway is asked what it did.
 function authorizePayment(p) {
     const operation = operationOf(p, "SalesOrderPaymentAuthorize", ["orderId", "paymentId"])
     if (operation?.old) return lib.previous(operation)
@@ -657,46 +667,26 @@ function authorizePayment(p) {
     const {facts} = edit
     const payment = paymentOf(edit, p)
     refuse(authorizeRefusal(facts, payment))
-    const gateway = gatewayOf(facts, payment)
-    const sending = {
-        paymentId: payment.paymentId,
-        paymentGatewayConfigId: gateway.paymentGatewayConfigId,
-        operationKey: text(p.operationKey) || "authorize-" + ec.user.randomString(20)
-    }
-    const {idempotencyKey} = call(
-        "mantle.account.PaymentServices.make#GatewayIdempotencyKey",
-        Object.assign({payment, operation: "authorize", amount: payment.amount}, sending)
-    )
-    return lib.refuseConflict(
-        () => sendPayment(edit, sending, operation),
-        () => {
-            if (gateway.detailsServiceName) recordLost(Object.assign({idempotencyKey}, sending))
-            return denied(
-                "GATEWAY_OUTCOME_UNKNOWN",
-                "Another change was saved while payment " +
-                    payment.paymentId +
-                    " was with its gateway, so the answer is not known; look at the payment's gateway details before you try again"
-            )
-        }
-    )
-}
-// As the system, which asks the ended transaction for nothing; recorded once it is rolled back, as the payment's row is locked in it.
-// The refusal goes out whatever comes of it.
-function recordLost(payment) {
     try {
-        ec.artifactExecution.runAsSystem(() =>
-            ec.service
-                .special()
-                .name("mantle.account.PaymentServices.record#LostAuthorization")
-                .parameters(payment)
-                .registerOnRollback()
-        )
+        return sendPayment(edit, payment, p, operation)
     } catch (error) {
-        ec.logger.error("Payment " + payment.paymentId + " was sent to its gateway and its lost answer is not recorded: " + error)
+        if (!gatewaySends().left(payment.paymentId)) throw error
+        ec.logger.warn("Payment " + payment.paymentId + " was sent to its gateway and the change failed: " + error)
+        ec.message.clearErrors()
+        return denied(
+            "GATEWAY_OUTCOME_UNKNOWN",
+            "The change was not saved while payment " +
+                payment.paymentId +
+                " was with its gateway, so the answer is not known; look at the payment's gateway details before you try again"
+        )
     }
 }
-function sendPayment(edit, payment, operation) {
-    const out = call("mantle.account.PaymentServices.authorize#SinglePayment", payment)
+function sendPayment(edit, payment, p, operation) {
+    const out = call("mantle.account.PaymentServices.authorize#SinglePayment", {
+        paymentId: payment.paymentId,
+        paymentGatewayConfigId: gatewayOf(edit.facts, payment).paymentGatewayConfigId,
+        operationKey: text(p.operationKey)
+    })
     const answer = out.paymentGatewayResponse
     const {statusId} = one(PAYMENT, {paymentId: payment.paymentId})
     const outcome = ["PmntAuthorized", "PmntDelivered", "PmntConfirmed"].includes(statusId)

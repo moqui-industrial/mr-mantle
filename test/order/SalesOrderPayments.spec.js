@@ -1,7 +1,7 @@
 // The payments and promotion codes of a sales order edited directly (mantle.order.SalesOrderServices, SalesOrderEdits.js): a payment
-// never more than the order's total, never authorized by an edit, a gateway that takes the money at once kept to PAYMENT_EDIT, and
-// an answer lost to a database conflict; a store order's promotion code. SalesOrderParts has its parts and its record. Standalone:
-// SalesOrderEditFixtures.
+// never more than the order's total, never authorized by an edit, a gateway that takes the money at once kept to PAYMENT_EDIT; a store
+// order's promotion code. PaymentAnswers has a payment its gateway has not answered, SalesOrderParts the order's parts and its record.
+// Standalone: SalesOrderEditFixtures.
 // Run: ./moq test mr-mantle --spec SalesOrderPayments
 const lib = ec.resource.script("component://mr-mantle/test/order/SalesOrderEditFixtures.js")
 const {S, O, find, one, rows, n, code, run, revisionOf} = lib
@@ -181,47 +181,6 @@ feature("payments: within the order's total, by its payer's method, authorized o
         r.options.addressOptions.length >= 2
         r.options.addressOptions.some(row => row.value === state.foreignAddress) === false
         r.options.instrumentOptions.length > 1
-    }
-})
-
-feature("an answer lost to a database conflict: nothing more is sent until the gateway is asked for its details", {
-    when() {
-        const T = "mantle.account.PaymentTestServices."
-        call("create#mantle.account.method.PaymentGatewayConfig", {
-            paymentGatewayConfigId: "SOP_CONFLICT",
-            paymentGatewayTypeEnumId: "PgtTest",
-            description: "Spec conflict",
-            authorizeServiceName: T + "alwaysConflict#PaymentAuthorization",
-            detailsServiceName: T + "alwaysApprove#PaymentDetails"
-        })
-        const orderId = salesOrder([[productA, 1, 5]])
-        const {paymentId} = edit("add#SalesOrderPayment", orderId, {paymentMethodId: state.method})
-        const payment = () => one("mantle.account.payment.Payment", {paymentId})
-        const gateway = paymentGatewayConfigId =>
-            call("update#mantle.account.method.PaymentMethod", {paymentMethodId: state.method, paymentGatewayConfigId})
-        const authorize = () => edit("authorize#SalesOrderPayment", orderId, {paymentId, lastUpdated: payment().lastUpdatedStamp})
-        const answers = () => rows("mantle.account.method.PaymentGatewayResponse", {paymentId})
-        gateway("SOP_CONFLICT")
-        const lost = authorize()
-        // recorded once the transaction is rolled back, on a thread of its own
-        for (let waited = 0; waited < 5000 && !answers().length; waited += 20) sleep(20)
-        const recorded = answers()
-        const again = authorize()
-        const {payments} = run(state.sales, "mantle.order.OrderRecordServices.get#OrderRecord", {orderId})
-        call("mantle.account.PaymentServices.get#SinglePaymentGatewayDetails", {paymentId})
-        gateway("TEST_APPROVE")
-        return {lost, recorded, again, shown: payments[0].gatewayText, found: payment()}
-    },
-    then(r) {
-        code(r.lost) === "GATEWAY_OUTCOME_UNKNOWN"
-        r.lost.error.includes("look at the payment's gateway details before you try again")
-        r.lost.error.includes("deadlock") === false
-        r.recorded.map(row => row.resultUnknown + row.paymentOperationEnumId) == ["YPgoAuthorize"]
-        !!r.recorded[0].idempotencyKey
-        r.again.outcome === "pending"
-        r.shown.startsWith("No answer yet")
-        r.found.statusId === "PmntAuthorized"
-        r.found.paymentRefNum === "TEST-" + r.recorded[0].idempotencyKey.slice(0, 12)
     }
 })
 

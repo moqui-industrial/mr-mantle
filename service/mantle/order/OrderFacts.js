@@ -6,6 +6,7 @@
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const kinds = ec.resource.script("component://mr-mantle/service/mantle/order/OrderItemKinds.js")
 const orderGroups = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderGroups.js")
+const gatewaySends = () => ec.resource.script("component://mr-mantle/service/mantle/account/GatewaySends.js")
 const {find, one, rows, ms} = lib
 const {blank, enumText, statusText, rowsIn, unique} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const L = value => ec.l10n.localize(value)
@@ -311,15 +312,22 @@ function exceedsOrder(order, payments, paymentId) {
 }
 // The one payment of a part whose amount follows the part's total, and that amount: its only proposed or promised one, else its only
 // declined one, which may be sent again. It is for what the part's other live payments leave of the total; a declined one they leave
-// nothing keeps its amount. Null when no one payment follows.
+// nothing keeps its amount. One its gateway has not answered stays as it was sent. Null when no payment's amount changes; else its row
+// is locked.
 function followingPayment(orderId, orderPartSeqId, partTotal) {
     const payments = rows("mantle.account.payment.Payment", {orderId, orderPartSeqId}).filter(row => !row.refundForPaymentId)
     const waiting = payments.filter(row => waitingPaymentStatuses.includes(row.statusId))
     const [payment, another] = waiting.length ? waiting : payments.filter(row => row.statusId === "PmntDeclined")
     if (!payment || another) return null
     const left = toDecimal(partTotal).subtract(paymentTotals(payments.filter(row => row !== payment)).live)
-    if (left.compare(0) > 0) return {paymentId: payment.paymentId, amount: left}
-    return waiting.length ? {paymentId: payment.paymentId, amount: toDecimal(0)} : null
+    if (left.compare(0) <= 0 && !waiting.length) return null
+    const amount = left.compare(0) > 0 ? left : toDecimal(0)
+    if (payment.amount != null && amount.compare(payment.amount) === 0) return null
+    const {paymentId, statusId} = payment
+    // asked before its row is locked, so a payment on its way to the gateway is not waited for, and again once it is
+    if (gatewaySends().unanswered(payment)) return null
+    const locked = find("mantle.account.payment.Payment", {paymentId}).forUpdate(true).one()
+    return locked?.statusId === statusId && !gatewaySends().unanswered(locked) ? {paymentId, amount} : null
 }
 // The order's payment state, computed (never a guessed order status): held when a Payment hold is open; paid when its invoices
 // (reads.invoices: those billing it, of its seller) are all paid or its captured payments (reads.payments) cover the total;

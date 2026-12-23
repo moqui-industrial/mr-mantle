@@ -72,13 +72,7 @@ function due(purpose, limit = 200) {
             .list()
     )
 }
-// An answer of the payment lost and not looked up yet: the provider may have charged it.
-const unknownOpen = paymentId =>
-    find(R)
-        .condition("paymentId", paymentId)
-        .condition("resultUnknown", "Y")
-        .condition("outcomeResolvedDate", "is-null", null)
-        .count() > 0
+const gatewaySends = () => ec.resource.script("component://mr-mantle/service/mantle/account/GatewaySends.js")
 const latestAuthorization = paymentId =>
     Array.from(
         find(R, {paymentId})
@@ -95,7 +89,8 @@ function stateOf(payment) {
     if (approvedStatuses.includes(payment.statusId)) return "approved"
     if (payment.statusId === "PmntDeclined") return "declined"
     if (["PmntCancelled", "PmntVoid"].includes(payment.statusId)) return "cancelled"
-    if (unknownOpen(payment.paymentId)) return "unknown"
+    // an answer lost and not looked up yet: the provider may have charged it
+    if (gatewaySends().unknown(payment.paymentId)) return "unknown"
     const auth = latestAuthorization(payment.paymentId)
     if (auth && auth.resultError === "Y") return "failed"
     return "pending"

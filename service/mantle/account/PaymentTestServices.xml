@@ -194,6 +194,15 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><return error="true" message="deadlock detected"/></actions>
     </service>
 
+    <service verb="unsent" noun="PaymentAuthorization">
+        <description>An adapter that says it prepares its request (GatewayLib.js start) and fails before it goes out: the
+            gateway has nothing.</description>
+        <implements service="mantle.account.PaymentServices.authorize#Payment"/>
+        <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/GatewaySends.js').say('preparing')</script>
+            <return error="true" message="The test gateway failed the request before it was sent"/>
+        </actions>
+    </service>
     <service verb="alwaysUnknown" noun="PaymentAuthorization">
         <description>The answer is lost after the request went out (a timeout): resultUnknown, no reference, so only a details
             lookup by the idempotency key tells what the gateway did (alwaysApprove#PaymentDetails finds it approved,

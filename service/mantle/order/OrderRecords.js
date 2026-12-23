@@ -27,6 +27,7 @@ const changes = () => ec.resource.script("component://mr-mantle/service/mantle/o
 const holdRules = () => ec.resource.script("component://mr-mantle/service/mantle/order/PurchaseOrders.js")
 const confirmations = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderConfirmations.js")
 const storeOperations = () => ec.resource.script("component://mr-mantle/service/mantle/order/StoreOperations.js")
+const gatewaySends = () => ec.resource.script("component://mr-mantle/service/mantle/account/GatewaySends.js")
 const {find, one, rows, denied, ms, access, dateText} = lib
 const {blank, enumText, statusText, rowsIn, unique, dayText, quantityText} = ec.resource.script(
     "component://framework/service/org/moqui/ScriptLib.js"
@@ -450,6 +451,16 @@ function holdTypes(facts, so) {
 }
 
 // ===== payments =====
+// What one who may change the payment's money may do about an answer of its gateway that is not known: ask the gateway, or record what
+// it did where it has no lookup (get#PaymentGatewayActions). None for who may not see the payment in Accounting.
+function outcomeActions(paymentId, lost) {
+    if (!lost || !access.has("PAYMENT_EDIT")) return []
+    try {
+        return Array.from(lib.probe("mantle.account.PaymentServices.get#PaymentGatewayActions", {paymentId}).actionList || [])
+    } catch (_) {
+        return []
+    }
+}
 // The order's payments with the gateway's answers to each; a payment's reference numbers are finance's.
 function paymentRows(facts, audience, editor) {
     if (!audience.payments) return []
@@ -485,6 +496,8 @@ function paymentRows(facts, audience, editor) {
             referenceNum: audience.finance ? row.referenceNum || "" : "",
             approvalCode: audience.finance ? row.approvalCode || "" : ""
         }))
+        const lost = audience.finance || editor ? gatewaySends().lostOperation(payment.paymentId) : null
+        const actions = outcomeActions(payment.paymentId, lost)
         const shown = editor && payment.isGroupPayment !== "Y"
         // promised again after its authorization expired or was released, refused without a decline, or changed since it was sent
         const waits = payment.statusId === "PmntPromised" && (audience.finance || editor)
@@ -503,16 +516,21 @@ function paymentRows(facts, audience, editor) {
             methodText: methods.get(payment.paymentMethodId) || "",
             shared: payment.isGroupPayment === "Y",
             lastUpdated: payment.lastUpdatedStamp == null ? null : ms(payment.lastUpdatedStamp),
-            gatewayText: gatewayHistory.length
-                ? [gatewayHistory[0].resultText, gatewayHistory[0].message].filter(Boolean).join(": ")
-                : "",
+            outcomeUnknown: !!lost,
+            gatewayText: lost
+                ? L("No answer yet") + ": " + enumText(lost.paymentOperationEnumId) + " · " + dateText(lost.sentDate)
+                : gatewayHistory.length
+                  ? [gatewayHistory[0].resultText, gatewayHistory[0].message].filter(Boolean).join(": ")
+                  : "",
             gatewayHistory,
             can: {
                 change: can(shown, shown ? refusals.changePayment(facts, payment) : null),
                 authorize: can(
                     shown && !authorizedStatuses.includes(payment.statusId),
                     shown && !authorizedStatuses.includes(payment.statusId) ? refusals.authorizePayment(facts, payment) : null
-                )
+                ),
+                lookup: can(actions.includes("lookup")),
+                recordOutcome: can(actions.includes("record"))
             }
         }
     })
@@ -556,6 +574,21 @@ function alertsOf(facts, record, audience) {
     const amount = value => (audience.amounts ? moneyText(value, currencyUomId) : "")
     const {captured, authorized, live} = orderFacts.paymentTotals(facts.payments)
     const secured = captured.add(authorized)
+    for (const payment of record.payments.filter(row => row.outcomeUnknown))
+        add(
+            "paymentUnknown",
+            "warning",
+            [
+                L("A payment was sent to its gateway and the answer is not known; nothing more is sent until it is"),
+                payment.amountText
+            ]
+                .filter(Boolean)
+                .join(": "),
+            {
+                action: ["lookup", "recordOutcome"].find(name => payment.can[name].allowed) || null,
+                paymentId: payment.paymentId
+            }
+        )
     if (endedStatuses.includes(order.statusId)) {
         if (secured.compare(0) > 0)
             add(
@@ -567,7 +600,7 @@ function alertsOf(facts, record, audience) {
             )
         return found
     }
-    for (const payment of record.payments) {
+    for (const payment of record.payments.filter(row => !row.outcomeUnknown)) {
         const extra = {action: payment.can.authorize.allowed ? "authorize" : null, paymentId: payment.paymentId}
         if (payment.statusId === "PmntDeclined" || payment.authorizationResult === "refused")
             add("paymentDeclined", "warning", [L("Payment declined"), payment.gatewayText].filter(Boolean).join(" · "), extra)

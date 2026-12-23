@@ -113,15 +113,14 @@ function denied(reason, message) {
 }
 // What the work answers. When the database ends its transaction for another one at the same moment (a deadlock or a serialization
 // failure, in the words of the entity layer's is_transaction_conflict), nothing of it is kept and the caller is told to try again,
-// never in the database's words. ended, when given, says it instead, for work that did more than write to the database.
+// never in the database's words.
 const conflictText = /deadlock detected|could not serialize access|Deadlock found when trying to get lock/
-function refuseConflict(work, ended) {
+function refuseConflict(work) {
     try {
         return work()
     } catch (error) {
         if (!conflictText.test(String(error?.message))) throw error
         ec.message.clearErrors()
-        if (ended) return ended()
         return denied("REVISION_CHANGED", "Another change was saved at the same moment; reload the page and try again")
     }
 }

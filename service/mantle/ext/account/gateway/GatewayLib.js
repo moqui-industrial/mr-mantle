@@ -65,8 +65,12 @@ function refuse(base, reasonCode, message) {
 const response = paymentGatewayResponseId => paymentGatewayResponseId && one(R, {paymentGatewayResponseId})
 
 // The common start of a payment operation: the payment, the gateway and the base of its response; problem says why it
-// cannot be sent.
+// cannot be sent. Nothing is sent before the adapter says sending(), so an error until then leaves no lost answer
+// (GatewaySends.js).
+const sends = () => ec.resource.script("component://mr-mantle/service/mantle/account/GatewaySends.js")
+const sending = () => sends().say("sent")
 function start(p, gw, operationEnumId, amount) {
+    sends().say("preparing")
     const payment = one(P, {paymentId: p.paymentId})
     const base = {
         gw,
@@ -303,6 +307,7 @@ function dispatch(label, operations, op, input) {
     refuse,
     response,
     start,
+    sending,
     providerAmount,
     describe,
     isRefund,

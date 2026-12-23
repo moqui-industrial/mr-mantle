@@ -508,6 +508,28 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <entity entity-name="PaymentGatewaySend" package="mantle.account.method" cache="never">
+        <description>A payment sent to its gateway whose answer is not recorded (GatewaySends.js): stored in a transaction of its
+            own just before the send and deleted with the answer, so a row that stays is a send whose answer was lost with its
+            transaction. The payment's next gateway operation or lookup turns it into a PaymentGatewayResponse with resultUnknown
+            Y. No foreign keys: the transaction that sends holds the payment's row, and may have made the payment.</description>
+        <field name="paymentGatewaySendId" type="id" is-pk="true"/>
+        <field name="paymentGatewayConfigId" type="id"/>
+        <field name="paymentOperationEnumId" type="id"/>
+        <field name="paymentId" type="id"/>
+        <field name="paymentMethodId" type="id"/>
+        <field name="finAccountId" type="id"/>
+        <field name="amount" type="currency-amount"/>
+        <field name="amountUomId" type="id"/>
+        <field name="operationKey" type="text-medium"/>
+        <field name="idempotencyKey" type="text-short"><description>The key the gateway was given for the operation, which a
+            lookup finds it by (PaymentGatewayResponse.idempotencyKey).</description></field>
+        <field name="sentDate" type="date-time"/>
+        <relationship type="one-nofk" related="mantle.account.payment.Payment"/>
+        <relationship type="one-nofk" related="mantle.account.method.PaymentGatewayConfig"/>
+        <index name="PMT_GTWR_SEND_PMT"><index-field name="paymentId"/></index>
+    </entity>
+
     <entity entity-name="PaymentGatewayOrganization" package="mantle.account.method" cache="never">
         <description>Organization gateway bindings provisioned outside finance forms. Finance administrators may bind methods only to these active gateways; credentials and executable configuration remain in Admin.</description>
         <field name="organizationPartyId" type="id" enable-audit-log="update" is-pk="true"/>
