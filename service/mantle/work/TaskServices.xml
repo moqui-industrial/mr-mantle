@@ -317,6 +317,8 @@ along with this software (see the LICENSE.md file). If not, see
             the parent.</description>
         <in-parameters>
             <auto-parameters entity-name="mantle.work.effort.WorkEffort" include="nonpk"/>
+            <parameter name="description" allow-html="any"><description>Markdown, so it may have a &lt;: what shows it escapes or
+                cleans it</description></parameter>
             <parameter name="rootWorkEffortId"><description>The ID of the Project</description></parameter>
             <parameter name="milestoneWorkEffortId"/>
             <parameter name="workEffortId"/>
@@ -389,6 +391,8 @@ along with this software (see the LICENSE.md file). If not, see
             (BOSS Commons' quick create, REST), it is checked as create#Task is (WorkAccess.js requireCreate).</description>
         <in-parameters>
             <auto-parameters entity-name="mantle.work.effort.WorkEffort" include="nonpk"/>
+            <parameter name="description" allow-html="any"><description>Markdown, so it may have a &lt;: what shows it escapes or
+                cleans it</description></parameter>
             <parameter name="workEffortName" required="true"/>
             <parameter name="statusId" default-value="WeInPlanning"/>
             <parameter name="resolutionEnumId" default-value="WerUnresolved"/>
@@ -437,6 +441,8 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <auto-parameters entity-name="mantle.work.effort.WorkEffort" include="nonpk"/>
+            <parameter name="description" allow-html="any"><description>Markdown, so it may have a &lt;: what shows it escapes or
+                cleans it</description></parameter>
             <parameter name="milestoneWorkEffortId"/>
             <parameter name="estimatedStartDate" type="Timestamp" format="yyyy-MM-dd"/>
             <parameter name="estimatedCompletionDate" type="Timestamp" format="yyyy-MM-dd"/>

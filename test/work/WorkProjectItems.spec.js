@@ -415,11 +415,12 @@ feature("a work item's history: each save is one entry with who, when, old and n
         const at = (seconds) => ec.user.setEffectiveTime(effectiveTime + seconds * 1000)
         // one save: fields, an assignee, a label and a link to the hidden item
         at(10)
-        call(`${TASK}.update#Task`, { workEffortId: "PWH-1", workEffortName: "Second name", description: "One\nTwo changed\nThree", priority: 5,
+        call(`${TASK}.update#Task`, { workEffortId: "PWH-1", workEffortName: "Second name", description: "One\nTwo is List<String> changed\nThree", priority: 5,
             purposeEnumId: "WepFix", estimatedCompletionDate: effectiveTime + 5 * dayMillis })
         call("mantle.work.WorkEffortServices.add#WorkEffortParty", { workEffortId: "PWH-1", partyId: parties.Wendy, roleTypeId: "Assignee", statusId: "WeptAssigned" })
         call(`${TASK}.add#TaskLabel`, { workEffortId: "PWH-1", workEffortCategoryId: "PWH_LBL" })
         call(`${TASK}.add#TaskDependency`, { workEffortId: "PWH-1", toWorkEffortId: "PWHZ-1" })
+        const tag = errorOf(`${TASK}.update#Task`, { workEffortId: "PWH-1", workEffortName: "A <b>name</b>" })
         // another: the first parent; then the link alone goes
         at(20)
         call(`${TASK}.move#Task`, { workEffortId: "PWH-1", parentWorkEffortId: "PWH-2" })
@@ -446,16 +447,17 @@ feature("a work item's history: each save is one entry with who, when, old and n
         login("john.doe")
         ec.user.setEffectiveTime(effectiveTime)
         const userId = ec.user.userId
-        return { john, wendy, userId, paged: Array.from(first.entryList).concat(rest).map((entry) => entry.entryKey) }
+        return { tag, john, wendy, userId, paged: Array.from(first.entryList).concat(rest).map((entry) => entry.entryKey) }
     },
-    then({ john, wendy, userId, paged }) {
+    then({ tag, john, wendy, userId, paged }) {
         john.map((entry) => entry.title) == ["Blocked by", "Under", "Title, Description, Type, Due, Assignee, Label, Blocked by", "Status"]
         john[2].authorUserId == userId
         Number(john[2].date) == effectiveTime + 10000
         john[2].changeList[0].oldText == "First name"
         john[2].changeList[0].newText == "Second name"
         john[2].changeList[1].diffStats.insertions == 1
-        john[2].changeList[1].diffHtml.includes("changed")
+        john[2].changeList[1].diffHtml.includes("List&lt;String&gt; changed")
+        tag.includes("HTML not allowed")
         john[2].changeList[6].newText == "PWHZ-1 Secret work"
         john[2].changeList[4].newText == "Wendy Items"
         john[2].changeList[4].oldText == null
