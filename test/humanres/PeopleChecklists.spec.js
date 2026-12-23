@@ -355,6 +355,17 @@ feature(
                 notices("WorkItemAssigned").length,
                 /Nova|Offboarding|keys/i.test(String(told?.titleText || "")) ? told.titleText : ""
             ]
+            // the closing rules of work items are not a checklist's: a step is done while one it waits for is open
+            const step = {workEffortId: handbook?.workEffortId}
+            run("john.doe", "create#mantle.work.effort.WorkEffortAssoc", {
+                ...step,
+                toWorkEffortId: account?.workEffortId,
+                workEffortAssocTypeEnumId: "WeatDependsOn"
+            })
+            out.done = [
+                run("john.doe", "update#mantle.work.effort.WorkEffort", {...step, statusId: "WeComplete"}).error,
+                rows("mantle.work.effort.WorkEffort", step)[0]?.statusId
+            ]
             return out
         },
         then(out) {
@@ -369,6 +380,7 @@ feature(
             out.phone.join("|") === "false|true"
             out.notice.join("|") === "true|0|"
             out.due.join("|") === "true|false|1|true"
+            out.done.join("|") === "|WeComplete"
         }
     }
 )

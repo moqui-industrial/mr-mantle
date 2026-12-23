@@ -1,6 +1,8 @@
 // A store order's email goes once (send#OrderStoreEmail, the OrderPlacedSendEmail rule): the tx-commit rule runs again
 // from its ServiceOutbox row when its first run did not commit, so its call again sends nothing while the first message
-// is ready or sent, and the link to the message is kept when the run that sent it rolls back; forceByType still sends.
+// is ready or sent, and the link to the message is kept when the run that sent it rolls back; forceByType still sends. The release
+// of a hold, which places or approves the order again, sends the email and the high priority notice again only when the order's
+// content changed, or none went (OrderNotices.js).
 // Standalone: spec-local organization, customer, store, template and mail server; the mail capture keeps the sends.
 // Run: ./moq test mr-mantle --spec StoreEmailOnce
 const prefix = "SEO"
@@ -11,6 +13,8 @@ const org = prefix + "_ORG",
 const SEND = "mantle.order.OrderInfoServices.send#OrderStoreEmail"
 const find = (entity, conditions = {}) => ec.entity.find(entity).condition(conditions).disableAuthz()
 const rows = (entity, conditions) => Array.from(find(entity, conditions).list())
+const ms = value => Number(value || 0)
+const statusOf = emailMessageId => find("moqui.basic.email.EmailMessage", {emailMessageId}).one().statusId
 const capture = ec.factory.getTool("MailCapture")
 const drain = () => assert(ec.factory.waitWorkerPoolEmpty(50), "Store email worker pool did not drain")
 
@@ -147,3 +151,57 @@ feature("a run that rolls back after the send keeps its link, so the call again 
         links.length == 1
     }
 })
+
+feature(
+    "the release of a hold sends the email and the priority notice again only for a changed order, or after one that failed",
+    {
+        when() {
+            const orderId = prefix + "_SO_HELD"
+            order(orderId)
+            const item = {orderId, orderItemSeqId: "01"}
+            call("create#mantle.order.OrderItem", {
+                ...item,
+                orderPartSeqId: "01",
+                itemTypeEnumId: "ItemSales",
+                itemDescription: prefix + " item",
+                quantity: 2,
+                unitAmount: 5
+            })
+            call("update#mantle.order.OrderPart", {orderId, orderPartSeqId: "01", priority: 1})
+            const header = statusId => call("update#mantle.order.OrderHeader", {orderId, statusId})
+            const part = statusId => call("update#mantle.order.OrderPart", {orderId, orderPartSeqId: "01", statusId})
+            capture.clear()
+            // the emails and notices so far, once the order was held and released
+            const released = () => {
+                header("OrderHold")
+                header("OrderPlaced")
+                part("OrderHold")
+                part("OrderApproved")
+                drain()
+                const notices = rows("moqui.security.user.NotificationMessage", {topic: "OrderHighPriority", recordId: orderId})
+                return [capture.count(), notices.length]
+            }
+            // held before any email went, released with nothing changed, and with a changed quantity
+            const first = released()
+            const same = released()
+            call("update#mantle.order.OrderItem", {...item, quantity: 3})
+            const changed = released()
+            const [failed] = rows("mantle.order.OrderEmailMessageDetail", {orderId}).sort(
+                (a, b) => ms(b.sentDate) - ms(a.sentDate)
+            )
+            const message = find("moqui.basic.email.EmailMessage", {emailMessageId: failed.emailMessageId}).one()
+            message.set("statusId", "ES_READY").set("sendOutcome", "retryable").update()
+            const retried = released()
+            return {first, same, changed, retried, failed: statusOf(failed.emailMessageId), again: released()}
+        },
+        then({first, same, changed, retried, failed, again}) {
+            first == [1, 1]
+            same == [1, 1]
+            changed == [2, 2]
+            retried == [3, 2]
+            // the one that did not go is not left in the mail queue beside the new one
+            failed == "ES_CANCELLED"
+            again == [3, 2]
+        }
+    }
+)

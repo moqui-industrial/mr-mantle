@@ -429,6 +429,7 @@ function transactionFields(sent) {
     return {fields, wrongState: WRONG_STATE.includes(id)}
 }
 function transact(base, method, path, body) {
+    G.sending()
     const mapped = transactionFields(api(base.gw, method, path, body))
     if (mapped.fields.resultUnknown === "Y")
         ec.logger.warn("PayTrace " + base.operationEnumId + " of payment " + base.payment.paymentId + ": outcome unknown")
@@ -558,8 +559,7 @@ const statusRank = {PmntAuthorized: 1, PmntDelivered: 2, PmntConfirmed: 3}
 function statusFor(payment, tx) {
     let state = stateOf(tx)
     if (isRefund(payment)) return refundStatus[state] || null
-    // a voided authorization; a voided capture was a refund before settlement and stays Delivered with its refund
-    if (state === "voided") return payment.statusId === "PmntAuthorized" ? "PmntVoid" : null
+    if (state === "voided") return G.voidedStatus(payment)
     if (state === "authorized" && (statusRank[payment.statusId] > 1 || captureResponse(payment))) state = "captured"
     const status = paymentStatus[state] || null
     if (status && statusRank[status] && statusRank[payment.statusId] > statusRank[status]) return null
@@ -741,7 +741,7 @@ function details(p) {
         )
         return {}
     }
-    return detailsOut(gw, payment, got.transaction, statusFor(payment, got.transaction))
+    return detailsOut(gw, payment, got.transaction, statusFor(payment, got.transaction), {operationFound: true})
 }
 // The lookup's answer; a PgoTxDetails response records a change only: a status that differs from the payment's, or a
 // transaction status other than the last one recorded (so a poll does not add a row each time).
@@ -759,7 +759,7 @@ function detailsOut(gw, payment, tx, gatewayStatusId, extra = {}) {
                 referenceNum: String(tx.transaction_id),
                 transactionStatus,
                 reasonMessage: tx.approval_message || tx.authorization_result_message || null,
-                resultDeclined: stateOf(tx) === "declined" ? "Y" : "N"
+                resultDeclined: gatewayStatusId === "PmntDeclined" ? "Y" : "N"
             }
         )
     return out
