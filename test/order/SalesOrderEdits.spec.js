@@ -3,8 +3,8 @@
 // read, an old revision refused; an approved order, and a line shipped, being picked, billed or returned, refused; another
 // organization's order answered as missing and Sales' reads still closed to the desk; an agent only proposes; a payment never more
 // than the order's total, never authorized by an edit, and a gateway that takes the money at once kept to PAYMENT_EDIT; a store
-// order's promotion code. Also a proposed change approved and applied in one step
-// (OrderChanges.js propose). Standalone: the spec's own organizations, customer, facility, products, stock and users.
+// order's promotion code. Also the order record (OrderRecords.js) of an order of two parts, and a proposed change approved and applied
+// in one step (OrderChanges.js propose). Standalone: the spec's own organizations, customer, facility, products, stock and users.
 // Run: ./moq test mr-mantle --spec SalesOrderEdits
 const S = "mantle.order.SalesOrderServices.",
     O = "mantle.order.OrderServices."
@@ -670,6 +670,76 @@ feature("the order desk takes a new order for its own organization, and none for
         r.released.error === ""
         r.order.statusId === "OrderPlaced"
         n(r.order.grandTotal) === 14
+    }
+})
+
+feature("the order record has every part with its lines, totals, holds, payments and what may be done, and why not", {
+    when() {
+        const orderId = salesOrder([["SOE_A", 4, 5]], {part2: [["SOE_B", 2, 6]]})
+        edit("store#SalesOrderLine", orderId, {orderItemSeqId: "01", unitAmount: 4.5, overrideReason: "Agreed on the phone"})
+        edit("add#SalesOrderPayment", orderId, {orderPartSeqId: "01", paymentMethodId: state.method, amount: 10})
+        const record = (username, parameters = {}) =>
+            run(username, "mantle.order.OrderRecordServices.get#OrderRecord", Object.assign({orderId}, parameters))
+        const sales = record(state.sales)
+        const totals = call(O + "get#OrderTotals", {orderId})
+        hold(orderId)
+        call(O + "hold#Order", {orderId, holdTypeEnumId: "OhtChange", holdComment: "Asked to wait"})
+        const held = record(state.sales)
+        for (const row of rows("mantle.order.OrderHoldReason", {orderId}))
+            call("mantle.order.OrderServices.release#OrderHold", {
+                orderHoldReasonId: row.orderHoldReasonId,
+                releaseComment: "Spec"
+            })
+        call(O + "approve#Order", {orderId})
+        const approved = record(state.sales)
+        return {
+            sales,
+            totals,
+            held,
+            approved,
+            reader: record(state.reader),
+            desk: record(state.desk),
+            agent: record(state.agent),
+            commerce: record(state.sales, {appRoot: "Commerce"})
+        }
+    },
+    then(r) {
+        r.sales.error === ""
+        r.sales.orderFound === true
+        r.sales.parts.length === 2
+        r.sales.parts[1].lines[0].productId === "SOE_B"
+        r.sales.parts[1].shipTo.text.includes("1 Edit Street")
+        r.sales.parts[0].methodText === "Ground Parcel"
+        r.sales.totals.grandText === ec.l10n.formatCurrency(r.totals.orderTotal ?? r.totals.grandTotal, "USD")
+        r.sales.totals.productText === ec.l10n.formatCurrency(r.totals.productTotal, "USD")
+        // the line's price with its source and its change, and its stock
+        r.sales.parts[0].lines[0].priceSourceText === "Entered price"
+        r.sales.parts[0].lines[0].priceReason === "Agreed on the phone"
+        r.sales.parts[0].lines[0].priceHistory[0].fromText.includes("5.00")
+        r.sales.parts[0].lines[0].reservedText === "4"
+        r.sales.parts[0].lines[0].reservations[0].locationSeqId === "PICK1"
+        r.sales.payments[0].methodText.endsWith("1111")
+        r.sales.payments[0].can.authorize.allowed === true
+        r.sales.alerts.some(row => row.key === "paymentDifference" && row.under && row.differenceText.includes("20.00"))
+        r.sales.can.edit.allowed === true
+        r.sales.parts[0].lines[0].can.delete.reason.includes("close it instead")
+        r.sales.parts[0].can.createShipment.shown === false
+        // two holds open: each in the alerts, a Manual one for its approver
+        r.held.holds.length === 2
+        r.held.alerts.filter(row => row.key === "hold").length === 2
+        r.held.can.edit.allowed === true
+        r.approved.can.edit.shown === true
+        r.approved.can.edit.allowed === false
+        r.approved.can.edit.reason.includes("propose a change")
+        r.approved.parts[0].lines[0].can.edit.allowed === false
+        r.approved.can.proposeChange.allowed === true
+        // a reader sees the order without its payments and changes nothing; the desk's reach is no read of Sales
+        r.reader.orderFound === true
+        r.reader.payments.length === 0
+        r.reader.can.edit.shown === false
+        r.desk.orderFound === false
+        r.agent.orderFound === false
+        code(r.commerce) === "PERMISSION_DENIED"
     }
 })
 

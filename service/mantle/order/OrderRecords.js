@@ -1,0 +1,942 @@
+// The one read of a sales order for its page in every app (OrderRecordServices.xml get#OrderRecord; Customer Service's own service
+// over the same record): the facts, every part with its delivery and lines, the totals by kind, holds, approval, payments with their
+// gateway history, shipments with tracking, invoices, returns, cases, changes, child orders, confirmations, history, the alerts, and
+// what the user may do now (can), each with the reason when not.
+//
+// - Access is the app's own, checked before anything is read: Sales' SalesAccess.js orderOf (never the order desk's reach, which is no
+//   read of Sales), Commerce's StoreOperations.js storeOrder, Customer Service's CustomerService.js recordOf. A record a user may not
+//   see is orderFound false, as a missing one.
+// - What is shown is the audience's (salesAudience, commerceAudience, Customer Service's Orders.js orderAudience): amounts, invoice
+//   amounts, payments, credit facts, contacts and links as that app's own read allows them, and never a cost or a margin. An amount
+//   not shown is "Withheld", never zero. Who may change the order also sees its payments, as they add and change them.
+// - can: {shown, allowed, reason}. shown is whether the user holds what the action needs, so a page leaves the others out; reason is
+//   the refusal its service would give now (SalesOrderEdits.js refusals), for a disabled button. The service decides again.
+// - The order's rows are read once each (OrderFacts.js) and names in one query for all the lines, so an order of some hundred lines
+//   takes no more queries than one of three.
+const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const salesAccess = ec.resource.script("component://mr-mantle/service/mantle/sales/SalesAccess.js")
+const orderFacts = ec.resource.script("component://mr-mantle/service/mantle/order/OrderFacts.js")
+const salesOrders = ec.resource.script("component://mr-mantle/service/mantle/order/SalesOrders.js")
+const {refusals, editableStatuses} = ec.resource.script("component://mr-mantle/service/mantle/order/SalesOrderEdits.js")
+const statusLabels = ec.resource.script("component://mr-mantle/service/mantle/other/StatusLabels.js")
+const itemKinds = ec.resource.script("component://mr-mantle/service/mantle/order/OrderItemKinds.js")
+const approvals = () => ec.resource.script("component://mr-mantle/service/mantle/order/SalesApprovals.js")
+const quotes = () => ec.resource.script("component://mr-mantle/service/mantle/order/SalesQuotes.js")
+const changes = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderChanges.js")
+const holdRules = () => ec.resource.script("component://mr-mantle/service/mantle/order/PurchaseOrders.js")
+const confirmations = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderConfirmations.js")
+const storeOperations = () => ec.resource.script("component://mr-mantle/service/mantle/order/StoreOperations.js")
+const {find, one, rows, denied, ms, access, dateText} = lib
+const {blank, enumText, statusText, rowsIn, unique, dayText, quantityText} = ec.resource.script(
+    "component://framework/service/org/moqui/ScriptLib.js"
+)
+const L = value => ec.l10n.localize(value)
+
+const ORDER = "mantle.order.OrderHeader"
+const RECEIVABLE = "mantle.account.invoice.InvoiceAndOrganization"
+const openStatuses = ["OrderPlaced", "OrderProcessing", "OrderApproved", "OrderSent", "OrderHold"]
+const deliveredStatuses = ["OrderApproved", "OrderSent", "OrderCompleted"]
+const endedStatuses = ["OrderCancelled", "OrderRejected"]
+const authorizedStatuses = ["PmntAuthorized", "PmntDelivered", "PmntConfirmed"]
+const confirmPermissions = ["SUPPORT_CASE_EDIT", "ORDER_APPROVE", "SALES_ORDER_APPROVE"]
+const priceFields = ["unitAmount", "calculatedUnitAmount", "priceOverrideReason"]
+const linkCap = 50
+
+// ===== values =====
+const byId = (list, field) => new Map(list.map(row => [row[field], row]))
+const groupBy = (list, field) => {
+    const groups = new Map()
+    for (const row of list) groups.set(row[field], (groups.get(row[field]) || []).concat(row))
+    return groups
+}
+// a quantity, "" for none
+const someText = value => (value == null || toDecimal(value).isZero() ? "" : quantityText(value))
+const moneyText = (value, currencyUomId) =>
+    value == null ? "" : ec.l10n.formatCurrency(ec.l10n.roundCurrency(toDecimal(value), currencyUomId), currencyUomId)
+const withheld = () => L("Withheld")
+// What the user may do: shown to who holds what it needs, allowed when nothing refuses it now ({code, message} or null).
+const can = (shown, refusal = null, extra) =>
+    Object.assign({shown: !!shown, allowed: !!shown && !refusal, reason: shown && refusal ? refusal.message : ""}, extra)
+const because = message => (message ? {message} : null)
+
+// ===== the pieces the apps' reads share =====
+// The state of an order's delivery: its shipments and, for a store's order, its downloads (StoreItemFulfillment); none is
+// Completed or Not shipped, "" for an order that will not ship.
+function fulfillmentText(order, shipments, digital = []) {
+    const steps = digital.map(row => row.statusId)
+    const downloads = !steps.length
+        ? ""
+        : steps.every(step => step === "SifCompleted")
+          ? "Downloads ready"
+          : steps.some(step => step === "SifHeld")
+            ? "Downloads held"
+            : steps.every(step => step === "SifRevoked")
+              ? "Downloads revoked"
+              : "Downloads pending"
+    const found = [orderFacts.shipmentsText(shipments), downloads].filter(Boolean)
+    if (found.length) return found.map(L).join(" · ")
+    if (order.statusId === "OrderCompleted") return L("Completed")
+    return openStatuses.includes(order.statusId) ? L("Not shipped") : ""
+}
+// The stored confirmation and its sends: each with its recipient, when, and the result on its message.
+function confirmationOf(orderId, timeText = dateText) {
+    const stored =
+        rows("mantle.order.OrderContent", {orderId, orderContentTypeEnumId: "OctOrderConfirmation"}).sort(
+            (a, b) => ms(a.contentDate) - ms(b.contentDate)
+        )[0] || null
+    const sent = rows("mantle.order.OrderEmailMessage", {orderId}).filter(row => row.orderContentId)
+    const messages = byId(
+        rowsIn("moqui.basic.email.EmailMessage", "emailMessageId", unique(sent.map(row => row.emailMessageId))),
+        "emailMessageId"
+    )
+    const names = lib.partyNames(unique(sent.map(row => row.partyId)))
+    const sends = sent
+        .map(row => {
+            const message = messages.get(row.emailMessageId)
+            return {
+                emailMessageId: row.emailMessageId,
+                recipient: message?.toAddresses || "",
+                recipientName: row.partyId ? names[row.partyId] || "" : "",
+                sentText: timeText(message?.sentDate || message?.messageDate),
+                sortDate: ms(message?.sentDate || message?.messageDate) || 0,
+                statusText: message ? statusText(message.statusId) : "",
+                versionText: row.orderContentId === stored?.orderContentId ? L("As placed") : row.orderContentId
+            }
+        })
+        .sort((a, b) => b.sortDate - a.sortDate)
+    return {
+        stored: !!stored,
+        storedText: stored ? timeText(stored.contentDate) : "",
+        description: stored?.description || "",
+        sends
+    }
+}
+// The addresses a confirmation may go to (OrderConfirmations.js allowedRecipients), with their parties' names.
+function recipientOptions(customerIds) {
+    const allowed = Array.from(confirmations().allowedRecipients(customerIds).entries())
+    const names = lib.partyNames(unique(allowed.map(([, partyId]) => partyId)))
+    return allowed.map(([address, partyId]) => ({value: address, label: address + " · " + (names[partyId] || partyId)}))
+}
+// The mail accounts the user may send from.
+function senderOptions() {
+    try {
+        const {accountList} = lib.call("org.moqui.mail.EmailClientServices.get#EmailAccountAccess")
+        return Array.from(accountList || [])
+            .filter(account => account.canSend)
+            .map(account => ({value: account.emailAccountId, label: account.accountName || account.emailAddress}))
+    } catch (error) {
+        ec.logger.warn("The order record's sender accounts: " + error.message)
+        return []
+    }
+}
+// The seller's receivable invoices that bill an order.
+const receivablesOf = (invoiceIds, organizationPartyIds) =>
+    rowsIn(RECEIVABLE, "invoiceId", invoiceIds).filter(
+        row => row.direction === "receivable" && organizationPartyIds.includes(row.organizationPartyId)
+    )
+
+// ===== names =====
+// Every name the record's lines and parts need, each kind in one query.
+function namesOf(facts, audience) {
+    const {items, parts, reservations} = facts
+    const assets = byId(rowsIn("mantle.product.asset.Asset", "assetId", unique(reservations.map(row => row.assetId))), "assetId")
+    const assetRows = Array.from(assets.values())
+    const priceChanges = audience.amounts
+        ? Array.from(
+              find("moqui.entity.EntityAuditLog", {changedEntityName: "mantle.order.OrderItem", changedFieldName: "unitAmount"})
+                  .condition("pkPrimaryValue", facts.orderId)
+                  .orderBy("-changedDate")
+                  .limit(500)
+                  .list()
+          ).filter(row => !blank(row.oldValueText))
+        : []
+    const userIds = unique(
+        items
+            .map(item => item.priceOverrideUserId)
+            .concat(
+                priceChanges.map(row => row.changedByUserId),
+                facts.holds.map(row => row.placedByUserId)
+            )
+    )
+    return {
+        products: byId(rowsIn("mantle.product.Product", "productId", unique(items.map(item => item.productId))), "productId"),
+        uoms: byId(rowsIn("moqui.basic.Uom", "uomId", unique(items.map(item => item.quantityUomId))), "uomId"),
+        priceLists: byId(
+            rowsIn("mantle.product.ProductPriceList", "productPriceListId", unique(items.map(item => item.productPriceListId))),
+            "productPriceListId"
+        ),
+        assets,
+        lots: byId(rowsIn("mantle.product.asset.Lot", "lotId", unique(assetRows.map(row => row.lotId))), "lotId"),
+        facilities: byId(
+            rowsIn(
+                "mantle.facility.Facility",
+                "facilityId",
+                unique(assetRows.map(row => row.facilityId).concat(parts.map(part => part.facilityId)))
+            ),
+            "facilityId"
+        ),
+        priceChanges: groupBy(priceChanges, "pkSecondaryValue"),
+        users: new Map(
+            rowsIn("moqui.security.UserAccount", "userId", userIds).map(row => [row.userId, row.userFullName || row.username])
+        )
+    }
+}
+const facilityName = (names, facilityId) => (facilityId ? names.facilities.get(facilityId)?.facilityName || facilityId : "")
+
+// ===== lines =====
+// A line's price as its dialog explains it: the list and calculated prices, where the price came from, and its changes.
+function priceOf(item, names, currencyUomId) {
+    const list = names.priceLists.get(item.productPriceListId)
+    const source = quotes().sourceTexts[item.priceSource]
+    return {
+        listText: moneyText(item.unitListPrice, currencyUomId),
+        calculatedText: moneyText(item.calculatedUnitAmount, currencyUomId),
+        priceSource: item.priceSource || null,
+        priceSourceText: source ? L(source) : "",
+        priceListName: list?.listName || item.productPriceListId || "",
+        priceReason: item.priceOverrideReason || "",
+        priceByName: names.users.get(item.priceOverrideUserId) || "",
+        priceDateText: dateText(item.priceOverrideDate),
+        priceHistory: (names.priceChanges.get(item.orderItemSeqId) || []).map(row => ({
+            dateText: dateText(row.changedDate),
+            fromText: moneyText(row.oldValueText, currencyUomId),
+            toText: moneyText(row.newValueText, currencyUomId),
+            userName: names.users.get(row.changedByUserId) || "",
+            reason: row.changeReason || ""
+        }))
+    }
+}
+const noPrice = () => ({
+    listText: "",
+    calculatedText: "",
+    priceSource: null,
+    priceSourceText: "",
+    priceListName: "",
+    priceReason: "",
+    priceByName: "",
+    priceDateText: "",
+    priceHistory: []
+})
+function lineRow(facts, line, names, audience, children, rights) {
+    const {item} = line
+    const {currencyUomId} = facts.order
+    const product = names.products.get(item.productId)
+    const amount = value => (audience.amounts ? moneyText(value, currencyUomId) : withheld())
+    const shipped = new Map()
+    for (const row of line.sources)
+        shipped.set(row.shipmentId, toDecimal(shipped.get(row.shipmentId) ?? 0).add(row.quantity ?? 0))
+    const {part, partRefused} = rights
+    const partCan = refused => can(rights.editor, partRefused || refused)
+    return Object.assign(audience.amounts ? priceOf(item, names, currencyUomId) : noPrice(), {
+        orderItemSeqId: item.orderItemSeqId,
+        orderPartSeqId: item.orderPartSeqId,
+        kind: itemKinds.kindOf(item),
+        itemTypeEnumId: item.itemTypeEnumId,
+        itemTypeText: enumText(item.itemTypeEnumId),
+        productId: item.productId || null,
+        productName: product?.productName || product?.pseudoId || item.productId || "",
+        description: item.itemDescription || product?.productName || enumText(item.itemTypeEnumId),
+        isPromo: item.isPromo === "Y",
+        quantity: item.quantity == null ? null : String(item.quantity),
+        quantityText: quantityText(item.quantity),
+        quantityUomId: item.quantityUomId || null,
+        uomText: names.uoms.get(item.quantityUomId)?.abbreviation || "",
+        cancelledText: someText(item.quantityCancelled),
+        unitAmount: audience.amounts && item.unitAmount != null ? String(item.unitAmount) : null,
+        unitText: amount(item.unitAmount ?? 0),
+        totalText: amount(orderFacts.lineTotal(item, currencyUomId)),
+        requiredByDate: item.requiredByDate || null,
+        requiredText: dayText(item.requiredByDate),
+        reservedText: someText(line.reserved),
+        reservations: (rights.reservations.get(item.orderItemSeqId) || []).map(row => {
+            const asset = names.assets.get(row.assetId)
+            const lot = names.lots.get(asset?.lotId)
+            return {
+                assetId: row.assetId,
+                quantityText: quantityText(row.quantity),
+                notIssuedText: someText(row.quantityNotIssued),
+                notAvailableText: someText(row.quantityNotAvailable),
+                facilityName: facilityName(names, asset?.facilityId),
+                locationSeqId: asset?.locationSeqId || "",
+                lotNumber: lot?.lotNumber || asset?.lotId || "",
+                expirationText: dayText(lot?.expirationDate || asset?.expirationDate),
+                reservedText: dateText(row.reservedDate),
+                promisedText: dayText(row.currentPromisedDate || row.promisedDatetime)
+            }
+        }),
+        pickedText: someText(line.picked),
+        packedText: someText(line.issued - line.shipped),
+        shippedText: someText(line.shipped),
+        shortText: someText(line.short),
+        billedText: someText(line.billedFinal),
+        draftBilledText: someText(line.billedInProcess),
+        returnedText: someText(line.returned),
+        openText: item.productId ? someText(line.open) : "",
+        shipments: Array.from(shipped, ([shipmentId, quantity]) => ({
+            shipmentId,
+            quantityText: quantityText(quantity),
+            statusText: statusText(line.shipments.get(shipmentId)?.statusId)
+        })),
+        // its discounts and charges; its tax is in the totals alone
+        adjustments: (children.get(item.orderItemSeqId) || [])
+            .filter(child => itemKinds.kindOf(child) !== "tax")
+            .map(child => ({
+                orderItemSeqId: child.orderItemSeqId,
+                kind: itemKinds.kindOf(child),
+                description: child.itemDescription || enumText(child.itemTypeEnumId),
+                totalText: amount(orderFacts.lineTotal(child, currencyUomId))
+            })),
+        can: {
+            edit: partCan(refusals.line(facts, part, line)),
+            delete: partCan(refusals.deleteLine(facts, part, line)),
+            close: can(rights.editor && !rights.draft && !!item.productId, partRefused || refusals.closeLine(line))
+        }
+    })
+}
+
+// ===== parts =====
+function totalsRow(items, currencyUomId, audience) {
+    const totals = orderFacts.totalsOf(items, currencyUomId)
+    const amount = value => (audience.amounts ? moneyText(value, currencyUomId) : withheld())
+    return Object.fromEntries(Object.entries(totals).map(([kind, value]) => [kind + "Text", amount(value)]))
+}
+function phoneText(contactMechId) {
+    const phone = contactMechId ? one("mantle.party.contact.TelecomNumber", {contactMechId}) : null
+    return phone ? [phone.countryCode, phone.areaCode, phone.contactNumber].filter(Boolean).join(" ") : ""
+}
+const termText = settlementTermId =>
+    settlementTermId ? one("mantle.account.invoice.SettlementTerm", {settlementTermId})?.description || settlementTermId : ""
+function partRow(facts, part, names, audience, children, order) {
+    const {currencyUomId} = facts.order
+    const {editor, so, salesRead} = order
+    const items = facts.items.filter(item => item.orderPartSeqId === part.orderPartSeqId)
+    const target = so ? Object.assign({}, so, {part}) : null
+    const rights = Object.assign({part, partRefused: refusals.lines(facts, part)}, order)
+    const partRefused = refusals.part(facts, part)
+    const shipTo = orderFacts.shipToOf(part)
+    const lines = items
+        .filter(item => !item.parentItemSeqId && itemKinds.kindOf(item) !== "tax")
+        .map(item => lineRow(facts, facts.lines.get(String(item.orderItemSeqId)), names, audience, children, rights))
+    const toShip = items.some(item => facts.lines.get(String(item.orderItemSeqId)).open > 0 && item.productId)
+    const unbilled = items.some(item => {
+        const line = facts.lines.get(String(item.orderItemSeqId))
+        return line.quantity > line.billedFinal + line.billedInProcess
+    })
+    const partApproved = deliveredStatuses.includes(part.statusId)
+        ? null
+        : because(
+              L("The order is not approved yet") + "; " + salesOrders.orderText(facts.order.statusId, {orderId: facts.orderId})
+          )
+    const reserved = items.some(item => facts.lines.get(String(item.orderItemSeqId)).reserved > 0)
+    const date = name => ({[name]: part[name] || null, [name.replace(/Date$/, "Text")]: dayText(part[name])})
+    return Object.assign(
+        {
+            orderPartSeqId: part.orderPartSeqId,
+            partName: part.partName || "",
+            statusId: part.statusId,
+            statusText: salesOrders.orderText(part.statusId),
+            facilityId: part.facilityId || null,
+            facilityName: facilityName(names, part.facilityId),
+            shipTo,
+            telecomContactMechId: part.telecomContactMechId || null,
+            phoneText: phoneText(part.telecomContactMechId),
+            carrierPartyId: part.carrierPartyId || null,
+            carrierName:
+                part.carrierPartyId && part.carrierPartyId !== "_NA_"
+                    ? order.partyNames[part.carrierPartyId] || part.carrierPartyId
+                    : "",
+            shipmentMethodEnumId: part.shipmentMethodEnumId || null,
+            methodText: enumText(part.shipmentMethodEnumId),
+            shippingInstructions: part.shippingInstructions || "",
+            isGift: part.isGift === "Y",
+            giftMessage: part.giftMessage || "",
+            maySplit: part.maySplit || null,
+            signatureRequiredEnumId: part.signatureRequiredEnumId || null,
+            signatureText: enumText(part.signatureRequiredEnumId),
+            otherPartyOrderId: part.otherPartyOrderId || "",
+            settlementTermId: part.settlementTermId || null,
+            termText: termText(part.settlementTermId),
+            totals: totalsRow(items, currencyUomId, audience),
+            lines,
+            can: {
+                addLine: can(editor, rights.partRefused),
+                quickItems: can(editor, rights.partRefused),
+                // dates, instructions and gift
+                edit: can(editor, partRefused),
+                // address, method and carrier
+                delivery: can(editor, refusals.delivery(facts, part)),
+                terms: can(editor, rights.partRefused),
+                addPayment: can(editor, partRefused || refusals.addPayment(facts)),
+                checkAddress: can(!!target && salesOrders.addressCheckable(target)),
+                confirmAddress: can(
+                    !!target && salesOrders.addressEditable(target) && !!shipTo?.correction && salesOrders.partEditable(part)
+                ),
+                changeFacility: can(
+                    salesRead && so.canEdit && salesOrders.salesOwned(facts.order),
+                    !order.draft && !salesOrders.openStatuses.includes(facts.order.statusId)
+                        ? because(L("The order is not open"))
+                        : reserved || facts.sources.length
+                          ? because(L("Stock is reserved or shipped; Warehouse moves it"))
+                          : null
+                ),
+                createShipment: can(
+                    access.has("SHIPMENT_LOAD_EDIT"),
+                    order.held
+                        ? because(L("The order is on hold"))
+                        : partApproved || (toShip ? null : because(L("Nothing is left to ship")))
+                ),
+                createInvoice: can(
+                    access.has("RECEIVABLE_EDIT"),
+                    partApproved || (unbilled ? null : because(L("Nothing is left to invoice")))
+                ),
+                return: can(
+                    access.has("SUPPORT_CASE_EDIT") || access.has("RETURN_AUTHORIZE"),
+                    partApproved ||
+                        (items.some(item => facts.lines.get(String(item.orderItemSeqId)).shipped > 0)
+                            ? null
+                            : because(L("Nothing has shipped yet")))
+                )
+            }
+        },
+        date("shipAfterDate"),
+        date("shipBeforeDate"),
+        date("estimatedShipDate"),
+        date("estimatedDeliveryDate")
+    )
+}
+
+// ===== holds, approval =====
+function holdRows(facts, names, audience, so) {
+    return orderFacts.openHolds(facts).map(row => {
+        const seen = row.holdTypeEnumId !== "OhtCredit" || audience.credit
+        const sales = salesOrders.salesHolds.includes(row.holdTypeEnumId)
+        return {
+            orderHoldReasonId: row.orderHoldReasonId,
+            orderPartSeqId: row.orderPartSeqId || null,
+            holdTypeEnumId: seen ? row.holdTypeEnumId : null,
+            typeText: seen ? enumText(row.holdTypeEnumId) : L("On hold"),
+            comment: seen ? row.holdComment || "" : withheld(),
+            placedText: dateText(row.placedDate),
+            placedByName: names.users.get(row.placedByUserId) || "",
+            can: {release: can(!!so && sales && holdRules().releaseAllowed(row))}
+        }
+    })
+}
+// The kinds of hold the user may place now (hold#SalesOrder).
+function holdTypes(facts, so) {
+    if (!so || !openStatuses.includes(facts.order.statusId)) return []
+    return salesOrders.salesHolds
+        .filter(
+            type =>
+                holdRules().holdAllowed(facts.orderId, null, type, one("moqui.basic.Enumeration", {enumId: type})?.enumCode) &&
+                !holdRules().holdScopeRefusal(facts.orderId, null, type)
+        )
+        .map(type => ({value: type, label: enumText(type)}))
+}
+
+// ===== payments =====
+// The order's payments with the gateway's answers to each; a payment's reference numbers are finance's.
+function paymentRows(facts, audience, editor) {
+    if (!audience.payments) return []
+    const {currencyUomId} = facts.order
+    const ids = facts.payments.map(row => row.paymentId)
+    const methods = orderFacts.methodTexts(facts.payments.map(row => row.paymentMethodId))
+    const answers = groupBy(
+        audience.finance || editor
+            ? rowsIn("mantle.account.method.PaymentGatewayResponse", "paymentId", ids).sort(
+                  (a, b) => (ms(b.transactionDate) ?? 0) - (ms(a.transactionDate) ?? 0)
+              )
+            : [],
+        "paymentId"
+    )
+    const amount = (value, uomId) => (audience.amounts ? moneyText(value ?? 0, uomId || currencyUomId) : withheld())
+    return facts.payments.map(payment => {
+        const gatewayHistory = (answers.get(payment.paymentId) || []).map(row => ({
+            dateText: dateText(row.transactionDate),
+            operationText: enumText(row.paymentOperationEnumId),
+            amountText: amount(row.amount, row.amountUomId || payment.amountUomId),
+            resultText: L(
+                row.resultSuccess === "Y"
+                    ? "Approved"
+                    : row.resultDeclined === "Y"
+                      ? "Declined"
+                      : row.resultError === "Y"
+                        ? "Error"
+                        : "Refused"
+            ),
+            message: row.reasonMessage || "",
+            referenceNum: audience.finance ? row.referenceNum || "" : "",
+            approvalCode: audience.finance ? row.approvalCode || "" : ""
+        }))
+        const shown = editor && payment.isGroupPayment !== "Y"
+        return {
+            paymentId: payment.paymentId,
+            orderPartSeqId: payment.orderPartSeqId || null,
+            statusId: payment.statusId,
+            statusText: statusText(payment.statusId),
+            amount: audience.amounts && payment.amount != null ? String(payment.amount) : null,
+            amountText: amount(payment.amount, payment.amountUomId),
+            dateText: dateText(payment.effectiveDate),
+            paymentInstrumentEnumId: payment.paymentInstrumentEnumId || null,
+            instrumentText: enumText(payment.paymentInstrumentEnumId) || L("Payment"),
+            paymentMethodId: payment.paymentMethodId || null,
+            methodText: methods.get(payment.paymentMethodId) || "",
+            shared: payment.isGroupPayment === "Y",
+            lastUpdated: payment.lastUpdatedStamp == null ? null : ms(payment.lastUpdatedStamp),
+            gatewayText: gatewayHistory.length
+                ? [gatewayHistory[0].resultText, gatewayHistory[0].message].filter(Boolean).join(": ")
+                : "",
+            gatewayHistory,
+            can: {
+                change: can(shown, shown ? refusals.changePayment(facts, payment) : null),
+                authorize: can(
+                    shown && !authorizedStatuses.includes(payment.statusId),
+                    shown && !authorizedStatuses.includes(payment.statusId) ? refusals.authorizePayment(facts, payment) : null
+                )
+            }
+        }
+    })
+}
+
+// ===== alerts =====
+// What the page says above everything: {key, level (warning or info), text, action (a can key) and the record it is about}.
+function alertsOf(facts, record, audience) {
+    const {order} = facts
+    const {currencyUomId} = order
+    const found = []
+    const add = (key, level, text, extra) => found.push(Object.assign({key, level, text, action: null}, extra))
+    for (const hold of record.holds)
+        add("hold", "warning", [L("On hold") + ": " + hold.typeText, hold.comment].filter(Boolean).join(" · "), {
+            action: hold.can.release.allowed ? "release" : null,
+            orderHoldReasonId: hold.orderHoldReasonId
+        })
+    if (record.approval.waiting)
+        add("approval", "info", L("Waiting for approval"), {action: record.can.approve.allowed ? "approve" : null})
+    for (const part of record.parts) {
+        const {shipTo} = part
+        const extra = {orderPartSeqId: part.orderPartSeqId}
+        if (shipTo?.correction)
+            add("address", "warning", L("The carrier corrected the address to") + " " + shipTo.correction.text, {
+                ...extra,
+                action: part.can.confirmAddress.allowed ? "confirmAddress" : null
+            })
+        else if (shipTo?.validateMessage) add("address", "warning", L("Address") + ": " + shipTo.validateMessage, extra)
+        else if (
+            !shipTo &&
+            order.placedDate &&
+            !endedStatuses.includes(order.statusId) &&
+            part.lines.some(line => line.productId)
+        )
+            add("address", "warning", L("No ship-to address"), {
+                ...extra,
+                action: part.can.delivery.allowed ? "delivery" : null
+            })
+    }
+    if (!audience.payments) return found
+    const amount = value => (audience.amounts ? moneyText(value, currencyUomId) : "")
+    const {captured, authorized, live} = orderFacts.paymentTotals(facts.payments)
+    const secured = captured.add(authorized)
+    if (endedStatuses.includes(order.statusId)) {
+        if (secured.compare(0) > 0)
+            add(
+                "paymentLeft",
+                "warning",
+                [L("The order ended with a payment authorized or taken; Accounting voids or refunds it"), amount(secured)]
+                    .filter(Boolean)
+                    .join(": ")
+            )
+        return found
+    }
+    for (const payment of record.payments)
+        if (payment.statusId === "PmntDeclined")
+            add("paymentDeclined", "warning", [L("Payment declined"), payment.gatewayText].filter(Boolean).join(" · "), {
+                action: payment.can.authorize.allowed ? "authorize" : null,
+                paymentId: payment.paymentId
+            })
+    const total = toDecimal(order.grandTotal ?? 0)
+    // the payments promised, authorized and taken against the total; then what of them is not authorized yet
+    const compared = live.compare(0) > 0 && live.compare(total) !== 0 ? live : secured.compare(0) > 0 ? secured : null
+    if (compared && compared.compare(total) !== 0 && openStatuses.includes(order.statusId)) {
+        const under = compared.compare(total) < 0
+        const difference = under ? total.subtract(compared) : compared.subtract(total)
+        const differenceText = amount(difference)
+        const text = under
+            ? compared === secured
+                ? L("Less is authorized than the order's total")
+                : L("The payments come to less than the order's total")
+            : L("The payments come to more than the order's total")
+        add("paymentDifference", under ? "warning" : "info", [text, differenceText].filter(Boolean).join(": "), {
+            action: !under
+                ? null
+                : record.can.addPayment.allowed
+                  ? "addPayment"
+                  : record.payments.some(payment => payment.can.authorize.allowed)
+                    ? "authorize"
+                    : null,
+            under,
+            differenceText
+        })
+    }
+    return found
+}
+
+// ===== the record =====
+// The order's record for an audience whose own access check passed.
+function record(orderId, audienceOf) {
+    const facts = orderFacts.factsOf(orderId)
+    const {order, parts} = facts
+    const salesScope = salesAccess.scope()
+    // the order as its editor, or a Sales reader, has it: null for who has neither
+    const so = salesAccess.editableOrderOf(salesScope, orderId)
+    const editor = !!so?.canEdit
+    const audience = Object.assign({}, audienceOf(facts))
+    audience.payments = audience.payments || editor
+    const {currencyUomId} = order
+    const names = namesOf(facts, audience)
+    const vendorIds = unique(parts.map(part => part.vendorPartyId))
+    const customerIds = unique(parts.map(part => part.customerPartyId))
+    const store = order.productStoreId ? one("mantle.product.store.ProductStore", {productStoreId: order.productStoreId}) : null
+    const roleParty = roleTypeId => rows("mantle.order.OrderPartParty", {orderId, roleTypeId})[0]?.partyId || null
+    const people = audience.sales
+        ? {
+              contact: roleParty(salesAccess.quoteRoles.contact),
+              owner: roleParty(salesAccess.quoteRoles.owner),
+              team: roleParty(salesAccess.quoteRoles.team)
+          }
+        : {}
+    const partyNames = lib.partyNames(
+        unique(
+            vendorIds.concat(
+                customerIds,
+                Object.values(people),
+                parts.map(part => part.carrierPartyId).filter(id => id !== "_NA_")
+            )
+        )
+    )
+    const amount = value => (audience.amounts ? moneyText(value, currencyUomId) : withheld())
+    const draft = !!so && salesOrders.isDirectDraft(so)
+    const heldRows = holdRows(facts, names, audience, so)
+    const held = order.statusId === "OrderHold" || heldRows.length > 0
+    const children = groupBy(
+        facts.items.filter(item => item.parentItemSeqId),
+        "parentItemSeqId"
+    )
+    const reservations = groupBy(facts.reservations, "orderItemSeqId")
+    const context = {editor, so, draft, held, reservations, partyNames, salesRead: !!audience.sales}
+    const partRows = parts.map(part => partRow(facts, part, names, audience, children, context))
+    const invoices = receivablesOf(facts.invoiceIds, vendorIds)
+    const digital = store ? rows("mantle.product.store.StoreItemFulfillment", {orderId}) : []
+    const payment = orderFacts.paymentState(order, orderFacts.openHolds(facts), {invoices, payments: facts.payments})
+    const tracking = orderFacts.trackingOf(facts.shipments.map(row => row.shipmentId))
+    const shippedOf = shipmentId =>
+        facts.sources
+            .filter(row => row.shipmentId === shipmentId && row.statusId !== "SisCancelled")
+            .reduce((total, row) => total.add(row.quantity ?? 0), toDecimal(0))
+    const urlOf = audience.urlOf || (() => null)
+    const waiting = ["OrderPlaced", "OrderHold"].includes(order.statusId)
+    const approval = waiting && audience.sales ? approvals().orderApprovalOf(salesScope, order, so.part) : null
+    const requirements = Array.from(approval?.requirements || [])
+    const gated = waiting && salesOrders.gatedParts(parts).length > 0
+    const returnIds = unique(facts.returnItems.map(row => row.returnId))
+    const returns = audience.returns(rowsIn("mantle.order.return.ReturnHeader", "returnId", returnIds)).map(row => ({
+        returnId: row.returnId,
+        statusId: row.statusId,
+        statusText: statusText(row.statusId),
+        dateText: dateText(row.entryDate),
+        quantityText: quantityText(
+            facts.returnItems
+                .filter(item => item.returnId === row.returnId)
+                .reduce((total, item) => total.add(item.returnQuantity ?? 0), toDecimal(0))
+        ),
+        url: urlOf("return", row.returnId)
+    }))
+    const orderLink = row => ({
+        orderId: row.orderId,
+        orderName: row.orderName || "",
+        statusText: salesOrders.orderText(row.statusId, {orderId: row.orderId}),
+        entryText: dateText(row.entryDate),
+        url: urlOf("order", row.orderId)
+    })
+    const childOrders = Array.from(find(ORDER, {parentOrderId: orderId}).orderBy("-entryDate").limit(linkCap).list())
+        .filter(row => audience.sees(row.orderId))
+        .map(orderLink)
+    const parent = order.parentOrderId && audience.sees(order.parentOrderId) ? one(ORDER, {orderId: order.parentOrderId}) : null
+    const changeRows = audience.changes(orderId)
+    const caseRows = audience.cases(orderId)
+    const proposals = changes().proposals(orderId)
+    const mayConfirm = confirmPermissions.some(permission => access.has(permission))
+    const recipients = mayConfirm && order.placedDate ? recipientOptions(customerIds) : []
+    const productLines = partRows.flatMap(part => part.lines).filter(line => line.kind === "product")
+    const types = holdTypes(facts, so)
+    const orderRefused = refusals.order(order)
+    const openLines = Array.from(facts.lines.values()).some(line => line.productId && line.open > 0)
+    const out = {
+        orderFound: true,
+        amountsShown: !!audience.amounts,
+        paymentsShown: !!audience.payments,
+        invoiceAmountsShown: !!audience.invoiceAmounts,
+        order: {
+            orderId,
+            orderName: order.orderName || "",
+            displayId: order.displayId || "",
+            externalId: audience.sales ? "" : order.externalId || "",
+            orderRevision: salesOrders.revisionOf(order),
+            statusId: order.statusId,
+            statusText: salesOrders.orderText(order.statusId, {orderId}),
+            held,
+            draft,
+            placed: !!order.placedDate,
+            kindText: salesOrders.kindText(order),
+            fromQuote: order.orderPurposeEnumId === salesAccess.quotePurpose,
+            currencyUomId,
+            organizationPartyId: vendorIds[0] || null,
+            organizationName: vendorIds.map(id => partyNames[id] || id).join(", "),
+            customerPartyId: audience.customerPartyId || null,
+            customerName: customerIds.map(id => partyNames[id] || L("Customer")).join(", "),
+            customerUrl: audience.customerPartyId ? urlOf("customer", audience.customerPartyId) : null,
+            contactName: partyNames[people.contact] || "",
+            ownerName: partyNames[people.owner] || "",
+            teamName: partyNames[people.team] || "",
+            productStoreId: order.productStoreId || null,
+            storeName: store?.storeName || "",
+            salesChannelText: enumText(order.salesChannelEnumId),
+            customerReference: unique(parts.map(part => part.otherPartyOrderId)).join(", "),
+            entryText: dateText(order.entryDate),
+            placedText: dateText(order.placedDate),
+            approvedText: dateText(order.approvedDate),
+            completedText: dateText(order.completedDate),
+            shipByText: unique(partRows.map(part => part.shipBeforeText)).join(", "),
+            totalText: amount(order.grandTotal ?? 0),
+            fulfillmentText: fulfillmentText(order, facts.shipments, digital),
+            paymentKey: audience.payments ? payment.key : null,
+            paymentText: audience.payments ? L(payment.text) : orderFacts.invoicedState(invoices),
+            parentOrder: parent ? orderLink(parent) : null
+        },
+        // Sales' own facts of the order: its opportunity and the acceptance of its quote
+        sales: audience.sales ? audience.sales(facts) : null,
+        // Commerce's: its notices, its checkout and whether it may be ordered again
+        store: audience.store ? audience.store(facts) : null,
+        parts: partRows,
+        totals: totalsRow(facts.items, currencyUomId, audience),
+        promoCodes: promoCodesOf(orderId),
+        holds: heldRows,
+        approval: {
+            waiting: order.statusId === "OrderPlaced" && gated,
+            gateOn: gated,
+            requirements,
+            warnings: waiting && audience.sales ? salesOrders.warningsOf(orderId) : []
+        },
+        payments: paymentRows(facts, audience, editor),
+        shipments: facts.shipments.map(shipment => {
+            const rowsOf = (tracking.get(shipment.shipmentId) || []).map(({arrivalDate, ...row}) =>
+                Object.assign(row, {trackingUrl: lib.httpsUrl(row.trackingUrl), arrivalText: dayText(arrivalDate)})
+            )
+            return {
+                shipmentId: shipment.shipmentId,
+                statusId: shipment.statusId,
+                statusText: statusText(shipment.statusId),
+                quantityText: quantityText(shippedOf(shipment.shipmentId)),
+                shipText: dayText(shipment.shipAfterDate || shipment.estimatedShipDate),
+                arrivalText: dayText(shipment.estimatedArrivalDate),
+                trackingText: rowsOf
+                    .map(row => row.trackingText)
+                    .filter(Boolean)
+                    .join(", "),
+                trackingUrl: rowsOf.find(row => row.trackingUrl)?.trackingUrl || null,
+                tracking: rowsOf,
+                url: urlOf("shipment", shipment.shipmentId)
+            }
+        }),
+        invoices: audience.invoices
+            ? invoices.map(invoice => {
+                  const shown = value =>
+                      audience.invoiceAmounts ? moneyText(value ?? 0, invoice.currencyUomId || currencyUomId) : withheld()
+                  return {
+                      invoiceId: invoice.invoiceId,
+                      statusId: invoice.statusId,
+                      statusText: statusText(invoice.statusId),
+                      dateText: dayText(invoice.invoiceDate),
+                      dueText: invoice.dueDate == null ? "" : ec.l10n.format(invoice.dueDate, "d MMM yyyy", null, "UTC"),
+                      totalText: shown(invoice.invoiceTotal),
+                      unpaidText: shown(invoice.unpaidTotal),
+                      paid: invoice.statusId === "InvoicePmtRecvd",
+                      url: urlOf("invoice", invoice.invoiceId)
+                  }
+              })
+            : [],
+        returns,
+        cases: caseRows,
+        changes: changeRows,
+        childOrders,
+        confirmation: audience.confirmation || mayConfirm ? confirmationOf(orderId) : null,
+        history: quotes()
+            .history(orderId, "salesOrder")
+            .filter(row => audience.amounts || !priceFields.includes(row.fieldName)),
+        can: {
+            edit: can(editor, orderRefused),
+            place: can(editor && draft, productLines.length ? null : because(L("Add a product first"))),
+            approve: can(
+                audience.sales &&
+                    order.statusId === "OrderPlaced" &&
+                    (salesScope.capabilities.orderApprove || (!gated && access.has("ORDER_APPROVE"))),
+                because(requirements.find(row => row.state !== "approved" && !row.canDecide)?.decideRefusal)
+            ),
+            addPayment: can(editor, refusals.addPayment(facts)),
+            promoCode: can(editor && !!order.productStoreId, refusals.promo(facts)),
+            hold: can(types.length > 0, null, {types}),
+            cancel: can(editor && !draft, refusals.cancel(facts)),
+            cancelRemainder: can(
+                editor && !draft && openLines && salesOrders.openStatuses.includes(order.statusId),
+                so?.orderDesk && !editableStatuses.includes(order.statusId) ? orderRefused : null
+            ),
+            clone: can(audience.sales && editor),
+            proposeChange: can(proposals.kinds.length > 0, because(proposals.reason), {kinds: proposals.kinds}),
+            resendConfirmation: can(
+                mayConfirm,
+                !order.placedDate
+                    ? because(L("The order has not been placed"))
+                    : recipients.length
+                      ? null
+                      : because(L("The customer has no email address")),
+                {recipientOptions: recipients, senderOptions: recipients.length ? senderOptions() : []}
+            ),
+            newCase: can(audience.newCase)
+        }
+    }
+    out.alerts = alertsOf(facts, out, audience)
+    out.counts = {
+        lines: productLines.length,
+        payments: out.payments.length,
+        shipments: out.shipments.length,
+        invoices: out.invoices.length,
+        returns: returns.length,
+        cases: caseRows.length,
+        openCases: caseRows.filter(row => row.open).length,
+        changes: changeRows.length,
+        childOrders: childOrders.length
+    }
+    return out
+}
+function promoCodesOf(orderId) {
+    const ids = rows("mantle.order.OrderPromoCode", {orderId}).map(row => row.promoCodeId)
+    return rowsIn("mantle.product.store.ProductStorePromoCode", "promoCodeId", ids).map(row => ({
+        promoCodeId: row.promoCodeId,
+        promoCode: row.promoCode
+    }))
+}
+
+// ===== audiences =====
+const finance = () => access.has("RECEIVABLE_VIEW") || access.has("ACCOUNTING_VIEW")
+// An order's changes, as who reads them sees them (find#OrderChanges); none for who does not.
+function changesOf(orderId) {
+    try {
+        return Array.from(changes().execute("find", {orderId, pageNoLimit: true}).changeList || [])
+    } catch (error) {
+        if (lib.reasonCode(error) !== "PERMISSION_DENIED") throw error
+        ec.message.clearErrors()
+        return []
+    }
+}
+// Sales: an order the caller sees in Sales (SalesAccess.js orderOf), with its people, its opportunity and its quote's acceptance.
+function salesAudience(orderId) {
+    const userScope = salesAccess.scope()
+    const so = salesAccess.orderOf(userScope, orderId)
+    if (!so) return null
+    const customerPartyId = salesAccess.accountOf(userScope, so.customerPartyId) ? so.customerPartyId : null
+    return () => ({
+        amounts: true,
+        finance: finance(),
+        payments: finance(),
+        invoices: finance(),
+        invoiceAmounts: finance(),
+        credit: true,
+        customerPartyId,
+        sees: id => !!salesAccess.orderOf(userScope, id),
+        returns: list => list,
+        cases: () => [],
+        changes: changesOf,
+        sales: () => {
+            const link = rows("mantle.sales.opportunity.SalesOpportunityOrder", {orderId})[0]
+            const opportunity = link ? salesAccess.opportunityOf(userScope, link.salesOpportunityId) : null
+            const accepted = rows("mantle.sales.quote.SalesQuoteResponse", {orderId}).find(
+                row => row.responseTypeEnumId === "SqrAccept"
+            )
+            return {
+                salesOpportunityId: opportunity ? link.salesOpportunityId : null,
+                opportunityName: opportunity ? opportunity.opportunity.opportunityName : "",
+                acceptedText: accepted
+                    ? [
+                          L("Accepted"),
+                          dateText(accepted.respondedDate),
+                          accepted.otherPartyOrderId ? "PO " + accepted.otherPartyOrderId : ""
+                      ]
+                          .filter(Boolean)
+                          .join(" · ")
+                    : "",
+                approverOnly: !!so.approverOnly
+            }
+        }
+    })
+}
+// Commerce: a submitted order of the user's stores (StoreOperations.js storeOrder), which shows its amounts and payments to every
+// reader of its orders.
+function commerceAudience(orderId) {
+    const operations = storeOperations()
+    const scope = operations.scope()
+    operations.storeOrder(scope, orderId, false)
+    return facts => ({
+        amounts: true,
+        finance: finance(),
+        payments: true,
+        invoices: true,
+        invoiceAmounts: true,
+        credit: true,
+        customerPartyId: facts.parts[0]?.customerPartyId || null,
+        sees: id => {
+            const order = one(ORDER, {orderId: id})
+            return !!order && scope.storeIds.includes(order.productStoreId) && scope.owned(id) && order.statusId !== "OrderOpen"
+        },
+        returns: list => operations.returnsSeen(scope, list),
+        cases: operations.casesOf,
+        changes: id => {
+            const found = changesOf(id)
+            return found.length ? found : operations.changesOf(id)
+        },
+        store: () => operations.storeFacts(scope, facts.order, facts.parts, facts.items)
+    })
+}
+const audiences = {Sales: salesAudience, Commerce: commerceAudience}
+
+// The record behind an app's check (audienceOf: orderId => (facts => audience), or null or a refusal when the user may not see it):
+// one a user may not see is answered as a missing one.
+function read(orderId, audienceOf) {
+    if (blank(orderId)) return {orderFound: false}
+    let audience
+    try {
+        audience = audienceOf(String(orderId))
+    } catch (error) {
+        if (lib.reasonCode(error) !== "RECORD_UNAVAILABLE") throw error
+        ec.message.clearErrors()
+        audience = null
+    }
+    return audience ? record(String(orderId), audience) : {orderFound: false}
+}
+function getOrderRecord(p) {
+    const app = p.appRoot || "Sales"
+    if (!Object.hasOwn(audiences, app)) denied("VALUE_INVALID", "Unknown app " + app)
+    return read(p.orderId, audiences[app])
+}
+
+;({
+    read,
+    changesOf,
+    fulfillmentText,
+    confirmationOf,
+    recipientOptions,
+    senderOptions,
+    receivablesOf,
+    execute: (op, parameters) => {
+        if (op !== "getOrderRecord") throw new Error("Unknown order record operation " + op)
+        return getOrderRecord(parameters || {})
+    }
+})
