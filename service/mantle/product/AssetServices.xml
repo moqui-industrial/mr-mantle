@@ -488,13 +488,16 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="update" noun="AssetAcquireCost" transaction-timeout="600">
-        <description>Update (or set) Asset.acquireCost and re-post all GL transactions for receipt, issuance, and physical inventory changes.</description>
+        <description>Update (or set) Asset.acquireCost and re-post all GL transactions for receipt, issuance, and physical inventory changes.
+            A person's call needs ACCOUNTING_POSTED_EDIT, an asset of the user's organizations (RECORD_UNAVAILABLE) and, for a new
+            owner, one of those organizations (OWNER_UNAVAILABLE).</description>
         <in-parameters>
             <parameter name="assetId" required="true"/>
             <parameter name="acquireCost" type="BigDecimal" required="true"/>
             <parameter name="ownerPartyId"/>
         </in-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/product/StockScope.js').requirePersonCorrection(context)</script>
             <entity-find-one entity-name="mantle.product.asset.Asset" value-field="asset" for-update="true"/>
             <set field="asset.acquireCost" from="acquireCost"/>
             <if condition="ownerPartyId"><set field="asset.ownerPartyId" from="ownerPartyId"/></if>
@@ -506,7 +509,9 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="update" noun="ProductAcquireCost" transaction-timeout="600">
         <description>For given productId and optional facilityId, receivedDate_from, and receivedDate_thru: update (or set)
-            all Asset.acquireCost and re-post all GL transactions for receipt, issuance, and physical inventory changes.</description>
+            all Asset.acquireCost and re-post all GL transactions for receipt, issuance, and physical inventory changes.
+            A person's call needs ACCOUNTING_POSTED_EDIT and changes only the assets of the user's organizations, a new owner
+            being one of them (OWNER_UNAVAILABLE).</description>
         <in-parameters>
             <parameter name="productId" required="true"/>
             <parameter name="facilityId"/>
@@ -516,8 +521,12 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="ownerPartyId"/>
         </in-parameters>
         <actions>
+            <set field="stockScope" value="component://mr-mantle/service/mantle/product/StockScope.js"/>
+            <script>ec.resource.script(stockScope).requirePersonCorrection({ownerPartyId:ownerPartyId})</script>
+            <set field="correctionCond" from="ec.resource.script(stockScope).personCorrectionCondition()"/>
             <entity-find entity-name="mantle.product.asset.Asset" list="assetList">
                 <econdition field-name="productId"/>
+                <econdition-object field="correctionCond"/><!-- ignored if null -->
                 <econdition field-name="facilityId" ignore-if-empty="true"/>
                 <econdition field-name="receivedDate" operator="greater-equals" from="receivedDate_from" ignore-if-empty="true"/>
                 <econdition field-name="receivedDate" operator="less-equals" from="receivedDate_thru" ignore-if-empty="true"/>
@@ -3935,13 +3944,17 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <service verb="update" noun="PhysicalInventoryDate">
-        <description>Update date on PhysicalInventory, AssetDetail, and repost AcctgTrans with new date</description>
+        <description>Update date on PhysicalInventory, AssetDetail, and repost AcctgTrans with new date. A person's call needs a
+            count of the user's organizations (RECORD_UNAVAILABLE) and ACCOUNTING_POSTED_EDIT to move changes of stock the count
+            recorded to another date, else STOCK_COUNT.</description>
         <in-parameters>
             <parameter name="physicalInventoryId" required="true"/>
             <parameter name="physicalInventoryDate" required="true"/>
             <parameter name="comments"/>
         </in-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/product/StockScope.js')
+                .requirePersonCountDate(physicalInventoryId, physicalInventoryDate)</script>
             <set field="updateMap" from="{physicalInventoryId:physicalInventoryId, physicalInventoryDate:physicalInventoryDate}"/>
             <if condition="comments"><set field="updateMap.comments" from="comments"/></if>
             <service-call name="update#mantle.product.asset.PhysicalInventory" in-map="updateMap"/>
