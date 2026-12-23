@@ -719,19 +719,19 @@ function changeApplicationStage(p) {
     const reason = text(p.reason) || null
     const changed = []
     const failures = []
-    const names = people.personNames(
-        unique(
-            Array.from(find(APPLICATION).condition("employmentApplicationId", "in", ids).list()).map(row => row.applyingPartyId)
-        )
+    // the applicants of the caller's applications by name; one of another employer, refused below, answers its id alone
+    const applicants = new Map(
+        Array.from(find(APPLICATION).condition("employmentApplicationId", "in", ids).list())
+            .filter(row => recruits(userScope, row.organizationPartyId))
+            .map(row => [row.employmentApplicationId, row.applyingPartyId])
     )
+    const names = people.personNames(unique(Array.from(applicants.values())))
     for (const employmentApplicationId of ids) {
         ec.message.pushErrors()
-        let applicantName = ""
         let done = false
         try {
             ec.transaction.runRequireNew(null, "Moving application " + employmentApplicationId + " failed", () => {
                 const application = editableApplication(userScope, employmentApplicationId)
-                applicantName = names[application.applyingPartyId] || application.applyingPartyId || ""
                 if (!recruitEdits(userScope, application.organizationPartyId)) unavailable("Application", employmentApplicationId)
                 if (ids.length === 1) checkRevision(application, p.revision)
                 const problem = stageProblem(application, statusId)
@@ -746,7 +746,7 @@ function changeApplicationStage(p) {
             if (!code) ec.logger.error("Moving application " + employmentApplicationId + " failed: " + error.message)
             failures.push({
                 employmentApplicationId,
-                applicantName: applicantName || names[one(APPLICATION, {employmentApplicationId})?.applyingPartyId] || "",
+                applicantName: names[applicants.get(employmentApplicationId)] || applicants.get(employmentApplicationId) || "",
                 code: code || "FAILED",
                 message: String(error.message || error)
                     .replace(/^Error: /, "")
