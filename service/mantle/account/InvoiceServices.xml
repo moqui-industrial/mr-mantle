@@ -1401,6 +1401,7 @@ along with this software (see the LICENSE.md file). If not, see
                                 <set field="newShipmentItemSource" from="shipmentItemSource.cloneValue()"/>
                                 <set field="newShipmentItemSource.shipmentItemSourceId" from="null"/>
                                 <entity-sequenced-id-primary value-field="newShipmentItemSource"/>
+                                <set field="newShipmentItemSource.invoiceId" from="invoiceId"/>
                                 <set field="newShipmentItemSource.invoiceItemSeqId" from="iiOut.invoiceItemSeqId"/>
                                 <set field="newShipmentItemSource.quantity" from="issuanceQuantityToBill"/>
                                 <entity-create value-field="newShipmentItemSource"/>
@@ -1471,6 +1472,7 @@ along with this software (see the LICENSE.md file). If not, see
                                 <set field="newShipmentItemSource" from="shipmentItemSource.cloneValue()"/>
                                 <set field="newShipmentItemSource.shipmentItemSourceId" from="null"/>
                                 <entity-sequenced-id-primary value-field="newShipmentItemSource"/>
+                                <set field="newShipmentItemSource.invoiceId" from="invoiceId"/>
                                 <set field="newShipmentItemSource.invoiceItemSeqId" from="iiOut.invoiceItemSeqId"/>
                                 <set field="newShipmentItemSource.quantity" from="receiptQuantityToBill"/>
                                 <entity-create value-field="newShipmentItemSource"/>
@@ -1517,6 +1519,7 @@ along with this software (see the LICENSE.md file). If not, see
                             <set field="newShipmentItemSource" from="shipmentItemSource.cloneValue()"/>
                             <set field="newShipmentItemSource.shipmentItemSourceId" from="null"/>
                             <entity-sequenced-id-primary value-field="newShipmentItemSource"/>
+                            <set field="newShipmentItemSource.invoiceId" from="invoiceId"/>
                             <set field="newShipmentItemSource.invoiceItemSeqId" from="mainIiOut.invoiceItemSeqId"/>
                             <set field="newShipmentItemSource.quantity" from="quantityNotBilled"/>
                             <entity-create value-field="newShipmentItemSource"/>

@@ -254,9 +254,18 @@ feature("a box of three shipped a piece at a time is billed at the price of one 
         const parts = {box: billed(box.orderId), boxTotals: totals(box.orderId)}
         call(invoices + "cancel#Invoice", {invoiceId: second.invoiceId})
         bill(second.shipmentId)
-        return {left, ...parts, freight, again: byLine(box.orderId), prepaid: billed(prepaid.orderId), prepaidTotals: totals(prepaid.orderId)}
+        const again = byLine(box.orderId)
+        // cancelled once more, it is billed on another shipment, whose source is split between the two invoices
+        const [first, ...others] = [...new Set(billed(box.orderId).filter(row => !toDecimal(row.quantity).isZero()).map(row => row.invoiceId))].sort()
+        call(invoices + "cancel#Invoice", {invoiceId: others.pop()})
+        const [{shipmentId}] = billed(box.orderId).filter(row => row.invoiceId == first)
+        const made = Object.values(bill(shipmentId).invoiceIdByOrderPartIdMap)
+        const names = lines(shipmentId).map(row => row.invoiceId)
+        return {left, ...parts, freight, names, made, again, last: byLine(box.orderId), prepaid: billed(prepaid.orderId), prepaidTotals: totals(prepaid.orderId)}
     },
-    then({left, box, boxTotals, freight, again, prepaid, prepaidTotals}) {
+    then({left, box, boxTotals, freight, names, made, again, last, prepaid, prepaidTotals}) {
+        made.length == 1 && names.includes(made[0])
+        last == again
         left.slice(0, 2) == ["0.666667 0.666667", "0.333333 0.333333"]
         left[2].split(" ").every(quantity => Number(quantity) == 0)
         const sum = seq => box.filter(row => row.orderItemSeqId == seq).reduce((all, row) => all.add(row.quantity), toDecimal(0))
