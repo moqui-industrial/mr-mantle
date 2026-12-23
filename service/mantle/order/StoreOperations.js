@@ -29,6 +29,7 @@ const ownership = ec.resource.script("component://mr-mantle/service/mantle/produ
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const stores = ec.resource.script("component://mr-mantle/service/mantle/product/StoreAdmin.js")
 const orderFacts = ec.resource.script("component://mr-mantle/service/mantle/order/OrderFacts.js")
+const lineUnits = ec.resource.script("component://mr-mantle/service/mantle/order/LineUnits.js")
 const orderRecords = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderRecords.js")
 const {find, one, rows, denied, call, ms, dateText, access} = lib
 
@@ -393,7 +394,12 @@ function getStoreOrder(p) {
                 itemTypeText: enumText(item.itemTypeEnumId),
                 quantityText: quantityText(item.quantity),
                 cancelledText: num(item.quantityCancelled) ? quantityText(item.quantityCancelled) : "",
-                deliveredText: line ? statusText(line.statusId) : item.productId ? quantityText(shipped) : "",
+                // issued in the product's stock unit, shown in the line's
+                deliveredText: line
+                    ? statusText(line.statusId)
+                    : item.productId
+                      ? quantityText(lineUnits.of(item).line(shipped))
+                      : "",
                 unitText: moneyText(item.unitAmount ?? 0, currencyUomId),
                 amountText: moneyText(orderFacts.lineTotal(item, currencyUomId), currencyUomId)
             }

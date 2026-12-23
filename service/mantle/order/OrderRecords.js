@@ -240,6 +240,8 @@ function lineRow(facts, line, names, audience, children, rights) {
     for (const row of line.sources)
         shipped.set(row.shipmentId, toDecimal(shipped.get(row.shipmentId) ?? 0).add(row.quantity ?? 0))
     const {part, partRefused} = rights
+    // what is reserved, moved or returned is in stock units
+    const stockText = value => someText(line.inLineUnit(value ?? 0))
     const partCan = refused => can(rights.editor, partRefused || refused)
     return Object.assign(audience.trail && audience.amounts ? priceOf(item, names, currencyUomId) : noPrice(), {
         orderItemSeqId: item.orderItemSeqId,
@@ -261,15 +263,15 @@ function lineRow(facts, line, names, audience, children, rights) {
         totalText: amount(orderFacts.lineTotal(item, currencyUomId)),
         requiredByDate: item.requiredByDate || null,
         requiredText: dayText(item.requiredByDate),
-        reservedText: someText(line.reserved),
+        reservedText: stockText(line.reserved),
         reservations: (rights.reservations.get(item.orderItemSeqId) || []).map(row => {
             const asset = names.assets.get(row.assetId)
             const lot = names.lots.get(asset?.lotId)
             return {
                 assetId: row.assetId,
-                quantityText: quantityText(row.quantity),
-                notIssuedText: someText(row.quantityNotIssued),
-                notAvailableText: someText(row.quantityNotAvailable),
+                quantityText: stockText(row.quantity),
+                notIssuedText: stockText(row.quantityNotIssued),
+                notAvailableText: stockText(row.quantityNotAvailable),
                 facilityName: facilityName(names, asset?.facilityId),
                 locationSeqId: asset?.locationSeqId || "",
                 lotNumber: lot?.lotNumber || asset?.lotId || "",
@@ -278,17 +280,17 @@ function lineRow(facts, line, names, audience, children, rights) {
                 promisedText: dayText(row.currentPromisedDate || row.promisedDatetime)
             }
         }),
-        pickedText: someText(line.picked),
-        packedText: someText(line.issued - line.shipped),
-        shippedText: someText(line.shipped),
-        shortText: someText(line.short),
+        pickedText: stockText(line.picked),
+        packedText: stockText(line.issued - line.shipped),
+        shippedText: stockText(line.shipped),
+        shortText: stockText(line.short),
         billedText: someText(line.billedFinal),
         draftBilledText: someText(line.billedInProcess),
-        returnedText: someText(line.returned),
+        returnedText: stockText(line.returned),
         openText: item.productId ? someText(line.open) : "",
         shipments: Array.from(shipped, ([shipmentId, quantity]) => ({
             shipmentId,
-            quantityText: quantityText(quantity),
+            quantityText: stockText(quantity),
             statusText: statusText(line.shipments.get(shipmentId)?.statusId)
         })),
         // its discounts and charges; its tax is in the totals alone
@@ -334,10 +336,7 @@ function partRow(facts, part, names, audience, children, order) {
         .filter(item => !item.parentItemSeqId && itemKinds.kindOf(item) !== "tax")
         .map(item => lineRow(facts, facts.lines.get(String(item.orderItemSeqId)), names, audience, children, rights))
     const toShip = items.some(item => facts.lines.get(String(item.orderItemSeqId)).open > 0 && item.productId)
-    const unbilled = items.some(item => {
-        const line = facts.lines.get(String(item.orderItemSeqId))
-        return line.quantity > line.billedFinal + line.billedInProcess
-    })
+    const unbilled = items.some(item => facts.lines.get(String(item.orderItemSeqId)).notBilled)
     const partApproved = deliveredStatuses.includes(part.statusId)
         ? null
         : because(
