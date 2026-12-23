@@ -51,9 +51,10 @@ function keepDecided(p) {
     }
     return Object.assign(kept, keepPrivate(p))
 }
-// An employee's birth date and gender (PersonPrivacy.js), for a caller who is not shown them: as they are stored.
+// An employee's birth date and gender (PersonPrivacy.js), for a person's call by one who is not shown them: as they are stored.
+// update#PartyDetail and update#Account.
 function keepPrivate(p) {
-    if (!privacy.contactPrivacy([p.partyId]).limits(p.partyId)) return {}
+    if (!lib.personCall() || !p.partyId || !privacy.contactPrivacy([p.partyId]).limits(p.partyId)) return {}
     const person = one("mantle.party.Person", {partyId: p.partyId})
     const kept = {}
     for (const name of privacy.privateFields) {
@@ -104,7 +105,7 @@ function setVisibility(p) {
     return {changed: true}
 }
 
-const operations = {keepDecided, requireConvert, setVisibility}
+const operations = {keepDecided, keepPrivate, requireConvert, setVisibility}
 ;({
     execute(op, parameters) {
         if (!Object.hasOwn(operations, op)) throw new Error("Unknown party detail operation " + op)
