@@ -393,6 +393,7 @@ An invoice made from an order or a shipment part, and one made or changed by `cr
 `RECEIVABLE_EDIT` or `PAYABLE_EDIT` in its organization, so Order Detail's Invoice button is accounting's. A customer credit memo
 that names no invoice is finalized or applied with `INVOICE_APPROVE`; give it to who issues such credits. `update#Payment` needs
 `PAYMENT_EDIT`, or the order's edit permission for its payment not yet authorized. Who adds or changes a line of a draft by the
-older services counts as its author, so another user approves it, unless the organization allows self-approval. A payment term another organization uses is
-changed by the finance administration of every organization. A payment or shipping gateway is made and renamed in Marble with
-`ADMIN_CONNECTION_MANAGE`, which `MarbleErpFull` does not have.
+older services counts as its author, so another user approves it, unless the organization allows self-approval. A return item's
+price is at most what was billed for its order line; the price of an item of no order line is not changed. A payment term another
+organization uses is changed by the finance administration of every organization. A payment or shipping gateway is made and renamed in
+Marble with `ADMIN_CONNECTION_MANAGE`, which `MarbleErpFull` does not have.

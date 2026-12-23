@@ -290,16 +290,25 @@ function priceOf(line, returnPrice, returnQuantity) {
     if (toDecimal(returnPrice).compare(billed) > 0) denied("PRICE_ABOVE_BILLED", "The return price is more than was billed for one")
     return returnPrice
 }
+// A changed price, and a charge line's amount in all when only its quantity is raised (a product's quantity has
+// update#ReturnItem's own check).
 function requirePersonPrice(item, returnPrice, returnQuantity) {
-    if (!lib.personCall() || returnPrice == null || toDecimal(returnPrice).eq(toDecimal(item.returnPrice ?? 0))) return
+    if (!lib.personCall()) return
+    const repriced = returnPrice != null && !toDecimal(returnPrice).eq(toDecimal(item.returnPrice ?? 0))
+    const raised = returnQuantity != null && toDecimal(returnQuantity).compare(toDecimal(item.returnQuantity ?? 0)) > 0
+    if (!repriced && !raised) return
     const open = ["ReturnCreated", "ReturnRequested"].includes(item.statusId)
-    if (item.responseDate || !(open || authorizes(one(HEADER, {returnId: item.returnId}))))
+    if (repriced && (item.responseDate || !(open || authorizes(one(HEADER, {returnId: item.returnId})))))
         denied("RETURN_NOT_OPEN", "Return " + item.returnId + " is authorized; its prices no longer change")
     const {orderId, orderItemSeqId} = item
     const orderItem = orderId ? one("mantle.order.OrderItem", {orderId, orderItemSeqId}) : null
-    if (!orderItem) denied("PRICE_ABOVE_BILLED", "A return item of no order line keeps its price")
+    if (!orderItem) {
+        if (repriced) denied("PRICE_ABOVE_BILLED", "A return item of no order line keeps its price")
+        return
+    }
     const returnable = lib.call("mantle.order.ReturnServices.calculate#OrderItemReturnable", {orderId, orderItemSeqId})
-    priceOf(Object.assign({}, returnable, {orderItem}), returnPrice, returnQuantity ?? item.returnQuantity)
+    if (!repriced && returnable.isProductItemType) return
+    priceOf(Object.assign({}, returnable, {orderItem}), returnPrice ?? item.returnPrice, returnQuantity ?? item.returnQuantity)
 }
 
 const operations = {update}

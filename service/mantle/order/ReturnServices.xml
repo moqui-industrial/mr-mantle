@@ -1378,7 +1378,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="returnItem == null"><return error="true" message="Return item ${returnId}:${returnItemSeqId} not found"/></if>
             <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').asRead('mantle.order.return.ReturnItem',
                     {returnId:returnId, returnItemSeqId:returnItemSeqId}, lastUpdatedStamp, 'Return item ' + returnId + ':' + returnItemSeqId)</script>
-            <!-- a person's changed price: at most what was billed, while the item is not authorized or by a return authorizer -->
+            <!-- a person's changed price, or a charge line's raised quantity: at most what was billed; a price while the item is not authorized or by a return authorizer -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js').requirePersonPrice(returnItem, returnPrice, returnQuantity)</script>
             <!-- a raised quantity of an order line's item meets add#OrderItemToReturn's checks again (SEC-BAP-93): the return still
                 open, or a return authorizer's, and what was billed and, for a sale's shipped product, shipped -->
