@@ -449,10 +449,12 @@ feature("a new task and a task's parties by either rule: the projects rule or th
         const olgaForMia = errorOfAs("wta.olga", T, {workEffortName: "Other organization", ownerPartyId: parties.Mia})
         // a task's text is what was written, and it is handed to a colleague, not to another organization
         const U = "mantle.work.TaskServices.update#Task"
-        const errand = made("wta.pat", {workEffortName: "Pat's errand"})
         const text = {workEffortName: "Keep cost < budget", description: "See <https://example.com/costs>"}
+        const errand = made("wta.pat", text)
+        const newText = {workEffortName: "Keep cost < 90% of budget", description: "See <https://example.com/budget>"}
+        const written = we(errand)
         const handed = [
-            errorOfAs("wta.pat", U, Object.assign({workEffortId: errand}, text)),
+            errorOfAs("wta.pat", U, Object.assign({workEffortId: errand}, newText)),
             errorOfAs("wta.pat", U, {workEffortId: errand, ownerPartyId: "WTA_ORG2"}),
             errorOfAs("wta.pat", U, {workEffortId: errand, ownerPartyId: parties.Quinn})
         ]
@@ -511,6 +513,8 @@ feature("a new task and a task's parties by either rule: the projects rule or th
             nateForMia,
             olgaForMia,
             text,
+            written,
+            newText,
             handed,
             errandRow,
             nonMember,
@@ -535,6 +539,8 @@ feature("a new task and a task's parties by either rule: the projects rule or th
         nateForMia,
         olgaForMia,
         text,
+        written,
+        newText,
         handed,
         errandRow,
         nonMember,
@@ -560,7 +566,8 @@ feature("a new task and a task's parties by either rule: the projects rule or th
         olgaForMia.includes("PERMISSION_DENIED")
         handed[0] == null && handed[2] == null
         handed[1].includes("PERMISSION_DENIED: Work is given to organization WTA_ORG2 by one who works for it")
-        errandRow.workEffortName == text.workEffortName && errandRow.description == text.description
+        written.workEffortName == text.workEffortName && written.description == text.description
+        errandRow.workEffortName == newText.workEffortName && errandRow.description == newText.description
         errandRow.ownerPartyId == parties.Quinn
         nonMember.includes("PERMISSION_DENIED") && client.includes("PERMISSION_DENIED")
         otherParent.includes("PERMISSION_DENIED") && simpleUnder.includes("PERMISSION_DENIED")

@@ -322,7 +322,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="rootWorkEffortId"><description>The ID of the Project</description></parameter>
             <parameter name="milestoneWorkEffortId"/>
             <parameter name="workEffortId"/>
-            <parameter name="workEffortName" required="true"/>
+            <!-- text as written, encoded where it is shown -->
+            <parameter name="workEffortName" required="true" allow-html="any"/>
+            <parameter name="description" allow-html="any"/>
             <parameter name="statusId" default-value="WeInPlanning"/>
             <parameter name="resolutionEnumId" default-value="WerUnresolved"/>
             <parameter name="priority" type="Long" default="5"/>
