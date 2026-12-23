@@ -109,8 +109,6 @@ along with this software (see the LICENSE.md file). If not, see
                 </else-if></if>
             </if>
 
-            <!-- TODO Should we allow negative numbers? -->
-
             <!-- calculate thruDate from fromDate/hours/breakHours, fromDate from thruDate/hours/breakHours, or hours from
                  fromDate/thruDate/breakHours; a timestamp reaches a script as epoch millis text -->
             <script><![CDATA[
@@ -136,6 +134,8 @@ along with this software (see the LICENSE.md file). If not, see
             ]]></script>
             <if condition="fromAfterThru">
                 <return error="true" message="From date ${ec.l10n.format(fromDate, 'yyyy-MM-dd HH:mm:ss.SSS')} is after thru date ${ec.l10n.format(thruDate, 'yyyy-MM-dd HH:mm:ss.SSS')}"/></if>
+            <!-- time below zero (a break longer than the time too) is no entry; a week is corrected on its own entries -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').requireQuantity({hours, breakHours, pieceCount})</script>
             <!-- another person's time, the stored entry's and the one it goes to, only by one who approves their week
                 (check#TimeEntryPerson, as get#TimerAccess); a Mantle service calling checks its own -->
             <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()">
@@ -839,7 +839,6 @@ along with this software (see the LICENSE.md file). If not, see
                 </if>
             </if>
 
-            <!-- TODO Should we allow negative numbers? -->
             <entity-find-one entity-name="mantle.party.Party" value-field="party"/>
             <if condition="party.disabled == 'Y'"><return error="true" message="Time Entry not created, ${party.pseudoId} is not active."/></if>
 

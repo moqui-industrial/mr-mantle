@@ -385,6 +385,14 @@ for the approver, whatever the rule's percent; so do an entered discount line an
 rule. This holds for the quotes and orders open at the upgrade too: an organization that prices products by hand gives them a list
 price, or expects these approvals.
 
+The rules judge a line by what it adds to the order: its price, selected amount and quantity. The quantity and the selected amount
+a person gives a line, and the quantity a person gives an invoice line or its part, the older stock, shipment and packing services,
+a client or worker rate and a request's line, are not below zero (`QUANTITY_INVALID`), also in `store#Order`: a REST client that lowers
+an order or an invoice writes a line with a price below zero, and one that corrects stock uses its adjustment or its count. A time
+entry's hours, break and pieces are not below zero either, whoever stores it: a wrong entry is changed, on a week reopened when it was
+approved. A return takes a quantity above zero, and a price or an amount below zero
+only for a line billed below zero; `update#ReturnItem` no longer takes `receivedQuantity`, which is the receipt's.
+
 The older `ShipmentServices` and `CarrierServices` ask the step's permission (`SHIPMENT_PACK`, `SHIPMENT_SHIP`, for an incoming
 shipment `STOCK_RECEIVE`) and a shipment of the user's organizations. `create#ProductionRun` needs `PRODUCTION_PLAN`, and
 `issue#AssetToWorkEffort` and `issue#AnyAssetToWorkEffort` `STOCK_ISSUE`. A planned product of a run is changed or ended by

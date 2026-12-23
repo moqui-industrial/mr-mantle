@@ -50,6 +50,7 @@ const partFields = [
 const fieldLabels = {
     productId: "Product",
     quantity: "Quantity",
+    selectedAmount: "Selected amount",
     unitAmount: "Price",
     requiredByDate: "Required by",
     itemDescription: "Description",
@@ -72,7 +73,7 @@ const fieldLabels = {
     promisedQuantity: "Promised quantity"
 }
 const dateFields = ["requiredByDate", "estimatedDeliveryDate", "otherPartyOrderDate", "promisedDate"]
-const decimalFields = ["quantity", "unitAmount", "promisedQuantity", "quantityCancelled"]
+const decimalFields = ["quantity", "selectedAmount", "unitAmount", "promisedQuantity", "quantityCancelled"]
 const {blank, textOrNull: text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const zero = () => toDecimal(0)
 const dec = value => toDecimal(value ?? 0)
@@ -758,7 +759,7 @@ function revisionList(orderId) {
             .condition(
                 "changedFieldName",
                 "in",
-                itemFields.concat(partFields, ["currencyUomId", "quantityUomId", "quantityCancelled", "costCenterId"])
+                itemFields.concat(partFields, ["currencyUomId", "quantityUomId", "selectedAmount", "quantityCancelled", "costCenterId"])
             )
             .orderBy("changedDate")
             .limit(1000)
