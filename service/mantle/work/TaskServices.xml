@@ -1550,6 +1550,17 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><script>({staff, access} = ec.resource.script('component://mr-mantle/service/mantle/work/WorkItems.js')
             .askOwnAccess(workEffortIds || []))</script></actions>
     </service>
+    <service verb="complete" noun="Duplicates" authenticate="anonymous-all" allow-remote="false" transaction="ignore">
+        <description>Completes the open duplicates of a completed work item with its resolution, each in a transaction of its own,
+            and tells the user of each, also of one that stays open and why (WorkClosing.js completeDuplicates). The
+            WorkItemDuplicates rule of Work.eecas.xml has it run as soon as the item's transaction has committed.</description>
+        <in-parameters>
+            <parameter name="workEffortId" required="true"/>
+            <parameter name="resolutionEnumId"/>
+        </in-parameters>
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkClosing.js')
+            .completeDuplicates(workEffortId, resolutionEnumId)</script></actions>
+    </service>
     <service verb="notify" noun="WorkItemChanged" authenticate="anonymous-all" allow-remote="false">
         <description>Tells of the changes one save made to a work item (WorkNotices.js), on the topic WorkItemChanged: its
             followers whose RecordFollower row has changes on, its assignees and its reporter unless they follow it with changes

@@ -1,18 +1,20 @@
 // The closing rules of a work item (WorkItems.js), whatever completes or cancels it: it is not completed while a sub-item or an
 // item that blocks it is open, nor cancelled while a sub-item is, and completing it completes its duplicates. Work.eecas.xml
 // holds every write to them (guard, closeDuplicates); set#TaskStatus, CalDAV and a commit's keyword ask first (refusal), for
-// an answer in place of an error.
+// an answer in place of an error. The duplicates are completed after the item, each in a transaction of its own, so no
+// transaction holds an item and its duplicate, and two that duplicate each other may be completed at once.
 //
 // A refusal names an item to those who may open it, and tells staff the number of the others. One outside the organization (a
 // client contact, an account of a public tracker) is told neither names nor numbers, only that other work is open; so is a
 // change with no user, whose answer is in the log.
 //
 // Not inert: what the user may see is asked for each call.
-const {find, blank, statusText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {find, blank} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const {denied} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {WORK, DONE, itemsOf, itemOf, ownAccess, nameOf} = ec.resource.script(
     "component://mr-mantle/service/mantle/work/WorkItems.js"
 )
+const notices = ec.resource.script("component://mr-mantle/service/mantle/work/WorkNotices.js")
 const ASSOC = WORK + "Assoc"
 const COMPLETE = ["WeComplete", "WeClosed"]
 const NAMED = 5
@@ -98,58 +100,72 @@ function repeats(workEffortId) {
         id => id && !blank(find(WORK + "Recurrence", {workEffortId: id}).one()?.rrule)
     )
 }
-// Why a duplicate stays open when its item is completed, null when it is completed too.
-function heldOpen(row, canUpdate) {
-    const id = row.workEffortId
-    if (!canUpdate) return L("you may not change it")
-    if (repeats(id)) return L("it repeats, and completing it makes the next one")
-    if (!find("moqui.basic.StatusFlowTransition", {statusId: row.statusId, toStatusId: "WeComplete"}).count())
-        return L("it does not go from ${status} to Complete", {status: L(statusText(row.statusId))})
-    return refusal(id, "WeComplete")
-}
-// Completes the open duplicates of an item just completed, with its resolution, by the service every completion runs, so its
-// rules hold for them too. One the user may not change, that repeats, or that the closing rules hold open stays open, and who
-// may see it is told so. A change with no user has nobody's rights: it completes those of the item's own project.
+// The open duplicates of an item.
+const openDuplicates = workEffortId =>
+    Array.from(itemsOf(linked("WeatDuplicates", "toWorkEffortId", workEffortId, "workEffortId")).values()).filter(
+        row => !DONE.includes(row.statusId)
+    )
+// The open duplicates of an item just completed are completed as soon as its transaction has committed (completeDuplicates).
 function closeDuplicates(workEffortId, resolutionEnumId) {
-    const item = itemOf(workEffortId)
-    if (!item) return
-    const duplicates = Array.from(
-        itemsOf(linked("WeatDuplicates", "toWorkEffortId", workEffortId, "workEffortId")).values()
-    ).filter(row => !DONE.includes(row.statusId))
-    if (!duplicates.length) return
-    const {staff, access} = ownAccess(duplicates.map(row => row.workEffortId))
-    const project = row => row.rootWorkEffortId || null
-    // one outside the organization is told once, of what they may see, with neither names nor numbers
-    const told = new Set()
-    const tell = (row, named, general) => {
-        if (access[row.workEffortId]?.visible) told.add(staff ? named : general)
-    }
-    for (const row of duplicates) {
-        const id = row.workEffortId
-        const held = heldOpen(row, ec.user.userId ? !!access[id]?.canUpdate : !!project(item) && project(row) === project(item))
-        if (held) {
-            ec.logger.info("Work item " + id + ", a duplicate of " + workEffortId + ", stays open: " + held)
-            tell(
-                row,
-                L("Its duplicate ${name} stays open: ${reason}", {name: nameOf(row), reason: held}),
-                L("Other work marked as a duplicate of it stays open")
-            )
-            continue
-        }
+    if (itemOf(workEffortId) && openDuplicates(workEffortId).length)
+        ec.service
+            .special()
+            .name("mantle.work.TaskServices.complete#Duplicates")
+            .parameters({workEffortId, resolutionEnumId})
+            .runOnCommit()
+}
+// Completes a duplicate in a transaction of its own; why it stays open, null when it is complete.
+function complete(workEffortId, resolutionEnumId) {
+    ec.message.pushErrors()
+    try {
         ec.service
             .sync()
-            .name("update#" + WORK)
-            .parameters({workEffortId: id, statusId: "WeComplete", resolutionEnumId, actualCompletionDate: ec.user.nowTimestamp})
+            .name("mantle.work.TaskServices.set#TaskStatus")
+            .parameters({workEffortId, statusId: "WeComplete", resolutionEnumId})
+            .requireNewTransaction(true)
             .disableAuthz()
             .call()
-        if (ec.message.hasError()) return
-        tell(
-            row,
-            L("Its duplicate ${name} is complete too", {name: nameOf(row)}),
-            L("Work marked as a duplicate of it is complete too")
-        )
+        return ec.message.hasError() ? ec.message.getErrorsString().trim() : null
+    } catch (error) {
+        return String(error.message || error)
+    } finally {
+        ec.message.clearErrors()
+        ec.message.popErrors()
     }
-    for (const message of told) ec.message.addMessage(message)
+}
+// The work of complete#Duplicates: completes the open duplicates of a completed item, with its resolution, each in a
+// transaction of its own by the service a user's completion runs, so its rules hold for each and one they refuse stops neither
+// the item nor the others. That one stays open, as does one the user may not change or that repeats, and who may see it is
+// told so; one outside the organization is told nothing. A change with no user has nobody's rights: it completes those of the
+// item's own project. What it changes is told in one notice a user.
+function completeDuplicates(workEffortId, resolutionEnumId) {
+    const item = itemOf(workEffortId)
+    const duplicates = new Map((item ? openDuplicates(workEffortId) : []).map(row => [row.workEffortId, row]))
+    if (!duplicates.size) return
+    const {staff, access} = ownAccess(duplicates.keys())
+    const project = row => row.rootWorkEffortId || null
+    const mayChange = row =>
+        ec.user.userId ? !!access[row.workEffortId]?.canUpdate : !!project(item) && project(row) === project(item)
+    notices.together(() => {
+        for (const id of order(duplicates.keys())) {
+            const row = duplicates.get(id)
+            // completed meanwhile, as a duplicate of one completed here
+            if (DONE.includes(itemOf(id)?.statusId)) continue
+            const held = !mayChange(row)
+                ? L("you may not change it")
+                : repeats(id)
+                  ? L("it repeats, and completing it makes the next one")
+                  : complete(id, resolutionEnumId)
+            if (held) ec.logger.info("Work item " + id + ", a duplicate of " + workEffortId + ", stays open: " + held)
+            if (!staff || !access[id]?.visible) continue
+            const values = {name: nameOf(row), workEffortId, reason: held}
+            ec.message.addMessage(
+                held
+                    ? L("${name}, a duplicate of ${workEffortId}, stays open: ${reason}", values)
+                    : L("${name}, a duplicate of ${workEffortId}, is complete too", values)
+            )
+        }
+    })
 }
 // The ids in the order a bulk change closes them: a sub-item before those it is under, a blocker before what it blocks.
 function order(workEffortIds) {
@@ -181,4 +197,4 @@ function order(workEffortIds) {
     return out
 }
 
-;({refusal, guard, closeDuplicates, order, completes, cancels})
+;({refusal, guard, closeDuplicates, completeDuplicates, order, completes, cancels})
