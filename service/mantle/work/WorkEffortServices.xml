@@ -339,7 +339,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="add" noun="WorkEffortParty">
         <description>Adds Party to WorkEffort if no WorkEffortParty already exists for the workEffortId, partyId, and roleTypeId and filtered by fromDate/thruDate.
             Called by a person (not through another Mantle service), a task's party by either rule (WorkAccess.js
-            requirePartyAdd: the projects rule or BOSS Commons', the owner or an assignee), a project's by one who manages it,
+            requirePartyAdd: the projects rule or BOSS Commons', the owner or an assignee), a project's by one who manages it
+            (requireParty: a party they reach, who works for no organization or in the group of organizations they work for),
             a project's milestone or event by one who works in the project, an event of no project by its owner or a party on
             it. A watcher follows a task through CommunicationServices.follow#Record instead.</description>
         <in-parameters>
@@ -361,8 +362,8 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="ec.message.hasError()"><return/></if>
             <service-call name="mantle.smithy.SmithyIssueServices.check#TaskParty" in-map="{workEffortId:workEffortId, partyId:partyId}" disable-authz="true"/>
             <if condition="ec.message.hasError()"><return/></if>
-            <!-- who may add it (WorkAccess.js requirePartyAdd; Mantle's own callers pass) -->
-            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requirePartyAdd(context)"><return/></if>
+            <!-- who may add it (WorkAccess.js requireParty; Mantle's own callers pass) -->
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireParty(context)"><return/></if>
             <!-- the party before the work, as a party merge locks them -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/PeriodGuard.js').lockParties(partyId)</script>
             <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkPeriods.js').lockWork(workEffortId)</script>
@@ -450,7 +451,7 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="replace" noun="WorkEffortParty">
         <description>The party in a role of a work effort: the others in that role end, newPartyId is added unless already there. A
             user (authorization on, not through another Mantle service) is checked as add#WorkEffortParty's is (WorkAccess.js
-            requirePartyAdd).</description>
+            requireParty).</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="roleTypeId" required="true"/>
@@ -463,7 +464,7 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="mantle.work.ProcessServices.check#ManagedWork" in-map="{workEffortId:workEffortId}"/>
             <if condition="ec.message.hasError()"><return/></if>
             <!-- who may change it, as add#WorkEffortParty (WorkAccess.js; Mantle's own callers pass) -->
-            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requirePartyAdd(context)"><return/></if>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireParty(context)"><return/></if>
             <service-call name="mantle.smithy.SmithyIssueServices.check#TaskParty" in-map="{workEffortId:workEffortId, partyId:newPartyId}" disable-authz="true"/>
             <if condition="ec.message.hasError()"><return/></if>
             <!-- the party before the work, as a party merge locks them -->

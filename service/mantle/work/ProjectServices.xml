@@ -90,6 +90,10 @@ along with this software (see the LICENSE.md file). If not, see
 
     <!-- hemp: mr-mantle:process/PlanProject -->
     <service verb="create" noun="Project">
+        <description>Makes a project, its number sequence and its parties, the user who makes it its Manager when no vendor manager is
+            given. Called by a person (not through another Mantle service), by one who manages projects (PROJECT_MANAGE or an
+            administrator of Projects), for an organization of theirs, a project and no other kind, under a project they may change
+            and with parties they may put on one (WorkAccess.js requireProjectCreate).</description>
         <in-parameters>
             <parameter name="workEffortId"><matches regexp="[A-Za-z0-9]{1,8}"
                     message="Project ID must be only letters and digits and between 1 and 8 characters long"/></parameter>
@@ -120,6 +124,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="alreadyApplied" from="true"/><return/></if>
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
             <if condition="ec.message.hasError()"><return/></if>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireProjectCreate(context)"><return/></if>
             <if condition="estimatedStartDate != null &amp;&amp; estimatedCompletionDate != null &amp;&amp;
                            Number(estimatedCompletionDate) &lt; Number(estimatedStartDate)">
                 <return error="true" message="Project date range is not valid."/>
