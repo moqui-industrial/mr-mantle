@@ -337,6 +337,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="notifiedCount" from="answer.notifiedCount"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/PreventiveMaintenance -->
     <service verb="approve" noun="WorkProcess" allow-remote="false">
         <description>The approval of a draft waiting for it (WORK_PROCESS_APPROVE in its organization), from ProcedureDetail or as
             the WorkProcessApproval topic's approve service (recordId; the framework's approve#NotificationMessage calls it as the
@@ -473,6 +474,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="amendmentList" from="answer.amendmentList"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/MaintenanceWork -->
     <service verb="record" noun="ProcessStep" allow-remote="false">
         <description>A step of a work order in progress (STATUS_INVALID otherwise), by its assigned technician (MAINTENANCE_EXECUTE,
             assigned to the step or its root; NOT_ASSIGNED) or a supervisor; a leaf (GROUP_NO_RESPONSE), its dependencies and its

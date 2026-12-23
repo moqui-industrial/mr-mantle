@@ -20,6 +20,7 @@ along with this software (see the LICENSE.md file). If not, see
     the last change to a line's audit-logged product, quantity, unit, required date, supplier or cost centre.
     mantle.order.OrderServices.create#PurchaseRequestOrder stays as it is for its Mantle callers (F4). -->
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
+    <!-- hemp: mr-mantle:process/RequestPurchase -->
     <service verb="create" noun="PurchaseRequest" allow-remote="false">
         <description>A draft purchase request (RqtPurchase) of one of the user's organizations, filed by the user: the
             organization on the request, the purpose (requestCategoryId), project (rootWorkEffortId),
@@ -91,6 +92,7 @@ along with this software (see the LICENSE.md file). If not, see
                     .execute('removeItem', context)</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/RequestPurchase -->
     <service verb="submit" noun="PurchaseRequest" allow-remote="false">
         <description>Submit a draft purchase request for approval: Submitted, and the step waiting sent to its approvers on
             the PurchaseRequestApproval topic (the organization's PasRequest approval policy rows for the lines' maximum
@@ -111,6 +113,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="notifiedCount" from="submitted.notifiedCount"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/RequestPurchase -->
     <service verb="decide" noun="PurchaseRequestApproval" allow-remote="false">
         <description>A purchase approver's decision on the step waiting of a submitted purchase request at its revision
             (the PurchaseRequestApproval topic's approve#PurchaseSource and refuse#PurchaseSource call it). The decision is
@@ -236,6 +239,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="operationKey"/>
         </in-parameters>
     </service>
+    <!-- hemp: mr-mantle:process/RequestPurchase -->
     <service verb="preview" noun="PurchaseSourcing" authz-action="view" allow-remote="false">
         <description>The sourcing of approved request lines explained, writing nothing (design RequestSourcing SourceDemand
             and SourceGroups): each line's required, sourced and remaining quantity, supplier and route, ready or why not
@@ -259,6 +263,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="groupRows" from="previewed.groupRows"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/RequestPurchase -->
     <service verb="convert" noun="PurchaseSourcing" allow-remote="false">
         <description>Source approved request lines to draft purchase orders (design RequestSourcing ConvertDemand; R-PUR-01,
             R-PUR-06), in place of create#PurchaseRequestOrder for BOSS (F4): one draft purchase order (OrderOpen) per

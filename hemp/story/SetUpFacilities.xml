@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-story title="Warehouse Manager sets up warehouses and their locations"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>Facilities with their locations, boxes, carriers and rules (entity/facility).</description>
+    <activity id="afv2t" actors="WarehouseManager">
+        <action>records a facility with its owner, its address and the facility it is part of</action>
+    </activity>
+    <activity id="a6v0t" actors="WarehouseManager">
+        <action>creates the locations with their type, their place in the pick sequence and what they hold</action>
+    </activity>
+    <activity id="aqi4f" actors="WarehouseManager">
+        <action>prints a label for each location and puts it up</action>
+    </activity>
+    <activity id="anu99" actors="WarehouseManager">
+        <action>assigns products to the locations they are picked from, with the least to keep there</action>
+    </activity>
+    <activity id="assrq" actors="WarehouseManager">
+        <action>sets the rules for where products are put away</action>
+    </activity>
+    <activity id="ax2d7" actors="WarehouseManager">
+        <action>decides in how many steps shipments are received, and how strictly expiration dates are kept</action>
+    </activity>
+    <activity id="amamx" actors="WarehouseManager">
+        <action>decides when stock is reserved for orders, and which stock first</action>
+    </activity>
+    <break/>
+    <activity id="a59x8" actors="WarehouseManager">
+        <action>records the boxes used for packing, with their size and weight</action>
+    </activity>
+    <activity id="a06wm" actors="WarehouseManager">
+        <action>records the carriers' shipping methods and the account labels are bought with</action>
+    </activity>
+    <activity id="a65ds" actors="WarehouseManager">
+        <action>assigns the printers for labels and papers</action>
+    </activity>
+    <break/>
+    <activity id="axlah" actors="MaintenanceManager">
+        <condition>If rooms or equipment are shared</condition>
+        <action>decides which can be booked, and who approves it</action>
+    </activity>
+    <activity id="alita" actors="MaintenanceManager">
+        <condition>If a room or equipment is to be kept free</condition>
+        <action>records from when to when, and why</action>
+    </activity>
+    <activity id="a16lr" actors="WarehouseManager">
+        <condition>If a facility needs a certificate</condition>
+        <action>records it with its dates</action>
+    </activity>
+    <activity id="ab063" actors="WarehouseManager">
+        <condition>When a location is empty and no longer used</condition>
+        <action>closes it</action>
+    </activity>
+</process-story>

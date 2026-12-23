@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Open a case from a customer's request" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/HandleRequests#a72oi"/>
+    <link type="designs" ref="story/HandleRequests#aqt15"/>
+    <link type="designs" ref="story/HandleRequests#a5vof"/>
+    <link type="designs" ref="story/HandleRequests#aargd"/>
+    <link type="designs" ref="story/SetUpService#ad0ca"/>
+    <link type="designs" ref="story/SetUpService#ar82d"/>
+    <link type="designs" ref="story/SetUpService#agv0e"/>
+    <link type="designs" ref="story/SetUpService#agtls"/>
+    <link type="designs" ref="story/ModerateForum#aquq7"/>
+    <link type="implements" artifact="service:mantle.request.SupportCaseServices.create#Case"/>
+    <link type="implements" artifact="service:mantle.request.SupportCaseServices.ensure#CaseProfile"/>
+    <link type="implements" artifact="service:mantle.request.SupportCaseServices.assign#Case"/>
+    <link type="implements" artifact="service:mantle.request.SupportCaseServices.review#HeldRequest"/>
+    <link type="implements" artifact="service:mantle.request.SupportCaseServices.create#CustomerCase"/>
+    <link type="implements" artifact="service:mantle.request.SupportCaseServices.reply#CustomerCase"/>
+    <link type="implements" artifact="service:mantle.request.SupportCaseServices.notify#CaseCustomerReply"/>
+    <link type="implements" artifact="service:mantle.request.RequestServices.create#RequestFromEmail"/>
+    <link type="implements" artifact="service:mantle.request.RequestServices.create#IntakeRequest"/>
+    <link type="implements" artifact="service:mantle.forum.ForumServices.create#CaseFromTopic"/>
+    <link type="implements" artifact="eeca:component://mr-mantle/entity/Request.eecas.xml#SupportCaseRule"/>
+    <link type="implements" artifact="eeca:component://mr-mantle/entity/Request.eecas.xml#SupportCaseCustomerRule"/>
+    <link type="implements" artifact="eeca:component://mr-mantle/entity/Request.eecas.xml#SupportCaseCustomerReply"/>
+    <link type="code" file="service/mantle/request/SupportCases.js"/>
+    <link type="code" file="service/mantle/request/Channels.js"/>
+    <trigger>A customer writes a mail, fills in a form, asks in the forum or calls.</trigger>
+    <step id="tzb16"><text>Choose the queue by the route of the address, form or category it came in by.</text></step>
+    <step id="t71yx"><text>Put a reply on the case it answers, if the sender was authenticated and belongs to that
+        case.</text></step>
+    <step id="tcc5m"><text>Hold what comes from someone unknown for a person to look at, or ignore it if the route
+        says so.</text></step>
+    <step id="tnlu1"><text>Make the request a case when it is a customer's, the organization has a service policy
+        and the queue or the type of request is one of customer service.</text></step>
+    <step id="t9rvf"><text>Confirm the receipt once, if the route says so; never to an automatic message.</text></step>
+    <step id="tu968"><text>Give it to a member of the team by the first rule that fits: in turn, or whoever has the
+        fewest open cases; else to the one who stands in. If nobody is found, tell the team's managers.</text></step>
+    <step id="t9j1m"><text>Tell the one who has the case of each reply of the customer.</text></step>
+</process-outline>

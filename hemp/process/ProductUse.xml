@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Check that a product may be used" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>The rule asked before a product is sold, bought, made or received.</description>
+    <link type="designs" ref="story/ManageProducts#a9opv"/>
+    <link type="designs" ref="story/ManageProducts#abdh8"/>
+    <link type="designs" ref="story/ManageProducts#ago1y"/>
+    <link type="implements" artifact="service:mantle.product.ProductServices.check#ProductUsable"/>
+    <link type="implements" artifact="service:mantle.product.CatalogRecordServices.transition#ProductStatus"/>
+    <link type="code" file="service/mantle/product/ProductPolicy.js"/>
+    <trigger>A product is about to be put on an order, a plan or a production order, or its status is to
+        change.</trigger>
+    <step id="twfmi"><text>Allow a change of status from draft to active, from active to discontinued, and from
+        discontinued back to active or on to obsolete.</text></step>
+    <step id="tkujr"><text>Before a product becomes active, check its required fields, its identifiers, its units
+        and that its kits do not contain themselves; name each error.</text></step>
+    <step id="tdyun"><text>Always allow receiving and returning, whatever the status.</text></step>
+    <step id="taaxk"><text>Refuse a sale or a purchase where the product does not allow it, a draft or obsolete
+        product, and a sale before its introduction date.</text></step>
+    <step id="t2iy4"><text>Of a discontinued product allow only sales, and no more than is available.</text></step>
+</process-outline>

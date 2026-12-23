@@ -17,10 +17,12 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ========================================================= -->
     <!-- mantle.humanres.position -->
     <!-- ========================================================= -->
+    <!-- hemp: mr-mantle:data-statement/Recruiting#dzkpu -->
     <entity entity-name="EmplPosition" package="mantle.humanres.position" use="configuration">
         <field name="emplPositionId" type="id" is-pk="true"/>
         <field name="pseudoId" type="text-short" default="emplPositionId"/>
         <field name="organizationPartyId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/Recruiting#dzkpu -->
         <field name="departmentPartyId" type="id" enable-audit-log="true"><description>The department of the seat, an
             OrgDepartment organization that rolls up (PrtOrgRollup) to organizationPartyId, the legal employer (IronStone People,
             mantle.humanres.PositionServices.store#Position)</description></field>
@@ -71,6 +73,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Recruiting#dzkpu -->
     <entity entity-name="EmplPositionClass" package="mantle.humanres.position" use="configuration">
         <field name="emplPositionClassId" type="id" is-pk="true"/>
         <field name="title" type="text-medium"/>
@@ -112,6 +115,7 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
     -->
 
+    <!-- hemp: mr-mantle:data-statement/Recruiting#dzkpu -->
     <entity entity-name="EmplPositionClassSkill" package="mantle.humanres.position" use="configuration">
         <description>A skill a job class requires (IronStone People design §5 JobClassDetail Requirements, §10, PE-14;
             impl-people P4, P18): the least level, whether a verified qualification of a type must prove it, whether it is
@@ -246,12 +250,14 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="PAY_GRADE_BAND_DATE"><index-field name="payGradeId"/><index-field name="fromDate"/></index>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/WorkedTime#dvur0 -->
     <entity entity-name="RateAmount" package="mantle.humanres.rate" use="configuration">
         <field name="rateAmountId" type="id" is-pk="true"/>
         <field name="fromDate" type="date-time"/>
         <field name="thruDate" type="date-time"/>
         <!-- must match -->
         <field name="rateTypeEnumId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/WorkedTime#dvur0 -->
         <field name="ratePurposeEnumId" type="id"/>
         <field name="rateCurrencyUomId" type="id"/>
         <field name="timePeriodUomId" type="id"/> <!-- The Uom of the rate; may or may not be time related. e.g. TF_hr or OTH_ea -->
@@ -267,6 +273,7 @@ along with this software (see the LICENSE.md file). If not, see
             the other purposes (Projects' client billing and worker pay) leave it empty and their lookup reads none -->
         <field name="organizationPartyId" type="id"/>
         <!-- what we're looking for -->
+        <!-- hemp: mr-mantle:data-statement/WorkedTime#dvur0 -->
         <field name="rateAmount" type="number-decimal" ai-opt-out="true"/>
 
         <relationship type="one" title="RateType" related="moqui.basic.Enumeration" short-alias="type">

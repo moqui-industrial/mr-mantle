@@ -19,6 +19,7 @@ along with this software (see the LICENSE.md file). If not, see
     its supplier. An organization with no drop-ship facility costs one count of them. -->
 <secas xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-eca.xsd">
+    <!-- hemp: mr-mantle:process/DropShip -->
     <seca id="OrderApprovedDropShip" service="update#mantle.order.OrderHeader" when="tx-commit">
         <condition><expression>statusChanged &amp;&amp; statusId == 'OrderApproved'</expression></condition>
         <actions>

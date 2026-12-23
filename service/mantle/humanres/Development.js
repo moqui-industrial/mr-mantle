@@ -27,6 +27,7 @@
 // scope, or is a manager's own of a live report (SksManagerEvaluated, the user's call of Nov 12, 2026, with no PEOPLE_DEVELOP_EDIT);
 // certificates stay the development and HR verifiers'. No one verifies or evaluates their own record, whatever their permissions.
 // Missing and unauthorized records are refused alike (RECORD_UNAVAILABLE).
+// hemp: mr-mantle:process/CompleteTraining
 const people = ec.resource.script("component://mr-mantle/service/mantle/humanres/People.js")
 const employees = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/Employees.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")

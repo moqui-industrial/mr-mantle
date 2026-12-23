@@ -2,6 +2,7 @@
 // customer's exposure (unpaid invoices and open orders not yet invoiced, less unapplied payments and the payments authorized
 // on the open orders), the check of an order on approval, which may put it on a Credit hold, the release of a credit hold
 // with its decision, and the policy writers. An organization without a policy is never checked.
+// hemp: mr-mantle:process/CheckCredit
 const lib = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceWorkflowLib.js")
 const {find, one, rows, call, denied, has} = lib
 const POLICY = "mantle.account.billing.CustomerCreditPolicy"

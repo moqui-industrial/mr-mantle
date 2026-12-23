@@ -144,6 +144,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>for (const key of ['stepList', 'findings', 'sampleText', 'timeZone', 'eligibleNow']) ec.context.put(key, out[key])</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/RunAutomation -->
     <service verb="activate" noun="Automation" allow-remote="false">
         <description>An approved automation activated, or a paused one resumed (design §6 AutomationControl), at the revision read (REVISION_REQUIRED, STALE_REVISION): it needs MARKETING_DISPATCH, a current approval at its revision (APPROVAL_REQUIRED), an activator who is none of its authors (its creator, the maker of its revision, the requester) nor its approver (SELF_DISPATCH: an automation is never self-approved), what approval needs (NOT_READY: an approved campaign, a ready promotional profile, a send step, the trigger's source) and an address for each message's unsubscribe link (NOT_READY). Each current send step gets its communication event and link root. A confirmed subscription counts from the first activation on. An active one answers alreadyActive; any other state STATUS_INVALID. The activator becomes its owner, whose access its runs use (the user's call, Nov 14, 2026): one who could not run it (a segment source they may not read, its organization) is refused (NOT_READY).</description>
         <in-parameters>
@@ -163,6 +164,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="alreadyActive" from="!!out.alreadyActive"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/RunAutomation -->
     <service verb="pause" noun="Automation" allow-remote="false">
         <description>An active automation paused (MARKETING_DISPATCH, the organization; STATUS_INVALID otherwise): no step runs and no one is admitted until it is resumed (activate#Automation); messages already with the delivery service may still go out (inFlightCount). The reason is kept as its pause note.</description>
         <in-parameters>
@@ -268,6 +270,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <!-- the jobs and their internal steps, as each automation's owner (design §15.3 Automation admission/steps; the user's call, Nov 14, 2026) -->
+    <!-- hemp: mr-mantle:process/RunAutomation -->
     <service verb="run" noun="AutomationAdmission" authenticate="anonymous-all" allow-remote="false" operation="marketing.automation.admission.run">
         <description>The admission job (run_MarketingAutomationAdmission; operation marketing.automation.admission.run): for each active automation (or the one named), its trigger's new source events filed (an accepted subscription to its topic since its cursor, a segment's new matches after the baseline of its first scan, its store's abandoned carts when the store's recovery sender is the automation; P18 its event offer's places confirmed or attendances checked in since its cursor, once per registration) and its filed events admitted, each in a transaction of its own; one that fails is logged and the next goes on. Each automation's work runs signed in as its owner (activatedByUserId), who must still sign in, hold MARKETING_DISPATCH, work for its organization and read every segment it names; otherwise the automation is paused with the reason (pauseNote) and nothing of it runs.</description>
         <in-parameters><parameter name="marketingAutomationId"/></in-parameters>
@@ -291,6 +294,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="filed" from="ec.resource.script('component://mr-mantle/service/mantle/marketing/MarketingAutomations.js').execute('collect', context).filed"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/RunAutomation -->
     <service verb="admit" noun="SourceEvent" authenticate="anonymous-all" allow-remote="false" operation="marketing.automation.admit" operation-ref="automationSourceEventId">
         <description>Internal (run#AutomationAdmission, enroll#Party), in a transaction of its own: one filed admission event under its lock, admitted (an enrollment, one per automation, person and source) or refused with its reason (the automation ended, the person not available to an automation, already enrolled or within the re-entry cooldown, not an eligible member of the topic now); an event of a paused automation waits (NOT_ACTIVE).</description>
         <in-parameters><parameter name="automationSourceEventId" required="true"/></in-parameters>
@@ -306,6 +310,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="automationEnrollmentId" from="out.automationEnrollmentId"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/RunAutomation -->
     <service verb="run" noun="AutomationSteps" authenticate="anonymous-all" allow-remote="false" operation="marketing.automation.steps.run">
         <description>The step job (run_MarketingAutomationSteps; operation marketing.automation.steps.run): the due steps of the active automations' enrollments (or the named one's), at most 100 an automation and 200 a run, each enrollment in a transaction of its own (process#EnrollmentStep), then each new delivery's first attempt (unless attempt is false); one that fails is logged and the next goes on. Each automation's work runs signed in as its owner (activatedByUserId), who must still sign in, hold MARKETING_DISPATCH, work for its organization and read every segment it names; otherwise the automation is paused with the reason (pauseNote) and nothing of it runs.</description>
         <in-parameters>
@@ -324,6 +329,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="failed" from="out.failed"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/RunAutomation -->
     <service verb="process" noun="EnrollmentStep" authenticate="anonymous-all" allow-remote="false" operation="marketing.automation.step" operation-ref="automationEnrollmentId">
         <description>Internal to run#AutomationSteps, in a transaction of its own: one due active enrollment of an active automation, under its lock, runs its steps until a wait, a postponement or its end. Before every step: the campaign (closed: stopped; no longer approved: the automation paused), the goal (met: completed), the enrollment (a topic withdrawal, an unsubscription or a suppression: stopped). A wait records its end; a condition its result (not met: the next send skipped, or completed); a send step, unless skipped, waits out the sending profile's quiet hours, a profile not ready or the frequency cap (dueNote), pauses the automation when its profile ended or turned transactional, else makes the participant a recipient of the step's send and hands it to the ledger through the dispatch's checks (or records it skipped with the reason: a channel withdrawn, a withdrawal at the address). Each step runs once per enrollment. The new deliveries (deliveryIdList).</description>
         <in-parameters><parameter name="automationEnrollmentId" required="true"/></in-parameters>

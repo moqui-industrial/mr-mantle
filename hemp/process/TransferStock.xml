@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Transfer stock between facilities" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/KeepStock#ahti5"/>
+    <link type="designs" ref="story/KeepStock#aa5kn"/>
+    <link type="designs" ref="story/KeepStock#amtpf"/>
+    <link type="implements" artifact="service:mantle.shipment.WarehouseTaskServices.create#Transfer"/>
+    <link type="implements" artifact="service:mantle.shipment.WarehouseTaskServices.issue#TransferStock"/>
+    <link type="implements" artifact="service:mantle.shipment.WarehouseTaskServices.ship#Transfer"/>
+    <link type="implements" artifact="service:mantle.shipment.WarehouseTaskServices.receive#TransferStock"/>
+    <link type="implements" artifact="service:mantle.shipment.WarehouseTaskServices.allocate#InventoryRequest"/>
+    <trigger>Another facility of the same owner needs stock.</trigger>
+    <step id="tn9s4"><text>Create a transfer shipment with a line for each product; within one facility it is a
+        move.</text></step>
+    <step id="tnph9"><text>Take the stock out at the origin and keep its value as in transit.</text></step>
+    <step id="tlu8l"><text>Set the transfer as shipped.</text></step>
+    <step id="tnxgu"><text>Take it in as other receipts, with the owner, cost, lot and serial number it left
+        with.</text></step>
+    <step id="teptg"><text>Allocate stock to an approved request for stock from what is available.</text></step>
+</process-outline>

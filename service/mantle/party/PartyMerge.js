@@ -23,6 +23,7 @@
 // Refusals carry reason codes (EntityLib.js denied). merge#Parties moves what it may (ExternalAccessContact, agreements and their
 // parties, an opportunity's account and parties) after these checks.
 // Who may decide that two parties are not duplicates, or undo it (mark# and unmark#PartyNotDuplicate), is guardNotDuplicate's, below.
+// hemp: mr-mantle:process/MergeParties
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {one, denied} = lib
 const access = lib.access

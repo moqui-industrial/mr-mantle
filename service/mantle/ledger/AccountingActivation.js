@@ -2,6 +2,7 @@
 // their tie-out to the open items, the readiness checks, the open item import loop with a result per row, and the
 // opening entry activation posts. The run, an open item and activation are inline XML Actions in SetupServices.xml,
 // which call these.
+// hemp: mr-mantle:process/ActivateAccounting
 const policy = ec.resource.script("component://mr-mantle/service/mantle/ledger/AccountingPolicy.js")
 const setup = ec.resource.script("component://mr-mantle/service/mantle/ledger/AccountingSetup.js")
 const {find, one, rows, map, call, denied, display} = policy

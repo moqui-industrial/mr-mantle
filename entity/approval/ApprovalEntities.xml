@@ -65,6 +65,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Approval#dp92d -->
     <entity entity-name="ApprovalPolicy" package="mantle.approval" cache="never">
         <description>One rule of an organization's kind of approval, dated: a required approval by quorum approvers. The rows
             in effect that match a subject (its department or one of the units above it, its person, its amount band in its
@@ -79,11 +80,13 @@ along with this software (see the LICENSE.md file). If not, see
             any</description></field>
         <field name="subjectPartyId" type="id" enable-audit-log="true"><description>One person's override (People's
             employee)</description></field>
+        <!-- hemp: mr-mantle:data-statement/Approval#dp92d -->
         <field name="fromAmount" type="currency-amount" enable-audit-log="true"><description>Included; empty is zero</description></field>
         <field name="thruAmount" type="currency-amount" enable-audit-log="true"><description>Not included; empty: no limit</description></field>
         <field name="currencyUomId" type="id" enable-audit-log="true"/>
         <field name="sequenceNum" type="number-integer" enable-audit-log="true"><description>From 1; rows sharing it are
             parallel</description></field>
+        <!-- hemp: mr-mantle:data-statement/Approval#dp92d -->
         <field name="approverRoleEnumId" type="id" enable-audit-log="true"><description>ApprovalApproverRole: AprUser, AprGroup,
             AprParty, AprManager (of the subject party), AprDepartmentHead, AprPermission (any holder of approverPermissionId, else
             of the kind's, on the organization's staff), AprFallback (not a step: who decides one no one else may)</description></field>
@@ -91,6 +94,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="approverUserGroupId" type="id" enable-audit-log="true"/>
         <field name="approverPartyId" type="id" enable-audit-log="true"/>
         <field name="approverPermissionId" type="id" enable-audit-log="true"/>
+        <!-- hemp: mr-mantle:data-statement/Approval#dp92d -->
         <field name="alternatePartyId" type="id" enable-audit-log="true"><description>Decides when fewer of the role may than
             the votes the step needs</description></field>
         <field name="quorum" type="number-integer" enable-audit-log="true"><description>Distinct approvers needed; empty is 1</description></field>
@@ -134,6 +138,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="APPR_POL_APPROVER"><index-field name="approverPartyId"/></index>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Approval#d36yw -->
     <entity entity-name="Approval" package="mantle.approval" cache="never">
         <description>A request for approval of a record (its full entity name and single key, a registered record type) at a
             revision, as the kind's hook computes it, for an organization. One waits per record, kind and organization (activeKey).
@@ -144,19 +149,23 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="approvalKindEnumId" type="id"/>
         <field name="recordEntityName" type="text-medium"/>
         <field name="recordId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/Approval#d36yw -->
         <field name="recordRevision" type="text-medium"><description>What the request is bound to (R4: one text field); a
             fingerprint longer than 255 characters is stored as its hash</description></field>
         <field name="organizationPartyId" type="id" create-only="true" audit-identity="true"/>
         <field name="departmentPartyId" type="id"><description>The scope it routes by, as the record had it when asked</description></field>
         <field name="subjectPartyId" type="id"><description>The person it is about; never one of its approvers unless a rule
             allows self-approval</description></field>
+        <!-- hemp: mr-mantle:data-statement/Approval#d36yw -->
         <field name="amount" type="currency-amount"><description>What an amount band is matched on; empty for a kind without</description></field>
         <field name="currencyUomId" type="id"/>
         <field name="requestedByUserId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/Approval#d36yw -->
         <field name="requestedByPartyId" type="id"/>
         <field name="requestedDate" type="date-time"/>
         <field name="effectiveDate" type="date-time"/>
         <field name="justification" type="text-long"/>
+        <!-- hemp: mr-mantle:data-statement/Approval#d36yw -->
         <field name="statusId" type="id" enable-audit-log="true"/>
         <field name="closedDate" type="date-time"/>
         <field name="closeReason" type="text-long"><description>A void's or a withdrawal's reason</description></field>
@@ -203,6 +212,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Approval#d6p8l -->
     <entity entity-name="ApprovalStep" package="mantle.approval" cache="never">
         <description>A requirement an approval asked for, kept as it was asked: the rule row (none for the kind's default
             step), its sequenceNum, the rule's meaning when asked (ruleRevision), its quorum, expiry, self-approval and separation,
@@ -212,8 +222,10 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="approvalStepId" type="id" is-pk="true"/>
         <field name="approvalId" type="id"/>
         <field name="approvalPolicyId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/Approval#d6p8l -->
         <field name="sequenceNum" type="number-integer"/>
         <field name="ruleRevision" type="text-medium"/>
+        <!-- hemp: mr-mantle:data-statement/Approval#d6p8l -->
         <field name="quorum" type="number-integer"/>
         <field name="expiryDays" type="number-integer"/>
         <field name="selfApprovalAllowed" type="text-indicator"/>
@@ -238,6 +250,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one-nofk" related="mantle.party.Party"/>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Approval#djk8p -->
     <entity entity-name="ApprovalStepAssignment" package="mantle.approval" cache="never">
         <description>A step given to someone by a person with the authority to, beside its route, when no one of the route,
             the alternate or the fallback may decide it. Kept: the candidates are derived from it, and each assignee still meets
@@ -246,6 +259,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="approvalStepId" type="id"/>
         <field name="assignedUserId" type="id" enable-audit-log="true"/>
         <field name="assignedByUserId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/Approval#djk8p -->
         <field name="reason" type="text-long"/>
         <field name="fromDate" type="date-time"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
@@ -257,6 +271,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="APPR_STEP_ASGN"><index-field name="approvalStepId"/></index>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Approval#dd1v4 -->
     <entity entity-name="ApprovalDecision" package="mantle.approval" cache="never">
         <description>One immutable decision of a requested step, the kind's default step included: who decided, how they came
             to it (the route, the alternate, the fallback, an assignment, an authority the kind's hook admits), what, when, why, at which revision, and until when it
@@ -270,16 +285,19 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="approvalPolicyId" type="id"><description>Provenance only</description></field>
         <field name="sequenceNum" type="number-integer"/>
         <field name="approverRoleEnumId" type="id"><description>How the decider came to it</description></field>
+        <!-- hemp: mr-mantle:data-statement/Approval#dd1v4 -->
         <field name="approverViaEnumId" type="id"><description>ApprovalVia: the route, the alternate, the fallback, an
             assignment</description></field>
         <field name="decisionEnumId" type="id"><description>ApprovalDecisionResult: AdrApproved, AdrRefused, AdrReturned</description></field>
         <field name="decisionDate" type="date-time"/>
         <field name="decidedByUserId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/Approval#dd1v4 -->
         <field name="decidedByPartyId" type="id"><description>Whose decision it is: what a quorum counts</description></field>
         <field name="decisionSourceEnumId" type="id"><description>ApprovalDecisionSource: AdsPerson, AdsPolicy (a policy applied
             it, no one decided), AdsImport</description></field>
         <field name="recordedByUserId" type="id"><description>Who entered another person's decision; empty when they entered it</description></field>
         <field name="recordRevision" type="text-medium"><description>Copied from the approval: the decision stands alone</description></field>
+        <!-- hemp: mr-mantle:data-statement/Approval#dd1v4 -->
         <field name="reason" type="text-long"/>
         <field name="isSelfApproved" type="text-indicator"><description>Y: the decider was the requester, the subject or a
             contributor and the rule allowed it</description></field>
@@ -325,6 +343,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Approval#dnp27 -->
     <entity entity-name="ApprovalContributor" package="mantle.approval" cache="never">
         <description>A user who made or changed a record that is, or will be, a subject of approval, written by the domain in
             the transaction of the change and read by the one self-approval rule: no contributor decides an approval of the
@@ -334,6 +353,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="recordId" type="id" is-pk="true"/>
         <field name="userId" type="id" is-pk="true"/>
         <field name="partyId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/Approval#dnp27 -->
         <field name="isCreator" type="text-indicator"/>
         <field name="firstDate" type="date-time"/>
         <field name="lastDate" type="date-time"><description>Their latest change</description></field>

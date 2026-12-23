@@ -359,6 +359,7 @@ along with this software (see the LICENSE.md file). If not, see
     </resource>
 
     <!-- ========== Products ========== -->
+    <!-- hemp: mr-mantle:interface/ProductRest -->
     <resource name="products" description="Products - Finished Goods, Materials, Supplies, Equipment, etc">
         <!-- TODO use product search service -->
 
@@ -475,6 +476,7 @@ along with this software (see the LICENSE.md file). If not, see
     </resource>
 
     <!-- ========== Assets ========== -->
+    <!-- hemp: mr-mantle:interface/ShipmentRest -->
     <resource name="assets" description="Assets - Inventory, Supplies, Equipment, etc">
         <method type="get"><entity name="assets" operation="list"/></method>
 
@@ -681,6 +683,7 @@ along with this software (see the LICENSE.md file). If not, see
     </resource>
 
     <!-- ========== Orders ========== -->
+    <!-- hemp: mr-mantle:interface/OrderRest -->
     <resource name="orders" description="Orders - Purchase and Sales">
         <method type="get"><entity name="mantle.order.OrderHeaderAndPart" operation="list"/></method>
         <method type="post"><service name="mantle.order.OrderServices.create#Order"/></method>
@@ -794,6 +797,7 @@ along with this software (see the LICENSE.md file). If not, see
     </resource>
 
     <!-- ========== Shipments ========== -->
+    <!-- hemp: mr-mantle:interface/ShipmentRest -->
     <resource name="shipments" description="Shipments - Incoming and Outgoing">
         <method type="get"><entity name="mantle.shipment.ShipmentFindView" operation="list"/></method>
         <method type="post"><service name="mantle.shipment.ShipmentServices.create#Shipment"/></method>

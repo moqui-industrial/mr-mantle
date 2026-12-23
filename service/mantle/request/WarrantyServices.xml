@@ -126,6 +126,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.context.putAll(warrantyOut)</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/DecideWarranty -->
     <service verb="save" noun="WarrantyClaim" allow-remote="false">
         <description>Make a claim, or record its evidence (WarrantyEvidence). With no requestId a new RqtWarranty case is made
             through SupportCaseServices.create#Case (the organization, customer, subject and the case's other fields, its queue,
@@ -175,6 +176,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.context.putAll(warrantyOut)</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/DecideWarranty -->
     <service verb="get" noun="WarrantyCoverage" allow-remote="false">
         <description>The coverage lookup, writing nothing: for a claim (requestId) at its date, or a serial (assetId), lot or
             product of a customer of one of the user's organizations at a date (now when not given). The agreement first (a
@@ -202,6 +204,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.context.putAll(warrantyOut)</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/DecideWarranty -->
     <service verb="decide" noun="WarrantyClaim" allow-remote="false">
         <description>Record the entitlement result at the claim's revision (WarrantyDecision): covered, partly covered, rejected
             or goodwill, with the terms (the lookup's when not given) and their source, the coverage basis and end, the reason
@@ -245,6 +248,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.context.putAll(warrantyOut)</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/DecideWarranty -->
     <service verb="decide" noun="WarrantyException" allow-remote="false">
         <description>Approve or refuse (a refusal needs its reason, REASON_REQUIRED) the claim's current exception, a goodwill
             decision or a coverage override covering what the lookup found ended (its Approval of kind RqkWarrantyException,
@@ -283,6 +287,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/request/Warranty.js').execute('answerKind', context))</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/DecideWarranty -->
     <service verb="link" noun="WarrantyWork" allow-remote="false">
         <description>Link a repair to the claim (RepairLinks, F67): a new AssetMaintenance on the claim's serial
             (mantle.product.EquipmentServices.create#AssetMaintenance, AsMntCreated, MntTpWarranty) with its WepMaintenance task
@@ -394,6 +399,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.context.putAll(warrantyOut)</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/DecideWarranty -->
     <service verb="notify" noun="WarrantyWorkFinished" allow-remote="false">
         <description>From the WarrantyWorkFinished rule (an AssetMaintenance completed, by any path): each warranty claim case
             linked to it tells its assignee, else the agent who linked the repair (WarrantyRepairFinished). Resolves nothing;

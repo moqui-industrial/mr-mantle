@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Inspect and dispose of stock" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/AssureQuality#acblp"/>
+    <link type="designs" ref="story/AssureQuality#af9vj"/>
+    <link type="designs" ref="story/AssureQuality#akiin"/>
+    <link type="designs" ref="story/AssureQuality#aksxb"/>
+    <link type="designs" ref="story/AssureQuality#arrgx"/>
+    <link type="designs" ref="story/AssureQuality#ayvt1"/>
+    <link type="designs" ref="story/AssureQuality#aebwh"/>
+    <link type="designs" ref="story/AssureQuality#a48ne"/>
+    <link type="implements" artifact="service:mantle.product.QualityServices.store#InspectionTemplate"/>
+    <link type="implements" artifact="service:mantle.product.QualityServices.create#Inspection"/>
+    <link type="implements" artifact="service:mantle.product.QualityServices.save#InspectionReading"/>
+    <link type="implements" artifact="service:mantle.product.QualityServices.submit#Inspection"/>
+    <link type="implements" artifact="service:mantle.product.QualityServices.verify#Inspection"/>
+    <link type="implements" artifact="service:mantle.product.QualityServices.dispose#Inspection"/>
+    <link type="implements" artifact="service:mantle.work.ProductionServices.create#ProductionInspection"/>
+    <trigger>Stock is received that must be inspected, a production order reaches a gate, or an analyst asks for an
+        inspection.</trigger>
+    <step id="t8eu0"><text>Take the published template of the product, its category or any product, and the size of
+        the sample. Stock in quarantine stays there until the inspection releases it.</text></step>
+    <step id="tztcq"><text>Record each reading against its limits.</text></step>
+    <step id="txlef"><text>Account for the whole quantity as accepted or rejected, with a reason.</text></step>
+    <step id="t8ewg"><text>Have it verified by another person, or give it back with a reason.</text></step>
+    <step id="tjh1w"><text>Release what was accepted, first to the customer's order it was made or bought
+        for.</text></step>
+    <step id="t4x94"><text>Keep what was rejected for repair or return, scrap it, or use it as it is.</text></step>
+</process-outline>

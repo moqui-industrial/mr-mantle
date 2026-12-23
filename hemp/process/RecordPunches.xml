@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Coming and going becomes hours worked" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/RecordAttendance#a8zjm"/>
+    <link type="designs" ref="story/RecordAttendance#a42ih"/>
+    <link type="designs" ref="story/RecordAttendance#az26j"/>
+    <link type="designs" ref="story/RecordAttendance#a6dwz"/>
+    <link type="implements" artifact="service:mantle.humanres.AttendanceServices.record#Punch"/>
+    <link type="implements" artifact="service:mantle.humanres.AttendanceServices.record#KioskPunch"/>
+    <link type="implements" artifact="service:mantle.humanres.AttendanceServices.import#Records"/>
+    <link type="implements" artifact="service:mantle.humanres.AttendanceServices.request#Correction"/>
+    <link type="implements" artifact="service:mantle.humanres.AttendanceServices.decide#Correction"/>
+    <link type="code" file="service/mantle/humanres/Attendance.js"/>
+    <link type="code" file="service/mantle/humanres/KioskIdentity.js"/>
+    <trigger>Employee comes or goes.</trigger>
+    <step id="tfij2"><text>On their own device they are who signed in; at a shared one a badge and their own PIN say
+        who they are, and too many wrong PINs lock the badge.</text></step>
+    <step id="t8s2v"><text>Nobody comes twice without going between.</text></step>
+    <step id="tlmz4"><text>Count it on the working day of the employee's schedule, a night shift on the day it
+        started.</text></step>
+    <step id="tm28a"><text>Work out the hours of the day, and mark a day where something is missing.</text></step>
+    <step id="t376n"><text>Records of another time clock are looked at first and taken in once.</text></step>
+    <step id="th3g4"><text>A correction with the hours worked waits for an approval; then it counts as the day, and
+        what was recorded stays as it was.</text></step>
+</process-outline>

@@ -19,6 +19,7 @@ along with this software (see the LICENSE.md file). If not, see
         integrator id, account currency) and its SystemMessageRemote (the API base and the API user's credentials); see
         docs/PayTrace.md. The logic is PayTrace.js. -->
     <!-- ========== Gateway services (PaymentGatewayConfig) ========== -->
+    <!-- hemp: mr-mantle:interface/PayTrace -->
     <service verb="authorize" noun="Payment">
         <description>Authorize with the single-use Protect.js token (paymentToken: hpf_token and enc_key; POST
             /v3/card/authorize/pt-protect), else with the payment method's vault customer (gatewayCimId at this gateway;
@@ -40,6 +41,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="paymentGatewayResponseId" from="ec.resource.script('component://mr-mantle/service/mantle/ext/account/gateway/PayTrace.js').execute('sale', context).paymentGatewayResponseId"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:interface/PayTrace -->
     <service verb="capture" noun="Payment">
         <description>Capture an authorization (/v3/card/batch/capture), the whole or a smaller amount. A capture refused
             for the transaction's state (816) whose transaction is already captured is a success (ALREADY_CAPTURED). After
@@ -50,6 +52,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="paymentGatewayResponseId" from="ec.resource.script('component://mr-mantle/service/mantle/ext/account/gateway/PayTrace.js').execute('capture', context).paymentGatewayResponseId"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:interface/PayTrace -->
     <service verb="release" noun="Payment">
         <description>Void an authorization (/v3/card/batch/void). A void refused for the transaction's state (818) whose
             transaction is already voided is a success (ALREADY_VOIDED).</description>
@@ -58,6 +61,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="paymentGatewayResponseId" from="ec.resource.script('component://mr-mantle/service/mantle/ext/account/gateway/PayTrace.js').execute('release', context).paymentGatewayResponseId"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:interface/PayTrace -->
     <service verb="refund" noun="Payment">
         <description>Refund linked to the captured transaction, never an unlinked credit. The transaction's state decides,
             read first: settled, a refund authorization by transaction id of the amount (with the reference, a transaction
@@ -69,6 +73,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="paymentGatewayResponseId" from="ec.resource.script('component://mr-mantle/service/mantle/ext/account/gateway/PayTrace.js').execute('refund', context).paymentGatewayResponseId"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:interface/PayTrace -->
     <service verb="get" noun="PaymentGatewayDetails">
         <description>The payment's transaction status (GET /v3/card/transaction/{id}), as a Payment status. For a lost
             operation (idempotencyKey given) answers operationFound: a capture or void on the authorization's transaction
@@ -87,6 +92,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <!-- ========== Enhanced (level 2/3) data ========== -->
+    <!-- hemp: mr-mantle:interface/PayTrace -->
     <service verb="send" noun="EnhancedData" authenticate="anonymous-all" allow-remote="false">
         <description>Send a captured, unsettled payment's enhanced data (PUT /v3/invoice/by-transaction-id/{id}, a full
             overwrite): level 3 from its invoice (forInvoiceId) or order lines when they balance with the captured amount,
@@ -146,6 +152,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <!-- ========== Vault customers ========== -->
+    <!-- hemp: mr-mantle:interface/PayTrace -->
     <service verb="store" noun="CustomerPaymentProfile" allow-remote="false">
         <description>Make a PayTrace vault customer from a single-use Protect.js token (POST /v3/customer/create/pt-protect,
             customer_label "mantle-" and the payment method id). The payment method (the given one, else a new credit card
@@ -217,6 +224,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="amountText" from="configOut.amountText"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:interface/PayTrace -->
     <service verb="submit" noun="BrowserPaymentToken">
         <description>Authorize the payment with the browser's single-use Protect.js token (hpfToken, encKey); with
             savePaymentMethod (the payer's consent to keep the card; ignored for anyone but the payer), first make a vault

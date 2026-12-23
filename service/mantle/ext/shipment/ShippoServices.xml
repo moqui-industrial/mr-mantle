@@ -19,6 +19,7 @@ along with this software (see the LICENSE.md file). If not, see
     (sharedSecret); labels go through WarehouseTaskServices.request#PackageLabels and refund#PackageLabels, which record
     each attempt before calling these. -->
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
+    <!-- hemp: mr-mantle:interface/ShippingGateway -->
     <service verb="get" noun="ShippingRatesBulk" allow-remote="false">
         <description>Shippo's rates of the asked methods for the packages given: one Shippo shipment per package, each
             method's cheapest rate of its service level and carrier account per package, summed for a method rated for
@@ -42,6 +43,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="orderItemSeqId" from="answer.orderItemSeqId"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:interface/ShippingGateway -->
     <service verb="get" noun="ShippingRate" allow-remote="false">
         <description>The Shippo rate of a shipment's packages (or one) at the route segment's method or the one
             given.</description>
@@ -51,6 +53,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>for (const field of Object.keys(answer)) context[field] = answer[field]</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:interface/ShippingGateway -->
     <service verb="request" noun="ShippingLabels" allow-remote="false">
         <description>A label per package (the return label with getReturnLabels): a fresh Shippo shipment, the rate of the
             method's service level recorded on the package before it is bought synchronously with the request reference
@@ -67,6 +70,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="pending" from="!!answer.pending"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:interface/ShippingGateway -->
     <service verb="find" noun="ShippingLabels" allow-remote="false">
         <description>What Shippo did for a request whose answer was lost or pending: the transaction with the request's
             metadata (by the package's rate, then the transactions created since the request), filled in when finished,
@@ -78,6 +82,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>for (const field of Object.keys(answer)) context[field] = answer[field]</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:interface/ShippingGateway -->
     <service verb="refund" noun="ShippingLabels" allow-remote="false">
         <description>Each labelled package's refund: SUCCESS sets gatewayRefundStatus refunded; QUEUED or PENDING keeps
             the refund id with no status and answers pending (find#ShippingLabels reads it later); a refused refund is
@@ -89,6 +94,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="pending" from="!!answer.pending"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:interface/ShippingGateway -->
     <service verb="track" noun="ShippingLabels" allow-remote="false">
         <description>Each labelled package's tracking status, estimate and tracking number from its Shippo transaction
             (outbound and return labels), and a label file not downloaded yet; a package that fails is logged and the
@@ -98,6 +104,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.resource.script('component://mr-mantle/service/mantle/ext/shipment/Shippo.js').execute('trackLabels', context)</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:interface/ShippingGateway -->
     <service verb="validate" noun="ShippingPostalAddress" allow-remote="false">
         <description>Shippo's validation of the address: its trust level (CmtlValid, CmtlInvalid, CmtlIncomplete), the
             validation messages and Shippo's address id. A provider failure is a warning and leaves the address as it
@@ -109,6 +116,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <!-- ========== Webhooks (SystemMessageType ShippoWebhook) ========== -->
+    <!-- hemp: mr-mantle:interface/ShippingEvents -->
     <service verb="receive" noun="Webhook" allow-remote="false">
         <description>The receive service of ShippoWebhook. The endpoint /rest/sm/ShippoWebhook/{remote} checked the
             remote's Shippo-Auth-Signature (SmatHmacSha256Timestamp) or URL token (SmatUrlToken) against its sharedSecret;
@@ -126,6 +134,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="duplicateOfId" from="receiveOut.duplicateOfId"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:interface/ShippingEvents -->
     <service verb="consume" noun="Webhook" allow-remote="false">
         <description>The consume service of ShippoWebhook: the packages a transaction or tracking event is about, among the
             shipments of the Shippo gateways on the message's remote. A package with a request still without an answer has

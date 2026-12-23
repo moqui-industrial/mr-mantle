@@ -32,6 +32,7 @@
 //   returns a submitted step, releases, reassigns the reviewer and excludes the review.
 // A private note is read by its author alone, whoever else reads the review. Nobody acts on their own review but the person's own
 // steps (SELF_APPROVAL). Missing and unauthorized records are refused alike (RECORD_UNAVAILABLE).
+// hemp: mr-mantle:process/RunReviewCycle
 const people = ec.resource.script("component://mr-mantle/service/mantle/humanres/People.js")
 const approvals = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/Approvals.js")
 const forms = () => ec.resource.script("component://mr-mantle/service/mantle/party/FormDefinitions.js")

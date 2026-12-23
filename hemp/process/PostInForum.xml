@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Post in the forum" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/DiscussInForum#ajg1k"/>
+    <link type="designs" ref="story/DiscussInForum#alsfo"/>
+    <link type="designs" ref="story/DiscussInForum#are5a"/>
+    <link type="designs" ref="story/DiscussInForum#auqjm"/>
+    <link type="designs" ref="story/ModerateForum#akxxz"/>
+    <link type="designs" ref="story/ModerateForum#awojp"/>
+    <link type="designs" ref="story/DiscussInForum#advio"/>
+    <link type="implements" artifact="service:mantle.forum.ForumServices.publish#Post"/>
+    <link type="implements" artifact="service:mantle.forum.ForumServices.update#Post"/>
+    <link type="implements" artifact="service:mantle.forum.ForumServices.accept#Answer"/>
+    <link type="implements" artifact="service:mantle.forum.ForumServices.set#CategoryAccess"/>
+    <link type="implements" artifact="service:mantle.forum.ModerationServices.store#Rule"/>
+    <link type="implements" artifact="service:mantle.forum.ModerationServices.store#Policy"/>
+    <link type="implements" artifact="service:mantle.forum.ModerationWorkerServices.recompute#Trust"/>
+    <link type="code" file="service/mantle/forum/Forum.js"/>
+    <link type="code" file="service/mantle/forum/ForumCore.js"/>
+    <trigger>A member writes a topic, a reply or a private message.</trigger>
+    <step id="t0665"><text>Refuse it where the member may not write: by the category and those above it, their
+        membership, or a sanction.</text></step>
+    <step id="toxfl"><text>Refuse it if it comes too soon after the last one, or past the day's number for the
+        member's level of trust.</text></step>
+    <step id="txu1i"><text>Refuse more links, pictures or mentions than that level allows, and text a rule of the
+        site blocks.</text></step>
+    <step id="tj5jc"><text>Hold the first posts of a new member, what a rule wants looked at, and what the mail
+        server took for spam. No rule holds a private message; one taken for spam waits until someone in the
+        conversation releases it.</text></step>
+    <step id="thpb8"><text>Keep every revision of the text.</text></step>
+    <step id="tahst"><text>Pass a post that is not held on to those who are to hear of it.</text></step>
+    <step id="tvkg3"><text>In a category for questions, let the one who asked or a moderator mark a reply as the
+        answer.</text></step>
+    <step id="tz648"><text>Raise a member's trust by how long and how much they read and write, unless they were
+        sanctioned lately. It never makes them a moderator.</text></step>
+</process-outline>

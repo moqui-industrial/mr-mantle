@@ -16,6 +16,7 @@ along with this software (see the LICENSE.md file). If not, see
     the hook of their kinds. -->
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
 
+    <!-- hemp: mr-mantle:process/DecideApproval -->
     <service verb="answer" noun="ApprovalKind" authz-action="view" allow-remote="false">
         <description>The hook of the kinds AakInvoice (a receivable book's approval), AakPayable (a payable book's) and
             AakPaymentRun, a read the approval engine makes as the current user: an invoice's revision is its draft's

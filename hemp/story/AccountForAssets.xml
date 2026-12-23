@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-story title="Accountant accounts for assets and the value of stock"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <activity id="aamgk" actors="Accountant">
+        <action>decides for each class of equipment and buildings how long it is used and how it is depreciated</action>
+    </activity>
+    <activity id="aleng" actors="Accountant">
+        <condition>When the organization puts an asset to use</condition>
+        <action>takes its cost into the books as an asset</action>
+    </activity>
+    <activity id="aol97" actors="Accountant">
+        <condition>If its cost turns out different, or it is used for longer or shorter</condition>
+        <action>adjusts its book value from a day on</action>
+    </activity>
+    <activity id="aq10d" actors="Accountant">
+        <condition>At the end of a month</condition>
+        <action>posts what the assets lost in value</action>
+    </activity>
+    <activity id="av9gf" actors="Accountant">
+        <condition>When an asset is sold or scrapped</condition>
+        <action>takes it off the books with the gain or loss</action>
+    </activity>
+    <break/>
+    <activity id="arskq" actors="Accountant">
+        <condition>When the bill for freight or duty comes after the goods</condition>
+        <action>spreads it over the goods it was for</action>
+    </activity>
+    <activity id="a9zp8" actors="Accountant">
+        <condition>If a product's standard cost changes</condition>
+        <action>brings the stock on hand to the new cost</action>
+    </activity>
+    <activity id="a8f5g" actors="Controller">
+        <action>decides how overhead is charged to production, and what an hour of work costs there</action>
+    </activity>
+    <activity id="a8jtq" actors="Accountant">
+        <condition>When a production order is completed</condition>
+        <action>posts what it cost, and what differs from the standard</action>
+    </activity>
+    <activity id="awryc" actors="Accountant">
+        <action>compares the value of the stock with the ledger</action>
+    </activity>
+    <activity id="azqby" actors="Accountant">
+        <condition>If products were received at a wrong cost</condition>
+        <action>corrects their cost, and what was posted from it</action>
+    </activity>
+</process-story>

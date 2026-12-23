@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<system-interface title="API of public sites" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>What the public pages (mr-pass) call when they run on another server than Mantle. That server has
+        none of the business data, and each call is for one site.</description>
+    <link type="designs" ref="story/PublishSite#aik4a"/>
+    <link type="designs" ref="story/ShopOnline#aqya0"/>
+    <link type="designs" ref="story/DiscussInForum#alsfo"/>
+    <link type="designs" ref="story/HandleRequests#a72oi"/>
+    <link type="implements" artifact="service:mantle.pass.PassAuthorityServices.handle#Call"/>
+    <format>JSON: the input and the result of a named operation. Only operations on a fixed list can be called, no
+        service or entity by its name.</format>
+    <transport>HTTPS at /rest/s1/pass/v1/sites/ with the site, or gRPC over HTTP/2, directly or on the link of an
+        edge node.</transport>
+    <field id="f9foh" label="Client ID and secret">
+        <description>the server that calls, registered with the sites it may serve</description>
+    </field>
+    <field id="fm823" label="Site">
+        <description>must be one of these sites</description>
+        <link type="maps" artifact="field:mantle.public.PublicSite.siteId"/>
+    </field>
+    <field id="f3por" label="Visitor's address">
+        <description>trusted only from a registered client, for limits on how often someone may ask</description>
+    </field>
+    <field id="f3uuk" label="Delegation">
+        <description>stands for the signed-in visitor; ends 15 minutes after the last use and at most 12 hours after
+            signing in</description>
+    </field>
+    <field id="fgins" label="Operation ID">
+        <description>of a change; the same one again gets the first result</description>
+    </field>
+    <field id="fi7f6" label="Link token">
+        <description>instead of a sign-in for what a mailed link or a cart allows</description>
+    </field>
+</system-interface>

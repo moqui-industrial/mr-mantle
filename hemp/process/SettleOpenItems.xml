@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Payments and credits are applied to invoices" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/CollectPayments#afnoq"/>
+    <link type="designs" ref="story/CollectPayments#ayw7k"/>
+    <link type="designs" ref="story/PayBills#art4d"/>
+    <link type="designs" ref="story/CollectPayments#agc4f"/>
+    <link type="implements" artifact="service:mantle.account.PaymentServices.find#OpenItems"/>
+    <link type="implements" artifact="service:mantle.account.PaymentServices.preview#Settlement"/>
+    <link type="implements" artifact="service:mantle.account.PaymentServices.apply#Settlement"/>
+    <link type="implements" artifact="service:mantle.account.PaymentServices.apply#InvoicePayment"/>
+    <link type="code" file="service/mantle/account/PaymentSettlement.js"/>
+    <trigger>A person settles what a customer or supplier owes or is owed.</trigger>
+    <step id="t9k0y"><text>Find the open invoices, credits and payments of the party in one currency.</text></step>
+    <step id="tppc8"><text>Check what the person wants to apply against today's balances, the discount days, the
+        period and the posting locks, and keep the review for ten minutes.</text></step>
+    <step id="tvuwf"><text>When the person confirms, check all of it again; if something changed, change
+        nothing.</text></step>
+    <step id="t0q37"><text>Make a discount or a difference written off into a credit memo; one that the terms do not
+        offer and that is over the organization's tolerance is only for someone who may approve invoices.</text></step>
+    <step id="tmzwi"><text>Apply each payment and credit; an application posts from unapplied payments to
+        receivables or payables.</text></step>
+    <step id="tl9qt"><text>An invoice with nothing left unpaid becomes Payment Received, or Payment Sent for a
+        bill.</text></step>
+</process-outline>

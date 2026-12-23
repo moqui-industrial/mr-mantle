@@ -22,6 +22,7 @@
 // safe to send again) and anything else thrown is a lost answer, which find#ShippingLabels resolves by the transaction's
 // metadata (Shippo has no idempotency key for transactions). The API token is the remote's encrypted password and is sent
 // only to the remote's API base. Requests, answers, addresses and tokens are never logged; the module logs ids and codes.
+// hemp: mr-mantle:interface/ShippingGateway
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {find, one, rows, denied, call, probe} = lib
 

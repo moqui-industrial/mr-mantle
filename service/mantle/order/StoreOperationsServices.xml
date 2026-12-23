@@ -469,6 +469,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="alreadyApplied" from="!!sent.alreadyApplied"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/KeepCart -->
     <service verb="run" noun="CartRecovery" allow-remote="false" operation="commerce.recovery.run">
         <description>The run_CartRecovery job: for each store with recovery enabled (or the ones named), its signed-in carts
             idle past the delay within the recovery window, each in its own transaction (queue#CartRecovery); one that
@@ -490,6 +491,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="failures" from="out.failures"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/KeepCart -->
     <service verb="queue" noun="CartRecovery" allow-remote="false">
         <description>Internal (the job's and send#CartRecovery's step, a transaction of its own): one cart's recovery handed to
             the delivery ledger when it is eligible now (one event per cart and inactivity window), tried at once unless

@@ -45,6 +45,7 @@
 // (planBuyToRequest), a purchase request of the organization's facility sent to its approval; for customer-order demand on
 // the buyer's choice, P7's drop-ship route (the sales line moved to the supplier's drop-ship facility). The lines of the
 // organization's approved purchase requests not yet ordered (and of a submitted one a conversion made) are supply.
+// hemp: mr-mantle:process/PlanSupply
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
 const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")

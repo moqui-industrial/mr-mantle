@@ -4,6 +4,7 @@
 // production variance, and the charge's own account is credited, in one posted transaction. A charge line is allocated
 // once. Cost data repair is the finance administrator's audited rewrite of a product's acquire cost, which reposts its
 // history (update#AssetAcquireCost), in open periods only.
+// hemp: mr-mantle:process/AllocateLandedCost
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/AccountingPolicy.js")
 const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
 const books = () => ec.resource.script("component://mr-mantle/service/mantle/ledger/AssetBooks.js")

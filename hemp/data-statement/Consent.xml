@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<data-concept title="Consent" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <statement id="dd2yf">
+        <text>Consent is a fact with a date: a party granted it for a purpose, or withdrew it. The latest one
+            counts.</text>
+        <link type="designs" ref="story/KeepLists#aly3k"/>
+        <link type="designs" ref="story/KeepLists#addnu"/>
+        <link type="designs" ref="story/KeepLists#a5cs7"/>
+        <link type="implements" artifact="entity:mantle.party.PartyConsent"/>
+    </statement>
+    <statement id="dmxic">
+        <text>Consent can be for one address, one list, one organization or one site, or for the party as a
+            whole.</text>
+        <link type="designs" ref="story/KeepLists#aly3k"/>
+        <link type="designs" ref="story/KeepLists#aspzt"/>
+        <link type="implements" artifact="entity:mantle.party.PartyConsent"/>
+    </statement>
+    <statement id="d5b0v">
+        <text>Consent keeps where it came from and what the person agreed to.</text>
+        <link type="designs" ref="story/KeepLists#az6q2"/>
+        <link type="designs" ref="story/KeepLists#aunlp"/>
+        <link type="implements" artifact="field:mantle.party.PartyConsent.sourceEnumId"/>
+        <link type="implements" artifact="field:mantle.party.PartyConsent.evidenceText"/>
+    </statement>
+    <statement id="dh14h">
+        <text>Suppression blocks an address in a channel, for one organization or for all, with its reason and
+            evidence.</text>
+        <link type="designs" ref="story/KeepLists#axjbu"/>
+        <link type="implements" artifact="entity:mantle.party.MessageSuppression"/>
+    </statement>
+    <statement id="d5jlw">
+        <text>Suppression is ended with new evidence, not by a new subscription.</text>
+        <link type="designs" ref="story/KeepLists#axjbu"/>
+        <link type="implements" artifact="field:mantle.party.MessageSuppression.endEvidenceText"/>
+    </statement>
+</data-concept>

@@ -6,6 +6,7 @@
  * used; imported text is rendered and sanitized anew; nothing sends mail. Forum.js calls this with the shared core,
  * its methods map, the operations module (run dispatcher) and the moderation module.
  */
+// hemp: mr-mantle:process/ImportForum
 ;(core, methods, operations, moderation) => {
     const {
         F,

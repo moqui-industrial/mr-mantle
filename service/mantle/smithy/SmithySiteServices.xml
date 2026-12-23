@@ -58,6 +58,7 @@
         <out-parameters><parameter name="result" type="Map"/></out-parameters>
         <actions><script>result = ec.resource.script("component://mr-mantle/service/mantle/smithy/Smithy.js").execute("getRelease", input)</script></actions>
     </service>
+    <!-- hemp: mr-mantle:process/PublishRelease -->
     <service verb="store" noun="Release" authenticate="anonymous-all" allow-remote="false">
         <description>Make the release of a tag (operationId) or change it (expectedRevision), by a Maintainer with a
             confirmed address, in a repository that is not archived: name, notes (Markdown, through the gate), published.
@@ -76,6 +77,7 @@
         <out-parameters><parameter name="result" type="Map"/></out-parameters>
         <actions><script>result = ec.resource.script("component://mr-mantle/service/mantle/smithy/Smithy.js").execute("deleteRelease", input)</script></actions>
     </service>
+    <!-- hemp: mr-mantle:process/PublishRelease -->
     <service verb="add" noun="ReleaseAsset" authenticate="anonymous-all" allow-remote="false">
         <description>Add an asset to a release, by a Maintainer with a confirmed address: attachmentId (the caller's staged
             repositoryFile upload that passed scanning), artifactId (an artifact of a pipeline run of the tag) or

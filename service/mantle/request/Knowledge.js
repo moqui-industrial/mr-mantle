@@ -9,6 +9,7 @@
 // the text cleaned (StringUtilities.cleanHtml). Feedback is reviewed by a knowledge author into a task (made, or one given
 // linked) on the page, never a change of the article; a batch names each failure and goes on. An article from a case is a
 // redacted, unpublished draft in a source's draft space, linked to the case by WikiPageRequest. Refusals carry reason codes.
+// hemp: mr-mantle:process/ShareKnowledge
 const recordNotes = ec.resource.script("component://mr-mantle/service/mantle/record/RecordNotes.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")

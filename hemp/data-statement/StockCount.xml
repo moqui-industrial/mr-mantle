@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<data-concept title="Stock Count" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <statement id="d3726">
+        <text>Count is of a facility on a date, planned for a location, a product, a category or a lot, and assigned
+            to someone.</text>
+        <link type="designs" ref="story/KeepStock#azhw9"/>
+        <link type="implements" artifact="entity:mantle.product.asset.PhysicalInventory"/>
+        <link type="implements" artifact="entity:mantle.product.asset.InventoryCount"/>
+    </statement>
+    <statement id="dxfus">
+        <text>Count has a line for each quantity that was counted, with its location, product and lot.</text>
+        <link type="designs" ref="story/KeepStock#azhw9"/>
+        <link type="designs" ref="story/KeepStock#ak8k2"/>
+        <link type="implements" artifact="entity:mantle.product.asset.PhysicalInventoryCount"/>
+    </statement>
+    <statement id="dy956">
+        <text>Count can be blind: who counts does not see what is expected.</text>
+        <link type="designs" ref="story/KeepStock#azhw9"/>
+        <link type="implements" artifact="field:mantle.product.asset.InventoryCount.isBlind"/>
+    </statement>
+    <statement id="doiss">
+        <text>Count Schedule says how often a location, a category or a class of products is counted.</text>
+        <link type="designs" ref="story/KeepStock#a7oje"/>
+        <link type="implements" artifact="entity:mantle.facility.CountSchedule"/>
+        <link type="implements" artifact="field:mantle.facility.CountSchedule.frequencyDays"/>
+    </statement>
+    <statement id="d43s6">
+        <text>Difference that is posted has a reason.</text>
+        <link type="designs" ref="story/KeepStock#aj5i4"/>
+        <link type="designs" ref="story/KeepStock#auoo0"/>
+        <link type="implements" artifact="field:mantle.product.asset.AssetDetail.varianceReasonEnumId"/>
+    </statement>
+</data-concept>

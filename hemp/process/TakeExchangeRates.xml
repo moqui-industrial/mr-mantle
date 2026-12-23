@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Exchange rates are proposed and accepted" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/SetUpAccounting#a9iwm"/>
+    <link type="designs" ref="story/BusinessByTheClock#a9n8p"/>
+    <link type="implements" artifact="service:mantle.ledger.CurrencyServices.run#RateFetch"/>
+    <link type="implements" artifact="service:mantle.ledger.CurrencyServices.refresh#Rates"/>
+    <link type="implements" artifact="service:mantle.ledger.CurrencyServices.accept#RateProposals"/>
+    <link type="implements" artifact="service:mantle.ledger.CurrencyServices.reject#RateProposals"/>
+    <link type="implements" artifact="service:mantle.ledger.CurrencyServices.store#Rate"/>
+    <link type="implements" artifact="service:mantle.ledger.CurrencyServices.import#Rates"/>
+    <link type="implements" artifact="service:mantle.ledger.CurrencyServices.get#EcbRates"/>
+    <trigger>The daily run, if it is switched on, or a person asks for the day's rates.</trigger>
+    <step id="takwj"><text>Ask the provider, such as the European Central Bank, for the rates of the day.</text></step>
+    <step id="tu4ce"><text>Propose a rate to the base currency for each currency the organization deals
+        in.</text></step>
+    <step id="tko7l"><text>Use a proposed rate only when a person accepts it; a rejected one is never
+        used.</text></step>
+    <step id="t4qpe"><text>A rate holds from its start until the next one of the same currencies starts; the one
+        before ends there.</text></step>
+    <step id="tb2j0"><text>Take rates from a file too, each row on its own, and name the rows that fail.</text></step>
+</process-outline>

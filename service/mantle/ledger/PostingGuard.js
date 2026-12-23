@@ -1,4 +1,5 @@
 // The finance posting choke point. Verification reads only; callers decide whether a refusal is an error or a queue item.
+// hemp: mr-mantle:process/PostTransaction
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/AccountingPolicy.js")
 const T = "mantle.ledger.transaction.AcctgTrans",
     E = "mantle.ledger.transaction.AcctgTransEntry"

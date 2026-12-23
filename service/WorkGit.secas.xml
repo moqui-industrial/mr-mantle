@@ -19,9 +19,11 @@ along with this software (see the LICENSE.md file). If not, see
     its webhooks itself) and reviewers asked later (set#MergeRequestReviewers) run mantle.work.GitServices.handle#MergeRequestEvent;
     a failed or erred commit status tells its author (notify#CommitStatusFailed). Each logs its own failures. -->
 <secas xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-eca.xsd">
+    <!-- hemp: mr-mantle:process/LinkCodeToWork -->
     <seca id="GitMergeRequestEvent" service="org.moqui.git.GitReviewServices.queue#MergeRequestEvent" when="post-service">
         <actions><service-call name="mantle.work.GitServices.handle#MergeRequestEvent" disable-authz="true" in-map="{mergeRequestId:mergeRequestId, action:action}" ignore-error="true"/></actions>
     </seca>
+    <!-- hemp: mr-mantle:process/LinkCodeToWork -->
     <seca id="GitMergeRequestMerged" service="org.moqui.git.GitReviewServices.merge#MergeRequest" when="post-service">
         <actions><service-call name="mantle.work.GitServices.handle#MergeRequestEvent" disable-authz="true" in-map="{mergeRequestId:mergeRequestId, action:'merged'}" ignore-error="true"/></actions>
     </seca>

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Make work orders for due maintenance" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/PlanMaintenance#ax5zg"/>
+    <link type="designs" ref="story/PlanMaintenance#akjst"/>
+    <link type="designs" ref="story/PlanMaintenance#aplr3"/>
+    <link type="designs" ref="story/PlanMaintenance#agng4"/>
+    <link type="implements" artifact="service:mantle.work.MaintenancePlanServices.store#MaintenanceSchedule"/>
+    <link type="implements" artifact="service:mantle.work.MaintenancePlanServices.run#MaintenanceGeneration"/>
+    <link type="implements" artifact="service:mantle.work.MaintenancePlanServices.generate#MaintenanceWorkOrders"/>
+    <link type="implements" artifact="service:mantle.work.MaintenancePlanServices.reconcile#MaintenanceSchedule"/>
+    <link type="implements" artifact="service:mantle.product.MaintenanceResourceServices.record#MaintenanceMeter"/>
+    <link type="implements" artifact="service:mantle.work.ProcessServices.approve#WorkProcess"/>
+    <trigger>A job, or a planner, looks for maintenance that is due.</trigger>
+    <step id="t2ocu"><text>Take each active plan on its own: by the calendar some days ahead, by a meter when its
+        reading reaches the limit.</text></step>
+    <step id="t532b"><text>Keep each reading of a meter; a lower one than before only as a reset or correction with
+        a reason.</text></step>
+    <step id="tpwyd"><text>Make nothing when the last work of the plan is still open, its procedure is not approved
+        or its reading is too old, and say which.</text></step>
+    <step id="tsq4k"><text>Create one work order for the due date, from the plan's procedure.</text></step>
+    <step id="tsdht"><text>Leave it to a supervisor when it is above the hours a planner may approve.</text></step>
+    <step id="tnjqx"><text>When the work is done, count the due date once and work out the next one.</text></step>
+    <step id="tiipx"><text>Let a planner take missed dates together or skip one, with a reason.</text></step>
+</process-outline>

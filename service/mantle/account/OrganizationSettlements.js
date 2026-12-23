@@ -2,6 +2,7 @@
 // another seller's invoice leaves due to in the receiver's book and due from in the seller's, each naming the other (R26,
 // ledger/GroupPosting.js). A settlement is a PtOrgSettlement payment from the one that owes to the other: each book clears
 // its own due accounts against its cash, at what they were booked at, and takes the exchange difference itself.
+// hemp: mr-mantle:process/MoveMoney
 const {one, find, call, denied, reasonCode, pick, hash, ms, money, calendarDateText, bookDay, dayStartOf} = ec.resource.script(
     "component://mr-mantle/service/mantle/ledger/EntityLib.js"
 )

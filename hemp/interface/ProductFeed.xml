@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<system-interface title="Product feed of a store" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>The products a store shows to the public, for shopping sites and search engines that fetch
+        them.</description>
+    <link type="designs" ref="story/RunStore#aua3o"/>
+    <link type="implements" artifact="service:mantle.product.StoreChannelServices.get#ShopFeed"/>
+    <link type="implements" artifact="service:mantle.product.StoreChannelServices.build#StoreFeed"/>
+    <format>XML (RSS 2.0 with the elements of Google Merchant), CSV or JSON, one item for each product.</format>
+    <transport>HTTPS GET at the feed's path in the shop of the site, /feeds/ with the key of the feed and the
+        extension of its format; no sign-in. Not found while a product in it is no longer public.</transport>
+    <field id="fmump" label="id">
+        <description>product</description>
+    </field>
+    <field id="fc5nj" label="title">
+        <description>name in the store's language</description>
+    </field>
+    <field id="fh9d2" label="link">
+        <description>the product's page in the shop</description>
+    </field>
+    <field id="fbkdm" label="image_link">
+        <description>picture, if the feed has them</description>
+    </field>
+    <field id="f1uu4" label="price">
+        <description>price with its currency</description>
+    </field>
+    <field id="fla77" label="sale_price">
+        <description>lower price that holds now</description>
+    </field>
+    <field id="fpizm" label="availability">
+        <description>whether it can be had</description>
+    </field>
+    <field id="flvvk" label="mpn">
+        <description>stock keeping unit</description>
+    </field>
+</system-interface>

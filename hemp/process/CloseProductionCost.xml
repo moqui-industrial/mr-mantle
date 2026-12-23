@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="The cost of a production order is closed" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/MakeProducts#a7qk1"/>
+    <link type="designs" ref="story/AccountForAssets#a8jtq"/>
+    <link type="implements" artifact="service:mantle.ledger.ProductionCostServices.preview#CostClose"/>
+    <link type="implements" artifact="service:mantle.ledger.ProductionCostServices.post#CostClose"/>
+    <link type="implements" artifact="service:mantle.ledger.ProductionCostServices.return#CostReview"/>
+    <link type="implements" artifact="service:mantle.ledger.ProductionCostServices.store#AllocationPolicy"/>
+    <link type="implements" artifact="service:mantle.ledger.ProductionCostServices.check#ProductionClose"/>
+    <trigger>Production Manager put the cost of a completed order up for posting.</trigger>
+    <step id="tfr2g"><text>Work out what is not in the ledger yet: labor, machine time, overhead and work done
+        outside.</text></step>
+    <step id="tbhvs"><text>Add the overhead by the organization's policy in effect.</text></step>
+    <step id="tt0oa"><text>Find what differs from the standard cost.</text></step>
+    <step id="tu6vv"><text>Post all of it in one transaction, once, and only if nothing changed since the
+        preview.</text></step>
+    <step id="ttd9f"><text>Or return it with a note; who asked for the posting does not decide, unless the
+        organization allows it.</text></step>
+</process-outline>

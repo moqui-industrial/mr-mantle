@@ -18,6 +18,7 @@
 // opening bill is recorded as imported (AdsImport). engine.holds then answers whether it still holds at the action: a changed
 // draft or selection no longer matches its revision. The hook (InvoiceApprovalServices answer#ApprovalKind) answers the
 // revision, the words, the organization's switches and the approvers.
+// hemp: mr-mantle:process/ApproveBill
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {find, one, rows, call} = lib
 const engine = () => ec.resource.script("component://mr-mantle/service/mantle/approval/Approvals.js")

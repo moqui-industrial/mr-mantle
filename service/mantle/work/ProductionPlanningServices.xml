@@ -132,6 +132,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/ReleaseProduction -->
     <service verb="schedule" noun="ProductionOperation" allow-remote="false">
         <description>Move one released operation to a work center and dates, or unschedule it (design-manufacturing
             ProductionSchedule Move, Operations' Reschedule). action:

@@ -16,6 +16,7 @@ along with this software (see the LICENSE.md file). If not, see
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-entity-definition.xsd">
 <!-- Payables: the supplier profile's finance fields, bill holds, the receipt billing rule and the cost center of order and
     invoice lines (mantle.party.SupplierServices, the payable services of mantle.account.InvoiceServices). -->
+    <!-- hemp: mr-mantle:data-statement/Supplier#do2pv -->
     <entity entity-name="SupplierProfile" package="mantle.party.supplier" cache="never">
         <description>What an organization keeps about one of its suppliers, as effective-dated rows: a change ends the row in
             effect and starts the next (store#SupplierProfile). The finance fields are the default payment term of the
@@ -34,9 +35,11 @@ along with this software (see the LICENSE.md file). If not, see
             the supplier in by default</description></field>
         <field name="incotermEnumId" type="id" enable-audit-log="true"><description>The default Incoterm (a TermType under
             TtInco)</description></field>
+        <!-- hemp: mr-mantle:data-statement/Supplier#do2pv -->
         <field name="approvalStatusId" type="id" enable-audit-log="true"><description>SupplierApproval: Pending, Approved,
             Rejected or Suspended; empty is a supplier never put through approval. An RFQ or purchase order to a supplier
             that is not Approved meets the organization's PurchasePolicy (check#SupplierUsable)</description></field>
+        <!-- hemp: mr-mantle:data-statement/Supplier#doi0j -->
         <field name="purchaseBlockFromDate" type="date-time" enable-audit-log="true"><description>A purchase block from
             this time (to purchaseBlockThruDate, open-ended when empty): no new RFQ or purchase order while it lasts; it
             cancels no order</description></field>
@@ -187,6 +190,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="SCORE_ACTION_ORG"><index-field name="organizationPartyId"/></index>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Supplier#dhwar -->
     <entity entity-name="SupplierScorecard" package="mantle.party.supplier" cache="never">
         <description>One evaluation of a supplier's performance for an organization over a period: the policy row it applied
             (policyFromDate, null for the built-in defaults), the time and user, the weighted score or Insufficient data, the
@@ -236,6 +240,7 @@ along with this software (see the LICENSE.md file). If not, see
             <index-field name="evaluatedDate"/></index>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Supplier#dhwar -->
     <entity entity-name="SupplierScorecardMeasure" package="mantle.party.supplier" cache="never">
         <description>A measure of an evaluation: its numerator and denominator (quantities for on-time and quality, amounts
             for price variance, invitations for response), the eligible and excluded evidence, its value and score, and the
@@ -295,6 +300,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one-nofk" related="mantle.order.OrderItem"/>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Supplier#d7y7j -->
     <entity entity-name="SupplierRisk" package="mantle.party.supplier" cache="never">
         <description>A risk an organization records about a supplier, in effect from fromDate to thruDate: its severity and
             category, owner, evidence (description), the response taken and the evaluation it came from. A change is

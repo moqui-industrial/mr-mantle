@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Create the variants of a product" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/ManageProducts#a01yd"/>
+    <link type="designs" ref="story/ManageProducts#aenen"/>
+    <link type="implements" artifact="service:mantle.product.ProductServices.preview#VariantProducts"/>
+    <link type="implements" artifact="service:mantle.product.ProductServices.create#VariantProducts"/>
+    <link type="implements" artifact="service:mantle.product.ProductServices.create#VariantProduct"/>
+    <link type="code" file="service/mantle/product/Variants.js"/>
+    <trigger>Product Manager has reviewed the combinations of a product's selectable features.</trigger>
+    <step id="t0zi5"><text>Refuse when the features changed since the review.</text></step>
+    <step id="tkev8"><text>Take each combination on its own; when one fails, name it and go on with the
+        others.</text></step>
+    <step id="tggcr"><text>Leave out a combination its features do not allow together.</text></step>
+    <step id="t0ufd"><text>Keep a variant that exists for the same combination.</text></step>
+    <step id="t41aa"><text>Otherwise create a draft product with the features that tell it apart, the features and
+        fields it shares with the others, and a link to the product it is a variant of.</text></step>
+</process-outline>

@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-story title="Site Owner publishes a site for the public"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <activity id="aho2i" actors="framework:Administrator">
+        <action>creates the site, with its host names and the applications it shows</action>
+    </activity>
+    <activity id="aobx6" actors="SiteOwner">
+        <action>sets who may join: anyone, those invited or no one</action>
+    </activity>
+    <activity id="afb3r" actors="SiteOwner">
+        <action>makes members moderators or owners, or ends that</action>
+    </activity>
+    <activity id="aebp1" actors="SiteOwner StoreManager">
+        <action>give the site the looks of the organization, and try them before others see them</action>
+    </activity>
+    <activity id="ayque" actors="SiteOwner StoreManager">
+        <action>write pages, such as terms, delivery and about us</action>
+    </activity>
+    <activity id="apos4" actors="Marketer">
+        <action>writes posts for the organization's blog</action>
+    </activity>
+    <activity id="ahhvc" actors="SiteOwner StoreManager">
+        <action>arrange the menus</action>
+    </activity>
+    <activity id="a9xtv" actors="SiteOwner">
+        <condition>Before the site opens</condition>
+        <action>goes through what is still missing</action>
+    </activity>
+    <activity id="azxsc" actors="SiteOwner StoreManager">
+        <action>publish what is ready, now or at a set time</action>
+    </activity>
+    <activity id="aez94" actors="SiteOwner StoreManager">
+        <condition>If a new look is not right</condition>
+        <action>go back to an earlier one</action>
+    </activity>
+    <activity id="axwa8" actors="SiteOwner StoreManager">
+        <condition>If pages were at another address before</condition>
+        <action>send their readers to the new one</action>
+    </activity>
+    <break/>
+    <activity id="apl19" actors="Employee">
+        <condition>If a customer's or supplier's contact needs access</condition>
+        <action>invites them to the pages meant for their organization</action>
+    </activity>
+    <activity id="alf1v" actors="SiteOwner">
+        <condition>If something is only for some</condition>
+        <action>gives a member access to it, or ends it</action>
+    </activity>
+    <activity id="aik4a" actors="Visitor">
+        <action>reads the site</action>
+    </activity>
+</process-story>

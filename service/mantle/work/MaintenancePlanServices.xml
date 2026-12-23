@@ -106,6 +106,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="canEnd" from="!!answer.canEnd"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/PreventiveMaintenance -->
     <service verb="store" noun="MaintenanceSchedule" allow-remote="false">
         <description>A preventive maintenance plan (MAINTENANCE_PLAN or MAINTENANCE_SUPERVISE in the target's organization;
             PERMISSION_DENIED, RECORD_UNAVAILABLE). With no maintenanceScheduleId a new draft for one piece of equipment (assetId)
@@ -277,6 +278,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="canReconcile" from="!!answer.canReconcile"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/PreventiveMaintenance -->
     <service verb="generate" noun="MaintenanceWorkOrders" allow-remote="false" operation="maintenance.pm.generate"
             operation-ref="maintenanceScheduleId">
         <description>A planner's generation of preventive work (MAINTENANCE_PLAN or MAINTENANCE_SUPERVISE): the plans named
@@ -324,6 +326,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="capped" from="!!answer.capped"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/PreventiveMaintenance -->
     <service verb="run" noun="MaintenanceGeneration" authenticate="false" allow-remote="false" transaction="ignore"
             operation="maintenance.pm.job">
         <description>The generate_MaintenanceWorkOrders job (seeded paused; its schedule, pause and batch size are Admin's, its run
@@ -353,6 +356,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="capped" from="!!answer.capped"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/PreventiveMaintenance -->
     <service verb="reconcile" noun="MaintenanceSchedule" allow-remote="false">
         <description>A planner's decision on a plan's obligations (MAINTENANCE_PLAN or MAINTENANCE_SUPERVISE in its organization),
             with changeReason (REASON_REQUIRED), keeping what was there: coalesce (the missed due dates named in obligationKeys, all

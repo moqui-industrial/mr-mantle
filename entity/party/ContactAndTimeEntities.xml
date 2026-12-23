@@ -31,6 +31,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="disabled" type="text-indicator"/>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/ContactInformation#dtafx -->
     <entity entity-name="ContactBook" package="mantle.party.contact" cache="never">
         <description>A named collection of parties: a user's personal book (ownerUserId, visibility CbvPersonal) or a shared
             book (visibility CbvShared, organizationPartyId the organization it belongs to, if any) that ContactBookShare rows open
@@ -93,6 +94,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="CNTBK_GRP_PTY_PARTY"><index-field name="partyId"/></index>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/ContactInformation#dtafx -->
     <entity entity-name="ContactBookParty" package="mantle.party.contact" cache="never">
         <description>Each period of membership has its own ID and CardDAV identity. A removal and a new
             membership can occur at the same instant, so the former key is a non-unique lookup.</description>
@@ -116,6 +118,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="CNTBK_PTY_PARTY"><index-field name="partyId"/></index>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/ContactInformation#dphx0 -->
     <entity entity-name="ContactBookShare" package="mantle.party.contact" cache="never">
         <description>A shared contact book opened to a user (userId) or a user group (userGroupId) with a permission: view
             (read and export), edit (members, groups and favorites) or manage (the book itself and its shares). Unsharing
@@ -144,6 +147,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/ContactInformation#d4irl -->
     <entity entity-name="ContactMech" package="mantle.party.contact" short-alias="contactMechs" use="nontransactional" cache="never">
         <field name="contactMechId" type="id" is-pk="true"/>
         <field name="contactMechTypeEnumId" type="id"/>
@@ -153,6 +157,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="trustLevelEnumId" type="id"/>
         <field name="validateMessage" type="text-medium"/>
         <field name="paymentFraudEvidenceId" type="id"><description>The evidence a gray or black trust level was set on: an id kept as text, since PaymentFraudEvidence is retired (Data-Model-Review R2)</description></field>
+        <!-- hemp: mr-mantle:data-statement/ContactInformation#dkc3e -->
         <field name="replacesContactMechId" type="id"><description>For update by copy-on-write this is the ID of the ContactMech it replaces</description></field>
 
         <relationship type="one" title="ContactMechType" related="moqui.basic.Enumeration" short-alias="type">
@@ -322,6 +327,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/ContactInformation#dui5k -->
     <entity entity-name="PartyContactMech" package="mantle.party.contact" use="nontransactional" cache="never">
         <field name="partyContactMechId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.party.contact.PartyContactMech')"/>
         <field name="partyId" type="id" not-null="true" audit-identity="true" enable-audit-log="true"/>
@@ -353,6 +359,7 @@ along with this software (see the LICENSE.md file). If not, see
         </index>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/ContactInformation#d4irl -->
     <entity entity-name="PostalAddress" package="mantle.party.contact" use="nontransactional" cache="never">
         <field name="contactMechId" type="id" is-pk="true"/>
         <field name="toName" type="text-medium"/>
@@ -424,6 +431,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="confirmedByUserId"/></relationship>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/ContactInformation#d4irl -->
     <entity entity-name="TelecomNumber" package="mantle.party.contact" use="nontransactional" cache="never">
         <field name="contactMechId" type="id" is-pk="true"/>
         <field name="countryCode" type="text-short"/>
@@ -437,10 +445,13 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ========================================================= -->
     <!-- mantle.party.time -->
     <!-- ========================================================= -->
+    <!-- hemp: mr-mantle:data-statement/AccountingSettings#dc912 -->
     <entity entity-name="TimePeriod" package="mantle.party.time" use="transactional" cache="never">
         <description>For configurable time periods used in accounting, sales quotas, etc.</description>
         <field name="timePeriodId" type="id" is-pk="true"/>
+        <!-- hemp: mr-mantle:data-statement/AccountingSettings#dc912 -->
         <field name="parentPeriodId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/AccountingSettings#dc912 -->
         <field name="previousPeriodId" type="id"/>
         <field name="timePeriodTypeId" type="id" not-null="true"/>
         <field name="partyId" type="id" not-null="true"><description>The Party that owns the TimePeriod, generally an Internal Organization.</description></field>
@@ -448,6 +459,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="periodName" type="text-medium"/>
         <field name="fromDate" type="date" not-null="true"><description>The first day of the period.</description></field>
         <field name="thruDate" type="date" not-null="true"><description>The last day of the period.</description></field>
+        <!-- hemp: mr-mantle:data-statement/AccountingSettings#dc912 -->
         <field name="isClosed" type="text-indicator" default="'N'" enable-audit-log="update"/>
         <relationship type="one" title="Parent" related="mantle.party.time.TimePeriod" short-alias="parent">
             <key-map field-name="parentPeriodId" related="timePeriodId"/></relationship>

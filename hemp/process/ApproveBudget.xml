@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="A budget is approved and revised" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/PlanBudgets#a7gvb"/>
+    <link type="designs" ref="story/PlanBudgets#alfyr"/>
+    <link type="designs" ref="story/PlanBudgets#apo4m"/>
+    <link type="designs" ref="story/PlanBudgets#aofxe"/>
+    <link type="designs" ref="story/PlanBudgets#af7pi"/>
+    <link type="implements" artifact="service:mantle.other.BudgetServices.create#Budget"/>
+    <link type="implements" artifact="service:mantle.other.BudgetServices.change#BudgetState"/>
+    <link type="implements" artifact="service:mantle.other.BudgetServices.revise#Budget"/>
+    <link type="code" file="service/mantle/other/Budgets.js"/>
+    <trigger>Controller approves a draft budget.</trigger>
+    <step id="tlmfj"><text>It has an amount for an account, and the months or quarters of each account add up to its
+        total.</text></step>
+    <step id="t9d85"><text>No one who wrote or changed it approves it, unless the organization allows it.</text></step>
+    <step id="tn94e"><text>Keep its amounts as revision zero, with a printed copy.</text></step>
+    <step id="t7c7s"><text>From then on its amounts change only by a revision with a reason; the numbers of earlier
+        revisions stay.</text></step>
+    <step id="tht29"><text>A closed budget is not changed any more.</text></step>
+</process-outline>

@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Sales tax is worked out for a sale" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/HandleTaxes#awp81"/>
+    <link type="designs" ref="story/HandleTaxes#a4kgw"/>
+    <link type="designs" ref="story/HandleTaxes#aewp5"/>
+    <link type="implements" artifact="service:mantle.other.TaxServices.calculate#OrderSalesTax"/>
+    <link type="implements" artifact="service:mantle.other.TaxServices.calculate#InvoiceSalesTax"/>
+    <link type="implements" artifact="service:mantle.other.TaxServices.calculate#SalesTaxLocal"/>
+    <link type="implements" artifact="service:mantle.other.TaxServices.simulate#SalesTax"/>
+    <link type="code" file="service/mantle/other/SalesTax.js"/>
+    <trigger>An order changes, or a sales invoice is finalized.</trigger>
+    <step id="t8ntl"><text>Use the tax service the store names, or else the organization; without one no tax is
+        calculated. What follows is the one built in.</text></step>
+    <step id="trcmi"><text>Take the address the products go to, or else the one they leave from.</text></step>
+    <step id="tbljy"><text>Find the tax authorities of that place where the organization is registered to
+        collect.</text></step>
+    <step id="t95mi"><text>Take for each item the rate in effect, the one for its category before the store's before
+        the organization's; refuse the sale if there is none or two that fit equally.</text></step>
+    <step id="tl44e"><text>A customer who is exempt there gets a tax of zero, with the reason.</text></step>
+    <step id="tx1bo"><text>Add a tax item under each taxed item for each authority, with its base, rate and
+        rounding.</text></step>
+    <step id="tjxkm"><text>An invoice made from an order keeps the tax of the order.</text></step>
+</process-outline>

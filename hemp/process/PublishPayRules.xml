@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="What pay is made of is tried and published" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/PayEmployees#alpl0"/>
+    <link type="designs" ref="story/PayEmployees#a4hr6"/>
+    <link type="designs" ref="story/PayEmployees#an8xs"/>
+    <link type="designs" ref="story/PayEmployees#aicdb"/>
+    <link type="implements" artifact="service:mantle.humanres.PayrollSetupServices.store#Component"/>
+    <link type="implements" artifact="service:mantle.humanres.PayrollSetupServices.store#ComponentExample"/>
+    <link type="implements" artifact="service:mantle.humanres.PayrollSetupServices.preview#Component"/>
+    <link type="implements" artifact="service:mantle.humanres.PayrollSetupServices.publish#Component"/>
+    <link type="implements" artifact="service:mantle.humanres.PayrollSetupServices.decide#Publication"/>
+    <link type="implements" artifact="service:mantle.humanres.PayrollSetupServices.store#Structure"/>
+    <link type="implements" artifact="service:mantle.humanres.PayrollSetupServices.preview#Structure"/>
+    <link type="implements" artifact="service:mantle.humanres.PayrollSetupServices.publish#Structure"/>
+    <link type="implements" artifact="service:mantle.humanres.PayrollSetupServices.store#Group"/>
+    <link type="implements" artifact="service:mantle.humanres.PayrollSetupServices.prepare#Periods"/>
+    <link type="implements" artifact="service:mantle.humanres.PayrollSetupServices.assign#PayStructure"/>
+    <trigger>Payroll Manager changes a pay component or a pay structure.</trigger>
+    <step id="tagtj"><text>Keep the change as a draft beside what is in effect.</text></step>
+    <step id="t417t"><text>Work out its examples and show each beside the amount expected; for a structure show a
+        sample from gross to net.</text></step>
+    <step id="tkkyr"><text>Publish it from its date only when someone approves it who neither drafted it nor
+        asked.</text></step>
+    <step id="ts19l"><text>End the terms in effect when the new ones start; a payslip made before does not
+        change.</text></step>
+    <step id="t3l76"><text>Make the periods of a pay group with their pay dates, up to twenty-four ahead.</text></step>
+    <step id="tu2rw"><text>Put employees on a structure and a group from a day on, each on their own; one that is
+        refused keeps its reason.</text></step>
+</process-outline>

@@ -1,4 +1,5 @@
 // Standard estimates and the one cost calculator. Approval freezes an estimate; Accounting alone changes book value.
+// hemp: mr-mantle:process/CostEstimate
 const policy = () => ec.resource.script("component://mr-mantle/service/mantle/product/CostPolicy.js")
 const accountingApprovers = () => ec.resource.script("component://mr-mantle/service/mantle/account/AccountingApprovers.js")
 const entityLib = () => ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")

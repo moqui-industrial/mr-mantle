@@ -32,6 +32,7 @@ along with this software (see the LICENSE.md file). If not, see
     calls of Nov 12, 2026, impl-people §4); the formulas are checked and computed by the framework's org.moqui.impl.ExpressionServices, never by a script. Published
     terms and lines are ended, never changed or deleted. Nothing here is the legacy payroll (PayrollAdjustment and its rows), which
     no People service reads (design §8.4). -->
+    <!-- hemp: mr-mantle:data-statement/Payroll#d1vvd -->
     <entity entity-name="PayrollComponent" package="mantle.humanres.payroll" cache="never">
         <description>An employer's pay component: a stable code (a formula's name for its result, unique in the employer), a name,
             and its kind, an earning, a deduction, an employer contribution or a statistical value (which enters no total and posts
@@ -41,6 +42,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="componentCode" type="text-short"><description>A name a formula may use: a letter or underscore, then letters,
             digits and underscores</description></field>
         <field name="componentName" type="text-medium" enable-audit-log="update"/>
+        <!-- hemp: mr-mantle:data-statement/Payroll#d1vvd -->
         <field name="componentKindEnumId" type="id"><description>PayrollComponentKind</description></field>
         <field name="description" type="text-long"/>
         <field name="createdDate" type="date-time"/>
@@ -75,6 +77,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Payroll#d1vvd -->
     <entity entity-name="PayrollComponentTerm" package="mantle.humanres.payroll" cache="never">
         <description>A component's dated calculation, from fromDate until thruDate: a fixed amount or a formula (the framework's
             decimal expression: named decimal inputs, the codes of other components, comparisons, conditions and an allowlist of
@@ -91,6 +94,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="statusId" type="id" enable-audit-log="update"><description>PayrollTerm: draft or published</description></field>
         <field name="basisEnumId" type="id"><description>PayrollComponentBasis</description></field>
         <field name="amount" type="number-decimal" ai-opt-out="true"><description>A fixed amount's value</description></field>
+        <!-- hemp: mr-mantle:data-statement/Payroll#d1vvd -->
         <field name="formula" type="text-long"/>
         <field name="inputNames" type="text-long"><description>The declared inputs, comma separated</description></field>
         <field name="dependencyCodes" type="text-medium"><description>The codes of the components the formula reads, comma
@@ -128,6 +132,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="PAY_COMP_TERM_COMP"><index-field name="payrollComponentId"/></index>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Payroll#d1vvd -->
     <entity entity-name="PayrollComponentExample" package="mantle.humanres.payroll" cache="never">
         <description>A named example of a component's term: the value of each name its formula reads (inputValues, a JSON object
             of decimal texts) and the amount expected. Preview computes each one; a term is published only when every example
@@ -141,6 +146,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="PAY_COMP_EX_TERM"><index-field name="payrollComponentTermId"/></index>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Payroll#dgcyz -->
     <entity entity-name="PayrollStructure" package="mantle.humanres.payroll" cache="never">
         <description>An employer's reusable pay calculation: a name, one currency (every money component of it is in it), a pay
             basis, and its components (PayrollStructureComponent). A draft until it is first published, from fromDate; published
@@ -181,6 +187,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Payroll#dgcyz -->
     <entity entity-name="PayrollStructureComponent" package="mantle.humanres.payroll" cache="never">
         <description>A component of a structure from fromDate (the structure's publishing date when empty) until thruDate: its
             payslip order (sequenceNum, independent of the calculation order its dependencies decide) and the structure's values
@@ -212,6 +219,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Payroll#deg86 -->
     <entity entity-name="PayrollGroup" package="mantle.humanres.payroll" cache="never">
         <description>An employer's pay group: its currency (a run is one employer and currency), its pay frequency (a Payroll time
             period type) and the first day of its first period, its explicit periods a year (the annual divisor a salary formula
@@ -228,9 +236,11 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="periodsPerYear" type="number-decimal" enable-audit-log="update"/>
         <field name="payDateOffsetDays" type="number-integer" enable-audit-log="update"/>
         <field name="prorationEnumId" type="id" enable-audit-log="update"><description>PayrollProration</description></field>
+        <!-- hemp: mr-mantle:data-statement/Payroll#deg86 -->
         <field name="timeBasisEnumId" type="id" enable-audit-log="update"><description>PayrollTimeBasis</description></field>
         <field name="workweekTimeZone" type="text-short" enable-audit-log="update"/>
         <field name="payrollLocalizationId" type="id" enable-audit-log="update"/>
+        <!-- hemp: mr-mantle:data-statement/Payroll#deg86 -->
         <field name="liveEnabled" type="text-indicator"/>
         <field name="description" type="text-long"/>
         <field name="fromDate" type="date-time"/>
@@ -259,6 +269,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Payroll#deg86 -->
     <entity entity-name="PayrollGroupPeriod" package="mantle.humanres.payroll" cache="never">
         <description>A pay period of a group: Mantle's TimePeriod of the employer and the group's frequency (shared by the
             employer's groups of that frequency and start) with the group's pay date. Prepared once, idempotently; a period is
@@ -335,6 +346,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Payroll#dgcyz -->
     <entity entity-name="PayrollAssignment" package="mantle.humanres.payroll" cache="never">
         <description>An employment's dated pay terms (design §8.1 PayrollAssignment, §8 PayAssignments; PE-08; impl-people P23): the
             structure it is calculated with and the pay group it is paid in (both its employer's, in one currency), from fromDate
@@ -425,6 +437,7 @@ along with this software (see the LICENSE.md file). If not, see
         worker invoice and payroll never both take a time entry. A voided or refused input releases both keys; a finalized one is
         never changed (a correction is a new input linked to it). Nothing here is the legacy PayrollAdjustment, which no People
         service reads (design §8.4). -->
+    <!-- hemp: mr-mantle:data-statement/Payroll#dwsk2 -->
     <entity entity-name="PayrollInput" package="mantle.humanres.payroll" cache="never">
         <description>An approved (or, for an adjustment, proposed) pay input of an employment for a pay group's period: its kind
             (PayrollInputType), the day or date it is for (inputDay), the formula input it supplies (inputName: workedHours,
@@ -455,6 +468,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="statusId" type="id" enable-audit-log="update"><description>PayrollInput: PinProposed, PinApproved, PinRefused,
             PinVoided, PinFinalized</description></field>
         <field name="entitlementKey" type="text-medium"/>
+        <!-- hemp: mr-mantle:data-statement/Payroll#dwsk2 -->
         <field name="activeEntitlementKey" type="text-medium"><description>The entitlementKey while the input is neither voided
             nor refused; unique, so an entitlement is paid once</description></field>
         <field name="isAdjustment" type="text-indicator"><description>Y: made by store#Adjustment (approved by a payroll approver),
@@ -529,6 +543,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Payroll#dwsk2 -->
     <entity entity-name="PayrollInputSource" package="mantle.humanres.payroll" cache="never">
         <description>A source record a pay input consumed (design §8.1 PayrollInputSource): a time entry (its hours or its pieces),
             an attendance day, a day of a leave request, an expense claim, or the advance an adjustment recovers; its part
@@ -564,6 +579,7 @@ along with this software (see the LICENSE.md file). If not, see
         and the employer first. Calculation and approval create no invoice or payment (design §2, §8.3); a run's results are drafts
         until P27's finalization, and the approval (a People approval of kind PakPayrollRun) is bound to the exact population,
         amounts and source revisions. -->
+    <!-- hemp: mr-mantle:data-statement/Payroll#d1p5x -->
     <entity entity-name="PayrollRun" package="mantle.humanres.payroll" cache="never">
         <description>A pay run of a pay group for one of its prepared periods: the employer and currency (the group's), the pay date,
             its kind (regular, off-cycle, correction), the source cutoff, its state (draft, calculating, review, approved, and
@@ -641,6 +657,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Payroll#d1p5x -->
     <entity entity-name="PayrollRunEmployment" package="mantle.humanres.payroll" cache="never">
         <description>An employment of a run's population, its own unit of work: pending (selected, not calculated yet or changed
             since), calculated, in error (its reason code and message persisted, the other units going on) or excluded (with the
@@ -702,6 +719,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Payroll#d1p5x -->
     <entity entity-name="PayrollRunResult" package="mantle.humanres.payroll" cache="never">
         <description>A draft result line of a run's employment: a component's amount for the period (its segments summed or taken
             once, its adjustments added, rounded to the currency; a statistical value in its unit, entering no total) or a
@@ -720,6 +738,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="quantityUomId" type="id"/>
         <field name="inTotals" type="text-indicator"/>
         <field name="sequenceNum" type="number-integer"/>
+        <!-- hemp: mr-mantle:data-statement/Payroll#d1p5x -->
         <field name="explanation" type="text-long" ai-opt-out="true"/>
         <field name="previousAmount" type="number-decimal" ai-opt-out="true"><description>A correction run's line: what the original
             slip and the corrections before it paid (impl-people P26); its amount is the change</description></field>
@@ -750,6 +769,7 @@ along with this software (see the LICENSE.md file). If not, see
         mantle.humanres.PayrollRunServices and PayrollResultServices (PayrollRuns.js, PayrollResults.js), which check PAYROLL_VIEW
         (PAYROLL_EDIT to issue or correct) and the employer; the person reads their own issued slips alone. Amounts and explanations are
         opted out of AI. -->
+    <!-- hemp: mr-mantle:data-statement/Payroll#dwds9 -->
     <entity entity-name="Payslip" package="mantle.humanres.payroll" cache="never">
         <description>A pay result of one employment of an approved pay run, with its own identity: the employer, the employment and
             person, the group, period, pay date, currency and the run's kind; its totals (gross, deductions, employer contributions,
@@ -769,14 +789,17 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="payDay" type="date"/>
         <field name="currencyUomId" type="id"/>
         <field name="runKindEnumId" type="id"><description>PayrollRunKind: regular, off-cycle or correction</description></field>
+        <!-- hemp: mr-mantle:data-statement/Payroll#dwds9 -->
         <field name="correctsPayslipId" type="id"><description>The original slip a correction corrects</description></field>
         <field name="statusId" type="id" enable-audit-log="update"><description>Payslip</description></field>
+        <!-- hemp: mr-mantle:data-statement/Payroll#dwds9 -->
         <field name="isPreview" type="text-indicator"><description>Y for a preview slip (preview mode): never issued as pay</description></field>
         <field name="grossAmount" type="currency-amount" ai-opt-out="true"/>
         <field name="deductionAmount" type="currency-amount" ai-opt-out="true"/>
         <field name="contributionAmount" type="currency-amount" ai-opt-out="true"/>
         <field name="localEmployeeAmount" type="currency-amount" ai-opt-out="true"/>
         <field name="localEmployerAmount" type="currency-amount" ai-opt-out="true"/>
+        <!-- hemp: mr-mantle:data-statement/Payroll#dwds9 -->
         <field name="netAmount" type="currency-amount" ai-opt-out="true"/>
         <field name="employerCostAmount" type="currency-amount" ai-opt-out="true"/>
         <field name="splitText" type="text-long" ai-opt-out="true"/>
@@ -829,6 +852,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Payroll#dwds9 -->
     <entity entity-name="PayslipItem" package="mantle.humanres.payroll" cache="never">
         <description>A line of a payslip: a component's amount (an earning, a deduction, an employer contribution; a statistical value
             in its unit, in no total) or a localization's item (employee or employer), the term it was calculated by
@@ -1013,6 +1037,7 @@ along with this software (see the LICENSE.md file). If not, see
     (AC-23, mantle/account/PayrollOrigin.js), which keeps the invoices an obligation made, their payments and their ledger lines to
     holders of PAYROLL_VIEW. An obligation is no balance of its own: what is posted, approved, paid and returned is the invoice's
     and its payments', read from Accounting. -->
+    <!-- hemp: mr-mantle:data-statement/Payroll#d2omj -->
     <entity entity-name="PayrollObligation" package="mantle.humanres.payroll" cache="never">
         <description>A finalized pay run's obligation: its unique key (NET and the payslip, PAYEE with the run and the payee, CLAIM
             and the claim's invoice, RECEIVABLE and the correction slip), so a retried finalization finds it and makes nothing again;
@@ -1022,6 +1047,7 @@ along with this software (see the LICENSE.md file). If not, see
             amount it was made for. Never changed once made.</description>
         <field name="payrollObligationId" type="id" is-pk="true"/>
         <field name="obligationKey" type="text-medium"/>
+        <!-- hemp: mr-mantle:data-statement/Payroll#d2omj -->
         <field name="obligationKindEnumId" type="id"><description>PayrollObligationKind</description></field>
         <field name="payrollRunId" type="id"/>
         <field name="payslipId" type="id"/>
@@ -1030,6 +1056,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="organizationPartyId" type="id"><description>The employer</description></field>
         <field name="payeePartyId" type="id"><description>Who is paid (the person, a payee), or who owes (a receivable's person)</description></field>
         <field name="currencyUomId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/Payroll#d2omj -->
         <field name="invoiceId" type="id"/>
         <field name="amount" type="currency-amount" ai-opt-out="true"/>
         <field name="createdDate" type="date-time"/>

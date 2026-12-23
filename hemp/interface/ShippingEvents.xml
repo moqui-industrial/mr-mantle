@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<system-interface title="Shipping events (Shippo webhook)" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>The gateway tells that a label is ready or a package has moved. The event only says where to look:
+        the state is read from the gateway. docs/Shippo.md.</description>
+    <link type="designs" ref="story/FulfillOrder#aooo8"/>
+    <link type="designs" ref="story/FulfillOrder#afp7k"/>
+    <link type="implements" artifact="service:mantle.ext.shipment.ShippoServices.receive#Webhook"/>
+    <link type="implements" artifact="service:mantle.ext.shipment.ShippoServices.consume#Webhook"/>
+    <format>JSON, the events transaction_created, transaction_updated and track_updated.</format>
+    <transport>HTTPS POST to /rest/sm/ShippoWebhook, with a signature or a token in the address; one with neither is
+        refused.</transport>
+    <field id="fttov" label="Event">
+        <description>what happened</description>
+    </field>
+    <field id="fjzap" label="Transaction">
+        <link type="maps" artifact="field:mantle.shipment.ShipmentPackageRouteSeg.gatewayLabelId"/>
+    </field>
+    <field id="fdt00" label="Tracking status">
+        <link type="maps" artifact="field:mantle.shipment.ShipmentPackageRouteSeg.trackingStatusEnumId"/>
+    </field>
+</system-interface>

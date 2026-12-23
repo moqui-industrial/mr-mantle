@@ -45,6 +45,7 @@
       <script>result = ec.resource.script("component://mr-mantle/service/mantle/forum/Forum.js").execute("previewCategoryAccess", input)</script>
     </actions>
   </service>
+  <!-- hemp: mr-mantle:process/PostInForum -->
   <service verb="set" noun="CategoryAccess" authenticate="anonymous-all" allow-remote="false">
     <in-parameters>
       <parameter name="input" type="Map"/>
@@ -144,6 +145,7 @@
       <script>result = ec.resource.script("component://mr-mantle/service/mantle/forum/Forum.js").execute("previewPost", input)</script>
     </actions>
   </service>
+  <!-- hemp: mr-mantle:process/PostInForum -->
   <service verb="publish" noun="Post" authenticate="anonymous-all" allow-remote="false">
     <in-parameters>
       <parameter name="input" type="Map"/>
@@ -155,6 +157,7 @@
       <script>result = ec.resource.script("component://mr-mantle/service/mantle/forum/Forum.js").execute("publishPost", input)</script>
     </actions>
   </service>
+  <!-- hemp: mr-mantle:process/PostInForum -->
   <service verb="update" noun="Post" authenticate="anonymous-all" allow-remote="false">
     <in-parameters>
       <parameter name="input" type="Map"/>
@@ -353,6 +356,7 @@
       <script>result=ec.resource.script('component://mr-mantle/service/mantle/forum/Forum.js').execute('setReaction',input || {})</script>
     </actions>
   </service>
+  <!-- hemp: mr-mantle:process/PostInForum -->
   <service verb="accept" noun="Answer" authenticate="anonymous-all" allow-remote="false">
     <in-parameters>
       <parameter name="input" type="Map"/>
@@ -485,6 +489,7 @@
       <script>result=ec.resource.script('component://mr-mantle/service/mantle/forum/Forum.js').execute('deletePost',input || {})</script>
     </actions>
   </service>
+  <!-- hemp: mr-mantle:process/NotifyMembers -->
   <service verb="remind" noun="Bookmarks" authenticate="false" allow-remote="false">
     <description>Worker: due bookmark reminders become in-app notices, each in its own transaction.</description>
     <out-parameters>
@@ -577,6 +582,7 @@
       <script>result=ec.resource.script('component://mr-mantle/service/mantle/forum/Forum.js').execute('getTopicLinks',input || {})</script>
     </actions>
   </service>
+  <!-- hemp: mr-mantle:process/OpenCase -->
   <service verb="create" noun="CaseFromTopic" authenticate="anonymous-all" allow-remote="false">
     <in-parameters>
       <parameter name="input" type="Map"/>

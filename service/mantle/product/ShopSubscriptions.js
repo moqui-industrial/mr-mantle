@@ -22,6 +22,7 @@
  *   the term it paid for (reconcile#RefundedItem). A merge carries the contract but never its consent.
  * Reads and writes are the authority's own (authorization disabled), after these checks.
  */
+// hemp: mr-mantle:process/RenewSubscription
 const ownership = ec.resource.script("component://mr-mantle/service/mantle/product/StoreOwnership.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const externalAccess = () => ec.resource.script("component://mr-mantle/service/mantle/party/ExternalAccess.js")

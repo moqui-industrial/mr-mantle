@@ -16,6 +16,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <!-- Service for export of NACHA files (see https://www.nacha.org) -->
 
+    <!-- hemp: mr-mantle:interface/BankPaymentFiles -->
     <service verb="generate" noun="NachaFile">
         <in-parameters>
             <parameter name="paymentMethodId" required="true"/>
@@ -489,6 +490,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:interface/BankPaymentFiles -->
     <service verb="consume" noun="NachaReturnSystemMessage">
         <implements service="org.moqui.impl.SystemMessageServices.consume#SystemMessage"/>
         <actions>
@@ -513,6 +515,7 @@ along with this software (see the LICENSE.md file). If not, see
             </iterate>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:interface/BankPaymentFiles -->
     <service verb="import" noun="NachaReturn">
         <description>Import the bank's NACHA return file for an internal bank account: a return entry (addenda 99)
             declines its payment; a notification of change (98, a zero amount) is recorded as a gateway response with the

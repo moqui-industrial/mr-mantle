@@ -14,6 +14,7 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
 
+    <!-- hemp: mr-mantle:process/ApproveTimesheet -->
     <service verb="store" noun="TimeEntry">
         <description>Creates or updates a time entry: its times and hours, its week's timesheet (check#TimeEntryTimesheet and the
             policy's lock), the person's position class and work type, the client and the vendor, then its rates

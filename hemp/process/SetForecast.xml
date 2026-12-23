@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Set targets and forecasts and compare them" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/WinCustomers#agt6f"/>
+    <link type="designs" ref="story/WinCustomers#a2li2"/>
+    <link type="designs" ref="story/WinCustomers#ac6cz"/>
+    <link type="implements" artifact="service:mantle.sales.ForecastServices.store#Target"/>
+    <link type="implements" artifact="service:mantle.sales.ForecastServices.store#Forecast"/>
+    <link type="implements" artifact="service:mantle.sales.ForecastServices.get#Forecast"/>
+    <link type="implements" artifact="service:mantle.sales.ForecastServices.get#TargetAttainment"/>
+    <trigger>A sales manager sets a target, or someone says what they expect to win.</trigger>
+    <step id="tceab"><text>Keep one target for each person, team or organization in a period and currency, with what
+        it is measured by: opportunities won, orders placed or invoices finalized.</text></step>
+    <step id="tbhww"><text>Keep the forecast and the best case as that person's own judgement, with when and by whom
+        it was given.</text></step>
+    <step id="th4eg"><text>Beside it, add up the open opportunities expected to close in the period, in full and
+        weighted by probability, and what was won.</text></step>
+    <step id="tzznl"><text>List the forecasts below with their own judgement; never add them to the one
+        above.</text></step>
+    <step id="txeha"><text>Compare each target only with the figure it is measured by.</text></step>
+</process-outline>

@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-story title="Picker, Packer and Shipment Clerk ship what was ordered"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>From approved orders with stock reserved to packages delivered. The invoice for what was shipped is
+        in BillCustomers.</description>
+    <activity id="apofn" actors="WarehouseManager">
+        <action>chooses the orders to go out next, and creates a picklist for them with a bin for each order</action>
+    </activity>
+    <activity id="ajuc2" actors="ShipmentClerk">
+        <condition>If an order is shipped by itself</condition>
+        <action>prepares a shipment with what is left to ship</action>
+    </activity>
+    <activity id="akdx2" actors="Picker">
+        <action>takes each product from its location and puts it in the order's bin</action>
+    </activity>
+    <activity id="auuaf" actors="Picker">
+        <condition>If a location has less than it should</condition>
+        <action>takes what is there and reports what is missing</action>
+    </activity>
+    <activity id="apzzc" actors="WarehouseManager">
+        <condition>If the missing products are not found</condition>
+        <action>leaves them for a later shipment</action>
+    </activity>
+    <activity id="annca" actors="Picker">
+        <condition>If picked products are not needed after all</condition>
+        <action>puts them back in their location</action>
+    </activity>
+    <break/>
+    <activity id="ae5zk" actors="Packer">
+        <action>checks the products against the order and packs them in boxes</action>
+    </activity>
+    <activity id="a1aib" actors="Packer">
+        <condition>If a kit is ordered</condition>
+        <action>puts the kit together from its components</action>
+    </activity>
+    <activity id="afp7k" actors="ShipmentClerk">
+        <action>compares the carriers' rates, and buys a label for each package</action>
+    </activity>
+    <activity id="ax1zo" actors="Packer">
+        <action>adds the packing slip and any customs papers, and seals the box</action>
+    </activity>
+    <activity id="aquab" actors="ShipmentClerk">
+        <condition>When the carrier takes the packages</condition>
+        <action>records the shipment as shipped</action>
+    </activity>
+    <activity id="apcmp" actors="Customer">
+        <condition>When the order is on its way</condition>
+        <action>receives its tracking number</action>
+    </activity>
+    <activity id="auwpm" actors="Customer">
+        <condition>If they come for the order themselves</condition>
+        <action>collects it at the warehouse</action>
+    </activity>
+    <break/>
+    <activity id="aooo8" actors="ShipmentClerk">
+        <action>follows the packages until they are delivered</action>
+    </activity>
+    <activity id="ajvmy" actors="Packer">
+        <condition>If something is wrong before the shipment leaves</condition>
+        <action>reopens the package and corrects it</action>
+    </activity>
+    <activity id="azux9" actors="ShipmentClerk">
+        <condition>If a shipment is not to go out</condition>
+        <action>cancels it, and what was packed goes back to stock</action>
+    </activity>
+    <activity id="arb1n" actors="ShipmentClerk">
+        <condition>If a shipment was recorded as shipped too early</condition>
+        <action>takes it back with a reason</action>
+    </activity>
+</process-story>

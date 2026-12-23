@@ -54,6 +54,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="changed" from="stored.changed"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ApproveSupplier -->
     <service verb="create" noun="Supplier" allow-remote="false">
         <description>A new supplier of an organization (design-purchasing Suppliers; impl-purchasing P2): an organization
             (organizationName) or a person (firstName and lastName) owned by the organization, in the Supplier role, with

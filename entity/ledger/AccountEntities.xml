@@ -23,10 +23,13 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ========================================================= -->
     <!-- mantle.ledger.account -->
     <!-- ========================================================= -->
+    <!-- hemp: mr-mantle:data-statement/GlAccount#dk2dq -->
     <entity entity-name="GlAccount" package="mantle.ledger.account" use="configuration" cache="true">
         <field name="glAccountId" type="id" is-pk="true"/>
+        <!-- hemp: mr-mantle:data-statement/GlAccount#dk2dq -->
         <field name="parentGlAccountId" type="id"/>
         <field name="glAccountTypeEnumId" type="id"><description>Optional. The 'type' of account, used in posting (GL mapping) configuration</description></field>
+        <!-- hemp: mr-mantle:data-statement/GlAccount#dk2dq -->
         <field name="glAccountClassEnumId" type="id"><description>Required. The account classification such as Revenue, Expense, Asset, etc.
             Used for report structure and to determine if account is a debit or credit account.</description></field>
         <field name="isDebit" type="text-indicator"><description>Y if account class is a Debit class, otherwise a Credit;
@@ -35,6 +38,7 @@ along with this software (see the LICENSE.md file). If not, see
             determined automatically by class and saved here</description></field>
         <field name="glResourceTypeEnumId" type="id"/>
         <field name="glXbrlClassEnumId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/GlAccount#dk2dq -->
         <field name="accountCode" type="text-medium" default="glAccountId"/>
         <field name="accountName" type="text-medium"/>
         <field name="description" type="text-medium"/>
@@ -125,9 +129,11 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.ledger.account.GlAccountGroup"/>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/GlAccount#dyg6f -->
     <entity entity-name="GlAccountOrganization" package="mantle.ledger.account" use="transactional" cache="never">
         <field name="glAccountId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id" is-pk="true"/>
+        <!-- hemp: mr-mantle:data-statement/GlAccount#dyg6f -->
         <field name="postedBalance" type="currency-amount"/>
         <field name="balanceLastUpdated" type="date-time"/>
         <relationship type="one" related="mantle.ledger.account.GlAccount"/>
@@ -135,6 +141,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="organizationPartyId"/></relationship>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/GlAccount#d9dyj -->
     <entity entity-name="GlAccountOrgTimePeriod" package="mantle.ledger.account" use="transactional" cache="never">
         <field name="glAccountId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id" is-pk="true"/>
@@ -143,7 +150,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="postedCredits" type="currency-amount"/>
         <field name="postedDebitsNoClosing" type="currency-amount"/>
         <field name="postedCreditsNoClosing" type="currency-amount"/>
+        <!-- hemp: mr-mantle:data-statement/GlAccount#d9dyj -->
         <field name="beginningBalance" type="currency-amount"/>
+        <!-- hemp: mr-mantle:data-statement/GlAccount#d9dyj -->
         <field name="endingBalance" type="currency-amount"/>
         <field name="balanceLastUpdated" type="date-time"/>
         <relationship type="one" related="mantle.ledger.account.GlAccount"/>

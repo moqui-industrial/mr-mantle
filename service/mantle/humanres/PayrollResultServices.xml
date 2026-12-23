@@ -164,6 +164,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="contentType" from="found.contentType"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/FinalizePayRun -->
     <service verb="issue" noun="Payslip" allow-remote="false">
         <description>A final payslip issued (PAYROLL_VIEW and PAYROLL_EDIT at its employer): its statement rendered once now as the
             person reads it and stored (its PDF, or its html-print page where the server has no PDF engine), never rendered again;

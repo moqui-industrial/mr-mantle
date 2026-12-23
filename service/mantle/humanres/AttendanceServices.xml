@@ -27,6 +27,7 @@ along with this software (see the LICENSE.md file). If not, see
     device's request (record#KioskPunch), and the badges HR issues, prints once and revokes (KioskIdentity.js). -->
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
 
+    <!-- hemp: mr-mantle:process/RecordPunches -->
     <service verb="record" noun="Punch" allow-remote="false">
         <description>The caller clocks in or out, now (the server's time), for their own employment (PEOPLE_SELF_SERVICE): the worker
             is the session's and never a parameter; partyRelationshipId only chooses among the caller's own current employments (another
@@ -188,6 +189,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.context.putAll(out)</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/RecordPunches -->
     <service verb="request" noun="Correction" allow-remote="false">
         <description>A correction of an employment's day asked: the day (attendanceDayId, or partyRelationshipId and attendanceDate
             for a day with no punch), the intervals worked (intervals, a list of {fromTime, thruTime} as HH:mm of the day, a thru at
@@ -222,6 +224,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.context.putAll(out)</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/RecordPunches -->
     <service verb="decide" noun="Correction" allow-remote="false">
         <description>An attendance correction decided, under its employment's lock. approve or refuse: the step waiting, through
             PeopleApprovalServices.record#Decision at the correction's revision (recordRevision from a notice); the last approval
@@ -334,6 +337,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="errorCount" from="out.errorCount"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/RecordPunches -->
     <service verb="import" noun="Records" allow-remote="false">
         <description>A previewed attendance import recorded (TimeImport's second step), by the same permissions and employer as its
             preview (another import is refused as missing, RECORD_UNAVAILABLE): its ready rows in time order by employment, each in
@@ -401,6 +405,7 @@ along with this software (see the LICENSE.md file). If not, see
         registered shared device by badge and PIN (record#KioskPunch, only in that device's request, as its display account with
         the punch service grant), HR issues, prints, revokes, resets and reads the badges, and the worker sets their own PIN
         (KioskIdentity.js). -->
+    <!-- hemp: mr-mantle:process/RecordPunches -->
     <service verb="record" noun="KioskPunch" allow-remote="false">
         <description>A worker clocks in or out now (the server's time) at a registered clocking device: only in the device's own request,
             whose display account is the user and holds this service's own grant (DEVICE_REQUIRED, PERMISSION_DENIED). The worker is the one

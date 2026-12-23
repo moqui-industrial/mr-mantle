@@ -2,6 +2,7 @@
 // revision, approval and revision with the approved PDF, control policies as dated rows, and commitments reserved,
 // converted, released and recorded as actual against an approved budget under its policy. A budget's organization is its
 // period's party. Each refusal is denied(reason, message).
+// hemp: mr-mantle:process/ApproveBudget mr-mantle:process/ControlBudget
 const wf = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceWorkflowLib.js")
 const policy = wf.policy
 const {find, one, rows, call, ms, denied, has} = wf

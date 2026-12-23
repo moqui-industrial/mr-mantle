@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Take an order of a sales channel" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/RunStore#a264j"/>
+    <link type="designs" ref="story/RunStore#aap42"/>
+    <link type="implements" artifact="service:mantle.product.StoreChannelServices.store#StoreIntegration"/>
+    <link type="implements" artifact="service:mantle.product.StoreChannelServices.receive#ChannelOrders"/>
+    <link type="implements" artifact="service:mantle.product.StoreChannelServices.consume#ChannelOrder"/>
+    <link type="implements" artifact="service:mantle.product.StoreChannelServices.prepare#ChannelImport"/>
+    <link type="implements" artifact="service:mantle.product.StoreChannelServices.commit#ChannelImport"/>
+    <link type="implements" artifact="service:mantle.product.StoreChannelServices.retry#StoreMessages"/>
+    <link type="implements" artifact="service:mantle.order.OrderServices.place#Order"/>
+    <link type="code" file="service/mantle/product/StoreChannels.js"/>
+    <trigger>A channel sends orders, or a store manager imports a file of them.</trigger>
+    <step id="thrm8"><text>Keep what came as it came, before it is read.</text></step>
+    <step id="th2q4"><text>Make a message of each order, known by the channel's own number for it.</text></step>
+    <step id="tn06m"><text>Take the same order again as a duplicate, and set one aside that has the same number but
+        says something else.</text></step>
+    <step id="tgxw8"><text>Find the products, the customer and the sales channel by the connection's mapping. Refuse
+        the order with the reason if something does not fit.</text></step>
+    <step id="t1f0z"><text>Place the order with the channel's own prices, shipping and tax. Its approval stays with
+        the seller.</text></step>
+    <step id="teknc"><text>After a correction, try a refused message again; an order that was made is not made
+        again.</text></step>
+</process-outline>

@@ -19,6 +19,7 @@ along with this software (see the LICENSE.md file). If not, see
     nothing is added. A commercial change of a quote supersedes its earlier decisions. -->
 <secas xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-eca.xsd">
+    <!-- hemp: mr-mantle:process/ApproveOrder -->
     <seca id="OrderPreApproveSales" service="mantle.order.OrderInfoServices.check#OrderPreApprove" when="post-service">
         <actions>
             <service-call name="mantle.order.SalesApprovalServices.check#SalesPreApprove" out-map="salesOut" disable-authz="true"
@@ -31,6 +32,7 @@ along with this software (see the LICENSE.md file). If not, see
     </seca>
     <!-- every order's revision passes here: the condition leaves out the kinds that are not commercial, and the service returns at
         once for an order that is no quote -->
+    <!-- hemp: mr-mantle:process/IssueQuote -->
     <seca id="OrderRevisionSalesApproval" service="mantle.order.OrderServices.increment#OrderRevision" when="post-service">
         <condition><expression>orderId &amp;&amp; !['status', 'content', 'note'].includes(revisionKind)</expression></condition>
         <actions>

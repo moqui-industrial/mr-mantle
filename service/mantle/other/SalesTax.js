@@ -3,6 +3,7 @@
 // explains a calculation (simulate#SalesTax). An authority taxes a sale when the organization has nexus there
 // (TaxAuthorityParty.isNexus) and its geo is one of the destination's; it must then have a sales tax rate in effect.
 // A failure is a refusal with a reason code; an exemption or no nexus is an explicit zero, never a fallback.
+// hemp: mr-mantle:process/CalculateSalesTax
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const policy = ec.resource.script("component://mr-mantle/service/mantle/ledger/AccountingPolicy.js")
 const {find, one, rows, call, denied, active, ms} = lib

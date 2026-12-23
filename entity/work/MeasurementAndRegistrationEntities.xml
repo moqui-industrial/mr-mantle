@@ -117,6 +117,7 @@ along with this software (see the LICENSE.md file). If not, see
     (EventCommunicationSchedule) and the attendee places themselves (EventRegistration, P16 its seat-taking states only, which the
     capacity checks count; P17 the hold, order, payment and credential). Written only through mantle.work.EventRegistrationServices. -->
     <!-- ===== Marketing P16: events and registration setup (impl-marketing P16; design-marketing §9 Events, EventDetail, RegistrationSetup) ===== -->
+    <!-- hemp: mr-mantle:data-statement/EventRegistration#dowqg -->
     <entity entity-name="RegistrationEvent" package="mantle.work.registration" cache="never">
         <description>An event an internal organization offers registration for: the organization kept for a Commons event, whose owner
             is a person (impl-marketing F107). Made once, by an events manager of the organization who may edit the event
@@ -133,6 +134,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="REG_EVENT_ORG"><index-field name="organizationPartyId"/></index>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/EventRegistration#dvyre -->
     <entity entity-name="EventRegistrationOffer" package="mantle.work.registration" cache="never">
         <description>One occurrence's registration offer: the event (a series names one of its occurrences by the start its rule
             gives it, occurrenceStart; an event that does not repeat, its own start), its public title and description, the window,
@@ -220,6 +222,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/EventRegistration#d7s7n -->
     <entity entity-name="EventTicketType" package="mantle.work.registration" cache="never">
         <description>A kind of place an offer sells or gives: free, or a ticket product of the organization (linked to the event by
             WorkEffortProduct, typeEnumId WeptSales) priced by the product's own prices (the Commerce and Sales price authority; no
@@ -300,6 +303,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="createdByUserId" related="userId"/></relationship>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/EventRegistration#dq6fz -->
     <entity entity-name="EventRegistration" package="mantle.work.registration" cache="never">
         <description>One attendee's place on an offer (design §14.1): its ticket type, the attendee and the buyer, its state and, while
             held, when the hold ends. The places that take a seat (held while the hold lasts, pending the order's approval, confirmed)
@@ -329,6 +333,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="paymentId" type="id"/>
         <field name="marketingCampaignId" type="id"/>
         <field name="formResponseId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/EventRegistration#dxqgj -->
         <field name="termsRevision" type="number-integer"/>
         <field name="credentialHash" type="text-medium"/>
         <field name="credentialRevision" type="number-integer"/>
@@ -412,6 +417,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ===== end of Marketing P16 ===== -->
     <!-- ===== Marketing P17: registrations, tickets and payment (impl-marketing P17; design-marketing §9 Registrations, RegistrationDetail,
         §13 Register and Registration, §14.1) ===== -->
+    <!-- hemp: mr-mantle:data-statement/EventRegistration#dn8q1 -->
     <entity entity-name="EventReservation" package="mantle.work.registration" cache="never">
         <description>One request for places on an offer (a visitor's on PASS Register, or a staff entry): its buyer and their address, the
             request key whose repeat answers the first result (unique per offer), the terms revision accepted when it was completed, the
@@ -461,6 +467,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="createdByUserId" related="userId"/></relationship>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/EventRegistration#dxqgj -->
     <entity entity-name="EventRegistrationTerms" package="mantle.work.registration" cache="never">
         <description>The words a registrant accepted (P16 review): the offer's terms, cancellation terms and consent text at one terms
             revision, written once when the first registration accepts that revision, so a later change of the offer never changes
@@ -546,6 +553,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <!-- ===== end of Marketing P17 ===== -->
     <!-- ===== Marketing P18: check-in (impl-marketing P18; design-marketing §9 CheckIn, RegistrationDetail's Attendance, §14.1) ===== -->
+    <!-- hemp: mr-mantle:data-statement/EventRegistration#djuvp -->
     <entity entity-name="EventAttendance" package="mantle.work.registration" cache="never">
         <description>The attendance fact of one registration (design §9 CheckIn): written once, at its first check-in, so a second scan or
             a retry answers this first result. How it was admitted: by its entry code (at a door tablet or by staff), by staff who found

@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Place an order" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/PlaceOrder#a285y"/>
+    <link type="designs" ref="story/PlaceOrder#afvi5"/>
+    <link type="implements" artifact="service:mantle.order.OrderServices.place#Order"/>
+    <link type="implements" artifact="seca:component://mr-mantle/service/OrderReturn.secas.xml#OrderPlacedSendEmail"/>
+    <link type="implements" artifact="seca:component://mr-mantle/service/OrderReturn.secas.xml#OrderPlacedStoreConfirmation"/>
+    <link type="implements" artifact="seca:component://mr-mantle/service/SalesOrder.secas.xml#OrderPlacedSalesConfirmation"/>
+    <link type="implements" artifact="seca:component://mr-mantle/service/OrderReturn.secas.xml#OrderPlacedAutoApprove"/>
+    <trigger>A customer, a clerk or another process places an open order.</trigger>
+    <step id="t5mn3"><text>Refuse a sales quote; it becomes an order only when the customer accepts it.</text></step>
+    <step id="t2p30"><text>Check that the promotions on it may still be used.</text></step>
+    <step id="t57ui"><text>Set the order as placed, with the date.</text></step>
+    <step id="t3jbe"><text>Reserve stock for it where reservation is set to happen when an order is
+        placed.</text></step>
+    <step id="t5fd6"><text>If stock is required and not all of it is available, refuse and undo
+        everything.</text></step>
+    <step id="tynki"><text>Try to approve the order at once, unless the store waits a while first.</text></step>
+    <step id="tymym"><text>Send the customer the confirmation set for the store or the seller.</text></step>
+</process-outline>

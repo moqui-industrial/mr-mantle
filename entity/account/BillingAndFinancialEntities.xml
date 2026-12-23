@@ -84,6 +84,7 @@ along with this software (see the LICENSE.md file). If not, see
     collection activities, payment promises and disputes; dunning levels, runs and notices; invoice-only schedules and
     their occurrences. -->
     <!-- ========== Credit ========== -->
+    <!-- hemp: mr-mantle:data-statement/CustomerCredit#dydh7 -->
     <entity entity-name="CustomerCreditPolicy" package="mantle.account.billing" cache="never">
         <description>An organization's credit policy for a customer, or its default for customers without their own (no
             customerPartyId), as effective-dated rows with audit-logged fields: the limit on exposure in the policy currency,
@@ -93,10 +94,13 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="organizationPartyId" type="id" enable-audit-log="true"/>
         <field name="customerPartyId" type="id" enable-audit-log="true"/>
         <field name="currencyUomId" type="id" enable-audit-log="true"/>
+        <!-- hemp: mr-mantle:data-statement/CustomerCredit#dydh7 -->
         <field name="creditLimit" type="currency-amount" enable-audit-log="true">
             <description>The most exposure allowed; empty for no amount limit.</description></field>
+        <!-- hemp: mr-mantle:data-statement/CustomerCredit#dydh7 -->
         <field name="overdueDaysLimit" type="number-integer" enable-audit-log="true">
             <description>The most days the oldest unpaid invoice may be past due; empty for no limit.</description></field>
+        <!-- hemp: mr-mantle:data-statement/CustomerCredit#dydh7 -->
         <field name="actionEnumId" type="id" enable-audit-log="true"/>
         <field name="fromDate" type="date-time" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
@@ -126,6 +130,7 @@ along with this software (see the LICENSE.md file). If not, see
         manager in one action (release#CreditHold), with the facts it was decided on here, keyed by its decision. The order's
         enterer and placer are contributors of the step and do not release it unless the organization allows self-approval. A
         release stands while the approval holds (Approvals.js holds: not past its decision's expireDate). -->
+    <!-- hemp: mr-mantle:data-statement/CustomerCredit#dx9qm -->
     <entity entity-name="CreditHoldRelease" package="mantle.account.billing" cache="never">
         <description>The facts a credit hold's release (an ApprovalDecision of kind AakCreditHold) was decided on: the hold,
             the customer, the exposure and the limit then, in the currency of the customer's policy. Until when it stands is the
@@ -135,6 +140,7 @@ along with this software (see the LICENSE.md file). If not, see
             organization filter of the release</description></field>
         <field name="orderHoldReasonId" type="id"/>
         <field name="customerPartyId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/CustomerCredit#dx9qm -->
         <field name="exposureAmount" type="currency-amount"/>
         <field name="creditLimit" type="currency-amount"/>
         <field name="currencyUomId" type="id"/>
@@ -162,15 +168,19 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ========================================================= -->
     <!-- mantle.account.financial -->
     <!-- ========================================================= -->
+    <!-- hemp: mr-mantle:data-statement/FinancialAccount#d9ryc -->
     <entity entity-name="FinancialAccount" package="mantle.account.financial" short-alias="financialAccounts" cache="never">
         <field name="finAccountId" type="id" is-pk="true"/>
+        <!-- hemp: mr-mantle:data-statement/FinancialAccount#d9ryc -->
         <field name="finAccountTypeId" type="id"/>
         <field name="statusId" type="id" enable-audit-log="true"/>
         <field name="finAccountName" type="text-medium"/>
         <field name="finAccountCode" type="text-medium" encrypt="true"/>
         <field name="finAccountPin" type="text-medium" encrypt="true"/>
+        <!-- hemp: mr-mantle:data-statement/FinancialAccount#d9ryc -->
         <field name="organizationPartyId" type="id">
             <description>The internal organization Party that is liable for the account.</description></field>
+        <!-- hemp: mr-mantle:data-statement/FinancialAccount#d9ryc -->
         <field name="ownerPartyId" type="id" enable-audit-log="update"/>
         <field name="postToGlAccountId" type="id"/>
         <field name="fromDate" type="date-time"/>
@@ -179,8 +189,10 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="currencyUomId" type="id"/>
         <field name="negativeBalanceLimit" type="currency-amount" enable-audit-log="true" default="0">
             <description>A positive number restricting how far the account can go negative, defaults to zero.</description></field>
+        <!-- hemp: mr-mantle:data-statement/FinancialAccount#dxq6d -->
         <field name="actualBalance" type="currency-amount">
             <description>Calculated as the sum of FinancialAccountTrans.amount</description></field>
+        <!-- hemp: mr-mantle:data-statement/FinancialAccount#dxq6d -->
         <field name="availableBalance" type="currency-amount">
             <description>Calculated as actualBalance minus sum of outstanding FinancialAccountAuth.amount</description></field>
         <field name="replenishPaymentId" type="id"/>
@@ -233,6 +245,7 @@ along with this software (see the LICENSE.md file). If not, see
         </master>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/FinancialAccount#dxq6d -->
     <entity entity-name="FinancialAccountAuth" package="mantle.account.financial" cache="never">
         <field name="finAccountAuthId" type="id" is-pk="true"/>
         <field name="finAccountId" type="id"/>
@@ -257,8 +270,10 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
     -->
 
+    <!-- hemp: mr-mantle:data-statement/FinancialAccount#dln8m -->
     <entity entity-name="FinancialAccountTrans" package="mantle.account.financial" create-only="true" cache="never">
         <field name="finAccountTransId" type="id" is-pk="true"/>
+        <!-- hemp: mr-mantle:data-statement/FinancialAccount#dln8m -->
         <field name="finAccountTransTypeEnumId" type="id"/>
         <field name="finAccountId" type="id"/>
         <field name="finAccountAuthId" type="id"><description>Only set for withdrawals based on an auth.</description></field>
@@ -284,6 +299,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="performedByUserId" type="id"/>
         <field name="acctgTransResultEnumId" type="id" create-only="false"/>
         <field name="reversedByTransId" type="id" create-only="false"/>
+        <!-- hemp: mr-mantle:data-statement/FinancialAccount#dln8m -->
         <field name="reverseOfTransId" type="id"/>
         <field name="comments" type="text-medium"/>
         <field name="externalId" type="text-short"/>

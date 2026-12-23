@@ -16,6 +16,7 @@
 // the store's effective view-allow category (a store with one shows only its members and their descendants' members; an
 // empty one shows nothing) and, given a site, an enabled `shop` mount of the site naming the store. Purchasable adds the
 // purchase-allow category. Rows with no kind are published (made before P3); a store with no rows publishes nothing.
+// hemp: mr-mantle:process/PublishProducts
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const stores = ec.resource.script("component://mr-mantle/service/mantle/product/StoreAdmin.js")
 const {find, one, rows, denied, call, ms, active, dateText, access} = lib

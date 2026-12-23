@@ -12,6 +12,7 @@
       <script>result = ec.resource.script("component://mr-mantle/service/mantle/forum/Forum.js").execute("getPreferences", input)</script>
     </actions>
   </service>
+  <!-- hemp: mr-mantle:process/NotifyMembers -->
   <service verb="set" noun="Preferences" authenticate="anonymous-all" allow-remote="false">
     <in-parameters>
       <parameter name="input" type="Map"/>
@@ -56,6 +57,7 @@
       <script>result = ec.resource.script("component://mr-mantle/service/mantle/forum/Forum.js").execute("inspectOptOut", input)</script>
     </actions>
   </service>
+  <!-- hemp: mr-mantle:interface/ForumMail -->
   <service verb="apply" noun="OptOut" authenticate="anonymous-all" allow-remote="false">
     <in-parameters>
       <parameter name="input" type="Map"/>
@@ -100,6 +102,7 @@
       <script>result=ec.resource.script('component://mr-mantle/service/mantle/forum/Forum.js').execute('resolveDelivery',input || {})</script>
     </actions>
   </service>
+  <!-- hemp: mr-mantle:interface/ForumMail -->
   <service verb="store" noun="Route" authenticate="anonymous-all" allow-remote="false">
     <in-parameters>
       <parameter name="input" type="Map"/>
@@ -155,6 +158,7 @@
       <script>result=ec.resource.script('component://mr-mantle/service/mantle/forum/Forum.js').execute('retryInbound',input || {})</script>
     </actions>
   </service>
+  <!-- hemp: mr-mantle:interface/ForumMail mr-mantle:process/PostByMail -->
   <service verb="process" noun="Inbound" authenticate="anonymous-all" allow-remote="false">
     <implements service="org.moqui.EmailServices.process#EmailEca"/>
     <description>The forum's email ECA: a stored inbound email addressed to a forum route becomes a reply or new topic by
@@ -214,6 +218,7 @@
       ]]></script>
     </actions>
   </service>
+  <!-- hemp: mr-mantle:process/PostByMail -->
   <service verb="process" noun="JunkInbound" authenticate="false" allow-remote="false">
     <description>A message the mail listener stored in a Junk folder, when it is to a forum address: processed as
       process#Inbound does with the spam verdict, from the stored message (its header fields and text; its files are not
@@ -228,6 +233,7 @@
       ]]></script>
     </actions>
   </service>
+  <!-- hemp: mr-mantle:process/PostByMail -->
   <service verb="claim" noun="HeldMail" authenticate="anonymous-all" allow-remote="false">
     <description>Operation claimHeldMail: a message to a mailing list that was held because its sender's address was no
       account's is posted as the signed-in account whose verified address sent it, by the token of the link the sender was
@@ -251,6 +257,7 @@
       ]]></script>
     </actions>
   </service>
+  <!-- hemp: mr-mantle:process/PostByMail -->
   <service verb="expire" noun="HeldMail" authenticate="false" allow-remote="false">
     <description>A job: held messages nobody claimed in 30 days are dropped, their text and their review items with them;
       claimed and dropped messages lose their sender's address, name and subject once their 30 days are over (cleared). The
@@ -263,6 +270,7 @@
       ]]></script>
     </actions>
   </service>
+  <!-- hemp: mr-mantle:process/PostByMail -->
   <service verb="invite" noun="ListMembers" authenticate="anonymous-all" allow-remote="false">
     <description>Operation inviteListMembers: each address (at most 500 a call) is mailed an invitation to a mailing list (a
       category in list mode), by the list's owners. Redeeming it (redeem#Invitation, by the account with that address
@@ -278,6 +286,7 @@
       <script>result=ec.resource.script('component://mr-mantle/service/mantle/forum/Forum.js').execute('inviteListMembers',input || {})</script>
     </actions>
   </service>
+  <!-- hemp: mr-mantle:process/PostByMail -->
   <service verb="post" noun="Inbound" authenticate="false" allow-remote="false">
     <description>Worker step of process#Inbound, called in its own transaction: posts as the verified sender.</description>
     <in-parameters>

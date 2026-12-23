@@ -24,6 +24,7 @@
 // - decisions: a target's requests and decisions, newest first, for a reader of its organization.
 //
 // Refusals carry reason codes (EntityLib.js denied).
+// hemp: mr-mantle:process/ApproveMarketing
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const marketingAccess = ec.resource.script("component://mr-mantle/service/mantle/marketing/MarketingAccess.js")
 const {find, one, rows, denied, call} = lib

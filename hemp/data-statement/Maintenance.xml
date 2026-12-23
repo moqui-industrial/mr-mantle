@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<data-concept title="Maintenance" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <statement id="dks3c">
+        <text>Maintenance Work Order is for one piece of equipment or one facility, and has its kind, its outcome
+            and the state it left the equipment in.</text>
+        <link type="designs" ref="story/MaintainAssets#axthm"/>
+        <link type="designs" ref="story/MaintainAssets#ayalo"/>
+        <link type="implements" artifact="entity:mantle.work.maintenance.MaintenanceWorkOrder"/>
+        <link type="implements" artifact="field:mantle.work.maintenance.MaintenanceWorkOrder.dispositionEnumId"/>
+    </statement>
+    <statement id="dsedx">
+        <text>Equipment has the history of its maintenance.</text>
+        <link type="designs" ref="story/MaintainAssets#av398"/>
+        <link type="implements" artifact="entity:mantle.product.maintenance.AssetMaintenance"/>
+    </statement>
+    <statement id="d2o6h">
+        <text>Maintenance Plan has terms, each for a time: every so many days, weeks, months or years, or after so
+            much use.</text>
+        <link type="designs" ref="story/PlanMaintenance#ax5zg"/>
+        <link type="implements" artifact="entity:mantle.work.maintenance.MaintenanceSchedule"/>
+        <link type="implements" artifact="entity:mantle.work.maintenance.MaintenanceScheduleTerm"/>
+        <link type="implements" artifact="field:mantle.work.maintenance.MaintenanceScheduleTerm.triggerEnumId"/>
+    </statement>
+    <statement id="d3xl8">
+        <text>Due date of a plan is recorded once, with the work order made for it, or why it was skipped.</text>
+        <link type="designs" ref="story/PlanMaintenance#akjst"/>
+        <link type="implements" artifact="entity:mantle.work.maintenance.MaintenanceOccurrence"/>
+    </statement>
+    <statement id="dcpx0">
+        <text>Meter reading has its value, its time and who took it, and is never overwritten.</text>
+        <link type="designs" ref="story/PlanMaintenance#aplr3"/>
+        <link type="implements" artifact="entity:mantle.product.maintenance.AssetMeter"/>
+    </statement>
+    <statement id="dj6y7">
+        <text>Equipment can have registrations and licenses with their dates.</text>
+        <link type="designs" ref="story/PlanMaintenance#a7p46"/>
+        <link type="implements" artifact="entity:mantle.product.maintenance.AssetRegistration"/>
+    </statement>
+</data-concept>

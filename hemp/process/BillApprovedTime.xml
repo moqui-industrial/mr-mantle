@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Approved time and expenses become an invoice" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/BillCustomers#auro8"/>
+    <link type="designs" ref="story/BillCustomers#amjy9"/>
+    <link type="designs" ref="story/RunProjects#aoxog"/>
+    <link type="designs" ref="story/ClaimExpenses#ah9og"/>
+    <link type="implements" artifact="service:mantle.account.InvoiceServices.find#ApprovedTimeBilling"/>
+    <link type="implements" artifact="service:mantle.account.InvoiceServices.create#InvoiceFromApprovedTime"/>
+    <link type="implements" artifact="service:mantle.account.InvoiceServices.create#ProjectInvoiceItems"/>
+    <link type="implements" artifact="service:mantle.work.ProjectBillingServices.create#ProjectInvoice"/>
+    <link type="code" file="service/mantle/account/ApprovedTimeBilling.js"/>
+    <trigger>A person bills a project.</trigger>
+    <step id="twm21"><text>Find the time entries of approved timesheets, and the expenses, that no invoice to the
+        customer has yet.</text></step>
+    <step id="tynw0"><text>Lock them and check them again, so that no entry is billed twice; an entry without a rate
+        is refused.</text></step>
+    <step id="tzta2"><text>Make an item for each entry, or one for each worker or for all, as asked, at the
+        customer's rate.</text></step>
+    <step id="tyhn1"><text>Add the expenses that the customer bears.</text></step>
+    <step id="t2905"><text>For a project billed by milestones, add the agreed share of the order item for each
+        milestone reached.</text></step>
+    <step id="tood9"><text>Record on each entry the invoice item that billed it, which also keeps its timesheet from
+        being reopened.</text></step>
+</process-outline>

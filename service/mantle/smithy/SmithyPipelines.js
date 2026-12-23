@@ -17,6 +17,7 @@
  *   of a site that no longer mounts Smithy, sends no webhook and pushes to no mirror.
  * Entity access is privileged here; every operation passes the evaluator first.
  */
+// hemp: mr-mantle:process/AcceptChange
 kit => {
     const {core, methods, flag, text, writer} = kit
     const {M, forum, RANK} = core

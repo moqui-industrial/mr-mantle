@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Turn a request for a quote into a quote" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/QuotePrices#afrm2"/>
+    <link type="designs" ref="story/QuotePrices#aezvr"/>
+    <link type="designs" ref="story/QuotePrices#aw1hv"/>
+    <link type="implements" artifact="service:mantle.order.SalesQuoteServices.create#QuoteRequest"/>
+    <link type="implements" artifact="service:mantle.order.SalesQuoteServices.create#QuoteRequestFromEmail"/>
+    <link type="implements" artifact="service:mantle.order.SalesQuoteServices.create#QuoteFromRequest"/>
+    <link type="implements" artifact="service:mantle.order.SalesQuoteServices.decline#QuoteRequest"/>
+    <link type="implements" artifact="service:mantle.order.SalesQuoteServices.notify#RepairToQuote"/>
+    <link type="implements" artifact="seca:component://mr-mantle/service/SalesQuoteRequest.secas.xml#SalesRepairToQuote"/>
+    <link type="code" file="service/mantle/order/SalesQuoteRequests.js"/>
+    <trigger>A mail comes to a sales team's address, or someone records what a customer asks for.</trigger>
+    <step id="tufjq"><text>Make one request of a message, however often it arrives, and file the message on
+        it.</text></step>
+    <step id="tikio"><text>Match the sender to an account or a contact of one; never make a new party.</text></step>
+    <step id="thjfl"><text>If the organization's policy says so, confirm the receipt to a sender who was
+        matched.</text></step>
+    <step id="tr7ul"><text>Make the quote from the lines chosen, each linked to the request's line it
+        answers.</text></step>
+    <step id="t0ymp"><text>Or cancel the request with a reason, and tell the customer if wanted.</text></step>
+    <step id="tiny6"><text>When customer service decides that a repair is to be paid by the customer, tell the
+        organization's sales team, so that it quotes the repair.</text></step>
+</process-outline>

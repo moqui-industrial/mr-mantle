@@ -12,6 +12,7 @@
  *   the branch is another.
  * Entity access is privileged here.
  */
+// hemp: mr-mantle:process/AcceptChange
 kit => {
     const {core, methods, flag, text, writer, handleOf} = kit
     const {M, GIT, forum, RANK} = core

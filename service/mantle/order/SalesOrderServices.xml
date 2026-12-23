@@ -214,6 +214,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="shipmentIds" from="out.shipmentIds"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ApproveOrder -->
     <service verb="approve" noun="SalesOrder" allow-remote="false">
         <description>Approve a placed sales order the caller sees (theirs, their team's, the organization's for SALES_TEAM_VIEW, or
             awaiting approval for SALES_ORDER_APPROVE), at the revision read: SALES_ORDER_APPROVE where the seller's approval setting

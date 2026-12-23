@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-story title="Members and Repository Maintainers work on public code together"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>Repositories open to the public, on top of the framework's git hosting. How changes are pushed,
+        reviewed and merged is the same there.</description>
+    <activity id="a5hku" actors="Member">
+        <action>asks for a group for their project</action>
+    </activity>
+    <activity id="ac8wm" actors="RepositoryMaintainer">
+        <action>creates a repository in the group, or brings one from GitHub with its issues</action>
+    </activity>
+    <activity id="a2y1k" actors="RepositoryMaintainer">
+        <action>gives others a role in the group or the repository</action>
+    </activity>
+    <break/>
+    <activity id="a8qvw" actors="Member">
+        <action>reports a bug or asks for a change</action>
+    </activity>
+    <activity id="agfu4" actors="Member">
+        <condition>If it is about security</condition>
+        <action>reports it so that only the owners read it</action>
+    </activity>
+    <activity id="ai9w5" actors="RepositoryMaintainer">
+        <action>labels and assigns issues, and plans them for a milestone</action>
+    </activity>
+    <activity id="a4cnb" actors="Member">
+        <action>changes the code in a copy of their own and proposes the change</action>
+    </activity>
+    <activity id="ad3j8" actors="Member">
+        <condition>If the repository asks for it</condition>
+        <action>signs the contributor agreement</action>
+    </activity>
+    <activity id="a79yi" actors="RepositoryMaintainer Member">
+        <action>review the change and discuss it line by line</action>
+    </activity>
+    <activity id="a6ngs" actors="RepositoryMaintainer">
+        <condition>If the change comes from outside</condition>
+        <action>allows the pipeline to run on it</action>
+    </activity>
+    <activity id="af336" actors="RepositoryMaintainer">
+        <condition>When the change is good</condition>
+        <action>merges it</action>
+    </activity>
+    <activity id="aymlw" actors="RepositoryMaintainer">
+        <action>publishes a release with its notes and files</action>
+    </activity>
+    <activity id="agtnr" actors="Member">
+        <condition>If they worked on it at GitHub before</condition>
+        <action>claims what was imported under their name</action>
+    </activity>
+    <break/>
+    <activity id="aud6e" actors="SiteOwner">
+        <action>sets who may create groups and repositories, and how much each may hold</action>
+    </activity>
+    <activity id="apc6p" actors="SiteOwner">
+        <condition>When a group is asked for</condition>
+        <action>approves it, or refuses it with a reason</action>
+    </activity>
+    <activity id="awbld" actors="RepositoryMaintainer">
+        <action>decides who sees a group or repository, moves it, archives it or deletes it</action>
+    </activity>
+    <activity id="aizfd" actors="RepositoryMaintainer">
+        <condition>If contributions need it</condition>
+        <action>asks those who contribute to sign an agreement</action>
+    </activity>
+    <activity id="abopg" actors="Moderator RepositoryMaintainer">
+        <condition>If a group or repository breaks the rules</condition>
+        <action>hide it from everyone but its owners</action>
+    </activity>
+</process-story>

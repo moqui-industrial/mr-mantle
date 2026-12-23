@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Have a supplier ship to the customer" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/ManageOrders#agsr3"/>
+    <link type="designs" ref="story/BuyProducts#afke1"/>
+    <link type="designs" ref="story/BuyProducts#a5i35"/>
+    <link type="implements" artifact="service:mantle.order.DropShipServices.route#OrderItemToDropShip"/>
+    <link type="implements" artifact="seca:component://mr-mantle/service/DropShip.secas.xml#OrderApprovedDropShip"/>
+    <link type="implements" artifact="service:mantle.order.DropShipServices.handle#OrderApprovedDropShip"/>
+    <link type="implements" artifact="service:mantle.order.OrderServices.create#DropShipPurchaseOrder"/>
+    <link type="implements" artifact="service:mantle.order.DropShipServices.send#DropShipPurchaseOrder"/>
+    <link type="implements" artifact="service:mantle.order.OrderServices.finalize#DropShipPurchaseOrder"/>
+    <link type="implements" artifact="service:mantle.order.SupplierPortalServices.report#DropShipDelivery"/>
+    <trigger>A sales order with items routed to a supplier's drop-ship facility is approved.</trigger>
+    <step id="tazqs"><text>Create one purchase order for each part and supplier, at the supplier's price, with each
+        line linked to the customer's.</text></step>
+    <step id="tu484"><text>Place it, and approve it unless a purchase approval is needed.</text></step>
+    <step id="tdi17"><text>Send it by the connection set for the facility, otherwise by mail.</text></step>
+    <step id="tltqn"><text>Keep what the supplier reports it has shipped, for the buyer to look at.</text></step>
+    <step id="tt0qc"><text>When the buyer confirms it, record the delivery without taking it into stock, and the
+        shipment to the customer as packed and shipped.</text></step>
+    <step id="t3eaz"><text>Invoice the customer, move the cost to the cost of goods sold, and complete the purchase
+        order when all of it is delivered.</text></step>
+</process-outline>

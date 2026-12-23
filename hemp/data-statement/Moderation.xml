@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<data-concept title="Moderation" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <statement id="dv88m">
+        <text>Review item is one thing to decide: a held or reported post, a held mail, a new member, a repository
+            or a group.</text>
+        <link type="designs" ref="story/ModerateForum#ane7m"/>
+        <link type="designs" ref="story/ModerateForum#atx15"/>
+        <link type="implements" artifact="entity:mantle.forum.ForumReviewItem"/>
+    </statement>
+    <statement id="dmlgc">
+        <text>Review item can have reports, one from each member, with the text as it was.</text>
+        <link type="designs" ref="story/ModerateForum#azvni"/>
+        <link type="implements" artifact="entity:mantle.forum.ForumReviewReport"/>
+    </statement>
+    <statement id="dm6yx">
+        <text>Appeal is a review item that names the one it is about.</text>
+        <link type="designs" ref="story/ModerateForum#awmge"/>
+        <link type="implements" artifact="field:mantle.forum.ForumReviewItem.linkedReviewId"/>
+    </statement>
+    <statement id="d89jb">
+        <text>Each action of a moderator is kept with its reason.</text>
+        <link type="designs" ref="story/ModerateForum#a9w0p"/>
+        <link type="designs" ref="story/ModerateForum#ane7m"/>
+        <link type="implements" artifact="entity:mantle.forum.ForumModerationAction"/>
+    </statement>
+    <statement id="du4pb">
+        <text>Sanction silences or suspends a member in a site or a category, for a time or without an end.</text>
+        <link type="designs" ref="story/ModerateForum#ann4s"/>
+        <link type="implements" artifact="entity:mantle.forum.ForumSanction"/>
+    </statement>
+    <statement id="d8khn">
+        <text>Member has a level of trust in a site, by what they read and wrote or as set by an owner.</text>
+        <link type="designs" ref="story/ModerateForum#ag0tb"/>
+        <link type="implements" artifact="entity:mantle.forum.ForumMemberState"/>
+    </statement>
+    <statement id="ds156">
+        <text>Site has rules that look for words or patterns and block, hold, report or hide them.</text>
+        <link type="designs" ref="story/ModerateForum#akxxz"/>
+        <link type="implements" artifact="entity:mantle.forum.ForumRule"/>
+    </statement>
+    <statement id="dm3na">
+        <text>Site has a policy with its limits, kept in versions, and one for how long things are kept.</text>
+        <link type="designs" ref="story/ModerateForum#akxxz"/>
+        <link type="designs" ref="story/ModerateForum#aprxs"/>
+        <link type="implements" artifact="entity:mantle.forum.ForumPolicy"/>
+        <link type="implements" artifact="entity:mantle.forum.ForumRetentionPolicy"/>
+    </statement>
+</data-concept>

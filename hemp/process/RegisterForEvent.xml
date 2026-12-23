@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Register for an event" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/HoldEvents#a4nhs"/>
+    <link type="designs" ref="story/HoldEvents#aazmu"/>
+    <link type="designs" ref="story/HoldEvents#aa6ao"/>
+    <link type="designs" ref="story/HoldEvents#akh3w"/>
+    <link type="designs" ref="story/HoldEvents#a6s2t"/>
+    <link type="designs" ref="story/HoldEvents#aj3ox"/>
+    <link type="designs" ref="story/HoldEvents#a8ccu"/>
+    <link type="designs" ref="story/HoldEvents#anz9y"/>
+    <link type="designs" ref="story/HoldEvents#a6f1e"/>
+    <link type="designs" ref="story/HoldEvents#aghbj"/>
+    <link type="implements" artifact="service:mantle.work.EventRegistrationServices.publish#Registration"/>
+    <link type="implements" artifact="service:mantle.work.EventRegistrationServices.reserve#Registration"/>
+    <link type="implements" artifact="service:mantle.work.EventRegistrationServices.complete#Registration"/>
+    <link type="implements" artifact="service:mantle.work.EventRegistrationServices.start#RegistrationPayment"/>
+    <link type="implements" artifact="service:mantle.work.EventRegistrationServices.confirm#Registration"/>
+    <link type="implements" artifact="service:mantle.work.EventRegistrationServices.cancel#Registration"/>
+    <link type="implements" artifact="service:mantle.work.EventRegistrationServices.run#RegistrationHolds"/>
+    <link type="implements" artifact="service:mantle.work.EventRegistrationServices.offer#WaitlistPlaces"/>
+    <link type="implements" artifact="service:mantle.work.EventRegistrationServices.handle#RegistrationOrderStatus"/>
+    <link type="implements" artifact="service:mantle.work.EventRegistrationServices.invoice#RegistrationOrder"/>
+    <link type="implements" artifact="service:mantle.work.EventRegistrationServices.run#RegistrationNotices"/>
+    <link type="implements" artifact="seca:component://mr-mantle/service/EventRegistration.secas.xml#EventRegistrationOrderStatus"/>
+    <link type="implements" artifact="seca:component://mr-mantle/service/EventRegistration.secas.xml#EventRegistrationApprovedInvoice"/>
+    <trigger>Someone asks for places at an event whose registration is open.</trigger>
+    <step id="t4j8o"><text>Open the registration only when nothing is missing, such as seats, a price for each paid
+        ticket or a way to pay.</text></step>
+    <step id="tdae4"><text>Hold all the places together for a set time, or put all of them on the waiting list;
+        never some of them.</text></step>
+    <step id="tt69o"><text>Take the attendees' names, the answers and the terms at the revision shown, while the
+        places are held.</text></step>
+    <step id="toh09"><text>Confirm free places at once.</text></step>
+    <step id="t53q8"><text>For paid places, make one order and one payment; the approval of the order confirms the
+        places, sends the tickets and has them invoiced.</text></step>
+    <step id="t87ue"><text>If the payment succeeds after the hold ended, give no place, and leave it to a
+        person.</text></step>
+    <step id="temk8"><text>When a hold ends, free the places and offer them to the waiting list in its order, each
+        with a hold of its own.</text></step>
+    <step id="tt56m"><text>On a cancellation, free the place once, end its ticket, and pay back what the terms that
+        were accepted say.</text></step>
+    <step id="t45r2"><text>Send the notices the organizer set, before the start, after the end or on a change, once
+        for each registration.</text></step>
+</process-outline>

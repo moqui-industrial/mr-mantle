@@ -99,6 +99,7 @@ along with this software (see the LICENSE.md file). If not, see
     (F67), linked to the case by RequestRecord; its completion tells the case's agent (WarrantyRepairFinished) and resolves
     nothing (SupportWarranty.eecas.xml). Named to load after RequestEntities, ProductAssetEntities, PartyEntities and
     AccountingAccountEntities, whose enumeration types its seeds use (F150). -->
+    <!-- hemp: mr-mantle:data-statement/Request#dxs1y -->
     <entity entity-name="WarrantyClaim" package="mantle.request.support" cache="never">
         <description>What only a warranty claim has: its evidence's revision, written by WarrantyServices with the claim's first
             evidence. A claim without it is at revision 0.</description>

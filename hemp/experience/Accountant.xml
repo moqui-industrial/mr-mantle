@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<experience-story actor="Accountant" title="The last days of the month" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>A draft of a common month end, for accountants to correct.</description>
+    <paragraph id="pmw8x">
+        <text>On the last day Accountant takes the bank's statement and goes through what does not match: a fee
+            nobody recorded, and a customer who paid two invoices in one amount.</text>
+        <link type="experience" ref="story/ManageCash#augba"/>
+    </paragraph>
+    <paragraph id="pxymp">
+        <text>Three deliveries came without a bill so far. Accountant records what they will cost, so that the month
+            carries it.</text>
+        <link type="experience" ref="story/PayBills#az2um"/>
+        <link type="experience" ref="story/ClosePeriod#ad1zy"/>
+    </paragraph>
+    <paragraph id="pdtc9">
+        <text>The value of the stock and the ledger differ by a small amount. It leads to a receipt recorded with
+            the wrong price, and a correction puts it right.</text>
+        <link type="experience" ref="story/AccountForAssets#awryc"/>
+        <link type="experience" ref="story/ClosePeriod#ayldf"/>
+    </paragraph>
+    <paragraph id="piuyn">
+        <text>On the third working day Controller reads the statements, asks about two figures and closes the
+            month.</text>
+        <link type="experience" ref="story/ClosePeriod#ak9zw"/>
+        <link type="experience" ref="story/ClosePeriod#ay1uv"/>
+    </paragraph>
+</experience-story>

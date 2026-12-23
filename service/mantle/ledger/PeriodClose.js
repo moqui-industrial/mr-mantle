@@ -2,6 +2,7 @@
 // close#FinancialTimePeriod, the closing entries and the period's GL summary rows at once, and the audited reopen. Each
 // checklist row is a PeriodCloseCheck enumeration naming its service, so another source adds a row with its own service;
 // the standard rows are the functions of checks below.
+// hemp: mr-mantle:process/ClosePeriodBooks
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/AccountingPolicy.js")
 const {find, one, rows, map, call, ms, display, denied} = lib
 const T = "mantle.ledger.transaction.AcctgTrans"

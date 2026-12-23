@@ -765,6 +765,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/SettleReturn -->
     <service verb="process" noun="ReturnItemResponses">
         <description>
             Process responses for items with statuses other than Created, Requested, or Cancelled (respond#ReturnItems).
@@ -1772,6 +1773,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="reason"/>
         </in-parameters>
     </service>
+    <!-- hemp: mr-mantle:process/SettleReturn -->
     <service verb="preview" noun="ReturnSettlement" allow-remote="false">
         <description>What settle#Return would do, changing nothing: each item with its authorized, received, settled and
             eligible quantity and amount, its response, the original invoice line and the receipt it links; the lines of
@@ -1805,6 +1807,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>for (const field of Object.keys(answer)) context[field] = answer[field]</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ReturnToSupplier mr-mantle:process/SettleReturn -->
     <service verb="settle" noun="Return" allow-remote="false" transaction="ignore">
         <description>Settle a return as previewed (preview#ReturnSettlement), all or nothing, under lock (the organization,
             the return, its items). Refuses a request whose preview version no longer matches (RECEIPT_CHANGED), more than
@@ -1850,6 +1853,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <!-- ===== supplier returns from receipts (design-purchasing PUR-RETURN, Purchasing's contract built by Warehouse P14;
         impl-warehouse F32) and a return's files (CX-RECORD-HOSTS) ===== -->
+    <!-- hemp: mr-mantle:process/ReturnToSupplier -->
     <service verb="find" noun="ReturnableReceipts" allow-remote="false">
         <description>Purchasing's supplier return eligibility (design-purchasing NewSupplierReturn, PUR-RETURN): the purchase
             receipts of the user's organizations (the order part's buying organization, FacilityScope.js) by supplier, order,
@@ -1888,6 +1892,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="receiptRowsTruncated" from="found.receiptRowsTruncated"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ReturnToSupplier -->
     <service verb="add" noun="ReceiptToReturn" allow-remote="false">
         <description>Add part of a purchase receipt to a supplier return (PUR-RETURN): a ReturnItem of the receipt's order
             line and product linked to the receipt (assetReceiptId) and the stock it sends back (assetId: the one given, which
@@ -1973,6 +1978,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <!-- ===== Purchasing's supplier returns (design-purchasing §9 Returns and ReturnDetail, PUR-RETURN; impl-purchasing P8;
         PurchaseReturns.js) ===== -->
+    <!-- hemp: mr-mantle:process/ReturnToSupplier -->
     <service verb="authorize" noun="SupplierReturn" allow-remote="false">
         <description>The buyer's authorization of a supplier return (design-purchasing ReturnDetail, crosscut §3.18 Purchasing
             row): a created or requested return with items is approved (approve#Return, whose ReturnApprovedProcess makes the
@@ -1993,6 +1999,7 @@ along with this software (see the LICENSE.md file). If not, see
                     .authorize(context)"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ReturnToSupplier -->
     <service verb="create" noun="ReplacementOrder" allow-remote="false">
         <description>A replacement for what a supplier return sends back (design-purchasing ReturnDetail, PUR-RETURN): a purchase
             order of the return's organization from its supplier, the given items' products (an item's replacement product

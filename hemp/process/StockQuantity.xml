@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Keep the quantity of an asset" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>The quantity of an asset is never set. It is the sum of its details, each with its cause.</description>
+    <link type="designs" ref="story/KeepStock#a3g32"/>
+    <link type="designs" ref="story/KeepStock#aj5i4"/>
+    <link type="designs" ref="story/KeepStock#aqeu3"/>
+    <link type="designs" ref="story/KeepStock#auoo0"/>
+    <link type="designs" ref="story/KeepStock#aewjy"/>
+    <link type="designs" ref="story/KeepStock#a23um"/>
+    <link type="implements" artifact="eeca:component://mr-mantle/entity/ProductAsset.eecas.xml#AssetDetailUpdateAsset"/>
+    <link type="implements" artifact="service:mantle.product.AssetServices.update#AssetFromDetail"/>
+    <link type="implements" artifact="service:mantle.shipment.WarehouseTaskServices.move#Stock"/>
+    <link type="implements" artifact="service:mantle.shipment.WarehouseTaskServices.change#StockStatus"/>
+    <link type="implements" artifact="service:mantle.shipment.WarehouseTaskServices.scrap#Asset"/>
+    <link type="implements" artifact="service:mantle.shipment.WarehouseTaskServices.adjust#Stock"/>
+    <link type="implements" artifact="service:mantle.product.TraceabilityServices.get#Traceability"/>
+    <trigger>Stock is received, issued, moved, adjusted or reserved.</trigger>
+    <step id="tm3uy"><text>Record a detail with the change of the quantity on hand and of the quantity available to
+        promise, and what caused it.</text></step>
+    <step id="tiptl"><text>Bring the totals of the asset up to date from its details.</text></step>
+    <step id="tod5y"><text>Move stock with its reservations; a part of an asset becomes an asset of its
+        own.</text></step>
+    <step id="tejyw"><text>Let only an inspection release stock from quarantine.</text></step>
+    <step id="to2od"><text>Ask for a reason and an open period before stock is written off or adjusted.</text></step>
+    <step id="tl7e5"><text>Follow receipts, issues and splits both ways, to tell where a lot came from and where it
+        went.</text></step>
+</process-outline>

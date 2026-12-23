@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Pack a shipment" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>Packing takes the stock out of inventory; shipping only confirms that it left.</description>
+    <link type="designs" ref="story/FulfillOrder#ae5zk"/>
+    <link type="designs" ref="story/FulfillOrder#a1aib"/>
+    <link type="designs" ref="story/FulfillOrder#ajvmy"/>
+    <link type="implements" artifact="service:mantle.shipment.WarehouseTaskServices.pack#ShipmentStock"/>
+    <link type="implements" artifact="service:mantle.shipment.WarehouseTaskServices.pack#ShipmentAssembly"/>
+    <link type="implements" artifact="service:mantle.shipment.WarehouseTaskServices.complete#Pack"/>
+    <link type="implements" artifact="service:mantle.shipment.ShipmentServices.pack#Shipment"/>
+    <link type="implements" artifact="service:mantle.product.AssetServices.issue#AssetReservation"/>
+    <link type="implements" artifact="service:mantle.shipment.WarehouseTaskServices.reopen#ShipmentPackage"/>
+    <link type="implements" artifact="seca:component://mr-mantle/service/AccountingInvoice.secas.xml#ShipmentOutgoingPackedCreateInvoices"/>
+    <trigger>Packer puts picked products into the packages of a shipment.</trigger>
+    <step id="tc43m"><text>Record what is in each package.</text></step>
+    <step id="tu235"><text>Issue the reserved stock to the shipment; return the components of a kit that were not
+        used.</text></step>
+    <step id="tfvwg"><text>Lower the shipment to what was packed, and leave the rest of the order to be shipped
+        later.</text></step>
+    <step id="tmiye"><text>Set the shipment as packed, and check whether the order is complete.</text></step>
+    <step id="t1qwo"><text>Have the customer invoiced (InvoiceShipment).</text></step>
+    <step id="tp0io"><text>Let a package be opened again until the shipment leaves, and take its lines off the
+        invoice; once the invoice is finalized the package stays closed.</text></step>
+</process-outline>

@@ -132,13 +132,16 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ========================================================= -->
     <!-- mantle.product -->
     <!-- ========================================================= -->
+    <!-- hemp: mr-mantle:data-statement/Product#d7kim -->
     <entity entity-name="Product" package="mantle.product" short-alias="products" cache="true">
         <field name="productId" type="id" is-pk="true"/>
         <field name="pseudoId" type="text-short" default="productId"/>
+        <!-- hemp: mr-mantle:data-statement/Product#d7kim -->
         <field name="productTypeEnumId" type="id"/>
         <field name="productClassEnumId" type="id"/>
         <field name="assetTypeEnumId" type="id"/>
         <field name="assetClassEnumId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/Product#d4037 -->
         <field name="statusId" enable-audit-log="true" type="id"/>
         <field name="ownerPartyId" type="id" enable-audit-log="update" default="'_NA_'">
             <description>Brand or other organization that owns the product design, IP, etc.
@@ -166,6 +169,7 @@ along with this software (see the LICENSE.md file). If not, see
             passed to the tax calculation gateway.</description></field>
         <field name="returnable" type="text-indicator"/>
 
+        <!-- hemp: mr-mantle:data-statement/Product#d4lpb -->
         <field name="amountUomId" type="id"/>
         <field name="amountFixed" type="number-decimal"><description>For products with fixed amounts such as gift certificate amounts, rope lengths, etc.</description></field>
         <field name="amountRequire" type="text-indicator"><description>Require an amount in addition to quantity on orders/etc.</description></field>
@@ -302,10 +306,12 @@ along with this software (see the LICENSE.md file). If not, see
         </master>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Product#d6d04 -->
     <entity entity-name="ProductAssoc" package="mantle.product">
         <field name="productAssocId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.product.ProductAssoc')"/>
         <field name="productId" type="id" not-null="true" create-only="true" audit-identity="true"/>
         <field name="toProductId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <!-- hemp: mr-mantle:data-statement/Product#d6d04 -->
         <field name="productAssocTypeEnumId" type="id" not-null="true" create-only="true" audit-identity="true"/>
         <field name="fromDate" type="date-time" not-null="true" default="ec.user.nowTimestamp" audit-identity="true" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
@@ -428,6 +434,7 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
     -->
 
+    <!-- hemp: mr-mantle:data-statement/Product#d2za5 -->
     <entity entity-name="ProductContent" package="mantle.product">
         <field name="productContentId" type="id" is-pk="true"/>
         <field name="productId" type="id" not-null="true"/>
@@ -554,6 +561,7 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
     -->
 
+    <!-- hemp: mr-mantle:data-statement/Product#dfsdx -->
     <entity entity-name="ProductUomDimension" package="mantle.product">
         <field name="productUomDimensionId" type="id" is-pk="true"/>
         <field name="productId" type="id" not-null="true"/>
@@ -596,6 +604,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.ledger.account.GlAccount" short-alias="glAccount"/>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Product#dylm5 -->
     <entity entity-name="ProductIdentification" package="mantle.product">
         <description>A product's identifiers, one row each (plans/archive/Data-Model-Review.md K2, 12 #1; the legacy
             ProductOtherIdentification merged in, as one identifier per type was too narrow). The product's own identifier of a
@@ -607,6 +616,7 @@ along with this software (see the LICENSE.md file). If not, see
                 default="ec.entity.sequencedIdPrimary('mantle.product.ProductIdentification')"/>
         <field name="productId" type="id" not-null="true" create-only="true" audit-identity="true"/>
         <field name="productIdTypeEnumId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <!-- hemp: mr-mantle:data-statement/Product#dylm5 -->
         <field name="idValue" type="text-medium"/>
         <field name="isOther" type="text-indicator" create-only="true"/>
         <field name="productStoreId" type="id"/>
@@ -740,14 +750,17 @@ along with this software (see the LICENSE.md file). If not, see
         </index>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/ProductPrice#d2ybb -->
     <entity entity-name="ProductPrice" package="mantle.product">
         <field name="productPriceId" type="id" is-pk="true"/>
         <field name="productId" enable-audit-log="true" type="id" not-null="true"/>
         <field name="productStoreId" enable-audit-log="true" type="id"><description>For pricing per store. Leave null to apply to all stores.</description></field>
+        <!-- hemp: mr-mantle:data-statement/ProductPrice#d09da -->
         <field name="vendorPartyId" enable-audit-log="true" type="id"><description>
             For sales from internal organization (ie company) set to internal organization's ID.
             For supplier prices set to supplier's ID.
         </description></field>
+        <!-- hemp: mr-mantle:data-statement/ProductPrice#d6ing -->
         <field name="customerPartyId" enable-audit-log="true" type="id"><description>
             For general consumer prices leave null.
             For a price for a specific customer (or group of customers), set to that customer's ID.
@@ -755,8 +768,11 @@ along with this software (see the LICENSE.md file). If not, see
         </description></field>
         <field name="priceTypeEnumId" enable-audit-log="true" type="id"/>
         <field name="pricePurposeEnumId" enable-audit-log="true" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/ProductPrice#dq76y -->
         <field name="fromDate" enable-audit-log="true" type="date-time"/>
+        <!-- hemp: mr-mantle:data-statement/ProductPrice#dq76y -->
         <field name="thruDate" enable-audit-log="true" type="date-time"/>
+        <!-- hemp: mr-mantle:data-statement/ProductPrice#d2ybb -->
         <field name="minQuantity" enable-audit-log="true" type="number-decimal"/>
         <field name="price" type="currency-precise" enable-audit-log="true"/>
         <field name="priceUomId" enable-audit-log="true" type="id"/>
@@ -769,11 +785,13 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="taxPercentage" enable-audit-log="true" type="number-decimal"/>
         <field name="taxAuthorityId" enable-audit-log="true" type="id"/>
 
+        <!-- hemp: mr-mantle:data-statement/ProductPrice#d6ing -->
         <field name="agreementId" enable-audit-log="true" type="id"/>
         <field name="agreementItemSeqId" enable-audit-log="true" type="id"><description>Use along with agreementId to associate the price with
             an AgreementItem.</description></field>
 
         <field name="otherPartyItemName" enable-audit-log="true" type="text-medium"/>
+        <!-- hemp: mr-mantle:data-statement/ProductPrice#d09da -->
         <field name="otherPartyItemId" enable-audit-log="true" type="text-short"/>
         <field name="comments" enable-audit-log="true" type="text-long"/><field name="changeReason" type="text-long" enable-audit-log="true"/>
 
@@ -783,6 +801,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="quantityUomId" enable-audit-log="true" type="id"/>
         <field name="preferredOrderEnumId" enable-audit-log="true" type="id"/>
         <field name="supplierRatingTypeEnumId" enable-audit-log="true" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/ProductPrice#d09da -->
         <field name="standardLeadTimeDays" enable-audit-log="true" type="number-decimal"/>
         <field name="canDropShip" enable-audit-log="true" type="text-indicator"/>
 
@@ -859,6 +878,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.product.ProductPriceModify" short-alias="priceModify"/>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Store#du5eg -->
     <entity entity-name="ProductReview" package="mantle.product" cache="never">
         <field name="productReviewId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id" create-only="true" audit-identity="true"/>
@@ -953,6 +973,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="createdByUserId" related="userId"/></relationship>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/ProductPrice#d7qat -->
     <entity entity-name="ProductPriceList" package="mantle.product">
         <field name="productPriceListId" type="id" is-pk="true"/>
         <field name="listName" type="text-medium" enable-audit-log="true"/>
@@ -966,6 +987,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="partyClassificationId" type="id" enable-audit-log="true"/>
         <field name="geoId" type="id" enable-audit-log="true"/>
         <field name="priority" type="number-integer" enable-audit-log="true"/>
+        <!-- hemp: mr-mantle:data-statement/ProductPrice#d7qat -->
         <field name="statusId" type="id" enable-audit-log="true"/>
         <field name="fromDate" type="date-time" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
@@ -1006,9 +1028,11 @@ along with this software (see the LICENSE.md file). If not, see
         </index>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/ProductPrice#dusck -->
     <entity entity-name="ProductPriceRule" package="mantle.product">
         <field name="productPriceRuleId" type="id" is-pk="true"/>
         <field name="productPriceListId" type="id" enable-audit-log="true"/>
+        <!-- hemp: mr-mantle:data-statement/ProductPrice#dusck -->
         <field name="sequenceNum" type="number-integer" enable-audit-log="true"/>
         <field name="selector" type="text-short" enable-audit-log="true"/>
         <field name="productId" type="id" enable-audit-log="true"/>

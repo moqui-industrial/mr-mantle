@@ -21,6 +21,7 @@ along with this software (see the LICENSE.md file). If not, see
     Warehouse's contract, built with Accounting's return settlement (impl-accounting P17). -->
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
+    <!-- hemp: mr-mantle:process/SettleReturn -->
     <service verb="receive" noun="ReturnItems" allow-remote="false">
         <description>Receive a customer return shipment's lines: for each return item the quantity that arrived, accepted
             and rejected (quarantined) alike, received as stock (AssetReceipt) on the item's shipment source, added to
@@ -75,6 +76,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <!-- ===== moves (impl-warehouse P5) ===== -->
+    <!-- hemp: mr-mantle:process/StockQuantity -->
     <service verb="move" noun="Stock" allow-remote="false">
         <description>Move an asset, or part of it, to a location or a container of its own facility, through
             mantle.product.AssetServices.move#Asset: a part becomes its own asset there, the whole
@@ -261,6 +263,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <!-- ===== stock status: hold, release a hold, quarantine (Marble ERP's Find Asset and Asset Detail) ===== -->
+    <!-- hemp: mr-mantle:process/StockQuantity -->
     <service verb="change" noun="StockStatus" allow-remote="false">
         <description>Hold available stock (AstOnHold), release a hold (AstAvailable), or quarantine available or held stock
             (AstQuarantine), the whole asset where it is, by its status flow; the reason is kept by the audit log with the status
@@ -659,6 +662,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ===== picking (impl-warehouse P11, design-warehouse §9 Pick and PickLocationMoves): the pick entry points, on
         StockPosting.js's steps with Picking.js; a pick posts no value (stock is issued at pack), so there is no period check.
         Lock order: the shipment, its source line, a container, assets by id, the location. ===== -->
+    <!-- hemp: mr-mantle:process/PickStock -->
     <service verb="pick" noun="ShipmentStock" allow-remote="false">
         <description>Pick a quantity of one shipment source line through
             mantle.shipment.ShipmentServices.pickMove#ShipmentProduct, for that line only: its reserved stock at the scanned
@@ -743,6 +747,7 @@ along with this software (see the LICENSE.md file). If not, see
                         warnings: warnings})"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/PickStock -->
     <service verb="record" noun="ShortPick" allow-remote="false">
         <description>Record a short pick without inventing a stock correction (design Pick ShortPick): a
             ShipmentPickException of the line with the quantity not found, the stock or location, the reason and the
@@ -800,6 +805,7 @@ along with this software (see the LICENSE.md file). If not, see
                         shortQuantity: picking.text(picking.shortOf(shipmentItemSourceId))})"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/PickStock -->
     <service verb="reverse" noun="Pick" allow-remote="false">
         <description>Put back picked stock of a line (design Pick PutBack; Unpick): only once the picker confirms
             (CONFIRMATION_REQUIRED, nothing moves before), the quantity (by default the line's putBackQuantity, which
@@ -856,6 +862,7 @@ along with this software (see the LICENSE.md file). If not, see
                         statusId: done.statusId})"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/PickStock -->
     <service verb="finish" noun="Pick" allow-remote="false">
         <description>Finish picking (design Pick FinishPick, PicklistDetail LoadCompletion). For a shipment (SHIPMENT_PICK):
             what is left unpicked must be acknowledged by backordering it (backorderRemaining Y: each outstanding line lowered
@@ -983,6 +990,7 @@ along with this software (see the LICENSE.md file). If not, see
                         orderId: orderId, orderPartSeqId: orderPartSeqId, facilityId: orderPart.facilityId})"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/PutAwayStock -->
     <service verb="find" noun="PickFaceReplenishment" allow-remote="false">
         <description>PickLocationMoves' BelowMinimum (design-warehouse §9): the pick faces of a facility of the user's
             organizations (ProductFacilityLocation rows of open pick locations with a minimumStock, F19: the first reader of
@@ -1064,6 +1072,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="preview" from="adjustments.previewOf(adjustments.plan(context, false))"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/StockQuantity -->
     <service verb="adjust" noun="Stock" allow-remote="false">
         <description>Post an adjustment of an exact stock bucket as previewed: the change computed from the locked plan (a
             count less what was on hand, or the change) through mantle.product.AssetServices.record#PhysicalInventoryChange
@@ -1162,6 +1171,7 @@ along with this software (see the LICENSE.md file). If not, see
                         assetIds: [...new Set(Array.from(details).map(row =&gt; row.assetId))]}, answer))"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/StockQuantity -->
     <service verb="scrap" noun="Asset" allow-remote="false">
         <description>Scrap free stock (WH-SCRAP): an asset, or part of it, perhaps moved first to a morgue location of its
             facility (move#Asset; the location type's status, AstMorgue), then taken out of stock through
@@ -1563,6 +1573,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <!-- ===== receiving (impl-warehouse P7, design-warehouse §4): the receipt entry points, on StockPosting.js's steps and
         Receiving.js's receipt steps ===== -->
+    <!-- hemp: mr-mantle:process/ReceiveStock -->
     <service verb="ensure" noun="PurchaseReceipt" allow-remote="false">
         <description>The one open receipt of a purchase order part: the part's ShpTpPurchase shipment in Input, Scheduled or
             Shipped (the supplier's dispatch)
@@ -1727,6 +1738,7 @@ along with this software (see the LICENSE.md file). If not, see
                     orderId, {resultCode: 'ADJUSTED', orderId: orderId, sources: adjusted})"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ReceiveStock -->
     <service verb="receive" noun="ShipmentStock" transaction="cache" allow-remote="false">
         <description>Receive one line of a purchase receipt through mantle.shipment.ShipmentServices.receive#ShipmentProduct,
             atomically: the quantity accepted and rejected in the entered unit (the order line's unit by default; a pack of the
@@ -1870,6 +1882,7 @@ along with this software (see the LICENSE.md file). If not, see
                     shipmentId, {resultCode: 'RECEIVED_ALL', shipmentId: shipmentId, lines: lines, delivered: true})"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ReceiveStock -->
     <service verb="receive" noun="AdHocStock" allow-remote="false">
         <description>AdHocReceipt: receive stock with no order or shipment, through mantle.product.AssetServices.receive#Asset,
             with a reason kept on the receipt (AssetReceipt.itemDescription) and an optional cost: the quantity in the
@@ -1968,6 +1981,7 @@ along with this software (see the LICENSE.md file). If not, see
                         warnings: track.warnings})"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ReceiveStock -->
     <service verb="close" noun="ReceiptRemainder" allow-remote="false">
         <description>Finish a short purchase receipt (ReceiveRemaining): only what was received stays on it, and the
             remainder of each line is either closed, through Purchasing's close of purchase remainders
@@ -2080,6 +2094,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <!-- ===== putaway (impl-warehouse P9, Putaway.js) ===== -->
+    <!-- hemp: mr-mantle:process/PutAwayStock -->
     <service verb="putaway" noun="Stock" allow-remote="false">
         <description>Put away an asset, or part of it, through mantle.product.AssetServices.move#Asset: to the destination
             mantle.facility.PutawayServices.resolve#Destination suggests (the product's default location, then the rules by
@@ -2157,6 +2172,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <!-- ===== supplier returns and the return label (impl-warehouse P14, ReturnStock.js) ===== -->
+    <!-- hemp: mr-mantle:process/ReturnToSupplier -->
     <service verb="issue" noun="SupplierReturnStock" allow-remote="false">
         <description>Send back part of a supplier return item (design-warehouse SupplierReturnShipment): a quantity of the
             stock the item names (ReturnItem.assetId, or another asset that holds its receipt's stock) issued to the item's
@@ -2190,6 +2206,7 @@ along with this software (see the LICENSE.md file). If not, see
                     .execute('issueSupplierReturn', context)"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ReturnToSupplier -->
     <service verb="ship" noun="SupplierReturn" allow-remote="false">
         <description>Ship a supplier return (design-warehouse SupplierReturnShipment, crosscut §3.18): the ShpTpPurchaseReturn
             shipment with every source issued (OUTSTANDING names each item and what is left), packed and shipped through
@@ -2215,6 +2232,7 @@ along with this software (see the LICENSE.md file). If not, see
                     .execute('shipSupplierReturn', context)"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/AuthorizeReturn -->
     <service verb="request" noun="ReturnLabel" allow-remote="false" transaction="ignore">
         <description>Customer Service's "Issue return label" (design-warehouse ReturnReceipt): an approved customer return's
             open return shipment gets a package (with the weight given) and its route segment, and its label is requested on
@@ -2263,6 +2281,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <!-- ===== transfers, stock requests and the subcontract dispatch (impl-warehouse P15) ===== -->
+    <!-- hemp: mr-mantle:process/TransferStock -->
     <service verb="create" noun="Transfer" allow-remote="false">
         <description>Create a transfer (design-warehouse §8 NewTransfer): a ShpTpTransfer shipment through
             mantle.shipment.ShipmentServices.create#Shipment from the owner to itself, its route from the origin facility to
@@ -2359,6 +2378,7 @@ along with this software (see the LICENSE.md file). If not, see
             ]]></script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/TransferStock -->
     <service verb="issue" noun="TransferStock" allow-remote="false">
         <description>Send stock on a transfer line at its origin: the named asset (else the stock the line's guarded picks
             took, across as many of those assets as the quantity needs) issued to the line through
@@ -2421,6 +2441,7 @@ along with this software (see the LICENSE.md file). If not, see
                         assetIssuanceId: assetIssuanceIds[0], assetIssuanceIds: assetIssuanceIds, warnings: warnings})"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/TransferStock -->
     <service verb="ship" noun="Transfer" allow-remote="false">
         <description>Ship a transfer from its origin: every line sent in full, or with shipShort each line lowered to what was
             sent (a line with nothing sent cancelled, its ShipmentItem quantity kept equal to its lines'); then
@@ -2463,6 +2484,7 @@ along with this software (see the LICENSE.md file). If not, see
                             sent: transfers.text(row.issued.add(row.moved)), of: transfers.text(row.quantity)}))})"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/TransferStock -->
     <service verb="receive" noun="TransferStock" allow-remote="false">
         <description>Receive part or all of a shipped transfer at its destination, as the receive guard receives a purchase
             line (receive#ShipmentStock): the operation policy's receipt step at posting (1 the putaway destination, else the
@@ -2558,6 +2580,7 @@ along with this software (see the LICENSE.md file). If not, see
                         delivered: delivered})"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/SubcontractWork -->
     <service verb="dispatch" noun="SubcontractStock" allow-remote="false">
         <description>Dispatch components to a vendor-custody facility with no in-transit step, or take back unused ones the
             same way (design-warehouse §8 SubcontractShipmentDetail): an asset, or part of it, on a subcontract dispatch's line
@@ -2624,6 +2647,7 @@ along with this software (see the LICENSE.md file). If not, see
                     shipmentItemSourceId, answer)"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/TransferStock -->
     <service verb="allocate" noun="InventoryRequest" allow-remote="false">
         <description>Allocate stock to an approved internal stock request (design-warehouse §8 RequestDetail, crosscut §3.11
             InventoryRequestProgress; WH-REQUEST): from another facility a transfer to the request's facility (create#Transfer's
@@ -2728,6 +2752,7 @@ along with this software (see the LICENSE.md file). If not, see
         Packing.js. A pack issues stock (it posts cost of goods sold), so it checks the fiscal period without locking it, as
         the high-volume receipts do (F171). Lock order: the shipment, its source line, then the assets Mantle's pack locks by
         id. ===== -->
+    <!-- hemp: mr-mantle:process/PackShipment -->
     <service verb="pack" noun="ShipmentStock" allow-remote="false">
         <description>PackScan (design Pack): pack a quantity into a package of an outgoing shipment, through Mantle's
             pack#ShipmentItemSource (one line, shipmentItemSourceId) or pack#ShipmentProduct (a product's lines, productId, or
@@ -2840,6 +2865,7 @@ along with this software (see the LICENSE.md file). If not, see
                         issuedQuantity: packing.text(issuedQuantity)})"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/PackShipment -->
     <service verb="pack" noun="ShipmentAssembly" allow-remote="false">
         <description>PackAssembly (design Pack; crosscut §3.9 AssemblyReconciliation): pack a component of a pick assembly
             on the shipment through Mantle's pack#ShipmentAssemblyComponent, which issues it to the shipment's assembly work
@@ -3037,6 +3063,7 @@ along with this software (see the LICENSE.md file). If not, see
                         warnings: warnings})"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/PackShipment -->
     <service verb="complete" noun="Pack" allow-remote="false">
         <description>CompletePack (design Pack): check the packed quantities (Packing.js completePlan: something packed,
             every packed product in a package, no empty package and a weight on each, picked stock packed or put back, what is
@@ -3090,6 +3117,7 @@ along with this software (see the LICENSE.md file). If not, see
                             quantity: packing.text(line.left)}))})"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/PackShipment -->
     <service verb="reopen" noun="ShipmentPackage" allow-remote="false">
         <description>ReopenPackage (design Pack): take a package's contents (or, with productId and quantity, part of one
             product in it) back off a shipment that has not shipped, for a correction or a reduced line, once the packer
@@ -3187,6 +3215,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <!-- ===== shipping, labels and delivery (impl-warehouse P13; design-warehouse §10 Ship, PackageTracking; WH-LABEL) ===== -->
+    <!-- hemp: mr-mantle:process/PackageLabel -->
     <service verb="get" noun="ShipmentRates" allow-remote="false">
         <description>RateOptions and CarrierTest (design Ship, Carriers): the rates of a shipment's packages from each
             configured provider, read only. Each shipping gateway that serves the shipment (the one asked, else the store's
@@ -3222,6 +3251,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>for (const field of Object.keys(answer)) context[field] = answer[field]</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/PackageLabel -->
     <service verb="request" noun="PackageLabels" allow-remote="false" transaction="ignore">
         <description>Labels (design Ship): buy a packed shipment's package labels (or one package's; with returnLabels Y
             the return labels) through its shipping gateway, choosing the carrier and method first when given. Requesting a
@@ -3266,6 +3296,7 @@ along with this software (see the LICENSE.md file). If not, see
                     .execute('requestLabels', context)"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/PackageLabel -->
     <service verb="refund" noun="PackageLabels" allow-remote="false" transaction="ignore">
         <description>Labels (design Ship): refund (void) a shipment's package labels (or one's) through its gateway, on the
             same recorded path as request#PackageLabels (the refund's ShippingGatewayRequest committed before the call, a
@@ -3293,6 +3324,7 @@ along with this software (see the LICENSE.md file). If not, see
                     .execute('refundLabels', context)"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/PackageLabel -->
     <service verb="finish" noun="PendingLabelRequests" allow-remote="false" transaction="ignore">
         <description>The driver of label, return label and refund requests left without an answer (ServiceJob
             finish_PendingLabelRequests, and a gateway's webhook for one request): each ShippingGatewayRequest Unknown with
@@ -3385,6 +3417,7 @@ along with this software (see the LICENSE.md file). If not, see
                     .execute('finishRequests', context).result"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/PackageLabel -->
     <service verb="track" noun="PackageLabels" allow-remote="false" transaction="ignore">
         <description>PackageTracking's refresh: each shipment's tracking through its gateway's track#ShippingLabels, each
             recorded as a ShippingGatewayRequest and run in a transaction of its own, so a shipment that fails is named and
@@ -3438,6 +3471,7 @@ along with this software (see the LICENSE.md file). If not, see
                     .execute('manualTracking', context)"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/PackageLabel -->
     <service verb="record" noun="PackageDelivery" allow-remote="false">
         <description>RecordDelivery (design PackageTracking, WH-POST): a shipped package's delivery recorded by hand when no
             carrier event exists, with who received it or the evidence: its tracking status Delivered (with the date, the
@@ -3465,6 +3499,7 @@ along with this software (see the LICENSE.md file). If not, see
                     .execute('packageDelivery', context)"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ShipShipment -->
     <service verb="ship" noun="OutgoingShipment" allow-remote="false">
         <description>ShipConfirm (design Ship, WH-POST): dispatch a packed outgoing shipment through Mantle's
             ShipmentServices.ship#Shipment only after the final checks, each blocker named: a tracking code on every package
@@ -3543,6 +3578,7 @@ along with this software (see the LICENSE.md file). If not, see
                 .storeParty(context))</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ShipShipment -->
     <service verb="unship" noun="Shipment" allow-remote="false">
         <description>Un-Ship (Marble ERP's ShipmentDetail): a shipment's status taken one step back by its status flow, Shipped
             to Packed (Un-ship) or Delivered to Shipped (Un-deliver), with the reason kept on the operation. It undoes

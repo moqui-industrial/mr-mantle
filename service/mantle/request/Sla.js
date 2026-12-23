@@ -12,6 +12,7 @@
 // message, work); only these functions write Request.responseRequiredDate on a case (the current resolution due date, empty while paused), through the
 // Request entity, so update#Request's guard (CASE_MANAGED) holds for every other path. The scan (scan#CaseSla) records
 // warnings and breaches once per episode. Refusals carry reason codes (EntityLib.denied).
+// hemp: mr-mantle:process/RunCaseClocks
 const recordNotes = ec.resource.script("component://mr-mantle/service/mantle/record/RecordNotes.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")

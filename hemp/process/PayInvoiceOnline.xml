@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Customer pays an invoice on the organization's site" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/BillCustomers#axkcr"/>
+    <link type="designs" ref="story/CollectPayments#acagh"/>
+    <link type="designs" ref="story/BusinessByTheClock#anu15"/>
+    <link type="implements" artifact="service:mantle.account.PortalServices.issue#InvoiceAccess"/>
+    <link type="implements" artifact="service:mantle.account.PortalServices.get#Invoice"/>
+    <link type="implements" artifact="service:mantle.account.PortalServices.start#InvoicePayment"/>
+    <link type="implements" artifact="service:mantle.account.PortalServices.get#PaymentResult"/>
+    <link type="implements" artifact="service:mantle.account.PortalServices.resolve#PortalPayments"/>
+    <link type="code" file="service/mantle/account/Portal.js"/>
+    <trigger>Customer opens the link in an invoice's message, or signs in as a contact for the customer's
+        invoices.</trigger>
+    <step id="twb91"><text>Show the one invoice the link is for, or the invoices of the customers the person is a
+        contact of.</text></step>
+    <step id="tefgn"><text>When the customer confirms, make one promised card payment for what is still
+        unpaid.</text></step>
+    <step id="tlr0q"><text>If an earlier payment of the same invoice is still open, go on with that one instead of
+        making another.</text></step>
+    <step id="ttfq6"><text>Authorize and capture it at the organization's payment processor, on the processor's page
+        if it has one.</text></step>
+    <step id="t3vki"><text>Take the result from the processor, never from what the browser brings back.</text></step>
+    <step id="tjzm6"><text>Every ten minutes ask the processor about payments left open; one that never got an
+        answer is cancelled, and one open for a week is given up.</text></step>
+</process-outline>

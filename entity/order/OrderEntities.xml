@@ -66,6 +66,8 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.party.RoleType" short-alias="roleType"/>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Cart#d4ufe mr-mantle:data-statement/Order#d1l5w
+         mr-mantle:data-statement/Quote#dg7f4 -->
     <entity entity-name="OrderHeader" package="mantle.order" short-alias="orders" cache="never">
         <field name="orderId" type="id" is-pk="true"/>
 
@@ -74,9 +76,11 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="placedDate" type="date-time"/>
         <field name="approvedDate" type="date-time"/>
         <field name="completedDate" type="date-time"/>
+        <!-- hemp: mr-mantle:data-statement/Order#dvx4d -->
         <field name="statusId" type="id" enable-audit-log="true"/>
         <field name="processingStatusId" type="id" enable-audit-log="true">
             <description>Sub-status for use when statusId=OrderProcessing for custom pre-approve status flows</description></field>
+        <!-- hemp: mr-mantle:data-statement/Order#d6d6g -->
         <field name="orderRevision" type="number-integer"/>
 
         <field name="currencyUomId" type="id"/>
@@ -310,12 +314,15 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="moqui.service.message.SystemMessage" short-alias="systemMessage"/>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Order#d1o1i mr-mantle:data-statement/Quote#dg7f4 -->
     <entity entity-name="OrderItem" package="mantle.order" short-alias="orderItems" cache="never">
         <field name="orderId" type="id" is-pk="true"/>
         <field name="orderItemSeqId" type="id" is-pk="true"/>
         <field name="orderPartSeqId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/Order#dle1h -->
         <field name="parentItemSeqId" type="id"/>
 
+        <!-- hemp: mr-mantle:data-statement/Order#d1o1i -->
         <field name="itemTypeEnumId" type="id"/>
         <field name="productId" type="id" enable-audit-log="update"/>
         <!-- for future reference when configurable products are supported: <field name="productConfigSavedId" type="id"/> -->
@@ -431,6 +438,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Invoice#doj11 mr-mantle:data-statement/Order#d52o6 -->
     <entity entity-name="OrderItemBilling" package="mantle.order" cache="never">
         <field name="orderItemBillingId" type="id" is-pk="true"/>
         <field name="orderId" type="id"/>
@@ -442,6 +450,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="shipmentId" type="id"><description>For physical items the assetIssuanceId can be used
             to find the Shipment but for adjustments and such, possibly prorated for a particular Shipment, this is
             the way to find it.</description></field>
+        <!-- hemp: mr-mantle:data-statement/Invoice#doj11 -->
         <field name="quantity" type="number-decimal"/>
         <field name="amount" type="currency-precise"/>
         <relationship type="one" related="mantle.order.OrderItem" short-alias="orderItem">
@@ -477,17 +486,22 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.party.RoleType" short-alias="roleType"/>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Order#d1l5w -->
     <entity entity-name="OrderPart" package="mantle.order" short-alias="orderParts" cache="never">
         <field name="orderId" type="id" is-pk="true"/>
         <field name="orderPartSeqId" type="id" is-pk="true"/>
         <field name="parentPartSeqId" type="id"/>
         <field name="partName" type="text-medium"/>
+        <!-- hemp: mr-mantle:data-statement/Order#dvx4d -->
         <field name="statusId" type="id" enable-audit-log="true"/>
 
+        <!-- hemp: mr-mantle:data-statement/Order#d1l5w -->
         <field name="vendorPartyId" type="id" enable-audit-log="update">
             <description>The vendor (seller) of the items in the order part.</description></field>
+        <!-- hemp: mr-mantle:data-statement/Order#d1l5w -->
         <field name="customerPartyId" type="id" enable-audit-log="update">
             <description>The customer (buyer) of the items in the order part.</description></field>
+        <!-- hemp: mr-mantle:data-statement/Order#dq8mb -->
         <field name="otherPartyOrderId" type="text-short"/>
         <field name="otherPartyOrderDate" type="date-time"/>
 
@@ -513,9 +527,12 @@ along with this software (see the LICENSE.md file). If not, see
 
         <field name="priority" type="number-integer" default="5" enable-audit-log="update">
             <description>Numeric priority, 1 to 9 where 1 is highest priority and 9 is lowest priority (like a to do list), defaults to 5</description></field>
+        <!-- hemp: mr-mantle:data-statement/Order#doi05 -->
         <field name="shipAfterDate" type="date-time"/>
+        <!-- hemp: mr-mantle:data-statement/Order#doi05 -->
         <field name="shipBeforeDate" type="date-time"/>
         <field name="estimatedShipDate" type="date-time"/>
+        <!-- hemp: mr-mantle:data-statement/Order#doi05 -->
         <field name="estimatedDeliveryDate" type="date-time"/>
         <field name="estimatedPickUpDate" type="date-time"/>
 
@@ -622,6 +639,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.account.invoice.SettlementTerm" short-alias="term"/>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Cart#dlsrc -->
     <entity entity-name="OrderPromoCode" package="mantle.order" cache="never">
         <field name="orderId" type="id" is-pk="true"/>
         <field name="promoCodeId" type="id" is-pk="true"/>
@@ -629,6 +647,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.product.store.ProductStorePromoCode" short-alias="storePromoCode"/>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Project#dx058 -->
     <entity entity-name="OrderItemWorkEffort" package="mantle.order" cache="never">
         <field name="orderId" type="id" is-pk="true"/>
         <field name="orderItemSeqId" type="id" is-pk="true"/>
@@ -637,8 +656,10 @@ along with this software (see the LICENSE.md file). If not, see
             <description>If Y require WorkEffort Status of Complete, Closed, or Cancelled to consider OrderItem fulfilled</description></field>
         <field name="forStatusId" type="id">
             <description>Task must be Complete or Closed before change to this status (soft rule, depending on code in place)</description></field>
+        <!-- hemp: mr-mantle:data-statement/Project#dx058 -->
         <field name="invoicePercent" type="number-decimal"><description>For a milestone (WetMilestone): the share of the order item's
             total its completion releases to be invoiced (mantle.account.InvoiceServices.create#MilestoneInvoiceItems)</description></field>
+        <!-- hemp: mr-mantle:data-statement/Project#dx058 -->
         <field name="invoiceAmount" type="currency-amount"><description>For a milestone: a fixed amount released in place of
             invoicePercent</description></field>
         <relationship type="one" related="mantle.order.OrderItem"/>
@@ -649,6 +670,7 @@ along with this software (see the LICENSE.md file). If not, see
 
 <!-- Order holds by reason (design-crosscut §3.6, CX-ORDER-HOLD): an order on OrderHold names why, so one app's hold is
     never released by another app's decision (mantle.order.OrderServices.hold#Order, release#OrderHold). -->
+    <!-- hemp: mr-mantle:data-statement/Order#d6koj -->
     <entity entity-name="OrderHoldReason" package="mantle.order" cache="never">
         <description>Why an order (or one of its parts) is on hold: a credit, change, purchase or manual reason, the record that
             caused it (recordEntityName and recordId: a change request, a payment, an invoice; a credit hold's release is an approval of the hold,
@@ -708,6 +730,7 @@ along with this software (see the LICENSE.md file). If not, see
     public site: the presentation session's capability (only its digest is kept, ExternalAccess.js tokenHash), the scope
     it can never leave (site, mount, store, currency), the verified customer once a signed-in account attaches it, and its
     activity, expiry and retirement. It keeps no lines or totals of its own; its revision is the order's orderRevision. -->
+  <!-- hemp: mr-mantle:data-statement/Cart#d4ufe -->
   <entity entity-name="StoreCartAccess" package="mantle.order" cache="never">
     <description>A public cart's access: the open order, the scope (site, Shop mount, store and currency), the verified
       customer (a signed-in account's party, empty for a guest, whose order part carries an anonymous guest party once its
@@ -788,6 +811,7 @@ along with this software (see the LICENSE.md file). If not, see
     lines, prices, adjustments, payments and order status stay Mantle's; the checkout keeps what the shopper chose, the
     snapshot frozen before any provider call, the payment of its current attempt (Accounting's PortalPaymentAttempt, purpose
     PapShopCheckout) and the placement's intent and outcome. -->
+  <!-- hemp: mr-mantle:data-statement/Cart#d787q -->
   <entity entity-name="StoreCheckout" package="mantle.order" cache="never">
     <description>One checkout of a cart: its state (StoreCheckout status), the store policy it began under, the buyer's
       contact, the order part's delivery and billing addresses, the delivery quote it chose (carrier, method, amount, the
@@ -828,12 +852,16 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="savePaymentMethod" type="text-indicator"><description>A signed-in buyer asked to keep the card (a
       profile is saved after an approved hosted payment).</description></field>
     <field name="termsSitePageId" type="id"/>
+    <!-- hemp: mr-mantle:data-statement/Cart#dmxk0 -->
     <field name="termsVersion" type="id"/>
+    <!-- hemp: mr-mantle:data-statement/Cart#dmxk0 -->
     <field name="termsAcceptedDate" type="date-time"/>
     <field name="frozenRevision" type="number-integer"/>
     <field name="snapshotJson" type="text-very-long"><description>What is charged, frozen under the order's lock before any
       provider call: lines, adjustments, delivery, tax and total.</description></field>
+    <!-- hemp: mr-mantle:data-statement/Cart#dk12s -->
     <field name="snapshotHash" type="text-medium"/>
+    <!-- hemp: mr-mantle:data-statement/Cart#dk12s -->
     <field name="frozenDate" type="date-time"/>
     <field name="dueAmount" type="currency-amount"/>
     <field name="paymentId" type="id"><description>The payment of the current attempt.</description></field>

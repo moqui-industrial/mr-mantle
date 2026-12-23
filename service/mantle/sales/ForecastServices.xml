@@ -34,6 +34,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
     </service>
 
+    <!-- hemp: mr-mantle:process/SetForecast -->
     <service verb="get" noun="Forecast" allow-remote="false" read-only="true">
         <description>Forecast's slice (design §8 ForecastMetrics, ForecastDeals): a stored forecast by id, or a key, as of a time (now
             by default). Its measures, each labelled: the quota and its basis, the open and the weighted pipeline (qualified open
@@ -76,6 +77,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/SetForecast -->
     <service verb="store" noun="Forecast" allow-remote="false">
         <description>SubmitForecast (design §8): the caller's judgement on a key, its forecast amount and best case (not below the
             forecast) with a reason kept in the audit log, and when and by whom it was entered. A stored forecast is named by its id
@@ -130,6 +132,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/SetForecast -->
     <service verb="store" noun="Target" allow-remote="false">
         <description>SalesTargets (design §9 Targets): a key's target, its quota, the basis it is measured on (won opportunity value
             by default, placed sales order value or finalized sales invoice value) and its parent forecast in the team hierarchy
@@ -187,6 +190,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/SetForecast -->
     <service verb="get" noun="TargetAttainment" allow-remote="false" read-only="true">
         <description>TargetAttainment (design §8 TargetOptions, TargetResults): each target of an organization, period and currency
             the caller sees (narrowed to one target and those below it, and to a basis, when named), as of a time: its quota, the

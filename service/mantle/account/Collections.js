@@ -2,6 +2,7 @@
 // activity on the customer with a CollectionActivity row), disputes, payment promises and their state, the dunning levels,
 // and reminder runs: a preview of the notices and what is left out, then the send, each notice in its own transaction so
 // one failed recipient never resends the others.
+// hemp: mr-mantle:process/RemindOfOverdue
 const lib = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceWorkflowLib.js")
 const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
 const {find, one, rows, call, denied, has} = lib

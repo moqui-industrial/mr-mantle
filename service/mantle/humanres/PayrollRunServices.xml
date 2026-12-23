@@ -70,6 +70,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="canCreate" from="found.canCreate"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/CalculatePayRun -->
     <service verb="create" noun="Run" allow-remote="false">
         <description>A run of a pay group in the caller's payroll scope for one of its prepared periods (PAYROLL_VIEW and
             PAYROLL_EDIT): the group's employer and currency, the period's pay date unless another is given, an optional source
@@ -134,6 +135,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="includedCount" from="out.includedCount"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/CalculatePayRun -->
     <service verb="calculate" noun="Run" allow-remote="false" transaction-timeout="600">
         <description>A run's pending and failed employments calculated, and those whose sources changed since they were
             calculated (PAYROLL_VIEW and PAYROLL_EDIT), each in its own transaction under the employment's lock: one that fails is
@@ -238,6 +240,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="employmentsPageRangeHigh" from="found.employmentsPageRangeHigh"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/CalculatePayRun -->
     <service verb="submit" noun="Run" allow-remote="false">
         <description>Approval asked of a run in review (PAYROLL_VIEW and PAYROLL_EDIT; NOT_IN_REVIEW otherwise): a People approval
             of kind PakPayrollRun at the run's revision (its population, amounts and source fingerprints), sent to the employer's
@@ -262,6 +265,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="waitingText" from="out.waitingText"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/CalculatePayRun -->
     <service verb="create" noun="Correction" allow-remote="false">
         <description>A correction of a payslip (PAYROLL_VIEW and PAYROLL_EDIT; impl-people P26, design §8.2): a run of its own, kind
             correction, for the slip's group, period and employment, with the reason (the changed source or rule) and a pay date
@@ -319,6 +323,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="repeated" from="out.repeated"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/CalculatePayRun -->
     <service verb="approve" noun="Run" allow-remote="false">
         <description>The approver's approval of a run (PAYROLL_VIEW and PAYROLL_APPROVE; also the PayrollRunApproval topic's
             approve service, which approve#NotificationMessage calls as the user with the record and message), at the revision
@@ -383,6 +388,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <!-- impl-people P27 (design §8.2 steps 6 and 7, §8.3, §9's payroll route; PayrollObligations.js) -->
+    <!-- hemp: mr-mantle:process/FinalizePayRun -->
     <service verb="finalize" noun="Run" allow-remote="false" transaction="ignore">
         <description>An approved run of a live pay group finalized (PAYROLL_VIEW and PAYROLL_EDIT), under locks: the approval still
             holding (APPROVAL_NO_LONGER_HOLDS) and every amount's account mapped, with each employer contribution's payee

@@ -226,6 +226,7 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/CreatePicklists -->
     <service verb="create" noun="ShipmentLoadsForOrders" transaction-timeout="600">
         <in-parameters>
             <parameter name="facilityId" required="true"/>
@@ -426,6 +427,7 @@ along with this software (see the LICENSE.md file). If not, see
                     from="candidateList.map((it) =&gt; ({orderId: it.orderId, orderPartSeqId: it.orderPartSeqId}))"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/CreatePicklists -->
     <service verb="preview" noun="ShipmentLoadsForOrders" allow-remote="false">
         <description>CreatePicklists' LoadPreview (design-warehouse §9): the order parts given (orderParts) or found
             (find#ShipmentLoadCandidates), each checked as the guarded create checks it, the eligible put in groups of
@@ -469,6 +471,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="previewFingerprint" from="previewed.previewFingerprint"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/CreatePicklists -->
     <service verb="create" noun="ShipmentLoadGroup" allow-remote="false">
         <description>One group of the guarded create#ShipmentLoadsForOrders, as its own operation (the wave's key and the
             group's): its order parts locked and checked again (the excluded named in the answer), a load of the facility
@@ -666,6 +669,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/PickStock -->
     <service verb="set" noun="ShipmentLoadStatusOnShipmentStatus">
         <description>Called by SECA rule on update Shipment. Auto set WorkEffort status based on statuses of associated Shipments.</description>
         <in-parameters>

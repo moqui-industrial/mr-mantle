@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<data-concept title="What the ledger records" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <statement id="dd5ad">
+        <text>A transaction belongs to one organization and one day, and has two or more entries, each a debit or a
+            credit to an account; debits and credits are equal.</text>
+        <link type="designs" ref="story/PostToLedger#aobnm"/>
+        <link type="designs" ref="story/PostToLedger#af4co"/>
+        <link type="implements" artifact="entity:mantle.ledger.transaction.AcctgTrans"/>
+        <link type="implements" artifact="entity:mantle.ledger.transaction.AcctgTransEntry"/>
+        <link type="implements" artifact="field:mantle.ledger.transaction.AcctgTransEntry.debitCreditFlag"/>
+        <link type="implements" artifact="field:mantle.ledger.transaction.AcctgTrans.transactionDate"/>
+    </statement>
+    <statement id="dbkwp">
+        <text>It names what it came from: an invoice, a payment, an application, a receipt, an issue, a count or an
+            asset.</text>
+        <link type="designs" ref="story/PostToLedger#at94c"/>
+        <link type="implements" artifact="field:mantle.ledger.transaction.AcctgTrans.invoiceId"/>
+        <link type="implements" artifact="field:mantle.ledger.transaction.AcctgTrans.paymentId"/>
+        <link type="implements" artifact="field:mantle.ledger.transaction.AcctgTrans.assetReceiptId"/>
+        <link type="implements" artifact="field:mantle.ledger.transaction.AcctgTrans.assetIssuanceId"/>
+    </statement>
+    <statement id="dh9oa">
+        <text>Once posted its amounts do not change; a reversal is a transaction of its own, and the two name each
+            other.</text>
+        <link type="designs" ref="story/PostToLedger#ao5oe"/>
+        <link type="implements" artifact="field:mantle.ledger.transaction.AcctgTrans.isPosted"/>
+        <link type="implements" artifact="field:mantle.ledger.transaction.AcctgTrans.reversedByAcctgTransId"/>
+        <link type="implements" artifact="field:mantle.ledger.transaction.AcctgTrans.reverseOfAcctgTransId"/>
+    </statement>
+    <statement id="dmb5p">
+        <text>It is posted in the base currency of its organization, and keeps the original currency, amounts and
+            rate.</text>
+        <link type="designs" ref="story/SetUpAccounting#a9iwm"/>
+        <link type="implements" artifact="field:mantle.ledger.transaction.AcctgTrans.originalCurrencyUomId"/>
+        <link type="implements" artifact="field:mantle.ledger.transaction.AcctgTransEntry.originalCurrencyAmount"/>
+        <link type="implements" artifact="field:mantle.ledger.transaction.AcctgTrans.exchangeRate"/>
+    </statement>
+    <statement id="d8rxw">
+        <text>An entry can also name a product, an asset, a facility and a cost center.</text>
+        <link type="designs" ref="story/PostToLedger#ar854"/>
+        <link type="implements" artifact="field:mantle.ledger.transaction.AcctgTransEntry.productId"/>
+        <link type="implements" artifact="field:mantle.ledger.transaction.AcctgTransEntry.facilityId"/>
+        <link type="implements" artifact="field:mantle.ledger.transaction.AcctgTransEntry.costCenterId"/>
+    </statement>
+    <statement id="dlziy">
+        <text>Transactions can be kept together in a journal until they are posted; what could not be posted is in
+            the error journal, with the reason.</text>
+        <link type="designs" ref="story/PostToLedger#a79sy"/>
+        <link type="designs" ref="story/PostToLedger#adwyr"/>
+        <link type="implements" artifact="entity:mantle.ledger.transaction.GlJournal"/>
+        <link type="implements" artifact="field:mantle.ledger.transaction.AcctgTrans.glJournalId"/>
+        <link type="implements" artifact="field:mantle.ledger.transaction.AcctgTrans.postingFailureMessage"/>
+    </statement>
+    <statement id="duyci">
+        <text>A template has the entries of a transaction that comes again, with fixed amounts or amounts to fill
+            in.</text>
+        <link type="designs" ref="story/PostToLedger#aus40"/>
+        <link type="implements" artifact="entity:mantle.ledger.transaction.AcctgTransTemplate"/>
+        <link type="implements" artifact="entity:mantle.ledger.transaction.AcctgTransTemplateEntry"/>
+        <link type="implements" artifact="field:mantle.ledger.transaction.AcctgTransTemplateEntry.amountParameter"/>
+    </statement>
+</data-concept>

@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-story title="Employee and Payables Clerk settle what the employee paid for the organization"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <activity id="ay17l" actors="Employee">
+        <condition>If a trip will cost much</condition>
+        <action>asks for money in advance</action>
+    </activity>
+    <activity id="asdxi" actors="PayablesClerk">
+        <condition>When the advance is approved</condition>
+        <action>pays it</action>
+    </activity>
+    <activity id="anobj" actors="Employee">
+        <condition>When they pay for something</condition>
+        <action>records it on a claim, with the receipt</action>
+    </activity>
+    <activity id="al0hk" actors="Employee">
+        <condition>If it was for a project</condition>
+        <action>names the project</action>
+    </activity>
+    <activity id="amauo" actors="Employee">
+        <condition>When the claim is complete</condition>
+        <action>sends it for approval</action>
+    </activity>
+    <activity id="aff8x" actors="Manager">
+        <action>approves the claim, returns it for changes or refuses it</action>
+    </activity>
+    <break/>
+    <activity id="awhso" actors="PayablesClerk">
+        <condition>When the claim is approved</condition>
+        <action>checks its accounts and receipts, and approves it for payment</action>
+    </activity>
+    <activity id="a3rh7" actors="PayablesClerk">
+        <condition>If the employee got an advance</condition>
+        <action>sets it against the claim</action>
+    </activity>
+    <activity id="ae6j9" actors="PayablesClerk PayrollManager">
+        <action>pay the claim with the bills, or with the wages</action>
+    </activity>
+    <activity id="ah9og" actors="ReceivablesClerk" detail="story/BillCustomers">
+        <condition>If a customer bears the expense</condition>
+        <action>invoices it to the customer</action>
+    </activity>
+</process-story>

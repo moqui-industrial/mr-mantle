@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<data-concept title="Changed and recurring orders" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <statement id="djm7l">
+        <text>Order Change Request is made for one revision of an order, and has the lines it would change.</text>
+        <link type="designs" ref="story/ManageOrders#atc51"/>
+        <link type="designs" ref="story/ManageOrders#ageeo"/>
+        <link type="implements" artifact="entity:mantle.order.OrderChangeRequest"/>
+        <link type="implements" artifact="entity:mantle.order.OrderChangeRequestItem"/>
+        <link type="implements" artifact="field:mantle.order.OrderChangeRequest.expectedOrderRevision"/>
+    </statement>
+    <statement id="d3cw5">
+        <text>Order Change Request has what shows that the customer agreed, and the short pick it answers.</text>
+        <link type="designs" ref="story/ManageOrders#ageeo"/>
+        <link type="designs" ref="story/ManageOrders#atc51"/>
+        <link type="implements" artifact="field:mantle.order.OrderChangeRequest.customerConsentRef"/>
+        <link type="implements" artifact="field:mantle.order.OrderChangeRequestItem.pickExceptionId"/>
+    </statement>
+    <statement id="d8ro5">
+        <text>Order can be the base of a recurring order, with its schedule, the dates it runs between and whether
+            it is paused.</text>
+        <link type="designs" ref="story/PlaceOrder#aqhwf"/>
+        <link type="implements" artifact="entity:mantle.order.OrderRecurrence"/>
+    </statement>
+</data-concept>

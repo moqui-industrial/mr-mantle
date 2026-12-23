@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<system-interface title="Hours to and wages from a payroll provider" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>For a pay group whose wages an outside provider works out, and to take over earlier pay when an
+        organization starts. A batch is previewed, compared with the totals the sender signed off, and only then carried
+        out; while they differ nothing is done.</description>
+    <link type="designs" ref="story/PayEmployees#aklw2"/>
+    <link type="designs" ref="story/PayEmployees#ai58y"/>
+    <link type="designs" ref="story/PayEmployees#adfn7"/>
+    <link type="implements" artifact="service:mantle.humanres.PayrollExchangeServices.preview#Batch"/>
+    <link type="implements" artifact="service:mantle.humanres.PayrollExchangeServices.reconcile#Batch"/>
+    <link type="implements" artifact="service:mantle.humanres.PayrollExchangeServices.execute#Batch"/>
+    <link type="implements" artifact="service:mantle.humanres.PayrollExchangeServices.export#InputsTransfer"/>
+    <link type="code" file="service/mantle/humanres/PayrollExchange.js"/>
+    <format>Delimited text with a line of headings. Out: the approved inputs of a period, each with its employee,
+        kind, day, quantity or amount and source. In: the results of a period, a line for each employee and component,
+        which become a pay run to approve and finalize; or the pay of an earlier program, a line for each employee and
+        payday, which is only kept as history.</format>
+    <transport>A person downloads one file and brings in the other. The same file brought in again gives the batch
+        it made the first time.</transport>
+    <field id="fb3ip" label="worker">
+        <description>the employee; a row whose employee is not known is refused, and with one refused row all of
+            that employee's results are</description>
+        <link type="maps" artifact="field:mantle.humanres.payroll.PayrollExchangeRow.workerText"/>
+    </field>
+    <field id="fzxuv" label="component">
+        <description>the organization's own code of what is paid, taken off or added</description>
+        <link type="maps" artifact="field:mantle.humanres.payroll.PayrollComponent.componentCode"/>
+    </field>
+    <field id="fv7yt" label="amount">
+        <description>in the currency of the pay group</description>
+        <link type="maps" artifact="field:mantle.humanres.payroll.PayrollExchangeRow.amount"/>
+    </field>
+    <field id="fyvxr" label="source key">
+        <description>the input the exported row stands for, so that it is paid once</description>
+        <link type="maps" artifact="field:mantle.humanres.payroll.PayrollExchangeRow.sourceKey"/>
+    </field>
+    <field id="fy8yz" label="externalRecordId">
+        <description>the earlier program's own number of a payment, when there are several on one day</description>
+        <link type="maps" artifact="field:mantle.humanres.payroll.PayrollExchangeRow.externalRecordId"/>
+    </field>
+    <field id="fc1kl" label="Signed off count, gross and net">
+        <description>what the sender says the file adds up to</description>
+        <link type="maps" artifact="field:mantle.humanres.payroll.PayrollExchangeBatch.expectedNet"/>
+    </field>
+</system-interface>

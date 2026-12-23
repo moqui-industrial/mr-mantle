@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Depreciation of a period is calculated and posted" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>The same steps post the cost of project time.</description>
+    <link type="designs" ref="story/AccountForAssets#aq10d"/>
+    <link type="designs" ref="story/BusinessByTheClock#aljr5"/>
+    <link type="implements" artifact="service:mantle.ledger.PeriodRunServices.preview#Run"/>
+    <link type="implements" artifact="service:mantle.ledger.PeriodRunServices.post#Run"/>
+    <link type="implements" artifact="service:mantle.ledger.AssetBookServices.calculate#DepreciationRun"/>
+    <link type="implements" artifact="service:mantle.ledger.AssetBookServices.post#DepreciationRun"/>
+    <link type="code" file="service/mantle/ledger/PeriodRuns.js"/>
+    <link type="code" file="service/mantle/ledger/FixedAssets.js"/>
+    <trigger>Accountant asks for the depreciation of an open period.</trigger>
+    <step id="tw4xk"><text>Work out for each asset in use what it lost in the period, by its life, its residual
+        value and its method.</text></step>
+    <step id="tw4xc"><text>Keep the results with their accounts; an asset that cannot be calculated is kept with the
+        reason.</text></step>
+    <step id="ty8b7"><text>After the person has read them, calculate again, and refuse if a result is
+        different.</text></step>
+    <step id="tl56e"><text>Post each asset on its own; one that fails is named and the others stand.</text></step>
+    <step id="tnhg3"><text>A period posted once for an asset is not posted again.</text></step>
+</process-outline>

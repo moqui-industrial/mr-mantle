@@ -1,0 +1,171 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<actors xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>Who acts in the business stories of an organization that buys, makes, sells, serves and employs.
+        The applications on Mantle (Marble ERP, IronStone BOSS, IronStone PASS and an organization's own) name them as
+        mr-mantle:Actor. They follow the role types of the data model. One person may be several of them: in a small
+        company one person is often all of accounting.</description>
+    <actor name="Customer" nature="person">
+        <description>buys from the organization, for themselves or for the organization they act for</description>
+    </actor>
+    <actor name="Prospect" nature="person">
+        <description>may become a customer, and has shown or been found to have a need</description>
+    </actor>
+    <actor name="Subscriber" nature="person">
+        <description>agreed to get news, offers or notices from the organization</description>
+    </actor>
+    <actor name="Attendee" nature="person">
+        <description>comes to an event the organization holds</description>
+    </actor>
+    <actor name="Visitor" nature="person">
+        <description>looks at the organization's public pages without an account</description>
+    </actor>
+    <actor name="Member" nature="person">
+        <description>has an account in the organization's public community and takes part in it</description>
+    </actor>
+    <actor name="Applicant" nature="person">
+        <description>applies for a position</description>
+    </actor>
+    <actor name="Supplier" nature="organization">
+        <description>sells products, materials or services to the organization, or makes products for it</description>
+    </actor>
+    <actor name="Carrier" nature="organization">
+        <description>carries shipments from one place to another</description>
+    </actor>
+    <actor name="Bank" nature="organization">
+        <description>holds the organization's accounts, and makes and takes its payments</description>
+    </actor>
+    <actor name="Payment Processor" nature="system">
+        <description>authorizes, captures and refunds card and online payments</description>
+    </actor>
+    <actor name="Tax Authority" nature="organization">
+        <description>sets the taxes of a place and is paid what was collected and withheld</description>
+    </actor>
+    <actor name="Employee" nature="person">
+        <description>is employed by the organization, and has requests, time, leave and expenses of their
+            own</description>
+    </actor>
+    <actor name="Manager" nature="person">
+        <description>leads people or answers for a cost, and decides on what others ask for</description>
+    </actor>
+    <actor name="Executive" nature="person">
+        <description>answers for the whole organization and decides from its figures</description>
+    </actor>
+    <actor name="Product Manager" nature="person">
+        <description>decides what the organization offers and records what is to be known about it</description>
+    </actor>
+    <actor name="Store Manager" nature="person">
+        <description>runs an online store: what it shows, how it sells and what its orders need</description>
+    </actor>
+    <actor name="Marketer" nature="person">
+        <description>plans and carries out campaigns, and keeps the lists they go to</description>
+    </actor>
+    <actor name="Sales Representative" nature="person">
+        <description>wins customers, quotes and takes their orders, and looks after their accounts</description>
+    </actor>
+    <actor name="Sales Manager" nature="person">
+        <description>leads the sales team, sets prices and terms, and approves what goes beyond them</description>
+    </actor>
+    <actor name="Order Clerk" nature="person">
+        <description>records orders that come in and sees them through</description>
+    </actor>
+    <actor name="Customer Service Representative" nature="person">
+        <description>answers customers' requests and settles what went wrong</description>
+    </actor>
+    <actor name="Service Manager" nature="person">
+        <description>leads customer service and sets how requests are routed and how soon they are
+            answered</description>
+    </actor>
+    <actor name="Buyer" nature="person">
+        <description>orders from suppliers and settles with them what does not arrive as ordered</description>
+    </actor>
+    <actor name="Receiver" nature="person">
+        <description>takes in what arrives at the warehouse</description>
+    </actor>
+    <actor name="Stocker" nature="person">
+        <description>puts away and moves stock, and counts it</description>
+    </actor>
+    <actor name="Picker" nature="person">
+        <description>collects from their locations the products that are to go out</description>
+    </actor>
+    <actor name="Packer" nature="person">
+        <description>packs what was picked</description>
+    </actor>
+    <actor name="Shipment Clerk" nature="person">
+        <description>hands packages to the carrier with their labels and papers, and follows them</description>
+    </actor>
+    <actor name="Warehouse Manager" nature="person">
+        <description>answers for a warehouse: its locations, its stock and the work in it</description>
+    </actor>
+    <actor name="Production Planner" nature="person">
+        <description>works out what is to be made and bought, and when</description>
+    </actor>
+    <actor name="Production Manager" nature="person">
+        <description>releases production and answers for work centers and what comes out of them</description>
+    </actor>
+    <actor name="Production Worker" nature="person">
+        <description>carries out the operations of production</description>
+    </actor>
+    <actor name="Quality Analyst" nature="person">
+        <description>inspects what came in or was made and decides what happens to what fails</description>
+    </actor>
+    <actor name="Maintenance Manager" nature="person">
+        <description>plans the upkeep of equipment and buildings</description>
+    </actor>
+    <actor name="Maintenance Technician" nature="person">
+        <description>repairs and services equipment and buildings</description>
+    </actor>
+    <actor name="Receivables Clerk" nature="person">
+        <description>invoices customers and sees that they pay</description>
+    </actor>
+    <actor name="Payables Clerk" nature="person">
+        <description>records what suppliers bill and prepares its payment</description>
+    </actor>
+    <actor name="Cashier" nature="person">
+        <description>looks after money in the bank and in the till, and agrees it with the records</description>
+    </actor>
+    <actor name="Accountant" nature="person">
+        <description>keeps the general ledger, assets and taxes</description>
+    </actor>
+    <actor name="Controller" nature="person">
+        <description>answers for the books of an organization: how it accounts, and that each period is closed
+            right</description>
+    </actor>
+    <actor name="Human Resources Manager" nature="person">
+        <description>employs people and looks after their terms, records and leave</description>
+    </actor>
+    <actor name="Recruiter" nature="person">
+        <description>finds and hires people for open positions</description>
+    </actor>
+    <actor name="Payroll Manager" nature="person">
+        <description>works out and pays wages</description>
+    </actor>
+    <actor name="Project Manager" nature="person">
+        <description>plans a project, assigns its work and answers for time and cost</description>
+    </actor>
+    <actor name="Worker" nature="person">
+        <description>carries out tasks of a project or a request, and records the time spent</description>
+    </actor>
+    <actor name="Moderator" nature="person">
+        <description>keeps a forum's rules</description>
+    </actor>
+    <actor name="Site Owner" nature="person">
+        <description>sets up a public site of the organization and decides what it shows</description>
+    </actor>
+    <actor name="Repository Maintainer" nature="person">
+        <description>looks after a public code repository and decides what goes into it</description>
+    </actor>
+</actors>

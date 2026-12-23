@@ -35,6 +35,7 @@
 //   dispatches sends); a person's name and whole address for an audience reader (MARKETING_AUDIENCE_VIEW), masked otherwise; no token,
 //   body or provider diagnostic address in any answer.
 // Refusals carry reason codes (EntityLib.js denied).
+// hemp: mr-mantle:process/SendCampaign
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const marketingAccess = ec.resource.script("component://mr-mantle/service/mantle/marketing/MarketingAccess.js")
 const approvals = ec.resource.script("component://mr-mantle/service/mantle/marketing/MarketingApprovals.js")

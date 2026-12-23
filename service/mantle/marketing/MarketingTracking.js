@@ -19,6 +19,7 @@
 //   that tracks consenting recipients, each tracking link of the organization in the body carries the attempt's personalized token
 //   (its digest kept, ninety days) and a pixel is added; every other recipient gets each link's direct destination and no pixel.
 // Refusals carry reason codes (EntityLib.js denied); the public operations answer NotFound for what they do not serve.
+// hemp: mr-mantle:process/AttributeOrder
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const marketingAccess = ec.resource.script("component://mr-mantle/service/mantle/marketing/MarketingAccess.js")
 const publicApps = () => ec.resource.script("component://mr-mantle/service/mantle/public/PublicApps.js")

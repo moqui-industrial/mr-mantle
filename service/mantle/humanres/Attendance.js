@@ -27,6 +27,7 @@
 // Missing and unauthorized records are refused alike (RECORD_UNAVAILABLE).
 // P30: at a registered clocking device (a shared device's request, as its display account with the record#KioskPunch grant) a worker clocks
 // in and out by badge and PIN (record#KioskPunch); the proof and the badges are KioskIdentity.js's.
+// hemp: mr-mantle:process/RecordPunches
 const people = ec.resource.script("component://mr-mantle/service/mantle/humanres/People.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {find, one, oneWith, rows, denied, call, dateText} = lib

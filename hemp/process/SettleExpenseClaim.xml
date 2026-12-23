@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="An expense claim is approved and paid" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/ClaimExpenses#ay17l"/>
+    <link type="designs" ref="story/ClaimExpenses#asdxi"/>
+    <link type="designs" ref="story/ClaimExpenses#anobj"/>
+    <link type="designs" ref="story/ClaimExpenses#amauo"/>
+    <link type="designs" ref="story/ClaimExpenses#aff8x"/>
+    <link type="designs" ref="story/ClaimExpenses#awhso"/>
+    <link type="designs" ref="story/ClaimExpenses#a3rh7"/>
+    <link type="designs" ref="story/ClaimExpenses#ae6j9"/>
+    <link type="implements" artifact="service:mantle.humanres.ExpenseServices.store#ClaimItem"/>
+    <link type="implements" artifact="service:mantle.humanres.ExpenseServices.submit#Claim"/>
+    <link type="implements" artifact="service:mantle.humanres.ExpenseServices.decide#Claim"/>
+    <link type="implements" artifact="service:mantle.humanres.ExpenseServices.reserve#ClaimSettlement"/>
+    <link type="implements" artifact="service:mantle.humanres.ExpenseServices.decide#Advance"/>
+    <link type="implements" artifact="service:mantle.humanres.ExpenseServices.apply#Advance"/>
+    <link type="code" file="service/mantle/humanres/Expense.js"/>
+    <trigger>Employee records an expense.</trigger>
+    <step id="tcrze"><text>Keep the claim as an invoice from the employee to the organization, with an item and a
+        receipt for each expense.</text></step>
+    <step id="t10o0"><text>Each item needs an amount and has been looked at; the claim then waits for the
+        manager.</text></step>
+    <step id="tkdsj"><text>Approve it, return it to be corrected, or refuse it, which cancels the invoice.</text></step>
+    <step id="tb5rc"><text>An approved claim is paid with the bills or with the wages, and once reserved for one of
+        them it cannot go the other way.</text></step>
+    <step id="tdptg"><text>With the bills it is approved again by finance and paid as any bill.</text></step>
+    <step id="t30qx"><text>An advance that was approved is a bill of its own; once it is paid, a credit for it is
+        set against a claim that finance approved.</text></step>
+</process-outline>

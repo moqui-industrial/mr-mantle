@@ -17,6 +17,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ========================================================= -->
     <!-- mantle.product.issuance -->
     <!-- ========================================================= -->
+    <!-- hemp: mr-mantle:data-statement/Asset#d7umz -->
     <entity entity-name="AssetIssuance" package="mantle.product.issuance" cache="never">
         <field name="assetIssuanceId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id" create-only="true" not-null="true" audit-identity="true"/>
@@ -76,6 +77,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.party.RoleType"/>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/AssetReservation#de3zm -->
     <entity entity-name="AssetReservation" package="mantle.product.issuance" cache="never">
         <field name="assetReservationId" type="id" is-pk="true"/>
         <field name="assetId" type="id"/>
@@ -84,12 +86,15 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="orderItemSeqId" type="id"/>
         <field name="reservationOrderEnumId" type="id"/>
         <field name="quantity" type="number-decimal"/>
+        <!-- hemp: mr-mantle:data-statement/AssetReservation#dqlb5 -->
         <field name="quantityNotAvailable" type="number-decimal"><description>The quantity not available to promise for
             this reservation (corresponds to negative Asset.availableToPromiseTotal).</description></field>
         <field name="quantityNotIssued" type="number-decimal"><description>The quantity not yet issued.</description></field>
+        <!-- hemp: mr-mantle:data-statement/AssetReservation#d8beo -->
         <field name="reservedDate" type="date-time"/>
         <field name="originalPromisedDate" type="date-time"/>
         <field name="currentPromisedDate" type="date-time"/>
+        <!-- hemp: mr-mantle:data-statement/AssetReservation#d8beo -->
         <field name="priority" type="number-integer"/>
         <field name="sequenceNum" type="number-integer"/>
         <relationship type="one" related="mantle.product.asset.Asset" short-alias="asset"/>

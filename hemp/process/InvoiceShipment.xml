@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="A packed shipment becomes invoices" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>The most common way an invoice is made. Which payments an order brings is settled before the
+        shipment (TakeCardPayment).</description>
+    <link type="designs" ref="story/BillCustomers#a2zt2"/>
+    <link type="designs" ref="story/BillCustomers#ajso4"/>
+    <link type="designs" ref="story/BillCustomers#abci4"/>
+    <link type="designs" ref="story/CollectPayments#a1xas"/>
+    <link type="implements" artifact="service:mantle.account.InvoiceServices.create#SalesShipmentInvoices"/>
+    <link type="implements" artifact="service:mantle.account.InvoiceServices.create#InvoiceFromSource"/>
+    <link type="implements" artifact="service:mantle.account.InvoiceServices.finalize#ShipmentInvoices"/>
+    <link type="implements" artifact="service:mantle.account.PaymentServices.apply#OrderPaymentsToInvoice"/>
+    <link type="implements" artifact="seca:component://mr-mantle/service/AccountingInvoice.secas.xml#ShipmentOutgoingPackedCreateInvoices"/>
+    <link type="implements" artifact="seca:component://mr-mantle/service/AccountingInvoice.secas.xml#ShipmentShippedFinalizeInvoices"/>
+    <link type="code" file="service/mantle/account/GroupPayment.js"/>
+    <trigger>An outgoing shipment becomes Packed.</trigger>
+    <step id="tqrfi"><text>Make one invoice for each order part in the shipment, from its vendor to the party the
+        part is billed to, or to its customer.</text></step>
+    <step id="trqcp"><text>For each order item bill the quantity in the shipment that no earlier invoice billed;
+        charges and discounts under an item go along in proportion, and the last invoice takes what is left of
+        them.</text></step>
+    <step id="t6ogu"><text>Record which order item each invoice item bills, so that the next shipment bills only the
+        rest.</text></step>
+    <step id="to85i"><text>Finalize the invoice, which posts it and sets the days it is due.</text></step>
+    <step id="ta9wq"><text>Until the invoice is paid, take the order's payments one after another: capture one that
+        is only authorized, then apply it to the invoice.</text></step>
+    <step id="tcr3a"><text>If a person bills an order part before anything of it ships, make a draft of what is not
+        billed yet, and leave it for them to finalize.</text></step>
+    <step id="t8ffj"><text>If the organization finalizes invoices at shipment, leave the invoice in process at
+        Packed; when the shipment is Shipped, date the invoice that day, finalize it and apply the payments
+        then.</text></step>
+</process-outline>

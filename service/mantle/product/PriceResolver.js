@@ -1,4 +1,5 @@
 // One resolver for public/base prices, dated list policies and the authorized explanation.
+// hemp: mr-mantle:process/ProductPriceChoice
 const P = "mantle.product.",
     E = P + "ProductPrice"
 const {find, one, rows} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")

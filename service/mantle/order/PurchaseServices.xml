@@ -125,6 +125,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="configuredPolicy" from="stored.configuredPolicy"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ApproveSupplier -->
     <service verb="check" noun="SupplierUsable" allow-remote="false">
         <description>Whether an organization may send a supplier an RFQ or a purchase order at a date (now by default), for
             the order and RFQ services beside check#ProductUsable: a purchase block in effect on the organization's
@@ -268,6 +269,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.resource.script(module).execute('removeItem', context)</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ApprovePurchase -->
     <service verb="place" noun="PurchaseOrder" allow-remote="false">
         <description>Place a draft purchase order with lines (place#Order). The supplier check runs again: a Stop refuses, a
             Warn is a warning. Mantle's OrderPlaced rules then run; where the buying policy's approval gate is on,
@@ -329,6 +331,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="unusableItemSeqIds" from="cloned.unusableItemSeqIds"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ApprovePurchase -->
     <service verb="decide" noun="PurchaseApproval" allow-remote="false">
         <description>A purchase approver's decision on the step waiting of a placed purchase order at its revision (design
             ApprovalPolicies; impl-purchasing P3, P4). The steps are those the organization's approval policy selects for the
@@ -392,6 +395,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="agreementContentId" from="decided.agreementContentId"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ApprovePurchase -->
     <service verb="check" noun="PurchaseApprovalRequired" allow-remote="false">
         <description>The approval gate's warning (design §6, D8): for each purchase part of the order whose buying
             organization's policy has approvalGateEnabled, PURCHASE_APPROVAL_REQUIRED unless the order's approval is complete
@@ -487,6 +491,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="preview" from="ec.resource.script(module).execute('preview', context).preview"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ApproveSupplier -->
     <service verb="submit" noun="SupplierApproval" allow-remote="false">
         <description>Submit a supplier of an organization for approval (R-PUR-15): its profile is put Pending (a profile row,
             store#SupplierProfile) and the step waiting goes to its approvers (PurchaseSupplierApproval). A supplier with no
@@ -512,6 +517,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="notifiedCount" from="submitted.notifiedCount"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ApproveSupplier -->
     <service verb="decide" noun="SupplierApproval" allow-remote="false">
         <description>A purchase approver's decision on a Pending supplier of an organization at its revision (the count of its
             profile rows), by the steps of the organization's supplier approval policy (PasSupplier), else one step by any
@@ -541,6 +547,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="approvalStatusId" from="decided.approvalStatusId"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ApproveSupplier -->
     <service verb="suspend" noun="Supplier" allow-remote="false">
         <description>Suspend a supplier of an organization: its profile Suspended with a dated purchase block (from now or
             fromDate, through thruDate when given) and its reason, so check#SupplierUsable stops it; its request waiting is

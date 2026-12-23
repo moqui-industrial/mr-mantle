@@ -95,6 +95,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/PlanWorkingHours -->
     <service verb="store" noun="Schedule" allow-remote="false">
         <description>A new working schedule of an employer (organizationPartyId, an HR editor's) from fromDate (today when empty):
             its name, time zone (an IANA name), holiday calendar (the employer's or a shared one) and description; with
@@ -132,6 +133,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/PlanWorkingHours -->
     <service verb="store" noun="ScheduleLine" allow-remote="false">
         <description>A weekly interval of a schedule at its revision (expectedRevision): added from fromDate (empty: today, or the
             schedule's start when later), changed from fromDate (before the line's start in place; after it the line ends then and
@@ -167,6 +169,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/PlanWorkingHours -->
     <service verb="assign" noun="Schedule" allow-remote="false">
         <description>An employment follows a working schedule from fromDate (the start of today when empty, or of the employment or
             its assignment when either began later today), with holidayCategoryId in place of the schedule's holiday calendar when
@@ -238,6 +241,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/PlanWorkingHours -->
     <service verb="store" noun="HolidayCalendar" allow-remote="false">
         <description>A new holiday calendar (a WorkEffortCategory of type WcatHoliday) of an employer (organizationPartyId) or, with
             none, shared by every employer, or a calendar's new name at its revision (expectedRevision). No employer follows a
@@ -260,6 +264,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/PlanWorkingHours -->
     <service verb="store" noun="Holiday" allow-remote="false">
         <description>A holiday added to a calendar the caller changes (holidayCategoryId): an all-day WepHoliday WorkEffort named
             workEffortName on holidayDate, in the calendar, with no owner (so only the schedules that name the calendar take the
@@ -348,6 +353,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/PlanWorkingHours -->
     <service verb="store" noun="Shift" allow-remote="false">
         <description>A shift of an employment the caller rosters (PEOPLE_ROSTER_EDIT, PERMISSION_DENIED without it; and a manager
             of the person's live line at its employer or an HR editor of the employer, RECORD_UNAVAILABLE otherwise): with action preview (the default) its assessment, writing nothing:
@@ -390,6 +396,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/PlanWorkingHours -->
     <service verb="publish" noun="Shifts" allow-remote="false">
         <description>The draft shifts the caller rosters, of the days from fromDay for days (at most 31) or those named
             (shiftAssignmentIds), of an employer (organizationPartyId) when given: each assessed again and published in its own

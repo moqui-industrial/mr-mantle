@@ -25,6 +25,7 @@ along with this software (see the LICENSE.md file). If not, see
     adjustments and reversals, each with its source and a unique source key, posted once and never changed or deleted). Written
     only by mantle.humanres.LeaveServices (Leave.js), which checks the People scope first. Legacy EmploymentLeave rows stay as they
     are, read only and labelled historical (impl-people §5 Q8); no balance counts them. -->
+    <!-- hemp: mr-mantle:data-statement/Leave#d506n -->
     <entity entity-name="LeavePolicy" package="mantle.humanres.leave" cache="never">
         <description>An employer's leave policy for one leave type, in use from fromDate and closed at thruDate (closing stops new
             assignments and accrual from then, and keeps what was posted): its unit (days or hours, the unit of every ledger entry of
@@ -34,8 +35,11 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="leavePolicyId" type="id" is-pk="true"/>
         <field name="policyName" type="text-medium" enable-audit-log="update"/>
         <field name="organizationPartyId" type="id"><description>The employer</description></field>
+        <!-- hemp: mr-mantle:data-statement/Leave#d506n -->
         <field name="leaveTypeEnumId" type="id"><description>PeopleLeaveType (an HR vocabulary, People's Lookups)</description></field>
+        <!-- hemp: mr-mantle:data-statement/Leave#d506n -->
         <field name="unitEnumId" type="id" enable-audit-log="update"><description>LeaveUnit: days or hours</description></field>
+        <!-- hemp: mr-mantle:data-statement/Leave#d506n -->
         <field name="isPaid" type="text-indicator" enable-audit-log="update"/>
         <field name="allocationRequired" type="text-indicator" enable-audit-log="update"/>
         <field name="negativeLimit" type="number-decimal" enable-audit-log="update"><description>How far a balance may go below
@@ -79,6 +83,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Leave#decus -->
     <entity entity-name="LeaveAccrualRule" package="mantle.humanres.leave" cache="never">
         <description>A dated accrual step of a policy: from serviceMonthsFrom months of service (the step with the most months a
             person has reached applies), amount accrues in each period of the policy's frequency (in arrears, a part period in
@@ -87,9 +92,12 @@ along with this software (see the LICENSE.md file). If not, see
             another; a period already posted keeps its entry.</description>
         <field name="leaveAccrualRuleId" type="id" is-pk="true"/>
         <field name="leavePolicyId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/Leave#decus -->
         <field name="serviceMonthsFrom" type="number-integer"/>
         <field name="amount" type="number-decimal"/>
+        <!-- hemp: mr-mantle:data-statement/Leave#decus -->
         <field name="capAmount" type="number-decimal"/>
+        <!-- hemp: mr-mantle:data-statement/Leave#decus -->
         <field name="carryLimit" type="number-decimal"/>
         <field name="roundingIncrement" type="number-decimal"/>
         <field name="fromDate" type="date-time"/>
@@ -129,6 +137,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="LEAVE_ASSIGN_EMPL"><index-field name="partyRelationshipId"/></index>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Leave#duzrn -->
     <entity entity-name="LeaveBlockedInterval" package="mantle.humanres.leave" cache="never">
         <description>Days of an employer (a department of it, a leave type, or both, when given) from fromDay through thruDay on
             which leave is blocked (busy seasons, stocktakes) or mandatory (a shutdown everyone takes), entered on a policy; whether
@@ -137,6 +146,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="leaveBlockedIntervalId" type="id" is-pk="true"/>
         <field name="leavePolicyId" type="id"><description>The policy it was entered on</description></field>
         <field name="organizationPartyId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/Leave#duzrn -->
         <field name="departmentPartyId" type="id"/>
         <field name="leaveTypeEnumId" type="id"/>
         <field name="blockKindEnumId" type="id"><description>LeaveBlockKind: blocked or mandatory</description></field>
@@ -200,6 +210,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="LEAVE_ALLOC_EMPL"><index-field name="partyRelationshipId"/><index-field name="leavePolicyId"/></index>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Leave#dx2sa -->
     <entity entity-name="LeaveLedgerEntry" package="mantle.humanres.leave" cache="never">
         <description>A movement of an employment's balance of a leave type, in the type's unit (amount, signed): an opening
             balance, a grant, an accrual, consumption, an expiry, an adjustment or a reversal, effective at effectiveDate (a balance as
@@ -212,8 +223,10 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="organizationPartyId" type="id"/>
         <field name="leaveTypeEnumId" type="id"/>
         <field name="leavePolicyId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/Leave#dx2sa -->
         <field name="entryTypeEnumId" type="id"><description>LeaveLedgerEntryType</description></field>
         <field name="unitEnumId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/Leave#dx2sa -->
         <field name="amount" type="number-decimal"/>
         <field name="effectiveDate" type="date-time"/>
         <field name="sourceKey" type="text-medium"/>
@@ -258,6 +271,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Leave#dqrqc -->
     <entity entity-name="LeaveRequest" package="mantle.humanres.leave" cache="never">
         <description>A request of leave of an employment (P12, design-people §7): its leave type, the policy in effect on its first
             day, its segments (LeaveRequestSegment), what it charges in the policy's unit (counted from the employment's working
@@ -280,6 +294,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="statusId" type="id"><description>LeaveRequestStatus</description></field>
         <field name="fromDay" type="date"/>
         <field name="thruDay" type="date"/>
+        <!-- hemp: mr-mantle:data-statement/Leave#dqrqc -->
         <field name="chargedAmount" type="number-decimal"><description>What it charges, in the unit</description></field>
         <field name="reason" type="text-long" ai-opt-out="true"><description>The person's reason: never in a list, a notice, the
             calendar, a document search reads or an AI tool's answer</description></field>
@@ -343,6 +358,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Leave#dqrqc -->
     <entity entity-name="LeaveRequestSegment" package="mantle.humanres.leave" cache="never">
         <description>Days of a leave request, fromDay through thruDay: whole days, or the morning or the afternoon of one day
             (dayPartEnumId). Approved, it is projected as one WetTimeOff work effort (workEffortId: "Out of office", the person's,

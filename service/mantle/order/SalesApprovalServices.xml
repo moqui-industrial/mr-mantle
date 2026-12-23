@@ -21,6 +21,7 @@ along with this software (see the LICENSE.md file). If not, see
     service/mantle/order/SalesApprovals.js. The quote verbs themselves are SalesQuoteServices'; propose#Quote's approval guard is
     here and SalesQuoteServices.propose#Quote calls it. -->
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
+    <!-- hemp: mr-mantle:process/IssueQuote -->
     <service verb="store" noun="SalesPolicy" allow-remote="false">
         <description>Publish an organization's Sales defaults from now or later (design §9 SalesDefaults): the row in effect then is
             ended where the new one starts, which keeps its values for each field not given; the acceptance thresholds, when given,
@@ -103,6 +104,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="commercialRevisionOnly" from="!!ec.resource.script('component://mr-mantle/service/mantle/order/SalesApprovals.js').execute('storeCommercialRevision', context).commercialRevisionOnly"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/IssueQuote -->
     <service verb="store" noun="SalesApprovalPolicy" allow-remote="false">
         <description>An approval rule of an organization (design §9 ApprovalRules): a new rule from now or later, the next version of
             a rule (approvalPolicyId; the rule ends where the next starts) or, with endPolicy Y, the rule ended. A rule is a
@@ -163,6 +165,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/order/SalesApprovals.js').execute('findRules', context))</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/IssueQuote -->
     <service verb="preview" noun="Quote" allow-remote="false" read-only="true">
         <description>The approvals a quote needs at its current revision (design §9 ApprovalPreview): each rule it meets with its
             inputs (the lines and amounts it names; a price floor's cost is checked here and never answered), the approver it needs,
@@ -176,6 +179,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="approval" from="ec.resource.script('component://mr-mantle/service/mantle/order/SalesApprovals.js').execute('preview', context).approval"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/IssueQuote -->
     <service verb="request" noun="QuoteApproval" allow-remote="false">
         <description>Ask the approvers of a draft quote's open rules at its revision (a mantle.approval request of kind SapQuote
             for the quote's seller, a step for each rule; on one waiting or approved, the rules set since asked for alone; one
@@ -199,6 +203,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/order/SalesApprovals.js').execute('requestApproval', context))</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/IssueQuote -->
     <service verb="decide" noun="Quote" allow-remote="false">
         <description>Approve or refuse a quote's rules at the revision read (design §5 the approval binding): one rule
             (approvalPolicyId, "default" for the manual-price rule of an organization with no quote rule), the open ones of a list

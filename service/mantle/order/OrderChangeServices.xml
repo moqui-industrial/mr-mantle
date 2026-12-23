@@ -24,6 +24,7 @@ along with this software (see the LICENSE.md file). If not, see
     off. Sales (design-sales §6) mounts the same services. -->
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
 
+    <!-- hemp: mr-mantle:process/OrderChange -->
     <service verb="save" noun="OrderChange" allow-remote="false">
         <description>File or change a proposed change of a sales order (ChangeProposal): its kind, reason, the order revision
             it is made against (the current one when empty; another is refused, STALE_ORDER naming it), the customer's
@@ -114,6 +115,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="change" from="ec.resource.script('component://mr-mantle/service/mantle/order/OrderChanges.js').execute('get', context).change"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/OrderChange -->
     <service verb="preview" noun="OrderChange" allow-remote="false">
         <description>ChangeImpact, writing nothing: for each line the order line before and after, its reserved, picked,
             issued (packed), shipped and billed quantities, a substitute's evidence (the association, usability, the price the
@@ -135,6 +137,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="preview" from="ec.resource.script('component://mr-mantle/service/mantle/order/OrderChanges.js').execute('preview', context).preview"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/OrderChange -->
     <service verb="decide" noun="OrderChange" allow-remote="false">
         <description>Approve or refuse a proposal at its revision (ChangeDecision): a decision of its approval (the one
             approval model, kind OakOrderChange; plans/archive/Data-Model-Review.md M5) bound to the revision, with the reason and, for an
@@ -215,6 +218,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="decision" value="refused"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/OrderChange -->
     <service verb="apply" noun="OrderChange" allow-remote="false">
         <description>Apply an approved proposal (ApplyChange; D9, D7) once confirmed
             (CONFIRMATION_REQUIRED), every check repeated under the order's lock. The order is held through hold#Order with
@@ -325,6 +329,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <!-- ===== the Support app's cancel request (impl-customer-service P15, X7, F162; CustomerOrders.js): PASS operations ===== -->
+    <!-- hemp: mr-mantle:process/OrderChange -->
     <service verb="request" noun="CustomerCancel" authenticate="anonymous-all" allow-remote="false">
         <description>requestOrderCancel: the signed-in account asks to cancel the open remainder of chosen lines of its customer's order, with the reason and its consent: a cancel-kind proposal through save#OrderChange on the Support app's claim for the customer, applied at once only under customerImmediateCancel ("Cancelled"), else "Cancellation requested" for an agent in OrderChanges. The same operationId answers the first result.</description>
         <in-parameters><parameter name="input" type="Map"/></in-parameters>

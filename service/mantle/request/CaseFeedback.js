@@ -24,6 +24,7 @@
 // impl-people P16 (F51, F62): the builder is mantle.party.FormDefinitions (FormDefinitions.js), a feedback form a form of the
 // registered purpose DbfpCaseFeedback (mantle.party.FormPurpose); the feedback form services keep their names and add the case
 // defaults: the purpose, the rating, every field customer-visible and SUPPORT_POLICY_EDIT.
+// hemp: mr-mantle:process/CloseCase
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const cases = ec.resource.script("component://mr-mantle/service/mantle/request/SupportCases.js")
 const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")

@@ -57,6 +57,7 @@ along with this software (see the LICENSE.md file). If not, see
         values come from create#UnsubscribeToken (listUnsubscribeHeaders); mantle.marketing.ContactListServices
         send#ContactListEmail makes one per message it sends. -->
 
+    <!-- hemp: mr-mantle:process/JoinList -->
     <service verb="store" noun="PartyConsent">
         <description>
             Records a grant (PconGranted) or withdrawal (PconWithdrawn) of consent for a purpose: for an address
@@ -217,6 +218,7 @@ along with this software (see the LICENSE.md file). If not, see
         ]]></script></actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/LeaveList -->
     <service verb="follow" noun="SolicitationChoice" allow-remote="false">
         <description>
             Internal, for the SolicitationChoiceConsent entity rule (plans/archive/Data-Model-Review.md 12 #26): an address's
@@ -805,6 +807,7 @@ along with this software (see the LICENSE.md file). If not, see
         ]]></script></actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/LeaveList -->
     <service verb="set" noun="ContactListPartySubscription">
         <description>
             Internal: subscribes a party to a consent list or unsubscribes it, for subscribe#ContactListParty,
@@ -1102,6 +1105,7 @@ along with this software (see the LICENSE.md file). If not, see
         ]]></script></actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/LeaveList -->
     <service verb="unsubscribe" noun="ContactListParty" authenticate="anonymous-all" allow-remote="false">
         <description>
             Unsubscribes a party from one consent list, or with allMarketing from all marketing email: every consent list
@@ -1310,6 +1314,7 @@ along with this software (see the LICENSE.md file). If not, see
             }
         ]]></script></actions>
     </service>
+    <!-- hemp: mr-mantle:process/LeaveList -->
     <service verb="process" noun="UnsubscribeEmail" authenticate="anonymous-all" allow-remote="false">
         <description>
             The List-Unsubscribe mailto of a list email (create#UnsubscribeToken with mailtoAddress): a received email whose
@@ -1382,6 +1387,7 @@ along with this software (see the LICENSE.md file). If not, see
         ]]></script></actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/LeaveList -->
     <service verb="create" noun="UnsubscribeToken">
         <description>
             A new unsubscribe link token for a party on a contact list, usually one per message sent: the token (given only
@@ -1632,6 +1638,7 @@ along with this software (see the LICENSE.md file). If not, see
         ]]></script></actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/LeaveList -->
     <service verb="apply" noun="UnsubscribePreferences" authenticate="anonymous-all" allow-remote="false">
         <description>
             The unsubscribe page's Update preferences, an anonymous visitor's: listChoices, a list of {contactListId,

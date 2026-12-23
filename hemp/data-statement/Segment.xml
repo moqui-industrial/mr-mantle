@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<data-concept title="Segment" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <statement id="dwlo8">
+        <text>Segment is a group of people by rules; one set of rules is in effect at a time.</text>
+        <link type="designs" ref="story/KeepLists#azobp"/>
+        <link type="designs" ref="story/RunCampaigns#a5hqh"/>
+        <link type="implements" artifact="entity:mantle.marketing.segment.MarketSegment"/>
+        <link type="implements" artifact="entity:mantle.marketing.segment.MarketSegmentFilter"/>
+    </statement>
+    <statement id="dgnnh">
+        <text>Segment can also name people who are in it or left out of it whatever the rules say.</text>
+        <link type="designs" ref="story/KeepLists#azobp"/>
+        <link type="implements" artifact="entity:mantle.marketing.segment.MarketSegmentParty"/>
+    </statement>
+    <statement id="dfdfy">
+        <text>Segment can be within another segment.</text>
+        <link type="designs" ref="story/KeepLists#azobp"/>
+        <link type="implements" artifact="field:mantle.marketing.segment.MarketSegment.parentMarketSegmentId"/>
+    </statement>
+    <statement id="dm9wk">
+        <text>Who is in a segment is worked out when it is asked for, and not kept.</text>
+        <link type="designs" ref="story/RunCampaigns#a5hqh"/>
+        <link type="implements" artifact="entity:mantle.marketing.segment.MarketSegment"/>
+    </statement>
+</data-concept>

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Work is done in sprints and releases" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/RunProjects#ayju7"/>
+    <link type="designs" ref="story/RunProjects#a0ta6"/>
+    <link type="designs" ref="story/RunProjects#adjvp"/>
+    <link type="implements" artifact="service:mantle.work.ProjectServices.start#Sprint"/>
+    <link type="implements" artifact="service:mantle.work.ProjectServices.complete#Sprint"/>
+    <link type="implements" artifact="service:mantle.work.ProjectServices.release#Release"/>
+    <link type="implements" artifact="service:mantle.work.TaskServices.set#TaskStatus"/>
+    <trigger>A sprint is planned with its tasks.</trigger>
+    <step id="txet3"><text>Start it now, one at a time in a project unless the project allows more.</text></step>
+    <step id="tpete"><text>Move each task along the statuses its project uses; a completed one gets its result and
+        date.</text></step>
+    <step id="t0we9"><text>At the end tasks that are done stay in the sprint, and the rest go to the next sprint or
+        back to those not planned.</text></step>
+    <step id="t0ges"><text>A release takes its finished tasks and hands the others to the next one.</text></step>
+    <step id="tolgo"><text>Write the notes on what is new and, if asked, mark the version in the code.</text></step>
+</process-outline>

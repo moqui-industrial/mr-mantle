@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<data-concept title="Return" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <statement id="dsw6g">
+        <text>Return is of a customer to the organization, or of the organization to a supplier.</text>
+        <link type="designs" ref="story/ReturnProducts#ad7h7"/>
+        <link type="designs" ref="story/ReturnToSupplier#afhmo"/>
+        <link type="implements" artifact="entity:mantle.order.return.ReturnHeader"/>
+        <link type="implements" artifact="field:mantle.order.return.ReturnHeader.customerPartyId"/>
+        <link type="implements" artifact="field:mantle.order.return.ReturnHeader.vendorPartyId"/>
+    </statement>
+    <statement id="do3lj">
+        <text>Return Item is a quantity of an order item, with the reason and what is given for it: a credit, a
+            refund or a replacement.</text>
+        <link type="designs" ref="story/ReturnProducts#ad7h7"/>
+        <link type="designs" ref="story/ReturnProducts#a3dzh"/>
+        <link type="designs" ref="story/ReturnToSupplier#a3c16"/>
+        <link type="implements" artifact="entity:mantle.order.return.ReturnItem"/>
+        <link type="implements" artifact="field:mantle.order.return.ReturnItem.returnReasonEnumId"/>
+        <link type="implements" artifact="field:mantle.order.return.ReturnItem.returnResponseEnumId"/>
+    </statement>
+    <statement id="dh0kx">
+        <text>Return Item has both the quantity authorized and the quantity received.</text>
+        <link type="designs" ref="story/ReturnProducts#azpl2"/>
+        <link type="designs" ref="story/ReturnProducts#a4z9w"/>
+        <link type="implements" artifact="field:mantle.order.return.ReturnItem.returnQuantity"/>
+        <link type="implements" artifact="field:mantle.order.return.ReturnItem.receivedQuantity"/>
+    </statement>
+    <statement id="dtzc0">
+        <text>Return to a supplier has the supplier's return number.</text>
+        <link type="designs" ref="story/ReturnToSupplier#afhmo"/>
+        <link type="implements" artifact="field:mantle.order.return.ReturnHeader.supplierRmaId"/>
+    </statement>
+    <statement id="dve18">
+        <text>Return Policy of an organization says how many days a product can be returned, for which reasons and
+            for what. It can be for one store, customer group or category.</text>
+        <link type="designs" ref="story/ReturnProducts#acibh"/>
+        <link type="designs" ref="story/ReturnProducts#a5v7w"/>
+        <link type="implements" artifact="entity:mantle.order.return.ReturnPolicy"/>
+        <link type="implements" artifact="entity:mantle.order.return.ReturnReasonPolicy"/>
+        <link type="implements" artifact="field:mantle.order.return.ReturnPolicy.windowDays"/>
+    </statement>
+    <statement id="dvdn9">
+        <text>Return has the history of its decisions, each with who, when and why.</text>
+        <link type="designs" ref="story/ReturnProducts#alpp0"/>
+        <link type="designs" ref="story/ReturnProducts#a5v7w"/>
+        <link type="designs" ref="story/ReturnProducts#a4z9w"/>
+        <link type="implements" artifact="entity:mantle.order.return.ReturnEvent"/>
+    </statement>
+</data-concept>

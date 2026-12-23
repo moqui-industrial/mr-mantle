@@ -432,6 +432,7 @@ along with this software (see the LICENSE.md file). If not, see
                 (the person by the offer, whoever else People knows), consumed once by the hire</description></parameter>
         </in-parameters>
     </service>
+    <!-- hemp: mr-mantle:process/HireEmployee -->
     <service verb="preview" noun="Hire" allow-remote="false">
         <description>A hire checked before it is made (design §4 HireEmployee's Identity and EmploymentTerms): the people who may be
             the person (People's own search with the entity filters off and public identity only, by the name searched, the names
@@ -473,6 +474,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="canHire" from="found.canHire"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/HireEmployee -->
     <service verb="hire" noun="Employee" allow-remote="false">
         <description>A hire in one transaction (design §4, PE-02): the person (chosen, or a new Person whose Party owner is left as
             it is), the Employee role, exactly one employment (a new one through EmploymentServices.create#Employment, or an
@@ -596,6 +598,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="canApply" from="found.canApply"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ChangeEmployment -->
     <service verb="apply" noun="EmploymentChange" allow-remote="false">
         <description>An employment change from its effective date (design §4 EmploymentChange), at the employment's revision read
             (expectedRevision): a manager change, a leave of absence (to an optional return date) and a return are applied now; a
@@ -653,6 +656,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="repeated" from="!!changed.repeated"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ChangeEmployment -->
     <service verb="decide" noun="EmploymentChange" allow-remote="false">
         <description>The decision service of an employment change (design §12's PeopleEmploymentChangeApproval): the step waiting
             of the change's request (approvalId, else the change's latest) approved, or refused with a reason, through
@@ -805,6 +809,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="deleted" from="ec.resource.script('component://mr-mantle/service/mantle/humanres/Employment.js').execute('deleteEmploymentDraft', context).deleted"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ChangeEmployment -->
     <service verb="apply" noun="DueAssignments" authenticate="anonymous-all" allow-remote="false" transaction-timeout="1800">
         <description>The apply_EmploymentDueAssignments job (daily): Employment.emplPositionId holds the seat in effect, so each
             employment whose primary assignment in effect now names another seat (a change dated later, now come) gets it, each in
@@ -968,6 +973,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="stepSelection" from="out.stepSelection"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/HireEmployee -->
     <service verb="start" noun="Checklists" allow-remote="false">
         <description>The checklists of an applied hire, transfer or separation (employmentChangeId), run by Mantle's tx-commit rules
             on hire#Employee, apply#, decide# and approve#EmploymentChange (PeopleChecklists.secas.xml): each template of the
@@ -1008,6 +1014,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="repeated" from="!!out.repeated"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ChangeEmployment -->
     <service verb="start" noun="EquipmentReturn" allow-remote="false">
         <description>An applied separation's equipment return (start#Checklists', in its own transaction): one task per
             AssetPartyAssignment the person holds on its date, under a root of People's policy, protected, due on the date and
@@ -1445,6 +1452,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="canIssue" from="!!out.canIssue"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ChangeEmployment -->
     <service verb="issue" noun="EmploymentLetter" allow-remote="false">
         <description>An HR editor of the employer (PEOPLE_HR_VIEW and PEOPLE_HR_EDIT; PERMISSION_DENIED, RECORD_UNAVAILABLE outside)
             issues the letter of an applied change (CHANGE_NOT_APPLIED for one waiting, refused, superseded or withdrawn;

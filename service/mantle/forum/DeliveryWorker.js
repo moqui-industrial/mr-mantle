@@ -6,6 +6,7 @@
    PcpForumNotice) and the blocks of every organization (MessageSuppression), records the attempt before the hand-off and keeps an
    uncertain outcome for review (decision R11). dispatch attempts the forum's due mail a site at a time in turn; the ledger's own
    run#Deliveries also takes it. */
+// hemp: mr-mantle:process/NotifyMembers
 const F = 'mantle.forum.',
     S = 'mantle.public.',
     E = 'mantle.party.communication.',

@@ -43,6 +43,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/ServiceSetup#do3an -->
     <entity entity-name="ServiceAssignmentRule" package="mantle.request.support" cache="never">
         <description>An assignment rule of a service queue (design AssignmentRules), effective-dated with its key fields
             audit-logged: its order among the queue's rules (sequenceNum, the lowest first), its conditions
@@ -114,6 +115,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="SVC_ASSIGN_RULE_PARTY"><index-field name="partyId"/></index>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/ServiceSetup#do3an -->
     <entity entity-name="ServiceAssignmentCondition" package="mantle.request.support" cache="never">
         <description>A typed condition of an assignment rule row (design AssignmentRuleEdit; F71): an allowlisted case field,
             an operator that field takes and a value of its type, checked by save#AssignmentRule. A rule's conditions are
@@ -166,6 +168,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="lastOutcomeEnumId" related="enumId"/></relationship>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/ServiceSetup#dz7zm -->
     <entity entity-name="SavedReply" package="mantle.request.support" cache="never">
         <description>A saved reply's service facts (design SavedReplies; CS-REPLIES, D24), keyed by its Comms text block
             (moqui.basic.email.EmailTextBlock, which holds the title, shortcut, body, owner and the group it is shared with:
@@ -183,6 +186,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/ServiceSetup#dz7zm -->
     <entity entity-name="SavedReplyAction" package="mantle.request.support" cache="never">
         <description>A case action of a saved reply (design SavedReplies ReplyEdit), in sequence: set the status (with a
             resolution or reason), add a tag, assign (an agent, or the user who applies it), set the priority, or add an internal
@@ -219,6 +223,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Request#dgoo7 -->
     <entity entity-name="CaseProfile" package="mantle.request.support" cache="never">
         <description>A request that is a support case: the service policy and case workflow it was opened under, the queue it
             entered, the accepted intake time (the received date of the mail it came by, else the request date), the
@@ -300,6 +305,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/ServiceSetup#da796 -->
     <entity entity-name="ServiceQueue" package="mantle.request.support" cache="never">
         <description>The service settings of a queue (a RequestCategory with an owner organization), effective-dated: the
             types it offers, who sees its cases, its responsible team, its default assignment rule (P5), service level
@@ -369,6 +375,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="SERVICE_REQ_TYPE_ORG"><index-field name="organizationPartyId"/><index-field name="requestTypeEnumId"/></index>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/ServiceSetup#dwsu8 -->
     <entity entity-name="ServicePolicy" package="mantle.request.support" cache="never">
         <description>An organization's service defaults (design ServiceDefaults), effective-dated; an organization with a
             current row has Customer Service configured and its requests may be cases. The default queue and workflow, what
@@ -424,6 +431,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="statusCategoryEnumId" related="enumId"/></relationship>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/ServiceSetup#dw4zr -->
     <entity entity-name="CaseTransition" package="mantle.request.support" cache="never">
         <description>A move a case of a workflow may make (design CaseTransitionPolicy), effective-dated: from and to status,
             whether it needs a resolution or a reason, and whether it needs SUPPORT_CASE_MANAGE. transition#Case allows only a current row's move (each also a StatusFlowTransition of the Default flow).
@@ -454,6 +462,7 @@ along with this software (see the LICENSE.md file). If not, see
     and the token's life. Effective-dated with its key fields audit-logged (§2): a save starts a row from its date and ends
     the one it replaces. Saved by mantle.request.SupportCaseServices.save#ServiceRoute (Channels.js); nothing reads it where
     no route is set up, so every intake path keeps Mantle's default. -->
+    <!-- hemp: mr-mantle:data-statement/ServiceSetup#dp0xb -->
     <entity entity-name="ServiceRoute" package="mantle.request.support" cache="never">
         <description>How one channel files into a service queue of an organization, effective-dated: the channel (mail,
             the queue's public form, a forum category of a PASS site, chat), for mail the account (empty: any account whose
@@ -547,6 +556,7 @@ along with this software (see the LICENSE.md file). If not, see
     which feedback form (a dated DbForm, purpose DbfpCaseFeedback, its rating's option keys the score), how long the link
     works, how many reminders and who follows a low score up; a FeedbackFollowUp is that follow-up. The rules are
     mantle.request.CaseFeedbackServices (CaseFeedback.js). Nothing here acts until an organization has a policy. -->
+    <!-- hemp: mr-mantle:data-statement/ServiceSetup#d5gui -->
     <entity entity-name="FeedbackDeliveryPolicy" package="mantle.request.support" cache="never">
         <description>How an organization invites a resolved case's customer to give feedback (design FeedbackDeliveryPolicy),
             effective-dated with its key fields audit-logged: the case types (comma separated) and queues (FeedbackDeliveryPolicyQueue
@@ -605,6 +615,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="FEEDBACK_POL_QUEUE"><index-field name="requestCategoryId"/></index>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/ServiceSetup#d5gui -->
     <entity entity-name="FeedbackFollowUp" package="mantle.request.support" cache="never">
         <description>The follow-up of a low score (design ResponseDetail FeedbackFollowUp): the invitation and response, the
             case and its organization, the score, the team and the person it is assigned to, when it is due, what was done
@@ -663,6 +674,7 @@ along with this software (see the LICENSE.md file). If not, see
     widens who may read a page. ArticleFeedback is a record of its own (a reader's report on one version of a page), reviewed
     by a knowledge author, whose review makes or links a task and never changes the article. The rules are
     mantle.request.KnowledgeServices (Knowledge.js). Nothing here acts until an organization has a source. -->
+    <!-- hemp: mr-mantle:data-statement/ServiceSetup#dwwn0 -->
     <entity entity-name="ServiceKnowledgeSource" package="mantle.request.support" cache="never">
         <description>A wiki space, or the part of it under a page path, an organization's service desk draws articles from
             (design KnowledgeSources), effective-dated with its key fields audit-logged: its audience (internal: agents only;
@@ -707,6 +719,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="SVC_KNOW_SRC_SPACE"><index-field name="wikiSpaceId"/></index>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/ServiceSetup#d5d0a -->
     <entity entity-name="ArticleFeedback" package="mantle.request.support" cache="never">
         <description>A reader's report on one version of an article (design ArticleFeedback): helpful or not, an optional
             plain-text comment, the case it was read for, who gave it (an agent from a case, or a customer from the Support
@@ -911,6 +924,7 @@ along with this software (see the LICENSE.md file). If not, see
     open clock of the source as an obligation on the case kept (CaseSlaEpisode.carriedFromEpisodeId), its due time and breach
     kept, and leaves the source's own clock Merged with its figures. Written by mantle.request.SupportCaseServices
     (CaseRelations.js) only; nothing here exists until an organization has a ServicePolicy. -->
+    <!-- hemp: mr-mantle:data-statement/Request#dniqd -->
     <entity entity-name="CaseRelation" package="mantle.request.support" cache="never">
         <description>One link of a case's lineage: from the source case (fromRequestId) to the other (toRequestId), a merge
             (the source merged into the case kept), a split (the new case split from the source) or a follow-up (the new case
@@ -946,6 +960,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Request#dniqd -->
     <entity entity-name="CaseRelationItem" package="mantle.request.support" cache="never">
         <description>What a case relation referenced or carried (its evidence): a message (a CommunicationEvent, and the mail
             of a follow-up), a file (a RequestContent of the source, which stays there), a linked record or a work item (linked
@@ -1000,6 +1015,7 @@ along with this software (see the LICENSE.md file). If not, see
     what happened to it (a status change, a response, a customer reply, work, a warning, a breach, a reasoned correction that
     keeps the earlier figure). A holiday or working-hours edit changes no stored deadline. Written by
     mantle.request.SlaServices only (Sla.js); nothing here exists until an organization has a policy. -->
+    <!-- hemp: mr-mantle:data-statement/ServiceSetup#dv2yz -->
     <entity entity-name="ServiceLevelPolicy" package="mantle.request.support" cache="never">
         <description>A service level policy of an organization (design ServiceLevelPolicies SlaPolicyEdit), effective-dated:
             its conditions (a service queue, a request type, a customer, a service agreement; none is the organization's
@@ -1060,6 +1076,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/ServiceSetup#dv2yz -->
     <entity entity-name="ServiceLevelTarget" package="mantle.request.support" cache="never">
         <description>A policy row's targets for one priority band (CasePriorityBand), in effect with its row: the first
             response and resolution in business minutes, and how long before each is due a warning goes. A band with no
@@ -1076,6 +1093,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="SLA_TARGET_POLICY"><index-field name="serviceLevelPolicyId"/></index>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/ServiceSetup#d9lbb -->
     <entity entity-name="CaseSlaEpisode" package="mantle.request.support" cache="never">
         <description>One clock of a case (design CaseDetail's clocks, CaseAnalytics): first response (one per case, never
             restarted) or resolution (a new one each time the case reopens, sequenceNum 1, 2, ...), bound at its start to the
@@ -1149,6 +1167,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/ServiceSetup#d9lbb -->
     <entity entity-name="CaseSlaEvent" package="mantle.request.support" cache="never">
         <description>What happened to a case's clocks, in order (design CaseAnalytics; D23): received, each status change from
             any path, an outward response accepted by its channel, a customer reply, work made or linked, a pause and a resume
@@ -1205,6 +1224,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Request#dxs1y -->
     <entity entity-name="WarrantyDecision" package="mantle.request.support" cache="never">
         <description>One decision on a warranty claim at its revision (a fact of its own, as an approval decision is, F45):
             the coverage it was decided on (the basis, the terms and their source, the coverage end and its source, a manual

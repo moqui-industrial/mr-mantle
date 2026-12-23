@@ -2,6 +2,7 @@
  * Forum moderation: flags and review, sanctions, policies and rules, trust, the classifier queue, topic actions
  * and restructuring, timers and operational runs. Forum.js calls this with the shared core and its methods map.
  */
+// hemp: mr-mantle:process/ReviewPost
 ;(core, methods) => {
     const {
         F,

@@ -58,6 +58,7 @@ along with this software (see the LICENSE.md file). If not, see
         ]]></script></actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/BillApprovedTime -->
     <service verb="create" noun="ProjectInvoice">
         <description>A client invoice of a project's approved
             billable time (mantle.account.InvoiceServices.create#ProjectInvoiceItems with approvedOnly and billableOnly), the selected

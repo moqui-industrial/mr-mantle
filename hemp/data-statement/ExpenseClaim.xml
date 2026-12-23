@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<data-concept title="What an expense claim records" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <statement id="dyt6d">
+        <text>An expense claim is an invoice from the employee to the organization, with its purpose and its own
+            status until it is approved.</text>
+        <link type="designs" ref="story/ClaimExpenses#anobj"/>
+        <link type="designs" ref="story/ClaimExpenses#aff8x"/>
+        <link type="implements" artifact="entity:mantle.humanres.expense.ExpenseClaim"/>
+        <link type="implements" artifact="field:mantle.humanres.expense.ExpenseClaim.invoiceId"/>
+        <link type="implements" artifact="field:mantle.humanres.expense.ExpenseClaim.statusId"/>
+    </statement>
+    <statement id="drse2">
+        <text>Each of its items has the merchant, the day, the amount and the receipt.</text>
+        <link type="designs" ref="story/ClaimExpenses#anobj"/>
+        <link type="implements" artifact="entity:mantle.humanres.expense.ExpenseClaimItem"/>
+        <link type="implements" artifact="field:mantle.humanres.expense.ExpenseClaimItem.merchantName"/>
+        <link type="implements" artifact="field:mantle.humanres.expense.ExpenseClaimItem.receiptContentId"/>
+    </statement>
+    <statement id="dys3k">
+        <text>It is paid with the bills or with the wages, not with both.</text>
+        <link type="designs" ref="story/ClaimExpenses#ae6j9"/>
+        <link type="implements" artifact="field:mantle.humanres.expense.ExpenseClaim.reservedRouteEnumId"/>
+    </statement>
+    <statement id="diest">
+        <text>It can name the project it was for.</text>
+        <link type="designs" ref="story/ClaimExpenses#al0hk"/>
+        <link type="implements" artifact="field:mantle.humanres.expense.ExpenseClaim.workEffortId"/>
+    </statement>
+    <statement id="d2059">
+        <text>An advance has the amount, the day it is needed, and the claims it was set against.</text>
+        <link type="designs" ref="story/ClaimExpenses#ay17l"/>
+        <link type="designs" ref="story/ClaimExpenses#a3rh7"/>
+        <link type="implements" artifact="entity:mantle.humanres.expense.EmployeeAdvance"/>
+        <link type="implements" artifact="entity:mantle.humanres.expense.EmployeeAdvanceApplication"/>
+        <link type="implements" artifact="field:mantle.humanres.expense.EmployeeAdvance.requiredDay"/>
+    </statement>
+</data-concept>

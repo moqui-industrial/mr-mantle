@@ -632,6 +632,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="debitCreditDifference" from="debitTotal.subtract(creditTotal)"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/PostTransaction -->
     <service verb="post" noun="AcctgTrans">
         <description>Posts an Accounting Transaction (AcctgTrans) after verifying it is ready for posting (with
             verify#AcctgTrans service). Called by a person (a screen, REST) to post, not to verify, it needs GL posting
@@ -1023,6 +1024,7 @@ along with this software (see the LICENSE.md file). If not, see
             </iterate>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/PostJournalEntry -->
     <service verb="post" noun="ReverseAcctgTrans">
         <description>Create a new transaction that is the reverse of the original (for each entry debits to credit and
             vice versa, transaction date set to now, etc).Clones the original transaction so new one will be associated

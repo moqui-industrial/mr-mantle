@@ -407,6 +407,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/PublishProducts -->
     <service verb="check" noun="StoreReadiness" authenticate="anonymous-all" allow-remote="false">
         <description>What a store needs before it sells, read only: each finding with its area (store, site, delivery, tax,
             content; later phases add catalog, theme, payments and support), whether it blocks or warns, its message and the
@@ -763,6 +764,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="canEdit" from="found.canEdit"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/KeepCart -->
     <service verb="store" noun="CartRecoveryPolicy" allow-remote="false">
         <description>The RecoveryPolicy from a date (now when empty, never past): enabled (true or false), delayMinutes (15 to
             43200), sender (builtin, or automation while an active Marketing automation of the store's organization has the store's

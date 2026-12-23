@@ -73,6 +73,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/GrantSubscription -->
     <service verb="fulfill" noun="OrderSubscriptions">
         <description>Called by SECA rule when an order goes to the OrderApproved status.
             Calls fulfill#OrderPartSubscriptions for each order part.</description>
@@ -100,6 +101,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/GrantSubscription -->
     <service verb="fulfill" noun="OrderPartSubscriptions">
         <description>
             Called by fulfill#OrderSubscriptions which is called by SECA rule on the Order Approved status.
@@ -163,6 +165,7 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/GrantSubscription -->
     <service verb="fulfill" noun="ProductSubscriptionResource">
         <description>
             Called by fulfill#OrderSubscriptions which is called by SECA rule on the Order Approved status.
@@ -268,6 +271,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/GrantSubscription -->
     <service verb="expire" noun="SubscriptionAccess" authenticate="false">
         <description>
             Scheduled (expire_SubscriptionAccess). For each Subscription past its thruDate plus the resource's

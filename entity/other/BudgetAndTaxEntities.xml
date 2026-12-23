@@ -21,6 +21,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ========================================================= -->
     <!-- mantle.other.budget -->
     <!-- ========================================================= -->
+    <!-- hemp: mr-mantle:data-statement/Budget#duh5c -->
     <entity entity-name="Budget" package="mantle.other.budget">
         <description>A budget of an organization: its period's party is the organization, and its other parties are
             BudgetParty rows. A draft's amounts are edited freely; an approved budget changes only by revise#Budget, each
@@ -29,6 +30,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="budgetId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id" create-only="true" audit-identity="true"/>
         <field name="budgetTypeEnumId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/Budget#duh5c -->
         <field name="timePeriodId" type="id"/>
         <field name="subTimePeriodTypeId" type="id"/>
         <field name="statusId" type="id" enable-audit-log="true"/>
@@ -71,12 +73,14 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Budget#ddzf8 -->
     <entity entity-name="BudgetItem" package="mantle.other.budget">
         <field name="budgetId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id" create-only="true" audit-identity="true"/>
         <field name="budgetItemSeqId" type="id" is-pk="true"/>
         <field name="budgetItemTypeEnumId" type="id"/>
         <field name="itemTypeEnumId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/Budget#ddzf8 -->
         <field name="glAccountId" type="id"/>
         <field name="amount" type="currency-amount" enable-audit-log="true"/>
         <field name="productId" type="id"/>
@@ -84,6 +88,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="quantityUomId" type="id"/>
         <field name="purpose" type="text-medium"/>
         <field name="justification" type="text-medium"/>
+        <!-- hemp: mr-mantle:data-statement/Budget#ddzf8 -->
         <field name="subTimePeriodId" type="id"><description>A TimePeriod for the item within the TimePeriod for the entire budget</description></field>
         <relationship type="one" title="Organization" related="mantle.party.Party">
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
@@ -148,6 +153,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </extend-entity>
 
+    <!-- hemp: mr-mantle:data-statement/Budget#dmfdk -->
     <entity entity-name="BudgetRevision" package="mantle.other.budget">
         <field name="budgetId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id" create-only="true" audit-identity="true"/>
@@ -163,11 +169,13 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="BUDGET_REVISION_ORG"><index-field name="organizationPartyId"/><index-field name="budgetId"/></index>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Budget#dmfdk -->
     <entity entity-name="BudgetRevisionImpact" package="mantle.other.budget">
         <field name="budgetId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id" create-only="true" audit-identity="true"/>
         <field name="budgetItemSeqId" type="id" is-pk="true"/>
         <field name="revisionSeqId" type="id" is-pk="true"/>
+        <!-- hemp: mr-mantle:data-statement/Budget#dmfdk -->
         <field name="revisedAmount" type="currency-amount"/>
         <field name="addDeleteFlag" type="text-indicator"/>
         <field name="revisionReason" type="text-medium"/>
@@ -235,6 +243,7 @@ along with this software (see the LICENSE.md file). If not, see
 <!-- Budget control (AC-14): the organization's control policy rows, the commitments its spending reserves against a budget
     and converts to actual, and the stored PDFs of an approved budget's revisions. mantle.other.BudgetServices writes
     them. -->
+    <!-- hemp: mr-mantle:data-statement/Budget#dfop3 -->
     <entity entity-name="BudgetControlPolicy" package="mantle.other.budget" cache="never">
         <description>How an organization controls spending against its budgets, as effective-dated rows: a change ends the
             row in effect and starts the next (store#Policy). A row for a budget and account wins over one for the account,
@@ -246,8 +255,10 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="glAccountId" type="id" enable-audit-log="true"/>
         <field name="stageEnumId" type="id" enable-audit-log="true">
             <description>The stage it controls (BudgetControlStage); empty for every stage.</description></field>
+        <!-- hemp: mr-mantle:data-statement/Budget#dfop3 -->
         <field name="actionEnumId" type="id" enable-audit-log="true">
             <description>BcaIgnore, BcaWarn or BcaStop when the spending would pass the threshold.</description></field>
+        <!-- hemp: mr-mantle:data-statement/Budget#dfop3 -->
         <field name="thresholdPercent" type="number-decimal" enable-audit-log="true">
             <description>The percent of the budget amount spending may reach (100 when empty).</description></field>
         <field name="fromDate" type="date-time" enable-audit-log="true"/>
@@ -282,6 +293,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="BUDGET_CTRL_POLICY_ORG"><index-field name="organizationPartyId"/><index-field name="fromDate"/></index>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Budget#dg4f4 -->
     <entity entity-name="BudgetCommitment" package="mantle.other.budget" cache="never">
         <description>Spending of a source document line held against a budget: a request or purchase order line reserves
             (BcReserved), a later stage converts it (a new commitment whose convertedFromId names it: BcConverted once its
@@ -306,7 +318,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="stageEnumId" type="id"/>
         <field name="amount" type="currency-amount" enable-audit-log="update"/>
         <field name="currencyUomId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/Budget#dg4f4 -->
         <field name="statusId" type="id" enable-audit-log="true"/>
+        <!-- hemp: mr-mantle:data-statement/Budget#dg4f4 -->
         <field name="convertedFromId" type="id"/>
         <field name="budgetControlPolicyId" type="id"/>
         <field name="decisionEnumId" type="id"><description>BcdWithin, BcdNoControl, BcdWarned, BcdOverridden or
@@ -316,6 +330,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="spentAmount" type="currency-amount"/>
         <field name="availableAmount" type="currency-amount"/>
         <field name="decisionMessage" type="text-medium"/>
+        <!-- hemp: mr-mantle:data-statement/Budget#dg4f4 -->
         <field name="overrideReason" type="text-medium"/>
         <field name="overrideByUserId" type="id"/>
         <field name="createdDate" type="date-time"/>
@@ -397,11 +412,14 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ========================================================= -->
     <!-- mantle.other.tax -->
     <!-- ========================================================= -->
+    <!-- hemp: mr-mantle:data-statement/Tax#dav1a -->
     <entity entity-name="TaxAuthority" package="mantle.other.tax">
         <description>For tax and other government authorities in any domain (sales/VAT, income, labor, etc)</description>
         <field name="taxAuthorityId" type="id" is-pk="true"/>
+        <!-- hemp: mr-mantle:data-statement/Tax#dav1a -->
         <field name="taxAuthorityTypeEnumId" type="id" enable-audit-log="update"/>
         <field name="description" type="text-medium" enable-audit-log="update"/>
+        <!-- hemp: mr-mantle:data-statement/Tax#dav1a -->
         <field name="taxAuthGeoId" type="id" enable-audit-log="update"/>
         <field name="taxAuthPartyId" type="id" enable-audit-log="update"/>
         <field name="requireTaxIdForExemption" type="text-indicator" enable-audit-log="update"/>
@@ -450,14 +468,18 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.product.category.ProductCategory"/>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Tax#d52c3 -->
     <entity entity-name="TaxAuthorityParty" package="mantle.other.tax">
         <field name="taxAuthorityPartyId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.other.tax.TaxAuthorityParty')"/>
         <field name="partyId" type="id" not-null="true" audit-identity="true" enable-audit-log="true"/>
         <field name="taxAuthorityId" type="id" not-null="true" create-only="true" audit-identity="true"/>
         <field name="fromDate" type="date-time" not-null="true" enable-audit-log="true" audit-identity="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="update"/>
+        <!-- hemp: mr-mantle:data-statement/Tax#d52c3 -->
         <field name="partyTaxId" type="text-short" enable-audit-log="update"/>
+        <!-- hemp: mr-mantle:data-statement/Tax#d52c3 -->
         <field name="isExempt" type="text-indicator" enable-audit-log="update"/>
+        <!-- hemp: mr-mantle:data-statement/Tax#d52c3 -->
         <field name="isNexus" type="text-indicator" enable-audit-log="update">
             <description>If Party has a sufficient presence in the area to have to charge tax set to Y.</description>
         </field>
@@ -466,6 +488,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="TAX_PARTY_AUTH_DATE"><index-field name="partyId"/><index-field name="taxAuthorityId"/><index-field name="fromDate"/></index>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Tax#dctt9 -->
     <entity entity-name="TaxAuthorityRate" package="mantle.other.tax">
         <description>A dated rate of a tax authority, the local tax gateway's rule (calculate#SalesTaxLocal). A change starts
             a new row and ends the one in effect (store#Rate), so a row is a rate version, and an invoice tax line keeps the
@@ -477,11 +500,14 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="organizationPartyId" type="id"><description>The organization that collects at this rate; empty for
             any organization with nexus in the authority.</description></field>
         <field name="productStoreId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/Tax#dctt9 -->
         <field name="productCategoryId" type="id"><description>Only items whose product is in this category.</description></field>
         <field name="minItemPrice" type="currency-amount"/>
         <field name="minPurchase" type="currency-amount"/>
         <field name="taxShipping" type="text-indicator"><description>Y to tax shipping lines.</description></field>
+        <!-- hemp: mr-mantle:data-statement/Tax#dctt9 -->
         <field name="taxPercentage" type="number-decimal" enable-audit-log="update"/>
+        <!-- hemp: mr-mantle:data-statement/Tax#dctt9 -->
         <field name="fromDate" type="date-time" enable-audit-log="update"/>
         <field name="thruDate" type="date-time" enable-audit-log="update"/>
         <field name="changeReason" type="text-long" enable-audit-log="true"/>
@@ -525,6 +551,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Tax#d4u22 -->
     <entity entity-name="TaxStatement" package="mantle.other.tax">
         <field name="taxStatementId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id" create-only="true" audit-identity="true"/>
@@ -536,10 +563,12 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="formResponseId" type="id"/>
         <field name="reportedAmount" type="currency-amount">
             <description>The taxable sales, or the payments reported.</description></field>
+        <!-- hemp: mr-mantle:data-statement/Tax#d4u22 -->
         <field name="taxAmount" type="currency-amount"/>
         <field name="lineCount" type="number-integer"/>
         <field name="createdDate" type="date-time"/>
         <field name="createdByUserId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/Tax#d4u22 -->
         <field name="exportedDate" type="date-time" enable-audit-log="update"/>
         <field name="exportedByUserId" type="id"/>
         <field name="exportFormat" type="text-short"/>

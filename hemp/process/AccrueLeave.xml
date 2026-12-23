@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Earned leave is added" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/TakeLeave#a09go"/>
+    <link type="designs" ref="story/BusinessByTheClock#aneqp"/>
+    <link type="implements" artifact="service:mantle.humanres.LeaveServices.run#AccrualJob"/>
+    <link type="implements" artifact="service:mantle.humanres.LeaveServices.run#Accrual"/>
+    <link type="implements" artifact="service:mantle.humanres.LeaveServices.accrue#Assignment"/>
+    <link type="code" file="service/mantle/humanres/Leave.js"/>
+    <trigger>Every night, for each employee with a leave policy.</trigger>
+    <step id="t2ahs"><text>For each week, month or other period of the policy that ended, add what the rule for the
+        person's months of service gives, in part for a part of the period.</text></step>
+    <step id="tg1e7"><text>Do not go over the highest balance the rule allows.</text></step>
+    <step id="tfz69"><text>At the end of the year take off what is over the amount that may be carried on.</text></step>
+    <step id="tbkt7"><text>Take off what is left of a grant after its last day.</text></step>
+    <step id="tddfv"><text>Each of these is recorded once in the leave ledger, and a second run adds
+        nothing.</text></step>
+</process-outline>

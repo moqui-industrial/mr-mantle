@@ -18,11 +18,13 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- A response that answers a FormInvitation is kept as submitted: the framework's update#FormResponse and
         delete#FormResponse, and any other write of its rows, are refused (RESPONSE_LOCKED). A response with no invitation
         is not touched, so the framework services work for it as before. -->
+    <!-- hemp: mr-mantle:process/AnswerForm -->
     <eeca id="InvitedFormResponseImmutable" entity="moqui.screen.form.FormResponse" on-update="true" on-delete="true"
             run-before="true" run-on-error="false">
         <actions><script>ec.resource.script('component://mr-mantle/service/mantle/party/FormPublication.js')
             .guardResponse(formResponseId)</script></actions>
     </eeca>
+    <!-- hemp: mr-mantle:process/AnswerForm -->
     <eeca id="InvitedFormResponseAnswerImmutable" entity="moqui.screen.form.FormResponseAnswer" on-create="true"
             on-update="true" on-delete="true" run-before="true" run-on-error="false" get-entire-entity="true">
         <actions><script>ec.resource.script('component://mr-mantle/service/mantle/party/FormPublication.js')
@@ -46,6 +48,7 @@ along with this software (see the LICENSE.md file). If not, see
         any path) is offered for feedback after the commit (mantle.request.CaseFeedbackServices.queue#Invitation): an
         invitation under its organization's FeedbackDeliveryPolicy, which the send job mails after the policy's delay. A
         request that is not a case, or an organization with no policy, makes nothing. -->
+    <!-- hemp: mr-mantle:process/CloseCase -->
     <eeca id="SupportCaseFeedbackInvitation" entity="mantle.request.Request" on-update="true" get-entire-entity="true"
             get-original-value="true">
         <condition><expression>statusId == 'ReqCompleted' &amp;&amp; originalValue != null &amp;&amp; originalValue.statusId != 'ReqCompleted'</expression></condition>

@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-story title="Accountant works out and reports taxes"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <activity id="a2jdc" actors="Accountant">
+        <condition>When the organization has to collect tax in a place</condition>
+        <action>records its tax authority and the organization's registration there</action>
+    </activity>
+    <activity id="aqefk" actors="Accountant">
+        <condition>When a rate changes</condition>
+        <action>records the new rate from the day it holds</action>
+    </activity>
+    <activity id="aewp5" actors="ReceivablesClerk">
+        <condition>If a customer does not have to pay the tax</condition>
+        <action>records why, with the customer's tax number</action>
+    </activity>
+    <activity id="a4kgw" actors="Accountant">
+        <action>tries out what tax a sale to an address would carry</action>
+    </activity>
+    <activity id="awp81" actors="OrderClerk ReceivablesClerk">
+        <condition>When a customer orders or is invoiced</condition>
+        <action>charge the tax of the place the products go to</action>
+    </activity>
+    <break/>
+    <activity id="atwb5" actors="Accountant">
+        <condition>At the end of a tax period</condition>
+        <action>works out what was sold, what of it was taxed and what tax was charged</action>
+    </activity>
+    <activity id="a2sgt" actors="Accountant">
+        <action>files the return with the tax authority</action>
+    </activity>
+    <activity id="adx4g" actors="PayablesClerk" detail="story/PayBills">
+        <action>pays the tax authority what was collected</action>
+    </activity>
+    <activity id="a4mlv" actors="Accountant">
+        <condition>After the end of the year</condition>
+        <action>works out what was paid to those suppliers the tax authority asks about</action>
+    </activity>
+</process-story>

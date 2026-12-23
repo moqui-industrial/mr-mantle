@@ -24,6 +24,7 @@ along with this software (see the LICENSE.md file). If not, see
         other answer reaches Sales), an optional condition on one answer, and the notice the visitor reads on the page. One current rule
         per source: a change starts a new rule from now and ends the one it replaces (mantle.marketing.MarketingFormServices
         store#LeadRule), so a capture keeps the rule it was made under. Ended, never deleted. -->
+    <!-- hemp: mr-mantle:data-statement/Form#dao0z -->
     <entity entity-name="MarketingLeadRule" package="mantle.marketing.lead" cache="never">
         <field name="marketingLeadRuleId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id" enable-audit-log="true"/>
@@ -89,6 +90,7 @@ along with this software (see the LICENSE.md file). If not, see
         skipped (the rule's condition not met) or failed (errorText: the reason code and words, never an answer; tried again at
         nextAttemptDate). A failed handoff leaves the answer as it was; nothing here subscribes anyone. Written only by
         MarketingFormServices (MarketingLeads.js). -->
+    <!-- hemp: mr-mantle:data-statement/Form#dndjd -->
     <entity entity-name="MarketingLeadCapture" package="mantle.marketing.lead" cache="never">
         <field name="marketingLeadCaptureId" type="id" is-pk="true"/>
         <field name="marketingLeadRuleId" type="id"/>
@@ -157,6 +159,7 @@ along with this software (see the LICENSE.md file). If not, see
         opportunities and accounts), stored as JSON that names only a source, a field, an operator and a value of each condition, in
         ALL and ANY groups; never an entity name, SQL or script. Dated: the filter in effect is ended when the next starts, never
         deleted. The other columns of MarketSegment and its native rule rows stay as they were (F5). -->
+    <!-- hemp: mr-mantle:data-statement/Segment#dwlo8 -->
     <entity entity-name="MarketSegmentFilter" package="mantle.marketing.segment" cache="never">
         <field name="marketSegmentFilterId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.marketing.segment.MarketSegmentFilter')"/>
         <field name="marketSegmentId" type="id" not-null="true" create-only="true" audit-identity="true"/>
@@ -186,6 +189,7 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
     -->
 
+    <!-- hemp: mr-mantle:data-statement/Segment#dm9wk mr-mantle:data-statement/Segment#dwlo8 -->
     <entity entity-name="MarketSegment" package="mantle.marketing.segment">
         <field name="marketSegmentId" type="id" is-pk="true"/>
         <field name="marketSegmentTypeEnumId" type="id"/>
@@ -193,6 +197,7 @@ along with this software (see the LICENSE.md file). If not, see
             Intra-type Sequence Number for sets of segments that are not fully mutually exclusive.
             When determining a MarketSegment by type, evaluate in order of this number to determine the first match.
         </description></field>
+        <!-- hemp: mr-mantle:data-statement/Segment#dfdfy -->
         <field name="parentMarketSegmentId" type="id"><description>
             NOTE: this description is for the intended application of parentMarketSegmentId, actual behavior depends on code and could vary
 
@@ -271,6 +276,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="moqui.basic.Geo"/>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Segment#dgnnh -->
     <entity entity-name="MarketSegmentParty" package="mantle.marketing.segment">
         <field name="marketSegmentPartyId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.marketing.segment.MarketSegmentParty')"/>
         <field name="marketSegmentId" type="id" not-null="true" create-only="true" audit-identity="true"/>
@@ -303,6 +309,7 @@ along with this software (see the LICENSE.md file). If not, see
         the browser's do-not-track), and the recipient only for a send's personalized link or pixel of a recipient who allows tracking
         (PcpTracking). A fetch is an observation, never a conversion, a consent or a submission. TrackingCodeVisit is written beside it
         when the request has a local visit. -->
+    <!-- hemp: mr-mantle:data-statement/Tracking#dikso -->
     <entity entity-name="MarketingTrackingEvent" package="mantle.marketing.tracking" cache="never">
         <field name="marketingTrackingEventId" type="id" is-pk="true"/>
         <field name="trackingCodeId" type="id"/>
@@ -364,6 +371,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ========================================================= -->
     <!-- mantle.marketing.tracking -->
     <!-- ========================================================= -->
+    <!-- hemp: mr-mantle:data-statement/Tracking#dnp88 -->
     <entity entity-name="TrackingCode" package="mantle.marketing.tracking">
         <field name="trackingCodeId" type="id" is-pk="true"/>
         <field name="trackingCodeTypeEnumId" type="id"/>
@@ -460,6 +468,7 @@ along with this software (see the LICENSE.md file). If not, see
         evidence time kept, so a later campaign or link edit rewrites nothing. A staff correction ends the decision in force (thruDate,
         supersededByLinkId) and starts its successor with the reason (basis MobStaff). One decision in force an order. The native
         TrackingCodeOrder row (one per order and type) is written beside a decision from a tracking event, never billable. -->
+    <!-- hemp: mr-mantle:data-statement/Tracking#d0w3j -->
     <entity entity-name="MarketingOutcomeLink" package="mantle.marketing.tracking" cache="never">
         <field name="marketingOutcomeLinkId" type="id" is-pk="true"/>
         <field name="outcomeKindEnumId" type="id"><description>MarketingOutcomeKind: a placed order (MokOrder)</description></field>
@@ -476,6 +485,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="decidedDate" type="date-time"/>
         <field name="decidedByUserId" type="id"><description>A staff correction's user; empty for the placement's decision</description></field>
         <field name="reason" type="text-medium"><description>A staff correction's reason</description></field>
+        <!-- hemp: mr-mantle:data-statement/Tracking#dlr6w -->
         <field name="supersedesLinkId" type="id"/>
         <field name="supersededByLinkId" type="id"/>
         <field name="thruDate" type="date-time"><description>Ended by a successor decision</description></field>

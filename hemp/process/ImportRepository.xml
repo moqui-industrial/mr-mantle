@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Import a repository from GitHub" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/HostCode#ac8wm"/>
+    <link type="designs" ref="story/HostCode#agtnr"/>
+    <link type="implements" artifact="service:mantle.smithy.SmithyImportServices.start#Import"/>
+    <link type="implements" artifact="service:mantle.smithy.SmithyImportServices.run#Import"/>
+    <link type="implements" artifact="service:mantle.smithy.SmithyImportServices.run#Imports"/>
+    <link type="implements" artifact="service:mantle.smithy.SmithyImportServices.claim#GithubAccount"/>
+    <link type="code" file="service/mantle/smithy/SmithyImport.js"/>
+    <trigger>The owner of a group starts the import of a repository.</trigger>
+    <step id="t9gdd"><text>Ask GitHub for the repository before anything is written. Refuse to make a private one
+        more open unless that was asked for.</text></step>
+    <step id="tvyoc"><text>Bring labels, issues, merge requests and comments step by step, with their numbers, and
+        wait when GitHub says so.</text></step>
+    <step id="t1j2s"><text>Keep the authors as names without an account.</text></step>
+    <step id="tadm5"><text>Write each item once, so that a run can go on where it stopped.</text></step>
+    <step id="tk01y"><text>Drop the GitHub token when the run ends.</text></step>
+    <step id="tahc3"><text>When a member signs in through GitHub, give them what was imported under their GitHub
+        account.</text></step>
+</process-outline>

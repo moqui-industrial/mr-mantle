@@ -698,6 +698,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <!-- ========== Dependencies and dates (design-projects.md §5 Timeline, §15 Dependency lag and Timeline data; impl-projects.md P4c) ========== -->
 
+    <!-- hemp: mr-mantle:process/PlanProject -->
     <service verb="add" noun="TaskDependency">
         <description>workEffortId depends on (is blocked by) toWorkEffortId, finish to start, with lagDays working days between the
             end of toWorkEffortId and the start of workEffortId (WorkEffortAssoc WeatDependsOn, whose direction is fixed this way).
@@ -1002,6 +1003,7 @@ along with this software (see the LICENSE.md file). If not, see
                     .map((row) => ({toStatusId: row.toStatusId, transitionName: row.transitionName || null, description: itemOf(row.toStatusId)?.description || row.toStatusId}))
         ]]></script></actions>
     </service>
+    <!-- hemp: mr-mantle:process/RunSprint -->
     <service verb="set" noun="TaskStatus">
         <description>A task's status along its status flow (get#TaskStatusFlow: its own, else its project's, else Default,
             with WorkEffortDevelopment's In Review and In Testing): a move the flow has not is refused with the framework's
@@ -1302,6 +1304,7 @@ along with this software (see the LICENSE.md file). If not, see
         ]]></script></actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/RepeatTask -->
     <service verb="set" noun="TaskRecurrence">
         <description>The repeat rule of a task (design-projects.md §5 "Recurring work items"): rrule an RFC 5545 RRULE value
             (FREQ=MONTHLY;BYMONTHDAY=1), on the task's WorkEffortRecurrence, which makes it the series; recurFromCompletion Y
@@ -1355,6 +1358,7 @@ along with this software (see the LICENSE.md file). If not, see
                     .parameters(fields).call()
         ]]></script></actions>
     </service>
+    <!-- hemp: mr-mantle:process/RepeatTask -->
     <service verb="make" noun="NextRecurringTask">
         <description>The next item of a recurring task, when one is completed or cancelled (skipped; to stop instead, the rule is
             removed first, set#TaskRecurrence): a copy of it (type, name, description, project, parent, assignees and team,

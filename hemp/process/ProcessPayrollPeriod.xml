@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="A pay period is processed the older way" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>Beside the pay runs there is an older process with its own rules and rates for deductions, taxes
+        and garnishments, entered by the organization. It runs only when someone starts it, and no approval is asked for
+        before its invoices are made.</description>
+    <link type="designs" ref="story/PayEmployees#ao14t"/>
+    <link type="designs" ref="story/PayEmployees#ai58y"/>
+    <link type="designs" ref="story/PayEmployees#adfn7"/>
+    <link type="designs" ref="story/BusinessByTheClock#ajw8b"/>
+    <link type="implements" artifact="service:mantle.humanres.PayrollServices.process#TimePeriodPay"/>
+    <link type="implements" artifact="service:mantle.humanres.PayrollServices.process#EmploymentPay"/>
+    <link type="implements" artifact="service:mantle.humanres.PayrollServices.get#EmploymentPayDetail"/>
+    <link type="implements" artifact="service:mantle.humanres.PayrollServices.create#PeriodPayments"/>
+    <link type="implements" artifact="service:mantle.humanres.PayrollDocumentServices.get#UsaIrsW2FormData"/>
+    <link type="implements" artifact="service:mantle.humanres.PayrollDocumentServices.generate#Efw2File"/>
+    <trigger>A pay period is over and someone starts its processing.</trigger>
+    <step id="t2fhd"><text>Take the salary for the days of the period, or the time not paid yet at its
+        rates.</text></step>
+    <step id="tworq"><text>Apply the organization's adjustments in their phases, from bonuses through deductions and
+        taxes to garnishments within their limits.</text></step>
+    <step id="tkaqt"><text>Make a payroll invoice for each employee, and one for each tax authority and other party
+        that is owed something.</text></step>
+    <step id="tp0tb"><text>Keep the pay history and close the period; it can be opened again while none of its
+        invoices is approved.</text></step>
+    <step id="t6ixs"><text>After the invoices are approved, make the payments, by bank transfer to the employee's
+        payroll account or by check.</text></step>
+    <step id="tul6n"><text>After the year, work out the figures of each employee's wage and tax statement of the
+        United States (form W-2), and its file.</text></step>
+</process-outline>

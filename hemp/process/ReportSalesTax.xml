@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="A sales tax statement is made for a period" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/HandleTaxes#atwb5"/>
+    <link type="designs" ref="story/HandleTaxes#a4mlv"/>
+    <link type="designs" ref="story/BusinessByTheClock#azhyp"/>
+    <link type="designs" ref="story/BusinessByTheClock#ac7ja"/>
+    <link type="implements" artifact="service:mantle.other.TaxServices.find#SalesTaxLines"/>
+    <link type="implements" artifact="service:mantle.other.TaxServices.create#SalesTaxStatement"/>
+    <link type="implements" artifact="service:mantle.other.TaxServices.export#Statement"/>
+    <link type="implements" artifact="service:mantle.other.TaxServices.run#Vendor1099Statements"/>
+    <link type="code" file="service/mantle/other/TaxStatements.js"/>
+    <trigger>Accountant asks for the statement of an authority and a period.</trigger>
+    <step id="t5yus"><text>Collect the tax items of the period's invoices for the authority.</text></step>
+    <step id="tij3a"><text>Keep their taxable sales, tax and number; a second statement of the same period is a
+        revision and the first stays.</text></step>
+    <step id="t6ekx"><text>Give the lines out as a file, but not if an invoice in it changed since.</text></step>
+    <step id="tm7so"><text>For the United States' form 1099-MISC, add up by box what was paid in the year to each
+        registered supplier over the threshold, without card payments; a supplier without a tax number or address is
+        named.</text></step>
+</process-outline>

@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<data-concept title="Automation" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <statement id="d72o5">
+        <text>Automation belongs to a campaign and starts by one kind of event.</text>
+        <link type="designs" ref="story/RunCampaigns#appcg"/>
+        <link type="implements" artifact="entity:mantle.marketing.automation.MarketingAutomation"/>
+    </statement>
+    <statement id="d3mxz">
+        <text>Automation has steps in an order: wait, check a condition or send.</text>
+        <link type="designs" ref="story/RunCampaigns#appcg"/>
+        <link type="implements" artifact="entity:mantle.marketing.automation.MarketingAutomationStep"/>
+    </statement>
+    <statement id="dhx5k">
+        <text>Enrollment is one person's way through an automation, with the next step and when it is due.</text>
+        <link type="designs" ref="story/RunCampaigns#appcg"/>
+        <link type="implements" artifact="entity:mantle.marketing.automation.AutomationEnrollment"/>
+    </statement>
+    <statement id="dbmnx">
+        <text>Each step is carried out once for an enrollment.</text>
+        <link type="designs" ref="story/RunCampaigns#appcg"/>
+        <link type="implements" artifact="entity:mantle.marketing.automation.AutomationStepExecution"/>
+    </statement>
+</data-concept>

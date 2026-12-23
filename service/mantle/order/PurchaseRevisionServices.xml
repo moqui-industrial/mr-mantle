@@ -32,6 +32,7 @@ along with this software (see the LICENSE.md file). If not, see
                 postalContactMechId, estimatedDeliveryDate, settlementTermId or tradeTermEnumId.</description></parameter>
         </in-parameters>
     </service>
+    <!-- hemp: mr-mantle:process/RevisePurchase -->
     <service verb="start" noun="PurchaseRevision" allow-remote="false">
         <description>Start changing a placed, approved or sent purchase order (design OrderChanges, D7): a Change hold
             (hold#Order, OhtChange) with the reason, its source the revision it starts from; a sent order un-sends to
@@ -75,6 +76,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.context.putAll(cancelled)</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/RevisePurchase -->
     <service verb="preview" noun="PurchaseRevision" authz-action="view" allow-remote="false">
         <description>The effects of a proposed revision, nothing written (design ProposedChange and RevisionEffects): the
             change rows with old and new values and each one's refusal by name (QUANTITY_BELOW_RECEIVED, _BILLED, _RETURNED,
@@ -110,6 +112,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.context.putAll(previewed)</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/RevisePurchase -->
     <service verb="apply" noun="PurchaseRevision" allow-remote="false">
         <description>Apply a reviewed revision of a started change in one transaction (design ApplyRevision, Lock and
             apply): the order's open receipts and the order locked (receipt first, as the receive guard), the changes written
@@ -147,6 +150,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.context.putAll(applied)</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ApprovePurchase -->
     <service verb="record" noun="Acknowledgement" allow-remote="false">
         <description>Record the supplier's acknowledgement of a purchase order's current revision on its behalf (design
             RecordAcknowledgement): its reference and date, the outcome (accepted, accepted with changes or rejected) with
@@ -183,6 +187,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.context.putAll(recorded)</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ApprovePurchase -->
     <service verb="send" noun="PurchaseReminder" allow-remote="false">
         <description>Remind suppliers to acknowledge their purchase orders' current revisions (design SendReminder): per
             order, in its own transaction, the supplier's order addresses (else its primary ones; toAddresses for one order)

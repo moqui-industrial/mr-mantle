@@ -109,6 +109,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="fileName" from="out.fileName"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/SalesAgreement -->
     <service verb="create" noun="SalesAgreement" allow-remote="false">
         <description>NewAgreement (design §7): a draft customer agreement at revision 1 of a selling organization of the caller's scope
             (else the default one) with a customer that is an account of it or shared, a sales (AgrSales, the default) or product
@@ -138,6 +139,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/SalesAgreements.js').execute('createAgreement', context))</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/SalesAgreement -->
     <service verb="store" noun="SalesAgreement" allow-remote="false">
         <description>AgreementHeader (design §7): a draft's name, text, customer (an account of the organization; its prices follow),
             currency and dates; an active agreement's name, text and a later through date. The revision is counted once, with the
@@ -219,6 +221,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/SalesAgreements.js').execute('storeTerm', context))</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/SalesAgreement -->
     <service verb="store" noun="AgreementItem" allow-remote="false">
         <description>AgreementItems and AgreementPrices (design §7): an item added, changed or removed (remove): a pricing item
             (AitPricing, the default) for a product of the organization's or the shared catalogue with its negotiated price and
@@ -258,6 +261,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/SalesAgreements.js').execute('storeItem', context))</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/SalesAgreement -->
     <service verb="activate" noun="SalesAgreement" allow-remote="false">
         <description>ActivateAgreement (design §7): a draft set Active from its start (the date given, else its own, else now), once
             it has its customer and a signer of the customer's (the customer or a current contact), its dates in order and not ended,
@@ -286,6 +290,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/SalesAgreements.js').execute('activateAgreement', context))</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/SalesAgreement -->
     <service verb="end" noun="SalesAgreement" allow-remote="false">
         <description>EndAgreement (design §7), with its reason in the audit log: a draft cancelled; an active agreement closed now, or
             ended at a later end date (it stays active until then and the job then expires it); an expired one closed. Its prices
@@ -309,6 +314,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/SalesAgreements.js').execute('endAgreement', context))</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/SalesAgreement -->
     <service verb="renew" noun="SalesAgreement" allow-remote="false">
         <description>Renewal as a dated successor (design §7): a draft copy of an active or expired agreement (its parties, its items
             with their prices in effect, its terms in effect and its text), from the date given, else its end (or now when that has
@@ -334,6 +340,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/SalesAgreements.js').execute('renewAgreement', context))</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/SalesAgreement -->
     <service verb="expire" noun="SalesAgreements" allow-remote="false">
         <description>The daily job (expire_SalesAgreements, beside Purchasing's expire_PurchaseAgreements): each active customer
             agreement (AgrSales, AgrProduct) past its through date set Expired, each in its own transaction (one that fails is logged

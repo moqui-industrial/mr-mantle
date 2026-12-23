@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Cancel or complete an order" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/ManageOrders#al05s"/>
+    <link type="designs" ref="story/FulfillOrder#annca"/>
+    <link type="designs" ref="story/ManageOrders#a0c8p"/>
+    <link type="implements" artifact="service:mantle.order.OrderServices.cancel#Order"/>
+    <link type="implements" artifact="service:mantle.order.OrderServices.cancel#OrderItem"/>
+    <link type="implements" artifact="service:mantle.order.OrderServices.checkComplete#OrderPart"/>
+    <link type="implements" artifact="service:mantle.order.OrderServices.checkCancelComplete#Order"/>
+    <link type="implements" artifact="seca:component://mr-mantle/service/OrderReturn.secas.xml#OrderItemWorkEffortCheckComplete"/>
+    <trigger>Items are cancelled, shipped or received, or work an order asked for is done.</trigger>
+    <step id="tkorl"><text>Cancel only what was not packed yet, with its share of discounts and taxes.</text></step>
+    <step id="t1vyh"><text>Give up its reservations, take it off open shipments, and mark what was picked already to
+        be put back.</text></step>
+    <step id="tulhr"><text>Complete an approved or sent part when everything in it was shipped, received, subscribed
+        to or done.</text></step>
+    <step id="t7s0n"><text>Complete the order when all its parts are; an order of which nothing was shipped is
+        cancelled.</text></step>
+</process-outline>

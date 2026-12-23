@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<system-interface title="Statements from the bank" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>What a bank reports of an account. Whatever the format, the lines come out the same, and a line
+        that was taken in before is not taken in again.</description>
+    <link type="designs" ref="story/ManageCash#ac7rm"/>
+    <link type="designs" ref="story/ManageCash#apv80"/>
+    <link type="designs" ref="story/BusinessByTheClock#a4ni9"/>
+    <link type="implements" artifact="service:mantle.account.ReconciliationServices.preview#CsvStatement"/>
+    <link type="implements" artifact="service:mantle.account.ReconciliationServices.review#StatementImport"/>
+    <link type="implements" artifact="service:mantle.account.ReconciliationServices.commit#StatementImport"/>
+    <link type="implements" artifact="service:mantle.ext.account.BaiServices.import#BaiVersion2"/>
+    <link type="implements" artifact="service:mantle.ext.account.BaiServices.consume#Bai2SystemMessage"/>
+    <link type="implements" artifact="service:mantle.ext.account.OfxServices.import#OfxVersion1"/>
+    <link type="implements" artifact="service:mantle.ext.account.OfxServices.consume#OfxV1SystemMessage"/>
+    <link type="code" file="service/mantle/account/BankReconciliation.js"/>
+    <format>BAI2, a text file of banks in the United States with the lines and balances of one or more accounts; OFX
+        version 1, as banks offer it for accounting programs; or CSV, whose columns are found by their headings or named
+        by the person.</format>
+    <transport>A person downloads the file from the bank and brings it in, looks through its lines and keeps them;
+        or it comes as a system message from the server the bank account names, and its new lines are kept at once.
+        There is no direct connection to a bank's own service.</transport>
+    <field id="f71pt" label="FITID, or the row itself">
+        <description>the bank's identity of the line in OFX; in BAI2 and CSV a key made from what the line
+            says</description>
+        <link type="maps" artifact="field:mantle.account.method.PaymentMethodTrans.fitId"/>
+    </field>
+    <field id="ftbno" label="Account number">
+        <description>a file of another account is refused</description>
+        <link type="maps" artifact="field:mantle.account.method.BankAccount.accountNumber"/>
+    </field>
+    <field id="f6h46" label="Amount">
+        <description>with its sign: money in or out</description>
+        <link type="maps" artifact="field:mantle.account.method.PaymentMethodTrans.transAmount"/>
+    </field>
+    <field id="fei3o" label="Posted date">
+        <description>the day the bank booked it</description>
+        <link type="maps" artifact="field:mantle.account.method.PaymentMethodTrans.postedDate"/>
+    </field>
+    <field id="fa1p2" label="Check or reference number">
+        <description>tried first to find the payment</description>
+        <link type="maps" artifact="field:mantle.account.method.PaymentMethodTrans.checkNumber"/>
+    </field>
+    <field id="fmcly" label="Name and memo">
+        <description>what a rule looks for</description>
+        <link type="maps" artifact="field:mantle.account.method.PaymentMethodTrans.transName"/>
+    </field>
+</system-interface>

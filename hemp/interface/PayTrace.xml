@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<system-interface title="Card payments with PayTrace" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>As with Authorize.Net the card number never comes to this server: PayTrace's own fields in the
+        browser turn it into a token. PayTrace sends no notices, so open payments are looked up. After a capture the
+        lines of the invoice can be sent along, as what PayTrace calls enhanced data. The guide is
+        docs/PayTrace.md.</description>
+    <link type="designs" ref="story/CollectPayments#ar93c"/>
+    <link type="designs" ref="story/CollectPayments#a1xas"/>
+    <link type="designs" ref="story/CollectPayments#acagh"/>
+    <link type="designs" ref="story/CollectPayments#awm19"/>
+    <link type="designs" ref="story/SetUpAccounting#at6hs"/>
+    <link type="designs" ref="story/BusinessByTheClock#anu15"/>
+    <link type="implements" artifact="service:mantle.ext.account.gateway.PayTraceServices.authorize#Payment"/>
+    <link type="implements" artifact="service:mantle.ext.account.gateway.PayTraceServices.capture#Payment"/>
+    <link type="implements" artifact="service:mantle.ext.account.gateway.PayTraceServices.release#Payment"/>
+    <link type="implements" artifact="service:mantle.ext.account.gateway.PayTraceServices.refund#Payment"/>
+    <link type="implements" artifact="service:mantle.ext.account.gateway.PayTraceServices.get#PaymentGatewayDetails"/>
+    <link type="implements" artifact="service:mantle.ext.account.gateway.PayTraceServices.send#EnhancedData"/>
+    <link type="implements" artifact="service:mantle.ext.account.gateway.PayTraceServices.store#CustomerPaymentProfile"/>
+    <link type="implements" artifact="service:mantle.ext.account.gateway.PayTraceServices.submit#BrowserPaymentToken"/>
+    <link type="code" file="service/mantle/ext/account/gateway/PayTrace.js"/>
+    <format>PayTrace's JSON API, version 3. Its enhanced data has the customer's order number, tax, freight and
+        discount and, when they add up to the amount captured, each line of the invoice.</format>
+    <transport>HTTPS with an access token that is got with the user and password of the connection and kept,
+        encrypted, until shortly before it ends. The browser asks for its settings and sends its token at
+        /rest/s1/mantle/my/payments/{paymentId}/payTrace.</transport>
+    <field id="feuae" label="invoice_number">
+        <description>Mantle's own key of the request, also at the start of the description: a transaction whose
+            answer was lost is found by it</description>
+        <link type="maps" artifact="field:mantle.account.method.PaymentGatewayResponse.idempotencyKey"/>
+    </field>
+    <field id="fydjl" label="hpf_token and enc_key">
+        <description>the single use token the browser got for the card</description>
+    </field>
+    <field id="f7a8k" label="customer_id">
+        <description>a card the customer agreed to keep, by its reference at PayTrace</description>
+        <link type="maps" artifact="field:mantle.account.method.PaymentMethod.gatewayCimId"/>
+    </field>
+    <field id="f4s3a" label="merchant_id">
+        <description>the organization's account at PayTrace</description>
+        <link type="maps" artifact="field:mantle.account.method.PaymentGatewayPayTrace.merchantId"/>
+    </field>
+    <field id="f1z7i" label="customer_reference_id">
+        <description>the customer's own order number, needed for the enhanced data</description>
+        <link type="maps" artifact="field:mantle.account.invoice.Invoice.otherPartyOrderId"/>
+    </field>
+</system-interface>

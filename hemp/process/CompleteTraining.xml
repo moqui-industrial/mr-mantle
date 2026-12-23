@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="A course ends with a qualification" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/DevelopPeople#a3sfi"/>
+    <link type="designs" ref="story/DevelopPeople#adr0c"/>
+    <link type="designs" ref="story/DevelopPeople#afmnd"/>
+    <link type="designs" ref="story/DevelopPeople#axvn9"/>
+    <link type="designs" ref="story/DevelopPeople#apqex"/>
+    <link type="designs" ref="story/DevelopPeople#ahiv9"/>
+    <link type="designs" ref="story/BusinessByTheClock#axrp1"/>
+    <link type="implements" artifact="service:mantle.humanres.DevelopmentServices.enroll#Training"/>
+    <link type="implements" artifact="service:mantle.humanres.DevelopmentServices.decide#Enrollment"/>
+    <link type="implements" artifact="service:mantle.humanres.DevelopmentServices.mark#TrainingAttendance"/>
+    <link type="implements" artifact="service:mantle.humanres.DevelopmentServices.complete#Training"/>
+    <link type="implements" artifact="service:mantle.humanres.DevelopmentServices.verify#Qualification"/>
+    <link type="implements" artifact="service:mantle.humanres.DevelopmentServices.send#ExpiryReminders"/>
+    <link type="code" file="service/mantle/humanres/Training.js"/>
+    <link type="code" file="service/mantle/humanres/Development.js"/>
+    <trigger>Employee asks for a place in a course.</trigger>
+    <step id="tzj41"><text>After the approval the employee has the place, if one is left and the course has not
+        started.</text></step>
+    <step id="tbmb4"><text>Record who was there.</text></step>
+    <step id="ta2su"><text>Someone else than the employee records whether they passed; who did not may try
+        again.</text></step>
+    <step id="tctpl"><text>A pass gives the qualification of the course once, valid for the months the course says,
+        with a certificate.</text></step>
+    <step id="twy08"><text>A qualification the employee records themselves counts after someone has verified
+        it.</text></step>
+    <step id="tnnox"><text>Thirty days before a verified qualification runs out, remind the employee once, unless a
+        later one is there.</text></step>
+</process-outline>

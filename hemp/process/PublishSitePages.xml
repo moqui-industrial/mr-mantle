@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Publish the pages and looks of a site" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/PublishSite#aebp1"/>
+    <link type="designs" ref="story/PublishSite#ayque"/>
+    <link type="designs" ref="story/PublishSite#ahhvc"/>
+    <link type="designs" ref="story/PublishSite#a9xtv"/>
+    <link type="designs" ref="story/PublishSite#azxsc"/>
+    <link type="designs" ref="story/PublishSite#aez94"/>
+    <link type="designs" ref="story/PublishSite#axwa8"/>
+    <link type="designs" ref="story/PublishSite#aik4a"/>
+    <link type="implements" artifact="service:mantle.public.SiteServices.update#Site"/>
+    <link type="implements" artifact="service:mantle.public.SiteServices.publish#SitePage"/>
+    <link type="implements" artifact="service:mantle.public.SiteServices.store#Mounts"/>
+    <link type="implements" artifact="service:mantle.public.SiteServices.check#Readiness"/>
+    <link type="implements" artifact="service:mantle.public.SiteServices.get#SitePage"/>
+    <link type="implements" artifact="service:mantle.public.SiteServices.resolve#SiteRedirect"/>
+    <link type="implements" artifact="service:mantle.public.ThemeServices.store#SitePage"/>
+    <link type="implements" artifact="service:mantle.public.ThemeServices.publish#SiteNavigation"/>
+    <link type="implements" artifact="service:mantle.public.ThemeServices.run#ScheduledSitePublications"/>
+    <link type="implements" artifact="service:mantle.public.ThemeServices.validate#Theme"/>
+    <link type="implements" artifact="service:mantle.public.ThemeServices.create#ThemePreview"/>
+    <link type="implements" artifact="service:mantle.public.ThemeServices.publish#Theme"/>
+    <link type="implements" artifact="service:mantle.public.ThemeServices.restore#ThemeRelease"/>
+    <link type="code" file="service/mantle/public/SitePages.js"/>
+    <trigger>Someone who looks after a store or a campaign has changed a page, a menu, a redirect or the looks of
+        the store.</trigger>
+    <step id="tuodr"><text>Let only those edit and publish who may do so for this store, or for this organization's
+        campaigns; the owner of the site publishes the guidelines and the about page of its community.</text></step>
+    <step id="tslp9"><text>Keep a change of a text, a menu, a redirect or the looks as a draft. A change of a
+        published page's title or address shows at once, and is only for someone who may publish.</text></step>
+    <step id="tu66g"><text>Show a draft of a store's looks at an address of its own for twenty minutes.</text></step>
+    <step id="tejv1"><text>Check it again before it is published: that menus and redirects lead somewhere, and that
+        the looks work for each kind of page.</text></step>
+    <step id="tcgq7"><text>Publish a fixed version, now or, for pages, menus and redirects, at the time set, and
+        have the site read its pages anew.</text></step>
+    <step id="t74di"><text>If something cannot be published at its time, say so on it and go on with the
+        others.</text></step>
+    <step id="tjezq"><text>Go back to an earlier version of the looks by the same checks.</text></step>
+    <step id="tddoh"><text>Send whoever comes to an old address to the new one, while that one is public.</text></step>
+</process-outline>

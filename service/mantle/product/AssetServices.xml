@@ -531,6 +531,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/StockQuantity -->
     <service verb="update" noun="AssetFromDetail">
         <description>Called by EECA rule to update Asset quantities when an AssetDetail record is created.</description>
         <in-parameters>
@@ -674,6 +675,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/ReserveStock -->
     <service verb="reserve" noun="AssetsForOrder">
         <description>Triggered by an SECA rule on OrderHeader status change to OrderPlaced (see ProductAsset.secas.xml)</description>
         <in-parameters>
@@ -789,6 +791,7 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="mantle.product.AssetServices.reserve#AssetForOrderItem" in-map="context"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ReserveStock -->
     <service verb="reserve" noun="AssetForOrderItem">
         <in-parameters>
             <parameter name="orderId" required="true"/>
@@ -1454,6 +1457,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/ReserveStock -->
     <service verb="reserve" noun="IncreasedAsset">
         <description>For Asset with availableToPromiseTotal > 0 find AssetReservation with quantityNotAvailable and reserve against it</description>
         <in-parameters><parameter name="assetId" required="true"/></in-parameters>
@@ -2067,6 +2071,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ========== Issuance Services ========== -->
     <!-- ======================================= -->
 
+    <!-- hemp: mr-mantle:process/PackShipment -->
     <service verb="issue" noun="AssetReservation">
         <description>Issue an Asset based on a reservation (AssetReservation). This is currently called by
             ShipmentServices.pack#ShipmentItemSource and pack#ShipmentAssemblyComponent.
@@ -2878,6 +2883,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ========== Receipt Services ========== -->
     <!-- ====================================== -->
 
+    <!-- hemp: mr-mantle:interface/ShipmentRest mr-mantle:process/ReceiveStock -->
     <service verb="receive" noun="Asset">
         <!-- NOTE: tested with transaction="cache" and works fine, but only a small performance improvement (this is a fairly small service) -->
         <description>Receive an Asset</description>

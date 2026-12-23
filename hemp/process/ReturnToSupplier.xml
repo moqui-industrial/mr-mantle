@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Return stock to its supplier" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/ReturnToSupplier#a8l29"/>
+    <link type="designs" ref="story/ReturnToSupplier#afhmo"/>
+    <link type="designs" ref="story/ReturnToSupplier#aia9d"/>
+    <link type="designs" ref="story/ReturnToSupplier#avskd"/>
+    <link type="designs" ref="story/ReturnToSupplier#a95p9"/>
+    <link type="designs" ref="story/ReturnToSupplier#a7w4x"/>
+    <link type="implements" artifact="service:mantle.order.ReturnServices.find#ReturnableReceipts"/>
+    <link type="implements" artifact="service:mantle.order.ReturnServices.add#ReceiptToReturn"/>
+    <link type="implements" artifact="service:mantle.order.ReturnServices.authorize#SupplierReturn"/>
+    <link type="implements" artifact="service:mantle.shipment.WarehouseTaskServices.issue#SupplierReturnStock"/>
+    <link type="implements" artifact="service:mantle.shipment.WarehouseTaskServices.ship#SupplierReturn"/>
+    <link type="implements" artifact="service:mantle.order.ReturnServices.create#ReplacementOrder"/>
+    <link type="implements" artifact="service:mantle.order.ReturnServices.settle#Return"/>
+    <trigger>Stock that was received from a supplier goes back.</trigger>
+    <step id="tx8wn"><text>Offer the receipts of the supplier that can still be returned from.</text></step>
+    <step id="tncp3"><text>Record the supplier's return number, and create the shipment.</text></step>
+    <step id="tisbd"><text>Take the stock out; stock under inspection only when its inspection sends it back to the
+        supplier.</text></step>
+    <step id="t3r5v"><text>Set the shipment as shipped.</text></step>
+    <step id="twk9p"><text>Record the supplier's credit linked to its bill, or order the replacement.</text></step>
+</process-outline>

@@ -34,12 +34,15 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
     -->
 
+    <!-- hemp: mr-mantle:data-statement/Return#dsw6g -->
     <entity entity-name="ReturnHeader" package="mantle.order.return" short-alias="returns" cache="never">
         <field name="returnId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id" create-only="true" audit-identity="true"/>
         <field name="intercompany" type="text-indicator" create-only="true"/>
         <field name="statusId" type="id" enable-audit-log="true"/>
+        <!-- hemp: mr-mantle:data-statement/Return#dsw6g -->
         <field name="customerPartyId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/Return#dsw6g -->
         <field name="vendorPartyId" type="id"/>
         <field name="paymentMethodId" type="id"><description>Customer PaymentMethod to refund to, override original</description></field>
         <field name="useSingleRefundPayment" type="text-indicator">
@@ -53,6 +56,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="shipmentMethodEnumId" type="id"><description>Only needed for generating a return label, can also be specified on return shipment</description></field>
         <field name="carrierPartyId" type="id"><description>Only needed for generating a return label, can also be specified on return shipment</description></field>
         <field name="currencyUomId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/Return#dtzc0 -->
         <field name="supplierRmaId" type="text-short"/>
         <field name="visitId" type="id"/>
         <field name="systemMessageRemoteId" type="id"/>
@@ -171,6 +175,7 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
     -->
 
+    <!-- hemp: mr-mantle:data-statement/Return#do3lj -->
     <entity entity-name="ReturnItem" package="mantle.order.return" short-alias="returnItems" cache="never">
         <field name="returnId" type="id" is-pk="true"/>
         <field name="returnVendorPartyId" type="id" create-only="true"/>
@@ -178,7 +183,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="organizationPartyId" type="id" create-only="true" audit-identity="true"/>
         <field name="returnItemSeqId" type="id" is-pk="true"/>
         <field name="parentItemSeqId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/Return#do3lj -->
         <field name="returnReasonEnumId" type="id" enable-audit-log="update"/>
+        <!-- hemp: mr-mantle:data-statement/Return#do3lj -->
         <field name="returnResponseEnumId" type="id" enable-audit-log="update"/>
         <field name="responseImmediate" type="text-indicator"><description>Process response immediately (Y) or wait for returned inventory (N)</description></field>
         <field name="itemTypeEnumId" type="id"/>
@@ -189,8 +196,10 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="orderItemSeqId" type="id"/>
         <field name="statusId" type="id" enable-audit-log="true"/>
         <field name="inventoryStatusId" type="id"><description>If specified the status of received inventory (for resell, damaged, etc)</description></field>
+        <!-- hemp: mr-mantle:data-statement/Return#dh0kx -->
         <field name="returnQuantity" type="number-decimal" enable-audit-log="update">
             <description>Quantity promised by customer</description></field>
+        <!-- hemp: mr-mantle:data-statement/Return#dh0kx -->
         <field name="receivedQuantity" type="number-decimal" enable-audit-log="update">
             <description>Quantity actually received from customer</description></field>
         <field name="returnPrice" type="currency-amount" enable-audit-log="update"/>
@@ -311,6 +320,7 @@ along with this software (see the LICENSE.md file). If not, see
     An exception's approval is the one approval model's (mantle.approval, kind RakReturnException on the ReturnHeader;
     plans/archive/Data-Model-Review.md M5, §12 #37), with what was asked in ReturnExceptionRequest. Written by
     mantle.order.ReturnPolicyServices only (ReturnPolicies.js); with no policy a return goes to manual review. -->
+    <!-- hemp: mr-mantle:data-statement/Return#dve18 -->
     <entity entity-name="ReturnPolicy" package="mantle.order.return" cache="never">
         <description>A return policy of an organization (design ReturnPolicies ReturnPolicyEdit), effective-dated: its
             conditions (a store, a customer group, a product category; none is the organization's default), the window from
@@ -328,6 +338,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="partyClassificationId" type="id" enable-audit-log="true"><description>A customer group: the customer's
             PartyClassificationAppl</description></field>
         <field name="productCategoryId" type="id" enable-audit-log="true"/>
+        <!-- hemp: mr-mantle:data-statement/Return#dve18 -->
         <field name="windowDays" type="number-integer" enable-audit-log="true"/>
         <field name="windowFromEnumId" type="id" enable-audit-log="true"><description>RpwShipped or RpwDelivered</description></field>
         <field name="authorizationDays" type="number-integer" enable-audit-log="true"><description>How long an RMA stays
@@ -375,6 +386,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Return#dve18 -->
     <entity entity-name="ReturnReasonPolicy" package="mantle.order.return" cache="never">
         <description>A return reason row of an organization over the ReturnReason enumerations (design ReturnPolicies
             ReturnReasons), effective-dated: the customer's label, whether customers may choose it, whether evidence is
@@ -428,6 +440,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="RETURN_PARTY_ORG"><index-field name="organizationPartyId"/><index-field name="returnId"/></index>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Return#dvdn9 -->
     <entity entity-name="ReturnEvent" package="mantle.order.return" cache="never">
         <description>What happened to a customer return at a revision, with its reason: authorized (with the policy row it was
             evaluated against and the exception it answered), cancelled, or its remainder closed. The revision is the return's

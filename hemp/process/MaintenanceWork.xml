@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Report and carry out maintenance" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/MaintainAssets#azvbk"/>
+    <link type="designs" ref="story/MaintainAssets#ae4kw"/>
+    <link type="designs" ref="story/MaintainAssets#axthm"/>
+    <link type="designs" ref="story/MaintainAssets#ae4cd"/>
+    <link type="designs" ref="story/MaintainAssets#ax0gp"/>
+    <link type="designs" ref="story/MaintainAssets#aww92"/>
+    <link type="designs" ref="story/MaintainAssets#ayalo"/>
+    <link type="designs" ref="story/MaintainAssets#av398"/>
+    <link type="designs" ref="story/MaintainAssets#ahjw3"/>
+    <link type="implements" artifact="service:mantle.work.MaintenanceServices.report#MaintenanceProblem"/>
+    <link type="implements" artifact="service:mantle.work.MaintenanceServices.triage#MaintenanceRequest"/>
+    <link type="implements" artifact="service:mantle.work.MaintenanceServices.schedule#MaintenanceWorkOrder"/>
+    <link type="implements" artifact="service:mantle.work.MaintenanceServices.transition#MaintenanceWorkOrder"/>
+    <link type="implements" artifact="service:mantle.work.ProcessServices.record#ProcessStep"/>
+    <link type="implements" artifact="service:mantle.work.MaintenanceExecutionServices.issue#MaintenanceMaterial"/>
+    <link type="implements" artifact="service:mantle.work.MaintenanceServices.link#MaintenancePurchase"/>
+    <link type="implements" artifact="service:mantle.work.MaintenanceServices.accept#MaintenanceService"/>
+    <trigger>Someone reports a problem with equipment or a facility.</trigger>
+    <step id="t96hl"><text>Record it as a request about one piece of equipment or one facility.</text></step>
+    <step id="tp59n"><text>Create a work order, add the report to one that is open, reject it with a reason or
+        assign it to someone to look at.</text></step>
+    <step id="t6ny9"><text>Give the work order a team, technicians and a time, and warn when a skill is missing or
+        expired.</text></step>
+    <step id="ty557"><text>Take each step of its procedure in order; a failure, a reading out of range or missing
+        evidence leaves the step open.</text></step>
+    <step id="twxtz"><text>Issue parts at the cost of maintenance; what must be bought is asked for by a purchase
+        request for the work.</text></step>
+    <step id="tr1rk"><text>Accept a supplier's work on its purchase order, with evidence.</text></step>
+    <step id="tx972"><text>Ask for the outcome and the state of the equipment. Equipment that can not be used stays
+        recorded as unavailable.</text></step>
+    <step id="ty940"><text>Have a supervisor close the work, or close it when it is finished where the organization
+        wants that.</text></step>
+</process-outline>

@@ -12,6 +12,7 @@
  * - A number comes from SmithyRepository.nextIssueNumber under a lock of that row.
  * Entity access is privileged here; every projection passes the evaluator first.
  */
+// hemp: mr-mantle:process/FileIssue
 kit => {
     const {core, methods, flag, text, writer} = kit
     const {M, forum, RANK} = core

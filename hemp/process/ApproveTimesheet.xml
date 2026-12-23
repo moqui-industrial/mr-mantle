@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="A week of time is approved" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/RecordAttendance#agtoe"/>
+    <link type="designs" ref="story/RecordAttendance#ak7qy"/>
+    <link type="designs" ref="story/RecordAttendance#a6tk3"/>
+    <link type="designs" ref="story/RecordAttendance#avlzn"/>
+    <link type="designs" ref="story/RecordAttendance#asnpr"/>
+    <link type="designs" ref="story/BusinessByTheClock#a9i0m"/>
+    <link type="designs" ref="story/BusinessByTheClock#acz6v"/>
+    <link type="implements" artifact="service:mantle.work.TimeServices.store#TimeEntry"/>
+    <link type="implements" artifact="service:mantle.work.TimesheetServices.submit#Timesheet"/>
+    <link type="implements" artifact="service:mantle.work.TimesheetServices.approve#Timesheet"/>
+    <link type="implements" artifact="service:mantle.work.TimesheetServices.return#Timesheet"/>
+    <link type="implements" artifact="service:mantle.work.TimesheetServices.reopen#Timesheet"/>
+    <link type="implements" artifact="service:mantle.work.TimesheetServices.send#MissingTimeReminders"/>
+    <trigger>Employee sends a week for approval.</trigger>
+    <step id="tddu2"><text>Each time entry belongs to the timesheet of its person and week, and gets the rates in
+        effect for the customer and the worker.</text></step>
+    <step id="t7ph1"><text>Do not take a week while a timer runs in it, or if an entry lacks the task the
+        organization asks for.</text></step>
+    <step id="tzkd3"><text>A week that was sent is not changed, unless the organization allows it.</text></step>
+    <step id="tl1iq"><text>The managers of its projects approve it, or the employee's manager, or anyone who may, as
+        the organization decided; never the employee.</text></step>
+    <step id="tmwaj"><text>Approved time can be billed and paid; if the organization posts project cost, post
+        it.</text></step>
+    <step id="tt3js"><text>A week that is returned or opened again goes back to the employee with the reason; once
+        an entry is billed or paid the week stays approved.</text></step>
+    <step id="tnfqs"><text>Once a week, on the day and hour the organization set, remind those whose last week is
+        missing.</text></step>
+</process-outline>

@@ -3,6 +3,7 @@
  * Shared primitives and access live in ForumCore.js, staff areas in ForumModeration.js.
  * Entity access is privileged here; every object projection passes current domain policy first.
  */
+// hemp: mr-mantle:process/JoinSite mr-mantle:process/PostByMail mr-mantle:process/PostInForum
 const core = ec.resource.script(
     'component://mr-mantle/service/mantle/forum/ForumCore.js',
 )

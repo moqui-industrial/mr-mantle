@@ -2,6 +2,7 @@
 // invoice's lines into a new draft each period. A period (schedule and day) makes one draft however often generation is
 // retried: the schedule is locked and the occurrence row answers a retry. A failure is recorded on its occurrence in a
 // transaction of its own and the organization's billers are notified; the next run tries again.
+// hemp: mr-mantle:process/MakeRecurringInvoices
 const lib = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceWorkflowLib.js")
 const {find, one, rows, call, denied, has} = lib
 const S = "mantle.account.invoice.InvoiceSchedule"

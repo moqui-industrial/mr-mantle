@@ -14,6 +14,7 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
 
+    <!-- hemp: mr-mantle:process/ProductUse -->
     <service verb="check" noun="ProductUsable" allow-remote="false" authenticate="anonymous-view">
         <in-parameters>
             <parameter name="productId" required="true"/>
@@ -91,6 +92,7 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="delete#mantle.product.ProductIdentification" in-map="{productIdentificationId:productIdentificationId}"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:interface/ProductRest -->
     <service verb="store" noun="ProductIdentifier" allow-remote="false">
         <in-parameters>
             <parameter name="productId" required="true"/>
@@ -665,6 +667,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <!-- =================================== -->
     <!-- Services for Products with Variants -->
+    <!-- hemp: mr-mantle:process/CreateVariants -->
     <service verb="preview" noun="VariantProducts" allow-remote="false">
         <in-parameters>
             <parameter name="productId" required="true"/>
@@ -806,6 +809,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/Variants.js').execute('info',context))</script></actions>
     </service>
 
+    <!-- hemp: mr-mantle:interface/ProductRest mr-mantle:process/CreateVariants -->
     <service verb="create" noun="VariantProducts">
         <in-parameters>
             <parameter name="productId" required="true"/>
@@ -836,6 +840,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/Variants.js').execute('create',context))</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/CreateVariants -->
     <service verb="create" noun="VariantProduct">
         <in-parameters>
             <parameter name="product" type="EntityValue" required="true"/>
