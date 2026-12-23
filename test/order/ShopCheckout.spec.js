@@ -407,6 +407,99 @@ feature("a guest checks out a physical item through the hosted page; the return'
     }
 })
 
+// OWASP ASVS 5.0.0 2.2.3 at checkout (ShopCustomer's feature proves the rule itself, EntityLib.js regionOfCountry).
+feature("v5.0.0-2.2.3: a checkout's delivery and billing state is one of the country chosen", {
+    when() {
+        const {token} = op(CART + "add#CartItem", {productId: ids.mug, quantity: "1"}).result
+        checkout("begin#Checkout", {token})
+        checkout("set#CheckoutContact", {token, emailAddress: "region@shco.example.test", name: "Regina Region"})
+        const street = {address1: "1 Region Way", city: "Springfield", postalCode: "62701"}
+        const billing = {billingSame: "N", billingAddress1: "2 Region Way", billingCity: "Toronto", billingPostalCode: "M5H 2N2"}
+        const set = input => checkout("set#CheckoutAddresses", {
+            token,
+            expectedRevision: checkout("get#Checkout", {token}).result.checkout.revision,
+            ...street,
+            ...input
+        })
+        return {
+            delivery: set({countryGeoId: "USA", stateProvinceGeoId: "CAN_ON"}),
+            billing: set({
+                countryGeoId: "USA", stateProvinceGeoId: "USA_IL", ...billing,
+                billingCountryGeoId: "CAN", billingStateProvinceGeoId: "USA_IL"
+            }),
+            // the control: each state one of its own country's
+            taken: set({
+                countryGeoId: "USA", stateProvinceGeoId: "USA_IL", ...billing,
+                billingCountryGeoId: "CAN", billingStateProvinceGeoId: "CAN_ON"
+            })
+        }
+    },
+    then(r) {
+        r.delivery.error.includes("VALUE_INVALID[stateProvinceGeoId]")
+        r.billing.error.includes("VALUE_INVALID[billingStateProvinceGeoId]")
+        !r.taken.error
+        !!r.taken.result.checkout
+    }
+})
+
+// The same for an address the buyer saved before that rule, or that an import left; and it is held to the store's destinations,
+// as a typed one is.
+feature("v5.0.0-2.2.3: a saved address whose state is not in its country is refused at checkout, with what to do", {
+    when() {
+        login("john.doe")
+        const partyId = ec.user.userAccount.partyId
+        const address = stateProvinceGeoId => system(() => call("mantle.party.ContactServices.create#PostalAddress", {
+            partyId, contactMechPurposeId: "PostalShippingDest", address1: "1 Region Way", city: "Springfield", postalCode: "62701", countryGeoId: "USA", stateProvinceGeoId
+        }).contactMechId)
+        const wrong = address("CAN_ON"), right = address("USA_IL")
+        const own = (name, input) => {
+            login("john.doe")
+            ec.message.pushErrors()
+            try {
+                return {result: call(name, {input: {siteId: ids.site, ...input}}).result}
+            } catch (error) {
+                return {error: String(error.message)}
+            } finally {
+                ec.message.clearErrors()
+                ec.message.popErrors()
+            }
+        }
+        const mine = own(CART + "add#CartItem", {productId: ids.mug, quantity: "1"}).result.token
+        own(CHECKOUT + "begin#Checkout", {token: mine})
+        own(CHECKOUT + "set#CheckoutContact", {token: mine, name: "John Doe"})
+        const send = address => own(CHECKOUT + "set#CheckoutAddresses", {
+            token: mine, ...address,
+            expectedRevision: own(CHECKOUT + "get#Checkout", {token: mine}).result.checkout.revision
+        })
+        const choose = contactMechId => send({contactMechId})
+        // the checkout's own copy of its store's policy
+        const delivers = destinations => system(() => {
+            const row = checkoutRow(mine)
+            row.set("policyJson", JSON.stringify({...JSON.parse(row.policyJson || "{}"), destinations}))
+            row.update()
+        })
+        const answers = {wrong: choose(wrong), right: choose(right)}
+        delivers("CAN, MEX")
+        answers.away = choose(right)
+        answers.typedAway = send({address1: "1 Region Way", city: "Springfield", postalCode: "62701", countryGeoId: "USA", stateProvinceGeoId: "USA_IL"})
+        delivers("CAN, USA")
+        answers.home = choose(right)
+        // the account's next cart is a new one
+        system(() => call("update#mantle.order.OrderHeader", {orderId: checkoutRow(mine).orderId, statusId: "OrderCancelled"}))
+        return answers
+    },
+    then({wrong, right, away, typedAway, home}) {
+        wrong.error.includes("VALUE_INVALID[contactMechId]: The state or province of this address is not in its country")
+        // the control: a saved address that fits
+        !right.error
+        !!right.result.checkout
+        // a country the store does not deliver to, and one it does
+        away.error.includes("VALUE_INVALID[contactMechId]: This store does not deliver there")
+        typedAway.error.includes("VALUE_INVALID[countryGeoId]: This store does not deliver there")
+        !home.error
+    }
+})
+
 // Shop P6 (F83, F85): an amount the provider reports that differs is an exception, the order placed and held with its money
 // for Accounting; a signed-in buyer who asked keeps the card through the gateway's hosted profile
 feature("an amount mismatch holds the placed order; a signed-in buyer's kept card is saved after the approval", {

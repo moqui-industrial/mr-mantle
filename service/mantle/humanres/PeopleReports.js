@@ -879,13 +879,8 @@ function options(p) {
     }
 }
 
-// A cell for a spreadsheet: text a spreadsheet would read as a formula (starting =, +, -, @, a tab or a carriage return) behind an
-// apostrophe, a plain number left as it is; quoted when it holds a comma, a quote or a line break.
-function csvCell(value) {
-    let cell = value == null ? "" : String(value)
-    if (!(typeof value === "number" || /^-?\d+(\.\d+)?$/.test(cell)) && /^[=+\-@\t\r]/.test(cell)) cell = "'" + cell
-    return /[",\n\r]/.test(cell) ? '"' + cell.replace(/"/g, '""') + '"' : cell
-}
+// A cell for a spreadsheet: CatalogCsv.js has the rule.
+const {cell: csvCell} = ec.resource.script("component://mr-mantle/service/mantle/product/CatalogCsv.js")
 function csvOf(report, answer) {
     const lines = [[report.title], ["Options", answer.optionsText], ["Basis", answer.basisText]]
     if (answer.denominatorText) lines.push(["Denominator", answer.denominatorText])

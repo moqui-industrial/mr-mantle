@@ -78,6 +78,8 @@ if (/\.vcf$/i.test(name || "") || /^\s*BEGIN:VCARD/i.test(content)) {
     presetMapping = Object.fromEntries(headers.map((header) => [header, header]))
 } else {
     fileKind = "csv"
+    // an exported cell's apostrophe before a formula character comes off
+    const {unguarded} = ec.resource.script("component://mr-mantle/service/mantle/product/CatalogCsv.js")
     // RFC 4180 records: quoted fields with doubled quotes and line breaks; the delimiter is the header line's commonest
     // of comma, semicolon and tab
     const firstLine = content.split(/\r?\n/, 1)[0]
@@ -115,7 +117,7 @@ if (/\.vcf$/i.test(name || "") || /^\s*BEGIN:VCARD/i.test(content)) {
     })
     rows = nonEmpty.slice(1).map((rec) => {
         const values = {}
-        headers.forEach((header, index) => { values[header] = rec[index] == null ? null : rec[index] })
+        headers.forEach((header, index) => { values[header] = rec[index] == null ? null : unguarded(rec[index]) })
         return values
     })
 }

@@ -2258,14 +2258,7 @@
             lines
                 .map((l) =>
                     l
-                        .map(
-                            (c) =>
-                                '"' +
-                                String(c ?? '')
-                                    .replace(/"/g, '""')
-                                    .replace(/^([=+\-@])/, "'$1") +
-                                '"',
-                        )
+                        .map(ec.resource.script('component://mr-mantle/service/mantle/product/CatalogCsv.js').quote)
                         .join(','),
                 )
                 .join('\r\n') + '\r\n',

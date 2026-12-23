@@ -157,6 +157,30 @@ feature("address validation with no validating gateway, and the bulk count", {
     },
 })
 
+// OWASP ASVS 5.0.0 15.2.3 (mr-boss docs/ASVS-Matrix.md): the test carrier rates, labels and validates nothing real, so what a
+// binding or an old setting sends it on a production instance is refused.
+// Does not prove: which gateways a deployment binds.
+feature("v5.0.0-15.2.3: the test carrier answers nothing on a production instance, unless test gateways are allowed", {
+    when() {
+        const validate = () => errorOf("mantle.shipment.carrier.TestGatewayServices.validate#ShippingPostalAddress",
+            { contactMechId: "JoeDistAddr", shippingGatewayConfigId: "TEST_SHIPPING" })
+        const rate = () => errorOf("mantle.shipment.carrier.TestGatewayServices.get#ShippingRate",
+            { shipmentId, shipmentRouteSegmentSeqId: segmentSeqId, shippingGatewayConfigId: "TEST_SHIPPING" })
+        const production = work => withConf("instance@purpose", "production", work)
+        return {
+            production: withConf("mantle@allow-test-gateways", "false", () => production(() => [validate(), rate()])),
+            // the controls: a public demo that allows them, and a test instance
+            allowed: withConf("mantle@allow-test-gateways", "true", () => production(validate)),
+            here: withConf("mantle@allow-test-gateways", "false", validate),
+        }
+    },
+    then({ production, allowed, here }) {
+        production.every(error => error?.includes("TEST_GATEWAY_PRODUCTION"))
+        allowed == null
+        here == null
+    },
+})
+
 feature("printing labels needs a printer, and a package with no label is reported, not printed", {
     when() {
         const noPrinter = errorOf("mantle.shipment.ShipmentServices.print#ShipmentLabels", { shipmentId })

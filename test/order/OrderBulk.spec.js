@@ -129,7 +129,8 @@ feature("change the status of order parts in bulk: place, approve and cancel", {
 // could take and ship any demo stock at the store's warehouse (another component's, such as a Warehouse spec's serialized
 // asset, which a later spec then did not find).
 const generatedCategoryId = "OBULK_GEN", generatedProductId = "OBULK_GEN_ITEM"
-feature("generate test orders: refused unless sure, then one random order of the category's products only", {
+// v5.0.0-15.2.3: Mantle's test order generator makes nothing on a production instance; the control is the order it makes here.
+feature("generate test orders: refused unless sure and on a production instance, then one random order of the category's products only", {
     when() {
         call("create#mantle.product.Product", { productId: generatedProductId, productTypeEnumId: "PtAsset", assetTypeEnumId: "AstTpInventory",
                 assetClassEnumId: "AsClsInventoryFin", productName: "Bulk generated item", ownerPartyId: vendorId, amountUomId: "OTH_ea" })
@@ -140,13 +141,18 @@ feature("generate test orders: refused unless sure, then one random order of the
         const issuances = () => ec.entity.find("mantle.product.issuance.AssetIssuance")
         const issued = () => issuances().count() - issuances().condition("productId", generatedProductId).count()
         const refused = errorOf("mantle.order.OrderTestServices.generate#TestOrders", { orderCount: 1 })
+        const production = withConf("instance@purpose", "production", () => [
+            errorOf("mantle.order.OrderTestServices.generate#TestOrders", { orderCount: 1, ifSureSetToTrue: true }),
+            errorOf("mantle.order.OrderTestServices.generate#TestOrder", { productStoreId: "POPC_DEFAULT", vendorPartyId: vendorId,
+                customerIdList: [vendorId], productIdList: [generatedProductId] })])
         const before = ec.entity.find("mantle.order.OrderHeader").count(), otherIssuedBefore = issued()
         call("mantle.order.OrderTestServices.generate#TestOrders", { orderCount: 1, vendorPartyId: vendorId, maxItems: 2, maxQuantity: 2, maxDaysPast: 1,
                 productCategoryId: generatedCategoryId, ifSureSetToTrue: true })
-        return { refused, before, after: ec.entity.find("mantle.order.OrderHeader").count(), otherIssuedBefore, otherIssuedAfter: issued() }
+        return { refused, production, before, after: ec.entity.find("mantle.order.OrderHeader").count(), otherIssuedBefore, otherIssuedAfter: issued() }
     },
-    then({ refused, before, after, otherIssuedBefore, otherIssuedAfter }) {
+    then({ refused, production, before, after, otherIssuedBefore, otherIssuedAfter }) {
         refused.includes("didn't say you were sure")
+        production.every(text => text.includes("not made on a production instance"))
         after >= before
         // no other product's stock was issued
         otherIssuedAfter == otherIssuedBefore
