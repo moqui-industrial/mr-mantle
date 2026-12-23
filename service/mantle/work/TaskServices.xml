@@ -1199,6 +1199,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <return error="true" message="${workEffortCategoryId} is not a label"/></if>
             <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="task"/>
             <if condition="task == null"><return error="true" message="Task ${workEffortId} not found"/></if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkPeriods.js').lockWork(workEffortId)</script>
             <entity-find-one entity-name="mantle.work.effort.WorkEffortCategoryAppl" value-field="appl"/>
             <if condition="appl == null">
                 <service-call name="create#mantle.work.effort.WorkEffortCategoryAppl" in-map="{workEffortId:workEffortId, workEffortCategoryId:workEffortCategoryId}"/></if>
@@ -1215,6 +1216,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="ec.message.hasError()"><return/></if>
             <!-- who may change it (WorkAccess.js: get#TaskAccess by its project's rule; Mantle's own callers pass) -->
             <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireChange(workEffortId)"><return/></if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkPeriods.js').lockWork(workEffortId)</script>
             <entity-find-one entity-name="mantle.work.effort.WorkEffortCategoryAppl" value-field="appl"/>
             <if condition="appl != null"><entity-delete value-field="appl"/></if>
         </actions>
