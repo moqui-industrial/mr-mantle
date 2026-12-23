@@ -3072,7 +3072,7 @@ along with this software (see the LICENSE.md file). If not, see
                         <set field="shipmentItemSource.invoiceId" from="invoiceId"/>
                         <set field="shipmentItemSource.invoiceItemSeqId" from="invoiceItemSeqId"/>
                         <entity-update value-field="shipmentItemSource"/>
-                        <set field="quantityNotShipSourced" from="invoiceQtyRemaining.subtract(shipmentItemSource.quantity ?? 0)"/>
+                        <set field="invoiceQtyRemaining" from="invoiceQtyRemaining.subtract(shipmentItemSource.quantity ?? 0)"/>
                     </if>
                 </iterate>
             </then><else>

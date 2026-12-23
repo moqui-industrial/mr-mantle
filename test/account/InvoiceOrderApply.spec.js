@@ -187,13 +187,16 @@ feature("an invoice of two pairs is applied to the order and to the shipment of 
         const ofOrder = source().invoiceId == first
         const issued = ec.entity.find("mantle.product.issuance.AssetIssuance").condition("shipmentId", ship.shipmentId).one().invoiceId == first
         call("mantle.account.InvoiceServices.unapply#InvoiceItemFromShipment", { invoiceId: first, shipmentItemSourceId: source().shipmentItemSourceId })
+        // four more pieces on the shipment, which the invoice does not bill
+        call("create#mantle.shipment.ShipmentItemSource", { shipmentId: ship.shipmentId, productId: "IOA_PIECE", quantity: 4 })
         call("mantle.account.InvoiceServices.apply#InvoiceToShipment", { invoiceId: second, shipmentId: ship.shipmentId })
-        return { list: billings(first), ofOrder, issued, ofShipment: source().invoiceId == second }
+        const applied = ec.entity.find("mantle.shipment.ShipmentItemSource").condition("shipmentId", ship.shipmentId).condition("invoiceId", second).count()
+        return { list: billings(first), ofOrder, issued, applied }
     },
-    then({ list, ofOrder, issued, ofShipment }) {
+    then({ list, ofOrder, issued, applied }) {
         list.length == 1 && n(list[0].quantity) == 2
         ofOrder && issued
-        ofShipment
+        applied == 1
     },
 })
 
