@@ -473,7 +473,16 @@ function requireRunCreate(p) {
         if (!facilityScope.owns(userScope, partyId))
             entityLib.denied("RECORD_UNAVAILABLE", "Organization " + partyId + " is not available")
 }
-/* a shipment load (a picklist) the user sees: in one of their organizations' facilities or owned by one, else as a record */
+/* whether a load has a shipment from or to one of the organizations */
+function shipsFor(workEffortId, organizationPartyIds) {
+    if (!organizationPartyIds?.length) return false
+    const factory = ec.entity.conditionFactory
+    const sides = ["fromPartyId", "toPartyId"].map(field => factory.makeCondition(field, "in", organizationPartyIds))
+    const shipments = ec.entity.find("mantle.shipment.Shipment").condition("shipWorkEffortId", workEffortId)
+    return shipments.condition(factory.makeCondition(sides, "or")).disableAuthz().count() > 0
+}
+/* a shipment load (a picklist) the user sees: in one of their organizations' facilities, owned by one or with a shipment from or
+ * to one (another party's warehouse ships for them), else as a record */
 function loadSeen(load) {
     const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
     const userScope = facilityScope.scope()
@@ -481,6 +490,7 @@ function loadSeen(load) {
         userScope.allOrganizations ||
         facilityScope.owns(userScope, load.ownerPartyId) ||
         (!!load.facilityId && facilityScope.ownsFacility(userScope, load.facilityId)) ||
+        shipsFor(load.workEffortId, userScope.organizationPartyIds) ||
         ec.resource
             .script("component://mr-mantle/service/mantle/search/SearchScope.js")
             .recordSeen("MantleTask", load.workEffortId)
@@ -507,7 +517,7 @@ function workSeen(row) {
  * projects and tasks apply it: a Restricted or Confidential task only for its parties and its project's managers, a client
  * contact's only what is shared with it; the user's own work in any project. A task of no project: of the user or their
  * organizations (its owner or a party), visible to all users, or one they manage (managesUnprojected). Neither when the task is
- * kept from them by its own rule (SearchScope.js taskKept). Other work as workSeen. */
+ * kept from them by its own rule (SearchScope.js keptTasks). Other work as workSeen. */
 function seenWork(workEffortIds) {
     return systemCall() ? new Set(Array.from(workEffortIds || [], String)) : seenByUser(workEffortIds)
 }
@@ -532,9 +542,12 @@ function seenByUser(workEffortIds) {
         "hiddenItemIds",
         "itemVisibilityIds"
     ].map(among)
-    const scope = ec.resource.script("component://mr-mantle/service/mantle/search/SearchScope.js")
+    const isTask = row => row.workEffortTypeEnumId === "WetTask"
     const admin = ec.resource.script("component://mr-mantle/service/mantle/Access.js").systemAdmin()
     const self = me()
+    const kept = ec.resource
+        .script("component://mr-mantle/service/mantle/search/SearchScope.js")
+        .keptTasks(rows.filter(row => isTask(row) && !hidden.has(row.workEffortId)).map(row => row.workEffortId), self)
     const theirs = [self, ...projects.scope().orgIds].filter(id => id)
     const partyRows = !theirs.length
         ? []
@@ -550,20 +563,19 @@ function seenByUser(workEffortIds) {
         partyIds.some(partyId => partyId && (row?.ownerPartyId === partyId || on.has(row?.workEffortId + "|" + partyId)))
     const inProject = (row, project) => {
         if (!info.allProjects && !visible.has(project.workEffortId) && !(project.isTemplate === "Y" && projectSeen(project))) return false
-        if (row.workEffortTypeEnumId !== "WetTask") return true
+        if (!isTask(row)) return true
         if (info.isClient) return shared.has(row.visibilityEnumId)
         const open = !["WevRestricted", "WevConfidential"].includes(row.visibilityEnumId)
         return open || !!info.allProjects || managed.has(project.workEffortId) || restricted.has(row.workEffortId)
     }
     const sees = row => {
-        const task = row.workEffortTypeEnumId === "WetTask"
-        if (task && (hidden.has(row.workEffortId) || scope.taskKept(row.workEffortId, self))) return false
+        if (hidden.has(row.workEffortId) || kept.has(row.workEffortId)) return false
         const project = projectOf(row)
         if (project) return inProject(row, project) || (!info.isClient && ofTheirs(row, [self]))
         const run = [row, roots.get(row.rootWorkEffortId)].some(one => one?.purposeEnumId === "WepProductionRun")
         // of no project: a system administrator is told of any, as get#RecordLinkInfo has it
         if (admin) return true
-        if (!task || run) return workSeen(row)
+        if (!isTask(row) || run) return workSeen(row)
         return (
             row.visibilityEnumId === "WevAllUsers" ||
             [row, roots.get(row.rootWorkEffortId)].some(one => ofTheirs(one, theirs)) ||
