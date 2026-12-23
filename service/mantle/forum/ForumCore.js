@@ -594,6 +594,9 @@ function sourceGate(rootCommEventId, partyId = me()) {
             return false
     return true
 }
+/* Whether the caller wrote a post. A visitor never did, and a post with no known author (a system's or an old message) is
+   nobody's own. */
+const isAuthor = (event) => !!me() && event?.fromPartyId === me()
 /* records: the caller handles the conversation of a record (an issue), whose access is its app's (recordAccess).
    Every other caller refuses one, after the same Not Found for a reader who may not see it. */
 function topic(root, siteId, lock = false, records = false) {
@@ -613,11 +616,14 @@ function topic(root, siteId, lock = false, records = false) {
     if (
         !a.canRead &&
         !a.canModerate &&
-        !find(E + 'CommunicationEvent', {
-            rootCommEventId: root,
-            fromPartyId: me(),
-        }).count() &&
-        event.fromPartyId !== me()
+        !isAuthor(event) &&
+        !(
+            me() &&
+            find(E + 'CommunicationEvent', {
+                rootCommEventId: root,
+                fromPartyId: me(),
+            }).count()
+        )
     )
         missing()
     if (!a.canModerate && !sourceGate(root)) missing()
@@ -625,7 +631,7 @@ function topic(root, siteId, lock = false, records = false) {
     if (
         state &&
         state.statusId !== 'FpsApproved' &&
-        event.fromPartyId !== me() &&
+        !isAuthor(event) &&
         !a.canModerate
     )
         missing()
@@ -636,7 +642,7 @@ function postVisible(state, event, a) {
     if (isStaffPost(state, event)) return !!a.canReadStaff
     return (
         state.statusId === 'FpsApproved' ||
-        event.fromPartyId === me() ||
+        isAuthor(event) ||
         a.canModerate ||
         // a private conversation's message held as spam is its participants' to see and release (Forum.js)
         (state.statusId === 'FpsPending' &&
@@ -1752,7 +1758,7 @@ function recordTopic(t) {
     if (
         state &&
         state.statusId !== 'FpsApproved' &&
-        event.fromPartyId !== me() &&
+        !isAuthor(event) &&
         !a.canModerate
     )
         missing()
@@ -2335,6 +2341,7 @@ function privateTopic(t) {
     sourceGate,
     topic,
     postVisible,
+    isAuthor,
     trustLevel,
     json,
     page,
