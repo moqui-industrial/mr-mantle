@@ -413,10 +413,13 @@ feature("a private note of a task is its author's and those with the right to re
         call("mantle.work.TaskServices.create#Task", { workEffortId: "RN-T2", workEffortName: "Record notes task to delete" })
         const last = call(`${COMM}.log#RecordNote`, { recordEntityName: WORK, recordId: "RN-T2", body: "Gone with its task", isPrivate: true }).communicationEventId
         call("mantle.work.WorkEffortServices.delete#WorkEffort", { workEffortId: "RN-T2" })
-        // a client contact never reads them, whatever else they hold
-        const mayRead = () => as("rn.noel", () => ec.resource.script("component://mr-mantle/service/mantle/work/PrivateNotes.js").canRead())
+        // a client contact reads none, whatever else they hold and whoever wrote it
+        const privateNotes = () => ec.resource.script("component://mr-mantle/service/mantle/work/PrivateNotes.js")
+        authorized("rn.mia", () => call(`${COMM}.log#RecordNote`, Object.assign({ body: "Mia's, before she is a client", isPrivate: true }, task)))
+        const mayRead = () => [as("rn.noel", () => privateNotes().canRead()), as("rn.mia", () => privateNotes().list("RN-T1").length)]
         const asStaff = mayRead()
-        call("create#moqui.security.UserGroupPermission", { userGroupId: "RN_RECORD_NOTE_PRIVATE_VIEW", userPermissionId: "PROJECT_CLIENT", fromDate: 0 })
+        for (const userGroupId of ["RN_RECORD_NOTE_PRIVATE_VIEW", "RN_RECORD_NOTE_PRIVATE_ADD"])
+            call("create#moqui.security.UserGroupPermission", { userGroupId, userPermissionId: "PROJECT_CLIENT", fromDate: 0 })
         const asClient = mayRead()
         return { noel: noel.userId, logged, told, links, mia, found, both, answer, noelWrites, elsewhere, made, written, deleted, answerAfter: ce(answer.communicationEventId),
             gone: ce(own) == null && ce(last) == null, asStaff, asClient }
@@ -444,7 +447,7 @@ feature("a private note of a task is its author's and those with the right to re
         answerAfter.parentCommEventId == null
         answerAfter.rootCommEventId == null
         gone
-        asStaff == true
-        asClient == false
+        asStaff == [true, 1]
+        asClient == [false, 0]
     },
 })

@@ -16,17 +16,19 @@ const notes = ec.resource.script("component://mr-mantle/service/mantle/record/Re
 const {itemOf} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkItems.js")
 const {PRIVATE, EVENT} = notes
 
-const may = permission => !!ec.user.userId && !ec.user.hasPermission("PROJECT_CLIENT") && ec.user.hasPermission(permission)
+// a client contact reads and writes none, those they wrote before they were one among them
+const mayAny = () => !!ec.user.userId && !ec.user.hasPermission("PROJECT_CLIENT")
+const may = permission => mayAny() && ec.user.hasPermission(permission)
 const canRead = () => may("RECORD_NOTE_PRIVATE_VIEW")
 // Whether the user may write private notes on the record: only a work item has them.
 const canWrite = workEffortId => may("RECORD_NOTE_PRIVATE_ADD") && !!itemOf(workEffortId)
-const readable = event => notes.author(event) || canRead()
+const readable = event => mayAny() && (notes.author(event) || canRead())
 
 const rows = workEffortId =>
     find(EVENT, {noteWorkEffortId: workEffortId, audienceEnumId: PRIVATE}).condition("statusId", "not-equals", "CeCancelled")
 // The private notes of the item that the user may read, newest first.
 function list(workEffortId, before, limit) {
-    if (!ec.user.userId) return []
+    if (!mayAny()) return []
     const query = rows(workEffortId).orderBy("-entryDate,-communicationEventId")
     if (!canRead()) query.condition("noteUserId", ec.user.userId)
     if (before) query.condition("entryDate", "less", before)
