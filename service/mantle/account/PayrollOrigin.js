@@ -82,6 +82,25 @@ function requirePayment(payment) {
     if (!canRead() && isPayrollPayment(payment)) denied("PAYMENT_UNAVAILABLE", "Payment is not available")
 }
 
+// An invoice cancelled or set back to unpaid takes back what each of its payments applied to it: a user who is not shown one of
+// them (an expense bill settled with net pay) is refused before anything changes. A call with no user (a job) goes on.
+function requireUnpay(invoiceId) {
+    if (!ec.user.userId || canRead()) return
+    const paymentIds = Array.from(
+        find("mantle.account.payment.PaymentApplication", {invoiceId})
+            .condition("amountApplied", "not-equals", 0)
+            .selectField("paymentId")
+            .list()
+    ).map(row => row.paymentId)
+    if (payrollPaymentIds(paymentIds).length)
+        denied(
+            "PAYMENT_UNAVAILABLE",
+            "Invoice " +
+                invoiceId +
+                " is settled by a payment you are not shown. Someone who may see that payment can cancel the invoice or set it back to unpaid"
+        )
+}
+
 // A list of rows that carry an invoice id, the payroll-origin ones folded into one masked "Payroll" row for a user without
 // PAYROLL_VIEW, so a total that must reconcile still does: {rows, masked} where masked is the folded rows (none for a holder).
 function maskRows(list, invoiceField = "invoiceId") {
@@ -289,6 +308,7 @@ function migrate() {
     transactionCondition,
     requireInvoice,
     requirePayment,
+    requireUnpay,
     maskRows,
     visibleRows,
     hiddenFileIds,
