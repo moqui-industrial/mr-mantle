@@ -197,10 +197,10 @@ along with this software (see the LICENSE.md file). If not, see
                     <econdition field-name="orderPurposeEnumId" operator="is-null"/>
                     <econdition field-name="orderPurposeEnumId" operator="not-in" from="['OrpRecurringTemplate', 'OrpSalesQuoteTemplate']"/>
                 </econditions>
-                <order-by field-name="-orderDate"/><order-by field-name="orderId"/><order-by field-name="orderPartSeqId"/>
+                <order-by field-name="-entryDate"/><order-by field-name="orderId"/><order-by field-name="orderPartSeqId"/>
             </entity-find>
             <set field="orders" from="Array.from(orderList).map((row) => ({orderId:row.orderId, orderPartSeqId:row.orderPartSeqId,
-                orderName:row.orderName, orderDate:row.orderDate, statusId:row.statusId, partStatusId:row.partStatusId,
+                orderName:row.orderName, orderDate:row.placedDate || row.entryDate, statusId:row.statusId, partStatusId:row.partStatusId,
                 partTotal:row.partTotal, grandTotal:row.grandTotal, currencyUomId:row.currencyUomId}))"/>
 
             <service-call name="mantle.account.InvoiceServices.find#Receivables" out-map="receivables" disable-authz="true"

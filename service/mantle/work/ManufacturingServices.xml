@@ -177,7 +177,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="shipmentId"/>
                 <econdition field-name="itemProductTypeEnumId" value="PtPickAssembly"/>
                 <econdition field-name="productAssocTypeEnumId" value="PatMfgBom"/>
-                <order-by field-name="productId,productIdTo"/>
+                <order-by field-name="productId,toProductId"/>
             </entity-find>
 
             <if condition="!assemblyItemList?.length">
