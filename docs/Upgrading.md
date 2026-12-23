@@ -414,5 +414,6 @@ A person's or a REST client's own call of these older services needs a permissio
 - the movements and holds of a stored-value account (`FinancialAccountServices` `adjust#`, `deposit#`, `withdraw#`, `transfer#`,
   `disburse#`, `replenish#`, `authorize#`, `reverse#FinancialAccountTrans`, `expire#FinancialAccountAuth`): `PAYMENT_EDIT` and
   `PAYMENT_VIEW` in the account's organization.
+- `apply#` and `unapply#` of an invoice or its lines to an order or a shipment: the edit permission of the invoice's side.
 - `calculateAndPost#FixedAssetDepreciation` and `calculateAndPost#AllFixedAssetDepreciations`: `ACCOUNTING_GL_POST` in the
   period's organization.

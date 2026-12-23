@@ -2905,8 +2905,12 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="invoiceId" required="true"/>
             <parameter name="orderId" required="true"/>
             <parameter name="orderPartSeqId"/>
+            <parameter name="organizationPartyId"><description>The organization whose side the invoice is changed in, of a person's
+                call for one between two internal organizations</description></parameter>
         </in-parameters>
         <actions>
+            <!-- a person's call: the edit permission of the invoice's side (InvoiceWorkflow.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('linkEdit', {invoiceId, organizationPartyId})</script>
             <entity-find entity-name="mantle.account.invoice.InvoiceItem" list="invoiceItemList">
                 <econdition field-name="invoiceId"/></entity-find>
             <iterate list="invoiceItemList" entry="invoiceItem">
@@ -2921,8 +2925,12 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="invoiceItemSeqId" required="true"/>
             <parameter name="orderId" required="true"/>
             <parameter name="orderPartSeqId"/>
+            <parameter name="organizationPartyId"><description>The organization whose side the invoice is changed in, of a person's
+                call for one between two internal organizations</description></parameter>
         </in-parameters>
         <actions>
+            <!-- a person's call: the edit permission of the invoice's side (InvoiceWorkflow.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('linkEdit', {invoiceId, organizationPartyId})</script>
             <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="invoice"/>
             <entity-find-one entity-name="mantle.account.invoice.InvoiceItem" value-field="invoiceItem"/>
 
@@ -3080,8 +3088,12 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="invoiceId" required="true"/>
             <parameter name="orderItemBillingId" required="true"/>
+            <parameter name="organizationPartyId"><description>The organization whose side the invoice is changed in, of a person's
+                call for one between two internal organizations</description></parameter>
         </in-parameters>
         <actions>
+            <!-- a person's call: the edit permission of the invoice's side (InvoiceWorkflow.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('linkEdit', {invoiceId, organizationPartyId})</script>
             <entity-find-one entity-name="mantle.order.OrderItemBilling" value-field="orderItemBilling" for-update="true"/>
             <if condition="orderItemBilling?.invoiceId != invoiceId"><return error="true" message="Invoice ID did not match, not unapplying"/></if>
 
@@ -3096,8 +3108,12 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="invoiceId" required="true"/>
             <parameter name="shipmentId" required="true"/>
+            <parameter name="organizationPartyId"><description>The organization whose side the invoice is changed in, of a person's
+                call for one between two internal organizations</description></parameter>
         </in-parameters>
         <actions>
+            <!-- a person's call: the edit permission of the invoice's side (InvoiceWorkflow.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('linkEdit', {invoiceId, organizationPartyId})</script>
             <entity-find entity-name="moqui.basic.EnumGroupMember" list="productItemTypeEgms" cache="true">
                 <econdition field-name="enumGroupEnumId" value="EngItemsProduct"/></entity-find>
             <set field="productItemTypes" from="Array.from(productItemTypeEgms).map((it) => it.enumId)"/>
@@ -3116,8 +3132,12 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="invoiceId" required="true"/>
             <parameter name="invoiceItemSeqId" required="true"/>
             <parameter name="shipmentId" required="true"/>
+            <parameter name="organizationPartyId"><description>The organization whose side the invoice is changed in, of a person's
+                call for one between two internal organizations</description></parameter>
         </in-parameters>
         <actions>
+            <!-- a person's call: the edit permission of the invoice's side (InvoiceWorkflow.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('linkEdit', {invoiceId, organizationPartyId})</script>
             <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="invoice"/>
             <entity-find-one entity-name="mantle.account.invoice.InvoiceItem" value-field="invoiceItem"/>
             <if condition="!invoiceItem.productId"><return message="Invoice ${invoiceId} item ${invoiceItemSeqId} has no product"/></if>
@@ -3185,8 +3205,12 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="invoiceId" required="true"/>
             <parameter name="shipmentItemSourceId" required="true"/>
+            <parameter name="organizationPartyId"><description>The organization whose side the invoice is changed in, of a person's
+                call for one between two internal organizations</description></parameter>
         </in-parameters>
         <actions>
+            <!-- a person's call: the edit permission of the invoice's side (InvoiceWorkflow.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('linkEdit', {invoiceId, organizationPartyId})</script>
             <entity-find-one entity-name="mantle.shipment.ShipmentItemSource" value-field="shipmentItemSource" for-update="true"/>
             <if condition="shipmentItemSource?.invoiceId != invoiceId"><return error="true" message="Invoice ID did not match, not unapplying"/></if>
 

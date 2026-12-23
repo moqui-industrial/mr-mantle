@@ -19,6 +19,7 @@ spec({
     cleanup() { ec.artifactExecution.enableAuthz() },
 })
 
+const settle = () => ec.resource.script("component://mr-mantle/test/account/AccountingSettlementFixtures.js")
 const n = (value) => dec(value).toNumber()
 function errorOf(name, params) {
     try { call(name, params) } catch (e) { ec.message.clearErrors(); return String(e.message) }
@@ -90,10 +91,13 @@ feature("a second invoice takes the remaining product quantity; mismatched parti
     },
 })
 
-feature("unapply an invoice item from the order zeroes the billing quantity", {
+feature("a clerk who edits the vendor's invoices unapplies an invoice item from the order: its billing quantity is zero", {
     when() {
         const billing = billings(invoiceId).find(b => b.orderItemSeqId == shippingSeqId)
+        login(settle().user({ org: vendorId }, "LINKS", ["RECEIVABLE_EDIT", "RECEIVABLE_VIEW"]))
+        ec.artifactExecution.disableAuthz()
         call("mantle.account.InvoiceServices.unapply#InvoiceItemFromOrder", { invoiceId, orderItemBillingId: billing.orderItemBillingId })
+        login("john.doe")
         const after = ec.entity.find("mantle.order.OrderItemBilling").condition("orderItemBillingId", billing.orderItemBillingId).one()
         return { after }
     },

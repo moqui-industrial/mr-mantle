@@ -62,6 +62,12 @@ function splitEdit(p) {
         denied("INVOICE_NOT_EDITABLE", "Invoice " + p.invoiceId + " is not in a status that allows change")
     return {}
 }
+// A person's link of an invoice's lines to an order or a shipment, or its end (apply# and unapply#InvoiceItem...; Marble): the edit
+// permission of the invoice's side in an organization the user works in, whatever its status, since a bill is linked once entered.
+function linkEdit(p) {
+    if (lib.entityLib.personCall()) lib.writeInvoice({invoiceId: p.invoiceId, organizationPartyId: p.organizationPartyId || null})
+    return {}
+}
 // create#Invoice as a person calls it: the side's edit permission in an organization the user works in, the books' one.
 function creation(p) {
     if (!lib.entityLib.personCall()) return {}
@@ -1122,6 +1128,7 @@ const operations = {
     scope,
     legacyEdit,
     splitEdit,
+    linkEdit,
     creation,
     serviceKept,
     application,
