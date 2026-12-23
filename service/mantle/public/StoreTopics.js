@@ -407,10 +407,13 @@ function confirmVerified(productStoreId, partyId, email) {
 // ===== the receipt's confirmation link =====
 // make#OptInConfirmLink (send#OrderStoreEmail's receipt, PsetOrderPlaced): a Shop order whose checkout has a pending
 // choice gets a new code (its digest kept on the checkout; the code only in the message) and the site's email preferences
-// link carrying it; any other order, or a site without Account, none. {confirmUrl}.
+// link carrying it; any other order, a site without Account, or an address given that is not the checkout's own, none.
+// {confirmUrl}.
 function makeConfirmLink(p) {
     const checkout = text(p.orderId) ? one(C, {orderId: text(p.orderId), statusId: "ScoCompleted"}) : null
     if (!ownership.owned(checkout) || checkout.optInPending !== "Y") return {}
+    const given = (text(p.toAddress) || "").toLowerCase()
+    if (given && given !== (text(checkout.contactEmail) || "").toLowerCase()) return {}
     const code = checkout.storeCheckoutId + "." + ec.user.randomString(32)
     const confirmUrl = publicApps().pageUrl(checkout.siteId, "account", "/EmailPreferences?confirmToken=" + encodeURIComponent(code))
     if (!confirmUrl) return {}

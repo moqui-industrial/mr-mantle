@@ -101,6 +101,15 @@ function mantleBeneath() {
 function personCall() {
     return !!ec.user.userId && !mantleBeneath()
 }
+// Whether a rule (SECA) of a Mantle entity's own service (update#mantle.order.OrderHeader and the like) called the running
+// service. A rule run after the commit has that service alone beneath it and the user who made the change, so personCall
+// alone takes it for a person's call.
+function ruleBeneath() {
+    return Array.from(ec.artifactExecution.getStackArray() || [])
+        .filter(frame => frame.typeEnumId === "AT_SERVICE")
+        .slice(1)
+        .some(frame => /^[a-z]+#mantle\./.test(String(frame.name)))
+}
 // A refusal a caller tests by its code: the message starts with the code (callers read "CODE: message" from a service's
 // errors) and error.reason holds it. It is marked a refusal (moquiRefusal), not a fault, so a web answer with it is a 4xx
 // a client does not retry (mr-moqui MD5-5), and it has no moquiErrorKind of its own: a catch that maps a refusal without
@@ -497,6 +506,7 @@ function previous(op) {
     hash,
     mantleBeneath,
     personCall,
+    ruleBeneath,
     denied,
     reasonCode,
     check,

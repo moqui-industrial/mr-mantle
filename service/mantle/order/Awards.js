@@ -1006,13 +1006,32 @@ function quoteStamp(orderId) {
     const validThru = rows(PART, {orderId})[0]?.validThruDate
     return lib.hash({lines, validThru: validThru == null ? null : ms(validThru)})
 }
+// What an RFQ's award comes to beside this plan's lines: the freight of its quotes, which stays on the orders placed, and the
+// orders its earlier awards placed, so an award made in parts meets the approver of the whole.
+function besideAward(rfq, groups) {
+    const planned = groups.map(group => String(group.quote.orderId))
+    const freight = planned.flatMap(orderId =>
+        rows(ORDER_ITEM, {orderId, itemTypeEnumId: "ItemShipping"}).map(line => ({
+            currencyUomId: one(ORDER, {orderId}).currencyUomId,
+            amount: dec(line.unitAmount).multiply(dec(line.quantity ?? 1))
+        }))
+    )
+    const placed = [...new Set(rows(ITEM_ORDER, {requestId: rfq.requestId}).map(link => link.orderId))]
+        .filter(orderId => orderId && !planned.includes(String(orderId)))
+        .map(orderId => one(ORDER, {orderId}))
+        .filter(order => order && awardedStatus(order.statusId))
+        .map(order => ({currencyUomId: order.currencyUomId, amount: dec(order.grandTotal)}))
+    return freight.concat(placed)
+}
 // The award as an approval source: the RFQ at the award's revision (the time it was submitted), its amount in the RFQ's
-// currency (each group at the day's rate; none when a rate is missing), the categories of its products, the submitter.
+// currency (each group, its freight and the earlier awards at the day's rate; none when a rate is missing), the categories of
+// its products, the submitter.
 function awardSource(rfq, plan, revision, submitterUserId, awardKey) {
     const currencyUomId = rfq.request.currencyUomId || currencyOf(rfq.organizationPartyId)
     const day = dayOf(ec.user.nowTimestamp)
     let amount = zero()
-    for (const group of plan.groups.filter(row => row.quote)) {
+    const groups = plan.groups.filter(row => row.quote)
+    for (const group of groups.concat(besideAward(rfq, groups))) {
         const rate = currenciesScript().rateOn(group.currencyUomId, currencyUomId, day)
         if (!rate) {
             amount = null
@@ -1094,6 +1113,17 @@ function pendingAwardSource(requestId) {
 // each placed order).
 const awardPolicyInEffect = organizationPartyId =>
     rows(POLICY, {organizationPartyId, approvalKindEnumId: "PasAward"}).some(row => lib.active(row))
+// A supplier's proposed quote placed as an order outside its award (place#Order as a person, Order Detail's and the order batch's
+// Place): refused where an award waits for its approval, else held to the buying policy's supplier check, as an award is.
+function requirePlaceable(orderId) {
+    const order = one(ORDER, {orderId})
+    if (order?.supplierQuote !== "Y" || order.statusId !== "OrderProposed") return
+    for (const part of rows(PART, {orderId})) {
+        if (awardPolicyInEffect(part.customerPartyId))
+            denied("AWARD_APPROVAL_REQUIRED", "Order " + orderId + " is a supplier's quote: award its RFQ, whose award is approved first")
+        ordersScript().supplierCheck(part.customerPartyId, part.vendorPartyId)
+    }
+}
 
 // ===== preview#Award and commit#Award =====
 function preview(p) {
@@ -1902,6 +1932,7 @@ const operations = {compare, preview, commit, commitGroup, recordDecision, decid
     pendingAwardSource,
     pendingAwardRevision,
     awardedStatus,
+    requirePlaceable,
     execute: (op, parameters) => {
         if (!operations[op]) throw new Error("Unknown award operation " + op)
         return operations[op](parameters || {})

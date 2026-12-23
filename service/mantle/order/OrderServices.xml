@@ -1385,6 +1385,12 @@ General Order Placement and eCommerce Usage
                 <description>If true make sure inventory is available, if false don't check. If null defer to ProductStore.requireInventory setting.</description></parameter>
         </in-parameters>
         <actions>
+            <!-- a person's call: the order's edit permission in its organization, or their own cart (OrderNotes.js); a supplier's
+                quote is placed by its award (Awards.js) -->
+            <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()"><script>
+                ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonEdit(orderId, orderPartSeqId)
+                ec.resource.script('component://mr-mantle/service/mantle/order/Awards.js').requirePlaceable(orderId)
+            </script></if>
             <!-- a sales quote is placed only by its acceptance (respond#Quote; SalesQuoteGuard.js, MR Upgrade round 2) -->
             <entity-find-one entity-name="mantle.order.OrderHeader" value-field="placingHeader" disable-authz="true"/>
             <set field="quoteRefusal" from="ec.resource.script('component://mr-mantle/service/mantle/order/SalesQuoteGuard.js').refusal(placingHeader)"/>

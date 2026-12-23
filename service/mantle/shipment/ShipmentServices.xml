@@ -2552,7 +2552,10 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ========== Shipment Notification Services ========== -->
 
     <service verb="send" noun="ShipmentStoreEmail" authenticate="anonymous-view">
-        <description>Called by SECA rule in Shipment.secas.xml on tx-commit so always run async from triggering thread</description>
+        <description>The store's email of a shipment to its orders' customer. Called by the rules in Shipment.secas.xml on
+            tx-commit so always run async from triggering thread. A person's call needs a warehouse permission and a shipment of
+            the user's organizations, and sends to an address of the customer or of its contacts only
+            (RECIPIENT_UNCHECKED).</description>
         <in-parameters>
             <parameter name="shipmentId" required="true"/>
             <parameter name="emailTypeEnumId" required="true"/>
@@ -2560,6 +2563,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="forceByType" type="Boolean" default="false"/>
         </in-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderConfirmations.js').requirePersonShipmentSend(shipmentId, toAddresses)</script>
             <entity-find entity-name="mantle.shipment.ShipmentItemSource" list="shipmentItemSourceList" distinct="true">
                 <econdition field-name="shipmentId"/><select-field field-name="orderId,invoiceId"/></entity-find>
             <set field="orderIdSet" from="Array.from(new Set(Array.from(shipmentItemSourceList, (it) =&gt; it.orderId))).filter((id) =&gt; id != null).sort()"/>

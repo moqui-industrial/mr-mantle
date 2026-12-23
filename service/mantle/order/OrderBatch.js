@@ -133,6 +133,7 @@ const operations = {
                 const out = call(PURCHASES + "place#PurchaseOrder", {orderId})
                 return {outcome: "placed", message: out.supplierResult === "Warn" ? plainText(out.supplierMessage) : ""}
             }
+            ec.resource.script("component://mr-mantle/service/mantle/order/Awards.js").requirePlaceable(orderId)
             call(SERVICES + "place#Order", {orderId, orderPartSeqId, requireInventory: false})
             return {outcome: "placed"}
         }
