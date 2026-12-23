@@ -368,7 +368,7 @@ feature("a second hold reason keeps the order held until it is released too", {
     }
 })
 
-feature("a release decision stands until it expires; then approval holds the order again", {
+feature("a release decision stands until it expires or the customer owes more; then approval holds the order again", {
     when() {
         const orderId = order(f.customer)
         login(approver)
@@ -399,9 +399,18 @@ feature("a release decision stands until it expires; then approval holds the ord
         })
         login(approver)
         const again = svc("mantle.order.OrderServices.approve#Order", {orderId})
-        return {held, pastRefused, released, expireDays, standing, again, status: status(orderId)}
+        const heldAgain = status(orderId)
+        login(credit)
+        svc("mantle.account.CreditServices.release#CreditHold", {orderId, reason: "For good"})
+        const warnings = () => svc("mantle.order.OrderInfoServices.check#OrderPreApprove", {orderId}).approveWarnings.join()
+        const covered = warnings()
+        order(f.customer)
+        const risen = warnings()
+        login(approver)
+        const owingMore = svc("mantle.order.OrderServices.approve#Order", {orderId})
+        return {held, pastRefused, released, expireDays, standing, again, heldAgain, covered, risen, owingMore}
     },
-    then({held, pastRefused, released, expireDays, standing, again, status}) {
+    then({held, pastRefused, released, expireDays, standing, again, heldAgain, covered, risen, owingMore}) {
         expireDays == 7
         held.creditHeld == true
         pastRefused.includes("EXPIRE_DATE_PAST")
@@ -409,7 +418,10 @@ feature("a release decision stands until it expires; then approval holds the ord
         standing.resultEnumId == "pass"
         standing.reasons.some(row => row.code == "CREDIT_RELEASED")
         again.creditHeld == true
-        status == "OrderHold"
+        heldAgain == "OrderHold"
+        covered.includes("over the limit") == false
+        risen.includes("over the limit")
+        owingMore.creditHeld == true
     }
 })
 

@@ -501,8 +501,8 @@ Neither checks the organization: their callers do. Nothing uses OrderBeingChange
   (`CreditOpenOrderSum`, `CreditOrderBillingSum`, `CreditPaymentSum`); over the limit, or an invoice portion more days past
   due than allowed (its due schedule less what was applied, `ledger/Aging.js` `pastDue`), gives the policy's action; an
   order in another currency and an overdue check that could not read every unpaid invoice are reasons. A part released by
-  a credit decision that has not expired passes; an organization without any policy is answered by one count. With
-  `placeHold` a Hold result places a Credit hold and sends `CreditHoldRelease` to the organization's users holding
+  a credit decision that has not expired passes while the exposure is not above the decision's; an organization without any
+  policy is answered by one count. With `placeHold` a Hold result places a Credit hold and sends `CreditHoldRelease` to the organization's users holding
   `CREDIT_HOLD_RELEASE`. No policy, a purchase order or an order between internal organizations passes.
 - It runs inside `OrderServices.approve#Order` (a Hold result holds the order instead, `creditHeld`; a Warn result
   approves with `creditWarning`; an order with an open hold reason is refused, `ORDER_HOLD_OPEN`, which
@@ -513,7 +513,8 @@ Neither checks the organization: their callers do. Nothing uses OrderBeingChange
   and placer do not release it unless `allowAccountingSelfApproval`), its decision standing until `expireDate` (a past
   expiry refused) and `CreditHoldRelease` keeping the exposure and limit it was made on; then `release#OrderHold`; the
   notifications are marked read, and an order back in Placed goes through `autoApprove#Order`. The credit check passes
-  an order while a release of one of its holds still holds (`Approvals.js holds`).
+  an order while a release of one of its holds still holds (`Approvals.js holds`) and the customer's exposure is not above
+  the one it was made on, whoever asks: an approval, the automatic approval, an edit or a change.
 - `get#CustomerCreditStatus` (`CUSTOMER_CREDIT_VIEW`): the policy in effect and its history, the exposure by part, what is
   left, the open credit holds and the decisions.
 

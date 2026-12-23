@@ -5,7 +5,7 @@
 // same moment. SalesOrderPayments has its payments and its parts. Standalone: SalesOrderEditFixtures.
 // Run: ./moq test mr-mantle --spec SalesOrderEdits
 const lib = ec.resource.script("component://mr-mantle/test/order/SalesOrderEditFixtures.js")
-const {S, O, since, find, one, rows, n, code, run, orderOf, partOf, itemOf, revisionOf, reserved, hold, release} = lib
+const {S, O, since, find, one, rows, n, code, user, run, orderOf, partOf, itemOf, revisionOf, reserved, hold, release} = lib
 const fx = lib.fixtures("SOE")
 const {org, customer, otherCustomer, productA, productB, state, salesOrder, edit} = fx
 // two calls at the same moment, each {username, service, parameters} in a transaction of its own: their error texts, "" for none
@@ -262,7 +262,7 @@ feature("an order held before its approval takes edits and goes back to Placed; 
     }
 })
 
-feature("a processing order raised over the customer's credit is held for it, also while it is on another hold", {
+feature("an order raised over the customer's credit is held for it, placed or processing, and also while it is on another hold", {
     when() {
         call("create#mantle.account.billing.CustomerCreditPolicy", {
             organizationPartyId: org,
@@ -287,7 +287,16 @@ feature("a processing order raised over the customer's credit is held for it, al
         const holds = creditHolds(orderId)
         release(orderHoldReasonId)
         const second = processingOrder()
+        // a placed one: its release covers what the customer owed then, and no more
+        const placed = salesOrder([[productA, 2, 5]], {buyer: otherCustomer})
+        const placedOver = raise(placed, 3)
+        const manager = user("SOE_CREDIT", ["CREDIT_HOLD_RELEASE"], org)
+        const released = run(manager, "mantle.account.CreditServices.release#CreditHold", {orderId: placed, reason: "Known"})
+        const lowered = raise(placed, 2)
+        const raisedTo = raise(placed, 3)
+        const raisedPast = raise(placed, 4)
         return {
+            placedStatuses: [placedOver, released, lowered, raisedTo, raisedPast].map(row => row.statusId),
             within,
             over,
             holds,
@@ -304,6 +313,7 @@ feature("a processing order raised over the customer's credit is held for it, al
         r.status === "OrderHold"
         r.overAgain.statusId === "OrderHold"
         r.secondHolds === 1
+        r.placedStatuses == ["OrderHold", "OrderPlaced", "OrderPlaced", "OrderPlaced", "OrderHold"]
     }
 })
 

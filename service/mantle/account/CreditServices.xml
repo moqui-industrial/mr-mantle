@@ -72,8 +72,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="evaluate" noun="OrderCredit" allow-remote="false">
         <description>The credit check of an order's sales parts (an internal organization selling to an outside customer),
             or the part given, each against its customer's policy in effect, else the organization's default. A part released
-            by a credit decision that has not expired passes, except for an order change or an edit once the customer's exposure
-            is above the one the decision was made on (SEC-BAP-91). An organization with no policy at all is answered by one count.
+            by a credit decision that has not expired passes while the customer's exposure is not above the one the decision was
+            made on. An organization with no policy at all is answered by one count.
             The check: the exposure (unpaid invoices and open
             orders not yet invoiced, less unapplied payments and the payments authorized on the open orders) against the
             limit, and the oldest overdue invoice against the overdue days. Answers pass, warn or hold with each reason and
@@ -124,8 +124,9 @@ along with this software (see the LICENSE.md file). If not, see
             one approval model's (kind AakCreditHold: an Approval of the hold, asked by the hold and decided by the caller at
             once), refused to a user who is not a candidate of its step (NOT_APPROVER: with no rule, a holder of
             CREDIT_HOLD_RELEASE on the organization's staff) and to the order's enterer or placer unless the organization
-            allows self-approval (SELF_APPROVAL); its decision stands until expireDate (the credit check passes the order while
-            it does, and for good without one) and CreditHoldRelease keeps the exposure and limit it was made on; the Credit hold
+            allows self-approval (SELF_APPROVAL); its decision stands until expireDate, or with none for good (the credit check
+            passes the order while it does and the customer's exposure is not above the one it was made on) and
+            CreditHoldRelease keeps the exposure and limit it was made on; the Credit hold
             reason is released (release#OrderHold), which returns the order to the status it had when no other reason is
             open, and its CreditHoldRelease notifications are marked read. An order back in Placed then goes through
             autoApprove#Order. Refuses an expireDate already past (EXPIRE_DATE_PAST). Refuses an order without an open credit

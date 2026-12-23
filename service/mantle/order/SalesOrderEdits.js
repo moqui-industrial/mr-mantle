@@ -9,8 +9,8 @@
 //   another edit came first: the second is refused, never merged); the status; the line's quantities (OrderFacts.js); then the native
 //   services, which keep the taxes, promotions, totals and reservations.
 // - A change of what is sold, its price or its delivery (commercial) always moves the order's revision, so an approval or a proposal
-//   made before it no longer counts. A processing part whose total rose is checked against the customer's credit, on hold too: it has
-//   no approval left to check it.
+//   made before it no longer counts. A part whose total rose is checked against the customer's credit, on hold too: a release of its
+//   credit hold covers no more than the exposure it was given at.
 // - Payments: an edit of the order never authorizes, captures or voids one. An editor adds one, changes one not authorized yet and
 //   sends one to its gateway for authorization; a gateway that takes the money at once, a capture, a void and a refund stay with
 //   PAYMENT_EDIT. The order's payments never come to more than its total.
@@ -310,8 +310,8 @@ function lineOf(edit, orderItemSeqId, orderPartSeqId) {
     refuse(linesRefusal(edit.facts, part))
     return {line: edit.facts.lines.get(String(item.orderItemSeqId)), part}
 }
-// The end of an edit. A commercial one moves the revision when its writes did not, and checks the credit of each processing part, or
-// one a hold returns to Processing, whose total rose: a placed one is checked by its approval.
+// The end of an edit. A commercial one moves the revision when its writes did not, and checks the credit of each part placed or
+// processing, or that a hold returns to that, whose total rose.
 function finish(edit, commercial, extra) {
     const {orderId} = edit
     let order = one(ORDER, {orderId})
@@ -320,7 +320,7 @@ function finish(edit, commercial, extra) {
         const after = orderFacts.factsOf(orderId)
         for (const part of after.parts)
             if (
-                orderFacts.standingStatus(after, part) === "OrderProcessing" &&
+                ["OrderPlaced", "OrderProcessing"].includes(orderFacts.standingStatus(after, part)) &&
                 toDecimal(part.partTotal ?? 0).compare(edit.partTotals.get(part.orderPartSeqId) ?? 0) > 0
             )
                 call("mantle.account.CreditServices.evaluate#OrderCredit", {
