@@ -37,6 +37,7 @@ kit => {
         plainText,
         json
     } = forum
+    const GMR = "moqui.resource.GitMergeRequest"
     const WORK = "mantle.work.effort."
     const CLOSED = ["WeComplete", "WeClosed", "WeCancelled"]
     const LABEL_COLORS = ["grey", "blue", "indigo", "purple", "pink", "red", "orange", "amber", "green", "teal", "cyan", "brown"]
@@ -318,7 +319,7 @@ kit => {
                     date: link.date
                 }))
             view.linkedMergeRequests = item.linkedMergeRequests
-                .filter(link => shown(link.repositoryId))
+                .filter(link => shown(link.repositoryId) && requestShown(siteId, link, a))
                 .map(link => ({
                     repositoryPath: shown(link.repositoryId),
                     mergeRequestNum: link.mergeRequestNum,
@@ -332,6 +333,13 @@ kit => {
         }
         if (r.rank >= RANK.SmrReporter) Object.assign(view, {workItemKey: issue.workEffortId, statusId: item.statusId})
         return view
+    }
+    /* Whether a merge request linked to an issue is one the caller reads: its repository has merge requests on, and one held
+       for a moderator is its author's and the moderators' only. */
+    function requestShown(siteId, link, a) {
+        const r = core.repository(link.repositoryId, siteId)
+        const mr = r.repo.mergeRequestsEnabled === "N" ? null : one(GMR, {mergeRequestId: link.mergeRequestId})
+        return !!mr && !!kit.reviews.heldRequest(r, mr, a)
     }
     /* The forum topic that discusses an issue (a PublicDiscussionLink of source type issue), when the caller reads it. */
     function discussionOf(siteId, issue) {

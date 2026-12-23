@@ -489,13 +489,18 @@ kit => {
         fileInvalid: "the agreement file has a list heading twice",
         botOperator: "its operator's word, confirmed by a Maintainer"
     }
-    /* The words of a list of who is missing what, for a status and a refusal: up to five people. */
-    const told = (siteId, missingList) =>
+    /* The handle of an account whose profile anyone is shown, for text that everyone reads; else null. */
+    function publicHandle(siteId, partyId) {
+        const profile = one(S + "PublicSiteProfile", {siteId, partyId})
+        return profile && core.authorShown(profile, {partyId: null}) ? profile.handle : null
+    }
+    /* The words of a list of who is missing what, up to five people: for a refusal, or with publicHandle for a status. */
+    const told = (siteId, missingList, handle = handleOf) =>
         missingList
             .slice(0, 5)
             .map(
                 entry =>
-                    (entry.partyId ? handleOf(siteId, entry.partyId) || "an account" : entry.name || "the merge request") +
+                    (entry.partyId ? handle(siteId, entry.partyId) || "an account" : entry.name || "the merge request") +
                     ": " +
                     entry.missing.map(word => WORDS[word] || word).join(", ")
             )
@@ -611,7 +616,7 @@ kit => {
             includeHidden: true,
             description: (state === "signed"
                 ? "Everyone who wrote this has signed " + result.path
-                : told(siteId, missingList)
+                : told(siteId, missingList, publicHandle)
             ).slice(0, 250),
             targetUrl:
                 publicApps().pageUrl(

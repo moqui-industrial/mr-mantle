@@ -229,6 +229,29 @@ feature("signed in the target is signed; one list, and a line somebody else's co
     }
 })
 
+feature("the check's text, which everyone reads, names an account by its handle when its profile is public", {
+    when() {
+        lib.account(SITE, "SMA_QUIET", {handle: "smaquiet", discoverability: "hidden"})
+        lib.role(SITE, {repositoryId: ids.repositoryId}, "SMA_QUIET", "SmrDeveloper")
+        const text = opened =>
+            request(null, opened.mergeRequestNum).checkList.find(check => check.context == "agreement/authors").description
+        const shown = propose("SMA_DEV", "shown.txt")
+        const quiet = propose("SMA_QUIET", "quiet.txt")
+        const texts = [text(shown), text(quiet)]
+        for (const opened of [shown, quiet])
+            op(lib.OPERATOR, "setMergeRequestState", {
+                mergeRequestNum: opened.mergeRequestNum,
+                state: "closed",
+                expectedRevision: request(lib.OPERATOR, opened.mergeRequestNum).mergeRequest.revision
+            })
+        return {texts}
+    },
+    then({texts}) {
+        texts[0].startsWith("smadev: ")
+        texts[1].startsWith("an account: ")
+    }
+})
+
 feature(
     "an author's address is not enough: a commit in another's name, a change that does more than sign, a range too long to read and a write around the merge request are all unsigned",
     {

@@ -1854,25 +1854,39 @@ kit => {
         return githubRedirect(p.siteId, raw)
     }
     /* Whether a redirect's target is there for the caller: one into a repository or a group under the Smithy mount (the
-       names before its /-/ part, or all of them) only for who may view it, so a redirect tells no private or hidden
-       repository's or group's path; any other target is. */
+       names before its /-/ part, or all of them), by its path or by an address of one of the site's own hosts, only for
+       who may view it, so a redirect tells no private or hidden repository's or group's path; any other target is. */
     function targetViewable(siteId, targetPath) {
-        const target = text(targetPath)
-        if (!target.startsWith("/")) return true
-        const base = mountBase(siteId)
-        if (base && !target.toLowerCase().startsWith(base.toLowerCase() + "/")) return true
-        const all = target.slice(base.length).replace(/[?#].*$/, "").split("/").filter(Boolean)
+        const target = normalTarget(siteId, text(targetPath)).toLowerCase()
+        const smithy = target.startsWith("/") ? publicApps().mount(siteId, "smithy") : null
+        if (!smithy) return true
+        const base = text(smithy.base).toLowerCase()
+        if (base && !target.startsWith(base + "/")) return true
+        const all = target.slice(base.length).split("/").filter(Boolean)
         const names = all.indexOf("-") >= 0 ? all.slice(0, all.indexOf("-")) : all
-        // the longest path that names something: a repository (two names or more), else a group (a renamed private or
-        // hidden one is not told either)
+        if (names.length > 1) names.push(names.pop().replace(/\.git$/, ""))
+        const a = core.actor()
+        const ofSite = row => (row && row.siteId === siteId ? row : null)
+        // the longest path that names something: a repository (two names or more), else a group, where it is now or was
+        // before a rename (a renamed private or hidden one is not told either)
         for (let length = Math.min(names.length, 9); length >= 1; length--) {
             const path = names.slice(0, length).join("/")
-            const repo = length > 1 ? one(M + "SmithyRepository", {siteId, repositoryPath: path}) : null
-            if (repo) return core.repositoryViewable(repo, core.actor())
-            const group = one(M + "SmithyGroup", {siteId, groupPath: path})
-            if (group) return core.groupRights(group, core.actor()).canView
+            if (length > 1) {
+                const moved = one("moqui.resource.GitRepositoryPathRedirect", {oldPathKey: path})
+                const repo =
+                    one(M + "SmithyRepository", {siteId, repositoryPath: path}) ||
+                    ofSite(moved && one(M + "SmithyRepository", {repositoryId: moved.repositoryId}))
+                if (repo) return core.repositoryViewable(repo, a)
+            }
+            const renamed = one(M + "SmithyPathRedirect", {siteId, oldPath: path})
+            const group =
+                one(M + "SmithyGroup", {siteId, groupPath: path}) ||
+                ofSite(renamed?.smithyGroupId && one(M + "SmithyGroup", {smithyGroupId: renamed.smithyGroupId}))
+            // a group's page is its whole path: a further name is a repository that is not there
+            if (group) return length === names.length && core.groupRights(group, a).canView
         }
-        return true
+        // two names or more that name nothing are no page of Smithy's; with Smithy at the root they may be another app's
+        return !base || names.length < 2
     }
     /* A GitHub address of an imported repository whose owner/name is not its path here (the import's row of source
        github for /owner/name, whose target is the repository's page): its GitHub forms as the repository's sections. */
