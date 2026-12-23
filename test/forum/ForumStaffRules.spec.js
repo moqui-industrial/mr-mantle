@@ -772,6 +772,32 @@ feature("SEC-PSF-81: an attachment download under another app's mount of the sit
     }
 })
 
+feature("a search by title finds a category's topics for a visitor, page after page", {
+    when() {
+        const place = category("FSR titles", "discussion")
+        for (const title of ["FSR lantern one", "FSR kettle", "FSR lantern two", "FSR Lantern three"]) {
+            lib.settled(SITE, "FSR_ANN")
+            op("FSR_ANN", "publishPost", {contactListId: place, title, body: "<p>" + title + "</p>", operationId: operationId()})
+        }
+        const find = (username, more) => op(username, "findTopics", {contactListId: place, query: "lantern", ...more})
+        const titles = out => out.topicList.map(row => row.title)
+        const first = find(null, {limit: 2})
+        const second = find(null, {limit: 2, cursor: first.nextCursor})
+        return {
+            pages: [titles(first).length, titles(second).length],
+            all: titles(first).concat(titles(second)).sort(),
+            end: second.nextCursor ?? null,
+            member: titles(find("FSR_BEN", {})).length
+        }
+    },
+    then({pages, all, end, member}) {
+        pages == [2, 1]
+        all == ["FSR Lantern three", "FSR lantern one", "FSR lantern two"]
+        end == null
+        member == 3
+    }
+})
+
 feature("a site that is not published is Not Found to everyone but its owner, by its settings operations too", {
     when() {
         const HELD = "FSR_HELD"

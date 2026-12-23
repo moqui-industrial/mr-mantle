@@ -1027,6 +1027,8 @@ methods.setCategoryAccess = (p) => {
     bump(p.siteId)
     return { revision: Number(c.policyRevision) }
 }
+// the most topics one page of a visitor's title search evaluates (whether the visitor may see each one)
+const VISITOR_SEARCH_TOPICS = 200
 methods.findTopics = (p) =>
     withAccessMemo(() => {
         site(p.siteId)
@@ -1072,9 +1074,12 @@ methods.findTopics = (p) =>
             ),
             list = []
         let offset = pg.offset,
-            more = false
+            more = false,
+            evaluated = 0
+        const wanted = p.query ? String(p.query).toLowerCase() : null,
+            most = wanted && !me() ? VISITOR_SEARCH_TOPICS : Infinity
         // Work is capped even when most candidates are concealed. Cursor advances over the inspected window.
-        for (let batch = 0; batch < 10 && list.length <= pg.limit; batch++) {
+        for (let batch = 0; batch < 10 && !more; batch++) {
             let q = find(tag ? F + 'ForumTaggedTopic' : F + 'ForumTopic', {
                 siteId: p.siteId,
                 kindCode: 'category',
@@ -1107,7 +1112,37 @@ methods.findTopics = (p) =>
                     .list(),
             )
             if (!candidates.length) break
+            // a title search reads the batch's titles at once, and only a topic whose title matches is evaluated
+            const titled = wanted
+                ? new Set(
+                      Array.from(
+                          find(E + 'CommunicationEvent')
+                              .condition(
+                                  'communicationEventId',
+                                  'in',
+                                  candidates.map((t) => t.rootCommEventId),
+                              )
+                              .selectField('communicationEventId,subject')
+                              .list(),
+                      )
+                          .filter((event) =>
+                              String(event.subject || '')
+                                  .toLowerCase()
+                                  .includes(wanted),
+                          )
+                          .map((event) => event.communicationEventId),
+                  )
+                : null
             for (const t of candidates) {
+                if (titled && !titled.has(t.rootCommEventId)) {
+                    offset++
+                    continue
+                }
+                // the page ends here with a cursor: the next one goes on from this topic
+                if (evaluated++ >= most) {
+                    more = true
+                    break
+                }
                 offset++
                 let out
                 try {
@@ -1122,11 +1157,7 @@ methods.findTopics = (p) =>
                         event.contactListId !== p.contactListId) ||
                     (scope && !scope.has(event.contactListId)) ||
                     (authorPartyId && event.fromPartyId !== authorPartyId) ||
-                    (t.unlisted === 'Y' && !a.canModerate) ||
-                    (p.query &&
-                        !String(event.subject || '')
-                            .toLowerCase()
-                            .includes(String(p.query).toLowerCase()))
+                    (t.unlisted === 'Y' && !a.canModerate)
                 )
                     continue
                 const marker = readingBoundary(
