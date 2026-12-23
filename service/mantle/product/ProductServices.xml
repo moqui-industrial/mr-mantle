@@ -88,6 +88,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="productIdentificationId" required="true"/>
         </in-parameters>
         <actions>
+            <!-- a person's call: catalog edit over the product (CatalogPolicy.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/product/CatalogPolicy.js').requireEdit({productIds:[productId]})</script>
             <entity-find-one entity-name="mantle.product.ProductIdentification" value-field="stored" for-update="true"/>
             <if condition="stored == null || stored.productId != productId">
                 <return error="true" message="RECORD_UNAVAILABLE: No such identification of this product"/></if>
@@ -341,6 +343,10 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <service verb="clone" noun="Product">
+        <description>A copy of a product with what the copy flags name. A person's call needs catalog edit authority
+            (PRODUCT_CATALOG_EDIT) and a base they read; the copy is of the organization given or the base's, one of theirs (of a
+            shared base's, their own organization's), and takes only the categories, features, associations and prices they could
+            add themself (CatalogPolicy.js clonable).</description>
         <in-parameters>
             <parameter name="baseProductId" required="true" default="productId"/>
             <parameter name="productId"/>
@@ -356,10 +362,14 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="productId"/></out-parameters>
         <actions>
+            <!-- a person's call: catalog edit over what changes, and what it links to readable (CatalogPolicy.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/product/CatalogPolicy.js').requireEdit({readProductId:baseProductId})</script>
+            <set field="policy" from="ec.resource.script('component://mr-mantle/service/mantle/product/CatalogPolicy.js')"/>
             <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="false">
                 <field-map field-name="productId" from="baseProductId"/></entity-find-one>
 
             <entity-set value-field="product" include="nonpk"/>
+            <set field="product.ownerPartyId" from="policy.newOwner('product', ownerPartyId, product.ownerPartyId)"/>
             <!-- pseudoId is unique, clear to get default if new one not passed in -->
             <set field="product.pseudoId" from="pseudoId || null"/>
 
@@ -376,6 +386,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="copyCategories">
                 <entity-find entity-name="mantle.product.category.ProductCategoryMember" list="pcmList" cache="false">
                     <date-filter/><econdition field-name="productId" from="baseProductId"/></entity-find>
+                <set field="pcmList" from="policy.clonable('category', pcmList)"/>
                 <iterate list="pcmList" entry="pcm">
                     <set field="pcm.productId" from="productId"/>
                     <entity-sequenced-id-primary value-field="pcm"/>
@@ -385,6 +396,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="copyFeatures">
                 <entity-find entity-name="mantle.product.feature.ProductFeatureAppl" list="pfaList" cache="false">
                     <date-filter/><econdition field-name="productId" from="baseProductId"/></entity-find>
+                <set field="pfaList" from="policy.clonable('feature', pfaList)"/>
                 <iterate list="pfaList" entry="pfa">
                     <set field="pfa.productId" from="productId"/>
                     <entity-sequenced-id-primary value-field="pfa"/>
@@ -404,6 +416,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="copyAssocFrom">
                 <entity-find entity-name="mantle.product.ProductAssoc" list="pasList" cache="false">
                     <date-filter/><econdition field-name="productId" from="baseProductId"/></entity-find>
+                <set field="pasList" from="policy.clonable('associationFrom', pasList)"/>
                 <iterate list="pasList" entry="pas">
                     <set field="pas.productId" from="productId"/>
                     <entity-sequenced-id-primary value-field="pas"/>
@@ -415,6 +428,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <entity-find entity-name="mantle.product.ProductAssoc" list="pasList" cache="false">
                     <econdition field-name="productAssocTypeEnumId" operator="not-equals" value="PatPackagingFor"/>
                     <date-filter/><econdition field-name="toProductId" from="baseProductId"/></entity-find>
+                <set field="pasList" from="policy.clonable('associationTo', pasList)"/>
                 <iterate list="pasList" entry="pas">
                     <set field="pas.toProductId" from="productId"/>
                     <entity-sequenced-id-primary value-field="pas"/>
@@ -425,6 +439,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="copyPrices">
                 <entity-find entity-name="mantle.product.ProductPrice" list="pasList" cache="false">
                     <date-filter/><econdition field-name="productId" from="baseProductId"/></entity-find>
+                <set field="pasList" from="policy.clonable('price', pasList, productId)"/>
                 <iterate list="pasList" entry="pas">
                     <set field="pas.productId" from="productId"/>
                     <set field="pas.productPriceId" from="null"/>
@@ -461,6 +476,9 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- Services for Product Features -->
 
     <service verb="create" noun="ProductFeature">
+        <description>A feature, of the owner given; one of its type, description and owner is answered instead of made. With no
+            owner given a person's is shared when they hold PRODUCT_CATALOG_ADMIN, else their organization's, and a shared one is
+            answered too. A person's call needs catalog edit authority (PRODUCT_CATALOG_EDIT), over productId too when given.</description>
         <in-parameters>
             <auto-parameters entity-name="mantle.product.feature.ProductFeature" include="nonpk"/>
             <parameter name="productFeatureTypeEnumId" required="true"/>
@@ -473,11 +491,18 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="productFeatureId"/></out-parameters>
         <actions>
+            <!-- a person's call: catalog edit over what changes, and what it links to readable (CatalogPolicy.js) -->
+            <set field="policy" from="ec.resource.script('component://mr-mantle/service/mantle/product/CatalogPolicy.js')"/>
+            <script>if (productId) policy.requireEdit({productIds:[productId]})</script>
+            <set field="ownerGiven" from="!!ownerPartyId"/>
+            <set field="ownerPartyId" from="policy.newOwner('feature', ownerPartyId)"/>
             <set field="description" from="description.trim()"/>
             <entity-find entity-name="mantle.product.feature.ProductFeature" list="existingList">
                 <econdition field-name="productFeatureTypeEnumId"/>
                 <econdition field-name="description" ignore-case="true"/>
-                <econdition field-name="ownerPartyId"/><!-- not ignore-if-empty, if null match against null -->
+                <!-- not ignore-if-empty, if null match against null -->
+                <econdition field-name="ownerPartyId" ignore="!ownerGiven"/>
+                <econdition field-name="ownerPartyId" or-null="true" ignore="ownerGiven"/>
             </entity-find>
             <if condition="(existingList?.length > 0)"><then>
                 <entity-find-one entity-name="moqui.basic.Enumeration" value-field="typeEnum">
@@ -507,6 +532,8 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="productFeatureApplIdList" type="List"/></out-parameters>
         <actions>
+            <!-- a person's call: catalog edit over what changes, and what it links to readable (CatalogPolicy.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/product/CatalogPolicy.js').requireEdit({productIds:[productId], featureIds:productFeatureIdList})</script>
             <set field="productFeatureApplIdList" from="[]"/>
             <set field="periods" from="ec.resource.script('component://mr-mantle/service/mantle/product/ProductPeriods.js')"/>
             <script>periods.lock(productId)</script>
@@ -881,6 +908,8 @@ along with this software (see the LICENSE.md file). If not, see
                 (by delete#Product), will pass in the productId.</description></parameter>
         </in-parameters>
         <actions>
+            <!-- a person's call: catalog edit over the product and every variant (CatalogPolicy.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/product/CatalogPolicy.js').requireDelete(productId, callOutServiceName)</script>
             <entity-find entity-name="mantle.product.ProductAssoc" list="assocList">
                 <!-- don't filter by date, we'll be deleting products want to get all of them -->
                 <econdition field-name="productId"/>
@@ -899,6 +928,8 @@ along with this software (see the LICENSE.md file). If not, see
                 in productId.</description></parameter>
         </in-parameters>
         <actions>
+            <!-- a person's call: catalog edit over the product and every variant (CatalogPolicy.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/product/CatalogPolicy.js').requireDelete(productId, callOutServiceName)</script>
             <if condition="callOutServiceName">
                 <service-call name="${callOutServiceName}" in-map="{productId:productId}"/></if>
 
@@ -942,6 +973,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="productCategoryMemberId"/>
         </out-parameters>
         <actions>
+            <!-- a person's call: catalog edit over the product (CatalogPolicy.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/product/CatalogPolicy.js').requireEdit({productIds:[productId]})</script>
             <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/CategoryMembers.js').item(context, 'update'))</script>
         </actions>
     </service>
@@ -955,6 +988,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="productCategoryMemberId"/>
         </out-parameters>
         <actions>
+            <!-- a person's call: catalog edit over the product (CatalogPolicy.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/product/CatalogPolicy.js').requireEdit({productIds:[productId]})</script>
             <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/CategoryMembers.js').item(context, 'delete'))</script>
         </actions>
     </service>
@@ -964,6 +999,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="productIdList" type="List"><parameter name="productId"/></parameter>
         </in-parameters>
         <actions>
+            <!-- a person's call: catalog edit over what changes, and what it links to readable (CatalogPolicy.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/product/CatalogPolicy.js').requireEdit({productIds:productIdList, categoryId:productCategoryId})</script>
             <if condition="!productIdList?.length"><return type="danger" message="No products specified"/></if>
 
             <set field="addedCount" from="0"/>
@@ -995,6 +1032,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="productIdList" type="List"><parameter name="productId"/></parameter>
         </in-parameters>
         <actions>
+            <!-- a person's call: catalog edit over what changes, and what it links to readable (CatalogPolicy.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/product/CatalogPolicy.js').requireEdit({productIds:productIdList, categoryId:productCategoryId})</script>
             <if condition="!productIdList?.length"><return type="danger" message="No products specified"/></if>
 
             <set field="removedCount" from="0"/>
@@ -1028,6 +1067,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="productIdList" type="List"><parameter name="productId"/></parameter>
         </in-parameters>
         <actions>
+            <!-- a person's call: catalog edit over what changes, and what it links to readable (CatalogPolicy.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/product/CatalogPolicy.js').requireEdit({productIds:productIdList, featureIds:[productFeatureId]})</script>
             <if condition="!productIdList?.length"><return type="danger" message="No products specified"/></if>
 
             <set field="addedCount" from="0"/>
@@ -1059,6 +1100,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="productIdList" type="List"><parameter name="productId"/></parameter>
         </in-parameters>
         <actions>
+            <!-- a person's call: catalog edit over what changes, and what it links to readable (CatalogPolicy.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/product/CatalogPolicy.js').requireEdit({productIds:productIdList, featureIds:[productFeatureId]})</script>
             <if condition="!productIdList?.length"><return type="danger" message="No products specified"/></if>
 
             <set field="removedCount" from="0"/>
@@ -1105,10 +1148,12 @@ along with this software (see the LICENSE.md file). If not, see
                 name's or description's is read only there (ShopCatalog.js contentTexts, SEC-PSS-82); a location given for any
                 other type is the product's own folder too (SEC-BAP-138) -->
             <set field="contentLib" from="ec.resource.script('component://mr-mantle/service/mantle/product/Content.js')"/>
+            <!-- a person's call: the content of a product they edit (Content.js requireEdit) -->
+            <script>contentLib.requireEdit(context, 'product')</script>
             <set field="locationRefusal" from="contentLib.locationRefusal({productId:productId, productContentTypeEnumId:productContentTypeEnumId},
                     contentLib.config({}), contentLocation)"/>
             <if condition="locationRefusal"><return error="true" message="${locationRefusal}"/></if>
-            <service-call name="create#mantle.product.ProductContent" in-map="context" out-map="context"/>
+            <service-call name="create#mantle.product.ProductContent" in-map="contentLib.given(context, 'product')" out-map="context"/>
             <if condition="contentFile != null &amp;&amp; contentFile.size &gt; 0"><then>
                 <service-call name="mantle.product.ProductServices.save#ProductContentFile" in-map="context"/>
             </then><else>
@@ -1143,6 +1188,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="productContentId"/>
         </out-parameters>
         <actions>
+            <!-- a person's call: the content of a product they edit (Content.js requireEdit) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/product/Content.js').requireEdit(context, 'product')</script>
             <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/Content.js').update(context,false))</script>
         </actions>
     </service>
@@ -1155,6 +1202,8 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="contentLocation"/></out-parameters>
         <actions>
+            <!-- a person's call: the content of a product they edit (Content.js requireEdit) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/product/Content.js').requireEdit(context, 'product')</script>
             <set field="filename" from="ec.resource.script('component://mr-mantle/service/mantle/product/Content.js').safeName(contentFile.getName())"/>
             <if condition="ResourceReference.isTextFilename(filename)"><then>
                 <set field="contentRoot" from="ec.factory.getConfValue('mantle@content-root') || 'dbresource://mantle/content'"/>
@@ -1187,10 +1236,12 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <!-- a location given is the category's own content folder (SEC-BAP-138) -->
             <set field="contentLib" from="ec.resource.script('component://mr-mantle/service/mantle/product/Content.js')"/>
+            <!-- a person's call: the content of a category they edit (Content.js requireEdit) -->
+            <script>contentLib.requireEdit(context, 'category')</script>
             <set field="locationRefusal" from="contentLib.locationRefusal({productCategoryId:productCategoryId,
                     categoryContentTypeEnumId:categoryContentTypeEnumId}, contentLib.config({recordKind:'category'}), contentLocation)"/>
             <if condition="locationRefusal"><return error="true" message="${locationRefusal}"/></if>
-            <service-call name="create#mantle.product.category.ProductCategoryContent" in-map="context" out-map="context"/>
+            <service-call name="create#mantle.product.category.ProductCategoryContent" in-map="contentLib.given(context, 'category')" out-map="context"/>
             <if condition="contentFile != null &amp;&amp; contentFile.size &gt; 0"><then>
                 <service-call name="mantle.product.ProductServices.save#ProductCategoryContentFile" in-map="context"/>
             </then><else>
@@ -1225,6 +1276,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="productCategoryContentId"/>
         </out-parameters>
         <actions>
+            <!-- a person's call: the content of a category they edit (Content.js requireEdit) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/product/Content.js').requireEdit(context, 'category')</script>
             <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/Content.js').update(context,true))</script>
         </actions>
     </service>
@@ -1237,6 +1290,8 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="contentLocation"/></out-parameters>
         <actions>
+            <!-- a person's call: the content of a category they edit (Content.js requireEdit) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/product/Content.js').requireEdit(context, 'category')</script>
             <set field="filename" from="ec.resource.script('component://mr-mantle/service/mantle/product/Content.js').safeName(contentFile.getName())"/>
             <if condition="ResourceReference.isTextFilename(filename)"><then>
                 <set field="contentRoot" from="ec.factory.getConfValue('mantle@content-root') || 'dbresource://mantle/content'"/>

@@ -314,6 +314,56 @@ feature("the simulation explains each rate, base and rounding, and a sale elsewh
     }
 })
 
+// docs/security/Input-Rules.md: TaxAuthority.taxIdFormatPattern, by each service that saves a number (TaxIds.js)
+feature("a tax ID has its authority's format, of the organization and of a customer; a pattern that cannot be read refuses no number", {
+    when() {
+        const authority = {
+            organizationPartyId: f.org,
+            description: "Spec patterned tax",
+            taxAuthorityTypeEnumId: "TatState",
+            taxAuthGeoId: "USA_NV",
+            taxIdFormatPattern: "\\d{8}-STC",
+            isNexus: "N",
+            changeReason: "Spec pattern"
+        }
+        const refused = p => helper().rejected("mantle.other.TaxServices.store#Authority", {...authority, ...p})
+        login("john.doe")
+        customer("NATIVE_TAX_EXEMPT", "USA_UT")
+        helper().draft({...f, customer: "NATIVE_TAX_EXEMPT"})
+        // as a record from another system would have it
+        const broken = helper().call("create#mantle.other.tax.TaxAuthority", {description: "Spec broken pattern", taxIdFormatPattern: "(\\d{8}"})
+        login(f.users.financeadmin)
+        const own = {
+            longer: refused({partyTaxId: "x12345678-STC"}),
+            pattern: refused({taxIdFormatPattern: "(\\d{8}"}),
+            stored: tax("store#Authority", {...authority, partyTaxId: "12345678-STC"}).taxAuthorityId
+        }
+        login(f.users.tax)
+        const service = "mantle.account.CustomerFinanceServices.store#CustomerTaxRegistration"
+        const registration = (taxAuthorityId, partyTaxId) =>
+            helper().rejected(service, {organizationPartyId: f.org, customerPartyId: "NATIVE_TAX_EXEMPT", taxAuthorityId, partyTaxId, isExempt: "Y"})
+        return {
+            own,
+            other: registration(own.stored, "12-3456789"),
+            same: registration(own.stored, "87654321-STC"),
+            unread: registration(broken.taxAuthorityId, "12-3456789"),
+            exempt: registration(authorityId, "UT-998877"),
+            simulated: tax("simulate#SalesTax", {organizationPartyId: f.org, customerPartyId: "NATIVE_TAX_EXEMPT", amount: "10"}).rows[0].exemptReason
+        }
+    },
+    then({own, other, same, unread, exempt, simulated}) {
+        own.longer.includes("TAX_ID_FORMAT") && own.longer.includes("Spec patterned tax") && !own.longer.includes("12345678-STC")
+        own.pattern.includes("TAX_ID_PATTERN_INVALID")
+        !!own.stored
+        other.includes("TAX_ID_FORMAT") && !other.includes("3456789")
+        same == ""
+        unread == ""
+        exempt == ""
+        // the simulation names an exemption by the number's last four characters
+        simulated == "Exempt (•••• 8877)"
+    }
+})
+
 feature("a sales tax statement for a period lists its invoice lines and exports once checked", {
     when() {
         login(f.users.ar)

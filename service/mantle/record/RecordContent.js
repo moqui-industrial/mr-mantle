@@ -108,13 +108,15 @@ function folderOf(type, id) {
     if (!safe(registration.contentPath)) unavailable()
     return registration.contentPath
 }
+// An uploaded file's name as one name in its folder, whatever the upload called it.
+const fileName = name =>
+    String(name || "file")
+        .replace(/[\\/\x00-\x1f?#%:*"<>|]/g, "_")
+        .replace(/^\.+/, "")
+        .slice(0, 180) || "file"
 function pathFor(type, id, fileId, name) {
     if (!safe(id) || !safe(fileId)) unavailable()
-    const filename =
-        String(name || "file")
-            .replace(/[\\/\x00-\x1f?#%:*"<>|]/g, "_")
-            .replace(/^\.+/, "")
-            .slice(0, 180) || "file"
+    const filename = fileName(name)
     const root =
         ec.factory.getConfValue(
             ResourceReference.isTextFilename(filename) ? "mantle@content-root" : "mantle@content-large-root"
@@ -224,6 +226,21 @@ function purposeOf(row) {
             )
     }
     return "attachment"
+}
+// Whether name, a folder in a record's own content folder, is that of a file of this type (pathFor: content_<its id>).
+function isTypeFolder(recordEntityName, contentTypeEnumId, name) {
+    const recordContentId = /^content_(.+)$/i.exec(name)?.[1]
+    if (!recordContentId) return false
+    // a store may read a folder's name in any case
+    const ids = [recordContentId, recordContentId.toUpperCase(), recordContentId.toLowerCase()]
+    return (
+        ec.entity
+            .find(CONTENT)
+            .condition({recordEntityName, contentTypeEnumId})
+            .condition("recordContentId", "in", ids)
+            .disableAuthz()
+            .count() > 0
+    )
 }
 const RETAIN = "mantle.record.RecordContent.retain"
 const evidenceLib = () => ec.resource.script("component://mr-mantle/service/mantle/record/Evidence.js")
@@ -574,6 +591,7 @@ function verify(recordContentId) {
     verify,
     verifyImported,
     validLocation,
+    fileName,
     find: findFiles,
     findMany,
     lookup,
@@ -584,5 +602,6 @@ function verify(recordContentId) {
     save,
     retain,
     bytes,
+    isTypeFolder,
     move
 })

@@ -28,10 +28,10 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="match" noun="PaymentMethodTransUnmatched">
         <description>Reconcile the open bank lines of a bank account with the one payment or ledger entry each matches: by
             check or reference number, else by amount within lookBackDays before the line. A line with more than one
-            possible match is left for a person to choose; a receipt in a deposit reconciles through its deposit. As the
-            candidate rules (BankReconciliation.js) do (SEC-BOS-121): a payment only delivered or confirmed and, by reference
-            too, of the line's amount (a statement's reference is the payer's text); a ledger entry only posted, of the bank
-            account's owner organization and, by amount, of no payment.</description>
+            possible match, or whose one match the user is not shown (payroll's), is left for a person to choose; a receipt in
+            a deposit reconciles through its deposit. As the candidate rules (BankReconciliation.js) do (SEC-BOS-121): a payment
+            only delivered or confirmed and, by reference too, of the line's amount (a statement's reference is the payer's
+            text); a ledger entry only posted, of the bank account's owner organization and, by amount, of no payment.</description>
         <in-parameters>
             <parameter name="paymentMethodId" required="true"/>
             <parameter name="lookBackDays" type="Integer" default="7"/>
@@ -57,6 +57,10 @@ along with this software (see the LICENSE.md file). If not, see
             </entity-find>
 
             <set field="matchList" from="[]"/>
+            <!-- every candidate counts, payroll's too: a line whose one candidate is a payroll payment or entry stays unmatched for a
+                user who is not shown it -->
+            <set field="payrollHidden" from="!ec.artifactExecution.authzDisabled() &amp;&amp;
+                    !ec.resource.script('component://mr-mantle/service/mantle/account/PayrollOrigin.js').canRead()"/>
             <!-- types to ignore for Payment records (still match against AcctgTrans) -->
             <set field="ignoreTypeSet" from="['INT', 'DIV', 'FEE', 'SRVCHG']"/>
 
@@ -81,7 +85,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <!-- if we have checkNumber or refNumber match against Payment.paymentRefNum -->
                     <if condition="bankAccountTrans.checkNumber || bankAccountTrans.refNumber">
                         <!-- TODO: what if we match on this and amounts differ... handle differently? -->
-                        <entity-find entity-name="mantle.account.payment.PaymentLegAndPayment" list="paymentList">
+                        <entity-find entity-name="mantle.account.payment.PaymentLegAndPayment" list="paymentList" disable-authz="true">
                             <econdition-object field="findPmt"/>
                             <econdition-object field="movedCondition"/>
                             <econdition field-name="paymentDepositId" from="null"/>
@@ -100,7 +104,7 @@ along with this software (see the LICENSE.md file). If not, see
 
                     <!-- otherwise match against transAmount, postedDate (within X number of days after the movement?) -->
                     <if condition="!payment">
-                        <entity-find entity-name="mantle.account.payment.PaymentLegAndPayment" list="paymentList">
+                        <entity-find entity-name="mantle.account.payment.PaymentLegAndPayment" list="paymentList" disable-authz="true">
                             <econdition-object field="findPmt"/>
                             <econdition-object field="movedCondition"/>
                             <econdition field-name="paymentDepositId" from="null"/>
@@ -113,7 +117,7 @@ along with this software (see the LICENSE.md file). If not, see
                     </if>
                     <!-- nothing found? match against originalCurrencyAmount, originalCurrencyUomId -->
                     <if condition="!payment &amp;&amp; paymentMethod.currencyUomId">
-                        <entity-find entity-name="mantle.account.payment.PaymentLegAndPayment" list="paymentList">
+                        <entity-find entity-name="mantle.account.payment.PaymentLegAndPayment" list="paymentList" disable-authz="true">
                             <econdition-object field="findPmt"/>
                             <econdition-object field="movedCondition"/>
                             <econdition field-name="paymentDepositId" from="null"/>
@@ -135,7 +139,7 @@ along with this software (see the LICENSE.md file). If not, see
 
                     <!-- if we have a paymentId, look up AcctgTrans by paymentId -->
                     <if condition="payment">
-                        <entity-find entity-name="mantle.ledger.transaction.AcctgTransAndEntry" list="ataeList">
+                        <entity-find entity-name="mantle.ledger.transaction.AcctgTransAndEntry" list="ataeList" disable-authz="true">
                             <econdition field-name="glAccountId" from="paymentMethod.glAccountId"/>
                             <econdition field-name="organizationPartyId" from="paymentMethod.ownerPartyId"/>
                             <econdition field-name="isPosted" value="Y"/>
@@ -148,7 +152,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <!-- otherwise match against transAmount, postedDate (within X number of days after AcctgTrans.transactionDate?) -->
                     <!-- look for abs of transAmount -->
                     <if condition="!acctgTransAndEntry">
-                        <entity-find entity-name="mantle.ledger.transaction.AcctgTransAndEntry" list="ataeList">
+                        <entity-find entity-name="mantle.ledger.transaction.AcctgTransAndEntry" list="ataeList" disable-authz="true">
                             <econdition field-name="glAccountId" from="paymentMethod.glAccountId"/>
                             <econdition field-name="organizationPartyId" from="paymentMethod.ownerPartyId"/>
                             <econdition field-name="isPosted" value="Y"/>
@@ -165,7 +169,7 @@ along with this software (see the LICENSE.md file). If not, see
                     </if>
                     <!-- nothing found? match against originalCurrencyAmount, originalCurrencyUomId -->
                     <if condition="!acctgTransAndEntry &amp;&amp; paymentMethod.currencyUomId">
-                        <entity-find entity-name="mantle.ledger.transaction.AcctgTransAndEntry" list="ataeList">
+                        <entity-find entity-name="mantle.ledger.transaction.AcctgTransAndEntry" list="ataeList" disable-authz="true">
                             <econdition field-name="glAccountId" from="paymentMethod.glAccountId"/>
                             <econdition field-name="organizationPartyId" from="paymentMethod.ownerPartyId"/>
                             <econdition field-name="isPosted" value="Y"/>
@@ -181,6 +185,8 @@ along with this software (see the LICENSE.md file). If not, see
                         <set field="acctgTransAndEntry" from="ataeList?.length == 1 ? ataeList[0] : null"/>
                     </if>
                 </if>
+                <if condition="payrollHidden &amp;&amp; (payment?.payrollOrigin == 'Y' || acctgTransAndEntry?.payrollOrigin == 'Y')">
+                    <continue/></if>
                 <if condition="payment || acctgTransAndEntry">
                     <script>matchList.push({paymentMethodId:paymentMethodId, fitId:bankAccountTrans.fitId,
                         paymentId:payment?.paymentId ?? null, paymentLegId:payment?.paymentLegId ?? null, acctgTransId:acctgTransAndEntry?.acctgTransId ?? null,
@@ -306,7 +312,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <select-field field-name="acctgTransId"/>
             </entity-find>
             <if condition="!receiptList.length"><return/></if>
-            <entity-find entity-name="mantle.ledger.transaction.AcctgTransAndEntry" list="entryList">
+            <!-- every receipt's entry, one the user is not shown (payroll's) too -->
+            <entity-find entity-name="mantle.ledger.transaction.AcctgTransAndEntry" list="entryList" disable-authz="true">
                 <econdition field-name="acctgTransId" operator="in" from="receiptList.map((row) =&gt; row.acctgTransId)"/>
                 <econdition field-name="glAccountId"/>
                 <econdition field-name="reversedByAcctgTransId" from="null"/>

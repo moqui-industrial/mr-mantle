@@ -392,7 +392,8 @@ weekHours = {}
             WakAllocation, by the caller), and the approvers get AllocationRequest; one who approves allocations is never the approver
             of their own request, so theirs is Allocated at once only where a rule of the organization allows self-approval (and
             request is not true). A person allocated is added to the
-            project in roleTypeId when not on it (each on its own: a failure is logged).</description>
+            project in roleTypeId when not on it (each on its own: a failure is logged), so it is one already on it or one the user
+            may put on a project (WorkAccess.js requireProjectParty).</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="partyId"/>
@@ -423,6 +424,7 @@ weekHours = {}
                 roleTypeId: roleTypeId || null, skillTypeEnumId: skillTypeEnumId || null, fromDate: fromDate, thruDate: thruDate,
                 hoursPerWeek: hoursPerWeek, allocationPercent: allocationPercent}).call() || {}
             if (ec.message.hasError()) return
+            if (!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireProjectParty(root, partyId)) return
             statusId = 'WealRequested'
             const approvals = ec.resource.script('component://mr-mantle/service/mantle/work/WorkApprovals.js')
             const wasDisabled = ec.artifactExecution.disableAuthz()
@@ -590,7 +592,7 @@ weekHours = {}
             the requester of one still requested. Who names the person wrote the allocation (a contributor of its approval, kind
             WakAllocation), so it stays requested for another approver unless a rule of the organization allows self-approval, when
             an approver allocates it too (unless approve is false). The person is added to the project in the allocation's role when
-            not on it.</description>
+            not on it, so it is one already on it or one the user may put on a project (WorkAccess.js requireProjectParty).</description>
         <in-parameters>
             <parameter name="workEffortAllocationId" required="true"/>
             <parameter name="partyId" required="true"/>
@@ -606,6 +608,7 @@ weekHours = {}
             if (current.partyId && current.statusId !== 'WealRequested') { ec.message.addError(L('An allocated person is changed by cancelling the allocation and making another')); return }
             if (!ec.entity.find('mantle.party.Person').condition('partyId', partyId).disableAuthz().one()) {
                 ec.message.addError(ec.resource.expand('${partyId} is not a person', '', {partyId})); return }
+            if (!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireProjectParty(current.rootWorkEffortId, partyId)) return
             statusId = current.statusId
             const approvals = ec.resource.script('component://mr-mantle/service/mantle/work/WorkApprovals.js')
             const wasDisabled = ec.artifactExecution.disableAuthz()

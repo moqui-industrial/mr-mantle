@@ -39,6 +39,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="shipmentRouteSegmentSeqId"/>
         </out-parameters>
         <actions>
+            <!-- a person's new shipment: a warehouse permission, the user's organizations, addresses of its parties and facilities (ShipmentRecords.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').requirePersonCreate(context)</script>
             <if condition="!fromPartyId &amp;&amp; originFacilityId">
                 <entity-find-one entity-name="mantle.facility.Facility" value-field="originFacility">
                     <field-map field-name="facilityId" from="originFacilityId"/></entity-find-one>
@@ -182,6 +184,8 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="shipmentItemSourceId"/></out-parameters>
         <actions>
+            <!-- a person's call: a warehouse permission and a shipment of the user's organizations, not yet shipped (ShipmentRecords.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').requirePersonItems(shipmentId)</script>
             <entity-find-one entity-name="mantle.shipment.ShipmentItem" value-field="shipmentItem">
                 <field-map field-name="shipmentId"/><field-map field-name="productId"/></entity-find-one>
             <if condition="shipmentItem != null"><then>
@@ -207,6 +211,8 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="shipmentItemSourceId"/></out-parameters>
         <actions>
+            <!-- a person's call: a warehouse permission and a shipment of the user's organizations, not yet shipped (ShipmentRecords.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').requirePersonItems(shipmentId)</script>
             <if condition="toDecimal(quantity).compare(0) &lt; 0"><return error="true" message="Quantity cannot be less than zero for shipment ${shipmentId} product ${productId} (${quantity})"/></if>
 
             <!-- don't allow quantity to go below issued or received qty -->
@@ -392,6 +398,8 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="shipmentPackageSeqId"/></out-parameters>
         <actions>
+            <!-- a person's call: SHIPMENT_PACK and a shipment of the user's organizations (ShipmentRecords.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').requirePersonWork(shipmentId, 'SHIPMENT_PACK')</script>
             <service-call name="create#mantle.shipment.ShipmentPackage" in-map="context" out-map="context"/>
 
             <entity-find entity-name="mantle.shipment.ShipmentRouteSegment" list="srsList">
@@ -412,6 +420,8 @@ along with this software (see the LICENSE.md file). If not, see
             <auto-parameters entity-name="mantle.shipment.ShipmentPackageRouteSeg" include="nonpk"/>
         </in-parameters>
         <actions>
+            <!-- a person's call: a shipment of the user's organizations, the box, weight, amounts and tracking codes (ShipmentRecords.js) -->
+            <set field="packageFields" from="ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').packageUpdate(context)"/>
             <if condition="!shipmentRouteSegmentSeqId">
                 <entity-find entity-name="mantle.shipment.ShipmentRouteSegment" list="routeSegList">
                     <econdition field-name="shipmentId"/><select-field field-name="shipmentRouteSegmentSeqId"/></entity-find>
@@ -419,8 +429,9 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <if condition="!shipmentRouteSegmentSeqId"><return error="true" message="No route segment found on Shipment ${shipmentId}"/></if>
 
-            <service-call name="update#mantle.shipment.ShipmentPackage" in-map="context" out-map="context"/>
-            <service-call name="update#mantle.shipment.ShipmentPackageRouteSeg" in-map="context" out-map="context"/>
+            <set field="packageFields" from="Object.assign({}, packageFields, {shipmentRouteSegmentSeqId})"/>
+            <service-call name="update#mantle.shipment.ShipmentPackage" in-map="packageFields" out-map="context"/>
+            <service-call name="update#mantle.shipment.ShipmentPackageRouteSeg" in-map="packageFields" out-map="context"/>
         </actions>
     </service>
     <service verb="delete" noun="ShipmentPackage">
@@ -429,6 +440,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="shipmentPackageSeqId" required="true"/>
         </in-parameters>
         <actions>
+            <!-- a person's call: SHIPMENT_PACK and a shipment of the user's organizations (ShipmentRecords.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').requirePersonWork(shipmentId, 'SHIPMENT_PACK')</script>
             <entity-find entity-name="mantle.shipment.ShipmentPackageContent" list="packageContentList">
                 <econdition field-name="shipmentId"/><econdition field-name="shipmentPackageSeqId"/></entity-find>
             <if condition="(packageContentList?.length > 0)"><return error="true" message="Cannot delete package ${shipmentPackageSeqId}, has items in it"/></if>
@@ -493,6 +506,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="quantity" type="BigDecimal"/>
         </in-parameters>
         <actions>
+            <!-- a person's call: SHIPMENT_PACK and a shipment of the user's organizations (ShipmentRecords.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').requirePersonWork(shipmentId, 'SHIPMENT_PACK')</script>
             <set field="quantityUpdated" from="false"/>
             <if condition="quantity == null || toDecimal(quantity).isZero()"><then>
                 <service-call name="delete#mantle.shipment.ShipmentPackageContent" in-map="context"/>
@@ -534,6 +549,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="shipmentPackageSeqId" required="true"/>
         </in-parameters>
         <actions>
+            <!-- a person's call: SHIPMENT_PACK and a shipment of the user's organizations (ShipmentRecords.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').requirePersonWork(shipmentId, 'SHIPMENT_PACK')</script>
             <service-call name="update#mantle.shipment.ShipmentPackage" in-map="{shipmentId:shipmentId,
                     shipmentPackageSeqId:shipmentPackageSeqId, shipmentBoxTypeId:null, weight:null}"/>
             <entity-delete-by-condition entity-name="mantle.shipment.ShipmentPackageContent">
@@ -557,6 +574,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="shipmentId"/>
         </out-parameters>
         <actions>
+            <!-- a person's call: SHIPMENT_PACK, SHIPMENT_SHIP and an order of the user's organizations (OrderNotes.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonShipPart(orderId, orderPartSeqId)</script>
             <!-- create#OrderPartShipment has transaction=cache so make it not init the tx cache with transaction=use-or-begin -->
             <service-call name="mantle.shipment.ShipmentServices.create#OrderPartShipment" out-map="context"
                     in-map="{orderId:orderId, orderPartSeqId:orderPartSeqId, entryDate:shipDate, tryAutoPackage:tryAutoPackage}"/>
@@ -612,10 +631,13 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="shipmentPackageSeqId"/>
         </out-parameters>
         <actions>
+            <!-- a person's call: a warehouse permission or the order's edit permission, in the order's organization, from and to their facilities (OrderNotes.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonStock(orderId, orderPartSeqId)
+                ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').requirePersonFacilities([originFacilityId, destinationFacilityId])</script>
             <entity-find-one entity-name="mantle.order.OrderHeader" value-field="orderHeader"/>
             <entity-find-one entity-name="mantle.order.OrderPart" value-field="orderPart"/>
-            <if condition="!(['OrderApproved', 'OrderSent'].includes(orderPart.statusId) || ['OrderApproved', 'OrderSent'].includes(orderHeader.statusId))">
-                <return type="danger" message="Cannot create Shipment for Order Part in status ${orderPart.statusId}"/></if>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentSources.js').shippable(orderHeader, orderPart)">
+                <return type="danger" message="Cannot create Shipment for Order Part in status ${orderPart.statusId} of Order in status ${orderHeader.statusId}"/></if>
             <!-- a recurring base is never shipped (impl-sales P16): only the orders generated from it are -->
             <if condition="['OrpRecurringTemplate', 'OrpSalesQuoteTemplate'].includes(orderHeader?.orderPurposeEnumId)">
                 <return error="true" message="RECURRING_TEMPLATE: Order ${orderId} is a recurring base; only the orders made from it ship"/></if>
@@ -773,17 +795,21 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="shipmentId" required="true"/>
         </in-parameters>
         <actions>
+            <!-- a person's call: a warehouse permission, a shipment not yet shipped (ShipmentRecords.js) and an order (OrderNotes.js) of the user's organizations -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').requirePersonOpen(shipmentId)
+                ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonStock(orderId, orderPartSeqId)</script>
             <entity-find-one entity-name="mantle.shipment.Shipment" value-field="shipment"/>
             <if condition="!(['ShipInput', 'ShipScheduled', 'ShipPicked'].includes(shipment.statusId))">
                 <return error="true" message="Cannot add Order Part to Shipment in status ${shipment.statusId}"/></if>
 
             <entity-find-one entity-name="mantle.order.OrderPart" value-field="orderPart"/>
-            <if condition="!(['OrderApproved', 'OrderSent'].includes(orderPart.statusId))">
-                <return error="true" message="Cannot add Order Part in status ${orderPart.statusId} to Shipment"/></if>
-            <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentSources.js').checkPart(shipmentId, orderPart)</script>
-            <!-- a recurring base is never shipped (impl-sales P16) -->
             <entity-find-one entity-name="mantle.order.OrderHeader" value-field="partOrderHeader">
                 <field-map field-name="orderId" from="orderPart.orderId"/></entity-find-one>
+            <set field="shipmentSources" from="ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentSources.js')"/>
+            <if condition="!(['OrderApproved', 'OrderSent'].includes(orderPart.statusId)) || !shipmentSources.shippable(partOrderHeader, orderPart)">
+                <return error="true" message="Cannot add Order Part in status ${orderPart.statusId} of Order in status ${partOrderHeader.statusId} to Shipment"/></if>
+            <script>shipmentSources.checkPart(shipmentId, orderPart)</script>
+            <!-- a recurring base is never shipped (impl-sales P16) -->
             <if condition="['OrpRecurringTemplate', 'OrpSalesQuoteTemplate'].includes(partOrderHeader?.orderPurposeEnumId)">
                 <return error="true" message="RECURRING_TEMPLATE: Order ${orderPart.orderId} is a recurring base; only the orders made from it ship"/></if>
 
@@ -1783,6 +1809,8 @@ along with this software (see the LICENSE.md file). If not, see
                 existing packages with content</description></parameter>
         </in-parameters>
         <actions>
+            <!-- a person's call: SHIPMENT_PACK and a shipment of the user's organizations (ShipmentRecords.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').requirePersonWork(shipmentId, 'SHIPMENT_PACK')</script>
             <service-call name="mantle.shipment.CarrierServices.get#ShipmentGatewayDetails" in-map="context" out-map="context"/>
             <set field="getAutoPackageInfoName" from="shippingGatewayConfig?.getAutoPackageInfoName"/>
             <if condition="!getAutoPackageInfoName"><return/></if>
@@ -2058,6 +2086,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="printJobIdList" type="List"><parameter name="printJobId"/></parameter>
         </out-parameters>
         <actions>
+            <!-- a person's call: SHIPMENT_PACK or SHIPMENT_SHIP and a shipment of the user's organizations (ShipmentRecords.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').requirePersonWork(shipmentId, ['SHIPMENT_PACK', 'SHIPMENT_SHIP'])</script>
             <if condition="!networkPrinterId"><set field="networkPrinterId" from="ec.user.getPreference('Shipment.networkPrinterId.default')"/></if>
             <if condition="!networkPrinterId"><return error="true" message="No networkPrinterId specified and no Shipment.networkPrinterId.default preference found"/></if>
             <if condition="makeDefaultPrinter"><script>ec.user.setPreference('Shipment.networkPrinterId.default', networkPrinterId)</script></if>
@@ -2244,6 +2274,8 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="oldStatusId"/><parameter name="statusChanged" type="Boolean"/></out-parameters>
         <actions>
+            <!-- a person's call: SHIPMENT_PACK and a shipment of the user's organizations (ShipmentRecords.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').requirePersonWork(shipmentId, 'SHIPMENT_PACK')</script>
             <entity-find-one entity-name="mantle.shipment.Shipment" value-field="shipment"/>
             <if condition="shipment == null"><return error="true" message="Shipment not found with ID ${shipmentId}"/></if>
             <set field="shipmentTypeEnum" from="shipment['ShipmentType#moqui.basic.Enumeration']"/>
@@ -2295,6 +2327,12 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="oldStatusId"/><parameter name="statusChanged" type="Boolean"/></out-parameters>
         <actions>
+            <!-- a person's call: SHIPMENT_SHIP, or STOCK_RECEIVE for an incoming one, and a shipment of the user's organizations (ShipmentRecords.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').requirePersonShip(shipmentId)</script>
+            <!-- found as the system: a transfer beneath may leave another organization's facility -->
+            <entity-find-one entity-name="mantle.shipment.Shipment" value-field="shipment" disable-authz="true"/>
+            <if condition="shipment == null"><return error="true" message="Shipment not found with ID ${shipmentId}"/></if>
+
             <service-call name="update#mantle.shipment.Shipment" in-map="{shipmentId:shipmentId, statusId:'ShipShipped'}" out-map="context"/>
 
             <entity-find entity-name="mantle.shipment.ShipmentRouteSegment" list="shipmentRouteSegmentList">
@@ -2316,6 +2354,8 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="oldStatusId"/><parameter name="statusChanged" type="Boolean"/></out-parameters>
         <actions>
+            <!-- a person's call: SHIPMENT_SHIP, or STOCK_RECEIVE for an incoming one, and a shipment of the user's organizations (ShipmentRecords.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').requirePersonShip(shipmentId)</script>
             <entity-find-one entity-name="mantle.shipment.Shipment" value-field="shipment"/>
             <if condition="shipment == null"><return error="true" message="Shipment not found with ID ${shipmentId}"/></if>
             <set field="shipmentTypeEnum" from="shipment['ShipmentType#moqui.basic.Enumeration']"/>
@@ -2519,7 +2559,10 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ========== Shipment Notification Services ========== -->
 
     <service verb="send" noun="ShipmentStoreEmail" authenticate="anonymous-view">
-        <description>Called by SECA rule in Shipment.secas.xml on tx-commit so always run async from triggering thread</description>
+        <description>The store's email of a shipment to its orders' customer. Called by the rules in Shipment.secas.xml on
+            tx-commit so always run async from triggering thread. A person's call needs a warehouse permission and a shipment of
+            the user's organizations, and sends to an address of the customer or of its contacts only
+            (RECIPIENT_UNCHECKED).</description>
         <in-parameters>
             <parameter name="shipmentId" required="true"/>
             <parameter name="emailTypeEnumId" required="true"/>
@@ -2527,6 +2570,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="forceByType" type="Boolean" default="false"/>
         </in-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderConfirmations.js').requirePersonShipmentSend(shipmentId, toAddresses)</script>
             <entity-find entity-name="mantle.shipment.ShipmentItemSource" list="shipmentItemSourceList" distinct="true">
                 <econdition field-name="shipmentId"/><select-field field-name="orderId,invoiceId"/></entity-find>
             <set field="orderIdSet" from="Array.from(new Set(Array.from(shipmentItemSourceList, (it) =&gt; it.orderId))).filter((id) =&gt; id != null).sort()"/>
@@ -2609,6 +2653,8 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="shipmentContentId"/></out-parameters>
         <actions>
+            <!-- a person's call: a warehouse permission and the shipment the file is on, one of the user's organizations (ShipmentRecords.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').requirePersonWork(shipmentId)</script>
             <service-call name="create#mantle.shipment.ShipmentContent" in-map="context" out-map="context"/>
             <if condition="contentFile != null &amp;&amp; contentFile.size &gt; 0">
                 <service-call name="mantle.shipment.ShipmentServices.save#ShipmentContentFile" in-map="context"/></if>
@@ -2618,10 +2664,12 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="shipmentContentId" required="true"/>
             <auto-parameters entity-name="mantle.shipment.ShipmentContent" include="nonpk">
-                <exclude field-name="contentLocation"/></auto-parameters>
+                <exclude field-name="contentLocation"/><exclude field-name="shipmentId"/></auto-parameters>
             <parameter name="contentFile" type="FileItem"/>
         </in-parameters>
         <actions>
+            <!-- a person's call: a warehouse permission and the shipment the file is on, one of the user's organizations (ShipmentRecords.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').requirePersonContent(shipmentContentId)</script>
             <if condition="contentFile != null &amp;&amp; contentFile.size &gt; 0">
                 <entity-find-one entity-name="mantle.shipment.ShipmentContent" value-field="shipmentContent"/>
                 <service-call name="mantle.shipment.ShipmentServices.save#ShipmentContentFile" out-map="context"
@@ -2639,6 +2687,8 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="contentLocation"/></out-parameters>
         <actions>
+            <!-- a person's call: a warehouse permission and the shipment the file is on, one of the user's organizations (ShipmentRecords.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').requirePersonContent(shipmentContentId)</script>
             <set field="filename" from="contentFile.getName()"/>
             <if condition="ResourceReference.isTextFilename(filename)"><then>
                 <set field="contentRoot" from="ec.factory.getConfValue('mantle@content-root') || 'dbresource://mantle/content'"/>

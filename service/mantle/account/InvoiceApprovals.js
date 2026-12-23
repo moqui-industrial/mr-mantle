@@ -141,7 +141,12 @@ function bookFacts(book) {
 // Whether a book needs an approval now (R39, the finalize of a receivable): a rule of its kind applies to it (its amount band,
 // its organization's rules), or the default step (invoiceApprovalRequired Y). Not the switch alone: a rule of an organization
 // whose switch is N still requires its approvers.
-const approvalRequired = book => engine().requirementsFor(bookFacts(book)).required
+// added: an amount about to be added to the invoice, so the rules of the total it will have apply.
+function approvalRequired(book, added = 0) {
+    const facts = bookFacts(book)
+    if (facts.amount) facts.amount = facts.amount.add(added)
+    return engine().requirementsFor(facts).required
+}
 function approveBook(book, selfApproved, source = "AdsPerson", recorded = false) {
     return ec.transaction.runUseOrBegin(null, "Record the approval of invoice " + book.invoiceId, () => {
         const facts = bookFacts(book)

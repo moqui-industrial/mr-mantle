@@ -160,6 +160,7 @@ spec({
             authzTypeEnumId: "AUTHZT_ALLOW", authzActionEnumId: "AUTHZA_ALL"
         })
         state.reader = user("READER", [], org)
+        state.seller = user("SELLER", ["SALES_ORDER_EDIT"], org)
         state.outsider = user("OUTSIDER", ["SUPPORT_CASE_EDIT"], otherOrg)
         state.noAccount = user("NOACCOUNT", ["SUPPORT_CASE_EDIT"], org)
         call("create#moqui.basic.email.EmailServer", {
@@ -340,9 +341,10 @@ feature("a store email a user with no grant sends that fails keeps its failure o
             fromDate: since
         })
         const before = new Set(rows("moqui.basic.email.EmailMessage", {emailTemplateId: prefix + "_NOTICE"}).map(row => row.emailMessageId))
-        // with no capture the spec's mail server refuses the connection; the reader holds no grant, and authorization is on
+        // with no capture the spec's mail server refuses the connection; the seller may send it (SALES_ORDER_EDIT) and holds no
+        // grant, and authorization is on
         capture.disable()
-        login(state.reader)
+        login(state.seller)
         try {
             ec.service.sync().name("mantle.order.OrderInfoServices.send#OrderStoreEmail")
                 .parameters({orderId: prefix + "_SO_STORE", emailTypeEnumId: "PsetOrderApproved"}).call()

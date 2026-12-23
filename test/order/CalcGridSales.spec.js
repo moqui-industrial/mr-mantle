@@ -27,7 +27,7 @@ spec({
 
 // run as a user with authorization on, the user's organizations in the user context as an app's root screen sets them
 function as(username, run) {
-    login(username, "moqui1!!")
+    login(username, "Lantern-quartz-41!")
     call("mantle.party.PartyServices.setup#UserOrganizationInfo", {})
     ec.artifactExecution.enableAuthz()
     try { return run() } finally {
@@ -95,7 +95,7 @@ feature("two organizations with an order each, and users: an author and a viewer
             ["Otto", "cgs.otto", ["CGS_AUTHORS"], "CGS_ORG2"], ["Nell", "cgs.nell", ["CGS_AUTHORS"], null], ["Paul", "cgs.paul", ["CGS_NOPROFILE"], "CGS_ORG"]]) {
             const partyId = call("mantle.party.PartyServices.create#Person", { firstName: first, lastName: "CalcGrid" }).partyId
             users[first] = call("mantle.party.PartyServices.create#PartyUserAccount", { partyId, emailAddress: `${username}@example.com`, username,
-                    newPassword: "moqui1!!", newPasswordVerify: "moqui1!!" }).userId
+                    newPassword: "Lantern-quartz-41!", newPasswordVerify: "Lantern-quartz-41!" }).userId
             parties[first] = partyId
             for (const userGroupId of groups.concat(["CGS_SHARED"])) call("create#moqui.security.UserGroupMember", { userGroupId, userId: users[first], fromDate: past })
             if (orgId) call("create#mantle.party.PartyRelationship", { relationshipTypeEnumId: "PrtEmployee", fromPartyId: partyId,

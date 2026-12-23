@@ -293,6 +293,11 @@ function guard(p, write) {
         personScope: s
     })
 }
+// create#VariantProduct on a person's own call: the same, of the stored base product
+function guardOne(p) {
+    if (!ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js").personCall()) return p
+    return guard(Object.assign({}, p, {productId: p.productId || p.product?.productId, product: null}), true)
+}
 function priceRead() {
     const access = ec.resource.script("component://mr-mantle/service/mantle/Access.js")
     return access.has("PRICE_VIEW") || access.has("PRICE_EDIT")
@@ -355,6 +360,7 @@ function preview(p) {
     return out
 }
 function createOne(p) {
+    p = guardOne(p)
     const b = p.product || base(p),
         productId = b.productId
     // Feature identity edits and activation take the same type lock; do not hold this lock in the batch coordinator.

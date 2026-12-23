@@ -102,8 +102,9 @@ spec({
         if (!firstYear) throw new Error("The closed-year fixture needs FY2024")
         // a 2022 year whose closed fourth quarter has only December
         const year2022 = period(closedQuarter, "FiscalYear", "2022-01-01")
-        const q4 = period(closedQuarter, "FiscalQuarter", "2022-10-01", {parentPeriodId: year2022, isClosed: "Y"})
-        period(closedQuarter, "FiscalMonth", "2022-12-01", {parentPeriodId: q4, isClosed: "Y"})
+        const q4 = period(closedQuarter, "FiscalQuarter", "2022-10-01", {parentPeriodId: year2022})
+        const december = period(closedQuarter, "FiscalMonth", "2022-12-01", {parentPeriodId: q4})
+        for (const timePeriodId of [december, q4]) call("update#mantle.party.time.TimePeriod", {timePeriodId, isClosed: "Y"})
         call("create#mantle.party.Party", {partyId: "FPD_CHICAGO", partyTypeEnumId: "PtyPerson"})
         call("create#moqui.security.UserAccount", {
             userId: "FPD_CHICAGO",

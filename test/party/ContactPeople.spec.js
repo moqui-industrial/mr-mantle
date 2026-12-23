@@ -23,7 +23,7 @@ spec({
 })
 
 function as(username, run) {
-    login(username, "moqui1!!")
+    login(username, "Lantern-quartz-41!")
     try { return run() } finally { login("john.doe") }
 }
 const peopleOf = (userId, addressList) => call(SERVICE, { userId, addressList }).contactList || []
@@ -36,7 +36,7 @@ feature("an organization, two users (one an employee with a phone), a personal c
             const partyId = call("mantle.party.PartyServices.create#Person", { firstName: first, lastName: "Hooker" }).partyId
             parties[first] = partyId
             users[first] = call("mantle.party.PartyServices.create#PartyUserAccount", { partyId, emailAddress: `${username}@example.com`, username,
-                    newPassword: "moqui1!!", newPasswordVerify: "moqui1!!" }).userId
+                    newPassword: "Lantern-quartz-41!", newPasswordVerify: "Lantern-quartz-41!" }).userId
             call("create#mantle.party.PartyRelationship", { relationshipTypeEnumId: "PrtEmployee", fromPartyId: partyId, fromRoleTypeId: "Employee",
                     toPartyId: orgId, toRoleTypeId: "OrgInternal", fromDate: effectiveTime - dayMillis })
             call("store#mantle.party.PartyRole", { partyId, roleTypeId: "Employee" })

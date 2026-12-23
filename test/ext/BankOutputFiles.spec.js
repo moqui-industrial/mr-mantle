@@ -131,10 +131,10 @@ feature("the bank file services refuse a caller without finance authority in the
                 userGroupId: "BOF_SPEC_NOFIN", authzTypeEnumId: "AUTHZT_ALLOW", authzActionEnumId: "AUTHZA_ALL" })
         const partyId = call("mantle.party.PartyServices.create#Person", { firstName: "No", lastName: "Finance" }).partyId
         call("mantle.party.PartyServices.create#PartyUserAccount", { partyId, username: "bof.nofinance", emailAddress: "bof.nofinance@example.com",
-                newPassword: "moqui1!!", newPasswordVerify: "moqui1!!" })
+                newPassword: "Lantern-quartz-41!", newPasswordVerify: "Lantern-quartz-41!" })
         const userId = ec.entity.find("moqui.security.UserAccount").condition("username", "bof.nofinance").one().userId
         call("create#moqui.security.UserGroupMember", { userGroupId: "BOF_SPEC_NOFIN", userId, fromDate: since })
-        login("bof.nofinance", "moqui1!!")
+        login("bof.nofinance", "Lantern-quartz-41!")
         ec.artifactExecution.enableAuthz()
         try {
             return {
@@ -443,5 +443,41 @@ feature("the positive pay job generates the file and queues it, and does nothing
         empty.paymentMethodFileId == null
         sent.paymentMethodFileId != null
         sent.systemMessageId != null
+    },
+})
+
+// A file that pays payroll is made, listed with its totals and downloaded by an approver of payment runs who reads payroll
+// (PayrollOrigin.js requireFile)
+feature("an approver who reads payroll makes, lists and downloads the file that pays payroll", {
+    when() {
+        const h = ec.resource.script("component://mr-mantle/test/account/AccountingSettlementFixtures.js")
+        const userId = h.user({ org: organizationPartyId }, "BOF_PAYROLL", ["ACCOUNTING_VIEW", "PAYMENT_RUN_APPROVE", "PAYROLL_VIEW"])
+        call("create#moqui.security.UserGroupMember", { userGroupId: "BOF_SPEC_NOFIN", userId, fromDate: effectiveTime - 86400000 })
+        const paymentMethodId = call("mantle.account.PaymentMethodServices.create#BankAccount", { ownerPartyId: organizationPartyId,
+                description: "Company payroll", bankName: "Test Bank", routingNumber: "021000021", accountNumber: "5550007777",
+                typeEnumId: "BatChecking", currencyUomId: "USD", companyNameOnAccount: "Biziwork Retail",
+                nachaImmedDest: "021000021", nachaImmedOrig: "1234567890", nachaCompanyId: "1234567890",
+                nachaEntryDescription: "PAYROLL" }).paymentMethodId
+        call("mantle.account.PaymentServices.create#Payment", { fromPartyId: organizationPartyId, toPartyId: payeeId,
+                amount: "1234.56", amountUomId: "USD", paymentMethodId, toPaymentMethodId: payeeBankId, payrollOrigin: "Y",
+                paymentInstrumentEnumId: "PiAch", statusId: "PmntAuthorized", effectiveDate: effectiveTime - 3600000 })
+        login(userId)
+        ec.artifactExecution.enableAuthz()
+        try {
+            const made = call("mantle.ext.account.NachaServices.generate#NachaFile", { paymentMethodId, effectiveEntryDate: "2026-12-15" })
+            const { fileRows } = call("mantle.account.PaymentMethodServices.find#PaymentMethodFiles", { paymentMethodId })
+            const text = call("mantle.account.PaymentMethodServices.get#PaymentMethodFileText",
+                    { paymentMethodId, paymentMethodFileId: made.paymentMethodFileId })
+            return { made, row: Array.from(fileRows).find(row => row.paymentMethodFileId == made.paymentMethodFileId), text }
+        } finally {
+            ec.artifactExecution.disableAuthz()
+            login("john.doe")
+        }
+    },
+    then({ made, row, text }) {
+        made.paymentMethodFileId != null
+        row.canRead == true
+        toDecimal(row.creditAmountTotal).eq(1234.56)
+        text.fileText.includes("0000123456")
     },
 })

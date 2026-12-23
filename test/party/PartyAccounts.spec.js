@@ -21,7 +21,7 @@ feature("a person with a user account, found by the person search", {
         personId = call("mantle.party.PartyServices.create#Person", { salutation: "Dr", firstName: "Searchy", middleName: "Q",
             lastName: "McSearchface", personalTitle: "Engineer", suffix: "Jr" }).partyId
         userId = call("mantle.party.PartyServices.create#PartyUserAccount", { partyId: personId, emailAddress: "searchy@example.com", username: "searchy",
-                newPassword: "moqui1!!", newPasswordVerify: "moqui1!!" }).userId
+                newPassword: "Lantern-quartz-41!", newPasswordVerify: "Lantern-quartz-41!" }).userId
         const byFirst = call("mantle.party.PartyServices.search#Person", { term: "searchy" })
         const byLast = call("mantle.party.PartyServices.search#Person", { term: "mcsearch" })
         const none = call("mantle.party.PartyServices.search#Person", { term: "zzzznoonehasthisname" })

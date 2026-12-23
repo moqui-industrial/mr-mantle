@@ -16,14 +16,19 @@ along with this software (see the LICENSE.md file). If not, see
     <eeca id="InvoiceItemUpdateInvoiceTotals" entity="mantle.account.invoice.InvoiceItem"
             on-create="true" on-update="true" on-delete="true" run-on-error="false">
         <description>Update Invoice totals (invoiceTotal, appliedPaymentsTotal, unpaidTotal) on changes to InvoiceItem and PaymentApplication</description>
-        <actions><service-call name="mantle.account.InvoiceServices.update#InvoiceTotals" in-map="{invoiceId:invoiceId}"/></actions>
+        <!-- the stored totals of an invoice and a payment follow the change whether or not its user is shown the record (a bill
+            settled with payroll's payment) -->
+        <actions><service-call name="mantle.account.InvoiceServices.update#InvoiceTotals" in-map="{invoiceId:invoiceId}"
+                disable-authz="true"/></actions>
     </eeca>
     <eeca id="PaymentApplicationUpdateInvoiceTotals" entity="mantle.account.payment.PaymentApplication"
             on-create="true" on-update="true" on-delete="true" run-on-error="false" get-entire-entity="true">
         <condition><expression>invoiceId || toInvoiceId</expression></condition>
         <actions>
-            <service-call name="mantle.account.InvoiceServices.update#InvoiceTotals" in-map="{invoiceId:invoiceId}"/>
-            <if condition="toInvoiceId"><service-call name="mantle.account.InvoiceServices.update#InvoiceTotals" in-map="{invoiceId:toInvoiceId}"/></if>
+            <service-call name="mantle.account.InvoiceServices.update#InvoiceTotals" in-map="{invoiceId:invoiceId}"
+                    disable-authz="true"/>
+            <if condition="toInvoiceId"><service-call name="mantle.account.InvoiceServices.update#InvoiceTotals"
+                    in-map="{invoiceId:toInvoiceId}" disable-authz="true"/></if>
         </actions>
     </eeca>
     <eeca id="InvoiceSetDueDate" entity="mantle.account.invoice.Invoice" on-create="true" on-update="true" run-on-error="false">
@@ -48,8 +53,10 @@ along with this software (see the LICENSE.md file). If not, see
             on-create="true" on-update="true" on-delete="true" run-on-error="false" get-entire-entity="true">
         <condition><expression>paymentId || toPaymentId</expression></condition>
         <actions>
-            <service-call name="mantle.account.PaymentServices.update#PaymentTotals" in-map="{paymentId:paymentId}"/>
-            <if condition="toPaymentId"><service-call name="mantle.account.PaymentServices.update#PaymentTotals" in-map="{paymentId:toPaymentId}"/></if>
+            <service-call name="mantle.account.PaymentServices.update#PaymentTotals" in-map="{paymentId:paymentId}"
+                    disable-authz="true"/>
+            <if condition="toPaymentId"><service-call name="mantle.account.PaymentServices.update#PaymentTotals"
+                    in-map="{paymentId:toPaymentId}" disable-authz="true"/></if>
         </actions>
     </eeca>
 
