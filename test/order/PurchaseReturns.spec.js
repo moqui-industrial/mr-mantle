@@ -168,6 +168,32 @@ const allocations = (invoiceId, source, quantity) => [
     }
 ]
 const M = "mantle.account.InvoiceMatchServices."
+// Bills of a received line as the supplier rounded them, each [quantity, price, discount] of it, linked to the line and its
+// discount (the order's line discountSeqId).
+function billed(source, parts, discountSeqId = null) {
+    return parts.map(([quantity, amount, discount = 0]) => {
+        const {invoiceId} = svc("mantle.account.InvoiceServices.create#Invoice", {fromPartyId: supplier, toPartyId: org,
+            invoiceTypeEnumId: "InvoiceSales", currencyUomId: "USD", statusId: "InvoiceIncoming"})
+        const line = (itemTypeEnumId, orderItemSeqId, quantity, amount) => {
+            const {invoiceItemSeqId} = svc("mantle.account.InvoiceServices.create#InvoiceItem", {invoiceId, itemTypeEnumId, quantity, amount})
+            svc("create#mantle.order.OrderItemBilling", {orderId: source.orderId, orderItemSeqId, invoiceId, invoiceItemSeqId, quantity, amount})
+        }
+        line("ItemInventory", source.orderItemSeqId, quantity, amount)
+        if (discount) line("ItemDiscount", discountSeqId, 1, -discount)
+        approve(invoiceId)
+        return invoiceId
+    })
+}
+// A settlement of a supplier return, all of it or the quantity given: its error, or each credit as [bill, amount].
+function credited({returnId, returnItemSeqId}, billIds, quantity = null) {
+    const request = {returnId, lineList: [{returnItemSeqId, quantity}]}
+    const preview = as("ap", R + "preview#ReturnSettlement", request)
+    const settled = as("ap", R + "settle#Return", {...request, previewVersion: preview.previewVersion, operationKey: key()})
+    return preview.error || settled.error || Array.from(settled.creditInvoiceIds).map(invoiceId => {
+        const memo = one("mantle.account.invoice.Invoice", {invoiceId})
+        return [billIds.indexOf(memo.creditForInvoiceId), toDecimal(memo.invoiceTotal).toNumber()]
+    })
+}
 const appliedMatch = invoiceId => one("mantle.account.invoice.InvoiceMatch", {invoiceId, statusId: "ImApplied"})
 const openHolds = invoiceId => rows("mantle.account.invoice.InvoiceHold", {invoiceId}).filter(row => !row.releasedDate)
 const returnOf = () => svc(R + "create#ReturnFromOrder", {orderId: ids.orderId, orderPartSeqId: "01"}).returnId
@@ -556,28 +582,42 @@ feature("two of three dozen received by the piece match a bill of two dozen, not
     }
 })
 
-// three dozen billed with a discount under their line and sent back, a dozen credited at a time: each credit is of its
-// dozen's price and share of the discount, and together they are what was billed
-feature("dozens sent back are credited in full one at a time, whatever the discount under their line", {
+// a dozen billed with a discount under its line and sent back, a third of it credited at a time: each credit is of its share of
+// the price and of the discount, and together they are what was billed
+feature("a dozen sent back is credited in full a third at a time, with the discount under its line", {
     when() {
-        return {credited: [0.03, 0.6, 3].map(discount => {
-            const source = received(3, {productId: prefix + "_PIECE", quantityUomId: prefix + "_dz", pieces: 36})
-            const taken = {itemTypeEnumId: "ItemDiscount", quantity: 1, unitAmount: -discount}
-            svc("create#mantle.order.OrderItem", {...taken, orderId: source.orderId, orderPartSeqId: "01", parentItemSeqId: source.orderItemSeqId})
-            const {invoiceId} = svc("mantle.account.InvoiceServices.create#EntireOrderPartInvoice", {orderId: source.orderId, orderPartSeqId: "01"})
-            approve(invoiceId)
-            const {returnId, returnItemSeqId} = sentBack(source, 36, "RrspCredit")
-            svc("create#mantle.order.return.ReturnItem", {returnId, parentItemSeqId: returnItemSeqId, statusId: "ReturnShipped",
-                itemTypeEnumId: "ItemDiscount", returnQuantity: 1, returnPrice: -discount})
-            const request = {returnId, lineList: [{returnItemSeqId, quantity: 12}]}
-            return [1, 2, 3].map(() => {
-                const {previewVersion} = as("ap", R + "preview#ReturnSettlement", request)
-                const settled = as("ap", R + "settle#Return", {...request, previewVersion, operationKey: key()})
-                return settled.error || toDecimal(one("mantle.account.invoice.Invoice", {invoiceId: settled.creditInvoiceIds[0]}).invoiceTotal).toNumber()
-            })
-        })}
+        const source = received(1, {productId: prefix + "_PIECE", unitAmount: 10, quantityUomId: prefix + "_dz", pieces: 12})
+        const {orderItemSeqId} = svc("create#mantle.order.OrderItem", {orderId: source.orderId, orderPartSeqId: "01",
+            parentItemSeqId: source.orderItemSeqId, itemTypeEnumId: "ItemDiscount", quantity: 1, unitAmount: -3})
+        const {invoiceId} = svc("mantle.account.InvoiceServices.create#EntireOrderPartInvoice", {orderId: source.orderId, orderPartSeqId: "01"})
+        approve(invoiceId)
+        const sent = sentBack(source, 12, "RrspCredit")
+        svc("create#mantle.order.return.ReturnItem", {returnId: sent.returnId, parentItemSeqId: sent.returnItemSeqId, orderId: source.orderId,
+            orderItemSeqId, statusId: "ReturnShipped", itemTypeEnumId: "ItemDiscount", returnQuantity: 1, returnPrice: -3})
+        return {credits: [1, 2, 3].map(() => credited(sent, [invoiceId], 4))}
     },
-    then({credited}) {
-        credited == [[4.99, 4.99, 4.99], [4.8, 4.8, 4.8], [4, 4, 4]]
+    then({credits}) {
+        credits == [[[0, 2.33]], [[0, 2.34]], [[0, 2.33]]]
+    }
+})
+
+// three billed one by one with 0.17, 0.17 and 0.16 off, two sent back with 0.33 off: a credit's share of a discount and its
+// bill's are rounded apart, and the credit takes the bill's
+feature("a supplier return credits each bill to the cent of the discount it billed", {
+    when() {
+        const source = received(3, {unitAmount: 10})
+        const {orderItemSeqId} = svc("create#mantle.order.OrderItem", {orderId: source.orderId, orderPartSeqId: "01",
+            parentItemSeqId: source.orderItemSeqId, itemTypeEnumId: "ItemDiscount", quantity: 1, unitAmount: -0.5})
+        const billIds = billed(source, [[1, 10, 0.17], [1, 10, 0.17], [1, 10, 0.16]], orderItemSeqId)
+        const back = (quantity, returnPrice) => {
+            const sent = sentBack(source, quantity, "RrspCredit")
+            svc("create#mantle.order.return.ReturnItem", {returnId: sent.returnId, parentItemSeqId: sent.returnItemSeqId, orderId: source.orderId,
+                orderItemSeqId, statusId: "ReturnShipped", itemTypeEnumId: "ItemDiscount", returnQuantity: 1, returnPrice})
+            return credited(sent, billIds)
+        }
+        return {credits: [back(2, -0.33), back(1, -0.17)]}
+    },
+    then({credits}) {
+        credits == [[[0, 9.83], [1, 9.83]], [[2, 9.84]]]
     }
 })

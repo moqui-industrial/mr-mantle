@@ -971,8 +971,8 @@ when every item is handled, the shipment ShipDelivered when every source is. It 
   and the invoice's are rounded apart and may differ by a cent or two, so the credit of the last of an invoice's line takes
   the last of the adjustment the invoice has, and the credits of the line come to what the invoice billed;
   a credit's unit is at most the billed unit price; a line asked twice is refused (`DUPLICATE_LINE`).
-- A supplier return makes one credit per item and bill, its adjustments netted in by quantity, through
-  `create#InvoiceCreditMemo` linked to the bill (a payable draft),
+- A supplier return makes one credit per item and bill, its adjustments netted in by quantity (the credit of the last of a
+  bill's line takes the bill's own last cents of them, as above), through `create#InvoiceCreditMemo` linked to the bill (a payable draft),
   links the billing to the bill line and the PO receipt, and queues the bill's match re-evaluation.
 - An item settled for all it authorizes is completed with its children (`complete#ReturnItem`); a receiptless one first
   has its remainder closed (ReturnReceived).

@@ -420,15 +420,31 @@ function spread(amount, parts, currencyUomId) {
         return own
     })
 }
+// What a billing link came to.
+const linkMoney = (row, currencyUomId) => row.partAmount != null ? dec(row.partAmount) : partMoney(row, currencyUomId)
+// The cents by which what so many invoices billed of an adjustment may differ from a credit's share of it: they are rounded apart.
+const centsApart = (count, currencyUomId) => lineUnits.smallest(currencyUomId).multiply(Math.max(2, count))
+// What each bill of an order line has left of the adjustments under the line, by invoice: what it billed of them, less what the
+// credits of its line took, into which they are netted. Null where no bill has any of them.
+function adjustmentsLeft(item, under, scope, currencyUomId) {
+    const billed = under.flatMap(child => billingsOf(child.orderId, child.orderItemSeqId, scope))
+    if (!billed.length) return null
+    const left = {}
+    const add = (invoiceId, money) => (left[invoiceId] = (left[invoiceId] || zero()).add(money))
+    for (const row of billed) add(row.invoiceId, linkMoney(row, currencyUomId))
+    for (const row of creditsOf(item.orderId, item.orderItemSeqId, scope)) {
+        const credit = one("mantle.account.invoice.InvoiceItem", {invoiceId: row.invoiceId, invoiceItemSeqId: row.invoiceItemSeqId})
+        add(row.originalInvoiceId, linkMoney(row, currencyUomId).subtract(partMoney(credit, currencyUomId)))
+    }
+    return left
+}
 // The credit of a line's adjustment (discount, charge, tax) over the invoices that billed the adjustment: with each part of
 // the line's credit its share, as far as that part's invoice billed as much of it, and the rest where some of it is left.
-// An invoice's share and a credit's are rounded apart and may differ by a cent or two. So the part that credits the last of an
+// An invoice's share and a credit's may differ by a cent or two (centsApart). So the part that credits the last of an
 // invoice's line (whole(invoiceId)) takes the last the invoice has of the adjustment, and what no invoice billed is left off:
 // the credits of an invoice's line come to what it billed. A larger difference is no rounding and stays the return's.
 function adjustmentParts(child, amount, parts, scope, currencyUomId, given, whole) {
-    const money = row => row.partAmount != null
-        ? dec(row.partAmount)
-        : ec.l10n.roundCurrency(dec(row.quantity).multiply(dec(row.amount)), currencyUomId)
+    const money = row => linkMoney(row, currencyUomId)
     const billed = []
     for (const row of billingsOf(child.orderId, child.orderItemSeqId, scope)) {
         const known = billed.find(line => line.invoiceId === row.invoiceId)
@@ -454,7 +470,7 @@ function adjustmentParts(child, amount, parts, scope, currencyUomId, given, whol
         if (line) line.given = line.given.add(taken)
         return wanted.subtract(taken)
     }
-    const cents = lineUnits.smallest(currencyUomId).multiply(Math.max(2, billed.length))
+    const cents = centsApart(billed.length, currencyUomId)
     const rounding = value => value.abs().compare(cents) <= 0
     let rest = zero()
     // all that is left: each invoice's own, also where a later one billed some of it back
@@ -716,11 +732,19 @@ function plan(p, lock) {
             assetReceiptId: row.assetReceiptId
         })
     }
+    // whether an invoice's billing of a line is credited in full with this settlement
+    const whole = (row, invoiceId) => {
+        const {units, originals} = lines[row.orderId + ":" + row.orderItemSeqId]
+        return originals.filter(own => own.invoiceId === invoiceId)
+            .every(own => units.covers(units.stock(own.credited.quantity), units.stock(own.quantity)))
+    }
     // An item's adjustments (discount, tax) follow its credit or refund: each settlement credits the adjustment's total
     // times the share of the item credited so far, rounded, less what it credited before, so settling one unit at a
     // time never credits more than the whole. A supplier credit nets them into the line's credit of each bill, which is
     // linked to the bill line; a replacement carries none, as it credits nothing.
     if (scope.supplierReturn) {
+        // what this settlement credits of a line's adjustments on a bill before another item of the same line
+        const given = {}
         for (const line of lineRows) {
             const parent = items.find(item => item.returnItemSeqId === line.returnItemSeqId)
             const parentRow = itemRows.find(row => row.returnItemSeqId === line.returnItemSeqId)
@@ -728,13 +752,28 @@ function plan(p, lock) {
             for (const part of parts) part.total = partMoney(part, currencyUomId)
             if (dec(parent.returnQuantity).isZero()) continue
             const shareOf = quantity => min(toDecimal(1), quantity.divide(dec(parent.returnQuantity)).setScale(9, "HALF_UP"))
-            for (const child of children.filter(row => row.parentItemSeqId === line.returnItemSeqId)) {
+            const under = children.filter(row => row.parentItemSeqId === line.returnItemSeqId)
+            for (const child of under) {
                 const childTotal = dec(child.returnQuantity ?? 1).multiply(dec(child.returnPrice))
                 const now = ec.l10n
                     .roundCurrency(childTotal.multiply(shareOf(parentRow.creditedQuantity.add(line.quantity))), currencyUomId)
                     .subtract(ec.l10n.roundCurrency(childTotal.multiply(shareOf(parentRow.creditedQuantity)), currencyUomId))
                 line.amount = line.amount.add(now)
                 spread(now, parts, currencyUomId).forEach((own, index) => (parts[index].total = parts[index].total.add(own)))
+            }
+            // the last of a bill's line takes the last cents the bill has of them, as adjustmentParts() does
+            const left = adjustmentsLeft(parentRow, under, scope, currencyUomId)
+            for (const part of left ? parts : []) {
+                const bill = parentRow.orderId + ":" + parentRow.orderItemSeqId + ":" + part.originalInvoiceId
+                let own = part.total.subtract(partMoney(part, currencyUomId))
+                const off = dec(left[part.originalInvoiceId]).subtract(dec(given[bill])).subtract(own)
+                if (whole(parentRow, part.originalInvoiceId) &&
+                    off.abs().compare(centsApart(Object.keys(left).length, currencyUomId)) <= 0) {
+                    own = own.add(off)
+                    part.total = part.total.add(off)
+                    line.amount = line.amount.add(off)
+                }
+                given[bill] = dec(given[bill]).add(own)
             }
             if (parts.some(part => part.total.compare(0) <= 0))
                 denied("CREDIT_CAP_EXCEEDED", "Return item " + line.returnItemSeqId + " has no billed amount left to credit")
@@ -751,17 +790,14 @@ function plan(p, lock) {
                 toDecimal(1),
                 parentRow.creditedQuantity.add(line.quantity).divide(dec(parent.returnQuantity)).setScale(9, "HALF_UP")
             )
-            // whether an invoice's billing of the line is credited in full with this settlement
-            const {units, originals} = lines[parentRow.orderId + ":" + parentRow.orderItemSeqId]
-            const whole = invoiceId => originals.filter(own => own.invoiceId === invoiceId)
-                .every(own => units.covers(units.stock(own.credited.quantity), units.stock(own.quantity)))
             for (const child of children.filter(row => row.parentItemSeqId === line.returnItemSeqId)) {
                 const childTotal = dec(child.returnQuantity ?? 1).multiply(dec(child.returnPrice))
                 const before = ownBillings
                     .filter(row => row.returnItemSeqId === child.returnItemSeqId)
                     .reduce((total, row) => total.add(dec(row.quantity).multiply(dec(row.amount))), zero())
                 const due = ec.l10n.roundCurrency(childTotal.multiply(share), currencyUomId).subtract(before)
-                const parts = adjustmentParts(child, due, billings[line.returnItemSeqId], scope, currencyUomId, given, whole)
+                const parts = adjustmentParts(child, due, billings[line.returnItemSeqId], scope, currencyUomId, given,
+                    invoiceId => whole(parentRow, invoiceId))
                 if (!parts.length) continue
                 const amount = partsMoney(parts, currencyUomId)
                 billings[child.returnItemSeqId] = parts
