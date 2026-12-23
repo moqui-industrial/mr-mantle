@@ -784,17 +784,22 @@ function findOperations(p) {
 // ===== get#SubcontractOrder =====
 // An order as Manufacturing reads it (crosscut §3.6 Manufacturing row): a subcontract purchase order with a service line of
 // an operation of a run the user sees, or a sales order a run of theirs supplies; its header and each item with its
-// production links (a service line's run and operation, with what was accepted; a sales line's supplying runs). Prices only
-// for a price reader (a purchase) or a price viewer (a sale).
+// production links (a service line's run and operation, with what was accepted; a sales line's supplying runs). Only the
+// parts the user's organizations buy or sell are read, whatever a run names as its demand. Prices only for a price reader (a
+// purchase) or a price viewer (a sale).
 function order(p) {
     requireAny(readPermissions)
     const userScope = facilityScope.scope("MANUFACTURING")
     const header = blank(p.orderId) ? null : one(HEADER, {orderId: p.orderId})
     if (!header) denied("RECORD_UNAVAILABLE", "Order " + (p.orderId || "") + " is not available")
-    const items = rows(ITEM, {orderId: header.orderId}).sort((a, b) =>
-        String(a.orderItemSeqId).localeCompare(String(b.orderItemSeqId))
+    const allParts = rows(PART, {orderId: header.orderId})
+    const parts = allParts.filter(
+        part => facilityScope.owns(userScope, part.customerPartyId) || facilityScope.owns(userScope, part.vendorPartyId)
     )
-    const parts = rows(PART, {orderId: header.orderId})
+    const partIds = parts.map(part => part.orderPartSeqId)
+    const items = rows(ITEM, {orderId: header.orderId})
+        .filter(item => partIds.includes(item.orderPartSeqId))
+        .sort((a, b) => String(a.orderItemSeqId).localeCompare(String(b.orderItemSeqId)))
     const visibleRun = workEffortId => {
         try {
             return production().runOf(userScope, workEffortId)
@@ -855,7 +860,7 @@ function order(p) {
         if (prices) Object.assign(row, {unitAmount: text(item.unitAmount), currencyUomId: header.currencyUomId || null})
         return row
     })
-    // an order linked to none of the user's runs is not Manufacturing's to show
+    // an order linked to none of the user's runs, or of other organizations, is not Manufacturing's to show
     if (!linkedCount) denied("RECORD_UNAVAILABLE", "Order " + header.orderId + " is not available")
     const part = parts[0] || {}
     return {
@@ -872,7 +877,9 @@ function order(p) {
         entryDateText: dateText(header.entryDate),
         placedDateText: dateText(header.placedDate),
         currencyUomId: prices ? header.currencyUomId || null : null,
-        grandTotal: prices && header.grandTotal != null ? text(header.grandTotal) : null,
+        // the total of the whole order, so only with every part of it
+        grandTotal:
+            prices && header.grandTotal != null && parts.length === allParts.length ? text(header.grandTotal) : null,
         items: itemRows,
         priceRead: prices
     }

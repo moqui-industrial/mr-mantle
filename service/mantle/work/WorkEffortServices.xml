@@ -70,6 +70,13 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <service verb="clone" noun="WorkEffort">
+        <description>A copy of a work effort, with its items when deepClone is true. A person's call copies one the user sees
+            (RECORD_UNAVAILABLE): a project by get#ProjectAccess, a template by get#ProjectTemplates, a task by get#TaskAccess, an
+            event by check#EventAccess and a production run by its organization; and the copy is of the same kind, and one the
+            user may make, for its owner and organization and in its project (WorkAccess.js requireCopy: the rules of
+            create#Project, create#Task, create#Event and create#ProductionRun; a copy beside a work effort the user may change
+            needs no more). Notes and restricted items the user may not see are not copied, nor to another project or its tasks a
+            party the user may not put on it (copiedParties). Mantle's services beneath check their own.</description>
         <in-parameters>
             <parameter name="workEffortId"><description>The new workEffortId unless no baseWorkEffortId is specified then this is
                 the base and a sequenced ID will be generated for the new ID</description></parameter>
@@ -105,6 +112,8 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- a goal is People's, never copied as work (impl-people follow-up 2) -->
             <if condition="workEffort?.workEffortTypeEnumId == 'WetGoal' || workEffortTypeEnumId == 'WetGoal'">
                 <return error="true" message="GOAL_NOT_WORK: A goal is changed in Goals, not as work"/></if>
+            <set field="workAccess" value="component://mr-mantle/service/mantle/work/WorkAccess.js"/>
+            <if condition="!ec.resource.script(workAccess).requireCopy(baseWorkEffortId, context)"><return/></if>
 
             <entity-set value-field="workEffort" include="nonpk" set-if-empty="false"/>
             <if condition="clearDates">
@@ -190,7 +199,7 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <if condition="copyNote"><script><![CDATA[
                 const notes = ec.resource.script('component://mr-mantle/service/mantle/record/RecordNotes.js')
-                for (const row of notes.list('mantle.work.effort.WorkEffort', baseWorkEffortId))
+                for (const row of notes.list('mantle.work.effort.WorkEffort', baseWorkEffortId).filter(notes.writerReader()))
                     notes.create('mantle.work.effort.WorkEffort', workEffortId, {body:row.body, subject:row.subject, contentType:row.contentType,
                         entryDate:row.entryDate, audienceEnumId:row.audienceEnumId || 'RecInternal', noteUserId:row.noteUserId || null,
                         fromPartyId:row.fromPartyId || null})
@@ -198,7 +207,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="copyParty">
                 <entity-find entity-name="mantle.work.effort.WorkEffortParty" list="valueList">
                     <date-filter/><econdition field-name="workEffortId" from="baseWorkEffortId"/></entity-find>
-                <iterate list="valueList" entry="value">
+                <iterate list="ec.resource.script(workAccess).copiedParties(valueList, baseWorkEffortId, workEffortId)" entry="value">
                     <set field="value.workEffortPartyId" from="null"/>
                     <entity-sequenced-id-primary value-field="value"/>
                     <set field="value.workEffortId" from="workEffortId"/>
@@ -238,7 +247,7 @@ along with this software (see the LICENSE.md file). If not, see
 
                 <entity-find entity-name="mantle.work.effort.WorkEffort" list="childList">
                     <econdition field-name="parentWorkEffortId" from="baseWorkEffortId"/></entity-find>
-                <iterate list="childList" entry="child">
+                <iterate list="ec.resource.script(workAccess).copiedItems(childList)" entry="child">
                     <service-call name="mantle.work.WorkEffortServices.clone#WorkEffort"
                             in-map="Object.assign({}, subMap, {baseWorkEffortId:child.workEffortId, parentWorkEffortId:workEffortId})"/>
                 </iterate>
@@ -246,7 +255,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <econdition field-name="rootWorkEffortId" from="baseWorkEffortId"/>
                     <econdition field-name="parentWorkEffortId" operator="is-null"/>
                 </entity-find>
-                <iterate list="childList" entry="child">
+                <iterate list="ec.resource.script(workAccess).copiedItems(childList)" entry="child">
                     <service-call name="mantle.work.WorkEffortServices.clone#WorkEffort"
                             in-map="Object.assign({}, subMap, {baseWorkEffortId:child.workEffortId, parentWorkEffortId:null})"/>
                 </iterate>
@@ -257,10 +266,16 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="update" noun="WorkEffort">
         <description>Changes a work effort's fields as given (Mantle's REST PATCH /workEfforts/{workEffortId}). A goal (People's
             WetGoal, changed through mantle.humanres.ReviewServices alone) is not changed here, nor is a work effort made one
-            (GOAL_NOT_WORK); a work effort that does not exist is refused (WORK_EFFORT_NOT_FOUND).</description>
+            (GOAL_NOT_WORK); a work effort that does not exist is refused (WORK_EFFORT_NOT_FOUND). Called by a person (not
+            through another Mantle service), one they may change, by the rule of its kind (WorkAccess.js requireChange), which
+            keeps its kind, goes only into a project or under a parent they may change too, and gets another owner only as
+            WorkAccess.js takesOwner says.</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <auto-parameters entity-name="mantle.work.effort.WorkEffort" include="nonpk"/>
+            <!-- text, as create#Event takes it (an invitation's <https://...>): each place that shows it escapes it -->
+            <parameter name="workEffortName" allow-html="any"/>
+            <parameter name="description" allow-html="any"/>
         </in-parameters>
         <actions>
             <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="workEffort"/>
@@ -268,12 +283,15 @@ along with this software (see the LICENSE.md file). If not, see
                 <return error="true" message="WORK_EFFORT_NOT_FOUND: Work effort ${workEffortId} not found"/></if>
             <if condition="workEffort.workEffortTypeEnumId == 'WetGoal' || workEffortTypeEnumId == 'WetGoal'">
                 <return error="true" message="GOAL_NOT_WORK: A goal is changed in Goals, not as work"/></if>
+            <!-- who may change it, and where it may go (WorkAccess.js; Mantle's own callers pass) -->
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireWorkUpdate(workEffort, context)"><return/></if>
             <service-call name="update#mantle.work.effort.WorkEffort" in-map="context"/>
         </actions>
     </service>
 
     <service verb="delete" noun="WorkEffort">
-        <description>Delete a work effort if it has nothing related to it.</description>
+        <description>Delete a work effort if it has nothing related to it. Called by a person (not through another Mantle
+            service), one they may change, by the rule of its kind (WorkAccess.js requireChange).</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="parentWorkEffortId"/>
@@ -289,6 +307,8 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="workEffort">
                 <field-map field-name="workEffortId"/></entity-find-one>
             <if condition="!workEffort"><return/></if>
+            <!-- who may delete it (WorkAccess.js; Mantle's own callers pass) -->
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireChange(workEffortId)"><return/></if>
 
             <entity-find entity-name="mantle.work.effort.WorkEffort" list="childWorkEfforts">
                 <econditions combine="or">
@@ -332,7 +352,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="add" noun="WorkEffortParty">
         <description>Adds Party to WorkEffort if no WorkEffortParty already exists for the workEffortId, partyId, and roleTypeId and filtered by fromDate/thruDate.
             Called by a person (not through another Mantle service), a task's party by either rule (WorkAccess.js
-            requirePartyAdd: the projects rule or BOSS Commons', the owner or an assignee), a project's by one who manages it,
+            requirePartyAdd: the projects rule or BOSS Commons', the owner or an assignee), a project's by one who manages it
+            (requireParty: a party they reach, who works for no organization or in the group of organizations they work for),
             a project's milestone or event by one who works in the project, an event of no project by its owner or a party on
             it. A watcher follows a task through CommunicationServices.follow#Record instead.</description>
         <in-parameters>
@@ -354,8 +375,8 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="ec.message.hasError()"><return/></if>
             <service-call name="mantle.smithy.SmithyIssueServices.check#TaskParty" in-map="{workEffortId:workEffortId, partyId:partyId}" disable-authz="true"/>
             <if condition="ec.message.hasError()"><return/></if>
-            <!-- who may add it (WorkAccess.js requirePartyAdd; Mantle's own callers pass) -->
-            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requirePartyAdd(context)"><return/></if>
+            <!-- who may add it (WorkAccess.js requireParty; Mantle's own callers pass) -->
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireParty(context)"><return/></if>
             <!-- the party before the work, as a party merge locks them -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/PeriodGuard.js').lockParties(partyId)</script>
             <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkPeriods.js').lockWork(workEffortId)</script>
@@ -442,8 +463,8 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="replace" noun="WorkEffortParty">
         <description>The party in a role of a work effort: the others in that role end, newPartyId is added unless already there. A
-            user (authorization on, not through another Mantle service) changes a task they may update (TaskServices.get#TaskAccess)
-            and a project they manage (ProjectServices.get#ProjectAccess); see WorkAccess.js.</description>
+            user (authorization on, not through another Mantle service) is checked as add#WorkEffortParty's is (WorkAccess.js
+            requireParty).</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="roleTypeId" required="true"/>
@@ -453,10 +474,10 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
             <if condition="ec.message.hasError()"><return/></if>
-            <!-- who may change it (WorkAccess.js: get#TaskAccess, a project's get#ProjectAccess; Mantle's own callers pass) -->
-            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireChange(workEffortId)"><return/></if>
             <service-call name="mantle.work.ProcessServices.check#ManagedWork" in-map="{workEffortId:workEffortId}"/>
             <if condition="ec.message.hasError()"><return/></if>
+            <!-- who may change it, as add#WorkEffortParty (WorkAccess.js; Mantle's own callers pass) -->
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireParty(context)"><return/></if>
             <service-call name="mantle.smithy.SmithyIssueServices.check#TaskParty" in-map="{workEffortId:workEffortId, partyId:newPartyId}" disable-authz="true"/>
             <if condition="ec.message.hasError()"><return/></if>
             <!-- the party before the work, as a party merge locks them -->
@@ -486,7 +507,8 @@ along with this software (see the LICENSE.md file). If not, see
             Puts a work effort (an activity: a call, email, to-do or meeting) on a record, its full entity name and
             single primary key value. The link is the record's own join when it has one (mantle.request.RequestWorkEffort,
             WikiPageWorkEffort), else a WorkEffortRecord. Linking again changes nothing. With notifyFollowers a new link
-            notifies the record's followers of activities.
+            notifies the record's followers of activities. The record is one the user sees (get#RecordLinkInfo), and the work effort,
+            in a person's call, of a project they work in or one they may change (WorkAccess.js requireWork), as for unlink#.
         </description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
@@ -501,6 +523,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="created" type="Boolean"><description>True when this call wrote the link</description></parameter>
         </out-parameters>
         <actions>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireWork(workEffortId)"><return/></if>
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
             <if condition="ec.message.hasError()"><return/></if>
             <script><![CDATA[
@@ -540,6 +563,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="unlinked" type="Boolean"><description>True when a link row was removed</description></parameter></out-parameters>
         <actions>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireWork(workEffortId)"><return/></if>
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
             <if condition="ec.message.hasError()"><return/></if>
             <script><![CDATA[
@@ -998,7 +1022,8 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <service verb="add" noun="WorkEffortProduct">
-        <description>Add quantity to the current work product of this role, or start a new period when none is active.</description>
+        <description>Add quantity to the current work product of this role, or start a new period when none is active. Called by a
+            person (not through another Mantle service), on a work effort they may change (WorkAccess.js requireChange).</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="productId" required="true"/>
@@ -1015,6 +1040,7 @@ along with this software (see the LICENSE.md file). If not, see
                 P7, F159): refused here but through the owner (WorkProcesses.js asManagedOwner) -->
             <service-call name="mantle.work.ProcessServices.check#ManagedWork" in-map="{workEffortId:workEffortId}"/>
             <if condition="ec.message.hasError()"><return/></if>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireChange(workEffortId)"><return/></if>
             <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkPeriods.js').lockWork(workEffortId)</script>
             <entity-find entity-name="mantle.work.effort.WorkEffortProduct" list="existingWepList">
                 <date-filter/><econdition field-name="workEffortId"/><econdition field-name="productId"/>
@@ -1115,6 +1141,8 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <service verb="create" noun="WorkEffortContent">
+        <description>A file or note on a work effort. Called by a person (not through another Mantle service), on one they see
+            (WorkAccess.js requireContent).</description>
         <in-parameters>
             <auto-parameters entity-name="mantle.work.effort.WorkEffortContent" include="nonpk">
                 <exclude field-name="contentLocation"/></auto-parameters>
@@ -1125,12 +1153,16 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
             <if condition="ec.message.hasError()"><return/></if>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireContent(workEffortId)"><return/></if>
             <service-call name="create#mantle.work.effort.WorkEffortContent" in-map="context" out-map="context"/>
             <if condition="contentFile != null &amp;&amp; contentFile.size &gt; 0">
                 <service-call name="mantle.work.WorkEffortServices.save#WorkEffortContentFile" in-map="context"/></if>
         </actions>
     </service>
     <service verb="update" noun="WorkEffortContent">
+        <description>Changes a file or note of a work effort, which it stays on: a workEffortId given must be its own
+            (CONTENT_UNAVAILABLE). Called by a person (not through another Mantle service), who may change the work effort's files
+            (WorkAccess.js requireContentChange).</description>
         <in-parameters>
             <parameter name="workEffortContentId" required="true"/>
             <auto-parameters entity-name="mantle.work.effort.WorkEffortContent" include="nonpk">
@@ -1140,18 +1172,24 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
             <if condition="ec.message.hasError()"><return/></if>
+            <entity-find-one entity-name="mantle.work.effort.WorkEffortContent" value-field="workEffortContent"/>
+            <if condition="workEffortContent == null || (workEffortId &amp;&amp; workEffortId != workEffortContent.workEffortId)">
+                <return error="true" message="CONTENT_UNAVAILABLE: File is not on this record"/></if>
+            <set field="workEffortId" from="workEffortContent.workEffortId"/>
             <!-- a file a check names as evidence is not changed (impl-maintenance P7, F69: EVIDENCE_PROTECTED) -->
             <service-call name="mantle.work.ProcessServices.check#EvidenceChange" in-map="{workEffortContentId:workEffortContentId}"/>
             <if condition="ec.message.hasError()"><return/></if>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireContentChange(workEffortContent)"><return/></if>
             <if condition="contentFile != null &amp;&amp; contentFile.size &gt; 0">
-                <entity-find-one entity-name="mantle.work.effort.WorkEffortContent" value-field="workEffortContent"/>
                 <service-call name="mantle.work.WorkEffortServices.save#WorkEffortContentFile" out-map="context"
-                        in-map="Object.assign({}, context, {workEffortId:workEffortContent.workEffortId, saveContentLocation:false})"/>
+                        in-map="Object.assign({}, context, {saveContentLocation:false})"/>
             </if>
             <service-call name="update#mantle.work.effort.WorkEffortContent" in-map="context"/>
         </actions>
     </service>
     <service verb="save" noun="WorkEffortContentFile">
+        <description>Stores the bytes of a file of a work effort, which must be its own (CONTENT_UNAVAILABLE). A person is checked as
+            update#WorkEffortContent's is.</description>
         <in-parameters>
             <parameter name="workEffortContentId" required="true"/>
             <parameter name="workEffortId" required="true"/>
@@ -1162,9 +1200,13 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
             <if condition="ec.message.hasError()"><return/></if>
+            <entity-find-one entity-name="mantle.work.effort.WorkEffortContent" value-field="workEffortContent"/>
+            <if condition="workEffortContent == null || workEffortId != workEffortContent.workEffortId">
+                <return error="true" message="CONTENT_UNAVAILABLE: File is not on this record"/></if>
             <!-- a check's evidence and a stored checklist get no new bytes (impl-maintenance P7 review, F69: EVIDENCE_PROTECTED) -->
             <service-call name="mantle.work.ProcessServices.check#EvidenceChange" in-map="{workEffortContentId:workEffortContentId}"/>
             <if condition="ec.message.hasError()"><return/></if>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireContentChange(workEffortContent)"><return/></if>
             <set field="filename" from="contentFile.getName()"/>
             <if condition="ResourceReference.isTextFilename(filename)"><then>
                 <set field="contentRoot" from="ec.factory.getConfValue('mantle@content-root') || 'dbresource://mantle/content'"/>

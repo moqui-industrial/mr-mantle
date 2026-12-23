@@ -1563,20 +1563,7 @@ function requirePersonAddressCheck(p) {
             orders().coversAddress(p.orderId, contactMechId) || (!blank(p.partyId) && orders().coversParty(p.orderId, p.partyId))
     if (!covered) {
         if (!blank(p.partyId) || !blank(p.facilityId)) partyNotes.requireContactEdit(p.partyId, p.facilityId)
-        else {
-            const owners = [...partyIds.map(partyId => [partyId, null]), ...facilityIds.map(facilityId => [null, facilityId])]
-            if (!owners.length) unavailable()
-            const editable = owners.some(([partyId, facilityId]) => {
-                try {
-                    partyNotes.requireContactEdit(partyId, facilityId)
-                    return true
-                } catch (error) {
-                    if (!lib.reasonCode(error)) throw error
-                    return false
-                }
-            })
-            if (!editable) denied("PERMISSION_DENIED", "Address " + contactMechId + " is not one you may change")
-        }
+        else partyNotes.requireMechEdit(contactMechId)
     }
     // the party or facility named, once its right is checked, must own the address
     if (!blank(p.partyId) && !partyIds.includes(p.partyId)) unavailable()

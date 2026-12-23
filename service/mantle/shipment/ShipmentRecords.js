@@ -56,23 +56,22 @@ function storeParty(p) {
 // The statuses of a shipment not yet shipped, whose addresses may change (the owner's Q6, mr-moqui plans/Big-Reviews1.md 2.1)
 const UNSHIPPED = ["ShipInput", "ShipScheduled", "ShipPicked", "ShipPacked"]
 const segmentsOf = shipmentId => rows("mantle.shipment.ShipmentRouteSegment", {shipmentId})
-// Whether an address may be the shipment's: a current address of its to or from party, of a facility of its route segments,
-// or the replacement of the address it had (ContactMech.replacesContactMechId, a correction).
-function addressAllowed(shipment, contactMechId, replaces = null) {
+const facilityIdsOf = shipmentId =>
+    segmentsOf(shipmentId)
+        .flatMap(segment => [segment.originFacilityId, segment.destinationFacilityId])
+        .filter(Boolean)
+// Whether an address (or a phone number) may be the shipment's: a current one of its to or from party, of a facility of its
+// route segments, or the replacement of the address it had (ContactMech.replacesContactMechId, a correction).
+function addressAllowed(shipment, contactMechId, replaces = null, facilityIds = facilityIdsOf(shipment.shipmentId)) {
     for (const partyId of [shipment.toPartyId, shipment.fromPartyId].filter(Boolean))
         if (rows("mantle.party.contact.PartyContactMech", {partyId, contactMechId}).some(row => lib.active(row))) return true
-    const facilities = new Set(
-        segmentsOf(shipment.shipmentId)
-            .flatMap(segment => [segment.originFacilityId, segment.destinationFacilityId])
-            .filter(Boolean)
-    )
-    for (const facilityId of facilities)
+    for (const facilityId of new Set(facilityIds))
         if (rows("mantle.facility.FacilityContactMech", {facilityId, contactMechId}).some(row => lib.active(row))) return true
     return !!replaces && one("mantle.party.contact.ContactMech", {contactMechId})?.replacesContactMechId === replaces
 }
 function requireAddress(shipment, contactMechId, replaces = null) {
     if (!addressAllowed(shipment, contactMechId, replaces))
-        denied("ADDRESS_UNAVAILABLE", "Address " + contactMechId + " is not of the shipment's parties or facilities")
+        denied("ADDRESS_UNAVAILABLE", "Address or phone " + contactMechId + " is not of the shipment's parties or facilities")
 }
 // An address on the shipment's route segments: on each segment with replacesContactMechId on a side, that side; with
 // setOrigin or setDest, that side of the segment named and of each segment with no address on it yet (when nothing is
@@ -143,13 +142,17 @@ function storeAddress(p) {
     if (!partyId || ![shipment.toPartyId, shipment.fromPartyId].includes(partyId))
         denied("PARTY_UNAVAILABLE", "Party " + (partyId || "") + " is not the shipment's")
     // the shipping address and phone only, the address changed only when the shipment goes to or from it now; anything else
-    // is the party's own (requirePartyEdit)
+    // is the party's own (requirePartyEdit; PartyContacts.requireOwn for the ids)
     const partyNotes = ec.resource.script("component://mr-mantle/service/mantle/party/PartyNotes.js")
     const currentIds = segmentsOf(shipment.shipmentId)
         .flatMap(segment => [segment.originPostalContactMechId, segment.destPostalContactMechId])
         .filter(Boolean)
     const {contact, extras} = partyNotes.shipToContact(info, currentIds)
-    if (extras.length && lib.personCall()) partyNotes.requirePartyEdit(partyId)
+    if (extras.length && lib.personCall()) {
+        partyNotes.requirePartyEdit(partyId)
+        const {requireOwn} = ec.resource.script("component://mr-mantle/service/mantle/party/PartyContacts.js")
+        requireOwn(partyId, {...contact, postalContactMechId: null})
+    }
     const stored = call("mantle.party.ContactServices.store#PartyContactInfo", Object.assign(contact, {partyId}))
     if (!stored.postalContactMechId) return {shipmentRouteSegmentSeqIds: []}
     const out = setAddress({
@@ -179,9 +182,25 @@ const SEGMENT_ADDRESSES = [
     "originPostalContactMechId",
     "destPostalContactMechId",
     "originTelecomContactMechId",
-    "destTelecomContactMechId"
+    "destTelecomContactMechId",
+    "returnPostalContactMechId"
 ]
 const SEGMENT_FACILITIES = ["originFacilityId", "destinationFacilityId"]
+// Whether a phone given is named by the address of its side, the one given or the one the segment has
+function phoneOfAddress(field, p, segment = null) {
+    const addressField = field.replace("Telecom", "Postal")
+    if (addressField === field) return false
+    const {namesPhone} = ec.resource.script("component://mr-mantle/service/mantle/party/PartyContacts.js")
+    return namesPhone(p[addressField] ?? segment?.[addressField], p[field])
+}
+const internal = partyId => !blank(partyId) && !!one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
+// A from or to party given for a shipment: one the user reads (PartyNotes.readable: PARTY_UNAVAILABLE), whose addresses the
+// shipment may then take, and no internal organization but the user's
+function requireShipmentParty(partyId) {
+    ec.resource.script("component://mr-mantle/service/mantle/party/PartyNotes.js").readable(partyId)
+    if (internal(partyId) && !facilityScope.owns(posting.scope(), partyId))
+        denied("PARTY_UNAVAILABLE", "Organization " + partyId + " is not available")
+}
 function requirePersonUpdate(p) {
     if (!lib.personCall()) return
     posting.requirePermission(WORK)
@@ -205,15 +224,7 @@ function requirePersonUpdate(p) {
                 "SHIPMENT_PARTY_FIXED",
                 "Shipment " + shipment.shipmentId + " is " + shipment.statusId + "; its " + field + " stays"
             )
-        const partyId = blank(p[field]) ? null : String(p[field])
-        // a party the user reads (PartyNotes.readable: PARTY_UNAVAILABLE), whose addresses the shipment may then take
-        if (partyId) ec.resource.script("component://mr-mantle/service/mantle/party/PartyNotes.js").readable(partyId)
-        if (
-            partyId &&
-            one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"}) &&
-            !facilityScope.owns(posting.scope(), partyId)
-        )
-            denied("PARTY_UNAVAILABLE", "Organization " + partyId + " is not available")
+        if (!blank(p[field])) requireShipmentParty(String(p[field]))
     }
     const facilities = SEGMENT_FACILITIES.filter(changed)
     const addresses = SEGMENT_ADDRESSES.filter(changed)
@@ -222,8 +233,99 @@ function requirePersonUpdate(p) {
         denied("SHIPMENT_SHIPPED", "Shipment " + shipment.shipmentId + " is " + shipment.statusId + "; its addresses stay")
     const userScope = posting.scope()
     for (const field of facilities) if (!blank(p[field])) posting.facility(userScope, String(p[field]))
-    for (const field of ["originPostalContactMechId", "destPostalContactMechId"])
-        if (addresses.includes(field) && !blank(p[field])) requireAddress(shipment, String(p[field]))
+    for (const field of addresses.filter(name => !blank(p[name])))
+        if (!phoneOfAddress(field, p, segment)) requireAddress(shipment, String(p[field]))
+}
+// create#Shipment's check for a person's call (Find Shipment's New, REST): one of the warehouse permissions; a new shipment in
+// Input; from or to a facility of the user's organizations, or with none one of those organizations as its from or to party
+// (FACILITY_REQUIRED); its parties (requireShipmentParty) and its addresses and phones, of those parties or facilities. It
+// joins no work effort here: a picklist takes a shipment by its own services.
+function requirePersonCreate(p) {
+    if (!lib.personCall()) return
+    posting.requirePermission(WORK)
+    if (!blank(p.statusId) && p.statusId !== "ShipInput")
+        denied("STATUS_FLOW", "A new shipment is in Input; its status changes through its own actions")
+    if (["shipWorkEffortId", "receiveWorkEffortId", "assemblyWorkEffortId"].some(field => !blank(p[field])))
+        denied("WORK_PATH", "A shipment is put on a picklist or an assembly by its own services")
+    const userScope = posting.scope()
+    const [origin, destination] = SEGMENT_FACILITIES.map(field => (blank(p[field]) ? null : posting.facility(userScope, String(p[field]))))
+    const parties = {
+        fromPartyId: blank(p.fromPartyId) ? origin?.ownerPartyId || null : String(p.fromPartyId),
+        toPartyId: blank(p.toPartyId) ? destination?.ownerPartyId || null : String(p.toPartyId)
+    }
+    const partyIds = Object.values(parties).filter(Boolean)
+    partyIds.forEach(requireShipmentParty)
+    if (!origin && !destination && !partyIds.some(internal))
+        denied("FACILITY_REQUIRED", "Choose the facility the shipment leaves from or arrives at")
+    const facilityIds = [origin?.facilityId, destination?.facilityId].filter(Boolean)
+    for (const field of SEGMENT_ADDRESSES.filter(name => !blank(p[name])))
+        if (!phoneOfAddress(field, p) && !addressAllowed(parties, String(p[field]), null, facilityIds))
+            denied("ADDRESS_UNAVAILABLE", "Address " + p[field] + " is not of the shipment's parties or facilities")
+}
+// The shipment for a person's call that changes it by hand, with the permission (or one of the list): of a facility of the
+// user's organizations (shipmentOf), or, where its route has no facility, from or to one of those organizations or for an
+// order of theirs (a drop shipment). Null for Mantle's own callers beneath, which pass.
+function requirePersonWork(shipmentId, permission = WORK) {
+    if (!lib.personCall()) return null
+    posting.requirePermission(permission)
+    if (blank(shipmentId) || facilityIdsOf(shipmentId).length) return shipmentOf(shipmentId, false)
+    const shipment = one("mantle.shipment.Shipment", {shipmentId})
+    const orderIds = [...new Set(rows("mantle.shipment.ShipmentItemSource", {shipmentId}).map(row => row.orderId))].filter(Boolean)
+    const orders = orderIds.map(orderId => one("mantle.order.OrderHeader", {orderId}))
+    const userScope = posting.scope()
+    const own = [shipment?.fromPartyId, shipment?.toPartyId]
+        .concat(orders.flatMap(order => [order?.organizationPartyId, order?.buyerOrganizationPartyId]))
+        .some(partyId => internal(partyId) && facilityScope.owns(userScope, partyId))
+    if (!shipment || !own) denied("RECORD_UNAVAILABLE", "Shipment " + shipmentId + " is not available")
+    return shipment
+}
+// Whether a shipment comes in, by its type
+function incoming(shipment) {
+    const type = blank(shipment.shipmentTypeEnumId) ? null : one("moqui.basic.Enumeration", {enumId: shipment.shipmentTypeEnumId})
+    return !!type && (type.enumId === "ShpTpIncoming" || type.parentEnumId === "ShpTpIncoming")
+}
+// The facilities given for an order's shipment, of the user's organizations
+function requirePersonFacilities(facilityIds) {
+    if (!lib.personCall()) return
+    const userScope = posting.scope()
+    for (const facilityId of facilityIds) if (!blank(facilityId)) posting.facility(userScope, String(facilityId))
+}
+// The same for a shipment not yet shipped (put on a picklist)
+function requirePersonOpen(shipmentId, permission = WORK) {
+    const shipment = requirePersonWork(shipmentId, permission)
+    if (shipment && !UNSHIPPED.includes(shipment.statusId))
+        denied("SHIPMENT_SHIPPED", "Shipment " + shipmentId + " is " + shipment.statusId)
+}
+// create#ShipmentItem and update#ShipmentItem: what is on a shipment changes until it ships, on an incoming one until it is
+// delivered.
+function requirePersonItems(shipmentId) {
+    const shipment = requirePersonWork(shipmentId)
+    if (!shipment || UNSHIPPED.includes(shipment.statusId) || (shipment.statusId === "ShipShipped" && incoming(shipment))) return
+    denied("SHIPMENT_SHIPPED", "Shipment " + shipmentId + " is " + shipment.statusId + "; its items stay")
+}
+// ship#Shipment and deliver#Shipment: SHIPMENT_SHIP, or for an incoming shipment STOCK_RECEIVE too
+function requirePersonShip(shipmentId) {
+    const shipment = requirePersonWork(shipmentId, ["SHIPMENT_SHIP", "STOCK_RECEIVE"])
+    if (shipment && !incoming(shipment)) posting.requirePermission("SHIPMENT_SHIP")
+}
+// What update#ShipmentPackageAndRouteSeg takes from a person's call: the package's box, weight, amounts and tracking codes. Its
+// label is the gateway's (request#ShipmentLabels), and its tracking status a carrier's or a recorded delivery's
+// (record#PackageDelivery). Mantle's own callers beneath give every field.
+const PACKAGE_FIELDS = [
+    ...["shipmentId", "shipmentPackageSeqId", "shipmentRouteSegmentSeqId", "shipmentBoxTypeId", "weight", "weightUomId"],
+    ...["boxNumber", "estimatedAmount", "trackingCode", "returnTrackingCode"]
+]
+function packageUpdate(p) {
+    if (!lib.personCall()) return p
+    requirePersonWork(p.shipmentId, ["SHIPMENT_PACK", "SHIPMENT_SHIP"])
+    return Object.fromEntries(Object.entries(p).filter(([name]) => PACKAGE_FIELDS.includes(name)))
+}
+// A shipment's file changed by a person: the shipment the file is on
+function requirePersonContent(shipmentContentId) {
+    if (!lib.personCall()) return
+    const content = blank(shipmentContentId) ? null : one("mantle.shipment.ShipmentContent", {shipmentContentId})
+    if (!content) denied("RECORD_UNAVAILABLE", "File " + (shipmentContentId || "") + " is not available")
+    requirePersonWork(content.shipmentId)
 }
 // pack#ShipmentProduct's check for a person's call (a screen, REST, an app's service; EntityLib.personCall): the warehouse
 // pack permission (SHIPMENT_PACK) and a shipment of a facility of the user's organizations; Mantle's own callers beneath
@@ -284,8 +386,7 @@ function requirePersonReceive(shipmentId, facilityId, ownerPartyId) {
     if (!access.systemAdmin()) {
         if (GUARDED_RECEIPTS[type])
             denied("RECEIPT_PATH", "Shipment " + shipmentId + " is received through " + GUARDED_RECEIPTS[type])
-        const typeEnum = blank(type) ? null : one("moqui.basic.Enumeration", {enumId: type})
-        if (!typeEnum || (typeEnum.enumId !== "ShpTpIncoming" && typeEnum.parentEnumId !== "ShpTpIncoming"))
+        if (!incoming(shipment))
             denied("SHIPMENT_NOT_INCOMING", "Shipment " + shipmentId + " is not an incoming shipment")
     }
     const destination =
@@ -297,13 +398,10 @@ function requirePersonReceive(shipmentId, facilityId, ownerPartyId) {
     const userScope = posting.scope()
     posting.facility(userScope, blank(facilityId) ? destination : facilityId)
     // an owner of the user's organizations, or one outside the install (a supplier's consignment stock, as Receive Item
-    // offers); another internal organization's is not the user's to name
-    if (
-        !blank(ownerPartyId) &&
-        !facilityScope.owns(userScope, ownerPartyId) &&
-        one("mantle.party.PartyRole", {partyId: ownerPartyId, roleTypeId: "OrgInternal"})
-    )
-        denied("RECORD_UNAVAILABLE", "Owner " + ownerPartyId + " is not available")
+    // offers), as receive#Asset takes it
+    ec.resource
+        .script("component://mr-mantle/service/mantle/product/StockScope.js")
+        .requireReceiptOwner(userScope.organizationPartyIds, ownerPartyId)
 }
 // cancel#Shipment's check for a person's call: one of the warehouse permissions of a shipment's work and a shipment of a
 // facility of the user's organizations (its first origin, else its last destination; a drop shipment, which passes through
@@ -350,6 +448,14 @@ function wasUndelivered(shipmentId) {
     coversAddress,
     followOrderAddress,
     requirePersonUpdate,
+    requirePersonCreate,
+    requirePersonWork,
+    requirePersonOpen,
+    requirePersonFacilities,
+    requirePersonItems,
+    requirePersonShip,
+    requirePersonContent,
+    packageUpdate,
     requirePersonPack,
     requirePersonPackSource,
     requirePersonPackIssuance,

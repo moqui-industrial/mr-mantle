@@ -11,12 +11,12 @@ feature("Sales Order Time Check", {
 
         const startTime = Date.now()
         for (let i = 0; i < numOrders; i++) {
-            login("joe@public.com")
+            login("john.doe")
 
             const productStoreId = "POPC_DEFAULT"
             const productStore = ec.entity.find("mantle.product.store.ProductStore").condition("productStoreId", productStoreId).useCache(true).one()
             const currencyUomId = productStore.defaultCurrencyUomId
-            const customerPartyId = ec.user.userAccount.partyId
+            const customerPartyId = "CustJqp"
 
             const addOut1 = call("mantle.order.OrderServices.add#OrderProductQuantity",
                     { productId: 'DEMO_1_1', quantity: 1, customerPartyId: customerPartyId,

@@ -65,6 +65,16 @@ along with this software (see the LICENSE.md file). If not, see
             <script>postalAddressList.forEach(ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js').withoutAccessCode)</script>
             <entity-find entity-name="mantle.party.contact.PartyContactMechTelecomNumber" list="telecomNumberList">
                 <date-filter/><econdition field-name="partyId" from="shippingPartyId"/></entity-find>
+            <!-- without the private contacts of an employee (party/PersonPrivacy.js), but always with the return's own -->
+            <script>{
+                const {shownContacts} = ec.resource.script('component://mr-mantle/service/mantle/party/PersonPrivacy.js')
+                const offered = (rows, ownId) => {
+                    const shown = new Set(shownContacts(rows).map(row => row.contactMechId))
+                    return Array.from(rows).filter(row => row.contactMechId === ownId || shown.has(row.contactMechId))
+                }
+                postalAddressList = offered(postalAddressList, returnHeader.postalContactMechId)
+                telecomNumberList = offered(telecomNumberList, returnHeader.telecomContactMechId)
+            }</script>
 
             <set field="salesOrderIdSet" from="[]"/>
             <set field="replacementOrderIdSet" from="[]"/>
@@ -163,6 +173,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- a person's call: the return's side in its organization, its customer's own made open, or a receiver in a
                 facility of the return's organization (ReturnHeaders.js requirePersonWrite) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js').requirePersonWrite({vendorPartyId, customerPartyId, statusId: statusId || null, facilityId: facilityId || null}, {customerOwn: true, isNew: true})</script>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js').requirePersonContacts(context)</script>
             <set field="visitId" from="ec.user.visitId"/>
             <service-call name="create#mantle.order.return.ReturnHeader" in-map="context" out-map="context"/>
         </actions>
@@ -190,6 +201,8 @@ along with this software (see the LICENSE.md file). If not, see
                 will check actual fulfillment when adding items -->
             <if condition="!(['OrderApproved', 'OrderSent', 'OrderCompleted'].includes(orderPart.statusId))">
                 <return error="true" message="Order in status ${orderPart.statusId} cannot be returned"/></if>
+            <!-- a person's call: an address or phone given is the other party's, or the part's (ReturnHeaders.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js').requirePersonContacts(context, orderPart)</script>
 
             <set field="customerPartyId" from="orderPart.customerPartyId"/>
             <set field="vendorPartyId" from="orderPart.vendorPartyId"/>

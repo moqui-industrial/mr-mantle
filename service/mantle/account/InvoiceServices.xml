@@ -162,6 +162,9 @@ along with this software (see the LICENSE.md file). If not, see
                 </econditions>
                 <order-by field-name="appliedDate"/>
             </entity-find>
+            <!-- without payroll's for a user who is not shown it, as BOSS's invoice page -->
+            <set field="paymentApplicationList" from="ec.resource.script('component://mr-mantle/service/mantle/account/PayrollOrigin.js')
+                    .visibleRows(Array.from(paymentApplicationList), {invoice: ['invoiceId', 'toInvoiceId'], payment: ['paymentId', 'toPaymentId']})"/>
             <!-- get payments with reverse from/to parties that might be applied to this invoice -->
             <entity-find entity-name="mantle.account.payment.Payment" list="unappliedPaymentList" limit="50">
                 <econdition field-name="fromPartyId" from="invoice.toPartyId"/>
@@ -954,6 +957,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- if is an adjustment or Invoice.statusId outside of certain values call other services with different
                 constraints (rather than just returning an error) -->
             <if condition="invoiceItem.isAdjustment == 'Y'"><then>
+                <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('adjustmentChange', context)</script>
                 <service-call name="mantle.account.InvoiceServices.update#InvoiceItemAdjustment" in-map="context" out-map="context"/>
             </then><else-if condition="ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceOrganizations.js').editable(invoice)">
                 <service-call name="update#mantle.account.invoice.InvoiceItem" in-map="context" out-map="context"/>
@@ -983,7 +987,8 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="update" noun="InvoiceItemAdjustment">
         <description>An adjustment line (reposted by its SECA). Called by a person, the side's edit permission in the user's
-            organization (InvoiceWorkflow.js legacyEdit, as update#InvoiceItem).</description>
+            organization (InvoiceWorkflow.js legacyEdit, as update#InvoiceItem), and for a changed amount, type or account the
+            checks of adjust#Invoice.</description>
         <in-parameters>
             <parameter name="invoiceId" required="true"/>
             <parameter name="invoiceItemSeqId" required="true"/>
@@ -1000,11 +1005,12 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="invoiceItem.isAdjustment != 'Y'">
                 <return error="true" message="Invoice Item with ID ${invoiceId}:${invoiceItemSeqId} is not an Adjustment item"/></if>
 
+            <set field="origTotal" from="toDecimal(invoiceItem.amount ?? 0).multiply(invoiceItem.quantity ?? 1)"/>
+            <set field="newTotal" from="toDecimal(amount != null ? amount : (invoiceItem.amount ?? 0)).multiply(quantity != null ? quantity : (invoiceItem.quantity ?? 1))"/>
+            <set field="amountDiff" from="newTotal.subtract(origTotal)"/>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('adjustmentChange', context)</script>
             <!-- make sure doesn't make unpaid total negative -->
-            <if condition="(amount != null &amp;&amp; (invoiceItem.amount == null || toDecimal(amount).compare(invoiceItem.amount) != 0)) || (quantity != null &amp;&amp; (invoiceItem.quantity == null || toDecimal(quantity).compare(invoiceItem.quantity) != 0))">
-                <set field="origTotal" from="toDecimal(invoiceItem.amount ?? 0).multiply(invoiceItem.quantity ?? 1)"/>
-                <set field="newTotal" from="toDecimal(amount != null ? amount : (invoiceItem.amount ?? 0)).multiply(quantity != null ? quantity : (invoiceItem.quantity ?? 1))"/>
-                <set field="amountDiff" from="newTotal.subtract(origTotal)"/>
+            <if condition="!amountDiff.isZero()">
                 <service-call name="mantle.account.InvoiceServices.get#InvoiceTotal" in-map="{invoiceId:invoiceId}" out-map="totalOut"/>
                 <if condition="totalOut.unpaidTotal.add(amountDiff).compare(0) &lt; 0">
                     <return error="true" message="Adjustment item ${invoiceId}:${invoiceItemSeqId} amount difference of ${amountDiff} would make Unpaid Total less than zero"/></if>
@@ -1088,6 +1094,10 @@ along with this software (see the LICENSE.md file). If not, see
             transaction for the change as the invoice is already posted.
 
             Relevant item types include: Write-off, Prompt Payment Discount, Late Payment Charge, Return (before paid)
+
+            Called by a person: the side's edit permission in the user's organization, INVOICE_APPROVE for a reduction above
+            the organization's write-off tolerance (ADJUSTMENT_APPROVAL_REQUIRED), and no increase of an approved bill where
+            its organization's bills need an approval (APPROVAL_REQUIRED; InvoiceWorkflow.js adjustment).
         </description>
         <in-parameters>
             <parameter name="invoiceId" required="true"/>
@@ -1105,6 +1115,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="invoiceItemSeqId"/></out-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('adjustment', context)</script>
             <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="invoice"/>
             <if condition="!(['InvoiceFinalized', 'InvoiceSent', 'InvoiceAcked', 'InvoiceApproved'].includes(invoice.statusId))">
                 <return error="true" message="Invoices may only be adjusted in the Finalized, Sent, or Acknowledged statuses for receivables, and the Approved status for payables; invoice ${invoiceId} is in status ${invoice.status?.description}"/></if>
@@ -1129,15 +1140,20 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <service verb="create" noun="EntireOrderPartInvoice">
-        <!-- Invoice based on OrderPart (for non-shipping orders or orders invoiced before shipping) -->
+        <description>An invoice of an order part (for non-shipping orders or orders invoiced before shipping). Called by a person,
+            the checks of create#InvoiceFromSource: PAYABLE_EDIT (a purchase, its order approved) or RECEIVABLE_EDIT in the
+            order's organization; the lines are the order's, a bill stays a draft (approve#Payable approves it) and a sale's
+            invoice is finalized by the guarded change (InvoiceWorkflow.js requestedState).</description>
         <in-parameters>
             <parameter name="orderId" required="true"/>
             <parameter name="orderPartSeqId" required="true"/>
             <parameter name="statusId"><description>If specified after create set to this statusId (always created
-                initially in InvoiceInProcess or InvoiceIncoming, so there must be a transition to specified status).</description></parameter>
+                initially in InvoiceInProcess or InvoiceIncoming, so there must be a transition to specified status). Called by a
+                person: InvoiceFinalized, of a sale, only.</description></parameter>
             <parameter name="invoiceDate" type="Timestamp" default="ec.user.nowTimestamp"/>
             <parameter name="partialOrderItemList" type="List"><description>If specified used instead of all items in
-                the OrderPart. Must be a list of OrderItem EntityValue objects in the OrderPart.</description>
+                the OrderPart. Must be a list of OrderItem EntityValue objects in the OrderPart. For Mantle's own services: refused in
+                a person's call.</description>
                 <parameter name="orderItem" type="Map"><auto-parameters entity-name="mantle.order.OrderItem" include="all"/></parameter>
             </parameter>
         </in-parameters>
@@ -1152,6 +1168,8 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="orderHeader?.orderPurposeEnumId == 'OrpSalesQuoteTemplate'">
                 <return error="true" message="QUOTE_TEMPLATE: Order ${orderId} is a quote template; invoice the orders of its quotes"/></if>
             <if condition="orderPart == null"><return error="true" message="Order ${orderId} part ${orderPartSeqId} not found"/></if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/Payables.js').execute('orderPartRequest',
+                {orderId, orderPartSeqId, partialOrderItemList})</script>
 
             <set field="toPartyId" from="orderPart.customerPartyId"/>
             <entity-find entity-name="mantle.order.OrderPartParty" list="billToList">
@@ -1227,7 +1245,8 @@ along with this software (see the LICENSE.md file). If not, see
             </iterate>
 
             <!-- update Invoice status to statusId passed in -->
-            <if condition="statusId"><script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceOrganizations.js').change({invoiceId,statusId})</script></if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('requestedState',
+                {invoiceId, statusId})</script>
 
             <!-- try to apply order payments to new invoices -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/account/GroupPayment.js')
@@ -1238,11 +1257,14 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- Invoices based on Shipment -->
     <!-- hemp: mr-mantle:process/InvoiceShipment -->
     <service verb="create" noun="SalesShipmentInvoices">
+        <description>The invoices of a shipment, one for each order part and bill-to. Called by a person, the side's edit
+            permission in each invoice's organization, and the status as create#EntireOrderPartInvoice takes it.</description>
         <!-- transaction=cache note: called by SECA and combined with other service that don't support tx cache so can't -->
         <in-parameters>
             <parameter name="shipmentId" required="true"/>
             <parameter name="statusId"><description>If specified after create set to this statusId (always created
-                initially in InvoiceInProcess, so there must be a transition to specified status).</description></parameter>
+                initially in InvoiceInProcess, so there must be a transition to specified status). Called by a person:
+                InvoiceFinalized, of a sale, only.</description></parameter>
             <parameter name="invoiceDate" type="Timestamp"><description>Defaults to Shipment packedDate or now.</description></parameter>
 
             <!-- for reuse for purchase orders, represent the differences between sales and purchase order shipments -->
@@ -1683,10 +1705,11 @@ along with this software (see the LICENSE.md file). If not, see
             </iterate>
 
             <!-- set invoice status -->
-            <if condition="statusId &amp;&amp; statusId != 'InvoiceInProcess'"><iterate list="Object.values(invoiceIdByOrderPartIdMap)" entry="invoiceId">
-                <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceOrganizations.js').change({invoiceId,statusId})</script>
-            </iterate></if>
-            
+            <iterate list="Object.values(invoiceIdByOrderPartIdMap)" entry="invoiceId">
+                <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('requestedState',
+                    {invoiceId, statusId})</script>
+            </iterate>
+
             <!-- apply order payments to new invoices -->
             <if condition="applyPayments">
                 <iterate list="Object.entries(invoiceIdByOrderPartIdMap)" entry="invoiceIdByOrderIdEntry">
@@ -1707,11 +1730,13 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <!-- hemp: mr-mantle:process/TakeInBill -->
     <service verb="create" noun="PurchaseShipmentInvoices">
+        <description>The bills of an incoming shipment (create#SalesShipmentInvoices by its receipts). Called by a person,
+            PAYABLE_EDIT in each bill's organization, and the bills stay drafts (approve#Payable approves one).</description>
         <in-parameters>
             <parameter name="shipmentId" required="true"/>
             <parameter name="statusId"><description>If specified after create set to
                 this statusId (always created initially in InvoiceInProcess, so there must be a transition to specified
-                status).</description></parameter>
+                status). For Mantle's own services: refused in a person's call.</description></parameter>
             <parameter name="invoiceDate" type="Timestamp"><description>Defaults to Shipment packedDate or now.</description></parameter>
             <parameter name="acceptedOnly" type="Boolean" default="false"><description>Bill accepted received quantity only,
                 with no leftover, charge or service line (create#SalesShipmentInvoices).</description></parameter>
@@ -1725,7 +1750,9 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="handleIssuances" from="false"/>
                 <set field="applyPayments" from="false"/>
                 <set field="handleReceipts" from="true"/>
-                <service-call name="mantle.account.InvoiceServices.create#SalesShipmentInvoices" in-map="context" out-map="context"/>
+                <!-- the status is set below, by this service's own caller: a person's or a Mantle service's -->
+                <service-call name="mantle.account.InvoiceServices.create#SalesShipmentInvoices" out-map="context"
+                        in-map="Object.assign({}, context, {statusId:null})"/>
                 <set field="invoiceIdList" from="Object.values(invoiceIdByOrderPartIdMap ?? {})"/>
                 <!-- accepted quantity only: a receipt with nothing accepted leaves no empty draft bill -->
                 <if condition="acceptedOnly">
@@ -1745,6 +1772,10 @@ along with this software (see the LICENSE.md file). If not, see
                     <set field="invoiceIdList" from="invoiceIdList.filter((id) =&gt; ec.entity.find('mantle.account.invoice.Invoice')
                         .condition('invoiceId', id).one() != null)"/>
                 </if>
+                <iterate list="invoiceIdList" entry="madeInvoiceId">
+                    <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('requestedState',
+                        {invoiceId:madeInvoiceId, statusId})</script>
+                </iterate>
             </if>
         </actions>
     </service>
@@ -1801,6 +1832,12 @@ along with this software (see the LICENSE.md file). If not, see
 
     <!-- hemp: mr-mantle:process/BillApprovedTime -->
     <service verb="create" noun="ProjectInvoiceItems">
+        <description>A project's time billed to its client (RaprClient), with its expenses, or a worker's time billed to its vendor
+            (RaprVendor), on a new invoice or a draft given. A person's call needs a project the user sees or one of an
+            organization they bill for (PROJECT_UNAVAILABLE), RECEIVABLE_EDIT or PAYABLE_EDIT in the organization that bills it,
+            and a draft between the same parties; one's own time, and the workers' time of one who manages money and the project,
+            need no such permission. Mantle's services
+            beneath check their own.</description>
         <in-parameters>
             <parameter name="invoiceId"><description>If specified add item(s) to this Invoice. If empty an Invoice will be created.</description></parameter>
             <parameter name="workEffortId" required="true"/>
@@ -1845,6 +1882,8 @@ along with this software (see the LICENSE.md file). If not, see
             </entity-find>
             <set field="billFromWep" from="billFromList?.length ? billFromList[0] : null"/>
             <set field="vendorPartyId" from="billFromWep?.partyId"/>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/TimeBillingAccess.js').requireBilling({workEffortId,
+                organizationPartyId:vendorPartyId, workerPartyId, ratePurposeEnumId, invoiceId})</script>
 
             <if condition="workerPartyId">
                 <entity-find-one entity-name="mantle.party.PartyDetail" value-field="workerParty">
@@ -2030,6 +2069,8 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <service verb="create" noun="WorkerInvoiceItems">
+        <description>A worker's time billed to an organization, on a new invoice or a draft given. A person's call as
+            create#ProjectInvoiceItems for a worker: PAYABLE_EDIT in the organization, or one's own time on a project.</description>
         <in-parameters>
             <parameter name="workerPartyId" required="true"/>
             <parameter name="vendorPartyId" required="true"><description>Matches TimeEntry.vendorPartyId, a Project Vendor or Employer</description></parameter>
@@ -2042,6 +2083,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="timesheetId"><description>If specified get TimeEntry records constrained on it.</description></parameter>
         </in-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/TimeBillingAccess.js').requireBilling({workEffortId,
+                organizationPartyId:vendorPartyId, workerPartyId, ratePurposeEnumId:'RaprVendor', invoiceId})</script>
             <entity-find-one entity-name="mantle.party.PartyDetail" value-field="workerParty">
                 <field-map field-name="partyId" from="workerPartyId"/></entity-find-one>
             <!-- is worker an employee? -->
@@ -2087,6 +2130,9 @@ along with this software (see the LICENSE.md file). If not, see
 
     <!-- InvoiceItems based on TimeEntry -->
     <service verb="create" noun="TimeEntryInvoiceItems">
+        <description>The lines of time entries on an invoice. A person's call needs a draft invoice the user may change
+            (InvoiceWorkflowLib.writeInvoice), whose organization's time alone is billed, and, when a project is given, one the user
+            sees or one of an organization they bill for.</description>
         <in-parameters>
             <parameter name="invoiceId" required="true"/>
             <parameter name="workEffortId"><description>If specified filter TimeEntry query by the specified WorkEffort and all WorkEfforts matching on rootWorkEffortId (for projects, etc) or parentWorkEffortId</description></parameter>
@@ -2118,6 +2164,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="invoiceItemCreatedCount" type="Long"/>
         </out-parameters>
         <actions>
+            <set field="billingAccess" value="component://mr-mantle/service/mantle/account/TimeBillingAccess.js"/>
+            <set field="vendorPartyId" from="ec.resource.script(billingAccess).requireEntryBilling({invoiceId, workEffortId, vendorPartyId, ratePurposeEnumId})"/>
             <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="workEffort"/>
             <entity-find-one entity-name="mantle.party.PartyDetail" value-field="workerParty">
                 <field-map field-name="partyId" from="workerPartyId"/></entity-find-one>
@@ -2161,6 +2209,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="vendorPartyId" ignore-if-empty="true" or-null="true"/>
                 <order-by field-name="fromDate"/>
             </entity-find>
+            <if condition="vendorPartyId &amp;&amp; !workEffortId">
+                <set field="timeEntryList" from="ec.resource.script(billingAccess).billedBy(timeEntryList, vendorPartyId)"/></if>
             <!-- approvedOnly: the entries whose timesheet is approved -->
             <if condition="approvedOnly">
                 <set field="candidateSheetIds" from="Array.from(new Set(Array.from(timeEntryList).map((te) => te.timesheetId).filter((id) => id)))"/>
@@ -2669,11 +2719,15 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="unpay" noun="Invoice">
+        <description>Take back what each payment applied to the invoice and set it back to unpaid, or cancel it with statusId
+            InvoiceCancelled (cancel#Invoice). Refused before anything changes for a user who is not shown one of the
+            payments (payroll's, PAYMENT_UNAVAILABLE).</description>
         <in-parameters>
             <parameter name="invoiceId" required="true"/>
             <parameter name="statusId"/>
         </in-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/PayrollOrigin.js').requireUnpay(invoiceId)</script>
             <!-- check/update the status -->
             <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="invoice" for-update="true"/>
             <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceOrganizations.js').unpay(invoiceId, statusId)</script>
@@ -4223,7 +4277,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="asPdf" type="Boolean" default="false"/>
             <parameter name="projectBilling" type="Boolean" default="false"/>
             <parameter name="templateLocation"><description>An html.fancy template in place of the one the settings
-                name.</description></parameter>
+                name: one of Mantle's own, or the settings' (INVOICE_PRINT_INVALID otherwise).</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="printHtml"/>
@@ -4245,7 +4299,15 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="mantle.account.InvoiceServices.get#InvoicePrintInfo" in-map="{invoiceId:invoiceId}"
                     out-map="printInfo" disable-authz="true"/>
             <set field="defaultTemplate" value="component://mr-mantle/template/account/Invoice.print.html.fancy"/>
+            <!-- the template runs as server script: only the one the store's or organization's setting names or one of Mantle's
+                own, and a setting's only when it is a component's file (TemplateLocation.js) -->
+            <set field="locations" from="ec.resource.script('component://mr-mantle/service/mantle/record/TemplateLocation.js')"/>
+            <if condition="templateLocation &amp;&amp; !locations.print(templateLocation, printInfo.templateLocation)">
+                <return error="true" message="INVOICE_PRINT_INVALID: Choose the invoice print the organization or its store has configured"/></if>
             <set field="templateLocation" from="templateLocation || printInfo.templateLocation"/>
+            <if condition="templateLocation &amp;&amp; !locations.componentFile(templateLocation)">
+                <log level="warn" message="The invoice print setting of ${scope.organizationPartyId} names no component's file; invoice ${invoiceId} is printed with the default template"/>
+                <set field="templateLocation" from="null"/></if>
             <set field="templateLocation" from="String(templateLocation || '').endsWith('.html.fancy') ? templateLocation :
                 defaultTemplate"/>
             <!-- the organization issues a receivable, a customer credit too; the vendor issues a payable -->
@@ -4318,8 +4380,8 @@ along with this software (see the LICENSE.md file). If not, see
             job tries what a missed run left; each destination's later outcome is find#InvoiceDeliveries', and a sent message
             is filed in InvoiceEmailMessage. A bad address is named in recipientResults and the others are queued. The
             operation key is claimed before anything is issued; the same operationKey and request answers the first result
-            (with its deliveries), another request with it is refused. A caller with its own print of the invoice names it in
-            printLocation, which Mantle renders. When the organization has a published Billing site, the email carries the
+            (with its deliveries), another request with it is refused. A caller may name another print in printLocation: the one
+            the organization or its store has configured, or one of Mantle's own (INVOICE_PRINT_INVALID otherwise). When the organization has a published Billing site, the email carries the
             invoice's pay link (issue#InvoiceAccess). Refuses a stale lastUpdatedStamp or sourceVersion, a payable, and a user
             without RECEIVABLE_EDIT.</description>
         <in-parameters>
@@ -4338,7 +4400,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="attachmentVersions" type="Map"/>
             <parameter name="printLocation"><description>The print to send in place of get#InvoiceOutput's: a screen
                 (.xml), rendered as html-print with invoiceId and organizationPartyId, or an html.fancy template, rendered
-                over get#InvoicePrintInfo as get#InvoiceOutput renders its own. A location, never HTML.</description></parameter>
+                over get#InvoicePrintInfo as get#InvoiceOutput renders its own. A location, never HTML: a component's file
+                that is the OrgTemplateInvoicePrint or the store's PsstTemplateInvoicePrint setting, or Mantle's own.</description></parameter>
             <parameter name="projectBilling" type="Boolean" default="false"><description>Use project-scoped output
                 authority: the invoice's side editor must see a linked project. The print screen is the organization's
                 OrgTemplateProjectInvoicePrint setting: used when printLocation is empty, and a printLocation given must
@@ -4370,6 +4433,15 @@ along with this software (see the LICENSE.md file). If not, see
                 <if condition="printLocation &amp;&amp; (!String(printLocation).endsWith('.xml') || printLocation != projectPrint.settingValue)">
                     <return error="true" message="PROJECT_INVOICE_PRINT_INVALID: Choose the configured project invoice print screen"/>
                 </if>
+            </if>
+            <!-- a print runs as server script: a component's file, the configured one or one of Mantle's own (TemplateLocation.js) -->
+            <if condition="printLocation">
+                <if condition="!projectBilling">
+                    <service-call name="mantle.account.InvoiceServices.get#InvoicePrintInfo" in-map="{invoiceId:invoiceId}"
+                            out-map="configuredPrint" disable-authz="true"/></if>
+                <if condition="!ec.resource.script('component://mr-mantle/service/mantle/record/TemplateLocation.js')
+                        .print(printLocation, projectBilling ? projectPrint.settingValue : configuredPrint?.templateLocation)">
+                    <return error="true" message="INVOICE_PRINT_INVALID: Choose the invoice print the organization or its store has configured"/></if>
             </if>
             <if condition="!scope.receivable">
                 <return error="true" message="INVOICE_DIRECTION_INVALID: Only a customer invoice is sent here"/></if>

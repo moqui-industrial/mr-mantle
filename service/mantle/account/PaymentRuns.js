@@ -1114,4 +1114,15 @@ function requirePersonPayment(p) {
         p
     )
 }
-;({execute: run, version, supplierBank, requireMethods, requirePersonUpdate, requirePersonPayment})
+// authorize#SinglePayment's check for a person's call (Order Detail, Edit Payment, REST), of the payment it found as the user:
+// PAYMENT_EDIT, or for an order's payment who may edit the order. Answers whether the caller names the gateway themselves: an
+// instance administrator only, for anyone else it is the payment's, its method's or its store's.
+function personAuthorize(payment) {
+    if (!ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js").personCall()) return true
+    if (!has("PAYMENT_EDIT")) {
+        if (!payment.orderId) denied("PERMISSION_DENIED", "PAYMENT_EDIT is required")
+        ec.resource.script("component://mr-mantle/service/mantle/order/OrderNotes.js").requirePersonEdit(payment.orderId, payment.orderPartSeqId)
+    }
+    return ec.resource.script("component://mr-mantle/service/mantle/party/Identity.js").scope().all === true
+}
+;({execute: run, version, supplierBank, requireMethods, requirePersonUpdate, requirePersonPayment, personAuthorize})
