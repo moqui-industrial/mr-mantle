@@ -205,7 +205,7 @@ feature(
                 requestId,
                 productId: product,
                 quantity: 4,
-                maximumAmount: 60,
+                maximumAmount: 50,
                 costCenterId: costCenter
             })
             const badCostCenter = run(state.requester, R + "store#PurchaseRequestItem", {
@@ -239,6 +239,12 @@ feature(
                 quantity: 5,
                 changeReason: "One more"
             })
+            // so does the most to pay for the line
+            const limit = run(state.requester, R + "store#PurchaseRequestItem", {
+                requestId,
+                requestItemSeqId: line.requestItemSeqId,
+                maximumAmount: 60
+            })
             const stale = run(state.approver, R + "decide#PurchaseRequestApproval", {
                 requestId,
                 sourceRevision: submitted.sourceRevision
@@ -257,6 +263,18 @@ feature(
                 message
             })
             const item = one("mantle.request.RequestItem", {requestId, requestItemSeqId: line.requestItemSeqId})
+            // the buyer of an approved line sends it as it is with its cost centre
+            const bought = run(state.buyer, R + "store#PurchaseRequestItem", {
+                requestId,
+                requestItemSeqId: line.requestItemSeqId,
+                productId: product,
+                description: item.description,
+                quantity: 5,
+                quantityUomId: item.quantityUomId,
+                requiredByDate: item.requiredByDate,
+                maximumAmount: 60,
+                costCenterId: costCenter
+            })
             const audit = rows("moqui.entity.EntityAuditLog", {
                 changedEntityName: "mantle.request.RequestItem",
                 pkPrimaryValue: requestId,
@@ -283,10 +301,12 @@ feature(
                 notified,
                 requesterDecides,
                 changed,
+                limit,
                 stale,
                 refusedNoReason,
                 approved,
                 item,
+                bought,
                 audit,
                 link,
                 requirement,
@@ -310,11 +330,13 @@ feature(
             r.requesterDecides.error.includes("PERMISSION_DENIED")
             r.changed.error == ""
             r.changed.sourceRevision > r.submitted.sourceRevision
+            r.limit.sourceRevision > r.changed.sourceRevision
             r.stale.error.includes("STALE_REVISION")
             r.refusedNoReason.error.includes("REASON_REQUIRED")
             r.approved.error == ""
             r.item.quantityUomId == "OTH_ea"
             r.item.costCenterId == costCenter
+            r.bought.error == ""
             r.audit.some(row => row.changeReason == "One more")
             r.link.length == 1
             r.requirement.statusId == "RqmtStApproved"

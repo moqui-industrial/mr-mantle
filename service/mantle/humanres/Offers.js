@@ -298,7 +298,8 @@ function differs(row, field, value) {
 // A new offer of an application at Interview or Offer (APPLICATION_STAGE), one open offer at a time (OFFER_OPEN), drafted by a
 // recruiter with PEOPLE_RECRUIT_EDIT or an HR editor of the employer; or a change of one's terms at the revision read, while a
 // draft, waiting or approved (OFFER_LOCKED otherwise): changed terms make a waiting or approved offer a draft again and supersede
-// its approval. Pay terms only with PAYROLL_VIEW and PAYROLL_EDIT of the employer (PERMISSION_DENIED); terms not given are kept.
+// its approval, and who changed them, as who drafted it, does not decide it. Pay terms only with PAYROLL_VIEW and PAYROLL_EDIT
+// of the employer (PERMISSION_DENIED); terms not given are kept.
 function storeOffer(p) {
     const userScope = people.scopeOf()
     let offer = null
@@ -362,6 +363,7 @@ function storeOffer(p) {
             "create#" + OFFER,
             Object.assign({}, merged, {statusId: "OfrDraft", createdDate: ec.user.nowTimestamp, createdByUserId: ec.user.userId})
         ).employmentOfferId
+        approvals().contribute(OFFER, employmentOfferId, {creator: true})
         if (application.statusId === "EaInterview")
             call("update#" + APPLICATION, {
                 employmentApplicationId: application.employmentApplicationId,
@@ -377,6 +379,8 @@ function storeOffer(p) {
     if (offer.statusId !== "OfrDraft")
         Object.assign(update, {statusId: "OfrDraft", statusId_changeReason: "Terms changed", approvedDate: null})
     call("update#" + OFFER, Object.assign({employmentOfferId: offer.employmentOfferId}, update))
+    // who changed the terms or the pay is a contributor, who does not decide the offer
+    approvals().contribute(OFFER, offer.employmentOfferId)
     approvals().recordChanged(offerKind, offer.employmentOfferId)
     return {employmentOfferId: offer.employmentOfferId, statusId: update.statusId || offer.statusId, changed: true}
 }

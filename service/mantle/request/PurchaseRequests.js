@@ -37,7 +37,16 @@ const REQUEST = "mantle.request.Request",
     COMMITMENT = "mantle.other.budget.BudgetCommitment"
 const purchaseType = "RqtPurchase"
 // the line fields whose change is the request's revision (audit-logged with "true", F57)
-const revisionFields = ["productId", "quantity", "quantityUomId", "requiredByDate", "supplierPartyId", "costCenterId"]
+const revisionFields = [
+    "productId",
+    "description",
+    "quantity",
+    "quantityUomId",
+    "requiredByDate",
+    "maximumAmount",
+    "supplierPartyId",
+    "costCenterId"
+]
 const editableStatuses = ["ReqDraft", "ReqSubmitted"]
 const closedStatuses = ["ReqCompleted", "ReqCancelled"]
 const liveRequirementStatuses = ["RqmtStApproved", "RqmtStOrdered"]
@@ -208,6 +217,14 @@ function create(p) {
     return {requestId: created.requestId}
 }
 
+// Whether a value given for a line's field is the one it has: an amount by its value, a date by its time, else as text.
+function sameValue(field, given, current) {
+    if (blank(given) || blank(current)) return blank(given) && blank(current)
+    if (field === "quantity" || field === "maximumAmount") return dec(given).compare(dec(current)) === 0
+    if (field === "requiredByDate") return ms(given) === ms(current)
+    return String(given) === String(current)
+}
+
 // store#PurchaseRequestItem: a line of a draft or submitted request (new, or changed), or on an approved request the
 // buyer's supplier and cost centre of a line still to source.
 function storeItem(p) {
@@ -227,8 +244,9 @@ function storeItem(p) {
         // an approved line keeps its demand: a buyer chooses its supplier or cost centre for sourcing
         requirePermission("PURCHASE_ORDER_EDIT")
         if (!item) denied("REQUEST_CLOSED", "Purchase request " + pr.requestId + " is approved; add a line on a new request")
-        const fixed = ["productId", "quantity", "quantityUomId", "requiredByDate", "maximumAmount"].filter(
-            field => given(field) && !blank(p[field]) && String(p[field]) !== String(item[field] ?? "")
+        // an emptied field is a change of it too; an empty quantity is not one, as it is kept below
+        const fixed = ["productId", "description", "quantity", "quantityUomId", "requiredByDate", "maximumAmount"].filter(
+            field => given(field) && !(field === "quantity" && blank(p.quantity)) && !sameValue(field, p[field], item[field])
         )
         if (fixed.length)
             denied("REQUEST_APPROVED", "An approved line keeps its " + fixed.join(", ") + "; cancel and request again")
@@ -287,7 +305,7 @@ function storeItem(p) {
     // a submitted request changed goes back to its approvers at its new revision; earlier decisions no longer count
     if (
         status === "ReqSubmitted" &&
-        Object.keys(changes).some(field => revisionFields.includes(field) || field === "maximumAmount")
+        Object.keys(changes).some(field => revisionFields.includes(field))
     )
         approvals().notify(requestSource(purchaseRequest(pr.requestId)))
     return {requestId: pr.requestId, requestItemSeqId, sourceRevision: revisionOf(pr.requestId)}
