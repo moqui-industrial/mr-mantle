@@ -45,6 +45,10 @@ along with this software (see the LICENSE.md file). If not, see
         <action>releases the order</action>
     </activity>
     <break/>
+    <activity id="aw3ed" actors="OrderClerk">
+        <condition>While the order is not approved yet</condition>
+        <action>changes its products, delivery, terms and payments as the customer asks</action>
+    </activity>
     <activity id="ageeo" actors="OrderClerk Customer">
         <condition>If a product is short</condition>
         <action>agree to wait, to take a substitute or to leave it out</action>

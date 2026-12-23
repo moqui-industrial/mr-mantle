@@ -295,15 +295,25 @@ feature("the import makes the items, their parents, labels, release and sprints;
     },
 })
 
-feature("the same file again: the rows already imported are skipped, or updated", {
+feature("the same file again: the rows already imported are skipped, or updated, and their owner is told of them in one notice", {
     when() {
         const skipped = call(`${IMPORT}.import#WorkItems`, { fileText: jiraCsv, rootWorkEffortId: "PIM" })
-        const changed = jiraCsv.replace("Receipt email,Task,To Do", "Receipt email and SMS,Task,In Progress")
+        const changed = jiraCsv.replace("Receipt email,Task,To Do", "Receipt email and SMS,Task,In Progress").replace("Card, then", "Card first, then")
+        ec.resource.script("component://mr-mantle/test/ServiceGrants.js").workItemScreen("PIM_SCREEN")
+        call("create#moqui.security.UserGroupMember", { userGroupId: "PIM_SCREEN", userId: "EX_JOHN_DOE", fromDate: "0" })
+        for (const key of ["PJ-3", "PJ-5"]) call("mantle.work.WorkEffortServices.add#WorkEffortParty", { workEffortId: byKey(key).workEffortId, partyId: "EX_JOHN_DOE",
+            roleTypeId: "Assignee", statusId: "WeptAssigned" })
+        ec.user.logoutLocal()
+        ec.artifactExecution.disableAuthz()
         const updated = call(`${IMPORT}.import#WorkItems`, { fileText: changed, rootWorkEffortId: "PIM", existingPolicy: "update" })
-        return { skipped, updated, receipt: byKey("PJ-5"), count: ec.entity.find("mantle.work.effort.WorkEffort").condition("rootWorkEffortId", "PIM")
+        assert(ec.factory.waitWorkerPoolEmpty(50), "The notices were not sent")
+        const notices = Array.from(ec.entity.find("moqui.security.user.NotificationMessageByUser").condition({ userId: "EX_JOHN_DOE", topic: "WorkItemChanged" }).list(),
+            (row) => JSON.parse(row.messageJson)).filter((row) => JSON.stringify(row).includes("Receipt email and SMS"))
+        return { notices, skipped, updated, receipt: byKey("PJ-5"), count: ec.entity.find("mantle.work.effort.WorkEffort").condition("rootWorkEffortId", "PIM")
             .condition("workEffortTypeEnumId", "WetTask").count() }
     },
-    then({ skipped, updated, receipt, count }) {
+    then({ notices, skipped, updated, receipt, count }) {
+        notices.map((row) => [row.itemCount, row.itemList.map((item) => item.workEffortId).sort()]) == [[2, [byKey("PJ-3").workEffortId, receipt.workEffortId].sort()]]
         skipped.createdCount == 0
         skipped.skippedCount == 4
         skipped.failedCount == 1
@@ -311,5 +321,33 @@ feature("the same file again: the rows already imported are skipped, or updated"
         receipt.workEffortName == "Receipt email and SMS"
         receipt.statusId == "WeInProgress"
         count == 4
+    },
+})
+
+feature("a release and a sprint completed with items still open tell their assignee of the moves in one notice each", {
+    when() {
+        const items = ["PJ-3", "PJ-5"].map((key) => byKey(key).workEffortId).sort()
+        const plan = (name, type) => call(`${PS}.create#${name}`, { rootWorkEffortId: "PIM", workEffortName: `PIM ${name}` }).workEffortId
+        const planned = [[plan("Release"), "WeatRelease"], [plan("Sprint"), "WeatSprint"]]
+        for (const [planWorkEffortId, assocTypeEnumId] of planned)
+            for (const workEffortId of items) call(`${TASK}.set#TaskPlanItem`, { workEffortId, assocTypeEnumId, planWorkEffortId })
+        call("update#mantle.work.effort.WorkEffort", { workEffortId: planned[1][0], statusId: "WeInProgress" })
+        const told = () => {
+            assert(ec.factory.waitWorkerPoolEmpty(50), "The notices were not sent")
+            return Array.from(ec.entity.find("moqui.security.user.NotificationMessageByUser").condition({ userId: "EX_JOHN_DOE", topic: "WorkItemChanged" })
+                .orderBy("notificationMessageId").list(), (row) => JSON.parse(row.messageJson))
+        }
+        const before = told().length
+        ec.user.logoutLocal()
+        ec.artifactExecution.disableAuthz()
+        call(`${PS}.release#Release`, { workEffortId: planned[0][0], moveUnfinishedTo: "none", publish: false, notify: false })
+        const release = told().slice(before)
+        call(`${PS}.complete#Sprint`, { workEffortId: planned[1][0], carryTo: "backlog" })
+        const itemsOf = (list) => list.map((notice) => Array.from(notice.itemList || [], (item) => item.workEffortId).sort())
+        return { items, release: itemsOf(release), sprint: itemsOf(told().slice(before + release.length)) }
+    },
+    then({ items, release, sprint }) {
+        release == [items]
+        sprint == [items]
     },
 })

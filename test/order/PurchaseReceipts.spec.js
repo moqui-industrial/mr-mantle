@@ -107,8 +107,14 @@ spec({
         call("create#moqui.security.UserAccount", {userId: buyer, username: buyer, partyId: buyer})
         call("create#moqui.security.UserGroupMember", {userId: buyer, userGroupId: buyer, fromDate: since})
         const now = Number(ec.user.nowTimestamp)
-        // late: due three days ago, 8 of 10 received; the inspection rejected 1 of the 8 and holds them until disposition
-        approvedOrder(prefix + "_LATE", 10, now - 3 * DAY)
+        // late: 14 ordered and 4 cancelled, due three days ago, 8 of the 10 received; the inspection rejected 1 of the 8 and
+        // holds them until disposition
+        approvedOrder(prefix + "_LATE", 14, now - 3 * DAY)
+        call("mantle.order.OrderServices.cancel#OrderItem", {
+            orderId: prefix + "_LATE",
+            orderItemSeqId: "01",
+            cancelQuantity: 4
+        })
         received(prefix + "_LATE", prefix + "_R1", 8)
         call("create#mantle.product.quality.QualityInspection", {
             qualityInspectionId: prefix + "_QI",

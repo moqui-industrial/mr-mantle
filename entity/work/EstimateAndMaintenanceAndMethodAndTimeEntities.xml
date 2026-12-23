@@ -597,7 +597,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="fromDate" type="date-time"/>
         <field name="thruDate" type="date-time"/>
         <!-- hemp: mr-mantle:data-statement/WorkedTime#dqhtf -->
-        <field name="hours" type="number-decimal"/>
+        <field name="hours" type="number-decimal" enable-audit-log="true"><description>Logged for who changed them, and to know the remaining
+            hours of the work item that were set with them (WorkHistory.js)</description></field>
         <field name="breakHours" type="number-decimal"><description>Non-paid break hours e.g. Lunch</description></field>
         <field name="pieceCount" type="number-decimal"/>
         <field name="pieceRateTypeEnumId" type="id"/>

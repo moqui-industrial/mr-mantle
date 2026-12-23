@@ -184,7 +184,11 @@ spec({
         asset("TRC_B", wh2, {lotId})
         receipt("TRC_R2", "TRC_B", 4, day(3), "TRC_SHIP_TR")
         issuance("TRC_I2", "TRC_B", 2, day(4), "TRC_SHIP_OUT")
-        call("update#mantle.product.issuance.AssetIssuance", {assetIssuanceId: "TRC_I2", quantityCancelled: 1})
+        call("update#mantle.product.issuance.AssetIssuance", {
+            assetIssuanceId: "TRC_I2",
+            quantity: 1,
+            quantityCancelled: 1
+        })
         detail("TRC_I2_CANCEL", "TRC_B", 1, day(5), {assetIssuanceId: "TRC_I2", shipmentId: "TRC_SHIP_OUT"})
         asset("TRC_C", wh, {lotId, acquireCost: 6})
         split("TRC_REVAL", "TRC_A", "TRC_C", 6, day(6))
@@ -279,6 +283,8 @@ feature("a trace from the lot reaches its purchase receipt, its sale and a restr
         trace.nodeList.some(row => row.nodeKey === "shipment:TRC_SHIP_IN")
         trace.nodeList.some(row => row.nodeKey === "shipment:TRC_SHIP_OUT")
         trace.nodeList.some(row => row.nodeKey === "count:TRC_PI")
+        // two sold and one put back
+        trace.edgeList.find(row => row.event === "issuance" && row.eventId === "TRC_I2").quantity == 1
         trace.edgeList.some(row => row.event === "revaluation" && row.fromKey === "asset:TRC_A" && row.toKey === "asset:TRC_C")
         trace.edgeList.some(row => row.event === "split" && row.fromKey === "asset:TRC_B" && row.toKey === "asset:TRC_E")
         // the other organization's received stock is a restricted node that names nothing
@@ -561,6 +567,8 @@ feature("stock totals count on hand by status and what shipped transfers still c
                 destinationFacilityId: wh2
             })
             issuance("TRC_I_TRANSIT", "TRC_U", 2, day(12), "TRC_SHIP_TRANSIT")
+            // one more was put back before it left
+            call("update#mantle.product.issuance.AssetIssuance", {assetIssuanceId: "TRC_I_TRANSIT", quantityCancelled: 1})
             return call("mantle.product.AssetServices.get#ProductStockTotals", {productId, facilityId: wh2, ownerPartyId: org})
         } finally {
             ec.artifactExecution.enableAuthz()

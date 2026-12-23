@@ -1423,9 +1423,10 @@ along with this software (see the LICENSE.md file). If not, see
 
     <service verb="send" noun="OrderStoreEmail" authenticate="anonymous-view">
         <description>The store's email of an order (placed, approved and the like) to its customer. Called by the rules in
-            OrderReturn.secas.xml on tx-commit so always run async from triggering thread. A person's call needs the edit
-            permission of the order's direction in its organization, and sends to an address of the customer, of its contacts or
-            of its checkout only (RECIPIENT_UNCHECKED).</description>
+            OrderReturn.secas.xml on tx-commit so always run async from triggering thread: it goes when none went yet or the order's
+            lines, prices, delivery or total are not what the last one told (OrderNotices.js), so the release of a hold sends none
+            a second time. A person's call needs the edit permission of the order's direction in its organization, and sends to an
+            address of the customer, of its contacts or of its checkout only (RECIPIENT_UNCHECKED).</description>
         <in-parameters>
             <parameter name="orderId" required="true"/>
             <parameter name="emailTypeEnumId" required="true"/>
@@ -1474,19 +1475,14 @@ along with this software (see the LICENSE.md file). If not, see
                 <iterate list="storeEmailList" entry="storeEmail">
                     <if condition="!storeEmail.emailTemplateId"><continue/></if>
 
-                    <!-- if email has already been sent or is on its way (by orderId, emailTypeEnumId) don't send again: the
-                        tx-commit rule that calls this runs again from its ServiceOutbox row when its first run did not commit -->
-                    <if condition="!forceByType">
-                        <entity-find entity-name="mantle.order.OrderEmailMessageDetail" list="existingMessages">
-                            <econdition field-name="orderId"/>
-                            <econdition field-name="emailTypeEnumId"/>
-                            <econdition field-name="statusId" operator="in" value="ES_READY,ES_SENT,ES_RECEIVED,ES_VIEWED"/>
-                            <select-field field-name="emailMessageId"/>
-                        </entity-find>
-                        <if condition="(existingMessages?.length > 0)">
-                            <message type="warning">Not sending ${emailTypeEnumId} email for order ${orderId}, found messages: [${existingMessages.map((it) =&gt; it.emailMessageId).join(', ')}]</message>
-                            <continue/>
-                        </if>
+                    <!-- if one was sent or is on its way (by orderId, emailTypeEnumId) don't send again unless the order's content
+                        is not what it told (OrderNotices.js): the tx-commit rule that calls this runs each time a hold is released,
+                        and again from its ServiceOutbox row when its first run did not commit -->
+                    <set field="notice" from="ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotices.js')
+                            .storeEmail(orderId, emailTypeEnumId)"/>
+                    <if condition="!forceByType &amp;&amp; !notice.due">
+                        <log level="info" message="Not sending ${emailTypeEnumId} email for order ${orderId}, found messages: [${notice.sentIds.join(', ')}]"/>
+                        <continue/>
                     </if>
 
                     <set field="bccAddresses" from="['ScWeb', 'ScWebExternal'].includes(orderHeader.salesChannelEnumId) ? storeEmail.webOrderBcc : null"/>
@@ -1511,7 +1507,7 @@ along with this software (see the LICENSE.md file). If not, see
                         after the send still finds it, so a run again does not send a second time -->
                     <script>if (sendOut.emailMessageId) { ec.service.sync().name("create#mantle.order.OrderEmailMessage").parameter("orderId", orderId)
                         .parameter("emailMessageId", sendOut.emailMessageId).parameter("orderRevision", orderHeader.orderRevision)
-                        .requireNewTransaction(true).disableAuthz().call() }</script>
+                        .parameter("contentDigest", notice.contentDigest).requireNewTransaction(true).disableAuthz().call() }</script>
                     <set field="sentTo" from="toAddresses"/><message>Email sent to ${sentTo}${sendOut.emailMessageId ? ', message ID ' + sendOut.emailMessageId : ''}</message>
                 </iterate>
             </if>
@@ -1526,17 +1522,22 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="notificationTopic" default-value="OrderHighPriority"/>
         </in-parameters>
         <actions>
+            <set field="notices" from="ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotices.js')"/>
             <entity-find entity-name="mantle.order.OrderPart" list="orderPartList">
                 <econdition field-name="orderId"/>
                 <econdition field-name="orderPartSeqId" ignore-if-empty="true"/>
             </entity-find>
             <iterate list="orderPartList" entry="orderPart">
                 <if condition="orderPart.priority &gt; priorityMax"><continue/></if>
+                <!-- not again for a part approved again with the same content, as the release of a hold does -->
+                <set field="notice" from="notices.staffNotice(notificationTopic, orderId, orderPart.orderPartSeqId)"/>
+                <if condition="!notice.due"><continue/></if>
                 <!-- NOTE: title not expanded here, let NotificationMessage expand it from the 'message' Map -->
                 <set field="title" from="'High Priority Order ${orderId}:${orderPartSeqId} - Priority ${priority}'"/>
                 <script><![CDATA[
-                    const nm = ec.makeNotificationMessage().topic(notificationTopic)
-                            .message({orderId:orderId, orderPartSeqId:orderPart.orderPartSeqId, priority:orderPart.priority})
+                    const nm = ec.makeNotificationMessage().topic(notificationTopic).record("mantle.order.OrderHeader", orderId)
+                            .message({orderId:orderId, orderPartSeqId:orderPart.orderPartSeqId, priority:orderPart.priority,
+                                contentDigest:notice.contentDigest})
                     nm.send()
                 ]]></script>
             </iterate>
