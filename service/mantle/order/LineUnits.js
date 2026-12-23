@@ -9,7 +9,7 @@
 // and its money is what all of that comes to, rounded half up, less what the parts before it came to, which each billing link
 // keeps (partAmount). The parts of a line add up to the line, with no cent lost or gained, in whatever order they are billed,
 // cancelled and billed again. Two parts billed at the same moment would each count without the other, so an invoice of a
-// shipment or of an order locks a converted line first (OrderItem).
+// shipment or of an order locks its converted lines first (lock).
 const SCALE = 6,
     AMOUNT_SCALE = 5
 const {dec} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
@@ -234,5 +234,19 @@ function amountOf(invoiceItem, before, share, currencyUomId) {
     }
     return upTo(dec(before).add(dec(share))).subtract(upTo(dec(before)))
 }
+// Locks the converted ones of the order lines that rows (order lines, shipment sources) name, always in the same order.
+// Called before anything is read or locked of what stands of the lines and of their shipment sources, so that of two invoices
+// one waits for the other, and never each for the other.
+function lock(rows) {
+    const keyOf = row => row.orderId + ":" + row.orderItemSeqId
+    const wanted = new Set(Array.from(rows, keyOf)),
+        orderIds = [...new Set(Array.from(rows, row => row.orderId).filter(Boolean))]
+    if (!orderIds.length) return
+    const lines = ec.entity.find("mantle.order.OrderItem").condition("orderId", "in", orderIds)
+        .condition("quantityUomId", "is-not-null", null).orderBy("orderId").orderBy("orderItemSeqId").disableAuthz().list()
+    for (const line of Array.from(lines).filter(row => wanted.has(keyOf(row)) && of(row).converted))
+        ec.entity.find("mantle.order.OrderItem").condition("orderId", line.orderId)
+            .condition("orderItemSeqId", line.orderItemSeqId).forUpdate(true).disableAuthz().one()
+}
 
-;({of, ofReturnItems, creditedOf, leftOf, billsSame, amountOf})
+;({of, ofReturnItems, creditedOf, leftOf, billsSame, amountOf, lock})

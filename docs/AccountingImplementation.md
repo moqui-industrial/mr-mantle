@@ -305,9 +305,9 @@ the credits of a return. It is empty for a line in the product's own unit, for a
 quantity times its amount, rounded, and for one that is cancelled or unapplied. A match that is unapplied gives a link the
 quantity and the `partAmount` it had before.
 
-`create#SalesShipmentInvoices` and `create#EntireOrderPartInvoice` lock such a line's `OrderItem` while they bill it, so two
-invoices of it made at the same moment are made one after the other. A line in the product's own unit, or in a unit with no
-conversion to it, is billed as moved, with no lock.
+`create#SalesShipmentInvoices` and `create#EntireOrderPartInvoice` lock the `OrderItem` of all such lines that they bill
+before anything else of them (`LineUnits.js` `lock`), so two invoices of a line made at the same moment are made one after the
+other. A line in the product's own unit, or in a unit with no conversion to it, is billed as moved, with no lock.
 
 A discount, charge or tax under a line that does not have the line's quantity is billed with each part as a share of its
 total, in a quantity of 1. What is left of it is therefore counted in money, not in quantity, by the last shipment and by an

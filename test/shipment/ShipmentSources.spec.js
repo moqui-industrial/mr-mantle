@@ -326,9 +326,26 @@ feature("two parts of a box invoiced at the same moment come to the price of the
             call(args.service, {shipmentId: args.others[threadNum], applyPayments: false})
             return ec.message.getErrorsString() || ""
         }, {service: invoices + "create#SalesShipmentInvoices", others}, {timeout: 30, transaction: false})
-        return {made, total: total(box.orderId), count: totals(box.orderId).length}
+        // an invoice of the whole order has the line and goes on to its sources, while a shipment of it is invoiced
+        const whole = soldIn("SHS_bx3", 1, 10, 3)
+        const crossed = parallel(2, (threadNum, args) => {
+            login("john.doe")
+            ec.artifactExecution.disableAuthz()
+            const locked = entity => ec.entity.find(entity).condition("orderId", args.orderId).forUpdate(true).list().length
+            if (threadNum === 0)
+                return ec.transaction.runRequireNew(30, "The locks failed", () => {
+                    locked("mantle.order.OrderItem")
+                    sleep(600)
+                    return locked("mantle.shipment.ShipmentItemSource")
+                })
+            sleep(150)
+            call(args.service, {shipmentId: args.shipmentId, applyPayments: false})
+            return 1
+        }, {service: invoices + "create#SalesShipmentInvoices", orderId: whole.orderId, shipmentId: ship(whole, 3)}, {timeout: 30, transaction: false})
+        return {made, crossed, total: total(box.orderId), count: totals(box.orderId).length}
     },
-    then({made, total, count}) {
+    then({made, crossed, total, count}) {
+        crossed == [1, 1]
         made.every(error => !error)
         count == 3
         total == 10
