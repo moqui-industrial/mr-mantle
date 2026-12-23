@@ -1131,6 +1131,8 @@ function plainText(html) {
    address alone; the address of its mailbox is the angle-bracketed address that ends it, or the bare address before a
    trailing comment, never an address written in the name. Quoted strings and comments are text, so only an address
    outside them is one of the field's (fieldAddressCount). */
+// The longest From or Sender field read: a longer one names no mailbox.
+const MAIL_FIELD_MAX = 2000
 const ADDRESS_TOKEN = /[^\s<>()\[\],;:"'@]+@[^\s<>()\[\],;:"'@]+/g
 const QUOTED = /"(?:[^"\\]|\\.)*"/g
 const COMMENT = /\((?:[^()\\]|\\.)*\)/g
@@ -1144,6 +1146,7 @@ const DOMAIN = '([^<>"\\s(),;:@]+)'
 const TRAILING_COMMENTS = /\s*((?:\((?:[^()\\]|\\.)*\)\s*)*)$/
 function fieldMailbox(text) {
     const value = String(text || '').trim()
+    if (value.length > MAIL_FIELD_MAX) return { address: '', name: value.slice(0, MAIL_FIELD_MAX) }
     // a comment after an angle-bracketed address is no part of it: Bob <bob@x> (work)
     const comments = TRAILING_COMMENTS.exec(value)
     const body = value.slice(0, comments.index).trim()
@@ -1163,8 +1166,10 @@ function fieldMailbox(text) {
     if (bare) return { address: plainAddress(bare[1], bare[2]), name: commentText }
     return { address: '', name: value }
 }
-/* How many addresses a raw header field names outside its quoted strings and comments (an encoded word holds no @). */
+/* How many addresses a raw header field names outside its quoted strings and comments (an encoded word holds no @); a
+   field too long to read counts as more than one. */
 function fieldAddressCount(text) {
+    if (String(text || '').length > MAIL_FIELD_MAX) return 2
     let rest = String(text || '').replace(QUOTED, ' ')
     for (let depth = 0, before = null; depth < 5 && before !== rest; depth++) {
         before = rest
@@ -1172,8 +1177,19 @@ function fieldAddressCount(text) {
     }
     return (rest.match(ADDRESS_TOKEN) || []).length
 }
-/* Whether a display name shows an address other than the mailbox's own (in any width of @: NFKC). */
+/* The message ids of a text, `<left@right>` each, the first `max` of them, in one pass. */
+function messageIds(text, max = Infinity) {
+    const found = []
+    for (const [id, words] of String(text || '').matchAll(/<([^<>\s]+)>/g)) {
+        if (found.length >= max) break
+        const at = words.indexOf('@')
+        if (at > 0 && at < words.length - 1) found.push(id)
+    }
+    return found
+}
+/* Whether a display name shows an address other than the mailbox's own (in any width of @: NFKC), or is too long to say. */
 function nameShowsOtherAddress(name, address) {
+    if (String(name || '').length > MAIL_FIELD_MAX) return true
     const own = String(address || '').trim().toLowerCase()
     return (String(name || '').normalize('NFKC').match(ADDRESS_TOKEN) || []).some(
         (token) => token.replace(/^[.]+|[.]+$/g, '').toLowerCase() !== own,
@@ -2252,6 +2268,7 @@ function privateTopic(t) {
     checkStatusMove,
     fieldMailbox,
     fieldAddressCount,
+    messageIds,
     nameShowsOtherAddress,
     gatewayAuthenticated,
     listenerAuthservIds,

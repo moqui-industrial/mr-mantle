@@ -360,7 +360,7 @@
             found,
             0
         )
-        const ids = text => String(text || "").match(/<[^<>\s]+@[^<>\s]+>/g) || []
+        const ids = core.messageIds
         let html =
             found.plain != null ? textHtml(found.plain) : found.html != null ? core.memberHtml(found.html, siteId) : ""
         const tooLong = html.length > MAX_BODY

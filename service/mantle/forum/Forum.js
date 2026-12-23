@@ -5493,12 +5493,15 @@ const headerValues = (headers, name) => {
     return v == null ? [] : Array.isArray(v) ? v.map(String) : [String(v)]
 }
 /* The address in a header value; a reply token in its plus tag keeps its case. */
-const bareAddress = (text) =>
-    (
-        /<([^<>@\s]+@[^<>\s]+)>/.exec(String(text || ''))?.[1] ||
-        /([^<>"\s,;]+@[^<>"\s,;]+)/.exec(String(text || ''))?.[1] ||
+const bareAddress = (text) => {
+    // the first part of a field holds its address
+    const value = String(text || '').slice(0, 1000)
+    return (
+        /<([^<>@\s]+@[^<>\s]+)>/.exec(value)?.[1] ||
+        /([^<>"\s,;]+@[^<>"\s,;]+)/.exec(value)?.[1] ||
         ''
     ).trim()
+}
 /* The From mailbox of a message (SEC-PFS-81): its address and display name. A stored message's are the ones the store
    parsed (fromAddress, the addr-spec, and fromName); a message an email rule names without a stored row (a polled one)
    has only the rule's from text, read by ForumCore.fieldMailbox (the address that ends it, never one in its name). */
@@ -5598,6 +5601,8 @@ function forumAccount(emailAccountId, route) {
         )
     )
 }
+/* How many of the messages a mail answers are looked up, nearest first. */
+const ANSWERED_MAX = 20
 /* The handler for one stored inbound email (an email ECA). It never creates accounts, trusts only the gateway's kept
    Authentication-Results, posts through the same publish gate as the web as the verified sender, and records one
    receipt per message identity so alias copies and replays do not post twice. Not forum mail is left alone, and so is
@@ -5737,11 +5742,14 @@ function processInbound(ctx) {
     }
     // Reports, auto-replies and our own mail are never posts.
     const contentType = headerValues(headers, 'content-type').join(' ')
-    if (
-        /multipart\/report/i.test(contentType) ||
-        /^(mailer-daemon|postmaster)@/i.test(sender)
-    )
-        return record('bounce', bounce(siteId, parts) || 'Delivery report')
+    const mailSystem = /^(mailer-daemon|postmaster)@/i.test(sender)
+    if (/multipart\/report/i.test(contentType) || mailSystem) {
+        // Only a mail system's report is read: its sender is one, or its envelope sender is empty, as every delivery
+        // report's is (RFC 3464). Any other is recorded and says nothing about a delivery.
+        const returnPath = headerValues(headers, 'return-path')
+        const reads = mailSystem || (returnPath.length > 0 && returnPath.every((v) => /^\s*<\s*>\s*$/.test(v)))
+        return record('bounce', (reads && bounce(siteId, parts)) || 'Delivery report')
+    }
     const auto = headerValues(headers, 'auto-submitted')[0]
     if (
         (auto && !/^no$/i.test(auto.trim())) ||
@@ -5830,12 +5838,12 @@ function processInbound(ctx) {
         root = t.rootCommEventId
         answered = t.communicationEventId || null
     } else if (!reportRoute) {
-        for (const ref of [
-            ...messageIds(headerValues(headers, 'in-reply-to').join(' ')),
-            ...messageIds(
-                headerValues(headers, 'references').join(' '),
-            ).reverse(),
-        ]) {
+        // the nearest of the messages it answers: In-Reply-To, then the last of References
+        const answers = [
+            ...core.messageIds(headerValues(headers, 'in-reply-to').join(' ')),
+            ...core.messageIds(headerValues(headers, 'references').join(' ')).reverse(),
+        ]
+        for (const ref of new Set(answers.slice(0, ANSWERED_MAX))) {
             // the member's forum email this replies to (the ledger's delivery of the post's outbox)
             const d = Array.from(
                 find('mantle.party.MessageDelivery', {
@@ -6084,17 +6092,29 @@ function feedback(siteId, ua, text) {
    site's forum mail to the same address writes the block. Counted by the address the deliveries went to, not by the member: a
    member's old address that bounced never blocks the new one. */
 const BOUNCES_TO_SUPPRESS = 3
+/* What is read of a report: its first parts (the notice, the status and the returned message's header are the first three),
+   the start of each, and the first message ids in them. */
+const REPORT_PARTS = 10,
+    REPORT_PART_CHARS = 32768,
+    REPORT_IDS = 50
 function bounce(siteId, parts) {
     const D = 'mantle.party.MessageDelivery'
-    const text = parts.map((b) => b.contentText || '').join('\n')
-    const permanent = /^Status:\s*5\.\d+\.\d+/im.test(text)
-    for (const ref of messageIds(text)) {
-        const d = Array.from(
-            find(D, { siteId, providerMessageId: ref })
-                .condition('sourceEnumId', 'in', worker().FORUM_SOURCES)
-                .limit(1)
-                .list(),
-        )[0]
+    const text = parts
+        .slice(0, REPORT_PARTS)
+        .map((b) => String(b.contentText || '').slice(0, REPORT_PART_CHARS))
+        .join('\n')
+    const permanent = /^Status:[ \t]*5\.\d+\.\d+/im.test(text)
+    const refs = [...new Set(core.messageIds(text, REPORT_IDS))]
+    if (!refs.length) return null
+    const deliveries = Array.from(
+        find(D, { siteId })
+            .condition('providerMessageId', 'in', refs)
+            .condition('sourceEnumId', 'in', worker().FORUM_SOURCES)
+            .limit(REPORT_IDS)
+            .list(),
+    )
+    for (const ref of refs) {
+        const d = deliveries.find((row) => row.providerMessageId === ref)
         if (!d) continue
         if (!permanent) return 'Temporary delivery report for ' + d.messageDeliveryId
         if (
