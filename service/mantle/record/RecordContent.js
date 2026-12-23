@@ -1,7 +1,7 @@
 // Called after the domain service has authorized the parent and requested operation.
 // Every lookup constrains the parent type, even when another entity has the same id.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {find, one, denied, ms, call} = lib
+const {find, one, denied, ms, call, uncheckedCall} = lib
 const INVOICE = "mantle.account.invoice.Invoice"
 const CONTENT = "mantle.record.RecordContent"
 const USE = "moqui.resource.ProtectedContentUse"
@@ -96,6 +96,27 @@ function parentScope(type, p) {
     return fields
 }
 
+// For a file service whose record has no rule of its own to ask (a message): in a person's call, the record is one the user sees.
+function requireVisible(recordEntityName, recordId) {
+    if (!lib.personCall() || ec.artifactExecution.authzDisabled()) return
+    const asked = {recordEntityName, recordId, checkOnly: true}
+    if (!call("mantle.party.CommunicationServices.get#RecordLinkInfo", asked).recordVisible) unavailable()
+}
+// Whether the filters of the user's grant hold a record's files to its organizations: it names one of ours, and is not a kind
+// that people on it see and work on whatever its organization is.
+const seenByPeople = [REQUEST, "mantle.work.effort.WorkEffort", "mantle.party.communication.CommunicationEvent"]
+function heldToOrganization(type, id) {
+    if (seenByPeople.includes(type)) return false
+    const fields = parentScope(type, parentOf(type, id).parent)
+    return Object.values(fields).some(partyId => internal(partyId))
+}
+// The write of a file's row, as the user, once the service has answered for the record: past the filters for a request, task or
+// message, and for a record none of our organizations is named by (a person, an agreement of outside parties, a package of
+// several organizations), which no filter lets anyone write.
+function writeRow(verb, type, id, fields) {
+    return (heldToOrganization(type, id) ? call : uncheckedCall)(verb + "#" + CONTENT, fields)
+}
+
 const safe = value => !!value && /^[A-Za-z0-9_-]{1,40}$/.test(value)
 function folderOf(type, id) {
     const {parent, registration} = parentOf(type, id)
@@ -169,7 +190,7 @@ function create(recordEntityName, recordId, fields = {}) {
         else ref.putText(String(fields.contentText))
         row.contentHash = workingHash(row)
     } else if (row.contentLocation) row.contentHash = workingHash(row)
-    call("create#" + CONTENT, row)
+    writeRow("create", recordEntityName, recordId, row)
     return recordContentId
 }
 function update(recordEntityName, recordId, recordContentId, fields = {}) {
@@ -177,7 +198,7 @@ function update(recordEntityName, recordId, recordContentId, fields = {}) {
     const patch = metadata(fields)
     if (fields.contentFile) Object.assign(patch, write(row, fields.contentFile))
     else if (patch.contentLocation) patch.contentHash = workingHash({...row.getMap(), ...patch})
-    call("update#" + CONTENT, {recordContentId, ...patch})
+    writeRow("update", recordEntityName, recordId, {recordContentId, ...patch})
     return recordContentId
 }
 function end(recordEntityName, recordId, recordContentId, thruDate = ec.user.nowTimestamp) {
@@ -186,7 +207,7 @@ function end(recordEntityName, recordId, recordContentId, thruDate = ec.user.now
 function save(recordEntityName, recordId, recordContentId, contentFile) {
     const row = mutable(recordEntityName, recordId, recordContentId)
     const patch = write(row, contentFile)
-    call("update#" + CONTENT, {recordContentId, ...patch})
+    writeRow("update", recordEntityName, recordId, {recordContentId, ...patch})
     return patch.contentLocation
 }
 // The same host can hold ordinary attachments and different protected outputs. A
@@ -267,7 +288,11 @@ function retain(recordEntityName, recordId, fields, bytes, purpose = null) {
     const before = context[RETAIN]
     context[RETAIN] = kept.contentUseId
     try {
-        call("create#" + CONTENT, {...row, contentUseId: kept.contentUseId, contentHash: kept.contentHash})
+        writeRow("create", recordEntityName, recordId, {
+            ...row,
+            contentUseId: kept.contentUseId,
+            contentHash: kept.contentHash
+        })
     } finally {
         context[RETAIN] = before
     }
@@ -602,5 +627,6 @@ function verify(recordContentId) {
     retain,
     bytes,
     isTypeFolder,
+    requireVisible,
     move
 })

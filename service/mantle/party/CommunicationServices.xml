@@ -5212,6 +5212,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <service verb="create" noun="CommunicationEventContent">
+        <description>A file on a message or note, one the user sees (RecordContent.js requireVisible).</description>
         <in-parameters>
             <parameter name="communicationEventId" required="true"/>
             <parameter name="contentTypeEnumId"/><parameter name="description"/>
@@ -5221,12 +5222,14 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters><parameter name="communicationEventContentId"/></out-parameters>
         <actions><script><![CDATA[
             const files = ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')
+            files.requireVisible('mantle.party.communication.CommunicationEvent', communicationEventId)
             communicationEventContentId = files.create('mantle.party.communication.CommunicationEvent', communicationEventId,
                 Object.fromEntries(Object.entries({contentTypeEnumId, description, contentDate, sequenceNum, contentFile}).filter(([, value]) => value != null)))
         ]]></script></actions>
     </service>
 
     <service verb="update" noun="CommunicationEventContent">
+        <description>Changes a file of a message or note the user sees, which it stays on.</description>
         <in-parameters>
             <parameter name="communicationEventContentId" required="true"/>
             <parameter name="communicationEventId"/>
@@ -5239,12 +5242,14 @@ along with this software (see the LICENSE.md file). If not, see
             const current = files.lookup('mantle.party.communication.CommunicationEvent', communicationEventContentId, true)
             if (!current || (communicationEventId && current.recordId !== communicationEventId)) throw new Error('CONTENT_UNAVAILABLE: File is not on this record')
             communicationEventId = current.recordId
+            files.requireVisible('mantle.party.communication.CommunicationEvent', communicationEventId)
             files.update('mantle.party.communication.CommunicationEvent', communicationEventId, communicationEventContentId,
                 Object.fromEntries(Object.entries({contentTypeEnumId, description, contentDate, sequenceNum, contentFile}).filter(([, value]) => value != null)))
         ]]></script></actions>
     </service>
 
     <service verb="save" noun="CommunicationEventContentFile">
+        <description>Stores the bytes of a file of a message or note the user sees.</description>
         <in-parameters>
             <parameter name="communicationEventContentId" required="true"/>
             <parameter name="communicationEventId" required="true"/>
@@ -5254,6 +5259,7 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters><parameter name="contentLocation"/></out-parameters>
         <actions><script><![CDATA[
             const files = ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')
+            files.requireVisible('mantle.party.communication.CommunicationEvent', communicationEventId)
             contentLocation = files.save('mantle.party.communication.CommunicationEvent', communicationEventId, communicationEventContentId, contentFile)
         ]]></script></actions>
     </service>
