@@ -60,7 +60,8 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ===== the edits of a sales order (SalesOrderEdits.js) ===== -->
     <!-- Each is for the order's editor, in Sales (an order of the caller's sales scope) or at the order desk (SalesAccess.js deskScope),
         at the revision read, of a direct order's draft or an order placed, processing or held; each checks the status and the
-        quantities shipped, picked, billed and returned under the order's locks. -->
+        quantities shipped, picked, billed and returned under the order's locks. A hold takes no approval away: an order, or a part,
+        that was approved or sent before its hold is refused as an approved one. -->
     <!-- hemp: mr-mantle:process/EditOrder -->
     <service verb="store" noun="SalesOrderLine" allow-remote="false">
         <description>A product or shipping charge line of an order, changed or new, as store#QuoteLine stores a quote's (the seller's
@@ -642,7 +643,9 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="cancel" noun="SalesOrderRemainder" allow-remote="false">
         <description>Cancel what is left of an open order the caller may change (SALES_ORDER_EDIT on an assigned order): each line's
             quantity not yet issued, through cancel#OrderItem, the shipped and billed history kept (design §6). Refuses an order
-            that is not open (ORDER_NOT_OPEN), an approved one at the order desk (ORDER_APPROVED: propose a change), a stale revision (REVISION_CHANGED) and one with nothing left (NOTHING_TO_CANCEL).</description>
+            that is not open (ORDER_NOT_OPEN), at the order desk an approved or sent one and for everyone one held after its approval
+            (ORDER_APPROVED: propose a change; PART_NOT_EDITABLE for a part of it with something left), a stale revision
+            (REVISION_CHANGED) and one with nothing left (NOTHING_TO_CANCEL).</description>
         <in-parameters>
             <parameter name="orderId" required="true"/>
             <parameter name="orderRevision" required="true"/>

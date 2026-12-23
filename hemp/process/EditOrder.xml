@@ -14,8 +14,8 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Change a sales order not approved yet" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <description>A placed, processing or held order is changed at once by who may edit it; an approved one takes a proposed
-        change.</description>
+    <description>A placed, processing or held order is changed at once by who may edit it; an approved one, on hold too, takes
+        a proposed change.</description>
     <link type="designs" ref="story/ManageOrders#aw3ed"/>
     <link type="designs" ref="story/ManageOrders#a0c8p"/>
     <link type="implements" artifact="service:mantle.order.SalesOrderServices.store#SalesOrderLine"/>
@@ -35,12 +35,13 @@ along with this software (see the LICENSE.md file). If not, see
         organizations.</text></step>
     <step id="tq8vd"><text>Refuse when the order changed since the clerk read it, so that of two people the second reads it
         again.</text></step>
-    <step id="t2hby"><text>Refuse a line that is being picked, was shipped, invoiced or returned, and say what to do
+    <step id="t2hby"><text>Refuse a line that is on a shipment, was shipped, invoiced or returned, and say what to do
         instead.</text></step>
     <step id="tk5xw"><text>Work out the prices, discounts, shipping, tax and total again, and reserve or free stock to
         match.</text></step>
-    <step id="tz1ru"><text>Have an order that was approved before its hold approved again, and check the customer's credit
-        when a total goes up.</text></step>
+    <step id="tz1ru"><text>Treat an order, or a part of one, that was approved before its hold as approved: it changes and is
+        cancelled only by a proposed change.</text></step>
+    <step id="tn7kc"><text>Check the customer's credit when the total of an order in processing goes up, on hold too.</text></step>
     <step id="t6fnp"><text>Never authorize, charge or refund a payment by itself: show by how much the payments differ from
         the total, let a person act, and never authorize more than the total.</text></step>
 </process-outline>

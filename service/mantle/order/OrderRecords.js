@@ -18,7 +18,7 @@ const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/Enti
 const salesAccess = ec.resource.script("component://mr-mantle/service/mantle/sales/SalesAccess.js")
 const orderFacts = ec.resource.script("component://mr-mantle/service/mantle/order/OrderFacts.js")
 const salesOrders = ec.resource.script("component://mr-mantle/service/mantle/order/SalesOrders.js")
-const {refusals, editableStatuses} = ec.resource.script("component://mr-mantle/service/mantle/order/SalesOrderEdits.js")
+const {refusals} = ec.resource.script("component://mr-mantle/service/mantle/order/SalesOrderEdits.js")
 const statusLabels = ec.resource.script("component://mr-mantle/service/mantle/other/StatusLabels.js")
 const itemKinds = ec.resource.script("component://mr-mantle/service/mantle/order/OrderItemKinds.js")
 const approvals = () => ec.resource.script("component://mr-mantle/service/mantle/order/SalesApprovals.js")
@@ -675,7 +675,7 @@ function record(orderId, audienceOf) {
     const recipients = mayConfirm && order.placedDate ? recipientOptions(customerIds) : []
     const productLines = partRows.flatMap(part => part.lines).filter(line => line.kind === "product")
     const types = holdTypes(facts, so)
-    const orderRefused = refusals.order(order)
+    const orderRefused = refusals.order(facts)
     const openLines = Array.from(facts.lines.values()).some(line => line.productId && line.open > 0)
     const out = {
         orderFound: true,
@@ -795,7 +795,7 @@ function record(orderId, audienceOf) {
             cancel: can(editor && !draft, refusals.cancel(facts)),
             cancelRemainder: can(
                 editor && !draft && openLines && salesOrders.openStatuses.includes(order.statusId),
-                so?.orderDesk && !editableStatuses.includes(order.statusId) ? orderRefused : null
+                refusals.remainder(facts, !!so?.orderDesk)
             ),
             clone: can(audience.sales && editor),
             proposeChange: can(proposals.kinds.length > 0, because(proposals.reason), {kinds: proposals.kinds}),

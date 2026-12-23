@@ -420,28 +420,25 @@ function releaseHold(p) {
 
 // ===== cancel the remainder, clone =====
 // cancel#SalesOrderRemainder: each line's quantity not yet issued cancelled (cancel#OrderItem; the shipped and billed history kept),
-// for an order the caller may change, at its revision, while it is open.
+// for an order the caller may change, at its revision, while it is open and none of its open lines waits for a proposed change
+// (SalesOrderEdits.js remainderRefusal).
 function cancelRemainder(p) {
-    const userScope = salesAccess.scope()
-    const so = salesAccess.requireEditableOrder(userScope, text(p.orderId))
-    if (!openStatuses.includes(so.order.statusId))
-        denied("ORDER_NOT_OPEN", "Order " + so.order.orderId + " is " + orderText(so.order.statusId))
-    // the order desk changes an approved order by a proposed change alone
-    if (so.orderDesk && so.order.statusId === "OrderApproved")
-        denied("ORDER_APPROVED", "Order " + so.order.orderId + " is " + orderText(so.order.statusId) + "; propose a change of it")
-    requireRevision(so.order, p.orderRevision)
+    const {order: seen, orderDesk} = salesAccess.requireEditableOrder(salesAccess.scope(), text(p.orderId))
+    const {orderId} = seen
+    const order = lockOrder(orderId)
+    const refused = edits().refusals.remainder(orderFacts.factsOf(orderId), orderDesk)
+    if (refused) denied(refused.code, refused.message)
+    if (!openStatuses.includes(order.statusId)) denied("ORDER_NOT_OPEN", "Order " + orderId + " is " + orderText(order.statusId))
+    requireRevision(order, p.orderRevision)
     let cancelledCount = 0
-    for (const item of linesOf(so.order.orderId)) {
-        const left = toDecimal(item.quantity ?? 0).subtract(toDecimal(item.quantityCancelled ?? 0))
-        if (left.compare(0) <= 0) continue
-        const out = call("mantle.order.OrderServices.cancel#OrderItem", {
-            orderId: so.order.orderId,
-            orderItemSeqId: item.orderItemSeqId
-        })
+    for (const item of linesOf(orderId)) {
+        // quantity is what the line still asks for: a cancel takes what it cancels off it
+        if (toDecimal(item.quantity ?? 0).compare(0) <= 0) continue
+        const out = call("mantle.order.OrderServices.cancel#OrderItem", {orderId, orderItemSeqId: item.orderItemSeqId})
         if (out.quantityCancelled != null && toDecimal(out.quantityCancelled).compare(0) > 0) cancelledCount++
     }
-    if (!cancelledCount) denied("NOTHING_TO_CANCEL", "Order " + so.order.orderId + " has no quantity left to cancel")
-    return Object.assign(outcomeOf(so.order.orderId), {cancelledCount})
+    if (!cancelledCount) denied("NOTHING_TO_CANCEL", "Order " + orderId + " has no quantity left to cancel")
+    return Object.assign(outcomeOf(orderId), {cancelledCount})
 }
 // clone#SalesOrder: a copy as a new direct order draft of the caller (clone#Order without files, notes or payments; retaxed).
 function cloneOrder(p) {
