@@ -20,16 +20,19 @@ function product(productId) {
         amountUomId: "OTH_ea"
     })
 }
+// the stock the features begin with, received by who may receive it (STOCK_RECEIVE)
 function receive(productId, quantity, locationSeqId) {
-    return call("mantle.product.AssetServices.receive#Asset", {
-        productId,
-        quantity,
-        facilityId: from,
-        locationSeqId,
-        ownerPartyId: org,
-        assetTypeEnumId: "AstTpInventory",
-        statusId: "AstAvailable"
-    }).assetId
+    return asAdmin(() =>
+        call("mantle.product.AssetServices.receive#Asset", {
+            productId,
+            quantity,
+            facilityId: from,
+            locationSeqId,
+            ownerPartyId: org,
+            assetTypeEnumId: "AstTpInventory",
+            statusId: "AstAvailable"
+        })
+    ).assetId
 }
 function order(productId, quantity) {
     const created = call("mantle.order.OrderServices.create#Order", {vendorPartyId: org, customerPartyId: customer, facilityId: from})
@@ -50,7 +53,7 @@ spec({
     setupSpec() {
         login("john.doe")
         ec.artifactExecution.disableAuthz()
-        // a spec-local clerk; the services read here check no permission, so the clerk is in no group
+        // a spec-local clerk in no group: the services read here check no permission, but for the receipts (asAdmin)
         call("create#mantle.party.Party", {partyId: "WHC_CLERK", partyTypeEnumId: "PtyPerson"})
         call("create#mantle.party.Person", {partyId: "WHC_CLERK", firstName: "Stock", lastName: "Clerk"})
         call("create#moqui.security.UserAccount", {

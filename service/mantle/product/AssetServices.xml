@@ -2886,7 +2886,11 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- hemp: mr-mantle:interface/ShipmentRest mr-mantle:process/ReceiveStock -->
     <service verb="receive" noun="Asset">
         <!-- NOTE: tested with transaction="cache" and works fine, but only a small performance improvement (this is a fairly small service) -->
-        <description>Receive an Asset</description>
+        <description>Receive an Asset. A person's call (a screen, REST, an app's service) requires STOCK_RECEIVE; it is refused
+            for a facility, asset, container, work effort or owner outside the user's organizations (RECORD_UNAVAILABLE), for a
+            cost given without financial read (COST_NOT_PERMITTED), and for the stock of a shipment, an order or a return
+            (RECEIPT_PATH: received through its own receipt), which a system administrator may still name. Mantle's own
+            receipts, which call it, check theirs.</description>
         <in-parameters>
             <parameter name="assetId"><description>If specified receives to that Asset (uncommon) otherwise creates a new one.</description></parameter>
             <auto-parameters entity-name="mantle.product.asset.Asset" include="nonpk"/>
@@ -2960,6 +2964,10 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="!ownerPartyId"><set field="ownerPartyId" from="workEffort?.ownerPartyId"/></if>
             <!-- get ownerPartyId from Facility if needed (final default, who owns the facility it's going into) -->
             <if condition="!ownerPartyId"><set field="ownerPartyId" from="facility?.ownerPartyId"/></if>
+
+            <!-- a person's call: STOCK_RECEIVE, the records it names and the owner in the user's organizations, a cost only with
+                financial read (StockScope.js requirePersonReceive); Mantle's receipts beneath check their own -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/product/StockScope.js').requirePersonReceive(context)</script>
 
             <if condition="locationSeqId"><then>
                 <!-- make sure location exists -->
