@@ -29,6 +29,7 @@ const TOPIC = "WorkItemChanged"
 const TOGETHER = TOPIC + "|together"
 const NOTES = TOPIC + "|notes"
 const REGISTERED = "registered"
+const MARKED_ROLLBACK = 1
 const SUMMARY = 200
 const FIRST_ITEMS = 5
 
@@ -42,8 +43,10 @@ function itemIds(row) {
 }
 // The first time of the transactions, each {transactionId, from (the time of its first row)}.
 const firstOf = changes => new Date(changes.reduce((first, change) => Math.min(first, change.from), Infinity))
-// Registers the notice of the transactions, and of the notes written with them.
-const notify = (changes, notes = []) =>
+// Registers the notice of the transactions, and of the notes written with them, for when the one in place commits. One marked to
+// be rolled back, as by a part that was refused, does not, and has nothing to tell.
+function notify(changes, notes = []) {
+    if (ec.transaction.getStatus() === MARKED_ROLLBACK) return
     ec.service
         .special()
         .name("mantle.work.TaskServices.notify#WorkItemChanged")
@@ -54,6 +57,7 @@ const notify = (changes, notes = []) =>
             accessScreenLocation: readers.stackScreens().join(",")
         })
         .registerOnCommit()
+}
 // The first audit row of a write: when it is about a work item, its transaction is told of once it commits. Every write of the
 // transaction comes here, so the first of them has its time.
 function changed(row) {

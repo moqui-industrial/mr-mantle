@@ -17,9 +17,12 @@ function byEvent(communicationEventIds) {
     for (const id of Object.keys(result)) result[id] = result[id].filter(item => item.partyIds.length)
     return result
 }
-// The person's reaction is there or not after it: repeating it changes nothing.
+// The person's reaction is there or not after it: repeating it changes nothing, also when both are asked for at once, as the
+// event is locked first.
 function set(event, partyId, reactionKey, on) {
-    const key = {communicationEventId: event.communicationEventId, partyId, reactionKey}
+    const {communicationEventId} = event
+    find("mantle.party.communication.CommunicationEvent", {communicationEventId}).forUpdate(true).one()
+    const key = {communicationEventId, partyId, reactionKey}
     if (find(REACTION, key).count() > 0 === on) return
     call((on ? "create#" : "delete#") + REACTION, on
         ? {...key, rootCommEventId: event.rootCommEventId || event.communicationEventId, createdDate: ec.user.nowTimestamp}

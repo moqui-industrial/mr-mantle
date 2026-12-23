@@ -425,16 +425,29 @@ feature("a private note of a task is its author's and those with the right to re
         const reacted = [react("rn.noel", id, "like"), react("rn.noel", id, "like"), react("rn.mia", plainId, "wow"), react("rn.mia", plainId, "thanks")]
         const ownReaction = errorOf(`${COMM}.react#RecordNote`, Object.assign({ communicationEventId: id, reactionKey: "like" }, task))
         const reactions = [id, plainId].map((communicationEventId) => count("mantle.forum.ForumReaction", { communicationEventId }))
+        // the same one asked for again before the first is committed
+        const again = { communicationEventId: plainId, reactionKey: "agree" }
+        const atOnce = authorized("rn.noel", () => {
+            const ask = (service) => service.name(`${COMM}.react#RecordNote`).parameters({ ...again, ...task })
+            const second = ec.transaction.runUseOrBegin(null, "Not reacted", () => {
+                ask(ec.service.sync()).call()
+                const future = ask(ec.service.async()).callFuture()
+                for (const until = Date.now() + 300; Date.now() < until; );
+                return future
+            })
+            try { second.get(); return null } catch (error) { return String(error) }
+        })
+        reactions.push(count("mantle.forum.ForumReaction", again))
         const withFile = errorOf(`${COMM}.log#RecordNote`, Object.assign({ body: "With a file", isPrivate: true,
             contentFiles: [uploadedFile("plan.txt", "The plan")] }, task))
         for (const userGroupId of ["RN_RECORD_NOTE_PRIVATE_VIEW", "RN_RECORD_NOTE_PRIVATE_ADD"])
             call("create#moqui.security.UserGroupPermission", { userGroupId, userPermissionId: "PROJECT_CLIENT", fromDate: 0 })
         const asClient = mayRead().concat(react("rn.mia", plainId, "like"))
         return { noel: noel.userId, logged, told, links, mia, found, both, answer, noelWrites, elsewhere, made, written, deleted, answerAfter: ce(answer.communicationEventId),
-            gone: ce(own) == null && ce(last) == null, asStaff, asClient, reacted, ownReaction, reactions, withFile }
+            gone: ce(own) == null && ce(last) == null, asStaff, asClient, reacted, ownReaction, reactions, atOnce, withFile }
     },
     then({ noel, logged, told, links, mia, found, both, answer, noelWrites, elsewhere, made, written, deleted, answerAfter, gone, asStaff, asClient,
-            reacted, ownReaction, reactions, withFile }) {
+            reacted, ownReaction, reactions, atOnce, withFile }) {
         logged.isPrivate == true
         logged.mentionedUserIds == []
         logged.unreachedUserIds == [miaUserId]
@@ -462,7 +475,8 @@ feature("a private note of a task is its author's and those with the right to re
         asClient[2].includes("not found")
         reacted.map((error) => error && error.includes("Choose one of the reactions")) == [null, null, true, null]
         ownReaction.includes("your own note")
-        reactions == [1, 1]
+        reactions == [1, 1, 1]
+        atOnce == null
         withFile.includes("A private note takes no files")
     },
 })

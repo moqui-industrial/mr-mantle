@@ -4252,6 +4252,9 @@ along with this software (see the LICENSE.md file). If not, see
             withheldUserIds = []
             notifiedFollowerUserIds = []
             unreachedUserIds = []
+            // what a request names as a file need not be one
+            if (Array.from(contentFiles || []).some((file) => typeof file?.getInputStream !== 'function')) {
+                ec.message.addError('What is attached is not a file: attach the file again'); return }
             let rootCommEventId = null
             let noteRecord = null
             const privateNotes = ec.resource.script('component://mr-mantle/service/mantle/work/PrivateNotes.js')
