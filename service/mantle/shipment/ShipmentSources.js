@@ -198,4 +198,8 @@ function movement(row, original) {
         refreshEvidence(line)
     }
 }
-;({source, evidence, exception, refreshEvidence, refreshRoute, movement, checkPart, requireAll, shippable})
+// A shipment's file stays on its shipment, which says who reads it
+function content(row, original) {
+    if (original && (row.shipmentId || null) !== (original.shipmentId || null)) unavailable()
+}
+;({content, source, evidence, exception, refreshEvidence, refreshRoute, movement, checkPart, requireAll, shippable})

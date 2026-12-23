@@ -641,6 +641,8 @@ along with this software (see the LICENSE.md file). If not, see
             </parameter>
         </in-parameters>
         <actions>
+            <!-- a person's call: SHIPMENT_SHIP and a shipment of the user's organizations (ShipmentRecords.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').requirePersonWork(shipmentId, 'SHIPMENT_SHIP')</script>
             <service-call name="mantle.shipment.CarrierServices.get#ShipmentGatewayDetails" in-map="context" out-map="context"/>
             <set field="requestLabelsServiceName" from="shippingGatewayConfig.requestLabelsServiceName"/>
             <if condition="!requestLabelsServiceName"><log level="error" message="No ShippingGatewayConfig with ID ${shippingGatewayConfigId} has no requestLabelsServiceName, not validating address"/><return/></if>
@@ -773,6 +775,8 @@ along with this software (see the LICENSE.md file). If not, see
             </parameter>
         </in-parameters>
         <actions>
+            <!-- a person's call: SHIPMENT_SHIP and a shipment of the user's organizations (ShipmentRecords.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').requirePersonWork(shipmentId, 'SHIPMENT_SHIP')</script>
             <service-call name="mantle.shipment.CarrierServices.get#ShipmentGatewayDetails" in-map="context" out-map="context"/>
             <set field="refundLabelsServiceName" from="shippingGatewayConfig.refundLabelsServiceName"/>
             <if condition="!refundLabelsServiceName"><log level="error" message="No ShippingGatewayConfig with ID ${shippingGatewayConfigId} has no refundLabelsServiceName, not validating address"/><return/></if>
@@ -870,6 +874,8 @@ along with this software (see the LICENSE.md file). If not, see
                 only: the package's return label is a purchase of its own</description></parameter>
         </in-parameters>
         <actions>
+            <!-- a person's call: SHIPMENT_SHIP and a shipment of the user's organizations (ShipmentRecords.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').requirePersonWork(shipmentId, 'SHIPMENT_SHIP')</script>
             <entity-find-one entity-name="mantle.shipment.ShipmentPackageRouteSeg" value-field="packageRouteSeg"/>
             <set field="clearFields" from="['trackingCode', 'trackingUrl', 'trackingStatusEnumId', 'trackingStatusDate',
                     'gatewayStatus', 'gatewayMessage', 'gatewayLabelId', 'gatewayRateId', 'gatewayRefundId', 'gatewayRefundStatus',
@@ -895,6 +901,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="shipmentRouteSegmentSeqId" required="true"/>
         </in-parameters>
         <actions>
+            <!-- a person's call: SHIPMENT_SHIP and a shipment of the user's organizations (ShipmentRecords.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').requirePersonWork(shipmentId, 'SHIPMENT_SHIP')</script>
             <entity-find-one entity-name="mantle.shipment.ShipmentPackageRouteSeg" value-field="packageRouteSeg"/>
             <set field="clearFields" from="['returnTrackingCode', 'returnTrackingUrl', 'returnTrackingStatusEnumId',
                     'returnLabelDate', 'returnLabelUrl', 'returnLabelImage', 'returnGatewayStatus', 'returnGatewayMessage',
