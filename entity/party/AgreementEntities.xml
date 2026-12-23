@@ -18,7 +18,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- mantle.party.agreement -->
     <!-- ========================================================= -->
     <!-- hemp: mr-mantle:data-statement/Agreement#dgf5r mr-mantle:data-statement/Supplier#dccen -->
-    <entity entity-name="Agreement" package="mantle.party.agreement" short-alias="agreements">
+    <entity entity-name="Agreement" package="mantle.party.agreement" short-alias="agreements" custom-fields="true">
         <field name="agreementId" type="id" is-pk="true"/>
         <!-- hemp: mr-mantle:data-statement/Agreement#d0uq2 -->
         <field name="agreementTypeEnumId" type="id"/>

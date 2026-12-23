@@ -68,7 +68,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <!-- hemp: mr-mantle:data-statement/Cart#d4ufe mr-mantle:data-statement/Order#d1l5w
          mr-mantle:data-statement/Quote#dg7f4 -->
-    <entity entity-name="OrderHeader" package="mantle.order" short-alias="orders" cache="never">
+    <entity entity-name="OrderHeader" package="mantle.order" short-alias="orders" cache="never" custom-fields="true">
         <field name="orderId" type="id" is-pk="true"/>
 
         <field name="orderName" type="text-medium"/>
@@ -319,7 +319,7 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <!-- hemp: mr-mantle:data-statement/Order#d1o1i mr-mantle:data-statement/Quote#dg7f4 -->
-    <entity entity-name="OrderItem" package="mantle.order" short-alias="orderItems" cache="never">
+    <entity entity-name="OrderItem" package="mantle.order" short-alias="orderItems" cache="never" custom-fields="true">
         <field name="orderId" type="id" is-pk="true"/>
         <field name="orderItemSeqId" type="id" is-pk="true"/>
         <field name="orderPartSeqId" type="id"/>
