@@ -1227,8 +1227,8 @@ const L = (text) => ec.l10n.localize(text)
             hoursPerWeek or allocationPercent, roleTypeId, skillTypeEnumId), ranked: those with the hours free in every week first,
             then by the skill (the higher rating first), then holding the role on a project, then the most free hours. The people
             are those who keep time (TimesheetServices.get#TimeKeepers), those with the skill, and those holding the role on any
-            project, of the user's organizations, the contractors on projects of theirs and those on no project (ProjectPeople.js
-            offered), unless partyIdList names them. Each {partyId, name, hasSkill, skillRating, hasRole, fits, shortWeeks (the
+            project, of the user's organizations (for a user of none, those of the project, else of the projects they manage), the
+            contractors on projects of theirs and those on no project (ProjectPeople.js offered), unless partyIdList names them. Each {partyId, name, hasSkill, skillRating, hasRole, fits, shortWeeks (the
             weeks without enough free hours), freeHours (free over the period), needHours, minFreeWeek, currentProjects (the names of the open projects, those the
             user sees, they are on), costRate and costCurrencyUomId (the person's current vendor rate, RateAmount RaprVendor, of no
             organization or one of the user's, only

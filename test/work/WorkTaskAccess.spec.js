@@ -1318,11 +1318,28 @@ feature("the staffing candidates are the people of the user's organizations and 
             ).candidateList
             return Object.keys(people).filter(key => list.some(one => one.partyId === people[key]))
         }
-        return {nate: offers("Nate"), olga: offers("Olga")}
+        // Cody, who works for no organization, manages the project they are on
+        const {userId} = call("mantle.party.PartyServices.create#PartyUserAccount", {
+            partyId: people.ours,
+            emailAddress: "wta.cody@example.com",
+            username: "wta.cody",
+            newPassword: "moqui1!!",
+            newPasswordVerify: "moqui1!!"
+        })
+        call("create#moqui.security.UserGroupMember", {userGroupId: "WTA_CALLERS", userId, fromDate: 0})
+        call("create#mantle.work.effort.WorkEffortParty", {
+            workEffortId: "WTAWG",
+            partyId: people.ours,
+            roleTypeId: "ProjectManager",
+            fromDate: 0
+        })
+        return {nate: offers("Nate"), olga: offers("Olga"), cody: offers("Cody")}
     },
-    then({nate, olga}) {
+    then({nate, olga, cody}) {
         nate == ["mia", "ours", "free"]
         olga == ["olga", "theirs", "free"]
+        // the people of the organization of the project they manage
+        cody == ["mia", "ours", "free"]
     }
 })
 
