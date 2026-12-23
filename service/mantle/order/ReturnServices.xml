@@ -461,6 +461,14 @@ along with this software (see the LICENSE.md file). If not, see
                 <return error="true" message="RETURN_NOT_OPEN: Only a return authorizer gives a new return item its status"/></if>
 
             <service-call name="mantle.order.ReturnServices.calculate#OrderItemReturnable" in-map="context" out-map="context"/>
+            <!-- a person's call: at most the price billed, and no amount of their own beside it for a product (ReturnHeaders.js) -->
+            <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()">
+                <set field="returnPrice" from="ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js').priceOf({orderItem, isProductItemType,
+                    invoiceQuantity, invoiceTotal}, returnPrice, returnQuantity)"/>
+                <set field="allowAnyAmount" from="false"/>
+                <if condition="isProductItemType || responseAmount == null || toDecimal(responseAmount).isZero()">
+                    <set field="responseAmount" from="null"/></if>
+            </if>
             <set field="returnPrice" from="returnPrice != null &amp;&amp; !toDecimal(returnPrice).isZero() ? toDecimal(returnPrice) : toDecimal(orderItem.unitAmount ?? 0)"/>
             <set field="returnTotal" from="responseAmount != null ? toDecimal(responseAmount) :
                     ec.l10n.roundCurrency(toDecimal(returnQuantity ?? 1).multiply(returnPrice), returnHeader?.currencyUomId || null)"/>
@@ -1370,6 +1378,8 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="returnItem == null"><return error="true" message="Return item ${returnId}:${returnItemSeqId} not found"/></if>
             <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').asRead('mantle.order.return.ReturnItem',
                     {returnId:returnId, returnItemSeqId:returnItemSeqId}, lastUpdatedStamp, 'Return item ' + returnId + ':' + returnItemSeqId)</script>
+            <!-- a person's changed price: at most what was billed, while the item is not authorized or by a return authorizer -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js').requirePersonPrice(returnItem, returnPrice, returnQuantity)</script>
             <!-- a raised quantity of an order line's item meets add#OrderItemToReturn's checks again (SEC-BAP-93): the return still
                 open, or a return authorizer's, and what was billed and, for a sale's shipped product, shipped -->
             <if condition="returnQuantity != null &amp;&amp; returnItem.orderId &amp;&amp;

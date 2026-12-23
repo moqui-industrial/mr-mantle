@@ -923,3 +923,35 @@ feature(
         }
     }
 )
+
+feature("a return item's price is the one billed when none is given, or a lower one", {
+    when() {
+        const orderId = sale([
+            [productA, 1, 20],
+            [productB, 1, 10]
+        ])
+        const returnId = svc("mantle.order.ReturnServices.create#Return", {
+            vendorPartyId: org,
+            customerPartyId: customer,
+            facilityId: facility
+        }).returnId
+        for (const [productId, returnPrice] of [
+            [productA, null],
+            [productB, "8"]
+        ])
+            svc("mantle.order.ReturnServices.add#OrderItemToReturn", {
+                returnId,
+                orderId,
+                orderItemSeqId: itemSeq(orderId, productId),
+                returnQuantity: 1,
+                returnPrice,
+                returnReasonEnumId: "RrsnDefective",
+                returnResponseEnumId: "RrspCredit"
+            })
+        return Object.fromEntries(items(returnId).map(row => [row.productId, toDecimal(row.returnPrice).toNumber()]))
+    },
+    then(prices) {
+        prices[productA] == 20
+        prices[productB] == 8
+    }
+})
