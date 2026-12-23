@@ -221,7 +221,7 @@ function projectSeen(project) {
     const parties = ec.entity.find("mantle.work.effort.WorkEffortParty").condition("workEffortId", workEffortId)
     return parties.conditionDate("fromDate", "thruDate", null).disableAuthz().list().some(row => orgIds.includes(row.partyId))
 }
-/* a production run of the user's organizations, in one of their facilities or in none (Production.js runOf) */
+/* a production run of the user's organizations, in one of their facilities (a line or a room is its building's) or in none */
 function runSeen(run) {
     const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
     const userScope = facilityScope.scope()
@@ -230,7 +230,7 @@ function runSeen(run) {
         : null
     return (
         facilityScope.owns(userScope, run.organizationPartyId) &&
-        (!facility || facilityScope.owns(userScope, facility.ownerPartyId))
+        (!facility || facilityScope.ownsFacility(userScope, facility))
     )
 }
 /* whether the user sees a work effort, by the rule of its kind: a project, a task (Projects' or Commons' rule), a production
