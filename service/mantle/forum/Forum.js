@@ -3,6 +3,7 @@
  * Shared primitives and access live in ForumCore.js, staff areas in ForumModeration.js.
  * Entity access is privileged here; every object projection passes current domain policy first.
  */
+// hemp: mr-mantle:process/JoinSite mr-mantle:process/PostByMail mr-mantle:process/PostInForum
 const core = ec.resource.script(
     'component://mr-mantle/service/mantle/forum/ForumCore.js',
 )
@@ -31,6 +32,8 @@ const {
     grantActive,
     member,
     isOperator,
+    isSiteStaff,
+    joinedMember,
     site,
     revision,
     bump,
@@ -779,7 +782,7 @@ methods.getProfile = (p) => {
         v.discoverabilityEnumId !== 'PpdPublic' &&
         !(
             v.discoverabilityEnumId === 'PpdMembers' &&
-            member(p.siteId)?.statusId === 'PspActive'
+            joinedMember(p.siteId)
         )
     )
         missing()
@@ -3691,7 +3694,9 @@ methods.searchForum = (p) =>
                       500,
                   ).map((v) => v.rootCommEventId)
                 : null
-        const allowed = []
+        // helpLists: categories where the reader may open only the topics they wrote or took part in
+        const allowed = [],
+            helpLists = []
         for (const c of ownConversations
             ? []
             : rows(F + 'ForumCategory', { siteId: p.siteId }, 1000)) {
@@ -3702,9 +3707,29 @@ methods.searchForum = (p) =>
                 (!p.contactListId || p.contactListId === c.contactListId) &&
                 (!within || within.has(c.contactListId))
             )
-                allowed.push(c.contactListId)
+                (a.canRead || a.canModerate ? allowed : helpLists).push(
+                    c.contactListId,
+                )
         }
-        if (!(ownConversations || allowed).length)
+        // The query itself takes only those topics: what the page or its cursor says is never of another member's.
+        const helpTopics = helpLists.length
+            ? [
+                  ...new Set(
+                      Array.from(
+                          find(E + 'CommunicationEvent', {
+                              fromPartyId: requireUser(),
+                          })
+                              .condition('contactListId', 'in', helpLists)
+                              .selectField('communicationEventId')
+                              .selectField('rootCommEventId')
+                              .orderBy('-entryDate,communicationEventId')
+                              .limit(1000)
+                              .list(),
+                      ).map((e) => e.rootCommEventId || e.communicationEventId),
+                  ),
+              ]
+            : []
+        if (![...(ownConversations || allowed), ...helpTopics].length)
             return { topicList: [], nextCursor: null }
         const pg = page(
                 p,
@@ -3720,97 +3745,111 @@ methods.searchForum = (p) =>
                     (p.scopeContactListId || ''),
             ),
             cf = ec.entity.conditionFactory
-        const candidates = Array.from(
-            find(F + 'ForumPostSearch', {
-                siteId: p.siteId,
-                statusId: 'FpsApproved',
-            })
-                // a staff post is in no search (#32)
-                .condition(publicAudience(cf))
-                .condition(
-                    ownConversations ? 'rootCommEventId' : 'contactListId',
-                    'in',
-                    ownConversations || allowed,
-                )
-                .condition(
-                    cf.makeCondition('unlisted', 'not-equals', 'Y', true),
-                )
-                .condition(
-                    cf.makeCondition(
-                        [
-                            // Replies keep the subject from when they were posted; only the root carries the title.
-                            // Both ignore case, as the literal check below does.
-                            cf.makeCondition(
-                                [
-                                    cf
-                                        .makeCondition(
-                                            'subject',
-                                            'like',
-                                            '%' + p.query + '%',
-                                        )
-                                        .ignoreCase(),
-                                    cf.makeCondition('ordinal', 'equals', 1),
-                                ],
-                                'and',
-                            ),
-                            cf
-                                .makeCondition(
-                                    'body',
-                                    'like',
-                                    '%' + p.query + '%',
-                                )
-                                .ignoreCase(),
-                        ],
-                        'or',
-                    ),
-                )
-                .orderBy('-entryDate,communicationEventId')
-                .offset(pg.offset)
-                .limit(pg.limit + 1)
-                .list(),
-        )
+        const inList = (field, ids) => cf.makeCondition(field, 'in', ids)
+        const places = ownConversations
+            ? [inList('rootCommEventId', ownConversations)]
+            : [
+                  ...(allowed.length ? [inList('contactListId', allowed)] : []),
+                  ...(helpTopics.length
+                      ? [inList('rootCommEventId', helpTopics)]
+                      : []),
+              ]
+        const candidates = (offset) =>
+            Array.from(
+                find(F + 'ForumPostSearch', {
+                    siteId: p.siteId,
+                    statusId: 'FpsApproved',
+                })
+                    // a staff post is in no search (#32)
+                    .condition(publicAudience(cf))
+                    .condition(cf.makeCondition(places, 'or'))
+                    .condition(
+                        cf.makeCondition('unlisted', 'not-equals', 'Y', true),
+                    )
+                    .condition(
+                        cf.makeCondition(
+                            [
+                                // Replies keep the subject from when they were posted; only the root carries the title.
+                                // Both ignore case, as the literal check below does.
+                                cf.makeCondition(
+                                    [
+                                        cf
+                                            .makeCondition(
+                                                'subject',
+                                                'like',
+                                                '%' + p.query + '%',
+                                            )
+                                            .ignoreCase(),
+                                        cf.makeCondition('ordinal', 'equals', 1),
+                                    ],
+                                    'and',
+                                ),
+                                cf
+                                    .makeCondition(
+                                        'body',
+                                        'like',
+                                        '%' + p.query + '%',
+                                    )
+                                    .ignoreCase(),
+                            ],
+                            'or',
+                        ),
+                    )
+                    .orderBy('-entryDate,communicationEventId')
+                    .offset(offset)
+                    .limit(100)
+                    .list(),
+            )
         const literal = /[%_]/.test(p.query)
             ? String(p.query).toLowerCase()
             : null
         const list = []
-        for (const candidate of candidates.slice(0, pg.limit)) {
-            let out
-            try {
-                out = topic(candidate.rootCommEventId, p.siteId)
-            } catch (e) {
-                if (e.moquiErrorKind === 'NotFound') continue
-                throw e
-            }
-            if (!postVisible(candidate, candidate, out.a)) continue
-            const text = plainText(candidate.body)
-            // LIKE treats % and _ as wildcards; keep only literal matches.
-            if (
-                literal &&
-                !(
-                    (Number(candidate.ordinal) === 1 &&
-                        String(out.event.subject || '')
-                            .toLowerCase()
-                            .includes(literal)) ||
-                    text.toLowerCase().includes(literal)
+        let offset = pg.offset,
+            more = false
+        // A row is decided before it counts toward the page, so a next page means one more result this reader may
+        // open. After 10 batches without one the search ends here, and says nothing of what it passed over.
+        search: for (let batch = 0; batch < 10; batch++) {
+            const found = candidates(offset)
+            for (const candidate of found) {
+                offset++
+                let out
+                try {
+                    out = topic(candidate.rootCommEventId, p.siteId)
+                } catch (e) {
+                    if (e.moquiErrorKind === 'NotFound') continue
+                    throw e
+                }
+                if (!postVisible(candidate, candidate, out.a)) continue
+                const text = plainText(candidate.body)
+                // LIKE treats % and _ as wildcards; keep only literal matches.
+                if (
+                    literal &&
+                    !(
+                        (Number(candidate.ordinal) === 1 &&
+                            String(out.event.subject || '')
+                                .toLowerCase()
+                                .includes(literal)) ||
+                        text.toLowerCase().includes(literal)
+                    )
                 )
-            )
-                continue
-            list.push({
-                rootCommEventId: candidate.rootCommEventId,
-                postId: candidate.communicationEventId,
-                title: out.event.subject,
-                snippet: text.slice(0, 240),
-                entryDate: candidate.entryDate,
-                capabilities: capabilities(out.a),
-            })
+                    continue
+                if (list.length === pg.limit) {
+                    more = true
+                    offset--
+                    break search
+                }
+                list.push({
+                    rootCommEventId: candidate.rootCommEventId,
+                    postId: candidate.communicationEventId,
+                    title: out.event.subject,
+                    snippet: text.slice(0, 240),
+                    entryDate: candidate.entryDate,
+                    capabilities: capabilities(out.a),
+                })
+            }
+            if (found.length < 100) break
         }
-        return {
-            topicList: list,
-            nextCursor:
-                candidates.length > pg.limit
-                    ? pg.next(pg.offset + pg.limit)
-                    : null,
-        }
+        return { topicList: list, nextCursor: more ? pg.next(offset) : null }
     })
 methods.getFeed = (p) => {
     const s = one(S + 'PublicSite', { siteId: p.siteId })
@@ -4072,21 +4111,21 @@ function setTagCategories(forumTagId, allowed) {
     for (const contactListId of new Set(allowed))
         if (!kept.has(contactListId)) create(F + 'ForumTagCategory', { forumTagId, contactListId })
 }
+function categoryDiscoverable(contactListId) {
+    const a = categoryAccess(contactListId)
+    return !!a && !!(a.canDiscover || a.canReadOwn || a.canModerate)
+}
 /* A tag limited to categories the reader cannot discover stays hidden, so it reveals none of them. */
 function tagDiscoverable(tag) {
     const allowed = tagCategories(tag.forumTagId)
-    return (
-        !allowed.length ||
-        allowed.some((id) => {
-            const a = categoryAccess(id)
-            return a && (a.canDiscover || a.canReadOwn || a.canModerate)
-        })
-    )
+    return !allowed.length || allowed.some(categoryDiscoverable)
 }
+/* The tags of a topic, those this reader may see. */
 const topicTags = (root) =>
     rows(F + 'ForumTopicTag', { rootCommEventId: root }, 10)
-        .map((v) => one(F + 'ForumTag', { forumTagId: v.forumTagId })?.name)
-        .filter(Boolean)
+        .map((v) => one(F + 'ForumTag', { forumTagId: v.forumTagId }))
+        .filter((tag) => tag && tagDiscoverable(tag))
+        .map((tag) => tag.name)
         .sort()
 function setTopicTags(siteId, root, a, names) {
     if (!Array.isArray(names) || names.length > 5)
@@ -4137,20 +4176,30 @@ methods.findTags = (p) =>
                 'like',
                 '%' + tagKey(p.query).replace(/[%_\\]/g, '\\$&') + '%',
             )
-        const candidates = Array.from(
-            q
-                .orderBy('normalizedName,forumTagId')
-                .offset(pg.offset)
-                .limit(pg.limit + 1)
-                .list(),
-        )
+        // The tags this reader may see: only another one of them gives a cursor. A page reads at most 1,000 rows for them.
+        q = q.orderBy('normalizedName,forumTagId')
+        const shown = []
+        let nextOffset = null
+        for (let from = pg.offset; from < pg.offset + 1000 && nextOffset == null; from += 200) {
+            const batch = Array.from(q.offset(from).limit(200).list())
+            for (const [index, tag] of batch.entries()) {
+                if (!tagDiscoverable(tag)) continue
+                if (shown.length === pg.limit) {
+                    nextOffset = from + index
+                    break
+                }
+                shown.push(tag)
+            }
+            if (batch.length < 200) break
+        }
         const list = []
+        // the site's staff, who edit a tag's categories, are given them all; another reader those they can discover
+        const wholeLists = isSiteStaff(p.siteId)
         // the topics one call inspects to count, 50 a tag and 1,000 across its tags (SEC-PFS-98): a page of 100 tags of
         // 1,000 topics each was 100,000 topic reads for one anonymous request; a count past its share is a lower bound
         // (topicCountMore)
         let budget = 1000
-        for (const tag of candidates.slice(0, pg.limit)) {
-            if (!tagDiscoverable(tag)) continue
+        for (const tag of shown) {
             // in a scope: the tags that are used there, each with the count of its topics there
             const limitedTo = tagCategories(tag.forumTagId)
             if (
@@ -4175,17 +4224,14 @@ methods.findTags = (p) =>
                 }
             list.push({
                 ...pick(tag, 'tagId=forumTagId name description revision'),
-                allowedCategories: tagCategories(tag.forumTagId),
+                allowedCategories: wholeLists ? limitedTo : limitedTo.filter(categoryDiscoverable),
                 topicCount: count,
                 topicCountMore: more || !window,
             })
         }
         return {
             tagList: list,
-            nextCursor:
-                candidates.length > pg.limit
-                    ? pg.next(pg.offset + pg.limit)
-                    : null,
+            nextCursor: nextOffset == null ? null : pg.next(nextOffset),
         }
     })
 methods.storeTag = (p) =>
@@ -5452,12 +5498,15 @@ const headerValues = (headers, name) => {
     return v == null ? [] : Array.isArray(v) ? v.map(String) : [String(v)]
 }
 /* The address in a header value; a reply token in its plus tag keeps its case. */
-const bareAddress = (text) =>
-    (
-        /<([^<>@\s]+@[^<>\s]+)>/.exec(String(text || ''))?.[1] ||
-        /([^<>"\s,;]+@[^<>"\s,;]+)/.exec(String(text || ''))?.[1] ||
+const bareAddress = (text) => {
+    // the first part of a field holds its address
+    const value = String(text || '').slice(0, 1000)
+    return (
+        /<([^<>@\s]+@[^<>\s]+)>/.exec(value)?.[1] ||
+        /([^<>"\s,;]+@[^<>"\s,;]+)/.exec(value)?.[1] ||
         ''
     ).trim()
+}
 /* The From mailbox of a message (SEC-PFS-81): its address and display name. A stored message's are the ones the store
    parsed (fromAddress, the addr-spec, and fromName); a message an email rule names without a stored row (a polled one)
    has only the rule's from text, read by ForumCore.fieldMailbox (the address that ends it, never one in its name). */
@@ -5499,8 +5548,29 @@ function fromProblem(headers, mailbox, sender, authenticated, headersCut) {
         return 'The Sender field names another address than From'
     return null
 }
-const messageIds = (text) =>
-    String(text || '').match(/<[^<>\s]+@[^<>\s]+>/g) || []
+/* Whether a message to a route's list names it: one of its addresses (each route of the list is one, a disabled one too)
+   in To or Cc, in any case and with any plus tag. */
+function namesList(route, headers, fields) {
+    const own = new Set(
+        rows(F + 'ForumMailRoute', { siteId: route.siteId, contactListId: route.contactListId }, 200).map((r) =>
+            String(r.address).toLowerCase(),
+        ),
+    )
+    return [
+        ...headerValues(headers, 'to'),
+        ...headerValues(headers, 'cc'),
+        ...(fields.toList || []),
+        ...(fields.ccList || []),
+    ].some((value) =>
+        String(value || '')
+            .toLowerCase()
+            .split(/[\s<>()[\],;:"']+/)
+            .some((word) => {
+                const at = word.indexOf('@')
+                return at > 0 && own.has(word.slice(0, at).split('+')[0] + word.slice(at))
+            }),
+    )
+}
 /* Conservative reply text: drop quoted lines, the attribution before them and anything after a signature marker. */
 function replyText(text) {
     const out = []
@@ -5557,6 +5627,8 @@ function forumAccount(emailAccountId, route) {
         )
     )
 }
+/* How many of the messages a mail answers are looked up, nearest first. */
+const ANSWERED_MAX = 20
 /* The handler for one stored inbound email (an email ECA). It never creates accounts, trusts only the gateway's kept
    Authentication-Results, posts through the same publish gate as the web as the verified sender, and records one
    receipt per message identity so alias copies and replays do not post twice. Not forum mail is left alone, and so is
@@ -5696,11 +5768,14 @@ function processInbound(ctx) {
     }
     // Reports, auto-replies and our own mail are never posts.
     const contentType = headerValues(headers, 'content-type').join(' ')
-    if (
-        /multipart\/report/i.test(contentType) ||
-        /^(mailer-daemon|postmaster)@/i.test(sender)
-    )
-        return record('bounce', bounce(siteId, parts) || 'Delivery report')
+    const mailSystem = /^(mailer-daemon|postmaster)@/i.test(sender)
+    if (/multipart\/report/i.test(contentType) || mailSystem) {
+        // Only a mail system's report is read: its sender is one, or its envelope sender is empty, as every delivery
+        // report's is (RFC 3464). Any other is recorded and says nothing about a delivery.
+        const returnPath = headerValues(headers, 'return-path')
+        const reads = mailSystem || (returnPath.length > 0 && returnPath.every((v) => /^\s*<\s*>\s*$/.test(v)))
+        return record('bounce', (reads && bounce(siteId, parts)) || 'Delivery report')
+    }
     const auto = headerValues(headers, 'auto-submitted')[0]
     if (
         (auto && !/^no$/i.test(auto.trim())) ||
@@ -5730,6 +5805,13 @@ function processInbound(ctx) {
     // and the threads it answers are not read, so a report never becomes a reply in a public conversation.
     const reportRoute = core.isReport(route)
     if (reportRoute) tag = null
+    // A list's message is posted when it was sent to the list: the list's address in To or Cc, or a reply address its
+    // member was given (checked below). Any other, such as a Bcc, waits for a moderator.
+    const unaddressed =
+        !reportRoute &&
+        !tag &&
+        String(ec.factory.getConfValue('mantle@forum-inbound-addressed-only')) !== 'false' &&
+        !namesList(route, headers, fields)
     // The sender must be a verified account address, and the trusted gateway must have authenticated the domain.
     const account = Array.from(
         find('moqui.security.UserAccount', {})
@@ -5756,6 +5838,7 @@ function processInbound(ctx) {
                       subject: subject.slice(0, 250) || 'Message by email',
                       html: textHtml(body),
                       messageId,
+                      unaddressed,
                   })
                 : null
         return {
@@ -5789,12 +5872,12 @@ function processInbound(ctx) {
         root = t.rootCommEventId
         answered = t.communicationEventId || null
     } else if (!reportRoute) {
-        for (const ref of [
-            ...messageIds(headerValues(headers, 'in-reply-to').join(' ')),
-            ...messageIds(
-                headerValues(headers, 'references').join(' '),
-            ).reverse(),
-        ]) {
+        // the nearest of the messages it answers: In-Reply-To, then the last of References
+        const answers = [
+            ...core.messageIds(headerValues(headers, 'in-reply-to').join(' ')),
+            ...core.messageIds(headerValues(headers, 'references').join(' ')).reverse(),
+        ]
+        for (const ref of new Set(answers.slice(0, ANSWERED_MAX))) {
             // the member's forum email this replies to (the ledger's delivery of the post's outbox)
             const d = Array.from(
                 find('mantle.party.MessageDelivery', {
@@ -5897,6 +5980,9 @@ function processInbound(ctx) {
             one(F + 'ForumPostState', { communicationEventId: answered }),
             one(E + 'CommunicationEvent', { communicationEventId: answered }),
         )
+    const notNamed = "The list's address is not in To or Cc"
+    // a post for the Owners alone is in no queue, so it cannot wait in one
+    if (unaddressed && ownersOnly) return record('held', notNamed)
     const files = parts.filter((b) => b.filename && b.contentBytes).slice(0, 10)
     try {
         // Its own transaction: a refusal rolls back every write of the attempt, and this receipt still records it.
@@ -5913,7 +5999,9 @@ function processInbound(ctx) {
                     contactListId: root ? null : route.contactListId,
                     title,
                     body: textHtml(body),
-                    ...(spam ? { mailVerdict } : {}),
+                    ...(spam || unaddressed
+                        ? { mailVerdict: { ...mailVerdict, unaddressed } }
+                        : {}),
                     files: files.map((b) => ({
                         filename: b.filename,
                         contentType: String(b.contentType || '')
@@ -5930,7 +6018,12 @@ function processInbound(ctx) {
             .call().result
         const result = record(
             out.state === 'pending' ? 'pending' : 'posted',
-            out.held ? 'Some attachments were held for scanning' : null,
+            [
+                unaddressed ? notNamed : null,
+                out.held ? 'Some attachments were held for scanning' : null,
+            ]
+                .filter(Boolean)
+                .join('; ') || null,
             out.postId,
         )
         // what the gateway marked as spam is never answered
@@ -6004,7 +6097,9 @@ function postInbound(p) {
             body: p.body,
             attachmentIds,
             ...(p.ownersOnly === true ? { ownersOnly: true } : {}),
-            ...(p.mailVerdict?.spam ? { mailVerdict: p.mailVerdict } : {}),
+            ...(p.mailVerdict?.spam || p.mailVerdict?.unaddressed
+                ? { mailVerdict: p.mailVerdict }
+                : {}),
             operationId: p.operationId,
         })
         return { postId: out.postId, state: out.state, held }
@@ -6043,17 +6138,29 @@ function feedback(siteId, ua, text) {
    site's forum mail to the same address writes the block. Counted by the address the deliveries went to, not by the member: a
    member's old address that bounced never blocks the new one. */
 const BOUNCES_TO_SUPPRESS = 3
+/* What is read of a report: its first parts (the notice, the status and the returned message's header are the first three),
+   the start of each, and the first message ids in them. */
+const REPORT_PARTS = 10,
+    REPORT_PART_CHARS = 32768,
+    REPORT_IDS = 50
 function bounce(siteId, parts) {
     const D = 'mantle.party.MessageDelivery'
-    const text = parts.map((b) => b.contentText || '').join('\n')
-    const permanent = /^Status:\s*5\.\d+\.\d+/im.test(text)
-    for (const ref of messageIds(text)) {
-        const d = Array.from(
-            find(D, { siteId, providerMessageId: ref })
-                .condition('sourceEnumId', 'in', worker().FORUM_SOURCES)
-                .limit(1)
-                .list(),
-        )[0]
+    const text = parts
+        .slice(0, REPORT_PARTS)
+        .map((b) => String(b.contentText || '').slice(0, REPORT_PART_CHARS))
+        .join('\n')
+    const permanent = /^Status:[ \t]*5\.\d+\.\d+/im.test(text)
+    const refs = [...new Set(core.messageIds(text, REPORT_IDS))]
+    if (!refs.length) return null
+    const deliveries = Array.from(
+        find(D, { siteId })
+            .condition('providerMessageId', 'in', refs)
+            .condition('sourceEnumId', 'in', worker().FORUM_SOURCES)
+            .limit(REPORT_IDS)
+            .list(),
+    )
+    for (const ref of refs) {
+        const d = deliveries.find((row) => row.providerMessageId === ref)
         if (!d) continue
         if (!permanent) return 'Temporary delivery report for ' + d.messageDeliveryId
         if (
@@ -6177,6 +6284,7 @@ function storedContext(email) {
             from: email.fromAddress,
             subject: email.subject,
             toList: String(email.toAddresses || '').split(','),
+            ccList: String(email.ccAddresses || '').split(','),
         },
         bodyPartList: [
             {

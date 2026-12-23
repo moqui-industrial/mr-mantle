@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="A project is set up, estimated and staffed" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/RunProjects#a4owm"/>
+    <link type="designs" ref="story/RunProjects#ae1g9"/>
+    <link type="designs" ref="story/RunProjects#ad176"/>
+    <link type="designs" ref="story/RunProjects#a5gp0"/>
+    <link type="designs" ref="story/RunProjects#a514g"/>
+    <link type="designs" ref="story/RunProjects#adc4h"/>
+    <link type="implements" artifact="service:mantle.work.ProjectServices.create#Project"/>
+    <link type="implements" artifact="service:mantle.work.ProjectServices.clone#Project"/>
+    <link type="implements" artifact="service:mantle.work.ProjectServices.send#EstimateForApproval"/>
+    <link type="implements" artifact="service:mantle.work.ProjectServices.approve#MilestoneApproval"/>
+    <link type="implements" artifact="service:mantle.work.ResourceServices.create#Allocation"/>
+    <link type="implements" artifact="service:mantle.work.ResourceServices.approve#Allocation"/>
+    <link type="implements" artifact="service:mantle.work.TaskServices.add#TaskDependency"/>
+    <link type="code" file="service/mantle/work/WorkApprovals.js"/>
+    <trigger>Project Manager starts a project.</trigger>
+    <step id="tzbbi"><text>From a template take its milestones, tasks, members and files, without their
+        days.</text></step>
+    <step id="tbblq"><text>A task can wait for another, but not in a circle.</text></step>
+    <step id="tcbp6"><text>Print the estimate, keep it with the project, make its orders proposals and ask the
+        customer's contact to approve.</text></step>
+    <step id="tcgde"><text>At the approval the project and its orders become Approved.</text></step>
+    <step id="tru9k"><text>Ask for a person, or for a role or skill to be filled, for hours a week over some weeks;
+        someone else approves it.</text></step>
+    <step id="t4d6b"><text>A milestone that needs an approval is reached only when it is given.</text></step>
+</process-outline>

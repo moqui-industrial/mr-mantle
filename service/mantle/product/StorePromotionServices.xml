@@ -73,6 +73,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/ApplyPromotions -->
     <service verb="store" noun="Promotion" allow-remote="false">
         <description>A new promotion of a store with a registered rule (a ServiceRegister of type ProductStorePromotion; any other is SERVICE_NOT_REGISTERED), or a change of one: description, dates, order, code requirement, free ground shipping and the use limits per order, per customer and in all (whole numbers of at least 1, empty for none). A promotion keeps its store and rule; a stale row is refused (STALE_REVISION); a change of the audit-logged dates and limits carries changeReason. COMMERCE_PROMOTION_EDIT and the store's scope.</description>
         <in-parameters>
@@ -187,6 +188,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/ApplyPromotions -->
     <service verb="store" noun="PromoCode" allow-remote="false">
         <description>A new code of a promotion (its text 2 to 40 letters, digits, - or _, unique ignoring case, CODE_TAKEN otherwise; drawn at random when empty) or a change of one: dates, the use limits per code and per customer, customer entered and customers only (requireParty). A code keeps its promotion, and its text once used (CODE_REDEEMED); a stale row is refused; a change of the audit-logged dates and limits carries changeReason. COMMERCE_PROMOTION_EDIT and the store's scope.</description>
         <in-parameters>
@@ -344,6 +346,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/ApplyPromotions -->
     <service verb="check" noun="OrderPromotionLimits" allow-remote="false" authenticate="false">
         <description>Whether a store order's promotion uses, in the parts being placed (those not yet placed, or orderPartSeqId), stay within every limit of their promotions and codes: the code's uses per code and per customer and the promotion's uses per order (per part, as apply#OrderPromotions applies them), per customer and in all, counted over the orders placed or later under a lock of the promotion and code rows whose limits the order uses (promotions then codes, in id order). place#Order calls it for any store order and refuses one past a limit; Shop's checkout freeze calls it too; with lock false (a cart's preview) nothing is locked. An order of no store, without promotion uses, or whose promotions and codes set no limit, is within its limits and locks nothing. Each limit passed names its kind (promotion, code), id, label, field, limit, uses and the uses the order asks. Internal: no permission check.</description>
         <in-parameters>

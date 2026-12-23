@@ -1,6 +1,7 @@
 // Tax statements (AC-08): the sales tax lines of an organization's invoices for an authority and period, a sales tax
 // statement over them, the vendor 1099 run on payments of the year, and a statement's export. The writers check
 // TAX_STATEMENT_EDIT and the organization, which is the statement period's party.
+// hemp: mr-mantle:process/ReportSalesTax
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const policy = ec.resource.script("component://mr-mantle/service/mantle/ledger/AccountingPolicy.js")
 const {find, one, rows, call, denied} = lib

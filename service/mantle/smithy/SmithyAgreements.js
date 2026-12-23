@@ -12,6 +12,7 @@
  *   the branch is another.
  * Entity access is privileged here.
  */
+// hemp: mr-mantle:process/AcceptChange
 kit => {
     const {core, methods, flag, text, writer, handleOf} = kit
     const {M, GIT, forum, RANK} = core
@@ -338,7 +339,12 @@ kit => {
         }
         const cut = path.lastIndexOf("/")
         const tree = head
-            ? reviews().soft("get#GitTree", {repositoryId, revision: head.commitId, path: cut < 0 ? "" : path.slice(0, cut)})
+            ? reviews().soft("get#GitTree", {
+                  repositoryId,
+                  revision: head.commitId,
+                  path: cut < 0 ? "" : path.slice(0, cut),
+                  withLastCommit: false
+              })
             : {}
         const blobId = Array.from(tree.entryList || []).find(entry => entry.path === path)?.objectId || null
         if (!blobId) {
@@ -483,13 +489,18 @@ kit => {
         fileInvalid: "the agreement file has a list heading twice",
         botOperator: "its operator's word, confirmed by a Maintainer"
     }
-    /* The words of a list of who is missing what, for a status and a refusal: up to five people. */
-    const told = (siteId, missingList) =>
+    /* The handle of an account whose profile anyone is shown, for text that everyone reads; else null. */
+    function publicHandle(siteId, partyId) {
+        const profile = one(S + "PublicSiteProfile", {siteId, partyId})
+        return profile && core.authorShown(profile, {partyId: null}) ? profile.handle : null
+    }
+    /* The words of a list of who is missing what, up to five people: for a refusal, or with publicHandle for a status. */
+    const told = (siteId, missingList, handle = handleOf) =>
         missingList
             .slice(0, 5)
             .map(
                 entry =>
-                    (entry.partyId ? handleOf(siteId, entry.partyId) || "an account" : entry.name || "the merge request") +
+                    (entry.partyId ? handle(siteId, entry.partyId) || "an account" : entry.name || "the merge request") +
                     ": " +
                     entry.missing.map(word => WORDS[word] || word).join(", ")
             )
@@ -605,7 +616,7 @@ kit => {
             includeHidden: true,
             description: (state === "signed"
                 ? "Everyone who wrote this has signed " + result.path
-                : told(siteId, missingList)
+                : told(siteId, missingList, publicHandle)
             ).slice(0, 250),
             targetUrl:
                 publicApps().pageUrl(
@@ -763,6 +774,7 @@ kit => {
             repositoryId: repo.repositoryId,
             base: c.oldId,
             head: c.mergeSourceCommitId,
+            withFiles: false,
             includeHidden: true
         })
         const commits = Array.from(compare.commitList || [])
@@ -1075,7 +1087,11 @@ kit => {
         if (p.repositoryId && effective(row).required) {
             const path = effective(row).path
             const cut = path.lastIndexOf("/")
-            const tree = reviews().soft("get#GitTree", {repositoryId: row.repositoryId, path: cut < 0 ? "" : path.slice(0, cut)})
+            const tree = reviews().soft("get#GitTree", {
+                repositoryId: row.repositoryId,
+                path: cut < 0 ? "" : path.slice(0, cut),
+                withLastCommit: false
+            })
             if (!Array.from(tree.entryList || []).some(entry => entry.path === path))
                 invalid("notAvailable[agreementPath]: " + path + " is not in the repository's default branch")
         }
@@ -1180,7 +1196,8 @@ kit => {
             const tree = reviews().soft("get#GitTree", {
                 repositoryId,
                 revision: head.commitId,
-                path: cut < 0 ? "" : setting.path.slice(0, cut)
+                path: cut < 0 ? "" : setting.path.slice(0, cut),
+                withLastCommit: false
             })
             const entry = Array.from(tree.entryList || []).find(one => one.path === setting.path)
             const source = entry ? blobText(repositoryId, head.commitId, setting.path) : null

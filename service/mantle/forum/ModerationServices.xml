@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- CC0 1.0 Universal plus Grant of Patent License. See LICENSE.md. -->
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
+  <!-- hemp: mr-mantle:process/ReviewPost -->
   <service verb="flag" noun="Post" authenticate="anonymous-all" allow-remote="false">
     <in-parameters>
       <parameter name="input" type="Map"/>
@@ -34,6 +35,7 @@
       <script>result = ec.resource.script("component://mr-mantle/service/mantle/forum/Forum.js").execute("getReview", input)</script>
     </actions>
   </service>
+  <!-- hemp: mr-mantle:process/ReviewPost -->
   <service verb="claim" noun="Review" authenticate="anonymous-all" allow-remote="false">
     <in-parameters>
       <parameter name="input" type="Map"/>
@@ -45,6 +47,7 @@
       <script>result = ec.resource.script("component://mr-mantle/service/mantle/forum/Forum.js").execute("claimReview", input)</script>
     </actions>
   </service>
+  <!-- hemp: mr-mantle:process/ReviewPost -->
   <service verb="decide" noun="Review" authenticate="anonymous-all" allow-remote="false">
     <in-parameters>
       <parameter name="input" type="Map"/>
@@ -78,6 +81,7 @@
       <script>result = ec.resource.script("component://mr-mantle/service/mantle/forum/Forum.js").execute("findActions", input)</script>
     </actions>
   </service>
+  <!-- hemp: mr-mantle:process/ReviewPost -->
   <service verb="set" noun="Sanction" authenticate="anonymous-all" allow-remote="false">
     <in-parameters>
       <parameter name="input" type="Map"/>
@@ -100,6 +104,7 @@
       <script>result = ec.resource.script("component://mr-mantle/service/mantle/forum/Forum.js").execute("getMember", input)</script>
     </actions>
   </service>
+  <!-- hemp: mr-mantle:process/PostInForum -->
   <service verb="store" noun="Policy" authenticate="anonymous-all" allow-remote="false">
     <in-parameters>
       <parameter name="input" type="Map"/>
@@ -155,6 +160,7 @@
       <script>result=ec.resource.script('component://mr-mantle/service/mantle/forum/Forum.js').execute('endSanction',input || {})</script>
     </actions>
   </service>
+  <!-- hemp: mr-mantle:process/PostInForum -->
   <service verb="store" noun="Rule" authenticate="anonymous-all" allow-remote="false">
     <in-parameters>
       <parameter name="input" type="Map"/>
@@ -210,6 +216,7 @@
       <script>result=ec.resource.script('component://mr-mantle/service/mantle/forum/Forum.js').execute('decideReviews',input || {})</script>
     </actions>
   </service>
+  <!-- hemp: mr-mantle:process/ReviewPost -->
   <service verb="appeal" noun="Review" authenticate="anonymous-all" allow-remote="false">
     <in-parameters>
       <parameter name="input" type="Map"/>
@@ -232,6 +239,7 @@
       <script>result=ec.resource.script('component://mr-mantle/service/mantle/forum/Forum.js').execute('findMyReviews',input || {})</script>
     </actions>
   </service>
+  <!-- hemp: mr-mantle:process/ReviewPost -->
   <service verb="escalate" noun="Review" authenticate="anonymous-all" allow-remote="false">
     <in-parameters>
       <parameter name="input" type="Map"/>

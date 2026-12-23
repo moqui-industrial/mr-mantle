@@ -56,8 +56,7 @@ const esc = value =>
         c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;", $: "&#36;", "#": "&#35;"})[c]
     )
 const plain = value =>
-    String(value ?? "")
-        .replace(/<[^>]*>/g, " ")
+    StringUtilities.stripTags(String(value ?? ""), " ")
         .replace(/\s+/g, " ")
         .trim()
 

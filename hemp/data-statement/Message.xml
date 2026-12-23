@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<data-concept title="Message delivery" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <statement id="dhe2g">
+        <text>Delivery is one message to one recipient about one event, by one channel and template.</text>
+        <link type="designs" ref="story/RunCampaigns#aet5b"/>
+        <link type="designs" ref="story/HoldEvents#anz9y"/>
+        <link type="implements" artifact="entity:mantle.party.MessageDelivery"/>
+    </statement>
+    <statement id="dzzf4">
+        <text>Delivery has one or more attempts, each with its outcome.</text>
+        <link type="designs" ref="story/KeepLists#alt98"/>
+        <link type="implements" artifact="entity:mantle.party.MessageDeliveryAttempt"/>
+    </statement>
+    <statement id="d2u2v">
+        <text>Delivery can have receipts: it arrived, it failed or the recipient complained.</text>
+        <link type="designs" ref="story/KeepLists#alt98"/>
+        <link type="implements" artifact="entity:mantle.party.MessageDeliveryReceipt"/>
+    </statement>
+    <statement id="dbz9z">
+        <text>Delivery is either a notice that needs no consent, or names the purpose it needs consent for.</text>
+        <link type="designs" ref="story/RunCampaigns#aet5b"/>
+        <link type="implements" artifact="field:mantle.party.MessageDelivery.transactional"/>
+        <link type="implements" artifact="field:mantle.party.MessageDelivery.consentPurposeEnumId"/>
+    </statement>
+    <statement id="dtuj0">
+        <text>Message template belongs to an organization and has its text in versions.</text>
+        <link type="designs" ref="story/RunCampaigns#aene5"/>
+        <link type="implements" artifact="entity:mantle.party.MessageTemplate"/>
+        <link type="implements" artifact="entity:mantle.party.MessageTemplateContent"/>
+    </statement>
+    <statement id="dbdfs">
+        <text>Sending profile says from which address an organization sends.</text>
+        <link type="designs" ref="story/RunCampaigns#aet5b"/>
+        <link type="implements" artifact="entity:mantle.party.MessageSendingProfile"/>
+    </statement>
+</data-concept>

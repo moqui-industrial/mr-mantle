@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<data-concept title="What is recorded of the time worked" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <statement id="dqhtf">
+        <text>A time entry is of one person, for a time or a number of hours, usually on a task or project, with the
+            rate the customer pays and the rate the worker gets.</text>
+        <link type="designs" ref="story/RecordAttendance#agtoe"/>
+        <link type="designs" ref="story/RunProjects#avjbf"/>
+        <link type="implements" artifact="entity:mantle.work.time.TimeEntry"/>
+        <link type="implements" artifact="field:mantle.work.time.TimeEntry.hours"/>
+        <link type="implements" artifact="field:mantle.work.time.TimeEntry.workEffortId"/>
+        <link type="implements" artifact="field:mantle.work.time.TimeEntry.clientHourRate"/>
+        <link type="implements" artifact="field:mantle.work.time.TimeEntry.vendorHourRate"/>
+    </statement>
+    <statement id="dxwht">
+        <text>It names the invoice item that billed it, so it is billed once.</text>
+        <link type="designs" ref="story/BillCustomers#auro8"/>
+        <link type="implements" artifact="field:mantle.work.time.TimeEntry.invoiceId"/>
+    </statement>
+    <statement id="d4xnv">
+        <text>The entries of a person's week make a timesheet, which is in process, sent or approved.</text>
+        <link type="designs" ref="story/RecordAttendance#ak7qy"/>
+        <link type="designs" ref="story/RecordAttendance#a6tk3"/>
+        <link type="implements" artifact="entity:mantle.work.time.Timesheet"/>
+        <link type="implements" artifact="field:mantle.work.time.Timesheet.statusId"/>
+        <link type="implements" artifact="field:mantle.work.time.TimeEntry.timesheetId"/>
+    </statement>
+    <statement id="dvur0">
+        <text>A rate can be for a person, a kind of work, a class of position, a project or an organization, from a
+            day on.</text>
+        <link type="designs" ref="story/RunProjects#a4owm"/>
+        <link type="designs" ref="story/BillCustomers#auro8"/>
+        <link type="implements" artifact="entity:mantle.humanres.rate.RateAmount"/>
+        <link type="implements" artifact="field:mantle.humanres.rate.RateAmount.rateAmount"/>
+        <link type="implements" artifact="field:mantle.humanres.rate.RateAmount.ratePurposeEnumId"/>
+    </statement>
+    <statement id="dbd2n">
+        <text>When someone comes or goes is kept as it was recorded, with where it came from, and makes up the hours
+            of a day.</text>
+        <link type="designs" ref="story/RecordAttendance#a8zjm"/>
+        <link type="designs" ref="story/RecordAttendance#a6dwz"/>
+        <link type="implements" artifact="entity:mantle.humanres.attendance.AttendancePunch"/>
+        <link type="implements" artifact="entity:mantle.humanres.attendance.AttendanceDay"/>
+        <link type="implements" artifact="field:mantle.humanres.attendance.AttendancePunch.sourceEnumId"/>
+        <link type="implements" artifact="field:mantle.humanres.attendance.AttendanceDay.workedMinutes"/>
+    </statement>
+    <statement id="dxkgf">
+        <text>A correction has the hours worked and the reason, and stands beside what was recorded.</text>
+        <link type="designs" ref="story/RecordAttendance#a42ih"/>
+        <link type="designs" ref="story/RecordAttendance#az26j"/>
+        <link type="implements" artifact="entity:mantle.humanres.attendance.AttendanceCorrection"/>
+        <link type="implements" artifact="entity:mantle.humanres.attendance.AttendanceCorrectionInterval"/>
+        <link type="implements" artifact="field:mantle.humanres.attendance.AttendanceCorrection.reason"/>
+    </statement>
+    <statement id="d21hk">
+        <text>A shift is planned for one person on one day, and known to them once it is published.</text>
+        <link type="designs" ref="story/RecordAttendance#a89ov"/>
+        <link type="implements" artifact="entity:mantle.humanres.schedule.ShiftAssignment"/>
+        <link type="implements" artifact="field:mantle.humanres.schedule.ShiftAssignment.publishedDate"/>
+    </statement>
+    <statement id="d42xg">
+        <text>A working schedule has the hours of each day of the week, with breaks and holidays.</text>
+        <link type="designs" ref="story/EmployPeople#a15t5"/>
+        <link type="designs" ref="story/TakeLeave#abdqu"/>
+        <link type="implements" artifact="entity:mantle.humanres.schedule.WorkingSchedule"/>
+        <link type="implements" artifact="entity:mantle.humanres.schedule.WorkingScheduleLine"/>
+        <link type="implements" artifact="field:mantle.humanres.schedule.WorkingSchedule.holidayCategoryId"/>
+    </statement>
+</data-concept>

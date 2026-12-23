@@ -401,7 +401,12 @@ const RAW_MEDIA = {
 /* The entry of a path in its directory at a commit (its size, blob id and whether LFS keeps it), or null. */
 function treeEntry(repositoryId, commitId, path) {
     const cut = path.lastIndexOf("/")
-    const parent = git("get#GitTree", {repositoryId, revision: commitId, path: cut < 0 ? "" : path.slice(0, cut)})
+    const parent = git("get#GitTree", {
+        repositoryId,
+        revision: commitId,
+        path: cut < 0 ? "" : path.slice(0, cut),
+        withLastCommit: false
+    })
     return Array.from(parent.entryList || []).find(entry => entry.path === path) || null
 }
 /* A file of a repository at a refPath, after the view check: {r, ref, entry, blob}; Not Found when it is no file. */
@@ -820,8 +825,15 @@ methods.getCommit = p => {
         insertions: Number(found.insertions || 0),
         deletions: Number(found.deletions || 0),
         fileDiffList: diffs.shown,
-        truncated: diffs.truncated || (!p.path && files.length > DIFF_FILES),
-        statusList: Array.from(statuses.statusList || []),
+        truncated: diffs.truncated || !!found.filesTruncated || (!p.path && files.length > DIFF_FILES),
+        // what a check says, never whose account set it: that is a user id and a login name
+        statusList: Array.from(statuses.statusList || []).map(status => ({
+            context: status.context,
+            state: status.state,
+            description: status.description || "",
+            targetUrl: status.targetUrl || null,
+            createdDate: status.createdDate || null
+        })),
         linkedIssues: named.linkedIssues,
         // the merge requests it names (!n, or #n where no issue has the number), or whose head or merge it is
         linkedMergeRequests: reviews.commitRequests(r, found.commit, core.actor()),
@@ -884,6 +896,7 @@ methods.getCompare = p => {
         commitsTruncated: !!out.commitsTruncated,
         fileList: fileViews(out.fileList),
         fileDiffList: diffs.shown,
+        truncated: diffs.truncated || !!out.filesTruncated,
         insertions: Number(out.insertions || 0),
         deletions: Number(out.deletions || 0),
         mergeable: !flag(p.checkMergeable) || out.mergeable == null ? null : !!out.mergeable,
@@ -933,7 +946,12 @@ methods.findRefs = p => {
         refList: shown.slice(pg.offset, pg.offset + pg.limit).map(ref => {
             const compared =
                 detailed && ref.shortName !== defaultBranch
-                    ? git("get#GitCompare", {repositoryId: p.repositoryId, base: defaultBranch, head: ref.refName})
+                    ? git("get#GitCompare", {
+                          repositoryId: p.repositoryId,
+                          base: defaultBranch,
+                          head: ref.refName,
+                          withFiles: false
+                      })
                     : null
             return {
                 name: ref.shortName,

@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<experience-story actor="WarehouseManager" title="A morning in the warehouse" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>A draft of a common day in a small warehouse, for people who work in one to correct.</description>
+    <paragraph id="pm7xs">
+        <text>At seven the first truck is at the dock. Receiver counts the cartons against the order; two are
+            missing, and Receiver records what came and signs for no more than that.</text>
+        <link type="experience" ref="story/ReceiveShipments#achmk"/>
+        <link type="experience" ref="story/ReceiveShipments#aoanf"/>
+    </paragraph>
+    <paragraph id="pi3ma">
+        <text>By eight there are forty orders to go out today. Warehouse Manager has them picked in three rounds,
+            those with the earliest pickup first.</text>
+        <link type="experience" ref="story/FulfillOrder#apofn"/>
+        <link type="experience" ref="story/FulfillOrder#akdx2"/>
+    </paragraph>
+    <paragraph id="plgj3">
+        <text>At one location there are three where there should be ten. Picker takes the three and says so; Stocker
+            brings a carton from the upper shelves, and the round goes on.</text>
+        <link type="experience" ref="story/FulfillOrder#auuaf"/>
+        <link type="experience" ref="story/KeepStock#a3g32"/>
+    </paragraph>
+    <paragraph id="pejc7">
+        <text>After lunch, when it is quiet, that aisle is counted. The seven turn up one shelf over.</text>
+        <link type="experience" ref="story/KeepStock#azhw9"/>
+        <link type="experience" ref="story/KeepStock#aj5i4"/>
+    </paragraph>
+    <paragraph id="p0dxu">
+        <text>At four the carrier takes the last pallet. Warehouse Manager looks at what is still open: one order,
+            waiting for the two cartons from this morning.</text>
+        <link type="experience" ref="story/FulfillOrder#aquab"/>
+        <link type="experience" ref="story/FulfillOrder#aooo8"/>
+    </paragraph>
+</experience-story>

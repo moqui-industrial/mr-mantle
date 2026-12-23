@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<system-interface title="Orders of a sales channel" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>Orders placed elsewhere, sent by a connected system or imported from a file.</description>
+    <link type="designs" ref="story/RunStore#a264j"/>
+    <link type="designs" ref="story/RunStore#aap42"/>
+    <link type="implements" artifact="service:mantle.product.StoreChannelServices.receive#ChannelOrders"/>
+    <link type="implements" artifact="service:mantle.product.StoreChannelServices.consume#ChannelOrder"/>
+    <link type="implements" artifact="service:mantle.product.StoreChannelServices.prepare#ChannelImport"/>
+    <link type="implements" artifact="service:mantle.product.StoreChannelServices.commit#ChannelImport"/>
+    <format>JSON, an object with a list "orders", a list or a single order. A file can be the same JSON or CSV with
+        one row for each order item, up to 2 MiB and 500 orders.</format>
+    <transport>HTTPS POST to the framework's system messages at /rest/sm, as the remote system of the connection,
+        signed with its shared secret (HMAC). Files are imported by a store manager.</transport>
+    <field id="fhj03" label="Connection">
+        <description>the store, the customer, the sales channel and the mapping come from it, not from the
+            message</description>
+        <link type="maps" artifact="field:moqui.service.message.SystemMessageRemote.systemMessageRemoteId"/>
+    </field>
+    <field id="ffyw6" label="External ID">
+        <description>the channel's own number of the order; the same number with the same content is taken once,
+            with other content it is set aside</description>
+    </field>
+    <field id="f2tdw" label="Currency">
+        <description>the store's if left out; an order in another one is refused</description>
+    </field>
+    <field id="fj41y" label="Items">
+        <description>product, quantity and the channel's price</description>
+    </field>
+    <field id="fl8oz" label="Shipping and tax">
+        <description>taken as the channel charged them</description>
+    </field>
+</system-interface>

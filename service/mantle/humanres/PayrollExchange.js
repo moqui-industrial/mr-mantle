@@ -17,6 +17,7 @@
 // A file replayed (the same kind, scope and content) answers the batch it made (repeated): nothing is added. Who: a payroll reader
 // (PAYROLL_VIEW) reads the batches of the employers in their People scope; an export needs PAYROLL_EDIT too; an import PEOPLE_IMPORT,
 // PAYROLL_VIEW and PAYROLL_EDIT (People's import permission, impl-people §4). Another employer's batch is a missing one.
+// hemp: mr-mantle:interface/PayrollExchange
 const people = ec.resource.script("component://mr-mantle/service/mantle/humanres/People.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {find, one, rows, denied, call, calendarDateText, dateText} = lib

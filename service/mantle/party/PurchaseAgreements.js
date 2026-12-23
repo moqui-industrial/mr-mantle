@@ -19,6 +19,7 @@
 //   its orders stay. A template has no balance and takes no release.
 // - get#PurchaseAgreementPrint (as of a time) and expire#PurchaseAgreements (the daily job).
 // Each service checks its permission and the agreement's organization (RECORD_UNAVAILABLE outside the user's).
+// hemp: mr-mantle:process/PurchaseAgreement
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
 const policy = ec.resource.script("component://mr-mantle/service/mantle/order/PurchasePolicy.js")

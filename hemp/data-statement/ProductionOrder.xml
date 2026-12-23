@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<data-concept title="Production order" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <statement id="d97zh">
+        <text>Production Order is a work effort, made by the method in effect on one date, for an order, a
+            requirement or stock.</text>
+        <link type="designs" ref="story/MakeProducts#artey"/>
+        <link type="implements" artifact="entity:mantle.work.production.ProductionRun"/>
+        <link type="implements" artifact="field:mantle.work.production.ProductionRun.methodDate"/>
+    </statement>
+    <statement id="df9so">
+        <text>Production Order has a line for its output, each component and each by-product; from its release on
+            they are fixed.</text>
+        <link type="designs" ref="story/MakeProducts#aheji"/>
+        <link type="designs" ref="story/MakeProducts#axy6b"/>
+        <link type="designs" ref="story/MakeProducts#alshp"/>
+        <link type="implements" artifact="entity:mantle.work.production.ProductionRunLine"/>
+        <link type="implements" artifact="field:mantle.work.production.ProductionRunLine.frozenDate"/>
+    </statement>
+    <statement id="dorwo">
+        <text>Production Order has its operations, each at a work center, with what was good and what was lost.</text>
+        <link type="designs" ref="story/MakeProducts#ac3n3"/>
+        <link type="designs" ref="story/MakeProducts#ab4bj"/>
+        <link type="implements" artifact="entity:mantle.work.production.ProductionOperation"/>
+    </statement>
+    <statement id="d6j3d">
+        <text>Loss is a quantity of a component or an output with its reason, and can need an approval.</text>
+        <link type="designs" ref="story/MakeProducts#abg8l"/>
+        <link type="designs" ref="story/MakeProducts#ab4bj"/>
+        <link type="implements" artifact="entity:mantle.work.production.ProductionLoss"/>
+        <link type="implements" artifact="field:mantle.work.production.ProductionLoss.lossTypeEnumId"/>
+    </statement>
+    <statement id="dined">
+        <text>Downtime of a work center has its start, its end and its reason, and is corrected by a new record.</text>
+        <link type="designs" ref="story/MakeProducts#ak9cv"/>
+        <link type="implements" artifact="entity:mantle.work.production.ProductionDowntime"/>
+    </statement>
+    <statement id="d5ide">
+        <text>Cost of a production order adds up from events, each with the issue, receipt, time or service that
+            caused it.</text>
+        <link type="designs" ref="story/MakeProducts#a7qk1"/>
+        <link type="implements" artifact="entity:mantle.work.production.ProductionCostEvent"/>
+    </statement>
+    <statement id="dgmn7">
+        <text>Production Policy of an organization or a facility sets tolerances, approvals and how shortages are
+            handled, for a time.</text>
+        <link type="designs" ref="story/DefineProduction#ax1qn"/>
+        <link type="designs" ref="story/MakeProducts#a2b97"/>
+        <link type="implements" artifact="entity:mantle.work.production.ProductionPolicy"/>
+    </statement>
+</data-concept>

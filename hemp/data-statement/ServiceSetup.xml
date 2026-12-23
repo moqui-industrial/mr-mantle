@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<data-concept title="How customers are served" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>Each of these holds from one date to another, so that a case can be read by the rules of its
+        time.</description>
+    <statement id="dwsu8">
+        <text>Organization that serves customers has one service policy at a time, with its default queue, when a
+            case can be reopened and when it closes.</text>
+        <link type="designs" ref="story/SetUpService#ad0ca"/>
+        <link type="implements" artifact="entity:mantle.request.support.ServicePolicy"/>
+    </statement>
+    <statement id="da796">
+        <text>Service queue is a category of requests with the types it takes and the team that looks after it.</text>
+        <link type="designs" ref="story/SetUpService#ar82d"/>
+        <link type="implements" artifact="entity:mantle.request.support.ServiceQueue"/>
+        <link type="implements" artifact="entity:mantle.request.RequestCategory"/>
+    </statement>
+    <statement id="dp0xb">
+        <text>Service route leads a mail account, a form or a forum category to a queue.</text>
+        <link type="designs" ref="story/SetUpService#agv0e"/>
+        <link type="implements" artifact="entity:mantle.request.support.ServiceRoute"/>
+    </statement>
+    <statement id="do3an">
+        <text>Assignment rule of a queue has conditions and says how a member of the team is chosen.</text>
+        <link type="designs" ref="story/SetUpService#agtls"/>
+        <link type="implements" artifact="entity:mantle.request.support.ServiceAssignmentRule"/>
+        <link type="implements" artifact="entity:mantle.request.support.ServiceAssignmentCondition"/>
+    </statement>
+    <statement id="dv2yz">
+        <text>Service level is for an agreement, a customer, a queue, a type or in general, and has a time to answer
+            and a time to settle for each priority.</text>
+        <link type="designs" ref="story/SetUpService#aq1zp"/>
+        <link type="implements" artifact="entity:mantle.request.support.ServiceLevelPolicy"/>
+        <link type="implements" artifact="entity:mantle.request.support.ServiceLevelTarget"/>
+    </statement>
+    <statement id="d9lbb">
+        <text>Case has clocks, each with its start, its due time and what became of it.</text>
+        <link type="designs" ref="story/SetUpService#a8y1r"/>
+        <link type="designs" ref="story/SetUpService#au9n8"/>
+        <link type="implements" artifact="entity:mantle.request.support.CaseSlaEpisode"/>
+        <link type="implements" artifact="entity:mantle.request.support.CaseSlaEvent"/>
+    </statement>
+    <statement id="dw4zr">
+        <text>Case workflow says from which status a case can go to which, and what that needs.</text>
+        <link type="designs" ref="story/SetUpService#arj4y"/>
+        <link type="implements" artifact="entity:mantle.request.support.CaseTransition"/>
+    </statement>
+    <statement id="dz7zm">
+        <text>Saved reply can also change the case, such as its status or its tags.</text>
+        <link type="designs" ref="story/SetUpService#aco16"/>
+        <link type="implements" artifact="entity:mantle.request.support.SavedReply"/>
+        <link type="implements" artifact="entity:mantle.request.support.SavedReplyAction"/>
+    </statement>
+    <statement id="dwwn0">
+        <text>Knowledge source is a part of a wiki, for customers, the public or colleagues only.</text>
+        <link type="designs" ref="story/SetUpService#avxrk"/>
+        <link type="implements" artifact="entity:mantle.request.support.ServiceKnowledgeSource"/>
+    </statement>
+    <statement id="d5gui">
+        <text>Feedback policy says which form customers get, how long after the solution and which score is low.</text>
+        <link type="designs" ref="story/SetUpService#a3l1p"/>
+        <link type="designs" ref="story/SetUpService#al093"/>
+        <link type="implements" artifact="entity:mantle.request.support.FeedbackDeliveryPolicy"/>
+        <link type="implements" artifact="entity:mantle.request.support.FeedbackFollowUp"/>
+    </statement>
+    <statement id="d5d0a">
+        <text>Article feedback is of one version of an article, with what was decided on it.</text>
+        <link type="designs" ref="story/SetUpService#aaovj"/>
+        <link type="implements" artifact="entity:mantle.request.support.ArticleFeedback"/>
+    </statement>
+</data-concept>

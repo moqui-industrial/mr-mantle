@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-story title="Product Manager and Sales Manager set prices and work out costs"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>Selling prices, suppliers' prices and standard costs, each with the dates it holds for.</description>
+    <activity id="amh4g" actors="ProductManager">
+        <action>records the price of a product with its currency, its dates and the quantity it is for</action>
+    </activity>
+    <activity id="al9y1" actors="SalesManager">
+        <condition>If some customers get prices of their own</condition>
+        <action>writes a price list with the rules its prices follow</action>
+    </activity>
+    <activity id="a1rlj" actors="SalesManager">
+        <condition>When the price list is right</condition>
+        <action>publishes it from a date</action>
+    </activity>
+    <activity id="auy1w" actors="SalesManager">
+        <condition>When many prices change at once</condition>
+        <action>compares the new prices with the present ones, and has them replaced</action>
+    </activity>
+    <activity id="anv1u" actors="SalesManager">
+        <condition>If a price is questioned</condition>
+        <action>finds which price, list and rule it came from</action>
+    </activity>
+    <activity id="aadn0" actors="Buyer">
+        <condition>When a supplier states its prices</condition>
+        <action>records them with their dates and quantities</action>
+    </activity>
+    <break/>
+    <activity id="ackea" actors="ProductManager">
+        <action>works out what a product costs from its materials, labor, machines and overhead</action>
+    </activity>
+    <activity id="aaij9" actors="Controller">
+        <condition>When the estimate is complete</condition>
+        <action>approves it as the standard cost from a date</action>
+    </activity>
+    <activity id="ajqha" actors="ProductManager SalesManager">
+        <action>compare what a product sells for with what it costs</action>
+    </activity>
+</process-story>

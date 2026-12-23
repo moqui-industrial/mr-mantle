@@ -416,6 +416,7 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="delete#mantle.work.effort.WorkEffortGitCommit" in-map="context"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/LinkCodeToWork -->
     <service verb="link" noun="CommitReferences" allow-remote="false">
         <description>For the commit gitECA event: link the commit to each task its message names. A commit's message,
             summary and names are text as their author wrote them (a '&lt;' among them), never markup.</description>
@@ -640,6 +641,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <!-- ========== Keywords ========== -->
 
+    <!-- hemp: mr-mantle:process/LinkCodeToWork -->
     <service verb="apply" noun="CommitKeywords" allow-remote="false">
         <description>For a ref-update event of the default branch: complete (and resolve) each task a commit the branch
             gained names after Fixes, Closes or Resolves. Only commits made after the repository was linked to the task's
@@ -704,6 +706,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <!-- ========== Merge requests on work items (design-projects.md §7, §15 "Merge request links") ========== -->
 
+    <!-- hemp: mr-mantle:process/LinkCodeToWork -->
     <service verb="link" noun="MergeRequestItems">
         <description>Link a merge request to the work items it names, in the projects its repository is linked to: the task
             its source branch is named for (as link#RefByName reads a branch: its last path segment, or the part of it before
@@ -832,6 +835,7 @@ along with this software (see the LICENSE.md file). If not, see
             }
         ]]></script></actions>
     </service>
+    <!-- hemp: mr-mantle:process/LinkCodeToWork -->
     <service verb="complete" noun="MergeRequestItems">
         <description>On a merged merge request, complete (and resolve) its work items linked with completeOnMerge Y, each
             where its status flow allows (complete#TaskFromCommit, with the merge commit); an item that does not complete is

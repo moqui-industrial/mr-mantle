@@ -21,9 +21,12 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ========================================================= -->
     <!-- mantle.shipment -->
     <!-- ========================================================= -->
+    <!-- hemp: mr-mantle:data-statement/Shipment#dsc3u -->
     <entity entity-name="Shipment" package="mantle.shipment" short-alias="shipments" cache="never">
         <field name="shipmentId" type="id" is-pk="true"/>
+        <!-- hemp: mr-mantle:data-statement/Shipment#dsc3u -->
         <field name="shipmentTypeEnumId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/Shipment#dcqtf -->
         <field name="statusId" type="id" enable-audit-log="true"/>
         <field name="referenceNumber" type="text-medium" enable-audit-log="true">
             <description>Vendor or other shipment number.</description></field>
@@ -49,6 +52,7 @@ along with this software (see the LICENSE.md file). If not, see
 
         <field name="pickContainerId" type="id" enable-audit-log="update">
             <description>Container assigned for picking, to move Asset(s) to Container on pick and issue from Container on pack</description></field>
+        <!-- hemp: mr-mantle:data-statement/Shipment#dnfq7 -->
         <field name="shipWorkEffortId" type="id" enable-audit-log="update"/>
         <field name="receiveWorkEffortId" type="id"/>
         <field name="assemblyWorkEffortId" type="id"/>
@@ -224,6 +228,7 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
     -->
 
+    <!-- hemp: mr-mantle:data-statement/Shipment#dy9bd -->
     <entity entity-name="ShipmentBoxType" package="mantle.shipment" cache="true">
         <field name="shipmentBoxTypeId" type="id" is-pk="true"/>
         <field name="pseudoId" type="text-short" default="shipmentBoxTypeId"/>
@@ -286,6 +291,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="moqui.basic.email.EmailMessage"/>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Shipment#d3gsz -->
     <entity entity-name="ShipmentItem" package="mantle.shipment" cache="never">
         <field name="shipmentId" type="id" is-pk="true"/>
         <field name="productId" type="id" is-pk="true"/>
@@ -302,6 +308,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="shipmentId"/><key-map field-name="productId"/></relationship>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Shipment#d1iz9 mr-mantle:data-statement/Shipment#d3gsz -->
     <entity entity-name="ShipmentItemSource" package="mantle.shipment" cache="never">
         <field name="shipmentItemSourceId" type="id" is-pk="true"/>
         <field name="shipmentId" type="id" not-null="true"/>
@@ -368,6 +375,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Shipment#d2luf -->
     <entity entity-name="ShipmentPackage" package="mantle.shipment" cache="never">
         <field name="shipmentId" type="id" is-pk="true"/>
         <field name="shipmentPackageSeqId" type="id" is-pk="true"/>
@@ -385,6 +393,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="shipmentId"/><key-map field-name="shipmentPackageSeqId"/></relationship>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Shipment#d2luf -->
     <entity entity-name="ShipmentPackageContent" package="mantle.shipment" cache="never">
         <!-- TODO: support personalized, etc Products with a productParameterSetId, or more flexible approach with shipmentItemSourceId (personalized products would be on separate OrderItems) -->
         <field name="shipmentId" type="id" is-pk="true"/>
@@ -402,10 +411,12 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="shipmentId"/><key-map field-name="productId"/></relationship>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Shipment#dnx7z -->
     <entity entity-name="ShipmentPackageRouteSeg" package="mantle.shipment" cache="never">
         <field name="shipmentId" type="id" is-pk="true"/>
         <field name="shipmentPackageSeqId" type="id" is-pk="true"/>
         <field name="shipmentRouteSegmentSeqId" type="id" is-pk="true"/>
+        <!-- hemp: mr-mantle:data-statement/Shipment#dnx7z -->
         <field name="trackingCode" type="text-medium" enable-audit-log="update"/>
         <field name="trackingUrl" type="text-intermediate"/>
         <field name="trackingStatusEnumId" type="id" enable-audit-log="true"/>
@@ -587,6 +598,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Shipment#d84wn -->
     <entity entity-name="ShipmentRouteSegment" package="mantle.shipment" cache="never">
         <field name="shipmentId" type="id" is-pk="true"/>
         <field name="shipmentRouteSegmentSeqId" type="id" is-pk="true"/>
@@ -723,6 +735,7 @@ along with this software (see the LICENSE.md file). If not, see
     ShipmentItemSource.quantityNotHandled keeps Mantle's meaning, so the exception is what shows a line as Short. A source line
     whose picked quantity is above its quantity after a cancelled balance (cancel#OrderItem) carries putBackQuantity until
     reverse#Pick puts the stock back. -->
+    <!-- hemp: mr-mantle:data-statement/Shipment#dg0a1 -->
     <entity entity-name="ShipmentPickException" package="mantle.shipment" cache="never">
         <description>A short pick: the quantity a picker did not find for a shipment source line, where and why, how it is to
             be resolved and the recount it opened (a PhysicalInventory of source CntSrcShortPick).</description>

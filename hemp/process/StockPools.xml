@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Keep stock for some customers or stores" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/KeepStock#ac36e"/>
+    <link type="implements" artifact="service:mantle.product.AssetPoolServices.store#AssetPool"/>
+    <link type="implements" artifact="service:mantle.product.AssetPoolServices.store#AssetPoolParty"/>
+    <link type="implements" artifact="service:mantle.product.AssetPoolServices.store#AssetPoolStore"/>
+    <link type="implements" artifact="service:mantle.product.AssetPoolServices.preview#AssetPoolReservations"/>
+    <trigger>Stock is meant for certain customers, vendors or stores.</trigger>
+    <step id="t35zk"><text>Name who may use the pool's stock, each from one date to another.</text></step>
+    <step id="tyl9o"><text>Reserve stock of the pool only for an order whose customer, vendor or store is in it
+        (ReserveStock).</text></step>
+    <step id="tvn16"><text>When someone leaves the pool, move no reservation, but name those that no longer
+        fit.</text></step>
+</process-outline>

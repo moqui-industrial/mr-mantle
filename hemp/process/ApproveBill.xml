@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="A bill is approved and posted" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/PayBills#at5ph"/>
+    <link type="designs" ref="story/PayBills#akkja"/>
+    <link type="designs" ref="story/PlanBudgets#amzjg"/>
+    <link type="implements" artifact="service:mantle.account.InvoiceServices.request#PayableApproval"/>
+    <link type="implements" artifact="service:mantle.account.InvoiceServices.approve#Payable"/>
+    <link type="implements" artifact="service:mantle.account.InvoiceServices.hold#Invoice"/>
+    <link type="implements" artifact="service:mantle.account.InvoiceServices.release#InvoiceHold"/>
+    <link type="code" file="service/mantle/account/InvoiceWorkflow.js"/>
+    <link type="code" file="service/mantle/account/InvoiceApprovals.js"/>
+    <trigger>Payables Clerk sends a bill for approval.</trigger>
+    <step id="tj7zl"><text>The bill becomes Received, and those who may approve bills of the organization are
+        told.</text></step>
+    <step id="tsfih"><text>Whoever recorded or changed the bill does not approve it, unless the organization allows
+        it.</text></step>
+    <step id="tvim5"><text>Where no approval is asked for, paying a received bill approves it in the name of who
+        pays it, if they may approve.</text></step>
+    <step id="tamh1"><text>Refuse a bill on hold, an expense claim whose approval is not complete, and a bill of a
+        pay run that is not final.</text></step>
+    <step id="taqj0"><text>Set it Approved, post it and write the days it is due; if the posting fails, nothing is
+        changed.</text></step>
+    <step id="tqrta"><text>Count its items against the budget in place of the order's; over a budget that stops
+        spending it is refused, unless someone who may gives a reason.</text></step>
+    <step id="tpsn3"><text>Apply the payments made for it before.</text></step>
+</process-outline>

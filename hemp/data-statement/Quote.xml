@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<data-concept title="Quote" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <statement id="dg7f4">
+        <text>Quote is an order that is not placed yet; its lines are order items.</text>
+        <link type="designs" ref="story/QuotePrices#aw1hv"/>
+        <link type="designs" ref="story/QuotePrices#ai78n"/>
+        <link type="implements" artifact="entity:mantle.order.OrderHeader"/>
+        <link type="implements" artifact="entity:mantle.order.OrderItem"/>
+    </statement>
+    <statement id="dv6ur">
+        <text>Each time a quote is sent in a new revision it has an issue, with the document as it was sent and the
+            time it holds.</text>
+        <link type="designs" ref="story/QuotePrices#a6onj"/>
+        <link type="designs" ref="story/QuotePrices#a25gx"/>
+        <link type="implements" artifact="entity:mantle.sales.quote.SalesQuoteIssue"/>
+    </statement>
+    <statement id="dnfgl">
+        <text>Issue has at most one response: accepted or declined, by whom, when, and what shows it.</text>
+        <link type="designs" ref="story/QuotePrices#ai78n"/>
+        <link type="designs" ref="story/QuotePrices#abz9s"/>
+        <link type="designs" ref="story/QuotePrices#ai66l"/>
+        <link type="implements" artifact="entity:mantle.sales.quote.SalesQuoteResponse"/>
+    </statement>
+    <statement id="djbv6">
+        <text>Organization has one sales policy at a time, with how long quotes hold, what is asked of the customer
+            and when they are reminded.</text>
+        <link type="designs" ref="story/QuotePrices#ao7td"/>
+        <link type="implements" artifact="entity:mantle.sales.policy.SalesPolicy"/>
+    </statement>
+    <statement id="du0v8">
+        <text>Sales policy can have, for each currency, an amount above which the customer must sign in to
+            accept.</text>
+        <link type="designs" ref="story/QuotePrices#ao7td"/>
+        <link type="designs" ref="story/QuotePrices#ai78n"/>
+        <link type="implements" artifact="entity:mantle.sales.policy.SalesPolicyThreshold"/>
+    </statement>
+    <statement id="dfxxl">
+        <text>Sales approval rule says what needs an approval: an amount, a discount, a margin or a free line.</text>
+        <link type="designs" ref="story/QuotePrices#agw4g"/>
+        <link type="designs" ref="story/QuotePrices#ao7td"/>
+        <link type="implements" artifact="entity:mantle.sales.policy.SalesApprovalRule"/>
+    </statement>
+    <statement id="dfnj4">
+        <text>Request for a quote is a request; each quoted item names the request item it answers.</text>
+        <link type="designs" ref="story/QuotePrices#afrm2"/>
+        <link type="implements" artifact="entity:mantle.request.Request"/>
+        <link type="implements" artifact="entity:mantle.request.RequestItem"/>
+        <link type="implements" artifact="entity:mantle.request.RequestItemOrder"/>
+    </statement>
+</data-concept>

@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<system-interface title="Orders" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>Orders for the programs of an organization and its partners. A program that keeps the orders of
+        another place stores them by their number there, and storing one again updates it.</description>
+    <link type="designs" ref="story/PlaceOrder#a5bd1"/>
+    <link type="designs" ref="story/PlaceOrder#a285y"/>
+    <link type="designs" ref="story/PlaceOrder#atikl"/>
+    <link type="designs" ref="story/ManageOrders#asi4k"/>
+    <link type="designs" ref="story/ManageOrders#a476p"/>
+    <link type="designs" ref="story/PlaceOrder#amfx4"/>
+    <link type="designs" ref="story/ShopOnline#a4ao9"/>
+    <link type="implements" artifact="rest:/mantle/orders"/>
+    <link type="implements" artifact="service:mantle.order.OrderServices.create#Order"/>
+    <link type="implements" artifact="service:mantle.order.OrderBulkServices.store#Order"/>
+    <link type="implements" artifact="service:mantle.order.OrderServices.place#Order"/>
+    <link type="implements" artifact="service:mantle.order.OrderServices.approve#Order"/>
+    <link type="implements" artifact="service:mantle.order.OrderServices.cancel#Order"/>
+    <link type="implements" artifact="service:mantle.order.OrderServices.clone#Order"/>
+    <format>JSON</format>
+    <transport>REST over HTTPS at /rest/s1/mantle/orders, with a sign-in or a key.</transport>
+    <field id="fnvoh" label="Order">
+        <link type="maps" artifact="field:mantle.order.OrderHeader.orderId"/>
+    </field>
+    <field id="fgcrv" label="Number elsewhere">
+        <description>with its revision, so that an older one does not overwrite a newer</description>
+        <link type="maps" artifact="field:mantle.order.OrderHeader.externalId"/>
+    </field>
+    <field id="fnp4p" label="Status">
+        <link type="maps" artifact="field:mantle.order.OrderHeader.statusId"/>
+    </field>
+    <field id="ft5yt" label="Customer">
+        <link type="maps" artifact="field:mantle.order.OrderPart.customerPartyId"/>
+    </field>
+    <field id="ftb1g" label="Product">
+        <link type="maps" artifact="field:mantle.order.OrderItem.productId"/>
+    </field>
+    <field id="f6w6e" label="Quantity">
+        <link type="maps" artifact="field:mantle.order.OrderItem.quantity"/>
+    </field>
+</system-interface>

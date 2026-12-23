@@ -105,6 +105,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/ApproveBudget -->
     <service verb="create" noun="Budget">
         <description>Create a draft budget on a period of its organization; the creator is recorded, and another user
             approves it (change#BudgetState). Needs BUDGET_EDIT in the period's organization.</description>
@@ -457,6 +458,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.context.putAll(read)</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ApproveBudget -->
     <service verb="change" noun="BudgetState" allow-remote="false">
         <description>Approve, close or cancel a budget. approve (BUDGET_APPROVE): a draft with an amount for at least one
             account, each account's sub periods adding up to its total, approved by another user than any who wrote it (its
@@ -499,6 +501,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/other/Budgets.js').execute('answerKind', context))</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ApproveBudget -->
     <service verb="revise" noun="Budget" allow-remote="false">
         <description>Revise an approved budget: each line sets an item's amount (by budgetItemSeqId, or by glAccountId
             and an optional sub period of the budget, which adds the item when the budget lacks it). The revision is its
@@ -574,6 +577,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <!-- ========== Control policy and commitments (AC-14) ========== -->
+    <!-- hemp: mr-mantle:process/ControlBudget -->
     <service verb="store" noun="Policy" allow-remote="false">
         <description>Start a budget control policy row of the organization (BudgetControlPolicy): for every budget or one,
             every account or one, every stage or one; Ignore, Warn or Stop when spending would pass the threshold percent
@@ -646,6 +650,7 @@ along with this software (see the LICENSE.md file). If not, see
             </parameter>
         </in-parameters>
     </service>
+    <!-- hemp: mr-mantle:process/ControlBudget -->
     <service verb="reserve" noun="Commitment" allow-remote="false">
         <description>Reserve spending of a request or purchase order line against the approved budget of its account and
             day, after the control policy's decision under the budget's lock: a Stop over budget is refused
@@ -669,6 +674,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.context.putAll(reserved)</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ControlBudget -->
     <service verb="convert" noun="Commitment" allow-remote="false">
         <description>Pass a reserved commitment on to its next stage: a request's to its purchase order (reserved), an
             order line's to its expense (actual), naming the commitment (fromCommitmentId) or its source line; the parent is
@@ -700,6 +706,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.context.putAll(converted)</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ControlBudget -->
     <service verb="release" noun="Commitment" allow-remote="false">
         <description>Release what is left of a source's open commitments (a closed order, a cancelled request): optionally
             one line, stage or revision. Releasing again releases nothing. Refuses a source still open (SOURCE_OPEN)
@@ -785,6 +792,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="notified" from="recorded.notified"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ControlBudget -->
     <service verb="reverse" noun="InvoiceActuals" allow-remote="false">
         <description>Internal to the invoice SECAs that revert a bill's posting (its approval undone, or the bill
             cancelled): its actual budget commitments are reversed, and the order commitments they converted are open

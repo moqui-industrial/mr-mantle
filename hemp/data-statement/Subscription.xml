@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<data-concept title="Subscription" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <statement id="d1y67">
+        <text>Subscription resource is what a subscription gives access to.</text>
+        <link type="designs" ref="story/SellSubscriptions#ab1t1"/>
+        <link type="implements" artifact="entity:mantle.product.subscription.SubscriptionResource"/>
+    </statement>
+    <statement id="dv7n5">
+        <text>Product can give one or more resources, each for a length of time.</text>
+        <link type="designs" ref="story/SellSubscriptions#ab1t1"/>
+        <link type="implements" artifact="entity:mantle.product.subscription.ProductSubscriptionResource"/>
+    </statement>
+    <statement id="demfx">
+        <text>Subscription gives one subscriber one resource from one date to another, and names the order item it
+            was bought with.</text>
+        <link type="designs" ref="story/SellSubscriptions#anjsv"/>
+        <link type="designs" ref="story/SellSubscriptions#av2yr"/>
+        <link type="implements" artifact="entity:mantle.product.subscription.Subscription"/>
+    </statement>
+    <statement id="dghte">
+        <text>Recurring offer of a store has a price, terms and whether it renews by itself.</text>
+        <link type="designs" ref="story/SellSubscriptions#ab1t1"/>
+        <link type="implements" artifact="entity:mantle.product.subscription.StoreRecurringOffer"/>
+    </statement>
+    <statement id="d906v">
+        <text>Recurring contract is one customer's offer, with the consent to be charged and the date it is paid
+            through.</text>
+        <link type="designs" ref="story/SellSubscriptions#anjsv"/>
+        <link type="designs" ref="story/SellSubscriptions#arze9"/>
+        <link type="designs" ref="story/SellSubscriptions#a0edd"/>
+        <link type="implements" artifact="entity:mantle.product.subscription.StoreRecurringContract"/>
+    </statement>
+    <statement id="d0nhn">
+        <text>Contract has one renewal for each period, with its order, payment and subscription.</text>
+        <link type="designs" ref="story/SellSubscriptions#arw5i"/>
+        <link type="designs" ref="story/SellSubscriptions#a3qs3"/>
+        <link type="implements" artifact="entity:mantle.product.subscription.StoreRenewalOccurrence"/>
+    </statement>
+</data-concept>

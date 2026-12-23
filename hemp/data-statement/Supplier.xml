@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<data-concept title="Supplier" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <statement id="do2pv">
+        <text>Supplier has for each organization the terms, the currency and the approval in effect, and those
+            before.</text>
+        <link type="designs" ref="story/QualifySuppliers#anxl8"/>
+        <link type="designs" ref="story/QualifySuppliers#a0q0m"/>
+        <link type="implements" artifact="entity:mantle.party.supplier.SupplierProfile"/>
+        <link type="implements" artifact="field:mantle.party.supplier.SupplierProfile.approvalStatusId"/>
+    </statement>
+    <statement id="doi0j">
+        <text>Supplier can be blocked from new orders for a time, with a reason.</text>
+        <link type="designs" ref="story/QualifySuppliers#alyny"/>
+        <link type="implements" artifact="field:mantle.party.supplier.SupplierProfile.purchaseBlockFromDate"/>
+    </statement>
+    <statement id="dhwar">
+        <text>Scorecard rates a supplier for a period by several measures; with too few cases it has no result.</text>
+        <link type="designs" ref="story/QualifySuppliers#as924"/>
+        <link type="implements" artifact="entity:mantle.party.supplier.SupplierScorecard"/>
+        <link type="implements" artifact="entity:mantle.party.supplier.SupplierScorecardMeasure"/>
+    </statement>
+    <statement id="d7y7j">
+        <text>Supplier Risk has its severity, who watches it, what is done about it and until when it holds.</text>
+        <link type="designs" ref="story/QualifySuppliers#awffo"/>
+        <link type="implements" artifact="entity:mantle.party.supplier.SupplierRisk"/>
+    </statement>
+    <statement id="dccen">
+        <text>Agreement with a supplier has items with the price and the quantity agreed on, and what was ordered
+            under it.</text>
+        <link type="designs" ref="story/QualifySuppliers#ash3f"/>
+        <link type="implements" artifact="entity:mantle.party.agreement.Agreement"/>
+        <link type="implements" artifact="entity:mantle.party.agreement.AgreementItem"/>
+        <link type="implements" artifact="entity:mantle.party.agreement.AgreementRelease"/>
+    </statement>
+    <statement id="drh2g">
+        <text>Purchase Policy of an organization says whether orders and new suppliers need an approval.</text>
+        <link type="designs" ref="story/BuyProducts#a4h2n"/>
+        <link type="designs" ref="story/QualifySuppliers#a0q0m"/>
+        <link type="implements" artifact="entity:mantle.order.purchase.PurchasePolicy"/>
+        <link type="implements" artifact="field:mantle.order.purchase.PurchasePolicy.approvalGateEnabled"/>
+        <link type="implements" artifact="field:mantle.order.purchase.PurchasePolicy.supplierApprovalRequired"/>
+    </statement>
+    <statement id="da1rv">
+        <text>Service bought is accepted by quantity, with who accepted it, when and the evidence.</text>
+        <link type="designs" ref="story/BuyProducts#awzbs"/>
+        <link type="designs" ref="story/MaintainAssets#aww92"/>
+        <link type="implements" artifact="entity:mantle.order.purchase.ServiceAcceptance"/>
+    </statement>
+</data-concept>

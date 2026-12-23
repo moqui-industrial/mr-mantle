@@ -25,6 +25,7 @@
 // (PEOPLE_TEAM_VIEW) for the departments they lead and the units under them. Pay amounts are never part of any answer here: a
 // grade is its name (PayrollSetup.js gives a band's amounts to PAYROLL_VIEW). Missing and unauthorized records are refused
 // alike (RECORD_UNAVAILABLE).
+// hemp: mr-mantle:process/TakeApplications
 const people = ec.resource.script("component://mr-mantle/service/mantle/humanres/People.js")
 const approvals = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/Approvals.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")

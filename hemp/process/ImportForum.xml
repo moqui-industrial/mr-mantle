@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Bring a community over from elsewhere" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/ModerateForum#a9nhf"/>
+    <link type="implements" artifact="service:mantle.forum.ImportServices.register#Import"/>
+    <link type="implements" artifact="service:mantle.forum.ImportServices.stage#Import"/>
+    <link type="implements" artifact="service:mantle.forum.ImportServices.store#ImportMappings"/>
+    <link type="implements" artifact="service:mantle.forum.ImportServices.run#Import"/>
+    <link type="implements" artifact="service:mantle.forum.ImportServices.reconcile#Import"/>
+    <link type="implements" artifact="service:mantle.forum.ImportServices.approve#Import"/>
+    <link type="implements" artifact="service:mantle.forum.ImportServices.activate#Import"/>
+    <link type="implements" artifact="service:mantle.forum.ImportServices.import#Mbox"/>
+    <link type="implements" artifact="service:mantle.forum.ImportServices.claim#VerifiedAddress"/>
+    <link type="implements" artifact="eeca:component://mr-mantle/entity/ForumInbound.eecas.xml#ForumVerifiedAddress"/>
+    <link type="code" file="service/mantle/forum/ForumImport.js"/>
+    <link type="code" file="service/mantle/forum/ForumLists.js"/>
+    <trigger>An administrator has the backup of a Discourse forum, or the archive of a mailing list.</trigger>
+    <step id="tonjn"><text>Read the backup row by row, and say what needs a decision about people, privacy or
+        extensions.</text></step>
+    <step id="tibb1"><text>Import it into a site that is not open yet, in an order in which each part finds what it
+        belongs to; an interrupted run goes on where it stopped.</text></step>
+    <step id="tfecz"><text>Compare what was imported with what was there.</text></step>
+    <step id="t8jky"><text>Open the site only when the administrator and a site owner, two people, approved the same
+        comparison, nothing in it is left open, the old forum takes no more posts and there is a backup.</text></step>
+    <step id="ttcrh"><text>Import a mailing list's archive into a category, by threads and with its dates. Its
+        authors have no account and their addresses are not kept.</text></step>
+    <step id="tlidh"><text>When someone confirms an address, give them the posts written from it.</text></step>
+    <step id="t5ze5"><text>Send no mail for anything imported.</text></step>
+</process-outline>

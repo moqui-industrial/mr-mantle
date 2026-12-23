@@ -24,6 +24,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ========================================================= -->
     <!-- mantle.work.calendar -->
     <!-- ========================================================= -->
+    <!-- hemp: mr-mantle:data-statement/Calendar#dtmp5 -->
     <entity entity-name="Calendar" package="mantle.work.calendar" cache="never">
         <description>A named collection of events (WorkEffort, usually WetEvent) through CalendarWorkEffort rows: a user's
             personal calendar (kind CalkPersonal, ownerPartyId the user's person party; one of them isDefault=Y, made on first
@@ -34,6 +35,7 @@ along with this software (see the LICENSE.md file). If not, see
             mantle.work.CalendarServices checks access: the owner's person manages, shares give free/busy, view, edit or
             manage.</description>
         <field name="calendarId" type="id" is-pk="true"/>
+        <!-- hemp: mr-mantle:data-statement/Calendar#dtmp5 -->
         <field name="ownerPartyId" type="id"><description>A person (a personal calendar) or an organization</description></field>
         <field name="calendarName" type="text-medium"/>
         <field name="description" type="text-long"/>
@@ -71,6 +73,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Calendar#do3i7 -->
     <entity entity-name="CalendarShare" package="mantle.work.calendar" cache="never">
         <description>A calendar opened to a user (userId), a user group (userGroupId) or a party (partyId: a person, or an
             organization for the users whose party belongs to it) with a permission: free/busy (busy times only), view (the
@@ -82,6 +85,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="userId" type="id"/>
         <field name="userGroupId" type="id"/>
         <field name="partyId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/Calendar#do3i7 -->
         <field name="permissionEnumId" type="id"/>
         <field name="publishToken" type="text-medium" encrypt="true" index="blind"><description>The secret of a publish link (anyone with the link)</description></field>
         <field name="passwordHash" type="text-medium"><description>The publish link's optional password, hashed</description></field>
@@ -108,6 +112,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Calendar#dtk5h -->
     <entity entity-name="CalendarSubscription" package="mantle.work.calendar" cache="never">
         <description>The external feed of a subscription calendar (kind CalkSubscription): an iCalendar URL (http, https or
             webcal) or a provider account (Google, Microsoft 365: later, through OAuth). The fetch job
@@ -116,6 +121,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="calendarId" type="id" is-pk="true"/>
         <field name="url" type="text-medium"/>
         <field name="providerEnumId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/Calendar#dtk5h -->
         <field name="refreshMinutes" type="number-integer"/>
         <field name="lastFetchDate" type="date-time"/>
         <field name="lastFetchStatus" type="text-short"><description>ok or error; empty until the first fetch</description></field>
@@ -132,6 +138,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Calendar#dtmp5 -->
     <entity entity-name="CalendarWorkEffort" package="mantle.work.calendar" cache="never">
         <description>An event (or another work effort) in a calendar. An event may be in several calendars, and in none.</description>
         <field name="calendarId" type="id" is-pk="true"/>

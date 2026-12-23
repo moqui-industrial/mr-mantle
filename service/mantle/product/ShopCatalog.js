@@ -18,6 +18,7 @@
  *   caches by (F43).
  * Reads are the authority's own (authorization disabled); nothing here writes.
  */
+// hemp: mr-mantle:process/PublishProducts
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const shopContext = ec.resource.script("component://mr-mantle/service/mantle/product/ShopContext.js")
 const merchandising = () => ec.resource.script("component://mr-mantle/service/mantle/product/StoreMerchandising.js")
@@ -976,8 +977,7 @@ function productReviews(shop, productId) {
     }
 }
 const plainText = html =>
-    String(html || "")
-        .replace(/<[^>]*>/g, " ")
+    StringUtilities.stripTags(String(html || ""), " ")
         .replace(/\s+/g, " ")
         .trim()
 function withQuery(path, params) {

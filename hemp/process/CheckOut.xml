@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Check out and pay" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/ShopOnline#aqya0"/>
+    <link type="designs" ref="story/ShopOnline#a0dit"/>
+    <link type="designs" ref="story/RunStore#a1rzq"/>
+    <link type="designs" ref="story/RunStore#allgj"/>
+    <link type="designs" ref="story/RunStore#axgl4"/>
+    <link type="implements" artifact="service:mantle.order.ShopCheckoutServices.begin#Checkout"/>
+    <link type="implements" artifact="service:mantle.order.ShopCheckoutServices.set#CheckoutContact"/>
+    <link type="implements" artifact="service:mantle.order.ShopCheckoutServices.set#CheckoutAddresses"/>
+    <link type="implements" artifact="service:mantle.order.ShopCheckoutServices.get#DeliveryOptions"/>
+    <link type="implements" artifact="service:mantle.order.ShopCheckoutServices.select#Delivery"/>
+    <link type="implements" artifact="service:mantle.order.ShopCheckoutServices.select#Payment"/>
+    <link type="implements" artifact="service:mantle.order.ShopCheckoutServices.submit#Checkout"/>
+    <link type="implements" artifact="service:mantle.order.ShopCheckoutServices.get#CheckoutPaymentResult"/>
+    <link type="implements" artifact="service:mantle.order.ShopCheckoutServices.reconcile#Checkouts"/>
+    <link type="implements" artifact="service:mantle.order.ShopOperationsServices.resolve#StuckPlacement"/>
+    <link type="implements" artifact="service:mantle.order.OrderServices.place#Order"/>
+    <link type="implements" artifact="seca:component://mr-mantle/service/ShopCheckout.secas.xml#ShopCheckoutCaptureHold"/>
+    <link type="code" file="service/mantle/order/ShopCheckout.js"/>
+    <trigger>The customer checks out the cart.</trigger>
+    <step id="tp6us"><text>Take the store's rules as they are now; where it sells to accounts only, ask a guest to
+        sign in.</text></step>
+    <step id="tctm4"><text>Take contact and address, offer the ways of delivery with their cost, and work out the
+        total.</text></step>
+    <step id="tfecp"><text>When the customer agrees to the terms and the total they saw, freeze the cart. If
+        something changed in the meantime, go back to them with the change.</text></step>
+    <step id="te9j1"><text>Have the payment processor authorize one payment for the one order; the card number never
+        comes here.</text></step>
+    <step id="ttfwh"><text>Learn the outcome from the payment processor, not from the customer's browser, and ask
+        again later if there is none yet.</text></step>
+    <step id="t4pds"><text>Place the order once. If that fails, try again, at most five times.</text></step>
+    <step id="ty1kn"><text>After that, have staff place it again or pay the customer back.</text></step>
+    <step id="tj5tc"><text>If the money cannot be collected after the order was placed, put the order on
+        hold.</text></step>
+</process-outline>

@@ -19,6 +19,7 @@ along with this software (see the LICENSE.md file). If not, see
     added. -->
 <secas xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-eca.xsd">
+    <!-- hemp: mr-mantle:process/ApproveOrder -->
     <seca id="OrderPreApprovePurchase" service="mantle.order.OrderInfoServices.check#OrderPreApprove" when="post-service">
         <actions>
             <service-call name="mantle.order.PurchaseServices.check#PurchaseApprovalRequired" out-map="purchaseOut"
@@ -33,6 +34,7 @@ along with this software (see the LICENSE.md file). If not, see
         supersedes the earlier revision's decisions, and a placed order's approval starts again (design ApprovalPolicies).
         Every order's revision passes here, so the condition leaves out the kinds that are not commercial, and the service
         returns at once for an order with no decision. -->
+    <!-- hemp: mr-mantle:process/ApprovePurchase -->
     <seca id="OrderRevisionPurchaseApproval" service="mantle.order.OrderServices.increment#OrderRevision" when="post-service">
         <condition><expression>orderId &amp;&amp; !['status', 'content', 'note'].includes(revisionKind)</expression></condition>
         <actions>

@@ -8,6 +8,7 @@
     confirmation). Over Mantle's order, payment and gateway services and Accounting's payment attempts
     (ShopCheckout.js); the jobs and the capture check are Mantle's own. -->
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
+    <!-- hemp: mr-mantle:process/CheckOut -->
     <service verb="begin" noun="Checkout" transaction="cache" authenticate="anonymous-all" allow-remote="false">
         <description>beginCheckout: the cart's checkout, made when there is none (the store's checkout policy as it is now, the account's contact for a signed-in buyer), else the current one. An empty cart or a line that cannot be bought is refused (VALUE_INVALID, ITEM_UNAVAILABLE); a store that takes account checkouts only refuses a guest (SIGN_IN_REQUIRED).</description>
         <in-parameters>
@@ -44,6 +45,7 @@
             <script>result = ec.resource.script("component://mr-mantle/service/mantle/order/ShopCheckout.js").execute("resumeCheckout", input)</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/CheckOut -->
     <service verb="set" noun="CheckoutContact" transaction="cache" authenticate="anonymous-all" allow-remote="false">
         <description>setCheckoutContact: the buyer's email address, name and phone (the store's phone policy); a guest's go on the cart's guest party, an account's email is the account's. VALUE_INVALID names its field; a submitted checkout is CHECKOUT_PENDING.</description>
         <in-parameters>
@@ -56,6 +58,7 @@
             <script>result = ec.resource.script("component://mr-mantle/service/mantle/order/ShopCheckout.js").execute("setCheckoutContact", input)</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/CheckOut -->
     <service verb="set" noun="CheckoutAddresses" authenticate="anonymous-all" allow-remote="false">
         <description>setCheckoutAddresses: the delivery address (its fields, an own saved address of the signed-in buyer, or the carrier's offered correction) on the order part and the billing address (the same, or its own fields), the tax recalculated; the store's destinations limit the country. Requires expectedRevision (STALE_REVISION).</description>
         <in-parameters>
@@ -68,6 +71,7 @@
             <script>result = ec.resource.script("component://mr-mantle/service/mantle/order/ShopCheckout.js").execute("setCheckoutAddresses", input)</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/CheckOut -->
     <service verb="get" noun="DeliveryOptions" authenticate="anonymous-all" allow-remote="false">
         <description>getDeliveryOptions: the current delivery quotes for the delivery address (get#StoreShippingOptions with rates); a method with no quote is not offered. A cart with nothing to deliver needs none.</description>
         <in-parameters>
@@ -80,6 +84,7 @@
             <script>result = ec.resource.script("component://mr-mantle/service/mantle/order/ShopCheckout.js").execute("getDeliveryOptions", input)</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/CheckOut -->
     <service verb="select" noun="Delivery" authenticate="anonymous-all" allow-remote="false">
         <description>selectDelivery: one of the current quotes (carrierPartyId, shipmentMethodEnumId) put on the order with its charge and the tax; one no longer offered is QUOTE_EXPIRED. Requires expectedRevision.</description>
         <in-parameters>
@@ -104,6 +109,7 @@
             <script>result = ec.resource.script("component://mr-mantle/service/mantle/order/ShopCheckout.js").execute("getPaymentOptions", input)</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/CheckOut -->
     <service verb="select" noun="Payment" transaction="cache" authenticate="anonymous-all" allow-remote="false">
         <description>selectPayment: one of the options (paymentOptionId); a signed-in buyer may ask to keep the card (savePaymentMethod), saved after an approved payment.</description>
         <in-parameters>
@@ -116,6 +122,7 @@
             <script>result = ec.resource.script("component://mr-mantle/service/mantle/order/ShopCheckout.js").execute("selectPayment", input)</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/CheckOut -->
     <service verb="submit" noun="Checkout" transaction="cache" authenticate="anonymous-all" allow-remote="false">
         <description>submitCheckout: a ready checkout at the revision (expectedRevision) and terms version (termsVersion, acceptTerms) the shopper saw is frozen under the order's lock and committed with its promised payment and payment attempt, then authorized through the store's hosted gateway; a change found at the freeze is REVIEW_REQUIRED (Conflict) with the change kept for the shopper, a submitted checkout answers its attempt again (one order, one payment), and nothing due skips the gateway. The return key is in the first answer only. A frontend's first-party visitor key (visitorKey, Marketing follow-up 4) is kept with the order only as its digest, and only where Marketing may keep it (MarketingTracking.js orderVisitorKeyHash); a malformed key is dropped.</description>
         <in-parameters>
@@ -128,6 +135,7 @@
             <script>result = ec.resource.script("component://mr-mantle/service/mantle/order/ShopCheckout.js").execute("submitCheckout", input)</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/CheckOut -->
     <service verb="get" noun="CheckoutPaymentResult" authenticate="anonymous-all" allow-remote="false">
         <description>getCheckoutPaymentResult: the attempt's outcome, looked up at the provider while pending (at most every few seconds), and the one placement once it is approved; reached by the cart, the reference and key, or a placed cart's capability. What a browser brings back from the provider is never read.</description>
         <in-parameters>
@@ -178,6 +186,7 @@
             <script>result = ec.resource.script("component://mr-mantle/service/mantle/order/ShopCheckout.js").execute("runStep", input)</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/CheckOut -->
     <service verb="reconcile" noun="Checkouts" authenticate="anonymous-all" allow-remote="false" operation="shop.checkout.reconcile">
         <description>The reconcile_StoreCheckouts job: each Shop checkout attempt due for a lookup (bounded backoff, oldest
             first) asked of its provider and its outcome applied, and each checkout waiting for placement placed (at most five

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Write an article from a case and learn from its readers" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/HandleRequests#aetuw"/>
+    <link type="designs" ref="story/SetUpService#avxrk"/>
+    <link type="designs" ref="story/SetUpService#aaovj"/>
+    <link type="implements" artifact="service:mantle.request.KnowledgeServices.find#ArticleSuggestions"/>
+    <link type="implements" artifact="service:mantle.request.KnowledgeServices.create#ArticleFromCase"/>
+    <link type="implements" artifact="service:mantle.request.KnowledgeServices.save#ServiceKnowledgeSource"/>
+    <link type="implements" artifact="service:mantle.request.KnowledgeServices.rate#Article"/>
+    <link type="implements" artifact="service:mantle.request.KnowledgeServices.record#ArticleFeedback"/>
+    <link type="implements" artifact="service:mantle.request.KnowledgeServices.review#ArticleFeedback"/>
+    <link type="code" file="service/mantle/request/Knowledge.js"/>
+    <trigger>An answer is needed that others may need too.</trigger>
+    <step id="txu9z"><text>Suggest articles that match the subject, those in the customer's language first. A
+        customer sees only published ones meant for them.</text></step>
+    <step id="tgtoa"><text>Make a draft from the messages chosen, with names, addresses, numbers and other personal
+        data replaced. Refuse internal messages.</text></step>
+    <step id="txb2q"><text>Have it reviewed and published as any other page of the wiki.</text></step>
+    <step id="t2w8e"><text>Keep what readers say of it, once for each time they read it.</text></step>
+    <step id="tz7rm"><text>Decide on what they said: a task to improve the article, no change, or dismissed. The
+        article itself is not changed by that.</text></step>
+</process-outline>

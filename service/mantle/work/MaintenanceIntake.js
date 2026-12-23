@@ -799,11 +799,12 @@ function fromEmail(p) {
         const sender = call("mantle.request.RequestServices.findOrCreate#EmailSender", {emailMessageId})
         const body = String(
             message.bodyText ||
-                String(message.body || "")
-                    .replace(/<(style|script)[^>]*>[\s\S]*?<\/\1>/gi, " ")
-                    .replace(/<br\s*\/?>/gi, "\n")
-                    .replace(/<\/p>/gi, "\n\n")
-                    .replace(/<[^>]*>/g, " ")
+                StringUtilities.stripTags(
+                    StringUtilities.stripStyleScript(String(message.body || ""), " ")
+                        .replace(/<br\s*\/?>/gi, "\n")
+                        .replace(/<\/p>/gi, "\n\n"),
+                    " "
+                )
                     .replace(/&nbsp;/g, " ")
                     .replace(/&lt;/g, "<")
                     .replace(/&gt;/g, ">")

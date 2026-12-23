@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Commits and merge requests move tasks on" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/RunProjects#argx6"/>
+    <link type="designs" ref="story/RunProjects#a0ta6"/>
+    <link type="implements" artifact="service:mantle.work.GitServices.link#CommitReferences"/>
+    <link type="implements" artifact="service:mantle.work.GitServices.apply#CommitKeywords"/>
+    <link type="implements" artifact="service:mantle.work.GitServices.link#MergeRequestItems"/>
+    <link type="implements" artifact="service:mantle.work.GitServices.complete#MergeRequestItems"/>
+    <link type="implements" artifact="seca:component://mr-mantle/service/WorkGit.secas.xml#GitMergeRequestEvent"/>
+    <link type="implements" artifact="seca:component://mr-mantle/service/WorkGit.secas.xml#GitMergeRequestMerged"/>
+    <trigger>Someone pushes commits or opens a merge request in a repository of a project.</trigger>
+    <step id="to7te"><text>Link the commit to each task its message names, and the merge request to the tasks its
+        branch, title or description name.</text></step>
+    <step id="th5vb"><text>When a merge request is opened, move its tasks in progress to In Review, if the project
+        wants that.</text></step>
+    <step id="tko3z"><text>When it is merged, or a commit with Fixes, Closes or Resolves before a task reaches the
+        main branch, complete that task.</text></step>
+    <step id="tog5k"><text>A task that is done, or that its statuses do not let complete from where it is, stays as
+        it is; old commits from before the repository was linked complete nothing.</text></step>
+</process-outline>

@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="A fixed asset is taken on, adjusted and taken off the books" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/AccountForAssets#aamgk"/>
+    <link type="designs" ref="story/AccountForAssets#aleng"/>
+    <link type="designs" ref="story/AccountForAssets#aol97"/>
+    <link type="designs" ref="story/AccountForAssets#av9gf"/>
+    <link type="implements" artifact="service:mantle.ledger.AssetBookServices.store#Class"/>
+    <link type="implements" artifact="service:mantle.ledger.AssetBookServices.capitalize#Asset"/>
+    <link type="implements" artifact="service:mantle.ledger.AssetBookServices.adjust#AssetBook"/>
+    <link type="implements" artifact="service:mantle.ledger.AssetBookServices.dispose#Asset"/>
+    <link type="implements" artifact="service:mantle.ledger.AssetBookServices.reverse#AssetBookEvent"/>
+    <link type="code" file="service/mantle/ledger/FixedAssets.js"/>
+    <trigger>Accountant puts an asset in service.</trigger>
+    <step id="t3yg7"><text>Take the life, residual value, method and accounts of its class on that day where none
+        are given.</text></step>
+    <step id="tdzrf"><text>An asset that was received is on the books already and keeps the cost of its receipt; for
+        another one post its cost from the account given.</text></step>
+    <step id="tq0ya"><text>A change of cost is posted, and a change of cost, life or residual value counts for later
+        depreciation only.</text></step>
+    <step id="tovv1"><text>When it is sold or scrapped, refuse if a month before is not depreciated yet; then take
+        cost and depreciation off the books and post the difference to what it was sold for as a gain or a
+        loss.</text></step>
+    <step id="twn3d"><text>Only the latest of these steps can be reversed, and only if no depreciation used
+        it.</text></step>
+</process-outline>

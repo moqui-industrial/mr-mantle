@@ -79,6 +79,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/work/MaintenanceMaterials.js').execute('store', context))</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/MaintenanceWork -->
     <service verb="issue" noun="MaintenanceMaterial" allow-remote="false">
         <description>Issue a part to a work order's root or step (design §3 MaterialIssueReceipt Issue; F71): a new AssetIssuance each
             time through mantle.product.AssetServices.issue#AssetToWorkEffort, carrying the work's cost centre, project and primary

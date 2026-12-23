@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Approve a purchase agreement and order from it" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/QualifySuppliers#ash3f"/>
+    <link type="designs" ref="story/BuyProducts#apxjb"/>
+    <link type="implements" artifact="service:mantle.party.PurchaseAgreementServices.store#PurchaseAgreement"/>
+    <link type="implements" artifact="service:mantle.party.PurchaseAgreementServices.submit#PurchaseAgreement"/>
+    <link type="implements" artifact="service:mantle.party.PurchaseAgreementServices.release#PurchaseAgreement"/>
+    <link type="implements" artifact="service:mantle.party.PurchaseAgreementServices.expire#PurchaseAgreements"/>
+    <link type="code" file="service/mantle/party/PurchaseAgreements.js"/>
+    <trigger>Buyer and supplier agreed on prices and quantities for a period.</trigger>
+    <step id="tfzht"><text>Send the agreement, or its changed revision, to those who approve purchase orders of its
+        value.</text></step>
+    <step id="t3moy"><text>From an active agreement, put a quantity on a draft purchase order at the agreement's
+        price, and count it against the agreement.</text></step>
+    <step id="t1bgx"><text>Refuse what goes beyond the quantity or value agreed on and its tolerance, and any order
+        while a changed revision waits for approval.</text></step>
+    <step id="toe3h"><text>Each day end the agreements whose time is over; their orders stay.</text></step>
+</process-outline>

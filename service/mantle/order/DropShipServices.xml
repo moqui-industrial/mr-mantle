@@ -19,6 +19,7 @@ along with this software (see the LICENSE.md file). If not, see
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
 
+    <!-- hemp: mr-mantle:process/DropShip -->
     <service verb="route" noun="OrderItemToDropShip" allow-remote="false">
         <description>"Drop-ship from supplier": a customer order line moved to the supplier's drop-ship facility (its part, or
             a new part of the order at that facility with the part's customer, ship-to and shipping), reserved there, and on
@@ -51,6 +52,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/DropShip -->
     <service verb="handle" noun="OrderApprovedDropShip" allow-remote="false">
         <description>An order's approval once it commits (DropShip.secas.xml OrderApprovedDropShip, tx-commit): a drop-ship
             purchase order is sent (send#DropShipPurchaseOrder); an approved sales order's lines reserved at a drop-ship
@@ -64,6 +66,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/DropShip -->
     <service verb="send" noun="DropShipPurchaseOrder" allow-remote="false">
         <description>An approved drop-ship purchase order sent to its supplier once the approval commits (handle#OrderApprovedDropShip):
             through the drop-ship facility's remote (its send#DropShipPurchaseOrderPart implementation), then Sent, else by

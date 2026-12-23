@@ -19,6 +19,7 @@ along with this software (see the LICENSE.md file). If not, see
     2026): a real deployment needs a localized configuration and, in some cases, service changes. -->
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
 
+    <!-- hemp: mr-mantle:process/CalculatePayRun -->
     <service verb="calculate" noun="Localization" type="interface">
         <description>The calculation a registered localization implements (its calculationServiceName): side-effect free, it takes
             the declared pay facts of one employment and period (each component's code, kind and amount, in the currency), the

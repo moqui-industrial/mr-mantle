@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-story title="Cashier looks after the organization's money"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <activity id="acgna" actors="Cashier">
+        <condition>When checks and cash came in</condition>
+        <action>puts them on one deposit slip and takes them to the bank</action>
+    </activity>
+    <activity id="apyeh" actors="Cashier">
+        <condition>If who paid asks for it</condition>
+        <action>gives them a receipt</action>
+    </activity>
+    <activity id="akjl8" actors="Cashier">
+        <condition>If one account runs low</condition>
+        <action>moves money to it from another account of the organization</action>
+    </activity>
+    <activity id="a5yeg" actors="Cashier">
+        <condition>If a customer leaves money with the organization, or gets a gift card or store credit</condition>
+        <action>keeps an account of what they may still spend</action>
+    </activity>
+    <activity id="a6jbl" actors="Accountant">
+        <condition>If two organizations of the group owe each other</condition>
+        <action>settles it with one payment in the books of both</action>
+    </activity>
+    <break/>
+    <activity id="ac7rm" actors="Cashier">
+        <condition>When the bank's statement comes</condition>
+        <action>takes in its lines, each of them once</action>
+    </activity>
+    <activity id="apv80" actors="Cashier">
+        <action>finds the payment or ledger entry each line stands for</action>
+    </activity>
+    <activity id="a00et" actors="Cashier">
+        <condition>If the bank charged a fee, paid interest or took in a payment nobody recorded</condition>
+        <action>records it from the line of the statement</action>
+    </activity>
+    <activity id="abacs" actors="Cashier">
+        <condition>If lines from the same party come again and again</condition>
+        <action>sets once whose they are</action>
+    </activity>
+    <activity id="an6l0" actors="Cashier">
+        <condition>If a line has nothing to stand for</condition>
+        <action>leaves it out with a reason</action>
+    </activity>
+    <activity id="adv17" actors="Cashier">
+        <action>looks into payments that have not reached the bank</action>
+    </activity>
+    <activity id="augba" actors="Cashier">
+        <condition>When every line is accounted for</condition>
+        <action>agrees the closing balance of the statement with the records</action>
+    </activity>
+</process-story>

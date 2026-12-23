@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<data-concept title="What a payment run records" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <statement id="d59wu">
+        <text>A payment run pays bills of one organization from one bank account, in one way and on one day.</text>
+        <link type="designs" ref="story/PayBills#akx9g"/>
+        <link type="implements" artifact="entity:mantle.account.payment.PaymentRun"/>
+        <link type="implements" artifact="field:mantle.account.payment.PaymentRun.paymentMethodId"/>
+        <link type="implements" artifact="field:mantle.account.payment.PaymentRun.payDate"/>
+        <link type="implements" artifact="field:mantle.account.payment.PaymentRun.dueThroughDate"/>
+    </statement>
+    <statement id="dwh6d">
+        <text>It has an item for each bill, with what is unpaid, the discount and what will be paid, or why the bill
+            is left out.</text>
+        <link type="designs" ref="story/PayBills#akx9g"/>
+        <link type="implements" artifact="entity:mantle.account.payment.PaymentRunItem"/>
+        <link type="implements" artifact="field:mantle.account.payment.PaymentRunItem.discountAmount"/>
+        <link type="implements" artifact="field:mantle.account.payment.PaymentRunItem.paymentAmount"/>
+        <link type="implements" artifact="field:mantle.account.payment.PaymentRunItem.excludeReasonEnumId"/>
+    </statement>
+    <statement id="d8nfz">
+        <text>Each item keeps the payment that paid it and what became of it: sent, paid, failed or returned.</text>
+        <link type="designs" ref="story/PayBills#am20v"/>
+        <link type="designs" ref="story/PayBills#azvg1"/>
+        <link type="implements" artifact="field:mantle.account.payment.PaymentRunItem.paymentId"/>
+        <link type="implements" artifact="field:mantle.account.payment.PaymentRunItem.resultEnumId"/>
+    </statement>
+    <statement id="diovu">
+        <text>The file for the bank is kept with its number of payments and its total.</text>
+        <link type="designs" ref="story/PayBills#a9fqb"/>
+        <link type="implements" artifact="entity:mantle.account.method.PaymentMethodFile"/>
+        <link type="implements" artifact="field:mantle.account.method.PaymentMethodFile.entryCount"/>
+        <link type="implements" artifact="field:mantle.account.payment.PaymentRun.paymentMethodFileId"/>
+    </statement>
+</data-concept>

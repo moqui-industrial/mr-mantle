@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-story title="Customer and Order Clerk place orders"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>From what the customer wants to an order placed. The online store is in ShopOnline, quotes in
+        QuotePrices.</description>
+    <activity id="anmya" actors="Customer">
+        <action>tells Order Clerk what they need, by when and where it is to go</action>
+    </activity>
+    <activity id="a5bd1" actors="OrderClerk">
+        <action>records the order with the customer, the products and their quantities</action>
+    </activity>
+    <activity id="all7a" actors="OrderClerk">
+        <action>checks that the products are in stock</action>
+    </activity>
+    <activity id="amtgn" actors="OrderClerk">
+        <condition>If products go to different addresses or by different dates</condition>
+        <action>divides the order into parts</action>
+    </activity>
+    <activity id="ahnp8" actors="OrderClerk">
+        <action>records the address, the shipping method and the dates agreed on</action>
+    </activity>
+    <activity id="a8xhk" actors="OrderClerk Customer">
+        <action>agree on prices, charges and how the order is paid</action>
+    </activity>
+    <activity id="a285y" actors="Customer OrderClerk">
+        <condition>When everything is agreed on</condition>
+        <action>place the order</action>
+    </activity>
+    <activity id="afvi5" actors="Customer">
+        <condition>When the order is placed</condition>
+        <action>receives a confirmation of what was ordered</action>
+    </activity>
+    <break/>
+    <activity id="atikl" actors="Customer">
+        <condition>If they order from their own purchasing software</condition>
+        <action>sends the purchase order as an electronic document</action>
+    </activity>
+    <activity id="amrqm" actors="Customer">
+        <condition>When their electronic order is decided on</condition>
+        <action>receives an acknowledgment of each line</action>
+    </activity>
+    <activity id="a66lr" actors="OrderClerk framework:Administrator">
+        <condition>If an electronic order names an unknown product or address</condition>
+        <action>correct what is missing, and have the document taken in again</action>
+    </activity>
+    <break/>
+    <activity id="amfx4" actors="OrderClerk">
+        <condition>If the same is needed once more</condition>
+        <action>orders it again from an earlier order</action>
+    </activity>
+    <activity id="aqhwf" actors="OrderClerk" detail="story/SellSubscriptions">
+        <condition>If the same is needed at set times</condition>
+        <action>records a recurring order with its schedule and its end</action>
+    </activity>
+</process-story>

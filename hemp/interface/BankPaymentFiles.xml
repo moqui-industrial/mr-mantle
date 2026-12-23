@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<system-interface title="Files of payments for the bank" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>What a bank is told to pay, or to expect. A NACHA file orders transfers in the United States; a
+        Positive Pay file names the checks written, so that the bank pays no others.</description>
+    <link type="designs" ref="story/PayBills#a9fqb"/>
+    <link type="designs" ref="story/PayBills#am20v"/>
+    <link type="designs" ref="story/PayBills#azvg1"/>
+    <link type="designs" ref="story/PayEmployees#ai58y"/>
+    <link type="implements" artifact="service:mantle.ext.account.NachaServices.generate#NachaFile"/>
+    <link type="implements" artifact="service:mantle.ext.account.NachaServices.import#NachaReturn"/>
+    <link type="implements" artifact="service:mantle.ext.account.NachaServices.consume#NachaReturnSystemMessage"/>
+    <link type="implements" artifact="service:mantle.ext.account.PositivePayServices.generate#PositivePayFile"/>
+    <link type="implements" artifact="service:mantle.account.PaymentMethodServices.produce#PaymentMethodFileSystemMessage"/>
+    <link type="code" file="service/mantle/account/PaymentFiles.js"/>
+    <link type="code" file="service/mantle/ext/account/NachaReturns.js"/>
+    <format>NACHA: records of 94 characters, with a header, batches of entries and totals, for the authorized
+        transfers of one bank account; writing the file sets them Delivered. The bank's return file has the same form.
+        Positive Pay: one line for each check, in the format of the bank: Bank of America, City Bank, SunTrust,
+        Wachovia, Wells Fargo or Zions.</format>
+    <transport>A person downloads the file and passes it on at the bank's site, or it is sent as a system message to
+        the server the bank account names. Return files come in the same two ways. What a bank needs is set up for each
+        account.</transport>
+    <field id="fwla0" label="Routing and account number">
+        <description>of the account the money goes to, and of the organization's own</description>
+        <link type="maps" artifact="field:mantle.account.method.BankAccount.routingNumber"/>
+    </field>
+    <field id="f5x9r" label="Company identification">
+        <description>who orders the transfers, as the bank knows it</description>
+        <link type="maps" artifact="field:mantle.account.method.BankAccount.nachaCompanyId"/>
+    </field>
+    <field id="fqqoe" label="Individual identification">
+        <description>the payment; a return names it, which declines the payment</description>
+        <link type="maps" artifact="field:mantle.account.payment.Payment.paymentId"/>
+    </field>
+    <field id="foiir" label="Check number">
+        <description>with the amount, the day and for some banks the payee</description>
+        <link type="maps" artifact="field:mantle.account.method.BankAccountCheck.checkNumber"/>
+    </field>
+    <field id="fx13k" label="Change code">
+        <description>a return can also say that account details have changed; this is recorded with the payment and
+            changes nothing by itself</description>
+        <link type="maps" artifact="field:mantle.account.method.PaymentGatewayResponse.reasonCode"/>
+    </field>
+</system-interface>

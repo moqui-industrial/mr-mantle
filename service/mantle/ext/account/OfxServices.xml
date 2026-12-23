@@ -32,6 +32,7 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="mantle.ext.account.OfxServices.import#OfxVersion1" in-map="context"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:interface/BankStatements -->
     <service verb="consume" noun="OfxV1SystemMessage">
         <implements service="org.moqui.impl.SystemMessageServices.consume#SystemMessage"/>
         <actions>
@@ -57,6 +58,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:interface/BankStatements -->
     <service verb="import" noun="OfxVersion1">
         <description>Import the lines of an OFX statement into the bank account. A line already imported (by its
             identity: the FIT id) is skipped, so a file imported again adds nothing; a row that cannot be read is logged by

@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="People are invited to a meeting and reminded" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/PlanWork#axz4k"/>
+    <link type="designs" ref="story/PlanWork#adagy"/>
+    <link type="designs" ref="story/PlanWork#a3shg"/>
+    <link type="designs" ref="story/PlanWork#a5r0j"/>
+    <link type="designs" ref="story/BusinessByTheClock#aiaaz"/>
+    <link type="implements" artifact="service:mantle.work.EventServices.create#Event"/>
+    <link type="implements" artifact="service:mantle.work.EventServices.send#EventInvitations"/>
+    <link type="implements" artifact="service:mantle.work.EventServices.respond#EventInvitation"/>
+    <link type="implements" artifact="service:mantle.work.EventServices.update#EventOccurrence"/>
+    <link type="implements" artifact="service:mantle.work.EventServices.cancel#EventOccurrence"/>
+    <link type="implements" artifact="service:mantle.work.EventServices.send#DueReminders"/>
+    <link type="implements" artifact="service:mantle.work.ResourceBookingServices.decide#ResourceBooking"/>
+    <trigger>Employee sets up a meeting with others.</trigger>
+    <step id="tjip2"><text>Tell those with an account; send the others a mail their own calendar
+        understands.</text></step>
+    <step id="txvi7"><text>Record what each of them answers.</text></step>
+    <step id="tfcf0"><text>A room or a piece of equipment is booked at once or waits for who looks after it, by its
+        own rules.</text></step>
+    <step id="tv00a"><text>When the meeting or one of its days moves or is called off, tell those invited if the
+        person who changes it wants that.</text></step>
+    <step id="t1pw6"><text>Every minute send the reminders that are due, each once for each day of the
+        meeting.</text></step>
+</process-outline>

@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<data-concept title="What a project and its work are" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>A work effort is any piece of work: a project, a milestone, a task, a meeting, and also a
+        production run or a maintenance order.</description>
+    <statement id="ddvms">
+        <text>A project is made of milestones and tasks, which can have tasks of their own.</text>
+        <link type="designs" ref="story/RunProjects#ae1g9"/>
+        <link type="implements" artifact="entity:mantle.work.effort.WorkEffort"/>
+        <link type="implements" artifact="field:mantle.work.effort.WorkEffort.parentWorkEffortId"/>
+        <link type="implements" artifact="field:mantle.work.effort.WorkEffort.rootWorkEffortId"/>
+        <link type="implements" artifact="field:mantle.work.effort.WorkEffort.workEffortTypeEnumId"/>
+    </statement>
+    <statement id="du6hv">
+        <text>Each has a status, a priority and the days it is planned for and was really done.</text>
+        <link type="designs" ref="story/RunProjects#a0ta6"/>
+        <link type="designs" ref="story/RunProjects#a6891"/>
+        <link type="designs" ref="story/PlanWork#a54in"/>
+        <link type="implements" artifact="field:mantle.work.effort.WorkEffort.statusId"/>
+        <link type="implements" artifact="field:mantle.work.effort.WorkEffort.estimatedCompletionDate"/>
+        <link type="implements" artifact="field:mantle.work.effort.WorkEffort.actualCompletionDate"/>
+    </statement>
+    <statement id="dfh7i">
+        <text>People are part of it in a role: customer, manager, worker or others, for a time.</text>
+        <link type="designs" ref="story/RunProjects#a514g"/>
+        <link type="designs" ref="story/PlanWork#agmaa"/>
+        <link type="implements" artifact="entity:mantle.work.effort.WorkEffortParty"/>
+        <link type="implements" artifact="field:mantle.work.effort.WorkEffortParty.roleTypeId"/>
+    </statement>
+    <statement id="dvpya">
+        <text>A task can wait for another, be part of a sprint or belong to a release.</text>
+        <link type="designs" ref="story/RunProjects#ae1g9"/>
+        <link type="designs" ref="story/RunProjects#ayju7"/>
+        <link type="designs" ref="story/RunProjects#adjvp"/>
+        <link type="implements" artifact="entity:mantle.work.effort.WorkEffortAssoc"/>
+        <link type="implements" artifact="field:mantle.work.effort.WorkEffortAssoc.workEffortAssocTypeEnumId"/>
+    </statement>
+    <statement id="dqyow">
+        <text>Someone, or a role or skill still to be filled, is allocated to a project for hours a week from a day
+            to another.</text>
+        <link type="designs" ref="story/RunProjects#a514g"/>
+        <link type="implements" artifact="entity:mantle.work.effort.WorkEffortAllocation"/>
+        <link type="implements" artifact="field:mantle.work.effort.WorkEffortAllocation.hoursPerWeek"/>
+    </statement>
+    <statement id="dx058">
+        <text>An order item can be for a project, and a milestone can carry a share of it to be invoiced.</text>
+        <link type="designs" ref="story/BillCustomers#amjy9"/>
+        <link type="designs" ref="story/RunProjects#a5gp0"/>
+        <link type="implements" artifact="entity:mantle.order.OrderItemWorkEffort"/>
+        <link type="implements" artifact="field:mantle.order.OrderItemWorkEffort.invoicePercent"/>
+        <link type="implements" artifact="field:mantle.order.OrderItemWorkEffort.invoiceAmount"/>
+    </statement>
+    <statement id="drtye">
+        <text>A project can have a limit of hours and of what the customer will pay.</text>
+        <link type="designs" ref="story/RunProjects#a4owm"/>
+        <link type="designs" ref="story/RunProjects#a6891"/>
+        <link type="implements" artifact="field:mantle.work.effort.WorkEffort.totalTimeAllowed"/>
+        <link type="implements" artifact="field:mantle.work.effort.WorkEffort.totalClientCostAllowed"/>
+    </statement>
+    <statement id="dw4ss">
+        <text>Each report on how it stands is kept, and says whether the customer sees it.</text>
+        <link type="designs" ref="story/RunProjects#amed2"/>
+        <link type="implements" artifact="entity:mantle.work.effort.WorkEffortUpdate"/>
+        <link type="implements" artifact="field:mantle.work.effort.WorkEffortUpdate.healthEnumId"/>
+        <link type="implements" artifact="field:mantle.work.effort.WorkEffortUpdate.audienceEnumId"/>
+    </statement>
+    <statement id="do9yp">
+        <text>Commits, branches and merge requests are linked to the tasks they are for.</text>
+        <link type="designs" ref="story/RunProjects#argx6"/>
+        <link type="implements" artifact="entity:mantle.work.effort.WorkEffortGitCommit"/>
+        <link type="implements" artifact="entity:mantle.work.effort.WorkEffortGitRef"/>
+        <link type="implements" artifact="entity:mantle.work.effort.WorkEffortGitMergeRequest"/>
+    </statement>
+</data-concept>

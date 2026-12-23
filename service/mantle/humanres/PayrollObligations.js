@@ -25,6 +25,7 @@
 // Pay never leaves its lane: every answer is a payroll reader's (PAYROLL_VIEW) of an employer in their People scope, finalizing a
 // payroll editor's (PAYROLL_EDIT); another employer's run is a missing one. Accounting's reads of the invoices made here are
 // PAYROLL_VIEW's too (mantle/account/PayrollOrigin.js, AC-23).
+// hemp: mr-mantle:process/FinalizePayRun
 const people = ec.resource.script("component://mr-mantle/service/mantle/humanres/People.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {find, one, rows, denied, call, calendarDateText} = lib

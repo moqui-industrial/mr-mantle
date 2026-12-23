@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Pay is worked out for a group" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>From the organization's own components. The only rules for tax and social security that come with
+        Mantle are a demonstration, so a group that uses them stays in preview: it gets results and slips to look at,
+        and nothing is owed or paid.</description>
+    <link type="designs" ref="story/PayEmployees#ay89u"/>
+    <link type="designs" ref="story/PayEmployees#akcp5"/>
+    <link type="designs" ref="story/PayEmployees#ao14t"/>
+    <link type="designs" ref="story/PayEmployees#apdw4"/>
+    <link type="designs" ref="story/PayEmployees#a70c6"/>
+    <link type="designs" ref="story/PayEmployees#arhc8"/>
+    <link type="implements" artifact="service:mantle.humanres.PayrollInputServices.prepare#Inputs"/>
+    <link type="implements" artifact="service:mantle.humanres.PayrollInputServices.decide#Adjustment"/>
+    <link type="implements" artifact="service:mantle.humanres.PayrollRunServices.create#Run"/>
+    <link type="implements" artifact="service:mantle.humanres.PayrollRunServices.calculate#Run"/>
+    <link type="implements" artifact="service:mantle.humanres.PayrollRunServices.submit#Run"/>
+    <link type="implements" artifact="service:mantle.humanres.PayrollRunServices.approve#Run"/>
+    <link type="implements" artifact="service:mantle.humanres.PayrollRunServices.create#Correction"/>
+    <link type="implements" artifact="service:mantle.humanres.PayrollLocalizationServices.calculate#Localization"/>
+    <link type="code" file="service/mantle/humanres/PayInputs.js"/>
+    <link type="code" file="service/mantle/humanres/PayrollRuns.js"/>
+    <trigger>Payroll Manager prepares a period of a pay group.</trigger>
+    <step id="tgdj5"><text>Take the approved hours from timesheets or from attendance, as the group says, with
+        approved leave and the claims reserved for wages, each of them once.</text></step>
+    <step id="t3gvc"><text>Name the employees who are not ready, such as those with a week not approved.</text></step>
+    <step id="tu93k"><text>If the assignment, salary, rate or rules change within the period, calculate each part on
+        its own.</text></step>
+    <step id="t2eyi"><text>Work out the components in the order they need each other, add approved bonuses and
+        deductions, and round each once.</text></step>
+    <step id="tqgok"><text>Call the localization of the group for tax and social security, then take the net pay; a
+        negative one is an error.</text></step>
+    <step id="trmpd"><text>Calculate each employee on their own; one that cannot be calculated keeps the reason, and
+        has to be put right or left out with a reason.</text></step>
+    <step id="twee4"><text>Someone who did not prepare it, and is not paid by it, approves it as it is; any change
+        takes the approval back.</text></step>
+    <step id="tpsfc"><text>Make a pay slip for each employee, in preview only one to look at.</text></step>
+    <step id="ts1z4"><text>A pay slip that was wrong stays, and a run of its own pays the difference.</text></step>
+</process-outline>

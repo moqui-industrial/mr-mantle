@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<data-concept title="Request and case" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <statement id="dj5vq">
+        <text>Request is what someone asks for, of a type, in a status and with a priority.</text>
+        <link type="designs" ref="story/HandleRequests#a72oi"/>
+        <link type="implements" artifact="entity:mantle.request.Request"/>
+    </statement>
+    <statement id="dd77i">
+        <text>Request has parties in roles, such as customer, reporter and assignee.</text>
+        <link type="designs" ref="story/HandleRequests#a5vof"/>
+        <link type="implements" artifact="entity:mantle.request.RequestParty"/>
+    </statement>
+    <statement id="d63i5">
+        <text>Request has the messages, calls and notes about it.</text>
+        <link type="designs" ref="story/HandleRequests#aargd"/>
+        <link type="implements" artifact="entity:mantle.request.RequestCommEvent"/>
+        <link type="implements" artifact="entity:mantle.request.RequestEmailMessage"/>
+    </statement>
+    <statement id="d3v80">
+        <text>Request can be about records, such as an order or a serial number, and can have work done for it.</text>
+        <link type="designs" ref="story/HandleRequests#a1yca"/>
+        <link type="implements" artifact="entity:mantle.request.RequestRecord"/>
+        <link type="implements" artifact="entity:mantle.request.RequestWorkEffort"/>
+    </statement>
+    <statement id="dgoo7">
+        <text>Case is a request that customer service looks after, with the policy it came in under.</text>
+        <link type="designs" ref="story/HandleRequests#a5vof"/>
+        <link type="implements" artifact="entity:mantle.request.support.CaseProfile"/>
+    </statement>
+    <statement id="dniqd">
+        <text>Case can be merged into another, split from it or follow it.</text>
+        <link type="designs" ref="story/HandleRequests#a5nd0"/>
+        <link type="designs" ref="story/HandleRequests#ar2o0"/>
+        <link type="implements" artifact="entity:mantle.request.support.CaseRelation"/>
+        <link type="implements" artifact="entity:mantle.request.support.CaseRelationItem"/>
+    </statement>
+    <statement id="dxs1y">
+        <text>Warranty claim has one decision in force; earlier ones stay.</text>
+        <link type="designs" ref="story/HandleRequests#ahthk"/>
+        <link type="designs" ref="story/HandleRequests#aifot"/>
+        <link type="implements" artifact="entity:mantle.request.support.WarrantyClaim"/>
+        <link type="implements" artifact="entity:mantle.request.support.WarrantyDecision"/>
+    </statement>
+    <statement id="d755d">
+        <text>Confidential case keeps what an employee wrote apart from the request, for those who deal with it.</text>
+        <link type="designs" ref="story/HandleRequests#abtmr"/>
+        <link type="implements" artifact="entity:mantle.request.PeopleCase"/>
+    </statement>
+</data-concept>

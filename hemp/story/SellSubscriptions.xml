@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-story title="Customer gets products and services again and again on a subscription"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>Two kinds: access that is paid for a period, such as to a community or a publication, and an order
+        that is repeated.</description>
+    <activity id="ab1t1" actors="StoreManager">
+        <action>sets what a subscription gives, for how long, at what price and by which terms</action>
+    </activity>
+    <activity id="anjsv" actors="Customer">
+        <action>buys a subscription, and agrees to be charged for each period if it renews</action>
+    </activity>
+    <activity id="av2yr" actors="Subscriber">
+        <action>uses what the subscription gives, from when it begins to when it ends</action>
+    </activity>
+    <activity id="arw5i" actors="Subscriber">
+        <condition>When a period ends</condition>
+        <action>is charged for the next one and keeps the access</action>
+    </activity>
+    <activity id="a3qs3" actors="Subscriber">
+        <condition>If the charge fails</condition>
+        <action>pays another way before the access ends</action>
+    </activity>
+    <activity id="arze9" actors="Subscriber">
+        <action>changes how the subscription is paid</action>
+    </activity>
+    <activity id="a0edd" actors="Subscriber">
+        <condition>If they no longer want it</condition>
+        <action>cancels, and keeps what is paid until the period ends</action>
+    </activity>
+    <activity id="akedp" actors="StoreManager">
+        <condition>If a renewal is stuck</condition>
+        <action>tries it again or cancels it for the subscriber</action>
+    </activity>
+    <break/>
+    <activity id="ay6b9" actors="SalesRepresentative Customer">
+        <condition>If a customer needs the same again and again</condition>
+        <action>agree on a recurring order</action>
+    </activity>
+    <activity id="ady4t" actors="SalesRepresentative">
+        <condition>If the customer needs more, less or another time</condition>
+        <action>changes the recurring order</action>
+    </activity>
+    <activity id="agm5g" actors="SalesRepresentative">
+        <condition>When the customer ends it</condition>
+        <action>ends the recurring order</action>
+    </activity>
+</process-story>

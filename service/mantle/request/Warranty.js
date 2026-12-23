@@ -25,6 +25,7 @@
 // with the policy off both do what they did. check#WarrantyRepair answers Maintenance's Start and parts issue whether the claim
 // still allows the repair (the link's rule on its current decision and consent), and send#InterventionReport mails the report
 // Maintenance stored on the work order through Customer Service's own mail draft. Nothing here closes the case or bills.
+// hemp: mr-mantle:process/DecideWarranty
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
 const time = ec.resource.script("component://mr-mantle/service/mantle/work/BusinessTime.js")

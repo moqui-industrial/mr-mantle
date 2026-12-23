@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Give access for a subscription and take it back" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/SellSubscriptions#ab1t1"/>
+    <link type="designs" ref="story/SellSubscriptions#anjsv"/>
+    <link type="designs" ref="story/SellSubscriptions#av2yr"/>
+    <link type="designs" ref="story/PublishSite#alf1v"/>
+    <link type="implements" artifact="service:mantle.product.SubscriptionServices.fulfill#OrderSubscriptions"/>
+    <link type="implements" artifact="service:mantle.product.SubscriptionServices.fulfill#OrderPartSubscriptions"/>
+    <link type="implements" artifact="service:mantle.product.SubscriptionServices.fulfill#ProductSubscriptionResource"/>
+    <link type="implements" artifact="service:mantle.product.SubscriptionServices.expire#SubscriptionAccess"/>
+    <link type="implements" artifact="service:mantle.forum.EntitlementServices.init#ForumAccess"/>
+    <link type="implements" artifact="service:mantle.forum.EntitlementServices.renew#ForumAccess"/>
+    <link type="implements" artifact="service:mantle.forum.EntitlementServices.revoke#ForumAccess"/>
+    <link type="implements" artifact="service:mantle.public.SiteServices.store#SubscriptionBinding"/>
+    <link type="implements" artifact="service:mantle.public.SiteServices.set#AccessGrant"/>
+    <link type="implements" artifact="seca:component://mr-mantle/service/ProductSubscription.secas.xml#OrderApprovedFulfillSubscriptions"/>
+    <link type="code" file="service/mantle/forum/ForumIntegration.js"/>
+    <trigger>An order with a product that gives a subscription is approved.</trigger>
+    <step id="t9i45"><text>Make the subscription from now, or from the end of the one the subscriber has.</text></step>
+    <step id="ttodn"><text>Call the service the resource names to open the access. For a community, that is a grant
+        to its site, a category or an article.</text></step>
+    <step id="tbm4f"><text>Bill the line of the order.</text></step>
+    <step id="t2vpf"><text>Keep one grant for each period, apart from grants given by hand, so that ending one
+        leaves the others.</text></step>
+    <step id="tg4d7"><text>When a period and its days of grace are over and no other one follows, close the access
+        once.</text></step>
+</process-outline>

@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Qualify a lead and follow it to its end" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/WinCustomers#a0a4h"/>
+    <link type="designs" ref="story/WinCustomers#au34v"/>
+    <link type="designs" ref="story/WinCustomers#acyiz"/>
+    <link type="designs" ref="story/WinCustomers#akugo"/>
+    <link type="designs" ref="story/WinCustomers#a54po"/>
+    <link type="implements" artifact="service:mantle.sales.OpportunityServices.qualify#Lead"/>
+    <link type="implements" artifact="service:mantle.sales.OpportunityServices.move#Opportunity"/>
+    <link type="implements" artifact="service:mantle.sales.OpportunityServices.close#Opportunity"/>
+    <link type="implements" artifact="service:mantle.sales.OpportunityServices.reopen#Opportunity"/>
+    <link type="implements" artifact="service:mantle.sales.OpportunityServices.store#OpportunityParty"/>
+    <link type="implements" artifact="service:mantle.sales.OpportunityServices.store#Competitor"/>
+    <link type="implements" artifact="service:mantle.sales.AccountServices.create#Account"/>
+    <trigger>A sales representative sees a need the organization can meet.</trigger>
+    <step id="t13nj"><text>Take the account given, or make a new one as a prospect, and its contact.</text></step>
+    <step id="tzg3j"><text>Turn the lead into an opportunity in the same record, so its source, activities and files
+        stay with it.</text></step>
+    <step id="tx8hv"><text>Put it in a stage of its pipeline, and take the stage's default probability unless it was
+        set by hand.</text></step>
+    <step id="tycir"><text>Keep one main owner at a time; the one before ends when another takes over.</text></step>
+    <step id="tw091"><text>At each move, date the entry into the stage; a move never closes the
+        opportunity.</text></step>
+    <step id="tmzkx"><text>Close it as won or lost. Lost needs a reason; won needs no order.</text></step>
+</process-outline>

@@ -1,5 +1,6 @@
 // Trade settlement: the allocation plan and its retained review, confirmed through Mantle's apply services, and the
 // rules those services check on every application. The retained preview is the authority for what is confirmed.
+// hemp: mr-mantle:process/SettleOpenItems
 const workflow = ec.resource.script("component://mr-mantle/service/mantle/account/PaymentWorkflow.js")
 const {lib, context, key, parseKey, selected, query, project} = workflow
 const {find, one, rows, call, denied, map, hash, policy} = lib

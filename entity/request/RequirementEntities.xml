@@ -17,6 +17,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ========================================================= -->
     <!-- mantle.request.requirement -->
     <!-- ========================================================= -->
+    <!-- hemp: mr-mantle:data-statement/Requirement#d07e1 -->
     <entity entity-name="Requirement" package="mantle.request.requirement" cache="never">
         <field name="organizationPartyId" type="id" enable-audit-log="true"/>
         <field name="requirementId" type="id" is-pk="true"/>
@@ -34,6 +35,7 @@ along with this software (see the LICENSE.md file). If not, see
             a paragraph, a point.</description></field>
         <field name="description" type="text-medium"/>
         <field name="requirementStartDate" type="date-time"/>
+        <!-- hemp: mr-mantle:data-statement/Requirement#d07e1 -->
         <field name="requiredByDate" type="date-time"/>
         <field name="estimatedBudget" type="currency-amount"/>
         <field name="quantity" type="number-decimal"/>
@@ -130,6 +132,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Requirement#d8tnc -->
     <entity entity-name="RequirementOrderItem" package="mantle.request.requirement" cache="never">
         <field name="requirementId" type="id" is-pk="true"/>
         <field name="orderId" type="id" is-pk="true"/>
@@ -172,6 +175,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Requirement#dm66m -->
     <entity entity-name="PlanningRun" package="mantle.request.requirement" cache="never">
         <description>One calculation of the supply plan for an organization and a set of facilities (each a warehouse or
             plant, with the lines and other facilities under it): when it was made and as of when, its horizon and time
@@ -238,6 +242,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="PLANRUN_FAC"><index-field name="facilityId"/><index-field name="supersededByRunId"/></index>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Requirement#dyo7p -->
     <entity entity-name="PlanningSuggestion" package="mantle.request.requirement" cache="never">
         <description>A proposed supply of a planning run: make, buy or transfer a quantity of a product into a facility by a
             date, on its Requirement, with the demand and supply that explain it (provenance) and its exception, if any. A
@@ -248,6 +253,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="requirementId" type="id"/>
         <field name="productId" type="id"/>
         <field name="facilityId" type="id"><description>The facility of the run's set the supply is for</description></field>
+        <!-- hemp: mr-mantle:data-statement/Requirement#dyo7p -->
         <field name="methodEnumId" type="id"><description>PlanningSuggestionMethod: make, buy or transfer</description></field>
         <field name="statusId" type="id"><description>PlanningSuggestionState</description></field>
         <field name="quantity" type="number-decimal"><description>The net quantity, in the stock unit</description></field>
@@ -271,6 +277,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="routingWorkEffortId" type="id"/>
         <field name="supplierPartyId" type="id"/>
         <field name="sourceFacilityId" type="id"><description>A transfer's facility of origin</description></field>
+        <!-- hemp: mr-mantle:data-statement/Requirement#dyo7p -->
         <field name="exceptionCode" type="text-short"><description>A reason the suggestion cannot be converted, as a code
             (PRODUCT_NOT_USABLE, NO_SOURCE, METHOD_INVALID, BOM_CYCLE, UNIT_CONVERSION)</description></field>
         <field name="exceptionMessage" type="text-long"/>
@@ -322,6 +329,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Requirement#d8tnc -->
     <entity entity-name="RequirementSupply" package="mantle.request.requirement" cache="never">
         <description>The one covered-demand link (crosscut §3.20): a quantity of a requirement covered by a supply document,
             a production run (workEffortId), a purchase order item or a purchase request item, made by a conversion under the
@@ -370,6 +378,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Requirement#dm66m -->
     <entity entity-name="PlanSchedule" package="mantle.request.requirement" cache="never">
         <description>When an organization's supply is planned for some of its facilities (D20; it replaces Purchasing's
             proposed ReorderSchedule): its facilities (PlanScheduleFacility), how often (every intervalHours; when next

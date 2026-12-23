@@ -17,15 +17,20 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ========================================================= -->
     <!-- mantle.sales.forecast -->
     <!-- ========================================================= -->
+    <!-- hemp: mr-mantle:data-statement/Forecast#dbupz -->
     <entity entity-name="SalesForecast" package="mantle.sales.forecast">
         <field name="salesForecastId" type="id" is-pk="true"/>
+        <!-- hemp: mr-mantle:data-statement/Forecast#djr0t -->
         <field name="parentSalesForecastId" type="id"/>
         <field name="organizationPartyId" type="id"/>
         <field name="internalPartyId" type="id"/>
         <field name="timePeriodId" type="id"/>
         <field name="currencyUomId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/Forecast#dzo5j -->
         <field name="quotaAmount" type="currency-amount" enable-audit-log="true"/>
+        <!-- hemp: mr-mantle:data-statement/Forecast#dc1ur -->
         <field name="forecastAmount" type="currency-amount" enable-audit-log="true"/>
+        <!-- hemp: mr-mantle:data-statement/Forecast#dc1ur -->
         <field name="bestCaseAmount" type="currency-amount" enable-audit-log="true"/>
         <field name="closedAmount" type="currency-amount" enable-audit-log="true"/>
         <field name="percentOfQuotaForecast" type="number-decimal"/>
@@ -40,6 +45,7 @@ along with this software (see the LICENSE.md file). If not, see
             (pipeline, won, orders, invoices) are never stored here: mantle.sales.ForecastServices computes them as read
             (SalesForecasts.js), so closedAmount, pipelineAmount and the percent fields are left unwritten. Written only by
             ForecastServices. -->
+        <!-- hemp: mr-mantle:data-statement/Forecast#dzo5j -->
         <field name="basisEnumId" type="id" enable-audit-log="true"/>
         <field name="forecastDate" type="date-time"/>
         <field name="forecastByUserId" type="id"/>
@@ -66,6 +72,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Forecast#d9we7 -->
     <entity entity-name="SalesForecastDetail" package="mantle.sales.forecast">
         <field name="salesForecastId" type="id" is-pk="true"/>
         <field name="salesForecastDetailSeqId" type="id" is-pk="true"/>

@@ -165,15 +165,19 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Project#ddvms -->
     <entity entity-name="WorkEffort" package="mantle.work.effort" short-alias="workEfforts" cache="never" sequence-bank-size="10">
         <field name="organizationPartyId" type="id" enable-audit-log="true"/>
         <field name="workEffortId" type="id" is-pk="true"/>
         <field name="universalId" type="text-medium"/>
         <field name="sourceReferenceId" type="text-short"/>
+        <!-- hemp: mr-mantle:data-statement/Project#ddvms -->
         <field name="parentWorkEffortId" type="id" enable-audit-log="update"><description>For task/etc breakdown; a move in the
             work item tree (TaskServices.move#Task) is in the audit log</description></field>
+        <!-- hemp: mr-mantle:data-statement/Project#ddvms -->
         <field name="rootWorkEffortId" type="id"><description>The root of the tree this is part of (if applicable), like a project</description></field>
 
+        <!-- hemp: mr-mantle:data-statement/Project#ddvms -->
         <field name="workEffortTypeEnumId" type="id"/>
         <field name="purposeEnumId" type="id"/>
         <field name="visibilityEnumId" type="id"/>
@@ -183,6 +187,7 @@ along with this software (see the LICENSE.md file). If not, see
             producing inventory this will be used as the Asset.ownerPartyId</description></field>
         <field name="productStoreId" type="id" enable-audit-log="update"/>
 
+        <!-- hemp: mr-mantle:data-statement/Project#du6hv -->
         <field name="statusId" type="id" enable-audit-log="true"/>
         <field name="statusFlowId" type="id"/>
         <field name="priority" type="number-integer"/>
@@ -210,9 +215,12 @@ along with this software (see the LICENSE.md file). If not, see
             purpose, using WorkEffort as a more task and planning oriented approach to a picklist.</description></field>
 
         <!-- for estimated and actual time ranges -->
+        <!-- hemp: mr-mantle:data-statement/Calendar#djx75 -->
         <field name="estimatedStartDate" type="date-time"/>
+        <!-- hemp: mr-mantle:data-statement/Project#du6hv -->
         <field name="estimatedCompletionDate" type="date-time"/>
         <field name="actualStartDate" type="date-time"/>
+        <!-- hemp: mr-mantle:data-statement/Project#du6hv -->
         <field name="actualCompletionDate" type="date-time"/>
         <field name="recurStartCron" type="text-medium"/>
         <field name="recurLimit" type="number-integer"/>
@@ -228,6 +236,7 @@ along with this software (see the LICENSE.md file). If not, see
             <description>Total remaining work time across all parties</description></field>
         <field name="actualWorkTime" type="number-decimal"><description>Total actual work time across all parties</description></field>
         <field name="actualSetupTime" type="number-decimal"><description>Total actual setup time across all parties</description></field>
+        <!-- hemp: mr-mantle:data-statement/Project#drtye -->
         <field name="totalTimeAllowed" type="number-decimal" enable-audit-log="true">
             <description>Total work time allowed (budgeted) across all parties</description></field>
 
@@ -243,6 +252,7 @@ along with this software (see the LICENSE.md file). If not, see
         <!-- something to consider for future: <field name="estimatedCost" type="currency-amount"/> -->
         <field name="actualCost" type="currency-amount"/>
         <field name="actualClientCost" type="currency-amount"/>
+        <!-- hemp: mr-mantle:data-statement/Project#drtye -->
         <field name="totalClientCostAllowed" type="currency-amount"/>
         <field name="costUomId" type="id"/>
 
@@ -522,6 +532,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="deviceProcessId" related="deviceRuleSetId"/></relationship>
     </extend-entity>
 
+    <!-- hemp: mr-mantle:data-statement/Calendar#d68pv -->
     <entity entity-name="WorkEffortAssetAssign" package="mantle.work.effort" cache="never">
         <field name="workEffortAssetAssignId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.work.effort.WorkEffortAssetAssign')"/>
         <field name="workEffortId" type="id" not-null="true" create-only="true" audit-identity="true"/>
@@ -569,10 +580,12 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="assetProductId"/></relationship>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Project#dvpya -->
     <entity entity-name="WorkEffortAssoc" package="mantle.work.effort" cache="never">
         <field name="workEffortAssocId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.work.effort.WorkEffortAssoc')"/>
         <field name="workEffortId" type="id" not-null="true" create-only="true" audit-identity="true"/>
         <field name="toWorkEffortId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <!-- hemp: mr-mantle:data-statement/Project#dvpya -->
         <field name="workEffortAssocTypeEnumId" type="id" not-null="true" create-only="true" audit-identity="true"/>
         <field name="fromDate" type="date-time" not-null="true" default="ec.user.nowTimestamp" audit-identity="true" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
@@ -622,6 +635,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="invoiceId"/><key-map field-name="invoiceItemSeqId"/></relationship>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Invoice#dazg5 -->
     <entity entity-name="WorkEffortInvoice" package="mantle.work.effort" cache="never">
         <field name="invoiceId" type="id" is-pk="true"/>
         <field name="workEffortId" type="id" is-pk="true"/>
@@ -681,6 +695,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="WE_CONTACT_DATE"><index-field name="workEffortId"/><index-field name="contactMechId"/><index-field name="contactMechPurposeId"/><index-field name="fromDate"/></index>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/ProductionMethod#dlig6 -->
     <entity entity-name="WorkEffortContent" package="mantle.work.effort" cache="never">
         <field name="workEffortContentId" type="id" is-pk="true"/>
         <field name="workEffortId" type="id"/>
@@ -742,6 +757,7 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
     -->
 
+    <!-- hemp: mr-mantle:data-statement/Calendar#d68pv -->
     <entity entity-name="WorkEffortFacility" package="mantle.work.effort" cache="never">
         <description>A facility a work effort uses: the inventory origin of a production run, or a meeting room (or another
             bookable facility) an event books, whose statusId is the booking (WefRequested waits for approval, WefAssigned is
@@ -749,6 +765,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="workEffortId" type="id" is-pk="true"/>
         <field name="facilityId" type="id" is-pk="true"/>
         <field name="typeEnumId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/Calendar#d68pv -->
         <field name="statusId" type="id" enable-audit-log="true"/>
         <field name="decidedByUserId" type="id"><description>Who approved or denied a booking that waited for approval</description></field>
         <field name="decidedDate" type="date-time"/>
@@ -781,13 +798,16 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Project#dfh7i -->
     <entity entity-name="WorkEffortParty" package="mantle.work.effort" cache="never">
         <field name="workEffortPartyId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.work.effort.WorkEffortParty')"/>
         <field name="workEffortId" type="id" not-null="true" create-only="true" audit-identity="true"/>
         <field name="partyId" type="id" not-null="true" audit-identity="true" enable-audit-log="true"/>
+        <!-- hemp: mr-mantle:data-statement/Project#dfh7i -->
         <field name="roleTypeId" type="id" not-null="true" create-only="true" audit-identity="true"/>
         <field name="fromDate" type="date-time" not-null="true" default="ec.user.nowTimestamp" audit-identity="true" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
+        <!-- hemp: mr-mantle:data-statement/Calendar#djx75 -->
         <field name="statusId" type="id" enable-audit-log="true"/>
         <field name="availabilityEnumId" type="id"/>
         <field name="delegateReasonEnumId" type="id"/>
@@ -798,6 +818,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="comments" type="text-medium"/>
         <field name="mustRsvp" type="text-indicator"/>
         <field name="receiveNotifications" type="text-indicator"/>
+        <!-- hemp: mr-mantle:data-statement/Calendar#dj3m0 -->
         <field name="snoozedThruDate" type="date-time"><description>Hidden from this party's Today until this date (a snooze);
             the work effort's dates and the other parties' Today stay as they are</description></field>
         <field name="invitationSentDate" type="date-time"><description>When the last invitation to the event went to this
@@ -975,6 +996,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="WORKEFF_REC_RECORD" unique="false"><index-field name="recordEntityName"/><index-field name="recordId"/></index>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Calendar#d18g5 -->
     <entity entity-name="WorkEffortRecurrence" package="mantle.work.effort" cache="never">
         <description>The recurrence of an event (or a task) as iCalendar (RFC 5545) has it: the work effort is the series and
             its dates are the first instance (DTSTART and its duration). rrule is the RRULE value (FREQ=WEEKLY;BYDAY=MO,WE),
@@ -983,6 +1005,7 @@ along with this software (see the LICENSE.md file). If not, see
             WorkEffort linked from the series by WorkEffortRecurrenceInstance. The framework's ICalendar tool
             expands the rule; the older WorkEffort.recurStartCron, recurLimit and recurEndDate stay for jobs.</description>
         <field name="workEffortId" type="id" is-pk="true"/>
+        <!-- hemp: mr-mantle:data-statement/Calendar#d18g5 -->
         <field name="rrule" type="text-long"/>
         <field name="exdates" type="text-very-long"/>
         <field name="rdates" type="text-very-long"/>
@@ -992,6 +1015,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Calendar#d18g5 -->
     <entity entity-name="WorkEffortRecurrenceInstance" package="mantle.work.effort" cache="never">
         <description>A changed event or a task generated by a recurrence rule. The occurrence keeps its own work effort
             when the rule moves or splits.</description>
@@ -1007,6 +1031,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="WE_RECURRENCE_SLOT" unique="true"><index-field name="seriesWorkEffortId"/><index-field name="recurrenceDate"/></index>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Calendar#dmxwn -->
     <entity entity-name="WorkEffortReminder" package="mantle.work.effort" cache="never">
         <description>A reminder of an event or a task for one of its parties: offsetMinutes before the event's start (a task's
             due date), by notification on the topic WorkEffortReminder or by email (methodEnumId). The reminder job
@@ -1015,6 +1040,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="workEffortId" type="id" is-pk="true"/>
         <field name="partyId" type="id" is-pk="true"/>
         <field name="reminderSeqId" type="id" is-pk="true"/>
+        <!-- hemp: mr-mantle:data-statement/Calendar#dmxwn -->
         <field name="offsetMinutes" type="number-integer"><description>Minutes before the start; 0 at the start</description></field>
         <field name="methodEnumId" type="id"/>
         <field name="sentDate" type="date-time"/>
@@ -1211,14 +1237,17 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="skillTypeEnumId"/></relationship>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Project#dw4ss -->
     <entity entity-name="WorkEffortUpdate" package="mantle.work.effort" cache="never">
         <description>A status update posted on a project: its text is the CommunicationEvent (type StatusUpdate), and the
             project's healthEnumId follows the latest one.</description>
         <field name="workEffortId" type="id" is-pk="true"/>
         <field name="communicationEventId" type="id" is-pk="true"/>
         <field name="updateDate" type="date-time"/>
+        <!-- hemp: mr-mantle:data-statement/Project#dw4ss -->
         <field name="healthEnumId" type="id"/>
         <field name="percentComplete" type="number-integer"/>
+        <!-- hemp: mr-mantle:data-statement/Project#dw4ss -->
         <field name="audienceEnumId" type="id" default="'RecInternal'"><description>The same audience as the associated status event.</description></field>
         <relationship type="one" title="Audience" related="moqui.basic.Enumeration" short-alias="audienceEnum">
             <key-map field-name="audienceEnumId"/></relationship>
@@ -1229,6 +1258,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="WORKEFF_UPD_DATE" unique="false"><index-field name="workEffortId"/><index-field name="updateDate"/></index>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Project#dqyow -->
     <entity entity-name="WorkEffortAllocation" package="mantle.work.effort" cache="never">
         <description>A plan of a person's time on a project (IronStone Projects, design-projects.md §9 and §15 Allocations): hours a
             week, or a percent of the person's capacity, from one day to another, on a project or one of its work items. Not an
@@ -1245,6 +1275,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="skillTypeEnumId" type="id"/>
         <field name="fromDate" type="date"><description>The first day</description></field>
         <field name="thruDate" type="date"><description>The last day (inclusive)</description></field>
+        <!-- hemp: mr-mantle:data-statement/Project#dqyow -->
         <field name="hoursPerWeek" type="number-decimal"/>
         <field name="allocationPercent" type="number-decimal"><description>A percent of the person's capacity, in place of
             hoursPerWeek</description></field>
@@ -1355,6 +1386,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="WE_GIT_REPO_DATE"><index-field name="workEffortId"/><index-field name="repositoryId"/><index-field name="fromDate"/></index>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Project#do9yp -->
     <entity entity-name="WorkEffortGitCommit" package="mantle.work.effort" cache="never">
         <description>A commit linked to a work effort, usually a task. The summary, author and date are copied from the
             commit, so a list of them reads no git objects.</description>
@@ -1390,6 +1422,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Project#do9yp -->
     <entity entity-name="WorkEffortGitMergeRequest" package="mantle.work.effort" cache="never">
         <description>A merge request (the framework's moqui.resource.GitMergeRequest) linked to a work item: by its source
             branch's name, by a key in its title or description, or by hand (mantle.work.GitServices.link#MergeRequestItems,
@@ -1412,6 +1445,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="WORKEFF_GIT_MR"><index-field name="mergeRequestId"/></index>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Project#do9yp -->
     <entity entity-name="WorkEffortGitRef" package="mantle.work.effort" cache="never">
         <description>A branch or tag linked to a work effort: a task, or for a tag also a project or milestone. The
             thruDate is set when the ref is deleted.</description>

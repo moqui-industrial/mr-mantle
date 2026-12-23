@@ -50,6 +50,7 @@
 // - When a run is approved its calculated employments become slips (PayrollResults.js makeSlips: preview slips in preview mode);
 //   when its approval is taken back (selected or calculated again) its preview slips are withdrawn. Calculating an approved run
 //   with nothing to calculate leaves its approval as it is (P25 review's finding).
+// hemp: mr-mantle:process/CalculatePayRun
 const people = ec.resource.script("component://mr-mantle/service/mantle/humanres/People.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {find, one, rows, denied, call, dateText} = lib

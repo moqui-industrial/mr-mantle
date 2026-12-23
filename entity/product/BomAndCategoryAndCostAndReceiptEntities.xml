@@ -14,6 +14,7 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <entities xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-entity-definition.xsd">
+    <!-- hemp: mr-mantle:data-statement/ProductionMethod#dmry8 -->
     <entity entity-name="ProductBom" package="mantle.product.bom">
         <description>A product/org/method record and Files host. Approved header values are read through the release decision’s audit references.</description>
         <field name="productBomId" type="id" is-pk="true"/>
@@ -23,6 +24,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="legacyImportIssuesJson" type="text-very-long" enable-audit-log="true"/>
         <field name="methodCode" type="text-short" enable-audit-log="true"/>
         <field name="bomName" type="text-medium" enable-audit-log="true"/>
+        <!-- hemp: mr-mantle:data-statement/ProductionMethod#dmry8 -->
         <field name="baseQuantity" type="number-decimal" enable-audit-log="true"/>
         <field name="quantityUomId" type="id" enable-audit-log="true"/>
         <field name="isPhantom" type="text-indicator" enable-audit-log="true"/>
@@ -37,6 +39,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="PRDBOM_ORG_METHOD" unique="true"><index-field name="productId"/><index-field name="organizationPartyId"/><index-field name="methodCode"/></index>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/ProductionMethod#dgmy0 -->
     <entity entity-name="ProductBomItem" package="mantle.product.bom">
         <description>A material/output requirement has its own stable ID, including while draft and when referenced by an issuance. A correction stages a new dated replacement linked to its predecessor; released values are immutable.</description>
         <field name="productBomItemId" type="id" is-pk="true"/>
@@ -47,6 +50,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="roleEnumId" type="id" enable-audit-log="true"/>
         <field name="quantity" type="number-decimal" enable-audit-log="true"/>
         <field name="quantityUomId" type="id" enable-audit-log="true"/>
+        <!-- hemp: mr-mantle:data-statement/ProductionMethod#dgmy0 -->
         <field name="scrapFactor" type="number-decimal" enable-audit-log="true"/>
         <field name="operationWorkEffortId" type="id" enable-audit-log="true"/>
         <field name="sequenceNum" type="number-integer" enable-audit-log="true"/>
@@ -222,6 +226,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Product#dpouv -->
     <entity entity-name="ProductCategoryMember" package="mantle.product.category">
         <field name="productCategoryMemberId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.product.category.ProductCategoryMember')"/>
         <field name="productCategoryId" type="id" not-null="true" create-only="true" audit-identity="true"/>
@@ -241,6 +246,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="PRD_CMBR_PRD"><index-field name="productId"/><index-field name="fromDate"/></index>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Product#dpouv -->
     <entity entity-name="ProductCategoryRollup" package="mantle.product.category" cache="never">
         <field name="productCategoryRollupId" type="id" is-pk="true"
                 default="ec.entity.sequencedIdPrimary('mantle.product.category.ProductCategoryRollup')"/>
@@ -261,6 +267,7 @@ along with this software (see the LICENSE.md file). If not, see
         </index>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/ProductPrice#d3r97 -->
     <entity entity-name="ProductStandardCost" package="mantle.product.cost" cache="never">
         <description>An estimate is a dated business record. Approval starts this row, ends its predecessor and freezes its components and PDF. It never posts stock or ledger changes; there is no version sequence.</description>
         <field name="productStandardCostId" type="id" is-pk="true"/>
@@ -341,6 +348,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </extend-entity>
 
+    <!-- hemp: mr-mantle:data-statement/ProductPrice#d3r97 -->
     <entity entity-name="ProductStandardCostComponent" package="mantle.product.cost" cache="never">
         <description>The quantities, rates, amounts and provenance of an estimate. Draft components are audited; the approved parent makes them immutable.</description>
         <field name="productStandardCostComponentId" type="id" is-pk="true"/>
@@ -405,6 +413,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ========================================================= -->
     <!-- mantle.product.receipt -->
     <!-- ========================================================= -->
+    <!-- hemp: mr-mantle:data-statement/Asset#dx79g -->
     <entity entity-name="AssetReceipt" package="mantle.product.receipt" cache="never">
         <field name="assetReceiptId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id" create-only="true" not-null="true" audit-identity="true"/>
@@ -424,6 +433,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="receivedDate" type="date-time"/>
         <field name="itemDescription" type="text-medium"/>
         <field name="quantityAccepted" type="number-decimal"/>
+        <!-- hemp: mr-mantle:data-statement/Asset#dx79g -->
         <field name="quantityRejected" type="number-decimal"/>
         <field name="rejectionReasonEnumId" type="id"/>
         <field name="acctgTransResultEnumId" type="id"/>

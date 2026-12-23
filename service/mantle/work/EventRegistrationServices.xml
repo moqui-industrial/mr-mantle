@@ -228,6 +228,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="scheduleId" from="out.scheduleId"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/RegisterForEvent -->
     <service verb="publish" noun="Registration" allow-remote="false">
         <description>Publishes a draft offer at its revision read when it is ready (NOT_READY naming each missing check): an
             occurrence still to come of an event not cancelled, seats, a ticket type, each paid ticket priced in the organization's
@@ -354,6 +355,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="canNotify" from="out.canNotify"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/RegisterForEvent -->
     <service verb="reserve" noun="Registration" allow-remote="false">
         <description>A staff entry (StaffRegistration): places on a published offer of the caller's organizations for a buyer named with
             an address, by ticket type (lines, or ticketTypeId and quantity), held together under the offer's and its ticket types'
@@ -386,6 +388,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="replay" from="out.replay"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/RegisterForEvent -->
     <service verb="complete" noun="Registration" allow-remote="false">
         <description>A reservation's attendees (name, optional address, in its places' order), answers (one map of the offer's questions
             per attendee, or one for the buyer) and the terms accepted (acceptTerms; termsRevision the one read, TERMS_CHANGED when it
@@ -414,6 +417,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="paymentDue" from="out.paymentDue"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/RegisterForEvent -->
     <service verb="start" noun="RegistrationPayment" allow-remote="false">
         <description>E's thin wrapper over Accounting's typed payment attempt (X9, purpose eventRegistration): for a completed
             reservation's held places, its ticket order (storeless and taxed by X1 through the organization's gateway, or the offer's
@@ -433,6 +437,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="amountText" from="out.amountText"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/RegisterForEvent -->
     <service verb="confirm" noun="Registration" allow-remote="false">
         <description>A held free place confirmed by staff at the revision read (a paid place only by its payment: PAYMENT_REQUIRED), or
             a place paid after its hold ended given a seat where seats are free now for every place of its payment
@@ -453,6 +458,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="statusId" from="out.statusId"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/RegisterForEvent -->
     <service verb="cancel" noun="Registration" allow-remote="false">
         <description>A live registration cancelled at the revision read with its reason (RegistrationChange): its seat released once
             under the offer's lock, its entry code revoked, a paid place's refund handed to Accounting's payment services after the
@@ -572,6 +578,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <!-- the jobs (design §15.3), each with its operation and a JobRegistration (data/15-seed-initial/Communications.xml) -->
+    <!-- hemp: mr-mantle:process/RegisterForEvent -->
     <service verb="run" noun="RegistrationHolds" authenticate="anonymous-all" allow-remote="false" operation="marketing.registration.holds.run">
         <description>The registration expiry and waitlist job (run_EventRegistrations; design §15.3), as the system: the payment attempts
             of registrations due for a lookup looked up and applied (a success while held pends the places and places the order, a
@@ -598,6 +605,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="offered" from="held.offered"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/RegisterForEvent -->
     <service verb="run" noun="RegistrationNotices" authenticate="anonymous-all" allow-remote="false" operation="marketing.registration.notices.run">
         <description>The event communications job (run_EventRegistrationNotices; design §15.3): each offer's notices due now (before the
             start, after the end, a moved occurrence) queued once per registration, schedule and trigger as deliveries of Comms' ledger,
@@ -612,6 +620,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <!-- internal: each run after a commit on a service worker, or by the order's SECA -->
+    <!-- hemp: mr-mantle:process/RegisterForEvent -->
     <service verb="offer" noun="WaitlistPlaces" authenticate="anonymous-all" allow-remote="false">
         <description>Internal (after a cancellation commits): the offer's first waiting places that fit offered, in waitlist order,
             with a hold of their own and a notice.</description>
@@ -622,6 +631,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="offered" from="out.offered"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/RegisterForEvent -->
     <service verb="handle" noun="RegistrationOrderStatus" authenticate="anonymous-all" allow-remote="false">
         <description>Internal, the EventRegistrationOrderStatus SECA: a ticket order approved confirms its pending places once (and sends
             their tickets); cancelled or rejected cancels its live places once and hands each paid place's refund to Accounting. Any
@@ -644,6 +654,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="refundStatusId" from="out.refundStatusId"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/RegisterForEvent -->
     <service verb="invoice" noun="RegistrationOrder" authenticate="anonymous-all" allow-remote="false">
         <description>Internal (the EventRegistrationApprovedInvoice SECA, once an order's approval commits; follow-up 1): a ticket order's
             approved parts invoiced once each through Accounting's create#FulfillmentInvoice, under the part's lock, whose payment
@@ -705,6 +716,7 @@ along with this software (see the LICENSE.md file). If not, see
         sign-in), or the offer's door tablet (a registered shared device whose route group fixes eventRegistrationOfferId to the offer,
         its display account holding MARKETING_CHECKIN in the offer's organization); every lookup and check-in counted against the
         door's limit. ===== -->
+    <!-- hemp: mr-mantle:process/CheckInAttendee -->
     <service verb="preview" noun="CheckIn" allow-remote="false" read-only="true">
         <description>EntryLookup and EntryDecision: the offer's door (its title, occurrence, how many are checked in, whether it is open
             now) and, for an entry code (or, for staff, a registration), whether that place may enter and why in words (confirmed,
@@ -731,6 +743,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="candidates" from="out.candidates"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/CheckInAttendee -->
     <service verb="checkIn" noun="Registration" allow-remote="false">
         <description>RecordEntry: the registration of an entry code (or, for staff, one found by name, with a reason) checked in once,
             under its row lock: one attendance fact per registration (EventAttendance) and its action in the registration's history;
@@ -761,6 +774,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="decision" from="out.decision"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/CheckInAttendee -->
     <service verb="resolve" noun="EntryCode" allow-remote="false" read-only="true">
         <description>The scan-input resolver of CheckIn's entry code (the scanResolve transition's): the code read is the match, its
             decision the match's label (the attendee as the door shows them, the ticket) and detail, so a scan shows who it is before

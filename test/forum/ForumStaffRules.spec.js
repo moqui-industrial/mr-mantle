@@ -265,14 +265,76 @@ feature("K3: a tag's key is forumTagId on its row, and the API still takes and a
             operationId: operationId()
         })
         const listed = (op(null, "findTags", {query: "fsrkeyed"}).tagList || []).map(row => row.tagId)
-        return {stored, name, changed, listed}
+        // page by page: a cursor while another tag follows
+        const other = op("FSR_OWNER", "storeTag", {name: "fsrkeyed-zed", reason: "K3", operationId: operationId()})
+        const first = op(null, "findTags", {query: "fsrkeyed", limit: 1})
+        const second = op(null, "findTags", {query: "fsrkeyed", limit: 1, cursor: first.nextCursor})
+        const pages = [first, second].map(page => page.tagList.map(row => row.tagId))
+        return {stored, name, changed, listed, other, pages, last: second.nextCursor}
     },
-    then({stored, name, changed, listed}) {
+    then({stored, name, changed, listed, other, pages, last}) {
         stored.tagId != null
         stored.forumTagId == null
         name == "fsrkeyed"
         changed.tagId == stored.tagId
         listed == [stored.tagId]
+        pages == [[stored.tagId], [other.tagId]]
+        last == null
+    }
+})
+feature("a tag names to a reader the categories they can discover, to the site's staff all of them; a topic shows such tags", {
+    when() {
+        const hidden = category("FSR hidden", "discussion", {visibilityEnumId: "FcvCategory"})
+        const stored = op("FSR_OWNER", "storeTag", {
+            name: "fsrlimited",
+            allowedCategories: [ids.general, hidden],
+            reason: "Two places",
+            operationId: operationId()
+        })
+        const topic = op("FSR_OWNER", "publishPost", {
+            contactListId: ids.general,
+            title: "FSR tagged",
+            body: "<p>FSR tagged topic</p>",
+            tags: ["fsrlimited"],
+            operationId: operationId()
+        })
+        const named = username => op(username, "findTags", {query: "fsrlimited"}).tagList[0]?.allowedCategories.slice().sort()
+        return {
+            stored,
+            hidden,
+            visitor: named(null),
+            moderator: named("FSR_MOD"),
+            tags: op(null, "getTopic", {rootCommEventId: topic.rootCommEventId})
+        }
+    },
+    then({stored, hidden, visitor, moderator, tags}) {
+        stored.tagId != null
+        visitor == [ids.general]
+        moderator == [ids.general, hidden].sort()
+        JSON.stringify(tags).includes("fsrlimited")
+    }
+})
+feature("a profile shown to members is read by the site's members while their membership lasts", {
+    when() {
+        lib.account(SITE, "FSR_QUIET", {member: true, handle: "fsrquiet", discoverability: "members"})
+        lib.account(SITE, "FSR_PAST", {member: true, handle: "fsrpast"})
+        const read = username => {
+            const out = op(username, "getProfile", {handle: "fsrquiet"})
+            return out.kind || out.profile.handle
+        }
+        const during = read("FSR_PAST")
+        lib.set("mantle.public.PublicSiteParty", {siteId: SITE, partyId: "FSR_PAST"}, {
+            fromDate: ec.user.timestampMillis(Date.now() - 7200000),
+            thruDate: ec.user.timestampMillis(Date.now() - 3600000)
+        })
+        return {during, after: read("FSR_PAST"), member: read("FSR_ANN"), own: read("FSR_QUIET"), visitor: read(null)}
+    },
+    then({during, after, member, own, visitor}) {
+        during == "fsrquiet"
+        after == "NotFound"
+        member == "fsrquiet"
+        own == "fsrquiet"
+        visitor == "NotFound"
     }
 })
 feature("SEC-PFS-104: a bulk review decision answers each item's failure as the authority's envelope does", {

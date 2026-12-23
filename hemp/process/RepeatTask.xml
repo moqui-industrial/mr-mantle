@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="A task that comes back is made again" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/PlanWork#a6npx"/>
+    <link type="designs" ref="story/PlanWork#abkl1"/>
+    <link type="implements" artifact="service:mantle.work.TaskServices.set#TaskRecurrence"/>
+    <link type="implements" artifact="service:mantle.work.TaskServices.make#NextRecurringTask"/>
+    <trigger>A task that repeats is completed or cancelled.</trigger>
+    <step id="tgncj"><text>Find the next day of its rule after the day it was due or, if set so, after the day it
+        was done.</text></step>
+    <step id="te4g9"><text>Make the next task with the same name, people and labels, due that day, without the old
+        one's time and comments.</text></step>
+    <step id="tnqjr"><text>Make nothing if the next one is there already or the rule has ended.</text></step>
+</process-outline>

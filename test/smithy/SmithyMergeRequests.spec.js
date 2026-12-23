@@ -413,7 +413,13 @@ feature("a held first text hides the merge request from all but its author and i
             operationId: "smq-propose-1"
         })
         const number = proposed.mergeRequestNum
+        // the merge requests its issue names to a reader: the held one to its author alone, until it is approved
+        const linked = username =>
+            lib
+                .op(username, SITE, "getIssue", {repositoryId: ids.repositoryId, issueNumber: 1})
+                .issue.linkedMergeRequests.some(link => link.mergeRequestNum == number)
         const before = {
+            linked: [linked("SMQ_NEW"), linked(null)],
             author: request("SMQ_NEW", number),
             stranger: request("SMQ_STRANGER", number),
             anonymous: request(null, number),
@@ -438,9 +444,11 @@ feature("a held first text hides the merge request from all but its author and i
             expectedRevision: Number(item.revision)
         })
         const posts = lib.op("SMQ_STRANGER", SITE, "getPosts", {rootCommEventId: before.author.mergeRequest.topic.rootCommEventId})
-        return {proposed, before, decided, after: request("SMQ_STRANGER", number), hiddenAfter: !!hosted(number).hiddenDate, posts}
+        return {proposed, before, decided, after: request("SMQ_STRANGER", number), hiddenAfter: !!hosted(number).hiddenDate, posts, linked: linked(null)}
     },
-    then({proposed, before, decided, after, hiddenAfter, posts}) {
+    then({proposed, before, decided, after, hiddenAfter, posts, linked}) {
+        before.linked == [true, false]
+        linked == true
         proposed.destination == "proposal"
         proposed.mergeRequestNum == 3
         before.author.pending == true

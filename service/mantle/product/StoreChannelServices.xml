@@ -68,6 +68,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="ediInterchanges" from="found.ediInterchanges"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/TakeChannelOrder -->
     <service verb="store" noun="StoreIntegration" allow-remote="false">
         <description>Without systemMessageRemoteId, binds a store to a registered connector (productStoreId, connectorId, description, mappingVersion, its typed parameters): a new SystemMessageRemote with its intake stopped and an HMAC signature required until the operator has set its credentials. With one, changes its description, mapping version, typed parameters (customerPartyId: a Customer-role party; salesChannelEnumId) and enabled (Y needs the mapping complete, an authentication method and credentials set: CREDENTIALS_REQUIRED). Never a credential, an endpoint or an authentication method; the store and connector are fixed (STORE_FIXED, CONNECTOR_FIXED); an EDI partner is the EDI administrator's (EDI_MANAGED); expectedLastUpdatedStamp refuses a stale form (STALE_REVISION). The mapping fields are audit-logged. COMMERCE_CHANNEL_OPERATE and the store scope.</description>
         <in-parameters>
@@ -150,6 +151,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="orderView" from="!!found.orderView"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/TakeChannelOrder -->
     <service verb="retry" noun="StoreMessages" allow-remote="false">
         <description>An operator's retry of failed messages (systemMessageIds) and EDI documents (ediDocumentIds) of one integration, with a reason, each in its own transaction and keeping its identity: a channel order consumed again as the same message (an order already made is never made again), an EDI receipt consumed again from its kept bytes, an EDI document applied or sent again with its controls (X12.js). A conflict is kept as evidence and not retried (CONFLICT_REVIEW), nor a duplicate or an applied one (NOT_RETRYABLE). Keyed by operationKey on PostingOperation: a second submit answers the first result (alreadyApplied). The results name each item. COMMERCE_CHANNEL_OPERATE and the store scope; at most 100 at a time. Registered as an operational recovery action (find#MessageRecoveryTargets and recover#StoreMessage below; mr-boss impl-admin P13).</description>
         <in-parameters>
@@ -217,6 +219,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:interface/ChannelOrders mr-mantle:process/TakeChannelOrder -->
     <service verb="receive" noun="ChannelOrders" allow-remote="false">
         <description>The StoreChannelOrders type's receive service (receive#IncomingSystemMessage, behind /rest/sm with the remote authenticated by the endpoint; commit#ChannelImport with its batch as parentMessageId). The remote must be a store's binding of a registered intake connector of this type, its intake enabled (an import's batch needs only the binding). The receipt is kept as it came (an unreadable one in error), then each order of it ({orders:[...]}, a list or one order) its own message by the store, remote, kind and external ID with the hash of its canonical content: new, Received (systemMessageIdList, to consume); a matching replay, Consumed as a duplicate answering the original's order; a conflicting one, Rejected and quarantined with the evidence of what differs.</description>
         <implements service="org.moqui.impl.SystemMessageServices.receive#SystemMessage"/>
@@ -227,6 +230,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="systemMessageId" from="received.systemMessageId"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:interface/ChannelOrders mr-mantle:process/TakeChannelOrder -->
     <service verb="consume" noun="ChannelOrder" allow-remote="false">
         <description>The StoreChannelOrders type's consume service: one received channel order made through create#Order and create#OrderItem (the store's currency, organization and facility, the binding's customer and sales channel, the channel's prices, its shipping and tax as items, promotions and shipping and tax calculation off) and placed (place#Order; approval is the seller's), linked to its message (orderId, OrderSystemMessage). Refused with the first finding's code (ITEM_UNKNOWN, ITEM_UNAVAILABLE, CURRENCY_MISMATCH, LINE_QUANTITY_INVALID, MAPPING_INCOMPLETE, ...). A message whose order was made answers it.</description>
         <implements service="org.moqui.impl.SystemMessageServices.consume#SystemMessage"/>
@@ -242,6 +246,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:interface/ChannelOrders mr-mantle:process/TakeChannelOrder -->
     <service verb="prepare" noun="ChannelImport" allow-remote="false">
         <description>ChannelImport's ImportSource (design §9): a file (importFile, or importText with fileName) of a registered format (formatEnumId: SciCsv, one row per order line; SciJson, the API's message) for an integration whose connector imports, read (UTF-8, at most 2 MiB and 500 orders; another format or an unreadable file is refused) and kept as a Staged batch, a SystemMessage of type StoreChannelImport (the same file for the same integration answers the batch already staged). Answers get#ChannelImport's preview. No order is made. COMMERCE_CHANNEL_OPERATE and the store scope.</description>
         <in-parameters>
@@ -293,6 +298,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="claimed" from="ec.resource.script('component://mr-mantle/service/mantle/product/StoreChannels.js').execute('claimChannelImport', context).claimed"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:interface/ChannelOrders mr-mantle:process/TakeChannelOrder -->
     <service verb="commit" noun="ChannelImport" allow-remote="false" transaction-timeout="1800">
         <description>ChannelImport's ImportCommit: the staged batch as previewed (digest; another is BATCH_CHANGED) committed with a reason, its orders received through the API's connector path (receive#ChannelOrders with the batch as parent: deduplicated, replays answered, conflicts quarantined) and each consumed in its own transaction, a failing order not stopping the others; the batch Consumed and the commit recorded (PostingOperation ChannelImport:{batch}, its reason and counts). Committing again answers the outcome (alreadyApplied); a commit that fails before its orders are kept leaves the batch staged, and committing it again keeps no order twice. COMMERCE_CHANNEL_OPERATE and the store scope.</description>
         <in-parameters>
@@ -373,6 +379,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="builds" from="out.builds"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/BuildFeed -->
     <service verb="store" noun="StoreFeed" allow-remote="false">
         <description>A new feed of a store (NewFeed), a change to one at its revision (FeedConfig: STALE_REVISION naming the
             current one) or one ended (ended Y). Only a registered format (FORMAT_UNREGISTERED) and destination
@@ -409,6 +416,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="activeCleared" from="!!out.activeCleared"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:interface/ProductFeed mr-mantle:process/BuildFeed -->
     <service verb="build" noun="StoreFeed" allow-remote="false">
         <description>Build a feed now (FeedPreview's Build), in its own transaction (run#StoreFeedBuild): a complete build
             of Shop's public projection at the site's generation, with its rows, skips (each product and why) and errors; a
@@ -473,6 +481,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="artifactText" from="out.artifactText || null"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/BuildFeed -->
     <service verb="publish" noun="StoreFeed" allow-remote="false">
         <description>Make a complete build the feed's active one (PublishFeed), at the feed's revision (STALE_REVISION) with an
             operation key (PostingOperation StoreFeedPublish: a retry answers the first result). Refuses a failed build
@@ -526,6 +535,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="thruDate" from="out.thruDate"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/BuildFeed -->
     <service verb="run" noun="StoreFeeds" authenticate="false" allow-remote="false" transaction="ignore">
         <description>The run_StoreFeeds job: each current feed on an hourly or daily schedule whose interval has passed, built
             in its own transaction (run#StoreFeedBuild) and published when complete with no errors; a failure is recorded as a
@@ -548,6 +558,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="results" from="out.results"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:interface/ProductFeed mr-mantle:process/BuildFeed -->
     <service verb="get" noun="ShopFeed" authenticate="anonymous-all" allow-remote="false">
         <description>getShopFeed: the active build of a current feed of the site's Shop by input.feedKey and input.extension
             (the format's), served only while every product in it is public at the site's current generation; anything else

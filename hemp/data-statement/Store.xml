@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<data-concept title="Store" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <statement id="danxx">
+        <text>Store belongs to one organization, and sells in one currency by default from the stock of its
+            warehouses.</text>
+        <link type="designs" ref="story/RunStore#assg5"/>
+        <link type="implements" artifact="entity:mantle.product.store.ProductStore"/>
+        <link type="implements" artifact="entity:mantle.product.store.ProductStoreFacility"/>
+    </statement>
+    <statement id="dvbwi">
+        <text>Product is published in a store, or left out of it, from one date to another.</text>
+        <link type="designs" ref="story/RunStore#amso3"/>
+        <link type="implements" artifact="entity:mantle.product.store.ProductStoreProduct"/>
+    </statement>
+    <statement id="d8tzm">
+        <text>Store has categories, each for a use such as browsing, or for what may be seen or bought.</text>
+        <link type="designs" ref="story/RunStore#amso3"/>
+        <link type="implements" artifact="entity:mantle.product.store.ProductStoreCategory"/>
+    </statement>
+    <statement id="d6hgq">
+        <text>Store has shipping rates by place, carrier, method, weight and amount.</text>
+        <link type="designs" ref="story/RunStore#a1rzq"/>
+        <link type="implements" artifact="entity:mantle.product.store.ProductStoreShippingRate"/>
+    </statement>
+    <statement id="dgl85">
+        <text>Store has promotions with limits for an order, a customer and in all; a promotion can need a code.</text>
+        <link type="designs" ref="story/RunStore#ajgx7"/>
+        <link type="designs" ref="story/ShopOnline#a34mf"/>
+        <link type="implements" artifact="entity:mantle.product.store.ProductStorePromotion"/>
+        <link type="implements" artifact="entity:mantle.product.store.ProductStorePromoCode"/>
+    </statement>
+    <statement id="du5eg">
+        <text>Product review belongs to a store and a product, and is seen once it is approved.</text>
+        <link type="designs" ref="story/RunStore#algsa"/>
+        <link type="designs" ref="story/ShopOnline#abm0q"/>
+        <link type="implements" artifact="entity:mantle.product.ProductReview"/>
+    </statement>
+    <statement id="dxtzz">
+        <text>Store has feeds; each build of a feed is kept with its products and what was left out, and one build
+            is the published one.</text>
+        <link type="designs" ref="story/RunStore#aua3o"/>
+        <link type="implements" artifact="entity:mantle.product.store.ProductStoreFeed"/>
+        <link type="implements" artifact="entity:mantle.product.store.ProductStoreFeedBuild"/>
+        <link type="implements" artifact="entity:mantle.product.store.ProductStoreFeedState"/>
+    </statement>
+</data-concept>

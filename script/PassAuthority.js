@@ -198,6 +198,7 @@ const ACCOUNT_FIELDS = [
     'oldPassword',
     'newPassword',
     'newPasswordVerify',
+    'endCredentials',
     'visitId',
     'invitationToken',
 ]

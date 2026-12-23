@@ -16,6 +16,7 @@ along with this software (see the LICENSE.md file). If not, see
     Mantle SECA OrderPlacedRecordAttribution (MarketingTracking.secas.xml). P11 files the automation admission event; P20 adds the
     attribution (record#OrderAttribution, MarketingAttribution.js); P15 adds the tracking links and their capture. -->
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
+    <!-- hemp: mr-mantle:process/AttributeOrder -->
     <service verb="handle" noun="OrderPlaced" authenticate="anonymous-all" allow-remote="false">
         <description>Internal, the SECA OrderPlacedRecordAttribution's one handler (design §15.1), after an order's placement commits, in a transaction of its own: the order's admission event (order:orderId, the customer, the time placed) filed once for each active automation of its seller with the order-placed trigger, of the order's store or of every store; a failure of one automation is logged and the next goes on, and the placement never waits on it. P20: then the order's attribution (record#OrderAttribution) in a transaction of its own, so neither part's failure undoes the other or the placement; a failed attribution is logged and decided by the attribution job. Runs as the system.</description>
         <in-parameters><parameter name="orderId" required="true"/></in-parameters>
@@ -149,6 +150,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- the public capture: PASS's tracking web scripts (mr-pass script/TrackingRedirect.js, TrackingPixel.js), through PASS's
         facade and transport, local or from a registered remote frontend; the schema's only fields are the site, the code or token,
         the visitor key and the kind -->
+    <!-- hemp: mr-mantle:process/AttributeOrder -->
     <service verb="resolve" noun="TrackingLink" authenticate="anonymous-all" allow-remote="false" read-only="true">
         <description>resolveTrackingLink: where a link of a published site (its public code; a personalized token beside it) sends its
             visitor now: its registered destination with its UTM values while it is current, else its safe destination, else none (the
@@ -161,6 +163,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="result" from="ec.resource.script('component://mr-mantle/service/mantle/marketing/MarketingTracking.js').execute('resolvePublic', input)"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/AttributeOrder -->
     <service verb="record" noun="TrackingEvent" authenticate="anonymous-all" allow-remote="false">
         <description>recordTrackingEvent: one observation of a published site: a link's click, a page visit carrying its code or a
             known automated fetch (the code), or a send's pixel opened or fetched (a personalized token, no code); with the digest of the
@@ -197,6 +200,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <!-- ===== Marketing P20: the attribution of placed orders (impl-marketing P20, §4 Nov 11; design-marketing §11 Attribution, §15.3,
         X10), over MarketingAttribution.js ===== -->
+    <!-- hemp: mr-mantle:process/AttributeOrder -->
     <service verb="record" noun="OrderAttribution" authenticate="anonymous-all" allow-remote="false">
         <description>Internal (handle#OrderPlaced after the placement commits; the attribution job): the one attribution decision of a
             placed sales order (MarketingOutcomeLink): the decision in force when there is one (a repeat answers it), else the most recent
@@ -222,6 +226,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="basisEnumId" from="found.basisEnumId || null"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/AttributeOrder -->
     <service verb="correct" noun="OrderAttribution" allow-remote="false">
         <description>A staff correction of an order's attribution: MARKETING_CONFIGURE in the order's seller organization
             (PERMISSION_DENIED; an order of another organization or no placed sales order RECORD_UNAVAILABLE), the decision read
@@ -244,6 +249,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="changed" from="!!found.changed"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/AttributeOrder -->
     <service verb="run" noun="OrderAttributions" authenticate="anonymous-all" allow-remote="false" operation="marketing.attribution.run">
         <description>The attribution job (design §15.3): the sales orders placed in the last days (30 by default) that have no decision,
             at most 200 a run (maxOrders, fewer), each decided by record#OrderAttribution in a transaction of its own; an order that is not

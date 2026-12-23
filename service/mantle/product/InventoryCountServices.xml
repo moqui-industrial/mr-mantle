@@ -34,6 +34,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
     </service>
 
+    <!-- hemp: mr-mantle:process/CountStock -->
     <service verb="create" noun="Count" allow-remote="false">
         <description>Plan a count of a facility (PIInPlanning): its scope (or given assets, each a line to count), mode
             (default cycle), blind flag (default the facility's operation policy, blindCount), assignee, planned date and
@@ -117,6 +118,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="scopeVersion" from="answer.scopeVersion"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/CountStock -->
     <service verb="start" noun="Count" allow-remote="false">
         <description>Start a planned count (PIInPlanning to PIInProgress): its scope is fixed and snapshotted, one line per
             asset of the facility the scope holds with a quantity (and given assets), each with its identity (location,
@@ -137,6 +139,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="lineCount" from="answer.lineCount"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/CountStock -->
     <service verb="record" noun="CountLine" allow-remote="false">
         <description>Save an observation of a count line, never changing stock: the quantity counted (zero is a count, blank
             is no entry: QUANTITY_REQUIRED; a negative one is QUANTITY_INVALID), when and comments, or a skip with its reason.
@@ -213,6 +216,7 @@ along with this software (see the LICENSE.md file). If not, see
                         comments:comments || found.count.comments}"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/CountStock -->
     <service verb="review" noun="Count" allow-remote="false">
         <description>Review a submitted count: each counted line is compared with its snapshot, the asset's balance when it
             was counted and its movements since the snapshot. With no movement and no move of the asset it is approved with
@@ -258,6 +262,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="recountCount" from="counts.execute('recount', context).recountCount"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/CountStock -->
     <service verb="resolve" noun="CountConflict" allow-remote="false">
         <description>Resolve a line whose stock moved during counting (or whose posting failed): recount (the default; the
             count goes back to counting) or carry the observed variance forward, the delta being the observation less the
@@ -285,6 +290,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="countStatusId" from="answer.countStatusId"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/CountStock -->
     <service verb="post" noun="Count" allow-remote="false">
         <description>Post a reviewed count's approved lines (all, or lineIds) at an effective date (now or earlier), through
             the posting guard (StockPosting.js: STOCK_ADJUST, then the operation key; a retry answers the first result, a changed
@@ -442,6 +448,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="countsPageRangeHigh" from="answer.countsPageRangeHigh"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/CountStock -->
     <service verb="find" noun="DueCounts" allow-remote="false">
         <description>What is due for counting in the user's organizations' facilities (narrowed to facilityIds or
             facilityId) up to today plus horizonDays, or throughDate: each location, or product at a facility, at the earlier
@@ -489,6 +496,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="dueRowsPageRangeHigh" from="answer.dueRowsPageRangeHigh"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/CountStock -->
     <service verb="notify" noun="DueCounts" allow-remote="false">
         <description>The nightly due-count notice (ServiceJob notify_DueCounts): once a day for each facility with counts due,
             its organization's users with STOCK_COUNT and the due items' assignees get WarehouseCountsDue. A facility that

@@ -6,6 +6,7 @@
         operation takes PASS's input map (its fields are SmithySchema.js's, siteId among them) and answers result. What
         the caller may not view is Not Found. run#Import, run#Imports, handle#SsoLinked, handle#MirrorFailure, handle#MembershipActive and claim#GithubAccount are not
         operations. -->
+    <!-- hemp: mr-mantle:interface/GithubImport mr-mantle:process/ImportRepository -->
     <service verb="start" noun="Import" authenticate="anonymous-all" allow-remote="false">
         <description>Start an import of a GitHub repository (sourceRepository, owner/name) into a group (groupId), by the
             group's Owner with a confirmed address or an operator: into a repository of the group (repositoryId; one with
@@ -92,6 +93,7 @@
     </service>
 
     <!-- Not operations -->
+    <!-- hemp: mr-mantle:interface/GithubImport mr-mantle:process/ImportRepository -->
     <service verb="run" noun="Import" authenticate="false" allow-remote="false" transaction="ignore">
         <description>A step of an import, as the account that started it (another account's call does nothing): at most
             budget API requests (10) from where its cursor is, each source item written in a transaction of its own, and
@@ -116,6 +118,7 @@
             done = !!out.done
         ]]></script></actions>
     </service>
+    <!-- hemp: mr-mantle:process/ImportRepository -->
     <service verb="run" noun="Imports" authenticate="false" allow-remote="false" transaction="ignore">
         <description>For the smithy_run_imports job: a step of each import that is due (its waitingUntil and leaseUntil
             past, read by the query), at most one of an account and two of a site in a pass, as the account that started it
@@ -203,6 +206,7 @@
             }
         ]]></script></actions>
     </service>
+    <!-- hemp: mr-mantle:process/ImportRepository -->
     <service verb="claim" noun="GithubAccount" authenticate="false" allow-remote="false">
         <description>An account whose sign-in through a GitHub provider (an OauthFlow of type OctGitHub) linked a GitHub id
             (UserAccount.externalUserId) claims, in each site, the import's placeholder of that id: the account takes its

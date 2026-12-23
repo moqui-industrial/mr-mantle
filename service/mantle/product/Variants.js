@@ -1,4 +1,5 @@
 // Canonical SKU identities. All creators serialize on the virtual product; each combination is its own transaction.
+// hemp: mr-mantle:process/CreateVariants
 const P = "mantle.product.",
     F = P + "feature.",
     PS = P + "ProductServices."

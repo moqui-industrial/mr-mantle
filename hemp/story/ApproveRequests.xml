@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-story title="Manager decides on what waits for an approval"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>The same for a bill, an order, leave, an expense claim, an offer, a budget or a pay run.</description>
+    <activity id="aegmi" actors="Controller HumanResourcesManager">
+        <action>decide who approves what, up to which amount, and who stands in for them</action>
+    </activity>
+    <activity id="a5ckl" actors="Employee">
+        <condition>If something needs an approval</condition>
+        <action>asks for it</action>
+    </activity>
+    <activity id="azf2p" actors="Manager">
+        <action>sees what waits for them</action>
+    </activity>
+    <activity id="atklo" actors="Manager">
+        <action>approves what someone else asked for, or refuses it with a reason</action>
+    </activity>
+    <activity id="axbv2" actors="Manager">
+        <condition>If something is missing</condition>
+        <action>returns it with what is to be changed</action>
+    </activity>
+    <activity id="a8y0m" actors="Controller">
+        <condition>If one approval is not enough</condition>
+        <action>decides after the first</action>
+    </activity>
+    <activity id="a0uxw" actors="HumanResourcesManager">
+        <condition>If nobody is there who may decide</condition>
+        <action>gives the decision to someone who may</action>
+    </activity>
+    <activity id="ab7o1" actors="Employee">
+        <action>hears what was decided and why</action>
+    </activity>
+    <activity id="a06nd" actors="Employee">
+        <condition>If a request changes before it is decided</condition>
+        <action>asks again for what it is now</action>
+    </activity>
+    <activity id="as90a" actors="Controller">
+        <action>looks up who approved what, and when</action>
+    </activity>
+</process-story>

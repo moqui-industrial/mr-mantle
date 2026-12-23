@@ -1,4 +1,5 @@
 // Parent authority first. RecordContent helpers may read outside a caller's entity filters.
+// hemp: mr-mantle:interface/BankPaymentFiles
 const files = ec.resource.script("component://mr-mantle/service/mantle/record/RecordContent.js")
 const {P, paymentScope, treasury, lib} = ec.resource.script("component://mr-mantle/service/mantle/account/PaymentWorkflow.js")
 const METHOD = "mantle.account.method.PaymentMethod"

@@ -3,6 +3,7 @@
  * the subscription lifecycle, and their staff and member views. Forum.js calls this with the shared core and its
  * methods map.
  */
+// hemp: mr-mantle:process/GrantSubscription
 ;(core, methods) => {
     const {
         F,

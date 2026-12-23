@@ -93,6 +93,7 @@ along with this software (see the LICENSE.md file). If not, see
         </index>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Payment#djmo9 -->
     <entity entity-name="Payment" package="mantle.account.payment" short-alias="payments" cache="never" optimistic-lock="true">
         <field name="paymentId" type="id" is-pk="true"/>
         <field name="paymentTypeEnumId" type="id"/>
@@ -100,6 +101,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="toPartyId" type="id" enable-audit-log="update"/>
 
         <!-- Deprecated, use paymentInstrumentEnumId: <field name="paymentMethodTypeEnumId" type="id"/> -->
+        <!-- hemp: mr-mantle:data-statement/Payment#djmo9 -->
         <field name="paymentInstrumentEnumId" type="id"><description>The payment instrument used for the payment; for
             non-cash and other instruments represented by an account specify details of it with paymentMethodId</description></field>
 
@@ -109,12 +111,15 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="paymentGatewayConfigId" type="id"><description>Use this PaymentGatewayConfig for auth/etc. For Payments
             by CC/etc that are not from an order and/or the order is not associated with a ProductStore. Also set
             automatically on auth for capture, etc.</description></field>
+        <!-- hemp: mr-mantle:data-statement/Payment#dzup5 -->
         <field name="orderId" type="id"><description>Set if the Payment represents the payment settings for an Order.</description></field>
         <field name="isGroupPayment" type="text-indicator"><description>One customer payment held on the lead order for its seller group.</description></field>
         <field name="orderPartSeqId" type="id"><description>Set if the Payment represents the payment settings for an OrderPart.</description></field>
         <field name="orderItemSeqId" type="id"><description>Set if the Payment represents the payment settings for an OrderItem.</description></field>
 
+        <!-- hemp: mr-mantle:data-statement/Payment#d9fyb -->
         <field name="statusId" type="id" enable-audit-log="true"/>
+        <!-- hemp: mr-mantle:data-statement/Payment#djmo9 -->
         <field name="effectiveDate" type="date-time" enable-audit-log="update"><description>When the payment is issued (delivered)</description></field>
         <field name="settlementDate" type="date-time"><description>When the payment is settled (confirmed)</description></field>
         <field name="dueDate" type="date"><description>Due Date for this Payment, different concept than Invoice Due Date for planned split payments, etc</description></field>
@@ -127,9 +132,12 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="amount" type="currency-amount" enable-audit-log="update"/>
         <field name="amountUomId" type="id"/>
         <field name="appliedTotal" type="currency-amount"/>
+        <!-- hemp: mr-mantle:data-statement/Payment#dfz48 -->
         <field name="unappliedTotal" type="currency-amount"/>
 
+        <!-- hemp: mr-mantle:data-statement/Payment#dzup5 -->
         <field name="forInvoiceId" type="id" enable-audit-log="update"/>
+        <!-- hemp: mr-mantle:data-statement/Payment#dxxbc -->
         <field name="refundForPaymentId" type="id"/>
         <field name="finAccountId" type="id"/>
         <field name="finAccountAuthId" type="id"/>
@@ -371,6 +379,7 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
     -->
 
+    <!-- hemp: mr-mantle:data-statement/Payment#dk6e2 -->
     <entity entity-name="PaymentApplication" package="mantle.account.payment" short-alias="paymentApplications" cache="never">
         <description>
             Payment application to settle payments and invoices. Can be used for multiple scenarios using different fields:
@@ -395,9 +404,11 @@ along with this software (see the LICENSE.md file). If not, see
             <description>If specified payment is applied directly against this GL account instead of the mapped AR/AP account</description></field>
         <field name="toPaymentId" type="id">
             <description>Use to apply a Payment to another Payment like a payment that is a return of a mistaken or over-payment</description></field>
+        <!-- hemp: mr-mantle:data-statement/Payment#dk6e2 -->
         <field name="toInvoiceId" type="id">
             <description>Use to apply an Invoice to another Invoice like a Credit Memo payable to a Sales/Purchase receivable</description></field>
         <field name="taxAuthGeoId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/Payment#dk6e2 -->
         <field name="amountApplied" type="currency-amount" enable-audit-log="update"/>
         <field name="amountOriginallyApplied" type="currency-amount"/>
         <field name="appliedDate" type="date-time" enable-audit-log="update"/>
@@ -445,6 +456,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </extend-entity>
 
+    <!-- hemp: mr-mantle:data-statement/PaymentRun#d59wu -->
     <entity entity-name="PaymentRun" package="mantle.account.payment" cache="never">
         <description>A batch of supplier payments from one of the organization's bank accounts: the due approved bills
             selected (PaymentRunItem), approved as a whole, then executed, one payment per supplier, with the bank file of its
@@ -455,11 +467,14 @@ along with this software (see the LICENSE.md file). If not, see
             (void#RunApproval).</description>
         <field name="paymentRunId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/PaymentRun#d59wu -->
         <field name="paymentMethodId" type="id">
             <description>The organization's bank account the run pays from.</description></field>
         <field name="paymentInstrumentEnumId" type="id"><description>ACH (PiAch) or check (PiCompanyCheck).</description></field>
         <field name="currencyUomId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/PaymentRun#d59wu -->
         <field name="dueThroughDate" type="date"/>
+        <!-- hemp: mr-mantle:data-statement/PaymentRun#d59wu -->
         <field name="payDate" type="date"/>
         <field name="description" type="text-medium"/>
         <field name="statusId" type="id" enable-audit-log="true"/>
@@ -472,6 +487,7 @@ along with this software (see the LICENSE.md file). If not, see
             key.</description></field>
         <field name="executionMessage" type="text-medium"><description>Why an executed run is not finished yet (its bank file,
             or payments not yet applied); the same key resumes it.</description></field>
+        <!-- hemp: mr-mantle:data-statement/PaymentRun#diovu -->
         <field name="paymentMethodFileId" type="id"><description>The bank file of the run's payments: NACHA for ACH,
             Positive Pay for checks when the bank account has a format.</description></field>
         <relationship type="one" title="Organization" related="mantle.party.Party">
@@ -536,6 +552,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </extend-entity>
 
+    <!-- hemp: mr-mantle:data-statement/PaymentRun#dwh6d -->
     <entity entity-name="PaymentRunItem" package="mantle.account.payment" cache="never">
         <description>A bill of a payment run: what was open and due when it was selected, the discount within its date, the
             amount to pay and whether it is in the run, or why it is left out (a hold, no bank account, the user). At
@@ -549,14 +566,19 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="dueDate" type="date"/>
         <field name="discountDate" type="date"/>
         <field name="unpaidAmount" type="currency-amount"/>
+        <!-- hemp: mr-mantle:data-statement/PaymentRun#dwh6d -->
         <field name="discountAmount" type="currency-amount"/>
+        <!-- hemp: mr-mantle:data-statement/PaymentRun#dwh6d -->
         <field name="paymentAmount" type="currency-amount"/>
         <field name="isSelected" type="text-indicator" enable-audit-log="true"/>
+        <!-- hemp: mr-mantle:data-statement/PaymentRun#dwh6d -->
         <field name="excludeReasonEnumId" type="id" enable-audit-log="true"/>
         <field name="excludeComment" type="text-medium"/>
+        <!-- hemp: mr-mantle:data-statement/PaymentRun#d8nfz -->
         <field name="paymentId" type="id"/>
         <field name="discountInvoiceId" type="id">
             <description>The prompt-payment discount credit applied to the bill.</description></field>
+        <!-- hemp: mr-mantle:data-statement/PaymentRun#d8nfz -->
         <field name="resultEnumId" type="id"/>
         <field name="resultMessage" type="text-medium"/>
         <relationship type="one" related="mantle.account.payment.PaymentRun"/>
@@ -657,6 +679,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Payment#dq5ki -->
     <entity entity-name="PaymentDeposit" package="mantle.account.payment" cache="never">
         <description>A deposit slip: receipts of one bank account and currency taken to the bank together, so the bank
             reports one line for them. Each receipt points at its deposit (Payment.paymentDepositId), and the deposit's one
@@ -667,6 +690,7 @@ along with this software (see the LICENSE.md file). If not, see
         </field>
         <field name="depositDate" type="date-time"/>
         <field name="referenceNumber" type="text-medium"/>
+        <!-- hemp: mr-mantle:data-statement/Payment#dq5ki -->
         <field name="totalAmount" type="currency-amount"/>
         <field name="currencyUomId" type="id"/>
         <field name="paymentCount" type="number-integer"/>

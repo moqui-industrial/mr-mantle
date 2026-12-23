@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Plan supply" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/PlanSupply#aiigv"/>
+    <link type="designs" ref="story/PlanSupply#a24ue"/>
+    <link type="designs" ref="story/PlanSupply#a6lfj"/>
+    <link type="designs" ref="story/PlanSupply#a8cmx"/>
+    <link type="designs" ref="story/PlanSupply#av3oq"/>
+    <link type="implements" artifact="service:mantle.product.SupplyPlanningServices.run#SupplyPlan"/>
+    <link type="implements" artifact="service:mantle.product.SupplyPlanningServices.run#ScheduledSupplyPlans"/>
+    <link type="implements" artifact="service:mantle.product.SupplyPlanningServices.store#PlanSchedule"/>
+    <link type="code" file="service/mantle/product/SupplyPlanning.js"/>
+    <trigger>A planner runs the plan of a set of facilities, or its schedule is due.</trigger>
+    <step id="tht2x"><text>Take each product once at each facility, after the products it is a component
+        of.</text></step>
+    <step id="t077j"><text>Set open sales orders and the components of production against available stock, open
+        purchase orders, production, transfers on their way and the least to keep, over the horizon.</text></step>
+    <step id="tyugp"><text>Cover a shortage from a facility of the set that has more than it needs.</text></step>
+    <step id="tq62m"><text>Otherwise suggest to make it when it has a released method, and plan its components
+        next.</text></step>
+    <step id="thbnv"><text>Otherwise suggest to buy it from a supplier with a price; without one, name the
+        exception.</text></step>
+    <step id="trflm"><text>Where a reorder rule applies, suggest enough to reach the most to keep, or at least the
+        fixed quantity.</text></step>
+    <step id="t3pji"><text>Keep each suggestion as a requirement linked to the demand it covers.</text></step>
+</process-outline>

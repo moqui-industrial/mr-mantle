@@ -1,5 +1,6 @@
 // Authorized journal authoring and reviewed posting. Each batch constituent owns its transaction. The preview reads,
 // deletes and the posted metadata correction are inline XML Actions in JournalServices.xml.
+// hemp: mr-mantle:process/PostJournalEntry
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/AccountingPolicy.js")
 const guard = ec.resource.script("component://mr-mantle/service/mantle/ledger/PostingGuard.js")
 const {call, find, one, rows, map, pick, ms, hash} = lib

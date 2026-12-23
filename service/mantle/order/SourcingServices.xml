@@ -19,6 +19,7 @@ along with this software (see the LICENSE.md file). If not, see
     RequestItemOrder. Every verb checks PURCHASE_ORDER_EDIT and the organization, but publish#SupplierQuotePrice, which
     checks SUPPLIER_PRICE_EDIT only. Quotes are never supply, never approved and never sent as purchase orders. -->
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
+    <!-- hemp: mr-mantle:process/RequestQuotes -->
     <service verb="create" noun="QuoteRequest" allow-remote="false">
         <description>A draft RFQ (RqtPurchaseRfq) of one of the user's organizations, filed by the user: the organization as its
             organizationPartyId, its name, specification text, delivery facility, currency (the buying policy's, else the
@@ -101,6 +102,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="sourceRevision" from="stored.sourceRevision"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/RequestQuotes -->
     <service verb="store" noun="QuoteInvitation" allow-remote="false">
         <description>A supplier invited to an open RFQ: its quote, a purchase order with one part (the supplier the vendor, the
             organization the customer, the RFQ's currency and facility) in OrderRequested ("Request Quote"), a line per item
@@ -155,6 +157,7 @@ along with this software (see the LICENSE.md file). If not, see
                     .execute('print', context))</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/RequestQuotes -->
     <service verb="send" noun="QuoteRequest" allow-remote="false">
         <description>An open RFQ published and sent to its invited suppliers: the RFQ as of now rendered to a PDF, stored once
             per print as RequestContent (RqCntRfqPublished) stamped with its time, and mailed with the PDF to each quote still

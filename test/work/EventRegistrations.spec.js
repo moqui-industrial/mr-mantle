@@ -1686,7 +1686,11 @@ feature("SEC-PSS-88: a free place is confirmed only for a verified buyer or by t
         const reserved = reserve(siteA, offer.eventRegistrationOfferId, offer.ticketTypeId, 1, "confirm.me@mkrg.example.test")
         const completed = completeOnly(siteA, reserved.token, ["Confirm Me"])
         const byPage = visitor("get#Registration", {siteId: siteA, token: reserved.token})
-        const delivery = rows("mantle.party.MessageDelivery", {eventKey: "evreg-receipt:" + reserved.reference + ":held"})[0]
+        // the receipt is queued by a service that runs once the completion commits
+        const receipt = () => rows("mantle.party.MessageDelivery", {eventKey: "evreg-receipt:" + reserved.reference + ":held"})[0]
+        const deadline = Date.now() + 5000
+        while (Date.now() < deadline && !receipt()) sleep(20)
+        const delivery = receipt()
         const mailed = system(() =>
             ec.service.sync().name(E + "build#RegistrationDelivery").parameters({deliveryId: delivery.messageDeliveryId}).disableAuthz().call()
         )

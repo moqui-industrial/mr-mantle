@@ -172,6 +172,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.context.putAll(evaluated)</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ApproveSupplier -->
     <service verb="evaluate" noun="OneSupplierScorecard" allow-remote="false">
         <description>One supplier's evaluation for evaluate#SupplierScorecard: on-time delivery from each receipt's due date
             (the line's first acknowledged date, else its required date, by the policy's basis), quality from the received
@@ -201,6 +202,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.context.putAll(evaluated)</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ApproveSupplier -->
     <service verb="store" noun="SupplierRisk" allow-remote="false">
         <description>A risk an organization keeps about a supplier: new (severity, category and its evidence, with an owner,
             response, the evaluation it came from and its dates), changed (supplierRiskId, audit-logged with the reason) or

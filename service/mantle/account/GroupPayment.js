@@ -1,4 +1,5 @@
 // The seller is proved by invoice billing, never by a caller's order or organization parameters.
+// hemp: mr-mantle:process/InvoiceShipment
 const {access, call, denied, errorsError, rows, find, one} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const orders = ec.resource.script("component://mr-mantle/service/mantle/order/OrderGroups.js")
 const {openStatuses} = ec.resource.script("component://mr-mantle/service/mantle/ledger/InvoiceBalances.js")

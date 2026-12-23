@@ -26,6 +26,7 @@
 // source, referral, contact, notes or other files, the application's record (its notes and files host is the recruiters'),
 // another reviewer's scorecard nor another opening's candidates. Missing and unauthorized records are refused alike
 // (RECORD_UNAVAILABLE).
+// hemp: mr-mantle:process/TakeApplications
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const people = ec.resource.script("component://mr-mantle/service/mantle/humanres/People.js")
 const forms = () => ec.resource.script("component://mr-mantle/service/mantle/party/FormDefinitions.js")
@@ -1583,7 +1584,8 @@ function intakeOpening(message, value) {
 // create#ApplicationFromEmail: the message, once (a message already an application answers it), becomes a Received application
 // to its opening when the opening takes applications and the rule may file into it (the opening's intake account is the
 // message's, or the rule's owner is its recruiting owner and holds PEOPLE_RECRUIT_EDIT): the sender is the applicant (the person
-// of the address, else a new person with the Applicant role), the subject its notes, the attachments its private files (the
+// of the address, else a new person with the Applicant role; when the trusted mail gateway did not authenticate the sender,
+// Channels.js senderTrust, the notes say so, and an address on file makes a new person without it), the subject its notes, the attachments its private files (the
 // first its resume); a possible duplicate is flagged. Anything else is logged and nothing is made (reason).
 function createApplicationFromEmail(p) {
     const message = blank(p.emailMessageId)
@@ -1615,7 +1617,9 @@ function createApplicationFromEmail(p) {
         .trim()
         .toLowerCase()
     if (!address.includes("@")) return log("NO_SENDER")
-    let partyId = personByEmail(address)
+    const verified = ec.resource.script("component://mr-mantle/service/mantle/request/Channels.js").senderTrust(message).authenticated
+    const known = personByEmail(address)
+    let partyId = verified ? known : null
     if (!partyId) {
         const name =
             String(message.fromName || "")
@@ -1626,7 +1630,7 @@ function createApplicationFromEmail(p) {
             {
                 firstName: parts.length > 1 ? parts.slice(0, -1).join(" ") : parts[0],
                 lastName: parts.length > 1 ? parts[parts.length - 1] : "@" + address.split("@")[1],
-                emailAddress: address
+                emailAddress: known ? null : address
             },
             opening.organizationPartyId
         )
@@ -1636,8 +1640,9 @@ function createApplicationFromEmail(p) {
         referredByEnumId: "EarbEmail",
         emailMessageId: message.emailMessageId,
         comments:
-            String(message.subject || "")
-                .trim()
+            [verified ? "" : "Sender not verified: " + address.substring(0, 120) + ".", String(message.subject || "").trim()]
+                .filter(Boolean)
+                .join(" ")
                 .substring(0, 255) || null,
         createdByUserId: null
     })

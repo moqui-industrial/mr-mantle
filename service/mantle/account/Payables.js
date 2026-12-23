@@ -1,6 +1,7 @@
 // Payables over Mantle's invoice services: the bills queue of an organization, a supplier bill's intake (import#Bill)
 // and a bill or invoice from its order (create#InvoiceFromSource). The checks are the side's permission and the
 // organization the user works in (InvoiceWorkflowLib), as for receivables.
+// hemp: mr-mantle:process/TakeInBill
 const lib = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceWorkflowLib.js")
 const {find, one, rows, call, denied, has} = lib
 const {blank, text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")

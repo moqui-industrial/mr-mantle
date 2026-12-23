@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-story title="Buyer orders products from suppliers"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>From a need to a purchase order the supplier has confirmed. The bill is in PayBills.</description>
+    <activity id="a5b27" actors="Employee">
+        <condition>When they need something the organization must buy</condition>
+        <action>asks for it with the reason, the date and the expected cost</action>
+    </activity>
+    <activity id="a4jja" actors="Manager" detail="story/ApproveRequests">
+        <action>approves or refuses the request</action>
+    </activity>
+    <activity id="at2n4" actors="Buyer">
+        <action>records a purchase order with the supplier, the products, prices and dates</action>
+    </activity>
+    <activity id="apxjb" actors="Buyer">
+        <condition>If the supplier has agreed on prices for a period</condition>
+        <action>orders a part of the quantity agreed on</action>
+    </activity>
+    <activity id="a4h2n" actors="Manager">
+        <condition>Unless the order needs no approval</condition>
+        <action>approves the order, or refuses it with a reason</action>
+    </activity>
+    <activity id="ap1tg" actors="Buyer">
+        <condition>If something must be settled before the order goes on</condition>
+        <action>puts it on hold with the reason, and has it released when that is settled</action>
+    </activity>
+    <activity id="aou9d" actors="Buyer">
+        <condition>When the order is approved</condition>
+        <action>sends it to the supplier</action>
+    </activity>
+    <activity id="a7mgt" actors="Supplier">
+        <action>confirms the order, or states what differs</action>
+    </activity>
+    <break/>
+    <activity id="a5p66" actors="Buyer">
+        <condition>If the supplier does not confirm</condition>
+        <action>reminds the supplier</action>
+    </activity>
+    <activity id="aldh6" actors="Buyer">
+        <condition>If a delivery is late</condition>
+        <action>asks the supplier when it comes</action>
+    </activity>
+    <activity id="ahhar" actors="Buyer">
+        <condition>If quantities, prices or dates change after the order was sent</condition>
+        <action>changes the order, and sends it again</action>
+    </activity>
+    <activity id="a7it8" actors="Buyer PayablesClerk">
+        <condition>If the supplier wants money before it delivers</condition>
+        <action>ask for a prepayment and approve it</action>
+    </activity>
+    <activity id="awzbs" actors="Buyer">
+        <condition>When a service was done</condition>
+        <action>accepts it as done</action>
+    </activity>
+    <activity id="afke1" actors="Supplier">
+        <condition>If the products go straight to a customer</condition>
+        <action>ships them and reports it</action>
+    </activity>
+    <activity id="a5i35" actors="Buyer">
+        <condition>When the supplier has shipped them</condition>
+        <action>confirms the delivery</action>
+    </activity>
+    <activity id="azqfv" actors="Buyer">
+        <condition>If the rest is no longer expected</condition>
+        <action>cancels what was not received</action>
+    </activity>
+</process-story>

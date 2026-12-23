@@ -19,6 +19,7 @@ along with this software (see the LICENSE.md file). If not, see
     mantle.order.PurchaseServices.decide#PurchaseApproval with the agreementId, on PurchaseOrderApproval. Each service
     checks its permission and refuses an agreement outside the user's organizations (RECORD_UNAVAILABLE). -->
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
+    <!-- hemp: mr-mantle:process/PurchaseAgreement -->
     <service verb="store" noun="PurchaseAgreement" allow-remote="false">
         <description>Create or change a purchase agreement (design NewAgreement, AgreementHeader, AgreementTerms). With no
             agreementId: a draft of the organization with the supplier at revision 1, the currency the buying policy's when
@@ -107,6 +108,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.context.putAll(stored)</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/PurchaseAgreement -->
     <service verb="submit" noun="PurchaseAgreement" allow-remote="false">
         <description>Send a draft purchase agreement, or an active one whose changed revision waits, to the approvers of its
             step waiting (PurchaseOrderApproval, the agreement as source; the organization's purchase order policy steps for
@@ -148,6 +150,7 @@ along with this software (see the LICENSE.md file). If not, see
                 .execute('balance', context).balance"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/PurchaseAgreement -->
     <service verb="release" noun="PurchaseAgreement" transaction="cache" allow-remote="false">
         <description>Release a quantity of an active purchase agreement's item to a draft purchase order (design
             ReleaseAgreement): a new draft of the organization from the supplier in the agreement's currency
@@ -221,6 +224,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.context.putAll(printed)</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/PurchaseAgreement -->
     <service verb="expire" noun="PurchaseAgreements" allow-remote="false">
         <description>The daily job (expire_PurchaseAgreements): each active purchase agreement past its thru date set
             Expired, each in its own transaction (one that fails is logged and the others go on). Its orders stay.</description>

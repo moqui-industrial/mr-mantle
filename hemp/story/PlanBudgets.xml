@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-story title="Controller and Manager plan and follow budgets"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <activity id="a7gvb" actors="Manager">
+        <condition>Before a new year</condition>
+        <action>plans for each account what will be spent and earned</action>
+    </activity>
+    <activity id="alfyr" actors="Manager">
+        <condition>If spending changes with the season</condition>
+        <action>divides the year's amounts over its months or quarters</action>
+    </activity>
+    <activity id="apo4m" actors="Controller">
+        <action>approves a budget that someone else wrote</action>
+    </activity>
+    <activity id="acnm4" actors="Controller">
+        <action>decides where spending over the budget is stopped, and where it is only pointed out</action>
+    </activity>
+    <break/>
+    <activity id="a9uj6" actors="Buyer">
+        <condition>When something is requested or ordered</condition>
+        <action>counts it against the budget before the bill comes</action>
+    </activity>
+    <activity id="amzjg" actors="Controller">
+        <condition>If an order or a bill goes over the budget</condition>
+        <action>allows it with a reason, or stops it</action>
+    </activity>
+    <activity id="a4ct7" actors="Controller Manager">
+        <condition>Every month</condition>
+        <action>compare the budget with what was spent and what is ordered</action>
+    </activity>
+    <activity id="aofxe" actors="Manager">
+        <condition>If plans change</condition>
+        <action>revises the budget with the reason</action>
+    </activity>
+    <activity id="af7pi" actors="Controller">
+        <condition>When the period is over</condition>
+        <action>closes the budget</action>
+    </activity>
+</process-story>

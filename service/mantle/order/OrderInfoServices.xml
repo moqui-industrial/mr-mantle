@@ -878,6 +878,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/ApproveOrder -->
     <service verb="check" noun="OrderPreApprove">
         <description>A basic set of checks for possible issues before approving an order. Use an SECA on this service to do
             additional checks, adding to the approveWarnings List as needed. The credit check of the order's customer adds

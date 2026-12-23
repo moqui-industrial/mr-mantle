@@ -1,6 +1,7 @@
 // Bank statements and their reconciliation, for mantle.account.ReconciliationServices: the bank's scope and authority,
 // statement files read into bank lines with each line's identity (BAI2, OFX, CSV), the book candidates of a bank line,
 // match rules, and the figures of a statement session. The services keep the writes.
+// hemp: mr-mantle:interface/BankStatements mr-mantle:process/ReconcileBank
 const policy = ec.resource.script("component://mr-mantle/service/mantle/ledger/AccountingPolicy.js")
 const lib = policy.lib
 const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")

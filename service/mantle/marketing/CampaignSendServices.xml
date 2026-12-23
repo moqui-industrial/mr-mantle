@@ -221,6 +221,7 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/marketing/MarketingSends.js').execute('buildTest', context))</script></actions>
     </service>
+    <!-- hemp: mr-mantle:process/SendCampaign -->
     <service verb="prepare" noun="Send" allow-remote="false">
         <description>Prepares a draft send at the revision read (design §5 SendDetail; STATUS_INVALID, REVISION_REQUIRED, STALE_REVISION), as the user who prepares (who is "not available" is decided from them, P5 review): its content checked again, with its subject and body (SUBJECT_REQUIRED, BODY_REQUIRED) and every required variable a recipient's value (VARIABLE_UNKNOWN); its audience evaluated in pages over its topic's members (pageSize, 500 by default; the user's call of Nov 14: no 5,000 cap), each eligible person a CampaignRecipient (address, normalized key, tracking flag, execution key), the earlier preparation's replaced; the content kept as a resource of its own (what get#Send returns as prepared, whatever changes after); the content and policy time, the preview identity (previewKey, resultHash) and the counts recorded. A resultHash given (from the preview the author reviewed) that no longer matches is refused with the new count (PREVIEW_STALE); a count over the policy's audience limit AUDIENCE_LIMIT. An empty eligible audience is prepared and cannot be approved. With an experiment (P10, MarketingExperiments.js) its two variants' contents are checked (VARIANTS_SAME when they do not differ) and kept beside the send's, and each eligible person is assigned once, by their normalized address in the experiment's seeded order, to variant A's sample, variant B's (equal) or the remainder held for the winner (SAMPLE_TOO_SMALL when one would get no one). Needs MARKETING_SEND_EDIT on a send of the scope.</description>
         <in-parameters>
@@ -247,6 +248,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <!-- ===== Marketing P9: release, dispatch and delivery (impl-marketing P9; design-marketing §5 SendControl, CampaignDelivery,
         RecipientDetail, §15.2, §15.3; MarketingDispatch.js) ===== -->
+    <!-- hemp: mr-mantle:process/SendCampaign -->
     <service verb="release" noun="Send" allow-remote="false">
         <description>Releases an approved send to its recipients (design §5 SendControl; impl-marketing P9): MARKETING_DISPATCH on a send of the scope, approved at its current revision (APPROVAL_REQUIRED), at the stamp read (REVISION_REQUIRED, STALE_REVISION), ready as approval needs it (NOT_READY: prepared at the revision, an approved campaign, a ready promotional profile; an address for the unsubscribe link: the profile's site with Account, or a configured root, its relay's web base URL, the send template's web host or the conf webapp's), with a recipient (EMPTY_AUDIENCE) within the policy's audience limit (AUDIENCE_LIMIT). Apart from approval: an author of the revision (its creator, the maker of its change, the requester) or its approver releases it only under the one-person-team flag with fewer than 500 recipients counted now (SELF_DISPATCH; recorded as selfDispatch). Each single-use topic or source list is reserved for it (LIST_RESERVED, LIST_USED). A send scheduled for later becomes Scheduled, else Sending, its first page handed off on a service worker after the commit. A second release answers the first (alreadyReleased); a release of a paused send resumes it under the same rule. With an experiment (P10) the release sends the two samples; the remainder waits for the winner's release (release#ExperimentWinner), and the audience limit and the one-person team's count read the samples and the remainder together.</description>
         <in-parameters>
@@ -274,6 +276,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="selfDispatch" from="out.selfDispatch"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/SendCampaign -->
     <service verb="pause" noun="Send" allow-remote="false">
         <description>Pauses a scheduled or sending send (MARKETING_DISPATCH, the send's organization; STATUS_INVALID otherwise): no page is claimed and no recipient handed off until a release resumes it; what the ledger holds already may finish (inFlightCount). A paused send answers its state again.</description>
         <in-parameters>
@@ -314,6 +317,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="inFlightCount" from="out.inFlightCount"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/SendCampaign -->
     <service verb="run" noun="DueSends" authenticate="anonymous-all" allow-remote="false" operation="marketing.send.dispatch.run">
         <description>The run_MarketingDueSends job (design §15.3 Due campaign dispatch): each released send whose time has come starts sending, and each sending send (at most sendLimit, the longest waiting first) hands off its pages (dispatch#Send). A send that fails is logged and the next goes on.</description>
         <in-parameters>
@@ -339,6 +343,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="completed" from="out.completed"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/SendCampaign -->
     <service verb="dispatch" noun="Send" authenticate="anonymous-all" allow-remote="false" operation="marketing.send.dispatch" operation-ref="campaignSendId">
         <description>Internal (release's service worker, run#DueSends): one sending send's pages, each claimed under a lease (claim#RecipientPage), checked together (the topic's membership, consent and suppression as MarketingEligibility.js classifies them now, the address prepared, a withdrawal by anyone who holds the address now, the frequency cap; a page that cannot be checked waits for its lease to end) and each recipient handed off in a transaction of its own (handOff#Recipient) or skipped with its reason; a recipient that fails is logged and the next goes on; then the send swept (sweep#Send).</description>
         <in-parameters>
@@ -389,6 +394,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="stopNote" from="out.stopNote"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/SendCampaign -->
     <service verb="handOff" noun="Recipient" allow-remote="false">
         <description>Internal to dispatch#Send, in a transaction of its own: a recipient of the page's claim, still waiting, of a send still sending (else stopped), handed to the ledger as a promotional delivery of source MdsrcCampaignSend keyed by its send and execution key (an existing delivery for the key answered: a recipient is handed off once), naming the organization, profile and the topic's consent within the organization (no ContactListCommStatus row, 12 #47); or skipped with its verdict's reason.</description>
         <in-parameters>
@@ -515,6 +521,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="statusId" from="out.statusId"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/SendCampaign -->
     <service verb="build" noun="CampaignDelivery" allow-remote="false">
         <description>The ledger's source MdsrcCampaignSend (before each attempt): the recipient's message, the prepared content with their own first name, last name and name, the List-Unsubscribe and List-Unsubscribe-Post headers and the link of a token made now for the sending profile's site (its Account Email preferences page; else the server's /u/ page under a configured root, never a request's Host: the profile's relay's web base URL, the send template's web host or relay, else the conf webapp's root kept at the release; F56, F75), the attachments copied at preparation and the send's reply-to; suppressed when the recipient or its send is not the delivery's, the recipient left the topic, the address changed since approval, or the link has no address.</description>
         <in-parameters>
@@ -552,6 +559,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ===== end of Marketing P9 ===== -->
 
     <!-- ===== Marketing P10: experiments (impl-marketing P10; design-marketing §5 ExperimentDetail; MarketingExperiments.js) ===== -->
+    <!-- hemp: mr-mantle:process/SendCampaign -->
     <service verb="store" noun="Experiment" allow-remote="false">
         <description>Sets up, changes or removes (action remove) the A/B experiment of a send whose content may change (design §5 ExperimentSetup; SEND_RELEASED once released), at the send's revision read (REVISION_REQUIRED, STALE_REVISION): the total sample percent (1 to 90, split equally between variant A and variant B; required to set one up), the measure shown (unique click rate by default, or conversion rate; it never chooses the winner) and the observation period in hours (1 to 720, 24 by default). Setting one up makes its two variants, each the send's content until it is changed; setting it up, changing its sample, measure or observation period, or removing it is a change of the send: its revision is raised, its approval ended and it returns to draft (approvalEnded). An email send only (CHANNEL_UNAVAILABLE). Needs MARKETING_SEND_EDIT on a send of the scope (PERMISSION_DENIED, RECORD_UNAVAILABLE).</description>
         <in-parameters>
@@ -604,6 +612,7 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/marketing/MarketingExperiments.js').execute('get', context))</script></actions>
     </service>
+    <!-- hemp: mr-mantle:process/SendCampaign -->
     <service verb="choose" noun="ExperimentWinner" allow-remote="false">
         <description>Chooses the winning variant of a send's experiment with a reason (design §5 ReleaseWinner; REASON_REQUIRED), by a person: nothing chooses one by itself, and a tie or no observations stay undecided until someone does. Needs MARKETING_DISPATCH on a send of the scope (PERMISSION_DENIED, RECORD_UNAVAILABLE) whose sample is out (sending, paused or sample sent; STATUS_INVALID) and whose observation period from the sample's sending has passed (OBSERVATION_OPEN), at the experiment's revision read (REVISION_REQUIRED, STALE_REVISION). Chosen again until the winner is released (WINNER_RELEASED); the choice and its reason are audited.</description>
         <in-parameters>
@@ -618,6 +627,7 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/marketing/MarketingExperiments.js').execute('choose', context))</script></actions>
     </service>
+    <!-- hemp: mr-mantle:process/SendCampaign -->
     <service verb="release" noun="ExperimentWinner" allow-remote="false">
         <description>Releases the chosen winner of a send's experiment to its remainder, once (design §5 ReleaseWinner): a second release answers the first (alreadyReleased), whatever operation key it names. Needs MARKETING_DISPATCH on a send of the scope that is sending or whose sample is sent (STATUS_INVALID), a winner chosen (WINNER_REQUIRED), the send's current approval at its revision (APPROVAL_REQUIRED) and what approval needs (NOT_READY: an approved campaign, a ready promotional profile); apart from approval: an author of the revision or its approver releases it only under the one-person-team flag with the send's whole prepared audience under 500 (SELF_DISPATCH; recorded). Each held recipient is checked first: one the send's audience no longer admits (its lists and segments less the exclusions, evaluated again now as the dispatcher; no one is added) is skipped (AUDIENCE_LEFT), one at a person or address the send already sent to is skipped (ALREADY_SENT); the rest are selected with the winner's variant and handed to the dispatch, which checks each again just before (membership, consent, suppression, a withdrawal at the address, a changed address). A send whose sample was sent sends again. operationKey is accepted for the caller's retry and names nothing: the release's identity is the experiment's. campaignExperimentVariantId names the winner the caller read: a call naming another variant than the one chosen is refused (WINNER_CHANGED), before the release or after it, so neither a choice made again since nor an answer for the first release passes for the winner the caller meant.</description>
         <in-parameters>

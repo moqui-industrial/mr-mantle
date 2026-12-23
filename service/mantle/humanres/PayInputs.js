@@ -32,6 +32,7 @@
 // Pay never leaves its lane (design §1.1, §2): amounts are answered only to a payroll reader (PAYROLL_VIEW) of the employer; the
 // reconciliation, which a manager reads for their reports, carries hours and counts and never an amount; the approval notice
 // names no person and no amount. Each service checks its caller first and reads and writes with authorization off after it.
+// hemp: mr-mantle:process/CalculatePayRun
 const people = ec.resource.script("component://mr-mantle/service/mantle/humanres/People.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")

@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="A draft invoice is finalized and sent" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/BillCustomers#ayvvr"/>
+    <link type="designs" ref="story/BillCustomers#abci4"/>
+    <link type="designs" ref="story/BillCustomers#a3omt"/>
+    <link type="designs" ref="story/BillCustomers#ao3y7"/>
+    <link type="implements" artifact="service:mantle.account.InvoiceServices.change#InvoiceState"/>
+    <link type="implements" artifact="service:mantle.account.InvoiceServices.send#Invoice"/>
+    <link type="implements" artifact="service:mantle.account.InvoiceServices.store#InvoiceDueSchedule"/>
+    <link type="implements" artifact="seca:component://mr-mantle/service/AccountingInvoice.secas.xml#InvoiceIssuedDueSchedule"/>
+    <link type="implements" artifact="seca:component://mr-mantle/service/AccountingInvoice.secas.xml#InvoiceApplyForPayments"/>
+    <link type="implements" artifact="seca:component://mr-mantle/service/Edi.secas.xml#EdiInvoiceStatusRecordDocument"/>
+    <link type="code" file="service/mantle/account/InvoiceWorkflow.js"/>
+    <link type="code" file="service/mantle/account/InvoiceDelivery.js"/>
+    <trigger>A person finalizes or sends an invoice that is in process.</trigger>
+    <step id="ttpxa"><text>Refuse it if it changed since the person read it, has no items, has a negative total, or
+        its date is in a closed period or under a posting lock.</text></step>
+    <step id="t8yxg"><text>Calculate its sales tax lines again, and refuse it if the tax of a taxed sale cannot be
+        worked out.</text></step>
+    <step id="taoqn"><text>If the organization asks for an approval, refuse it until someone who neither wrote nor
+        changed it approved this version; the last approval finalizes it.</text></step>
+    <step id="tqfka"><text>Set it Finalized and post it; if the posting fails, nothing is changed.</text></step>
+    <step id="tb6a6"><text>Write what is due on which day, with the discounts for early payment, from its settlement
+        term; then apply the payments that were made for it.</text></step>
+    <step id="tgz7f"><text>Keep the printed invoice as a PDF, queue one message for each address with the files
+        chosen and, if the organization takes payments on its site, a link to pay; the invoice becomes
+        Sent.</text></step>
+    <step id="tj1c1"><text>At the status the customer's EDI profile names, record the invoice as an electronic
+        document to be sent.</text></step>
+    <step id="tv0pq"><text>A finalized invoice returns to process only with a reason, only if nothing is applied to
+        it and it is not posted; a posted one is corrected by a credit.</text></step>
+    <step id="ttl1f"><text>Someone who may change posted entries can cancel an invoice together with its payments,
+        with a reason; what they posted is reversed.</text></step>
+    <step id="tarpn"><text>A cancelled invoice can be put back in process with a reason.</text></step>
+</process-outline>

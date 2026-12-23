@@ -418,6 +418,7 @@ along with this software (see the LICENSE.md file). If not, see
             ]]></script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ControlBudget -->
     <service verb="run" noun="BudgetVariance" authz-action="view" allow-remote="false">
         <description>Budget variance: for each account of a budget, its amount as of a revision (revisionSeqId, else the
             last on or before asOfDate, else the last; a draft's current amounts), what is committed (open

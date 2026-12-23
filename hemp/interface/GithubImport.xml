@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<system-interface title="Import from GitHub" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/HostCode#ac8wm"/>
+    <link type="designs" ref="story/HostCode#agtnr"/>
+    <link type="implements" artifact="service:mantle.smithy.SmithyImportServices.start#Import"/>
+    <link type="implements" artifact="service:mantle.smithy.SmithyImportServices.run#Import"/>
+    <format>GitHub's REST API, JSON: labels, milestones, issues, pull requests and their comments.</format>
+    <transport>HTTPS to api.github.com or the address in the configuration, with a token of the one who imports; it
+        is kept encrypted and dropped when the import ends. Requests are made a few at a time and wait when GitHub
+        limits them.</transport>
+    <field id="frmqi" label="Repository">
+        <description>owner and name</description>
+        <link type="maps" artifact="field:mantle.smithy.SmithyImportRun.sourceRepository"/>
+    </field>
+    <field id="fq081" label="Number">
+        <description>of an issue or pull request; kept</description>
+    </field>
+    <field id="fpxvx" label="User">
+        <description>account at GitHub, kept as a name without an account until its owner signs in through
+            GitHub</description>
+    </field>
+</system-interface>

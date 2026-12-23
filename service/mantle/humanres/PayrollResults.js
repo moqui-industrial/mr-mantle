@@ -23,6 +23,7 @@
 // - No answer to the person names where a statement is stored (P26 review, the user's call): get#MyPayslip, the Assistant's tool,
 //   says whether one is stored and its name; the screen's download asks get#MyPayslipStatement, which is no tool.
 // Amounts never leave pay's lane (design §1.1, §2): no notice, title or list for anyone else names one.
+// hemp: mr-mantle:process/FinalizePayRun
 const people = ec.resource.script("component://mr-mantle/service/mantle/humanres/People.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {checkedFind, find, one, rows, denied, call, dateText, calendarDateText} = lib

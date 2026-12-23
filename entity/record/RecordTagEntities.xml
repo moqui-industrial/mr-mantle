@@ -14,6 +14,7 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <entities xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-entity-definition.xsd">
+    <!-- hemp: mr-mantle:data-statement/RecordHistory#d3358 -->
     <entity entity-name="RecordTagDefinition" package="mantle.record" cache="never">
         <description>An organization's vocabulary. A label can change without changing assignments or rules.</description>
         <field name="recordTagDefinitionId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.record.RecordTagDefinition')"/>
@@ -28,6 +29,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <index name="RECORD_TAG_CODE" unique="true"><index-field name="organizationPartyId"/><index-field name="tagCode"/></index>
     </entity>
+    <!-- hemp: mr-mantle:data-statement/RecordHistory#d3358 -->
     <entity entity-name="RecordTag" package="mantle.record" cache="never">
         <description>One period of a tag on a registered record, kept when the tag is removed or applied again.</description>
         <field name="recordTagId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.record.RecordTag')"/>

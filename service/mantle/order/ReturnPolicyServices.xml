@@ -108,6 +108,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="returnReasonPolicyId" from="ec.resource.script('component://mr-mantle/service/mantle/order/ReturnPolicies.js').execute('saveReason', context).returnReasonPolicyId"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/AuthorizeReturn -->
     <service verb="evaluate" noun="ReturnPolicy" allow-remote="false">
         <description>The policy preview of NewReturn and ReturnPolicyPreview, changing nothing: a sale's product lines (or the
             given lines: orderItemSeqId or, for goods with no order line, productId, with quantity, returnReasonEnumId and
@@ -199,6 +200,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="returnPartyId" from="assigned.returnPartyId"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/AuthorizeReturn -->
     <service verb="submit" noun="CustomerReturn" allow-remote="false">
         <description>A customer's return entered for them (NewReturn's ReturnRequest; design §5): from a sale (orderId, a new
             return) or an open return (returnId), its lines (lineList: orderItemSeqId or productId, quantity, returnReasonEnumId,
@@ -246,6 +248,7 @@ along with this software (see the LICENSE.md file). If not, see
                 context[field] = found[field] ?? null</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/AuthorizeReturn -->
     <service verb="authorize" noun="Return" transaction="cache" allow-remote="false">
         <description>The return authorizer's authorization of an open customer return (D11; design ReturnDetail Authorize), at
             its revision when one is given (STALE_REVISION naming the current one): its lines checked again under their locks
@@ -274,6 +277,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="result" from="ec.resource.script('component://mr-mantle/service/mantle/order/ReturnPolicies.js').execute('authorize', context)"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/AuthorizeReturn -->
     <service verb="request" noun="ReturnException" allow-remote="false">
         <description>An exception asked for on an open customer return (outside the window, a reason or remedy the policy
             does not allow, goods with no order line), at its current revision: its approval asked (the one approval model,
@@ -299,6 +303,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="notifiedCount" from="found.notifiedCount"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/AuthorizeReturn -->
     <service verb="decide" noun="ReturnException" allow-remote="false">
         <description>A manager's decision on an open customer return's exceptions (design Approvals; CX-APPROVAL on Purchasing's
             decision pattern, F45): approve or refuse (a refusal needs a reason, REASON_REQUIRED) at the return's revision; a
@@ -392,6 +397,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="statusId" from="ec.resource.script('component://mr-mantle/service/mantle/order/ReturnPolicies.js').execute('cancelReturn', context).statusId"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/SettleReturn -->
     <service verb="close" noun="ReturnRemainder" allow-remote="false">
         <description>What will not come back of an authorized customer return (design ReturnDetail Receipt), closed with a reason
             (REASON_REQUIRED): each waiting item (or the one given) authorizes what was received and is Received, or is cancelled
@@ -505,6 +511,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="fileName" from="found.fileName"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/AuthorizeReturn -->
     <service verb="send" noun="ReturnAuthorization" allow-remote="false">
         <description>The stored RMA (stored now if it is not) mailed to a checked recipient, an address of the customer or of a
             current contact, employee or representative of it (RECIPIENT_REQUIRED, RECIPIENT_UNCHECKED), with the expiry, the

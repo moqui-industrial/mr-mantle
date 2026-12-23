@@ -110,7 +110,7 @@
         </actions>
     </service>
     <service verb="get" noun="Compare" authenticate="anonymous-all" allow-remote="false">
-        <description>What head has that base (the default branch when empty) lacks, each side a branch, a tag or a commit id and nothing else: the commits, ahead and behind, the files, with withDiffs their diffs within the page's limits (path's alone, with diffLineLimit only that many lines of its hunks from diffLineOffset), with checkMergeable whether it merges cleanly (a trial merge; mergeable is empty without it), and the open merge request of the two branches. Refused (notBuilt) for a head in another repository. Not Found as get#Repository and for a side that names no branch, tag or commit.</description>
+        <description>What head has that base (the default branch when empty) lacks, each side a branch, a tag or a commit id and nothing else: the commits, ahead and behind, the files, with withDiffs their diffs within the page's limits (path's alone, with diffLineLimit only that many lines of its hunks from diffLineOffset; truncated says more were left out), with checkMergeable whether it merges cleanly (a trial merge; mergeable is empty without it), and the open merge request of the two branches. Refused (notBuilt) for a head in another repository. Not Found as get#Repository and for a side that names no branch, tag or commit.</description>
         <in-parameters><parameter name="input" type="Map"/></in-parameters>
         <out-parameters><parameter name="result" type="Map"/></out-parameters>
         <actions>
@@ -145,6 +145,7 @@
             <script>result = ec.resource.script("component://mr-mantle/service/mantle/smithy/Smithy.js").execute("getSmithySettings", input)</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/PublicGroups -->
     <service verb="store" noun="Settings" authenticate="anonymous-all" allow-remote="false">
         <description>Change the site's Smithy settings; a field that is not given stays. For the site's owners and operators (accessDenied for anyone else, a moderator too), with a confirmed address. Refused: a policy that is not operators, request or verified; a limit that is not a whole number (an empty one is the default again); a repositoryKind other than db or local; a homeGroupPath that names no active group of the site (empty: the home is Explore); an expectedRevision that is not current (staleRevision).</description>
         <in-parameters><parameter name="input" type="Map"/></in-parameters>
@@ -153,6 +154,7 @@
             <script>result = ec.resource.script("component://mr-mantle/service/mantle/smithy/Smithy.js").execute("storeSmithySettings", input)</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/PublicGroups -->
     <service verb="request" noun="Group" authenticate="anonymous-all" allow-remote="false">
         <description>Ask for, or make, a top-level group, by the site's policy: active at once by the verified policy and for the site's owners and operators, who become its Owner; requested by the request policy, to be decided by the site's owners. Idempotent by operationId. Refused: no sign-in; no confirmed address (addressUnconfirmed); a suspended or silenced account (accessDenied); the operators policy for anyone else (policyRefused); a path that is not a group's (nameInvalid) or is in the site's name set, an old path that still redirects included (nameTaken); an account with a request waiting (Conflict); a name, description or reason the forum's rules block or hold (Unprocessable).</description>
         <in-parameters><parameter name="input" type="Map"/></in-parameters>
@@ -169,6 +171,7 @@
             <script>result = ec.resource.script("component://mr-mantle/service/mantle/smithy/Smithy.js").execute("findGroupRequests", input)</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/PublicGroups -->
     <service verb="decide" noun="GroupRequest" authenticate="anonymous-all" allow-remote="false">
         <description>Approve or refuse a group request. On approval the group is active and its requester gets the Owner role. For the site's owners and operators. Refused: a request that is decided already (Conflict); an expectedRevision that is not current (staleRevision); a refusal with no reason.</description>
         <in-parameters><parameter name="input" type="Map"/></in-parameters>
@@ -249,6 +252,7 @@
             <script>result = ec.resource.script("component://mr-mantle/service/mantle/smithy/Smithy.js").execute("updateRepository", input)</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/PublicGroups -->
     <service verb="set" noun="RepositoryVisibility" authenticate="anonymous-all" allow-remote="false">
         <description>Set a repository's visibility, by an Owner. Out: visibility, effectiveVisibility, revision. Refused: a visibility wider than its group's effective one (policyRefused); staleRevision.</description>
         <in-parameters><parameter name="input" type="Map"/></in-parameters>
@@ -265,6 +269,7 @@
             <script>result = ec.resource.script("component://mr-mantle/service/mantle/smithy/Smithy.js").execute("renameRepository", input)</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/PublicGroups -->
     <service verb="transfer" noun="Repository" authenticate="anonymous-all" allow-remote="false">
         <description>Move a repository to another group, or with no targetGroupId to the caller's own namespace, by an Owner of it who is a Maintainer of the target group. Its visibility is narrowed to the target group's when it was wider; its path changes and the old one redirects. Refused: a target group the caller may not view (Not Found) or is no Maintainer of (accessDenied); a name taken there (nameTaken); the account's count of personal repositories, or a repository larger than one may be there (quotaExceeded); the site's policy for personal repositories (policyRefused); issues in the old group's shared project (Conflict); staleRevision.</description>
         <in-parameters><parameter name="input" type="Map"/></in-parameters>
@@ -273,6 +278,7 @@
             <script>result = ec.resource.script("component://mr-mantle/service/mantle/smithy/Smithy.js").execute("transferRepository", input)</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/PublicGroups -->
     <service verb="set" noun="RepositoryArchived" authenticate="anonymous-all" allow-remote="false">
         <description>Archive a repository (read only from now: pushes and writes are refused, its open merge requests closed) or make it writable again, by an Owner. Out: archived, closedMergeRequestCount, revision. Refused: staleRevision.</description>
         <in-parameters><parameter name="input" type="Map"/></in-parameters>
@@ -417,6 +423,7 @@
             <script>result = ec.resource.script("component://mr-mantle/service/mantle/smithy/Smithy.js").execute("getQuotaUsage", input)</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/PublicGroups -->
     <service verb="set" noun="Quota" authenticate="anonymous-all" allow-remote="false">
         <description>Set the limits of a group or of an account (by its handle), and for an account the bot mark and its operator, by the site's owners and operators; an empty limit is the site's default again. Refused: maxRepositories or the bot mark with a groupId; a handle that is no account's; staleRevision (0 for an account with no limits yet).</description>
         <in-parameters><parameter name="input" type="Map"/></in-parameters>
@@ -585,6 +592,7 @@
             <script>result = ec.resource.script("component://mr-mantle/service/mantle/smithy/Smithy.js").execute("reportSmithyTarget", input)</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/PublicGroups -->
     <service verb="hide" noun="Target" authenticate="anonymous-all" allow-remote="false">
         <description>Hide a repository or a group (hidden true, with a reason), or show it again: hidden, it is Not Found to all but its Owners and the site's staff, on the pages and in git. By the site's staff (owners, moderators, operators) and by an Owner of a group above it, never by a role on the target itself. Logged in the forum's moderation log. Out: hidden, revision. Refused: accessDenied for another caller, and to show again what the site's staff hid; staleRevision.</description>
         <in-parameters><parameter name="input" type="Map"/></in-parameters>

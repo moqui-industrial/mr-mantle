@@ -21,6 +21,7 @@
 // and without a cycle, its account mapping, and no published term of the component from that date or later; a published term is
 // only ended. Nothing is implicit: no currency, no annual divisor, no rounding (a term's rounding stage is its own), no proration.
 // A statistical component enters no total and maps no account. Nothing here creates money: previews read and compute only.
+// hemp: mr-mantle:process/FinalizePayRun
 const people = ec.resource.script("component://mr-mantle/service/mantle/humanres/People.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {find, one, rows, denied, call, dateText, calendarDateText} = lib

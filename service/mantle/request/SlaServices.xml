@@ -21,6 +21,7 @@ along with this software (see the LICENSE.md file). If not, see
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
 
     <!-- ===== the rules (internal) ===== -->
+    <!-- hemp: mr-mantle:process/RunCaseClocks -->
     <service verb="start" noun="CaseEpisode" authenticate="anonymous-all" allow-remote="false">
         <description>Internal, from ensure#CaseProfile: a new case's clocks, once. The organization's policy whose conditions
             hold at the accepted intake time, the most specific first (a service agreement, the customer, the queue, the type,
@@ -42,6 +43,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="serviceLevelPolicyId" from="out.serviceLevelPolicyId || null"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/RunCaseClocks -->
     <service verb="record" noun="CaseEvent" authenticate="anonymous-all" allow-remote="false">
         <description>Internal, for the rules of entity/Request.eecas.xml (D23), so every path records: kind status (a case's
             status, due date or resolution changed by any screen or service: the status event, and the clocks paused, resumed,
@@ -100,6 +102,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="noPolicy" from="!!out.noPolicy"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/RunCaseClocks -->
     <service verb="correct" noun="CaseSla">
         <description>A manager's correction of a case clock's due date with a reason (REASON_REQUIRED, DUE_REQUIRED): an event
             keeps the earlier figure, a clock already ended is met or missed again by its actual time, and the case's due date
@@ -135,6 +138,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="policies" from="sla.execute('findPolicies', context).policies"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/RunCaseClocks -->
     <service verb="save" noun="Policy">
         <description>A service level policy row (SlaPolicyEdit): new, from a date (now when not given) or as a draft (no from
             date); a draft changed or published; a published row replaced from a date (the new row names it, previousServiceLevelPolicyId,
@@ -197,6 +201,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <!-- ===== the scan (CS-JOBS) ===== -->
+    <!-- hemp: mr-mantle:process/RunCaseClocks -->
     <service verb="scan" noun="CaseSla" authenticate="anonymous-all" allow-remote="false">
         <description>The warning and breach scan (the scan_CaseSla ServiceJob): a bounded batch (limit, 200) of running clocks
             past their warning or due time not yet recorded, oldest due first, then in the rest of the batch the paused ones

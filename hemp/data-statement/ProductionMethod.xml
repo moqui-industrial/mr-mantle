@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<data-concept title="Production method" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <statement id="dmry8">
+        <text>Bill of Materials is of one product and one organization, for a base quantity, and can name the
+            routing it is made by.</text>
+        <link type="designs" ref="story/DefineProduction#an10m"/>
+        <link type="designs" ref="story/DefineProduction#az1b0"/>
+        <link type="implements" artifact="entity:mantle.product.bom.ProductBom"/>
+        <link type="implements" artifact="field:mantle.product.bom.ProductBom.baseQuantity"/>
+    </statement>
+    <statement id="dgmy0">
+        <text>Line of a Bill of Materials is a component or a by-product, with its quantity, the scrap to expect and
+            the dates it holds for.</text>
+        <link type="designs" ref="story/DefineProduction#an10m"/>
+        <link type="designs" ref="story/DefineProduction#aq85z"/>
+        <link type="designs" ref="story/DefineProduction#a1tt7"/>
+        <link type="implements" artifact="entity:mantle.product.bom.ProductBomItem"/>
+        <link type="implements" artifact="field:mantle.product.bom.ProductBomItem.scrapFactor"/>
+    </statement>
+    <statement id="dscq1">
+        <text>Routing has operations in an order, each with its times, its work center and what must be recorded.</text>
+        <link type="designs" ref="story/DefineProduction#a78kc"/>
+        <link type="designs" ref="story/DefineProduction#az1b0"/>
+        <link type="implements" artifact="entity:mantle.work.method.WorkEffortMethod"/>
+        <link type="implements" artifact="entity:mantle.work.method.RoutingOperationStandard"/>
+    </statement>
+    <statement id="dlig6">
+        <text>Operation has instructions, each a file that takes effect on a date.</text>
+        <link type="designs" ref="story/DefineProduction#at0kb"/>
+        <link type="designs" ref="story/MakeProducts#au3uy"/>
+        <link type="implements" artifact="entity:mantle.work.effort.WorkEffortContent"/>
+    </statement>
+    <statement id="datqn">
+        <text>Release of a method has its start date and its approval, and stays as evidence of what was in effect
+            when.</text>
+        <link type="designs" ref="story/DefineProduction#a6216"/>
+        <link type="designs" ref="story/DefineProduction#a1tt7"/>
+        <link type="implements" artifact="entity:mantle.work.method.MethodReleaseDecision"/>
+    </statement>
+    <statement id="dtabl">
+        <text>Work Center is a facility with a calendar, capacities, hourly rates and alternates, each for a
+            time.</text>
+        <link type="designs" ref="story/DefineProduction#atetu"/>
+        <link type="designs" ref="story/DefineProduction#a9p79"/>
+        <link type="implements" artifact="entity:mantle.work.production.WorkCenter"/>
+        <link type="implements" artifact="entity:mantle.work.production.WorkCenterCapacity"/>
+        <link type="implements" artifact="entity:mantle.work.production.WorkCenterRate"/>
+        <link type="implements" artifact="entity:mantle.work.production.WorkCenterAlternate"/>
+    </statement>
+</data-concept>

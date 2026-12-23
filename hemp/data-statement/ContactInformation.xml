@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<data-concept title="Contact information" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <statement id="d4irl">
+        <text>Contact information is a postal address, a phone number, or a text such as an email or web address.</text>
+        <link type="designs" ref="story/ManageParties#a1qye"/>
+        <link type="implements" artifact="entity:mantle.party.contact.ContactMech"/>
+        <link type="implements" artifact="entity:mantle.party.contact.PostalAddress"/>
+        <link type="implements" artifact="entity:mantle.party.contact.TelecomNumber"/>
+    </statement>
+    <statement id="dui5k">
+        <text>Party has contact information for a purpose, such as shipping or billing, from one date to another.</text>
+        <link type="designs" ref="story/ManageParties#a1qye"/>
+        <link type="designs" ref="story/ShopOnline#akzxh"/>
+        <link type="implements" artifact="entity:mantle.party.contact.PartyContactMech"/>
+    </statement>
+    <statement id="dkc3e">
+        <text>Changed contact information is a new one that names the one it replaces, so what was used before stays
+            readable.</text>
+        <link type="designs" ref="story/ManageParties#a1qye"/>
+        <link type="implements" artifact="field:mantle.party.contact.ContactMech.replacesContactMechId"/>
+    </statement>
+    <statement id="dtafx">
+        <text>Contact book belongs to a user or an organization and holds parties, each for a time.</text>
+        <link type="designs" ref="story/ManageParties#av421"/>
+        <link type="implements" artifact="entity:mantle.party.contact.ContactBook"/>
+        <link type="implements" artifact="entity:mantle.party.contact.ContactBookParty"/>
+    </statement>
+    <statement id="dphx0">
+        <text>Contact book can be shared with others.</text>
+        <link type="designs" ref="story/ManageParties#av421"/>
+        <link type="implements" artifact="entity:mantle.party.contact.ContactBookShare"/>
+    </statement>
+</data-concept>

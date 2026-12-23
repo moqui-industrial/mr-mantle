@@ -23,6 +23,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ========================================================= -->
     <!-- mantle.marketing.campaign -->
     <!-- ========================================================= -->
+    <!-- hemp: mr-mantle:data-statement/Campaign#dkek1 -->
     <entity entity-name="MarketingCampaign" package="mantle.marketing.campaign">
         <field name="marketingCampaignId" type="id" is-pk="true"/>
         <field name="parentCampaignId" type="id"/>
@@ -85,6 +86,7 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
 
+    <!-- hemp: mr-mantle:data-statement/Campaign#dc3ss -->
     <entity entity-name="MarketingCampaignParty" package="mantle.marketing.campaign" cache="never">
         <field name="marketingCampaignPartyId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.marketing.campaign.MarketingCampaignParty')"/>
         <field name="marketingCampaignId" type="id" not-null="true" create-only="true" audit-identity="true"/>
@@ -133,6 +135,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- A campaign's actual cost (design §3 CostEntries, §14.1 CampaignCost; F81): a manual cost or an Accounting source line of the
         campaign's organization, never both; corrected by a reversal row (negative, naming the row it reverses), never changed or
         deleted. MarketingCampaign.actualCost is the sum of a campaign's rows, kept by CampaignServices. -->
+    <!-- hemp: mr-mantle:data-statement/Campaign#dj70s -->
     <entity entity-name="CampaignCost" package="mantle.marketing.campaign" cache="never">
         <field name="campaignCostId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id"><description>The campaign's organization when the cost was entered</description></field>
@@ -181,6 +184,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <!-- An organization's campaign defaults (design §12 CampaignDefaults, §14.1 MarketingPolicy): dated, one in effect at a time, a
         change starting a row and ending the one in effect; every key field audit-logged. -->
+    <!-- hemp: mr-mantle:data-statement/Campaign#d5k24 -->
     <entity entity-name="MarketingPolicy" package="mantle.marketing.campaign" cache="never">
         <field name="marketingPolicyId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id"/>
@@ -278,6 +282,7 @@ along with this software (see the LICENSE.md file). If not, see
         (mantle.marketing.CampaignSendServices). Preparing records the recipients (CampaignRecipient), the content as a rendered
         resource of its own (prepared*: what a later read returns) and the content and policy time; a prepared send's preparation
         holds for the revision it was made at only. -->
+    <!-- hemp: mr-mantle:data-statement/Campaign#drlyt -->
     <entity entity-name="CampaignSend" package="mantle.marketing.campaign" cache="never">
         <field name="campaignSendId" type="id" is-pk="true"/>
         <field name="marketingCampaignId" type="id"/>
@@ -363,6 +368,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Campaign#drlyt -->
     <entity entity-name="CampaignSendAudience" package="mantle.marketing.campaign" cache="never">
         <description>A list or segment of a send's audience beside its topic, or one it leaves out (isExcluded); none: the topic's
             members. A change ends the rows in effect and makes new ones, so the audience of an earlier revision stays.</description>
@@ -383,6 +389,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="CMP_SEND_AUDIENCE"><index-field name="campaignSendId"/><index-field name="thruDate"/></index>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Campaign#dmq6v -->
     <entity entity-name="CampaignSendPreparation" package="mantle.marketing.campaign" cache="never">
         <description>One successful preparation of a send (prepare#Send): who, when, the content, posts and attachments as they were
             and the audience counted. Never changed: a send prepared again, also at the same revision, gets another row, and its
@@ -418,6 +425,7 @@ along with this software (see the LICENSE.md file). If not, see
         is a fact of the preparation, never a live query. A later preparation (at a new revision, before any hand-off) replaces the
         earlier one's rows (CrsReplaced), which stay; one preparation holds one row per address. P9 records the ledger delivery and
         the outcome; attempts and receipts are the ledger's. -->
+    <!-- hemp: mr-mantle:data-statement/Campaign#dm1zw -->
     <entity entity-name="CampaignRecipient" package="mantle.marketing.campaign" cache="never">
         <field name="campaignRecipientId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id"><description>The send's organization</description></field>
@@ -479,6 +487,7 @@ along with this software (see the LICENSE.md file). If not, see
         store#Experiment, choose#ExperimentWinner, release#ExperimentWinner; MarketingExperiments.js). One live experiment a send
         (endedDate empty); a removed one stays. Its setup is part of the send's approved content: a change of the sample or a variant
         raises the send's revision and ends its approval. The counts at preparation and the winner's release are kept here. -->
+    <!-- hemp: mr-mantle:data-statement/Campaign#d0ip7 -->
     <entity entity-name="CampaignExperiment" package="mantle.marketing.campaign" cache="never">
         <field name="campaignExperimentId" type="id" is-pk="true"/>
         <field name="campaignSendId" type="id"/>
@@ -532,6 +541,7 @@ along with this software (see the LICENSE.md file). If not, see
         it changes (an empty part is the send's own: a subject test changes the subject alone), checked as the send's content is; the
         variant's content prepared with the send (prepared*, of campaignSendPreparationId: what its sample and a winner's remainder receive,
         whatever changes after); its sample counted at the preparation. -->
+    <!-- hemp: mr-mantle:data-statement/Campaign#d0ip7 -->
     <entity entity-name="CampaignExperimentVariant" package="mantle.marketing.campaign" cache="never">
         <field name="campaignExperimentVariantId" type="id" is-pk="true"/>
         <field name="campaignExperimentId" type="id"/>

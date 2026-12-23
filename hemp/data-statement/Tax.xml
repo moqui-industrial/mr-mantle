@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<data-concept title="What is known about taxes" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <statement id="dav1a">
+        <text>A tax authority collects a kind of tax in an area.</text>
+        <link type="designs" ref="story/HandleTaxes#a2jdc"/>
+        <link type="implements" artifact="entity:mantle.other.tax.TaxAuthority"/>
+        <link type="implements" artifact="field:mantle.other.tax.TaxAuthority.taxAuthGeoId"/>
+        <link type="implements" artifact="field:mantle.other.tax.TaxAuthority.taxAuthorityTypeEnumId"/>
+    </statement>
+    <statement id="d52c3">
+        <text>From a day on an organization has to collect its tax, or a customer is exempt from it, each with their
+            tax number.</text>
+        <link type="designs" ref="story/HandleTaxes#a2jdc"/>
+        <link type="designs" ref="story/HandleTaxes#aewp5"/>
+        <link type="implements" artifact="entity:mantle.other.tax.TaxAuthorityParty"/>
+        <link type="implements" artifact="field:mantle.other.tax.TaxAuthorityParty.isNexus"/>
+        <link type="implements" artifact="field:mantle.other.tax.TaxAuthorityParty.isExempt"/>
+        <link type="implements" artifact="field:mantle.other.tax.TaxAuthorityParty.partyTaxId"/>
+    </statement>
+    <statement id="dctt9">
+        <text>A rate holds from a day until another, for everything or for a store or product category; a changed
+            rate is a new one.</text>
+        <link type="designs" ref="story/HandleTaxes#aqefk"/>
+        <link type="implements" artifact="entity:mantle.other.tax.TaxAuthorityRate"/>
+        <link type="implements" artifact="field:mantle.other.tax.TaxAuthorityRate.taxPercentage"/>
+        <link type="implements" artifact="field:mantle.other.tax.TaxAuthorityRate.fromDate"/>
+        <link type="implements" artifact="field:mantle.other.tax.TaxAuthorityRate.productCategoryId"/>
+    </statement>
+    <statement id="dfkk9">
+        <text>A tax on an invoice is an item that names its authority, its rate and the amount it was worked out
+            from.</text>
+        <link type="designs" ref="story/HandleTaxes#awp81"/>
+        <link type="designs" ref="story/HandleTaxes#atwb5"/>
+        <link type="implements" artifact="field:mantle.account.invoice.InvoiceItem.taxAuthorityId"/>
+        <link type="implements" artifact="field:mantle.account.invoice.InvoiceItem.taxAuthorityRateId"/>
+        <link type="implements" artifact="field:mantle.account.invoice.InvoiceItem.taxableAmount"/>
+    </statement>
+    <statement id="d4u22">
+        <text>A tax statement keeps what was reported for a period, and when it was given out.</text>
+        <link type="designs" ref="story/HandleTaxes#atwb5"/>
+        <link type="designs" ref="story/HandleTaxes#a4mlv"/>
+        <link type="implements" artifact="entity:mantle.other.tax.TaxStatement"/>
+        <link type="implements" artifact="field:mantle.other.tax.TaxStatement.taxAmount"/>
+        <link type="implements" artifact="field:mantle.other.tax.TaxStatement.exportedDate"/>
+    </statement>
+</data-concept>

@@ -16,6 +16,7 @@ along with this software (see the LICENSE.md file). If not, see
     Moqui mantle-edi component (1.1.5, commit 134acb6, account/X12InvoiceServices.xml), which sent product lines only;
     the mapping is X12Documents.js's. -->
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
+    <!-- hemp: mr-mantle:interface/EdiShipNotice -->
     <service verb="produce" noun="Invoice" allow-remote="false">
         <description>The 810 body for a sales invoice of one EDI order: BIG, the remit-to and ship-to, ITD with the
             due date, an IT1 per product line (with its child charges and allowances as SAC), TDS the invoice total, TXI for

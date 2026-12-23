@@ -5,6 +5,7 @@
  * has its own transaction; a failed item is named and its peers continue. Forum.js calls this with the shared core,
  * its methods map and the moderation module's exports.
  */
+// hemp: mr-mantle:process/LeaveCommunity
 ;(core, methods, moderation) => {
     const {
         F,

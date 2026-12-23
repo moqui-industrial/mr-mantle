@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Leave a list" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/KeepLists#addnu"/>
+    <link type="designs" ref="story/KeepLists#aspzt"/>
+    <link type="designs" ref="story/KeepLists#a5cs7"/>
+    <link type="implements" artifact="service:mantle.party.ConsentServices.create#UnsubscribeToken"/>
+    <link type="implements" artifact="service:mantle.party.ConsentServices.unsubscribe#ContactListParty"/>
+    <link type="implements" artifact="service:mantle.party.ConsentServices.process#UnsubscribeEmail"/>
+    <link type="implements" artifact="service:mantle.party.ConsentServices.apply#UnsubscribePreferences"/>
+    <link type="implements" artifact="service:mantle.party.ConsentServices.set#ContactListPartySubscription"/>
+    <link type="implements" artifact="service:mantle.public.AccountHubServices.store#EmailPreferences"/>
+    <link type="implements" artifact="service:mantle.public.AccountHubServices.apply#OneClickUnsubscribe"/>
+    <link type="implements" artifact="service:mantle.marketing.AudienceServices.withdraw#Subscription"/>
+    <link type="implements" artifact="service:mantle.party.MessageSmsServices.note#SmsKeyword"/>
+    <link type="implements" artifact="service:mantle.party.ConsentServices.follow#SolicitationChoice"/>
+    <link type="implements" artifact="eeca:component://mr-mantle/entity/SmsOptOut.eecas.xml#SmsStopWithdrawsConsent"/>
+    <link type="implements" artifact="eeca:component://mr-mantle/entity/SolicitationConsent.eecas.xml#SolicitationChoiceConsent"/>
+    <trigger>A subscriber uses the link in a message, their mail program's unsubscribe button, their preferences, or
+        answers a text message with STOP.</trigger>
+    <step id="tiak6"><text>Know them by the link in the message; ask for no sign-in.</text></step>
+    <step id="t9lqz"><text>End the subscription at once. Only where the list asks for it, wait for a confirmation by
+        mail.</text></step>
+    <step id="tdgd3"><text>If they want no more advertising at all, end each of the organization's mail lists they
+        are on, and withdraw the consent for the address.</text></step>
+    <step id="tff0q"><text>On STOP, withdraw the consent for text messages of the organization that owns the number,
+        and block the number for it.</text></step>
+    <step id="tc2hm"><text>Record each withdrawal as a fact of its own, with where it came from.</text></step>
+    <step id="tnd5i"><text>Take back a withdrawal by the same link for a day; after that, a new consent is
+        needed.</text></step>
+</process-outline>

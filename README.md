@@ -95,6 +95,10 @@ Read mr-moqui's [AGENTS.md](https://github.com/moqui/mr-moqui/blob/master/AGENTS
   0.1.0 the simpler way is to empty the database and load it again.
 - [docs/screen/](docs/screen/README.md) has the reference notes on Mantle's statuses, order roles and GL account
   classes that applications show as help on their screens.
+- `hemp/` has the business processes Mantle supports and its designs as a [HEMP set](https://github.com/moqui/mr-moqui/blob/master/docs/tools/Dev-AIDE.md): the
+  stories and actors of a common company, which the applications on Mantle link their screens to, and what the services,
+  rules and entities do for them. Check it with `moqui check --hemp runtime/components/addon/mr-mantle`, and find the
+  designs of a file with `moqui refs <file> --hemp`.
 - [plan/payments-shipping-edi.md](plan/payments-shipping-edi.md) is the plan the payment, shipping and EDI
   integrations follow.
 

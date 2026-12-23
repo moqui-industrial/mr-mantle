@@ -3,6 +3,7 @@
  * evaluator, idempotent write support, audit and shared policy. Forum.js and ForumModeration.js use one evaluation.
  * Entity access is privileged here; every object projection passes current domain policy first.
  */
+// hemp: mr-mantle:process/PostInForum
 const F = 'mantle.forum.',
     S = 'mantle.public.',
     E = 'mantle.party.communication.'
@@ -63,7 +64,7 @@ const VOCABULARY = {
     reviewStatus: ['Fri', 'pending claimed approved rejected dismissed'],
     reviewReason: [
         'Frr',
-        'flag rule appeal classifier account first-post mail-verdict mail-held',
+        'flag rule appeal classifier account first-post mail-verdict mail-held mail-unaddressed',
     ],
     trustLevel: ['Ftl', 'new basic member regular'],
     sanctionType: ['Fst', 'silence suspend'],
@@ -218,6 +219,11 @@ const active = (row) =>
 const grantActive = (g) => active(g) && !g.revokedDate
 const member = (siteId, partyId = me()) =>
     partyId ? one(S + 'PublicSiteParty', { siteId, partyId }) : null
+/* A party's membership of a site while it counts: active, in its dates and not suspended on the site; else null. */
+function joinedMember(siteId, partyId = me()) {
+    const m = member(siteId, partyId)
+    return active(m) && m.statusId === 'PspActive' && !sanctioned(siteId, partyId, null, 'suspend') ? m : null
+}
 // the operator of every site: PUBLIC_SITE_OPERATE (ADMIN's by seed), as Mantle's has() reads it
 const isOperator = () =>
     ec.resource.script('component://mr-mantle/service/mantle/Access.js').has('PUBLIC_SITE_OPERATE')
@@ -895,22 +901,16 @@ function refreshReviews(siteId, postId, targetRevision) {
                 claimExpireDate: null,
             })
 }
+/* Whether the caller is staff of the whole site: an owner, a moderator or the operator. */
+const isSiteStaff = (siteId) =>
+    isOperator() || ['PsroOwner', 'PsroModerator'].includes(joinedMember(siteId)?.roleEnumId)
 function staff(siteId, contactListId) {
     if (contactListId) {
         const a = category(contactListId, siteId)
         if (a.canModerate) return a
         fail('Unauthorized', 'Scoped moderator access required')
     }
-    const m = member(siteId)
-    if (
-        !isOperator() &&
-        !(
-            active(m) &&
-            m.statusId === 'PspActive' &&
-            !sanctioned(siteId, me(), null, 'suspend') &&
-            ['PsroOwner', 'PsroModerator'].includes(m.roleEnumId)
-        )
-    )
+    if (!isSiteStaff(siteId))
         fail('Unauthorized', 'Scoped moderator access required')
     return null
 }
@@ -1112,8 +1112,7 @@ function mailSettings(siteId) {
 }
 /* Sanitized HTML as plain text; templates escape it once. */
 function plainText(html) {
-    return StringUtilities.cleanHtml(html || '')
-        .replace(/<[^>]*>/g, ' ')
+    return StringUtilities.stripTags(StringUtilities.cleanHtml(html || ''), ' ')
         .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
         .replace(/&#x([0-9a-f]+);/gi, (_, n) =>
             String.fromCodePoint(parseInt(n, 16)),
@@ -1131,6 +1130,8 @@ function plainText(html) {
    address alone; the address of its mailbox is the angle-bracketed address that ends it, or the bare address before a
    trailing comment, never an address written in the name. Quoted strings and comments are text, so only an address
    outside them is one of the field's (fieldAddressCount). */
+// The longest From or Sender field read: a longer one names no mailbox.
+const MAIL_FIELD_MAX = 2000
 const ADDRESS_TOKEN = /[^\s<>()\[\],;:"'@]+@[^\s<>()\[\],;:"'@]+/g
 const QUOTED = /"(?:[^"\\]|\\.)*"/g
 const COMMENT = /\((?:[^()\\]|\\.)*\)/g
@@ -1144,6 +1145,7 @@ const DOMAIN = '([^<>"\\s(),;:@]+)'
 const TRAILING_COMMENTS = /\s*((?:\((?:[^()\\]|\\.)*\)\s*)*)$/
 function fieldMailbox(text) {
     const value = String(text || '').trim()
+    if (value.length > MAIL_FIELD_MAX) return { address: '', name: value.slice(0, MAIL_FIELD_MAX) }
     // a comment after an angle-bracketed address is no part of it: Bob <bob@x> (work)
     const comments = TRAILING_COMMENTS.exec(value)
     const body = value.slice(0, comments.index).trim()
@@ -1163,8 +1165,10 @@ function fieldMailbox(text) {
     if (bare) return { address: plainAddress(bare[1], bare[2]), name: commentText }
     return { address: '', name: value }
 }
-/* How many addresses a raw header field names outside its quoted strings and comments (an encoded word holds no @). */
+/* How many addresses a raw header field names outside its quoted strings and comments (an encoded word holds no @); a
+   field too long to read counts as more than one. */
 function fieldAddressCount(text) {
+    if (String(text || '').length > MAIL_FIELD_MAX) return 2
     let rest = String(text || '').replace(QUOTED, ' ')
     for (let depth = 0, before = null; depth < 5 && before !== rest; depth++) {
         before = rest
@@ -1172,8 +1176,19 @@ function fieldAddressCount(text) {
     }
     return (rest.match(ADDRESS_TOKEN) || []).length
 }
-/* Whether a display name shows an address other than the mailbox's own (in any width of @: NFKC). */
+/* The message ids of a text, `<left@right>` each, the first `max` of them, in one pass. */
+function messageIds(text, max = Infinity) {
+    const found = []
+    for (const [id, words] of String(text || '').matchAll(/<([^<>\s]+)>/g)) {
+        if (found.length >= max) break
+        const at = words.indexOf('@')
+        if (at > 0 && at < words.length - 1) found.push(id)
+    }
+    return found
+}
+/* Whether a display name shows an address other than the mailbox's own (in any width of @: NFKC), or is too long to say. */
 function nameShowsOtherAddress(name, address) {
+    if (String(name || '').length > MAIL_FIELD_MAX) return true
     const own = String(address || '').trim().toLowerCase()
     return (String(name || '').normalize('NFKC').match(ADDRESS_TOKEN) || []).some(
         (token) => token.replace(/^[.]+|[.]+$/g, '').toLowerCase() !== own,
@@ -1925,8 +1940,9 @@ function confirmedParty(partyId) {
    canModerate (the caller moderates the scope: limits and holds do not apply), isPrivate (no first-post hold; rules only
    block or censor, never hold or flag),
    confirmed (true: the caller has checked the address),
-   slowIntervalSeconds and rootCommEventId (a reply in a topic in slow mode), mailVerdict ({spam, reason}), edit (a new
-   revision of a post that is there: no interval, limit or first-post hold).
+   slowIntervalSeconds and rootCommEventId (a reply in a topic in slow mode), mailVerdict ({spam, reason,
+   unaddressed: a message to a list that does not name it, held whoever wrote it}), edit (a new revision of a post that
+   is there: no interval, limit or first-post hold).
    Answers decision ('allow' | 'hold' | 'refuse'), reasonFamily (a hold's), refusal ({kind, reason, message}), body and
    title after censor rules, flag (a review item is due on an allowed post) and memberState (the locked row). */
 function gate(g) {
@@ -2149,16 +2165,20 @@ function gate(g) {
                 pol.firstContributionCount,
         ruleHold = !g.isPrivate && approve && !mod,
         // a private post is held for spam too, with no review item (publishPost, SEC-PFS-83)
-        spam = !!g.mailVerdict?.spam && !mod
-    if (firstPost || ruleHold || spam)
+        spam = !!g.mailVerdict?.spam && !mod,
+        // a moderator's too: that they wrote it does not say they sent it to this list
+        unaddressed = !!g.mailVerdict?.unaddressed
+    if (firstPost || ruleHold || spam || unaddressed)
         return {
             decision: 'hold',
             // what mail the gateway marked as spam is held as that, whatever else would hold it
             reasonFamily: spam
                 ? 'mail-verdict'
-                : firstPost
-                  ? 'first-post'
-                  : 'rule',
+                : unaddressed
+                  ? 'mail-unaddressed'
+                  : firstPost
+                    ? 'first-post'
+                    : 'rule',
             body,
             title,
             flag: false,
@@ -2252,6 +2272,7 @@ function privateTopic(t) {
     checkStatusMove,
     fieldMailbox,
     fieldAddressCount,
+    messageIds,
     nameShowsOtherAddress,
     gatewayAuthenticated,
     listenerAuthservIds,
@@ -2277,7 +2298,9 @@ function privateTopic(t) {
     active,
     grantActive,
     member,
+    joinedMember,
     isOperator,
+    isSiteStaff,
     site,
     revision,
     bump,

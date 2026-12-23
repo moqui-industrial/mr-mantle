@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<system-interface title="Card payments with Authorize.Net" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>Each connection has its own account at Authorize.Net, for testing or for real, and an organization
+        uses only the connections it was given. The card number goes from the customer's browser to Authorize.Net and
+        never to this server: the browser gets a token in its place, or the customer pays on a page of Authorize.Net.
+        The guide is docs/AuthorizeNet.md.</description>
+    <link type="designs" ref="story/CollectPayments#ar93c"/>
+    <link type="designs" ref="story/CollectPayments#a1xas"/>
+    <link type="designs" ref="story/CollectPayments#acagh"/>
+    <link type="designs" ref="story/CollectPayments#awm19"/>
+    <link type="designs" ref="story/SetUpAccounting#at6hs"/>
+    <link type="designs" ref="story/BusinessByTheClock#anu15"/>
+    <link type="implements" artifact="service:mantle.ext.account.gateway.AuthorizeNetServices.authorize#Payment"/>
+    <link type="implements" artifact="service:mantle.ext.account.gateway.AuthorizeNetServices.capture#Payment"/>
+    <link type="implements" artifact="service:mantle.ext.account.gateway.AuthorizeNetServices.release#Payment"/>
+    <link type="implements" artifact="service:mantle.ext.account.gateway.AuthorizeNetServices.refund#Payment"/>
+    <link type="implements" artifact="service:mantle.ext.account.gateway.AuthorizeNetServices.get#PaymentGatewayDetails"/>
+    <link type="implements" artifact="service:mantle.ext.account.gateway.AuthorizeNetServices.get#HostedPaymentForm"/>
+    <link type="implements" artifact="service:mantle.ext.account.gateway.AuthorizeNetServices.store#CustomerPaymentProfile"/>
+    <link type="implements" artifact="service:mantle.ext.account.gateway.AuthorizeNetServices.receive#Webhook"/>
+    <link type="implements" artifact="service:mantle.ext.account.gateway.AuthorizeNetServices.consume#Webhook"/>
+    <link type="implements" artifact="service:mantle.ext.account.gateway.AuthorizeNetServices.submit#BrowserPaymentToken"/>
+    <link type="code" file="service/mantle/ext/account/gateway/AuthorizeNet.js"/>
+    <format>Authorize.Net's JSON API: a request to authorize, capture, void or refund a transaction, to look one up,
+        and to keep a card in a customer profile. Its notices are JSON as well, and are only a sign to look the payment
+        up; what they say about it is not taken over.</format>
+    <transport>HTTPS with the API login and transaction key of the connection. Notices come to
+        /rest/sm/AuthorizeNetWebhook with the name of the connection, signed with HMAC-SHA512. The browser asks for its
+        settings and sends its token at /rest/s1/mantle/my/payments/{paymentId}/authorizeNet.</transport>
+    <field id="frfy5" label="refId and invoiceNumber">
+        <description>Mantle's own key of the request, its first 20 characters: a transaction whose answer was lost
+            is found by it</description>
+        <link type="maps" artifact="field:mantle.account.method.PaymentGatewayResponse.idempotencyKey"/>
+    </field>
+    <field id="f55pp" label="opaqueData">
+        <description>the single use token the browser got for the card</description>
+    </field>
+    <field id="f86k8" label="customerPaymentProfileId">
+        <description>a card the customer agreed to keep, by its reference at Authorize.Net</description>
+        <link type="maps" artifact="field:mantle.account.method.PaymentMethod.gatewayCimId"/>
+    </field>
+    <field id="f5y91" label="transId">
+        <description>the transaction, named again to capture, void or refund it</description>
+        <link type="maps" artifact="field:mantle.account.method.PaymentGatewayResponse.referenceNum"/>
+    </field>
+    <field id="fzk26" label="authCode">
+        <description>the approval of the bank that gave out the card</description>
+        <link type="maps" artifact="field:mantle.account.method.PaymentGatewayResponse.approvalCode"/>
+    </field>
+    <field id="fsrfs" label="amount">
+        <description>in the currency of the payment</description>
+        <link type="maps" artifact="field:mantle.account.method.PaymentGatewayResponse.amount"/>
+    </field>
+</system-interface>

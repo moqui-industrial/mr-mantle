@@ -24,6 +24,7 @@
 // - Held requests: review#HeldRequest makes a held request a case (its sender a customer) or dismisses it.
 // Every operation checks its own permission and organization; the intake paths run for the mail rules, the form and the
 // forum with no user permission, as their Mantle services always have. Refusals carry reason codes (EntityLib.denied).
+// hemp: mr-mantle:process/OpenCase
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const cases = ec.resource.script("component://mr-mantle/service/mantle/request/SupportCases.js")
 const {find, one, rows, call, denied, access, ms} = lib
@@ -59,11 +60,12 @@ const listOf = value =>
               .map(s => s.trim())
               .filter(Boolean)
 const plain = html =>
-    String(html || "")
-        .replace(/<(style|script)[^>]*>[\s\S]*?<\/\1>/gi, " ")
-        .replace(/<br\s*\/?>/gi, "\n")
-        .replace(/<\/p>/gi, "\n\n")
-        .replace(/<[^>]*>/g, " ")
+    StringUtilities.stripTags(
+        StringUtilities.stripStyleScript(String(html || ""), " ")
+            .replace(/<br\s*\/?>/gi, "\n")
+            .replace(/<\/p>/gi, "\n\n"),
+        " "
+    )
         .replace(/&nbsp;/g, " ")
         .replace(/&lt;/g, "<")
         .replace(/&gt;/g, ">")

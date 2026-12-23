@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-story title="Sales Representative quotes prices and terms and Customer answers"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>A quote is an order that is not placed yet. When the customer accepts, that order is
+        placed.</description>
+    <activity id="afrm2" actors="Customer">
+        <action>asks for a quote and says what is needed</action>
+    </activity>
+    <activity id="aezvr" actors="SalesRepresentative">
+        <condition>When a request for a quote comes in</condition>
+        <action>completes it, or declines it with a reason</action>
+    </activity>
+    <activity id="aw1hv" actors="SalesRepresentative">
+        <action>writes the quote, with products, quantities, prices, delivery and how long it holds</action>
+    </activity>
+    <activity id="a1gmc" actors="SalesRepresentative">
+        <condition>If the calculated price is not the one to offer</condition>
+        <action>sets another price and says why</action>
+    </activity>
+    <activity id="agw4g" actors="SalesManager">
+        <condition>If the quote goes beyond what the sales representative may offer</condition>
+        <action>approves the quote or refuses it</action>
+    </activity>
+    <activity id="a6onj" actors="SalesRepresentative">
+        <action>issues the quote and sends it to the customer</action>
+    </activity>
+    <activity id="alme6" actors="SalesRepresentative">
+        <condition>If the customer has not answered</condition>
+        <action>asks again before the quote ends</action>
+    </activity>
+    <activity id="a25gx" actors="SalesRepresentative Customer">
+        <condition>If the customer wants something else</condition>
+        <action>agree on changes, and the quote is issued again</action>
+    </activity>
+    <activity id="a353a" actors="SalesRepresentative">
+        <condition>If the offer no longer stands</condition>
+        <action>withdraws the quote</action>
+    </activity>
+    <break/>
+    <activity id="ai78n" actors="Customer">
+        <action>accepts the quote, with their own order number if they have one</action>
+    </activity>
+    <activity id="abz9s" actors="Customer">
+        <condition>If the offer is not what they want</condition>
+        <action>declines the quote and says why</action>
+    </activity>
+    <activity id="ai66l" actors="SalesRepresentative">
+        <condition>If the customer answers by mail or phone</condition>
+        <action>records the answer and what shows it</action>
+    </activity>
+    <break/>
+    <activity id="ao7td" actors="SalesManager">
+        <action>sets which discounts, amounts and margins need an approval, and how long quotes hold</action>
+    </activity>
+    <activity id="asfa4" actors="SalesManager">
+        <condition>If the same is offered again and again</condition>
+        <action>writes a template for quotes and publishes it</action>
+    </activity>
+</process-story>

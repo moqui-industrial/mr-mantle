@@ -17,6 +17,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ========================================================= -->
     <!-- mantle.product.maintenance -->
     <!-- ========================================================= -->
+    <!-- hemp: mr-mantle:data-statement/Maintenance#dsedx -->
     <entity entity-name="AssetMaintenance" package="mantle.product.maintenance" cache="never">
         <field name="assetMaintenanceId" type="id" is-pk="true"/>
         <field name="assetId" type="id"/>
@@ -100,6 +101,7 @@ along with this software (see the LICENSE.md file). If not, see
         </relationship>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Maintenance#dcpx0 -->
     <entity entity-name="AssetMeter" package="mantle.product.maintenance" cache="never">
         <field name="assetMeterId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.product.maintenance.AssetMeter')"/>
         <field name="assetId" type="id" not-null="true" create-only="true" audit-identity="true"/>
@@ -134,6 +136,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Maintenance#dj6y7 -->
     <entity entity-name="AssetRegistration" package="mantle.product.maintenance" cache="never">
         <field name="assetId" type="id" is-pk="true"/>
         <field name="assetRegSeqId" type="id" is-pk="true"/>
@@ -229,6 +232,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ========================================================= -->
     <!-- mantle.product.subscription -->
     <!-- ========================================================= -->
+    <!-- hemp: mr-mantle:data-statement/Subscription#dv7n5 -->
     <entity entity-name="ProductSubscriptionResource" package="mantle.product.subscription" cache="never">
         <field name="productSubscriptionResourceId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.product.subscription.ProductSubscriptionResource')"/>
         <field name="productId" type="id" not-null="true" create-only="true" audit-identity="true"/>
@@ -256,6 +260,7 @@ along with this software (see the LICENSE.md file). If not, see
         </index>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Subscription#demfx -->
     <entity entity-name="Subscription" package="mantle.product.subscription" short-alias="subscriptions" cache="never">
         <field name="subscriptionId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id" create-only="true" audit-identity="true"/>
@@ -332,6 +337,7 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
     -->
 
+    <!-- hemp: mr-mantle:data-statement/Subscription#d1y67 -->
     <entity entity-name="SubscriptionResource" package="mantle.product.subscription" short-alias="subscriptionResources">
         <field name="subscriptionResourceId" type="id" is-pk="true"/>
         <field name="parentResourceId" type="id"/>
@@ -375,6 +381,7 @@ along with this software (see the LICENSE.md file). If not, see
         </master>
     </entity>
 
+  <!-- hemp: mr-mantle:data-statement/Subscription#dghte -->
   <entity entity-name="StoreRecurringOffer" package="mantle.product.subscription" cache="never">
     <description>A store's offer of a paid-access product as a fixed plan: the product and the subscription resource its
       term grants (the product's ProductSubscriptionResource sets the term), the fixed price and currency, whether it renews
@@ -412,6 +419,7 @@ along with this software (see the LICENSE.md file). If not, see
     </index>
   </entity>
 
+  <!-- hemp: mr-mantle:data-statement/Subscription#d906v -->
   <entity entity-name="StoreRecurringContract" package="mantle.product.subscription" cache="never">
     <description>A verified customer's accepted subscription in a store: the offer as accepted (product, resource, price,
       currency, automatic renewal, terms), the first order and line that bought it, the recurring base order
@@ -516,6 +524,7 @@ along with this software (see the LICENSE.md file). If not, see
     </seed-data>
   </entity>
 
+  <!-- hemp: mr-mantle:data-statement/Subscription#d0nhn -->
   <entity entity-name="StoreRenewalOccurrence" package="mantle.product.subscription" cache="never">
     <description>One due billing period of a contract (unique by contract and period start): the renewal order cloned
       from the base (copyPayment=false), the payment of its current attempt (Accounting's coordinator, purpose shopRenewal)

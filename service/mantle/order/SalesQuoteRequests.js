@@ -19,6 +19,7 @@
 //   as a source without changing it: its decision, diagnosis, fault text and conversation are never read into the quote or answered.
 // - decline#QuoteRequest records the reason and cancels the RFQ; it tells the requester only when the caller confirms the recipient
 //   preview#QuoteRequestDecline showed, from the mailbox the RFQ came in by.
+// hemp: mr-mantle:process/TakeQuoteRequest
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const salesAccess = ec.resource.script("component://mr-mantle/service/mantle/sales/SalesAccess.js")
 const settings = ec.resource.script("component://mr-mantle/service/mantle/sales/SalesSettings.js")
@@ -249,8 +250,7 @@ function sourceOf(p) {
             channel: null,
             name: String(message.subject || thread.subject || "").trim() || null,
             description:
-                String(message.body || "")
-                    .replace(/<[^>]*>/g, " ")
+                StringUtilities.stripTags(String(message.body || ""), " ")
                     .trim()
                     .substring(0, 20000) || null,
             address: null,

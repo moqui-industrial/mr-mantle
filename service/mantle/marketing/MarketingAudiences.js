@@ -16,6 +16,7 @@
 //   regrants; a withdrawal of the purpose is never undone by staff (an acceptance is refused CONSENT_WITHDRAWN: only the person's
 //   own confirmation renews it). A suppressed address may be requested and accepted, and stays suppressed: the request says so.
 // - Each item of a batch is its own: a refusal is that item's result, recorded as a refused request, and the others go on.
+// hemp: mr-mantle:process/JoinList
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const marketingAccess = ec.resource.script("component://mr-mantle/service/mantle/marketing/MarketingAccess.js")
 const suppressions = ec.resource.script("component://mr-mantle/service/mantle/party/MessageSuppressions.js")

@@ -1,5 +1,6 @@
 // The same fixed-width return records for the bank import and its masked document view. Only the
 // importer supplies checkPaymentId, which may look up the referenced payments of the bank.
+// hemp: mr-mantle:interface/BankPaymentFiles
 function parse(content, checkPaymentId = () => ({})) {
     const batch = []
     let achEntry = null

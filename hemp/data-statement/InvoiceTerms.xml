@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<data-concept title="When an invoice is due, and when it comes again" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <statement id="d44cg">
+        <text>A settlement term says when an invoice is due, in one portion or in several that add up to the
+            whole.</text>
+        <link type="designs" ref="story/SetUpAccounting#akz00"/>
+        <link type="implements" artifact="entity:mantle.account.invoice.SettlementTerm"/>
+        <link type="implements" artifact="entity:mantle.account.invoice.SettlementTermLine"/>
+        <link type="implements" artifact="field:mantle.account.invoice.SettlementTermLine.portionPercent"/>
+    </statement>
+    <statement id="dupf4">
+        <text>A portion can carry a discount for those who pay within some days.</text>
+        <link type="designs" ref="story/SetUpAccounting#akz00"/>
+        <link type="designs" ref="story/CollectPayments#ayw7k"/>
+        <link type="designs" ref="story/PayBills#akx9g"/>
+        <link type="implements" artifact="field:mantle.account.invoice.SettlementTermLine.discountPercent"/>
+        <link type="implements" artifact="field:mantle.account.invoice.SettlementTermLine.discountDays"/>
+    </statement>
+    <statement id="dlpsb">
+        <text>An issued invoice keeps the days and amounts it is due as they were worked out then; a later change of
+            the term does not move them.</text>
+        <link type="designs" ref="story/BillCustomers#abci4"/>
+        <link type="designs" ref="story/CollectPayments#ad1vf"/>
+        <link type="implements" artifact="entity:mantle.account.invoice.InvoiceDueSchedule"/>
+        <link type="implements" artifact="field:mantle.account.invoice.InvoiceDueSchedule.dueDate"/>
+        <link type="implements" artifact="field:mantle.account.invoice.InvoiceDueSchedule.discountDate"/>
+    </statement>
+    <statement id="dws36">
+        <text>A recurring invoice is a template invoice with a start day, an interval of weeks, months or years, and
+            perhaps an end.</text>
+        <link type="designs" ref="story/BillCustomers#ay2ue"/>
+        <link type="implements" artifact="entity:mantle.account.invoice.InvoiceSchedule"/>
+        <link type="implements" artifact="field:mantle.account.invoice.InvoiceSchedule.templateInvoiceId"/>
+        <link type="implements" artifact="field:mantle.account.invoice.InvoiceSchedule.intervalQuantity"/>
+    </statement>
+    <statement id="defow">
+        <text>Each of its days has at most one invoice, or the reason why it could not be made.</text>
+        <link type="designs" ref="story/BusinessByTheClock#a528r"/>
+        <link type="implements" artifact="entity:mantle.account.invoice.InvoiceScheduleOccurrence"/>
+        <link type="implements" artifact="field:mantle.account.invoice.InvoiceScheduleOccurrence.invoiceId"/>
+        <link type="implements" artifact="field:mantle.account.invoice.InvoiceScheduleOccurrence.errorMessage"/>
+    </statement>
+</data-concept>

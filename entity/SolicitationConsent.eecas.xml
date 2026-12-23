@@ -6,6 +6,7 @@
     withdrawal; Y grants nothing and the flag is set back to what the rows give, since a grant is store#PartyConsent's with its
     permission and evidence. The flag never says what the consent rows do not. -->
 <eecas xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-entity-eca.xsd">
+    <!-- hemp: mr-mantle:process/LeaveList -->
     <eeca id="SolicitationChoiceConsent" entity="mantle.party.contact.PartyContactMech" on-create="true" on-update="true"
             run-on-error="false" get-entire-entity="true" get-original-value="true">
         <condition><expression>(allowSolicitation == 'Y' || allowSolicitation == 'N') &amp;&amp; (eecaOperation == 'create' ||

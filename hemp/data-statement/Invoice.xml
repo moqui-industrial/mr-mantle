@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<data-concept title="What an invoice records" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>One record serves for customer invoices, supplier bills, credit memos, payroll and expense claims:
+        which it is follows from its type and from who owes whom.</description>
+    <statement id="d2jg6">
+        <text>An invoice is from the party that is owed money to the party that owes it, in one currency.</text>
+        <link type="designs" ref="story/BillCustomers#a2zt2"/>
+        <link type="designs" ref="story/PayBills#aa969"/>
+        <link type="implements" artifact="entity:mantle.account.invoice.Invoice"/>
+        <link type="implements" artifact="field:mantle.account.invoice.Invoice.fromPartyId"/>
+        <link type="implements" artifact="field:mantle.account.invoice.Invoice.toPartyId"/>
+        <link type="implements" artifact="field:mantle.account.invoice.Invoice.currencyUomId"/>
+    </statement>
+    <statement id="dvigd">
+        <text>For each organization of the group it is a receivable or a payable, with a status of its own there;
+            between two of them it is both.</text>
+        <link type="designs" ref="story/PostToLedger#amhj1"/>
+        <link type="designs" ref="story/BillCustomers#abci4"/>
+        <link type="implements" artifact="entity:mantle.account.invoice.InvoiceOrganization"/>
+        <link type="implements" artifact="field:mantle.account.invoice.InvoiceOrganization.direction"/>
+        <link type="implements" artifact="field:mantle.account.invoice.InvoiceOrganization.statusId"/>
+    </statement>
+    <statement id="dq5o2">
+        <text>It has one or more items, each with a type, a quantity and an amount, and for example a product, a tax
+            or an asset; the total is the sum of its items.</text>
+        <link type="designs" ref="story/BillCustomers#ayvvr"/>
+        <link type="designs" ref="story/BillCustomers#ahd1b"/>
+        <link type="implements" artifact="entity:mantle.account.invoice.InvoiceItem"/>
+        <link type="implements" artifact="field:mantle.account.invoice.InvoiceItem.itemTypeEnumId"/>
+        <link type="implements" artifact="field:mantle.account.invoice.Invoice.invoiceTotal"/>
+    </statement>
+    <statement id="domzh">
+        <text>What is unpaid is its total less the payments and credits applied to it.</text>
+        <link type="designs" ref="story/CollectPayments#afnoq"/>
+        <link type="designs" ref="story/BillCustomers#axkcr"/>
+        <link type="implements" artifact="field:mantle.account.invoice.Invoice.unpaidTotal"/>
+        <link type="implements" artifact="field:mantle.account.invoice.Invoice.appliedPaymentsTotal"/>
+    </statement>
+    <statement id="doj11">
+        <text>It is known which order item, shipment and receipt an item bills, and how much of it.</text>
+        <link type="designs" ref="story/BillCustomers#a2zt2"/>
+        <link type="designs" ref="story/PayBills#az2um"/>
+        <link type="designs" ref="story/PostToLedger#at94c"/>
+        <link type="implements" artifact="entity:mantle.order.OrderItemBilling"/>
+        <link type="implements" artifact="field:mantle.order.OrderItemBilling.quantity"/>
+    </statement>
+    <statement id="d6f6s">
+        <text>A credit memo is an invoice of its own that names the one it corrects.</text>
+        <link type="designs" ref="story/BillCustomers#aff4z"/>
+        <link type="implements" artifact="field:mantle.account.invoice.Invoice.creditForInvoiceId"/>
+    </statement>
+    <statement id="d531m">
+        <text>The other party's own number for it is kept; a bill taken in with a number its supplier used before is
+            refused.</text>
+        <link type="designs" ref="story/PayBills#aa969"/>
+        <link type="implements" artifact="field:mantle.account.invoice.Invoice.referenceNumber"/>
+    </statement>
+    <statement id="daleh">
+        <text>A bill can be on hold for one or more reasons, each with who placed it, when, and who released it.</text>
+        <link type="designs" ref="story/PayBills#akkja"/>
+        <link type="designs" ref="story/PayBills#a34n9"/>
+        <link type="implements" artifact="entity:mantle.account.invoice.InvoiceHold"/>
+        <link type="implements" artifact="field:mantle.account.invoice.InvoiceHold.holdReasonEnumId"/>
+        <link type="implements" artifact="field:mantle.account.invoice.InvoiceHold.releasedDate"/>
+    </statement>
+    <statement id="dazg5">
+        <text>It can belong to a project.</text>
+        <link type="designs" ref="story/BillCustomers#auro8"/>
+        <link type="designs" ref="story/RunProjects#aoxog"/>
+        <link type="implements" artifact="entity:mantle.work.effort.WorkEffortInvoice"/>
+    </statement>
+</data-concept>

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Create picklists" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>A picklist is a shipment load: a work effort with the shipments to be picked together.</description>
+    <link type="designs" ref="story/FulfillOrder#apofn"/>
+    <link type="implements" artifact="service:mantle.work.ShipmentWorkServices.preview#ShipmentLoadsForOrders"/>
+    <link type="implements" artifact="service:mantle.work.ShipmentWorkServices.create#ShipmentLoadsForOrders"/>
+    <link type="implements" artifact="service:mantle.work.ShipmentWorkServices.create#ShipmentLoadGroup"/>
+    <trigger>Warehouse Manager chooses orders to go out.</trigger>
+    <step id="t77sl"><text>Leave out, with the reason, an order that is on hold, not approved, on another picklist,
+        without anything to ship, or not reserved at a location for picking.</text></step>
+    <step id="tcmxa"><text>Divide the others into picklists of the number of orders set, with a bin for
+        each.</text></step>
+    <step id="t7o2t"><text>Create the picklist, and a shipment for each order part with what is left to
+        ship.</text></step>
+</process-outline>

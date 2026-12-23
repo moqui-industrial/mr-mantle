@@ -25,6 +25,7 @@
 // - Refusals are PASS error kinds (NotFound, AuthenticationRequired, Unprocessable, Conflict, Tarpit): a forged, expired, revoked
 //   or another customer's link, a changed order ID and an ended offer all answer the same NotFound. Posts count against the
 //   requester's limit; every token lookup does already (ExternalAccess.js).
+// hemp: mr-mantle:process/AnswerQuote
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const issues = ec.resource.script("component://mr-mantle/service/mantle/order/SalesQuoteIssues.js")
 const access = () => ec.resource.script("component://mr-mantle/service/mantle/party/ExternalAccess.js")
@@ -213,9 +214,10 @@ function quoteView(q) {
     const changed = changedSinceAccepted(q)
     const offer = changed ? noOffer : issues.offerOf(q.order)
     const map = issues.textMap(q.order, q.part, q.issue, "terms", "")
-    const termsText = String(issues.storedText("quote", q.organizationPartyId, map) || "")
-        .replace(/<\/p>|<br\s*\/?>/gi, "\n")
-        .replace(/<[^>]*>/g, "")
+    const termsText = StringUtilities.stripTags(
+        String(issues.storedText("quote", q.organizationPartyId, map) || "")
+            .replace(/<\/p>|<br\s*\/?>/gi, "\n")
+    )
         .replace(/&nbsp;/g, " ")
         .replace(/\n{3,}/g, "\n\n")
         .trim()

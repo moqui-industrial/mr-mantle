@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
+  <!-- hemp: mr-mantle:process/NotifyMembers -->
   <service verb="prepare" noun="Outbox" transaction="cache" authenticate="false" allow-remote="false">
     <in-parameters>
       <parameter name="outboxId" required="true"/>
@@ -33,6 +34,7 @@
       <script>result = ec.resource.script('component://mr-mantle/service/mantle/forum/DeliveryWorker.js').execute('deliver',{deliveryId:deliveryId})</script>
     </actions>
   </service>
+  <!-- hemp: mr-mantle:process/NotifyMembers -->
   <service verb="dispatch" noun="Outbox" authenticate="false" allow-remote="false">
     <in-parameters/>
     <out-parameters>
@@ -53,6 +55,7 @@
       <script>result = ec.resource.script('component://mr-mantle/service/mantle/forum/DeliveryWorker.js').execute('reconcile',{deliveryId})</script>
     </actions>
   </service>
+  <!-- hemp: mr-mantle:process/NotifyMembers -->
   <service verb="send" noun="Digests" authenticate="false" allow-remote="false">
     <description>Prepare each member's due forum digest, its email queued on the delivery ledger; dispatch#Outbox sends it.</description>
     <out-parameters>
@@ -74,6 +77,7 @@
       <script>result = ec.resource.script('component://mr-mantle/service/mantle/forum/DeliveryWorker.js').execute('prepareDigest',{siteId:siteId,partyId:partyId})</script>
     </actions>
   </service>
+  <!-- hemp: mr-mantle:interface/ForumMail mr-mantle:process/NotifyMembers -->
   <service verb="build" noun="ForumNotice" authenticate="false" allow-remote="false">
     <description>The delivery ledger's source MdsrcForumNotice (decision R11), at each attempt: a post's email to a member, its audience decided again (suppressed when the member no longer hears of the post by email, an address not verified), with a fresh unsubscribe token of the scope that caused it, the List-Unsubscribe, List-Id and list headers, the thread (In-Reply-To and References from the member's earlier mail of the topic and the parent post) and the scoped reply address. The site's mail settings, the recipient or the site's mounts missing is an error: the ledger fails the delivery.</description>
     <in-parameters>

@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Settle, join and close cases" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/HandleRequests#a9ts1"/>
+    <link type="designs" ref="story/HandleRequests#ar2o0"/>
+    <link type="designs" ref="story/HandleRequests#a5nd0"/>
+    <link type="designs" ref="story/HandleRequests#adg6j"/>
+    <link type="designs" ref="story/SetUpService#arj4y"/>
+    <link type="designs" ref="story/SetUpService#a3l1p"/>
+    <link type="designs" ref="story/SetUpService#al093"/>
+    <link type="designs" ref="story/HandleRequests#axfst"/>
+    <link type="designs" ref="story/HandleRequests#ay8t0"/>
+    <link type="implements" artifact="service:mantle.request.SupportCaseServices.transition#Case"/>
+    <link type="implements" artifact="service:mantle.request.SupportCaseServices.merge#Cases"/>
+    <link type="implements" artifact="service:mantle.request.SupportCaseServices.split#Case"/>
+    <link type="implements" artifact="service:mantle.request.SupportCaseServices.make#FollowUpCase"/>
+    <link type="implements" artifact="service:mantle.request.SupportCaseServices.request#CaseReopen"/>
+    <link type="implements" artifact="service:mantle.request.SupportCaseServices.close#ResolvedCases"/>
+    <link type="implements" artifact="service:mantle.request.CaseFeedbackServices.create#Invitation"/>
+    <link type="implements" artifact="service:mantle.request.CaseFeedbackServices.send#Invitations"/>
+    <link type="implements" artifact="service:mantle.request.CaseFeedbackServices.submit#CaseFeedback"/>
+    <link type="implements" artifact="service:mantle.request.CaseFeedbackServices.record#FeedbackFollowUp"/>
+    <link type="implements" artifact="eeca:component://mr-mantle/entity/FormPublication.eecas.xml#SupportCaseFeedbackInvitation"/>
+    <link type="implements" artifact="service:mantle.request.SupportCaseServices.cancel#CustomerCase"/>
+    <link type="code" file="service/mantle/request/CaseRelations.js"/>
+    <link type="code" file="service/mantle/request/CaseFeedback.js"/>
+    <trigger>The customer has what they need.</trigger>
+    <step id="tx1ry"><text>Move the case only along its workflow, with a resolution, a reason or a manager where
+        that asks for one.</text></step>
+    <step id="trqh3"><text>Reopen it when the customer writes again within the time the policy allows; after that,
+        make a new case that follows this one.</text></step>
+    <step id="tx2ni"><text>Let the customer take back an open case; what they say is kept on it as their
+        message.</text></step>
+    <step id="t98ts"><text>Close it for good after the days the policy sets.</text></step>
+    <step id="tjir2"><text>When a manager merges cases, close the others, and send later replies on them to the case
+        that is kept.</text></step>
+    <step id="tj2af"><text>When one is split, take the messages chosen to a new case, whose clocks start at the
+        earliest of them.</text></step>
+    <step id="t8a78"><text>Some time after the solution, ask the customer how they were helped, and remind them if
+        they do not answer.</text></step>
+    <step id="tkejk"><text>When the score is low, make a follow-up for the team that looks after these.</text></step>
+</process-outline>

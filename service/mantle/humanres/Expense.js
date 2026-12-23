@@ -26,6 +26,7 @@
 // waiting read and decide it. Finance applies advances with PAYMENT_EDIT in the organization and reserves a claim with its own
 // permission; a payroll editor reserves one for payroll (P27). Missing and unauthorized records are refused alike
 // (RECORD_UNAVAILABLE).
+// hemp: mr-mantle:process/SettleExpenseClaim
 const people = ec.resource.script("component://mr-mantle/service/mantle/humanres/People.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {find, one, oneWith, rows, denied, call, dateText} = lib
@@ -1699,8 +1700,9 @@ function intakeLine(invoiceId, values) {
 // create#ClaimLineFromEmail, the mail rule action createExpenseLine (F65; run#EmailRules calls it with authorization off): the
 // claimant is the person whose current work address (EmailWork) sent the message and who is employed now (the rule's value names
 // the employer when they have several); the message's files (else its text) become the receipts of one draft line on their open
-// draft claim with that employer, or a new draft. Never submitted by mail: a forged sender adds a draft line at most. A message
-// makes one line once (answers it again); a sender who is no one's work address, or not employed, adds nothing (logged).
+// draft claim with that employer, or a new draft. Never submitted by mail. A message makes one line once (answers it again); a
+// sender the trusted mail gateway did not authenticate (Channels.js senderTrust), who is no one's work address, or is not
+// employed, adds nothing (logged).
 function claimLineFromEmail(p) {
     const emailMessageId = text(p.emailMessageId)
     const sourceKey = "mail:" + emailMessageId
@@ -1709,6 +1711,11 @@ function claimLineFromEmail(p) {
     const message = one("moqui.basic.email.EmailMessage", {emailMessageId})
     if (!message) {
         ec.logger.warn("Expense intake: email message " + emailMessageId + " not found")
+        return {created: false}
+    }
+    const trust = ec.resource.script("component://mr-mantle/service/mantle/request/Channels.js").senderTrust(message)
+    if (!trust.authenticated) {
+        ec.logger.warn("Expense intake: email " + emailMessageId + " adds nothing. " + trust.problem)
         return {created: false}
     }
     const senders = emailPerson(String(message.fromAddress || "").replace(/^.*<([^>]+)>.*$/, "$1"))

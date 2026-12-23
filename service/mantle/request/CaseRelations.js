@@ -21,6 +21,7 @@
 //   than its organization's autoCloseDays, keeping ReqCompleted; bounded batches, each case in its own transaction, a failing
 //   one named and the rest going on; a rerun changes nothing.
 // Refusals carry reason codes (EntityLib.denied). Nothing here acts on a request that is not a case.
+// hemp: mr-mantle:process/CloseCase
 const recordNotes = ec.resource.script("component://mr-mantle/service/mantle/record/RecordNotes.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const cases = ec.resource.script("component://mr-mantle/service/mantle/request/SupportCases.js")
@@ -402,8 +403,7 @@ function splitEvidence(source, p) {
                 typeText: enumText(event.communicationEventTypeId) || event.communicationEventTypeId || "",
                 fromName: cases.partyName(event.fromPartyId),
                 subject: event.subject || "",
-                snippet: String(event.body || "")
-                    .replace(/<[^>]*>/g, " ")
+                snippet: StringUtilities.stripTags(String(event.body || ""), " ")
                     .replace(/\s+/g, " ")
                     .trim()
                     .substring(0, 140),
@@ -725,8 +725,7 @@ function followUpReply(p) {
         communicationEventId: p.communicationEventId,
         receivedMs: receiptOf(event),
         senderPartyId: event.fromPartyId,
-        description: String(event.body || "")
-            .replace(/<[^>]*>/g, " ")
+        description: StringUtilities.stripTags(String(event.body || ""), " ")
             .trim()
             .substring(0, 20000)
     })

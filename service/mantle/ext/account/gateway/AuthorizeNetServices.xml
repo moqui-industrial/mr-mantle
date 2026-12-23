@@ -18,6 +18,7 @@ along with this software (see the LICENSE.md file). If not, see
         PaymentGatewayConfig of type PgtAuthorizeNet naming these services, its PaymentGatewayAuthorizeNet options and its
         SystemMessageRemote (the endpoint and credentials); see docs/AuthorizeNet.md. The logic is AuthorizeNet.js. -->
     <!-- ========== Gateway services (PaymentGatewayConfig) ========== -->
+    <!-- hemp: mr-mantle:interface/AuthorizeNet -->
     <service verb="authorize" noun="Payment">
         <description>Authorize (authOnlyTransaction) with the single-use browser token (paymentToken: Accept.js opaqueData
             dataDescriptor and dataValue), else with the payment method's customer payment profile (gatewayCustomerId and
@@ -114,6 +115,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="checked" from="!!out.checked"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:interface/AuthorizeNet -->
     <service verb="get" noun="HostedPaymentForm" allow-remote="false">
         <description>A fresh Accept Hosted form token for a payment waiting at its hosted page (getHostedPaymentPageRequest),
             asked on each call and never stored: its amount and transaction type, the attempt's reference, the canonical
@@ -152,6 +154,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="paymentMethodId" from="ec.resource.script('component://mr-mantle/service/mantle/ext/account/gateway/AuthorizeNet.js').execute('hostedProfile', context).paymentMethodId"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:interface/AuthorizeNet -->
     <service verb="capture" noun="Payment">
         <description>Capture an authorization (priorAuthCaptureTransaction), the whole or a smaller amount. A capture the
             provider says was already done (reason 311) is a success.</description>
@@ -160,6 +163,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="paymentGatewayResponseId" from="ec.resource.script('component://mr-mantle/service/mantle/ext/account/gateway/AuthorizeNet.js').execute('capture', context).paymentGatewayResponseId"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:interface/AuthorizeNet -->
     <service verb="release" noun="Payment">
         <description>Void an authorization (voidTransaction). A void the provider says was already done (reason 310) is a
             success.</description>
@@ -168,6 +172,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="paymentGatewayResponseId" from="ec.resource.script('component://mr-mantle/service/mantle/ext/account/gateway/AuthorizeNet.js').execute('release', context).paymentGatewayResponseId"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:interface/AuthorizeNet -->
     <service verb="refund" noun="Payment">
         <description>Refund linked to the captured transaction (refundTransaction with refTransId; never an unlinked
             credit). The transaction's settlement decides, read first: settled, a refund of the amount (to its customer
@@ -179,6 +184,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="paymentGatewayResponseId" from="ec.resource.script('component://mr-mantle/service/mantle/ext/account/gateway/AuthorizeNet.js').execute('refund', context).paymentGatewayResponseId"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:interface/AuthorizeNet -->
     <service verb="get" noun="PaymentGatewayDetails">
         <description>The payment's transaction status (getTransactionDetails by its reference), as a Payment status. For a
             lost operation (idempotencyKey given) answers operationFound: a capture or void on the authorization's
@@ -198,6 +204,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <!-- ========== Customer payment profiles ========== -->
+    <!-- hemp: mr-mantle:interface/AuthorizeNet -->
     <service verb="store" noun="CustomerPaymentProfile" allow-remote="false">
         <description>Make a reusable customer payment profile from a single-use browser token, on the party's customer
             profile at the gateway (made when none of its payment methods there has one). The payment method (the given one,
@@ -244,6 +251,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <!-- ========== Webhooks (SystemMessageType AuthorizeNetWebhook) ========== -->
+    <!-- hemp: mr-mantle:interface/AuthorizeNet -->
     <service verb="receive" noun="Webhook" allow-remote="false">
         <description>The receive service of AuthorizeNetWebhook. The endpoint /rest/sm/AuthorizeNetWebhook/{remote}
             checked X-ANET-Signature (the remote's SmatHmacSha512 and sharedSecret, the signature key) over this body; this
@@ -261,6 +269,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="duplicateOfId" from="receiveOut.duplicateOfId"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:interface/AuthorizeNet -->
     <service verb="consume" noun="Webhook" allow-remote="false">
         <description>The consume service of AuthorizeNetWebhook: a transaction event leads to get#SinglePaymentGatewayDetails
             of the payment it is about, among the payments of the gateways on the message's remote (by transaction id, else
@@ -301,6 +310,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="amountText" from="configOut.amountText"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:interface/AuthorizeNet -->
     <service verb="submit" noun="BrowserPaymentToken">
         <description>Authorize the payment with the browser's single-use Accept.js opaque data; with savePaymentMethod (the
             payer's consent to keep the card; ignored for anyone but the payer), first make a customer payment profile from

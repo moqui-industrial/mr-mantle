@@ -45,6 +45,7 @@
  *   what was shown and keeps the card, which renews off-session.
  * Reads and writes are the authority's own (authorization disabled), after these checks.
  */
+// hemp: mr-mantle:process/CheckOut
 const ownership = ec.resource.script("component://mr-mantle/service/mantle/product/StoreOwnership.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const carts = () => ec.resource.script("component://mr-mantle/service/mantle/order/ShopCart.js")
@@ -256,6 +257,15 @@ function requireCartWrite(reached) {
     if (!editableStatuses.includes(reached.checkout.statusId))
         refuse("Conflict", "CHECKOUT_PENDING", "This checkout was submitted. Wait for its payment to finish")
     return reached
+}
+// The checkout a step is about to change, under its lock and then its order's (the freeze takes both in that order), still
+// open to change, so a step that waited for a submit does not change what was submitted; with sameCart, for a step that
+// prices the cart, the cart still at the revision the step read. Taken after a step's calls to outside services, right
+// before its first write to the checkout or the order.
+function lockForWrite(reached, sameCart) {
+    requireCartWrite(Object.assign({}, reached, {checkout: checkoutRow(reached.checkout.storeCheckoutId, true)}))
+    const order = find("mantle.order.OrderHeader", {orderId: reached.checkout.orderId}).forUpdate(true).one()
+    if (sameCart) checkRevision({order}, carts().revisionOf(reached.cart.order), true)
 }
 function checkRevision(cart, expected, required) {
     if (expected == null || text(expected) === "") {
@@ -634,6 +644,8 @@ function beginCheckout(p) {
     const shop = shopOf(p)
     let cart = carts().cartOf(shop, p.token)
     if (!cart) notAvailable()
+    // under the order's lock, so two calls at once make one checkout
+    if (!checkoutOfCart(cart)) find("mantle.order.OrderHeader", {orderId: cart.row.orderId}).forUpdate(true).one()
     const existing = checkoutOfCart(cart)
     if (existing && existing.statusId !== "ScoCompleted") return view(restate({shop, cart, checkout: existing, via: "cart"}))
     const lines = carts().productLines(cart.row.orderId)
@@ -723,6 +735,7 @@ function setCheckoutContact(p) {
         contactName: name,
         contactPhone: phoneMode === "hidden" ? null : phone || null
     }
+    lockForWrite(reached)
     if (!account) {
         const partyId = checkout.customerPartyId
         const [firstName, ...rest] = name.split(/\s+/)
@@ -859,6 +872,7 @@ function setCheckoutAddresses(p) {
         ).contactMechId
         suggestion = suggestionOf(shop, checkout, shippingId)
     }
+    lockForWrite(reached, true)
     call("mantle.order.OrderServices.set#OrderBillingShippingInfo", {
         orderId: cart.part.orderId,
         orderPartSeqId: cart.part.orderPartSeqId,
@@ -945,6 +959,7 @@ function selectDelivery(p) {
     )
     if (!quote)
         refuse("Conflict", "QUOTE_EXPIRED", "This delivery option is no longer offered. Choose another", "shipmentMethodEnumId")
+    lockForWrite(reached, true)
     applyQuote(checkout, cart, quote)
     return remember(replay, checkout, view(restate(reached)))
 }
@@ -973,6 +988,7 @@ function selectPayment(p) {
         candidate => candidate.paymentOptionId === request.paymentOptionId
     )
     if (!option) invalid("paymentOptionId", "Choose a way to pay")
+    lockForWrite(reached)
     call("update#" + C, {
         storeCheckoutId: checkout.storeCheckoutId,
         paymentInstrumentEnumId: option.paymentOptionId,

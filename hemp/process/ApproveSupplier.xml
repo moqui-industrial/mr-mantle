@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Approve and rate a supplier" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/QualifySuppliers#anxl8"/>
+    <link type="designs" ref="story/QualifySuppliers#a0q0m"/>
+    <link type="designs" ref="story/QualifySuppliers#as924"/>
+    <link type="designs" ref="story/QualifySuppliers#awffo"/>
+    <link type="designs" ref="story/QualifySuppliers#alyny"/>
+    <link type="implements" artifact="service:mantle.party.SupplierServices.create#Supplier"/>
+    <link type="implements" artifact="service:mantle.order.PurchaseServices.submit#SupplierApproval"/>
+    <link type="implements" artifact="service:mantle.order.PurchaseServices.decide#SupplierApproval"/>
+    <link type="implements" artifact="service:mantle.order.PurchaseServices.suspend#Supplier"/>
+    <link type="implements" artifact="service:mantle.order.PurchaseServices.check#SupplierUsable"/>
+    <link type="implements" artifact="service:mantle.party.SupplierScorecardServices.evaluate#OneSupplierScorecard"/>
+    <link type="implements" artifact="service:mantle.party.SupplierScorecardServices.store#SupplierRisk"/>
+    <trigger>A supplier is recorded, reviewed or about to be ordered from.</trigger>
+    <step id="tunos"><text>Record a new supplier as pending where the organization wants suppliers
+        approved.</text></step>
+    <step id="tfh56"><text>Have it approved by someone other than who asked.</text></step>
+    <step id="t9uds"><text>Measure punctuality, quality, price differences and answers to quote requests from orders
+        and receipts; with too few of them the result is not enough data.</text></step>
+    <step id="t1zab"><text>Warn, ask for a review or block, as the scorecard's rules say.</text></step>
+    <step id="tevb3"><text>Before an order, warn or refuse when the supplier is not approved, suspended or blocked
+        by a risk or its score.</text></step>
+</process-outline>

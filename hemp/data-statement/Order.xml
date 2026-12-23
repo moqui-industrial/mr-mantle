@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<data-concept title="Order" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>Sales orders, purchase orders and quotes are the same record; what tells them apart is who sells
+        and who buys, and the status.</description>
+    <statement id="d1l5w">
+        <text>Order has one or more Order Parts, each from one vendor to one customer, shipped to one address.</text>
+        <link type="designs" ref="story/PlaceOrder#a5bd1"/>
+        <link type="designs" ref="story/PlaceOrder#amtgn"/>
+        <link type="designs" ref="story/BuyProducts#at2n4"/>
+        <link type="implements" artifact="entity:mantle.order.OrderHeader"/>
+        <link type="implements" artifact="entity:mantle.order.OrderPart"/>
+        <link type="implements" artifact="field:mantle.order.OrderPart.vendorPartyId"/>
+        <link type="implements" artifact="field:mantle.order.OrderPart.customerPartyId"/>
+    </statement>
+    <statement id="d1o1i">
+        <text>Order Item is a line of a part: a product, a charge, a discount or a tax, with its quantity and
+            amount.</text>
+        <link type="designs" ref="story/PlaceOrder#a5bd1"/>
+        <link type="designs" ref="story/PlaceOrder#a8xhk"/>
+        <link type="implements" artifact="entity:mantle.order.OrderItem"/>
+        <link type="implements" artifact="field:mantle.order.OrderItem.itemTypeEnumId"/>
+    </statement>
+    <statement id="dle1h">
+        <text>Order Item can belong to another, as a tax or discount belongs to the product it is for.</text>
+        <link type="designs" ref="story/PlaceOrder#a8xhk"/>
+        <link type="designs" ref="story/ManageOrders#a476p"/>
+        <link type="implements" artifact="field:mantle.order.OrderItem.parentItemSeqId"/>
+    </statement>
+    <statement id="dvx4d">
+        <text>Order is open, placed, approved, sent, completed, on hold, rejected or cancelled; each part has a
+            status too.</text>
+        <link type="designs" ref="story/PlaceOrder#a285y"/>
+        <link type="designs" ref="story/ManageOrders#asi4k"/>
+        <link type="designs" ref="story/ManageOrders#al05s"/>
+        <link type="designs" ref="story/BuyProducts#aou9d"/>
+        <link type="implements" artifact="field:mantle.order.OrderHeader.statusId"/>
+        <link type="implements" artifact="field:mantle.order.OrderPart.statusId"/>
+    </statement>
+    <statement id="d6d6g">
+        <text>Order has a revision that is counted up when its terms change.</text>
+        <link type="designs" ref="story/ManageOrders#atc51"/>
+        <link type="designs" ref="story/BuyProducts#ahhar"/>
+        <link type="implements" artifact="field:mantle.order.OrderHeader.orderRevision"/>
+    </statement>
+    <statement id="dq8mb">
+        <text>Order Part has the other party's order number.</text>
+        <link type="designs" ref="story/PlaceOrder#atikl"/>
+        <link type="designs" ref="story/BuyProducts#a7mgt"/>
+        <link type="implements" artifact="field:mantle.order.OrderPart.otherPartyOrderId"/>
+    </statement>
+    <statement id="doi05">
+        <text>Order Part has the dates it is to be shipped after and before, and the date of delivery that is
+            expected.</text>
+        <link type="designs" ref="story/PlaceOrder#ahnp8"/>
+        <link type="designs" ref="story/PlaceOrder#anmya"/>
+        <link type="implements" artifact="field:mantle.order.OrderPart.shipAfterDate"/>
+        <link type="implements" artifact="field:mantle.order.OrderPart.shipBeforeDate"/>
+        <link type="implements" artifact="field:mantle.order.OrderPart.estimatedDeliveryDate"/>
+    </statement>
+    <statement id="d6koj">
+        <text>Order can be on hold for several reasons at once, each with who gave it, who ended it and the
+            comments.</text>
+        <link type="designs" ref="story/ManageOrders#a2pb2"/>
+        <link type="designs" ref="story/ManageOrders#acpj5"/>
+        <link type="implements" artifact="entity:mantle.order.OrderHoldReason"/>
+    </statement>
+    <statement id="d52o6">
+        <text>Order Item is linked to the invoice items it was billed with, so that nothing is billed twice.</text>
+        <link type="designs" ref="story/BuyProducts#azqfv"/>
+        <link type="designs" ref="story/ManageOrders#al05s"/>
+        <link type="implements" artifact="entity:mantle.order.OrderItemBilling"/>
+    </statement>
+</data-concept>

@@ -27,6 +27,7 @@
  *   the repository's Maintainers and Owners (mirrorFailure).
  * Entity access is privileged here; every operation checks who asks first.
  */
+// hemp: mr-mantle:process/ImportRepository
 kit => {
     const {core, methods, flag, text, writer, lockNames, makeRepository} = kit
     const {M, GIT, forum, RANK, VISIBILITY_CODES} = core
@@ -1351,6 +1352,7 @@ kit => {
             repositoryId: ctx.repositoryId,
             base: "refs/heads/" + mr.targetRef,
             head: headRefOf(Number(mr.mergeRequestNum)),
+            withFiles: false,
             checkMergeable: open,
             includeHidden: true
         }).out

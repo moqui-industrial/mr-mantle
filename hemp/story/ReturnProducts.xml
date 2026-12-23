@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-story title="Customer returns products and Receiver takes them back"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>Returns by customers: the authorization, what arrives, and what the customer gets for it. A
+        complaint without a return is in HandleRequests.</description>
+    <activity id="ad7h7" actors="Customer">
+        <action>asks to return products, with the reason and what they want for them</action>
+    </activity>
+    <activity id="a0ewa" actors="CustomerServiceRepresentative">
+        <condition>If the customer asks by phone or mail</condition>
+        <action>records the return for them</action>
+    </activity>
+    <activity id="ahw24" actors="Customer">
+        <condition>If it helps to decide</condition>
+        <action>adds a photo or a message to the return</action>
+    </activity>
+    <activity id="acibh" actors="CustomerServiceRepresentative">
+        <action>checks the return against the policy: how long ago it was, the reason and the product</action>
+    </activity>
+    <activity id="a5v7w" actors="ServiceManager">
+        <condition>If the policy does not allow it</condition>
+        <action>decides whether to make an exception</action>
+    </activity>
+    <activity id="alpp0" actors="CustomerServiceRepresentative">
+        <condition>When the return is allowed</condition>
+        <action>authorizes it, and sends the customer the authorization</action>
+    </activity>
+    <activity id="aq8y7" actors="CustomerServiceRepresentative">
+        <condition>If the organization pays for the way back</condition>
+        <action>sends the customer a shipping label</action>
+    </activity>
+    <activity id="avp72" actors="Customer">
+        <action>packs the products with the return number and gives them to the carrier</action>
+    </activity>
+    <activity id="ag637" actors="Customer">
+        <condition>Before the products are received</condition>
+        <action>takes the return back</action>
+    </activity>
+    <break/>
+    <activity id="azpl2" actors="Receiver">
+        <condition>When the return arrives</condition>
+        <action>compares it with what was authorized, and sets it aside for inspection</action>
+    </activity>
+    <activity id="ascq4" actors="QualityAnalyst" detail="story/AssureQuality">
+        <action>decides whether the products can be sold again</action>
+    </activity>
+    <activity id="a3dzh" actors="ReceivablesClerk">
+        <action>gives the customer a credit, a refund or a replacement</action>
+    </activity>
+    <activity id="a4z9w" actors="CustomerServiceRepresentative">
+        <condition>If the rest never arrives</condition>
+        <action>closes the return with a reason</action>
+    </activity>
+</process-story>

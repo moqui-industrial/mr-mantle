@@ -17,6 +17,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ========================================================= -->
     <!--  - mantle.product.store -->
     <!-- ========================================================= -->
+    <!-- hemp: mr-mantle:data-statement/Store#danxx -->
     <entity entity-name="ProductStore" package="mantle.product.store" short-alias="productStores" cache="true">
         <field name="productStoreId" type="id" is-pk="true"/>
         <field name="storeName" type="text-medium"/>
@@ -177,6 +178,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.product.store.ProductStoreApprove" short-alias="storeApprove"/>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Store#d8tzm -->
     <entity entity-name="ProductStoreCategory" package="mantle.product.store">
         <field name="productStoreCategoryId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.product.store.ProductStoreCategory')"/>
         <field name="productStoreId" type="id" not-null="true" create-only="true" audit-identity="true"/>
@@ -261,6 +263,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Store#danxx -->
     <entity entity-name="ProductStoreFacility" package="mantle.product.store">
         <field name="productStoreFacilityId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.product.store.ProductStoreFacility')"/>
         <field name="productStoreId" type="id" not-null="true" create-only="true" audit-identity="true"/>
@@ -307,6 +310,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.account.method.PaymentGatewayConfig" short-alias="config"/>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Store#dvbwi -->
     <entity entity-name="ProductStoreProduct" package="mantle.product.store" use="configuration" cache="never">
         <description>A product's publication in a store (impl-commerce P3, §4; design-commerce §4), effective dated as
             ProductStoreCategory is: publishing starts a row from a date, withdrawal ends it, a change of template, badge or rank
@@ -343,6 +347,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Store#dgl85 -->
     <entity entity-name="ProductStorePromotion" package="mantle.product.store" use="configuration" cache="true">
         <field name="storePromotionId" type="id" is-pk="true"/>
         <field name="productStoreId" type="id"/>
@@ -387,6 +392,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.product.Product" short-alias="product"/>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Store#dgl85 -->
     <entity entity-name="ProductStorePromoCode" package="mantle.product.store">
         <field name="promoCodeId" type="id" is-pk="true"/>
         <field name="promoCode" type="text-short" default="promoCodeId"/>
@@ -680,6 +686,7 @@ along with this software (see the LICENSE.md file). If not, see
     that replace get#OrderShippingRateLocal's zero for a store with rules, and the checkout policy setting types (dated
     ProductStoreSetting rows, impl-commerce §4, F14). mantle.product.StoreAdminServices writes them (StoreCheckout.js) after
     its permission and store checks. -->
+    <!-- hemp: mr-mantle:data-statement/Store#d6hgq -->
     <entity entity-name="ProductStoreShippingRate" package="mantle.product.store" cache="never">
         <description>A local shipping rate of a store: the charge for an order part going to a destination zone (a Geo, often a
             group of GAT_GROUP_MEMBER members: it matches when it is one of the address's geos, from get#PostalAddressGeoIdSet,
@@ -754,6 +761,7 @@ along with this software (see the LICENSE.md file). If not, see
     receipt), the part's completion, then a StoreDownloadGrant per file of the product. The invoices, payments and orders stay
     Mantle's own records; a grant binds a settled line to a ProductContent download (its file and version) for its
     recipient, never a public location. -->
+  <!-- hemp: mr-mantle:data-statement/Cart#dkfxm -->
   <entity entity-name="StoreItemFulfillment" package="mantle.product.store" cache="never">
     <description>The fulfillment of one digital line of an approved Shop order (a StoreCheckout's): its step
       (StoreItemFulfillmentStep: pending, invoiced, paid, completed, held when the capture did not succeed, revoked after a
@@ -831,6 +839,7 @@ along with this software (see the LICENSE.md file). If not, see
     </seed-data>
   </entity>
 
+  <!-- hemp: mr-mantle:data-statement/Cart#dgpql -->
   <entity entity-name="StoreDownloadGrant" package="mantle.product.store" cache="never">
     <description>A recipient's entitlement to one downloadable file (a ProductContent of type PcntDownload, its version
       the content's own) of a settled order line, from the line's fulfillment: from and thru dates, the revocation with its
@@ -929,6 +938,7 @@ along with this software (see the LICENSE.md file). If not, see
     public catalog projection (ShopCatalog.js) at the site's publication generation, with its rows, skips and errors; the
     feed's active build is the one Shop serves at its reserved feed path (mr-pass, feeds/{feedKey}.{extension} under the
     Shop mount), checked against the current generation. StoreFeeds.js writes both; nothing else does. -->
+    <!-- hemp: mr-mantle:data-statement/Store#dxtzz -->
     <entity entity-name="ProductStoreFeed" package="mantle.product.store">
         <description>A product feed of a store (find#StoreFeeds, store#StoreFeed): its Shop site, a registered format and
             destination (StoreFeeds.js formats, destinations), the product scope (a category and below, or the whole published
@@ -980,6 +990,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Store#dxtzz -->
     <entity entity-name="ProductStoreFeedState" package="mantle.product.store" cache="never">
         <description>What a feed serves and when the feed job last built it, which each build writes: apart from its settings, so a
             build does not make a person's edit of them stale.</description>
@@ -995,6 +1006,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="activatedByUserId" related="userId"/></relationship>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Store#dxtzz -->
     <entity entity-name="ProductStoreFeedBuild" package="mantle.product.store" cache="never">
         <description>One build of a feed (build#StoreFeed, the feed job), never changed once written: complete (its artifact,
             digest, rows, skips and errors) or failed (its failure, no artifact; the feed's active build is left as it was).

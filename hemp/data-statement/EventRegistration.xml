@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<data-concept title="Event registration" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <statement id="dowqg">
+        <text>Event with registration is a work effort.</text>
+        <link type="designs" ref="story/HoldEvents#a83pk"/>
+        <link type="implements" artifact="entity:mantle.work.registration.RegistrationEvent"/>
+    </statement>
+    <statement id="dvyre">
+        <text>Offer opens an event to registration for a time, with a number of seats, a waiting list if wanted, and
+            terms.</text>
+        <link type="designs" ref="story/HoldEvents#a4nhs"/>
+        <link type="designs" ref="story/HoldEvents#aazmu"/>
+        <link type="implements" artifact="entity:mantle.work.registration.EventRegistrationOffer"/>
+    </statement>
+    <statement id="d7s7n">
+        <text>Offer has kinds of tickets, each free or with the price of a product, and with a number of its own if
+            wanted.</text>
+        <link type="designs" ref="story/HoldEvents#a4nhs"/>
+        <link type="implements" artifact="entity:mantle.work.registration.EventTicketType"/>
+    </statement>
+    <statement id="dn8q1">
+        <text>Reservation is what one buyer takes at once: one or more registrations, at most one order and one
+            payment.</text>
+        <link type="designs" ref="story/HoldEvents#aa6ao"/>
+        <link type="designs" ref="story/HoldEvents#akh3w"/>
+        <link type="implements" artifact="entity:mantle.work.registration.EventReservation"/>
+    </statement>
+    <statement id="dq6fz">
+        <text>Registration is one place for one attendee, with its state, from held or waiting to confirmed or
+            cancelled.</text>
+        <link type="designs" ref="story/HoldEvents#aa6ao"/>
+        <link type="designs" ref="story/HoldEvents#a6s2t"/>
+        <link type="designs" ref="story/HoldEvents#aj3ox"/>
+        <link type="implements" artifact="entity:mantle.work.registration.EventRegistration"/>
+    </statement>
+    <statement id="dxqgj">
+        <text>Registration names the version of the terms that was accepted.</text>
+        <link type="designs" ref="story/HoldEvents#aj3ox"/>
+        <link type="implements" artifact="entity:mantle.work.registration.EventRegistrationTerms"/>
+        <link type="implements" artifact="field:mantle.work.registration.EventRegistration.termsRevision"/>
+    </statement>
+    <statement id="djuvp">
+        <text>Attendance is recorded once for a registration, with how and by whom.</text>
+        <link type="designs" ref="story/HoldEvents#abifr"/>
+        <link type="designs" ref="story/HoldEvents#alswx"/>
+        <link type="implements" artifact="entity:mantle.work.registration.EventAttendance"/>
+    </statement>
+</data-concept>

@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<requirements xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>What holds across Mantle's stories.</description>
+    <requirement id="rzam8">
+        <text>Each record belongs to an organization of the group, and a person works only with those of the
+            organizations they act for.</text>
+        <link type="requires" ref="story/SetUpAccounting#a4r9w"/>
+        <link type="requires" ref="story/ManageParties#a9viu"/>
+    </requirement>
+    <requirement id="rle93">
+        <text>A posted amount is never changed: a correction is a transaction of its own.</text>
+        <link type="requires" ref="story/PostToLedger#ao5oe"/>
+        <link type="requires" ref="story/BillCustomers#aff4z"/>
+    </requirement>
+    <requirement id="rbpsa">
+        <text>Nothing is posted into a closed period.</text>
+        <link type="requires" ref="story/ClosePeriod#ak9zw"/>
+        <link type="requires" ref="story/PostToLedger#aobnm"/>
+    </requirement>
+    <requirement id="r5ucs">
+        <text>Whoever asked for something does not approve it, unless the organization allows that.</text>
+        <link type="requires" ref="story/ApproveRequests#atklo"/>
+        <link type="requires" ref="story/PayBills#at5ph"/>
+    </requirement>
+    <requirement id="rwgkj">
+        <text>Only who agreed to it gets marketing messages, and each of them can end it.</text>
+        <link type="requires" ref="story/KeepLists#aly3k"/>
+        <link type="requires" ref="story/KeepLists#addnu"/>
+    </requirement>
+    <requirement id="rd63m">
+        <text>An order, payment or message that is sent again is not done again.</text>
+        <link type="requires" ref="story/PlaceOrder#atikl"/>
+        <link type="requires" ref="story/CollectPayments#acagh"/>
+        <link type="requires" ref="story/ShopOnline#aqya0"/>
+    </requirement>
+    <requirement id="rusbr">
+        <text>Card numbers are kept by the payment processor, not with the orders.</text>
+        <link type="requires" ref="story/ShopOnline#a0dit"/>
+        <link type="requires" ref="story/CollectPayments#acagh"/>
+    </requirement>
+    <requirement id="ri6qh">
+        <text>What is told about a person's pay, health or a complaint is seen only by those who deal with it.</text>
+        <link type="requires" ref="story/EmployPeople#a4c14"/>
+        <link type="requires" ref="story/HandleRequests#abtmr"/>
+    </requirement>
+</requirements>

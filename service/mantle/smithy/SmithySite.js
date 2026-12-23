@@ -141,12 +141,17 @@ kit => {
     /* The entry of a path in its directory at a commit, or null. */
     function entryAt(repositoryId, commitId, path) {
         const cut = path.lastIndexOf("/")
-        const tree = quietGit("get#GitTree", {repositoryId, revision: commitId, path: cut < 0 ? "" : path.slice(0, cut)})
+        const tree = quietGit("get#GitTree", {
+            repositoryId,
+            revision: commitId,
+            path: cut < 0 ? "" : path.slice(0, cut),
+            withLastCommit: false
+        })
         return Array.from(tree.entryList || []).find(entry => entry.path === path) || null
     }
     /* README.md of a directory at a commit (in any case), or null. */
     function readmeIn(repositoryId, commitId, directory) {
-        const tree = quietGit("get#GitTree", {repositoryId, revision: commitId, path: directory})
+        const tree = quietGit("get#GitTree", {repositoryId, revision: commitId, path: directory, withLastCommit: false})
         return (
             Array.from(tree.entryList || []).find(
                 entry => entry.type === "file" && /^readme\.(md|markdown)$/i.test(entry.name)
@@ -184,7 +189,7 @@ kit => {
         const html = StringUtilities.cleanHtml(ec.resource.markdownHtml(String(source || ""))).replace(
             /<h([1-6])>([\s\S]*?)<\/h\1>/g,
             (whole, level, inner) => {
-                const label = unescape(inner.replace(/<[^>]*>/g, "")).trim()
+                const label = unescape(StringUtilities.stripTags(inner)).trim()
                 const first = anchorOf(label).replace(/^h-$/, "") || "h-section"
                 const count = used.get(first) || 0
                 used.set(first, count + 1)
@@ -417,7 +422,7 @@ kit => {
         let directories = 0
         while (queue.length && files.length < DOCS_FILES && directories++ < DOCS_DIRECTORIES) {
             const {path, depth} = queue.shift()
-            const tree = quietGit("get#GitTree", {repositoryId, revision: commitId, path})
+            const tree = quietGit("get#GitTree", {repositoryId, revision: commitId, path, withLastCommit: false})
             if (tree.isFile) continue
             for (const entry of Array.from(tree.entryList || [])) {
                 if (entry.type === "dir") {
@@ -1177,7 +1182,7 @@ kit => {
         const key = repositoryId + ":" + commitId
         const kept = cache.get(key)
         if (kept != null) return {component: JSON.parse(kept), failed: false}
-        const tree = gitRead("get#GitTree", {repositoryId, revision: commitId, path: ""})
+        const tree = gitRead("get#GitTree", {repositoryId, revision: commitId, path: "", withLastCommit: false})
         if (tree.failed) return {component: null, failed: true}
         const entry = Array.from(tree.out.entryList || []).find(row => row.path === "component.xml") || null
         let component = null
@@ -1849,25 +1854,39 @@ kit => {
         return githubRedirect(p.siteId, raw)
     }
     /* Whether a redirect's target is there for the caller: one into a repository or a group under the Smithy mount (the
-       names before its /-/ part, or all of them) only for who may view it, so a redirect tells no private or hidden
-       repository's or group's path; any other target is. */
+       names before its /-/ part, or all of them), by its path or by an address of one of the site's own hosts, only for
+       who may view it, so a redirect tells no private or hidden repository's or group's path; any other target is. */
     function targetViewable(siteId, targetPath) {
-        const target = text(targetPath)
-        if (!target.startsWith("/")) return true
-        const base = mountBase(siteId)
-        if (base && !target.toLowerCase().startsWith(base.toLowerCase() + "/")) return true
-        const all = target.slice(base.length).replace(/[?#].*$/, "").split("/").filter(Boolean)
+        const target = normalTarget(siteId, text(targetPath)).toLowerCase()
+        const smithy = target.startsWith("/") ? publicApps().mount(siteId, "smithy") : null
+        if (!smithy) return true
+        const base = text(smithy.base).toLowerCase()
+        if (base && !target.startsWith(base + "/")) return true
+        const all = target.slice(base.length).split("/").filter(Boolean)
         const names = all.indexOf("-") >= 0 ? all.slice(0, all.indexOf("-")) : all
-        // the longest path that names something: a repository (two names or more), else a group (a renamed private or
-        // hidden one is not told either)
+        if (names.length > 1) names.push(names.pop().replace(/\.git$/, ""))
+        const a = core.actor()
+        const ofSite = row => (row && row.siteId === siteId ? row : null)
+        // the longest path that names something: a repository (two names or more), else a group, where it is now or was
+        // before a rename (a renamed private or hidden one is not told either)
         for (let length = Math.min(names.length, 9); length >= 1; length--) {
             const path = names.slice(0, length).join("/")
-            const repo = length > 1 ? one(M + "SmithyRepository", {siteId, repositoryPath: path}) : null
-            if (repo) return core.repositoryViewable(repo, core.actor())
-            const group = one(M + "SmithyGroup", {siteId, groupPath: path})
-            if (group) return core.groupRights(group, core.actor()).canView
+            if (length > 1) {
+                const moved = one("moqui.resource.GitRepositoryPathRedirect", {oldPathKey: path})
+                const repo =
+                    one(M + "SmithyRepository", {siteId, repositoryPath: path}) ||
+                    ofSite(moved && one(M + "SmithyRepository", {repositoryId: moved.repositoryId}))
+                if (repo) return core.repositoryViewable(repo, a)
+            }
+            const renamed = one(M + "SmithyPathRedirect", {siteId, oldPath: path})
+            const group =
+                one(M + "SmithyGroup", {siteId, groupPath: path}) ||
+                ofSite(renamed?.smithyGroupId && one(M + "SmithyGroup", {smithyGroupId: renamed.smithyGroupId}))
+            // a group's page is its whole path: a further name is a repository that is not there
+            if (group) return length === names.length && core.groupRights(group, a).canView
         }
-        return true
+        // two names or more that name nothing are no page of Smithy's; with Smithy at the root they may be another app's
+        return !base || names.length < 2
     }
     /* A GitHub address of an imported repository whose owner/name is not its path here (the import's row of source
        github for /owner/name, whose target is the repository's page): its GitHub forms as the repository's sections. */

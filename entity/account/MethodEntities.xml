@@ -17,11 +17,13 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ========================================================= -->
     <!-- mantle.account.method -->
     <!-- ========================================================= -->
+    <!-- hemp: mr-mantle:data-statement/PaymentMethod#dk7xs -->
     <entity entity-name="PaymentMethod" package="mantle.account.method" short-alias="paymentMethods" cache="never">
         <field name="paymentMethodId" type="id" is-pk="true"/>
         <field name="paymentMethodTypeEnumId" type="id"/>
         <!-- SEC-BOS-82: who made an account a payroll account (or any purpose), and who ended it, is the audit log's -->
         <field name="purposeEnumId" type="id" enable-audit-log="true"/>
+        <!-- hemp: mr-mantle:data-statement/PaymentMethod#dk7xs -->
         <field name="ownerPartyId" type="id" enable-audit-log="update"/>
         <field name="description" type="text-medium"/>
         <field name="fromDate" type="date-time"/>
@@ -49,7 +51,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="postalContactMechId" type="id"/>
         <field name="telecomContactMechId" type="id"/>
         <field name="emailContactMechId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/PaymentMethod#dj4ot -->
         <field name="gatewayCimId" type="text-short" ai-opt-out="true" enable-audit-log="update"/>
+        <!-- hemp: mr-mantle:data-statement/PaymentMethod#dj4ot -->
         <field name="paymentGatewayConfigId" type="id"/>
         <field name="imageUrl" type="text-medium"><description>Usually specific to a type or sub-type of PaymentMethod, for display to users</description></field>
 
@@ -137,11 +141,13 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </extend-entity>
 
+    <!-- hemp: mr-mantle:data-statement/PaymentRun#diovu -->
     <entity entity-name="PaymentMethodFile" package="mantle.account.method" cache="never">
         <field name="paymentMethodFileId" type="id" is-pk="true"/>
         <field name="paymentMethodId" type="id"/>
         <field name="fileTypeEnumId" type="id"/>
         <field name="fileDate" type="date-time"/>
+        <!-- hemp: mr-mantle:data-statement/PaymentRun#diovu -->
         <field name="entryCount" type="number-integer"/>
         <field name="debitAmountTotal" type="currency-amount"/>
         <field name="creditAmountTotal" type="currency-amount"/>
@@ -182,10 +188,12 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="moqui.service.message.SystemMessageRemote" short-alias="remote"/>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/PaymentMethod#di6u1 -->
     <entity entity-name="PaymentMethodTrans" package="mantle.account.method" cache="never">
         <description>Transactions of the PaymentMethod, such as imported from an OFX file (see www.ofx.net); can be
             imported from any source and reconciled in a more consistent way from here</description>
         <field name="paymentMethodId" type="id" is-pk="true"/>
+        <!-- hemp: mr-mantle:data-statement/PaymentMethod#di6u1 -->
         <field name="fitId" type="text-short" is-pk="true"><description>Financial Institution Transaction ID (OFX STMTTRN.FITID)</description></field>
         <field name="transType" type="text-short"><description>Transaction type (OFX STMTTRN.TRNTYPE), either literal value or enumId with enumTypeId PaymentMethodTransType</description></field>
         <field name="transCode" type="text-short"><description>The original transaction type code, will be same as transType unless enumId used for transType</description></field>
@@ -198,9 +206,11 @@ along with this software (see the LICENSE.md file). If not, see
         <!-- for reconciliation these refer to the records the PaymentMethodTrans matches -->
         <field name="organizationPartyId" type="id" not-null="true"/>
         <field name="paymentLegId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/PaymentMethod#di6u1 -->
         <field name="paymentId" type="id"/>
         <field name="acctgTransId" type="id"/>
         <field name="acctgTransEntrySeqId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/PaymentMethod#di6u1 -->
         <field name="noReconcile" type="text-indicator"><description>If Y this transaction is not to be reconciled, represents multiple payments or otherwise</description></field>
         <relationship type="one" related="mantle.account.method.PaymentMethod" short-alias="paymentMethod"/>
         <!-- Type one-nofk for this because we want to allow other values -->
@@ -241,6 +251,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/PaymentMethod#dk7xs -->
     <entity entity-name="BankAccount" package="mantle.account.method" cache="never">
         <field name="paymentMethodId" type="id" is-pk="true"/>
         <field name="bankName" type="text-medium"/>
@@ -298,9 +309,11 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/PaymentMethod#dkn6o -->
     <entity entity-name="BankAccountCheck" package="mantle.account.method" cache="never">
         <description>A simple check register (for Checking type BankAccount) with details on the Payment entity</description>
         <field name="paymentMethodId" type="id" is-pk="true"/>
+        <!-- hemp: mr-mantle:data-statement/PaymentMethod#dkn6o -->
         <field name="checkNumber" type="number-integer" is-pk="true"/>
         <field name="paymentId" type="id"/>
         <relationship type="one" related="mantle.account.method.PaymentMethod"/>
@@ -317,6 +330,7 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
     -->
 
+    <!-- hemp: mr-mantle:data-statement/PaymentMethod#dk7xs -->
     <entity entity-name="CreditCard" package="mantle.account.method" cache="never">
         <field name="paymentMethodId" type="id" is-pk="true"/>
         <field name="creditCardTypeEnumId" type="id"/>
@@ -439,15 +453,18 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Payment#d3afu -->
     <entity entity-name="PaymentGatewayResponse" package="mantle.account.method" cache="never">
         <field name="paymentGatewayResponseId" type="id" is-pk="true"/>
         <field name="paymentGatewayConfigId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/Payment#d3afu -->
         <field name="paymentOperationEnumId" type="id"/>
         <field name="paymentId" type="id"/>
         <field name="paymentMethodId" type="id"/>
         <field name="finAccountId" type="id"/>
         <field name="amount" type="currency-amount"/>
         <field name="amountUomId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/Payment#d3afu -->
         <field name="referenceNum" type="text-short"/>
         <field name="altReference" type="text-short"/>
         <field name="subReference" type="text-short"/>
@@ -572,6 +589,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/PaymentMethod#dw4e7 -->
     <entity entity-name="BankReconciliation" package="mantle.account.method" cache="never" optimistic-lock="true">
         <description>A bank statement session: one statement of one bank account for its period, with the statement's
             opening and closing balances. The lines it clears are BankReconciliationLine rows over the bank lines of the
@@ -585,7 +603,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="statementFromDate" type="date" enable-audit-log="update"/>
         <field name="statementThruDate" type="date" enable-audit-log="update"/>
         <field name="currencyUomId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/PaymentMethod#dw4e7 -->
         <field name="openingBalance" type="currency-amount" enable-audit-log="update"/>
+        <!-- hemp: mr-mantle:data-statement/PaymentMethod#dw4e7 -->
         <field name="closingBalance" type="currency-amount" enable-audit-log="update"/>
         <field name="clearedInflow" type="currency-amount"><description>At finish: the positive cleared lines</description>
         </field>
@@ -621,6 +641,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/PaymentMethod#dw4e7 -->
     <entity entity-name="BankReconciliationLine" package="mantle.account.method" cache="never">
         <description>A bank line a statement session cleared. The key is the bank line, so one line is cleared by one
             session only: a second session's clear is refused by the key, however the two requests interleave.</description>
@@ -636,6 +657,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="BANK_REC_LINE_REC"><index-field name="bankReconciliationId"/></index>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/PaymentMethod#dzlag -->
     <entity entity-name="BankMatchRule" package="mantle.account.method" cache="never">
         <description>A rule that suggests the counterparty of a bank line from its text: a line whose name, memo or
             reference contains the match text, in the rule's direction and amount range, is suggested the payments of the
@@ -649,10 +671,12 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="description" type="text-medium" enable-audit-log="update"/>
         <field name="sequenceNum" type="number-integer" enable-audit-log="update"><description>The priority: a lower number
             first</description></field>
+        <!-- hemp: mr-mantle:data-statement/PaymentMethod#dzlag -->
         <field name="matchText" type="text-medium" enable-audit-log="update"/>
         <field name="directionEnumId" type="id" enable-audit-log="update"/>
         <field name="amountFrom" type="currency-amount" enable-audit-log="update"/>
         <field name="amountThru" type="currency-amount" enable-audit-log="update"/>
+        <!-- hemp: mr-mantle:data-statement/PaymentMethod#dzlag -->
         <field name="partyId" type="id" enable-audit-log="update"/>
         <field name="autoApply" type="text-indicator" enable-audit-log="update"/>
         <field name="fromDate" type="date-time"/>

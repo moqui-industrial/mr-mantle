@@ -55,6 +55,7 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
     -->
 
+    <!-- hemp: mr-mantle:data-statement/AccountingSettings#dxuiq -->
     <entity entity-name="AccountingCloseRun" package="mantle.ledger.transaction" cache="never">
         <description>One close of an organization's fiscal period (CloseServices.close#Period): who closed it, why, the
             checklist it passed, the closing transactions it posted and the totals of the summary rows it stored. A
@@ -67,6 +68,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="closedDate" type="date-time"/>
         <field name="closeReason" type="text-medium"/>
         <field name="operationKey" type="text-medium"/>
+        <!-- hemp: mr-mantle:data-statement/AccountingSettings#dxuiq -->
         <field name="checklistJson" type="text-very-long"><description>The checklist rows at close</description></field>
         <!-- the closing transactions are found by their types (AttPeriodClosing, AttNetIncomeClosing), organization and the period's dates; the
             service's answer names them (R36) -->
@@ -76,6 +78,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="summaryCreditTotal" type="currency-amount"/>
         <field name="reopenedByUserId" type="id" enable-audit-log="true"/>
         <field name="reopenedDate" type="date-time" enable-audit-log="true"/>
+        <!-- hemp: mr-mantle:data-statement/AccountingSettings#dxuiq -->
         <field name="reopenReason" type="text-medium" enable-audit-log="true"/>
         <relationship type="one" title="Organization" related="mantle.party.Party">
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
@@ -238,6 +241,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one-nofk" related="moqui.security.UserAccount"/>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/LedgerTransaction#duyci -->
     <entity entity-name="AcctgTransTemplate" package="mantle.ledger.transaction" cache="never">
         <field name="acctgTransTemplateId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id" enable-audit-log="true"/>
@@ -263,6 +267,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="templateFamilyId" related="acctgTransTemplateId"/></relationship>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/LedgerTransaction#duyci -->
     <entity entity-name="AcctgTransTemplateEntry" package="mantle.ledger.transaction" cache="never">
         <field name="acctgTransTemplateId" type="id" is-pk="true"/>
         <field name="templateEntrySeqId" type="id" is-pk="true"/>
@@ -270,6 +275,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="debitCredit" type="text-indicator" enable-audit-log="true"><description>D for a debit, C for a
             credit; the services take and answer it as debitCreditFlag, the journal line's name.</description></field>
         <field name="amount" type="currency-amount" enable-audit-log="true"/>
+        <!-- hemp: mr-mantle:data-statement/LedgerTransaction#duyci -->
         <field name="amountParameter" type="text-short" enable-audit-log="true"/>
         <field name="facilityId" type="id" enable-audit-log="true"/>
         <field name="costCenterId" type="id" enable-audit-log="true"/>
@@ -287,15 +293,19 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ========================================================= -->
     <!-- mantle.ledger.transaction -->
     <!-- ========================================================= -->
+    <!-- hemp: mr-mantle:data-statement/LedgerTransaction#dd5ad -->
     <entity entity-name="AcctgTrans" package="mantle.ledger.transaction" short-alias="acctgTrans" use="transactional" cache="never">
         <field name="acctgTransId" type="id" is-pk="true"/>
         <field name="acctgTransTypeEnumId" type="id"/>
         <field name="organizationPartyId" type="id"/>
         <field name="description" type="text-medium"/>
+        <!-- hemp: mr-mantle:data-statement/LedgerTransaction#dd5ad -->
         <field name="transactionDate" type="date-time" enable-audit-log="update"/>
+        <!-- hemp: mr-mantle:data-statement/LedgerTransaction#dh9oa -->
         <field name="isPosted" type="text-indicator" enable-audit-log="true"/>
         <field name="postedDate" type="date-time" enable-audit-log="update"/>
         <field name="scheduledPostingDate" type="date-time"/>
+        <!-- hemp: mr-mantle:data-statement/LedgerTransaction#dlziy -->
         <field name="glJournalId" type="id"/>
         <field name="glFiscalTypeEnumId" type="id"/>
         <field name="voucherRef" type="text-short"/>
@@ -303,14 +313,19 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="groupStatusId" type="id"/>
         <field name="amountUomId" type="id"><description>The unit of account (base) currency, must match PartyAcctgPreference.baseCurrencyUomId</description></field>
         <field name="localCurrencyUomId" type="id"><description>The local currency for the Organization, must match PartyAcctgPreference.localCurrencyUomId</description></field>
+        <!-- hemp: mr-mantle:data-statement/LedgerTransaction#dmb5p -->
         <field name="originalCurrencyUomId" type="id"><description>The original currency for the invoice, payment, etc - the currency used to interact with the external Party</description></field>
 
         <field name="assetId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/LedgerTransaction#dbkwp -->
         <field name="assetIssuanceId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/LedgerTransaction#dbkwp -->
         <field name="assetReceiptId" type="id"/>
         <field name="physicalInventoryId" type="id"/>
         <field name="otherPartyId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/LedgerTransaction#dbkwp -->
         <field name="invoiceId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/LedgerTransaction#dbkwp -->
         <field name="paymentId" type="id"/>
         <field name="paymentApplicationId" type="id"/>
         <field name="paymentGatewayResponseId" type="id"/>
@@ -320,7 +335,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="shipmentId" type="id"/>
         <field name="workEffortId" type="id"/>
         <field name="theirAcctgTransId" type="text-short"/>
+        <!-- hemp: mr-mantle:data-statement/LedgerTransaction#dh9oa -->
         <field name="reversedByAcctgTransId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/LedgerTransaction#dh9oa -->
         <field name="reverseOfAcctgTransId" type="id"/>
 
         <relationship type="one" title="AcctgTransType" related="moqui.basic.Enumeration" short-alias="type">
@@ -477,12 +494,15 @@ along with this software (see the LICENSE.md file). If not, see
         </master>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/LedgerTransaction#dd5ad -->
     <entity entity-name="AcctgTransEntry" package="mantle.ledger.transaction" use="transactional" cache="never">
         <field name="acctgTransId" type="id" is-pk="true"/>
         <field name="acctgTransEntrySeqId" type="id" is-pk="true"/>
+        <!-- hemp: mr-mantle:data-statement/LedgerTransaction#dd5ad -->
         <field name="debitCreditFlag" type="text-indicator"><description>If D is a debit, if C is a credit.</description></field>
         <field name="amount" type="currency-amount" enable-audit-log="update"/>
         <field name="localCurrencyAmount" type="currency-amount" enable-audit-log="update"/>
+        <!-- hemp: mr-mantle:data-statement/LedgerTransaction#dmb5p -->
         <field name="originalCurrencyAmount" type="currency-amount"/>
         <field name="description" type="text-medium"/>
         <field name="voucherRef" type="text-short"/>
@@ -493,6 +513,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="settlementTermId" type="id"/>
         <field name="isSummary" type="text-indicator"><description>Set to Y if this is a summary entry from a sub-ledger.</description></field>
 
+        <!-- hemp: mr-mantle:data-statement/LedgerTransaction#d8rxw -->
         <field name="productId" type="id"/>
         <field name="externalProductId" type="id"/>
         <field name="assetId" type="id"/>
@@ -522,6 +543,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/LedgerTransaction#dlziy -->
     <entity entity-name="GlJournal" package="mantle.ledger.transaction" use="transactional" cache="never">
         <field name="glJournalId" type="id" is-pk="true"/>
         <field name="glJournalTypeEnumId" type="id"/>

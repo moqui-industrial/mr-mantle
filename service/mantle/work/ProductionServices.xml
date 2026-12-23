@@ -21,6 +21,7 @@ along with this software (see the LICENSE.md file). If not, see
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
     <!-- ===== the runs (P16a, part of M4) ===== -->
+    <!-- hemp: mr-mantle:process/ReleaseProduction -->
     <service verb="create" noun="ProductionOrder" transaction="cache" allow-remote="false">
         <description>Create a draft production run (design-manufacturing NewWorkOrder, §12.1's create#ProductionOrder
             contract): the product checked usable for Produce (check#ProductUsable), Mantle's
@@ -85,6 +86,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="existing" from="false"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ReleaseProduction -->
     <service verb="release" noun="ProductionOrder" transaction="cache" allow-remote="false">
         <description>Release a draft run (design-manufacturing WorkOrderDetail, §12.1): the product checked usable again; a
             release of the run's BOM, a phantom's BOM or its routings since the run's method date and in effect now is refused
@@ -164,6 +166,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <!-- ===== the production stock guards (P16b, M2) ===== -->
+    <!-- hemp: mr-mantle:process/ProduceStock -->
     <service verb="issue" noun="ProductionMaterial" transaction="cache" allow-remote="false">
         <description>Issue a component to a released run's material line (design-manufacturing MaterialIssueReceipt Issue,
             M2): a new AssetIssuance per operation key and line, never added to an earlier one (D13), through
@@ -323,6 +326,7 @@ along with this software (see the LICENSE.md file). If not, see
                         warnings: plan.warnings, productionCostEventId: costEventIds[0]})"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ProduceStock -->
     <service verb="receive" noun="ProductionOutput" transaction="cache" allow-remote="false">
         <description>Receive a released run's output (design-manufacturing MaterialIssueReceipt Receive output, M2): through
             mantle.product.AssetServices.receive#Asset with the run's workEffortId and owner, at the run's frozen standard unit
@@ -410,6 +414,7 @@ along with this software (see the LICENSE.md file). If not, see
                         completeBlockCode: afterReceipt.blockCode})"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/SubcontractWork -->
     <service verb="receive" noun="SubcontractOutput" allow-remote="false">
         <description>Receive a subcontract's finished work (design-manufacturing SubcontractDetail, M2; Warehouse runs it from
             SubcontractShipmentDetail), in one transaction: the run's material lines (of the dispatch's operation, else of
@@ -773,6 +778,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="history" from="found.history"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ReleaseProduction -->
     <service verb="transition" noun="ProductionOrder" transaction="cache" allow-remote="false">
         <description>The one path to a production run's status (design-manufacturing WorkOrderDetail Lifecycle, the WorkOrders
             board and bulk action; R-MFG-11): an action, or the move to toStatusId a board makes, on the run at its expected
@@ -1126,6 +1132,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="canReview" from="costs.canReview"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ProduceStock -->
     <service verb="review" noun="ProductionCosts" allow-remote="false">
         <description>Put a production run's costs up for Accounting's cost close (design-manufacturing ProductionCosts
             CloseReview; Accounting's ProductionCostClose posts it, P15): the run's cost-review status PcrRequested with the
@@ -1169,6 +1176,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <!-- ===== downtime and maintenance (impl-manufacturing P11; ProductionDowntime.js) ===== -->
+    <!-- hemp: mr-mantle:process/ProduceStock -->
     <service verb="store" noun="ProductionDowntime" allow-remote="false">
         <description>Open, close, approve or correct a production stop (design-manufacturing Downtime ReportStop, §12 M6; review Y3).
             open: a stop of a work center of the user's organizations from fromDate (now when empty), with its optional
@@ -1498,6 +1506,7 @@ along with this software (see the LICENSE.md file). If not, see
                     .execute('changeQuantity', context)"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ProduceStock -->
     <service verb="record" noun="ProductionLoss" allow-remote="false">
         <description>Record a loss inside an open run (design-manufacturing ScrapLoss RecordLoss, R-MFG-20; §12 M2 and M6), by
             its path: PltComponentScrap, issued material of a material line scrapped in WIP, no more than its net issue less
@@ -1543,6 +1552,7 @@ along with this software (see the LICENSE.md file). If not, see
                     .execute('recordLoss', context)"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ProduceStock -->
     <service verb="approve" noun="ProductionException" allow-remote="false">
         <description>A supervisor's decision on the record (design-manufacturing Approvals, F40): a loss waiting for approval
             (productionLossId) approved, its effect applied now, or refused with a reason; or an overproduction request
@@ -1743,6 +1753,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.context.putAll(found)</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ProduceStock -->
     <service verb="backflush" noun="ProductionMaterials" allow-remote="false">
         <description>Confirm a backflush preview (design-manufacturing MaterialIssueReceipt): the preview is made again and
             must match the previewKey given (PREVIEW_CHANGED when the stock or the run changed), then each pick is issued
@@ -1789,6 +1800,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <!-- ===== quality gates (impl-manufacturing P8; ProductionQuality.js) ===== -->
+    <!-- hemp: mr-mantle:process/InspectStock -->
     <service verb="create" noun="ProductionInspection" allow-remote="false">
         <description>An inspection of an in-process quality gate of an open run (released, running or held): the run's
             output product at its facility, the quantity inspected (the output line's target by default), the gate's
@@ -1820,6 +1832,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <!-- ===== outside processing (impl-manufacturing P14; ProductionSubcontracts.js) ===== -->
+    <!-- hemp: mr-mantle:process/SubcontractWork -->
     <service verb="request" noun="SubcontractService" allow-remote="false">
         <description>Ask for an operation of a released run to be done by a supplier (design-manufacturing
             SubcontractOperations New outside processing, R-MFG-05): a ProductionSubcontract with the supplier, the service
@@ -2194,6 +2207,7 @@ along with this software (see the LICENSE.md file). If not, see
                     .execute('override', context)"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ProduceStock -->
     <service verb="start" noun="ProductionOperation" allow-remote="false">
         <description>Start (or join, or resume after a pause) an operation with the user's person timer (design-manufacturing
             OperationExecution PersonTimer): every start check of get#ProductionOperation must pass, then
@@ -2244,6 +2258,7 @@ along with this software (see the LICENSE.md file). If not, see
                     .execute('pause', context)"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ProduceStock -->
     <service verb="complete" noun="ProductionOperation" allow-remote="false">
         <description>Complete an operation (design-manufacturing OperationExecution CompleteStep), in one transaction: its
             quantities through record#ProductionQuantity under this operation's key, so the operation that receives the
@@ -2400,6 +2415,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.context.putAll(changes)</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ReleaseProduction -->
     <service verb="substitute" noun="ProductionMaterial" allow-remote="false">
         <description>Substitute an allowed alternative for a material line's remaining quantity (design-manufacturing Components
             Substitute, R-MFG-36, R-SA-05): request (PRODUCTION_PLAN or PRODUCTION_SUPERVISE) names the line, the substitute,
@@ -2623,6 +2639,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.context.putAll(preview)</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ReleaseProduction -->
     <service verb="cancel" noun="ProductionOrder" allow-remote="false">
         <description>Cancel a run that has postings by its reviewed plan (preview#ProductionCancellation), in one transaction:
             a reversal returns each issue (return#UnusedMaterial, STOCK_ISSUE, each with its own cost event) and cancels the run

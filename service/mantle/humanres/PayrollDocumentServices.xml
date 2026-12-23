@@ -259,6 +259,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/ProcessPayrollPeriod -->
     <service verb="get" noun="UsaIrsW2FormData">
         <!-- NOTE: currently supports only one federal, state, and local tax authority; to support multiple states with
             different wage/etc amounts other payroll services/etc would also need to be changed -->
@@ -343,6 +344,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/ProcessPayrollPeriod -->
     <service verb="generate" noun="Efw2File">
         <in-parameters>
             <parameter name="timePeriodId" required="true"/>

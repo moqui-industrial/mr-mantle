@@ -17,12 +17,14 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ========================================================= -->
     <!-- mantle.party.communication -->
     <!-- ========================================================= -->
+    <!-- hemp: mr-mantle:data-statement/RecordHistory#dwfm6 -->
     <entity entity-name="CommunicationEvent" package="mantle.party.communication" short-alias="communicationEvents" cache="never">
         <field name="communicationEventId" type="id" is-pk="true"/>
         <field name="communicationEventTypeId" type="id"/>
         <field name="contactMechTypeEnumId" type="id"/>
         <field name="statusId" type="id" enable-audit-log="true"/>
 
+        <!-- hemp: mr-mantle:data-statement/RecordHistory#d6o6i -->
         <field name="audienceEnumId" type="id" default="'RecInternal'" enable-audit-log="update">
             <description>How far the record's own access rules can share the event. Missing means internal.</description></field>
         <field name="audienceReviewCode" type="text-short"/>
@@ -38,7 +40,9 @@ along with this software (see the LICENSE.md file). If not, see
             organization filters); one with none (written before, by no user, or by a writer of none or both of the record's
             organizations) keeps the record's visibility. Two internal organizations share such a record (mr-moqui
             plans/Big-Reviews1.md 2.6, Q5).</description></field>
+        <!-- hemp: mr-mantle:data-statement/RecordHistory#dusdv -->
         <field name="parentCommEventId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/RecordHistory#dusdv -->
         <field name="rootCommEventId" type="id"/>
 
         <field name="fromContactMechId" type="id"/>
@@ -204,6 +208,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </extend-entity>
 
+    <!-- hemp: mr-mantle:data-statement/RecordHistory#dwfm6 -->
     <entity entity-name="CommunicationEventParty" package="mantle.party.communication" cache="never">
         <field name="communicationEventId" type="id" is-pk="true"/>
         <field name="partyId" type="id" is-pk="true"/>
@@ -318,6 +323,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="COMMEVT_GIT_ANCHOR_MR" unique="false"><index-field name="mergeRequestId"/></index>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/RecordHistory#dhjr1 -->
     <entity entity-name="CommunicationEventRecord" package="mantle.party.communication" cache="never">
         <description>A communication event filed on any record, by the record's full entity name and the value of its single
             primary key field, for a record type without a join of its own. The own joins (OrderCommunicationEvent,

@@ -422,7 +422,7 @@ function compose(subject, bodyHtml, bodyText, lines) {
             )
             .join("")
     const plain =
-        String(bodyText || bodyHtml.replace(/<[^>]*>/g, "")).trim() +
+        String(bodyText || StringUtilities.stripTags(bodyHtml)).trim() +
         "\n\n" +
         lines.map(line => line.label + ": " + (line.url || line.text)).join("\n") +
         "\n"

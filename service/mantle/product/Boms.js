@@ -1,4 +1,5 @@
 // Dated Manufacturing BOMs. A released line is immutable except for its end; replacements retain lineage.
+// hemp: mr-mantle:process/ReleaseMethod
 const policy = () => ec.resource.script("component://mr-mantle/service/mantle/product/MethodPolicy.js")
 const entityLib = () => ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const B = "mantle.product.bom.ProductBom",

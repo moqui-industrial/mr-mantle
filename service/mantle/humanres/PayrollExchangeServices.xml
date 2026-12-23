@@ -22,6 +22,7 @@ along with this software (see the LICENSE.md file). If not, see
     framework's data transfer (data/10-seed/PeopleAndPayroll.xml) name find#ExchangeRuns, find#ExportScopes and
     export#InputsTransfer. -->
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
+    <!-- hemp: mr-mantle:interface/PayrollExchange -->
     <service verb="preview" noun="Batch" allow-remote="false">
         <description>A payroll exchange read and each row resolved, nothing made (PayrollExchange's Exchange step). exchangeKind export
             (PAYROLL_VIEW and PAYROLL_EDIT): a pay group's prepared period's approved inputs, each with its source key (NOTHING_TO_EXPORT,
@@ -82,6 +83,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="repeated" from="out.repeated"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:interface/PayrollExchange -->
     <service verb="reconcile" noun="Batch" allow-remote="false">
         <description>A batch compared now with what its sender signed off (PayrollExchange's Reconcile step), by its kind's
             permissions and employer: each ready or known row checked again (an export's input changed or taken since: INPUT_CHANGED;
@@ -112,6 +114,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="reconciliation" from="out.reconciliation"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:interface/PayrollExchange -->
     <service verb="execute" noun="Batch" allow-remote="false" transaction-timeout="600">
         <description>A reconciled batch done (PayrollExchange's CommitExchange step), by its kind's permissions and employer, at the
             revision reconciled (RECONCILE_STALE), with no difference from what was signed off (TOTALS_DIFFER) and a ready row
@@ -198,6 +201,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="scopeList" from="ec.resource.script('component://mr-mantle/service/mantle/humanres/PayrollExchange.js').execute('findExportScopes', context).scopeList"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:interface/PayrollExchange -->
     <service verb="export" noun="InputsTransfer" allow-remote="false">
         <implements service="org.moqui.admin.DataTransferServices.run#TargetExport"/>
         <description>A pay group's period's approved inputs (scopeKey group:period) as delimited text, or a payroll exchange export's

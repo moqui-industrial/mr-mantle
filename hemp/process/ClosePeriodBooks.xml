@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="A period is closed" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/ClosePeriod#ayldf"/>
+    <link type="designs" ref="story/ClosePeriod#ak9zw"/>
+    <link type="designs" ref="story/ClosePeriod#aauvx"/>
+    <link type="designs" ref="story/ClosePeriod#aons8"/>
+    <link type="designs" ref="story/BusinessByTheClock#a53a3"/>
+    <link type="designs" ref="story/BusinessByTheClock#a0t2f"/>
+    <link type="designs" ref="story/AccountForAssets#awryc"/>
+    <link type="implements" artifact="service:mantle.ledger.CloseServices.get#Checklist"/>
+    <link type="implements" artifact="service:mantle.ledger.CloseServices.close#Period"/>
+    <link type="implements" artifact="service:mantle.ledger.CloseServices.close#Year"/>
+    <link type="implements" artifact="service:mantle.ledger.CloseServices.reopen#Period"/>
+    <link type="implements" artifact="service:mantle.product.InventoryReportServices.check#ValuationClose"/>
+    <link type="code" file="service/mantle/ledger/PeriodClose.js"/>
+    <trigger>Controller closes a fiscal period of an organization.</trigger>
+    <step id="t29m4"><text>Look for unposted, unbalanced or failed transactions, documents that were not posted,
+        bank lines not on a finished statement and missing exchange rates; each of these keeps the period
+        open.</text></step>
+    <step id="t0x7w"><text>Point out bills on hold, stock that moved without posting, open production, stock whose
+        value differs from the ledger, and project time without cost; these do not.</text></step>
+    <step id="tkeug"><text>It has to be over, and the period before it and the periods within it have to be closed
+        first.</text></step>
+    <step id="tgwkb"><text>Close it, and store the totals of each account for it.</text></step>
+    <step id="tj3se"><text>For a fiscal year, post income and expenses to the net income account, dated its last
+        day.</text></step>
+    <step id="tei3b"><text>Carry the closing balances to the periods after it.</text></step>
+    <step id="tcgtt"><text>Keep who closed it, when, and the checklist it passed.</text></step>
+    <step id="tr6gv"><text>Open it again only with a reason, and not while the period after it or the one around it
+        is closed.</text></step>
+</process-outline>

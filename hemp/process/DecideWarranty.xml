@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Decide on a warranty claim" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/HandleRequests#ahthk"/>
+    <link type="designs" ref="story/HandleRequests#aifot"/>
+    <link type="designs" ref="story/HandleRequests#a1yca"/>
+    <link type="implements" artifact="service:mantle.request.WarrantyServices.save#WarrantyClaim"/>
+    <link type="implements" artifact="service:mantle.request.WarrantyServices.get#WarrantyCoverage"/>
+    <link type="implements" artifact="service:mantle.request.WarrantyServices.decide#WarrantyClaim"/>
+    <link type="implements" artifact="service:mantle.request.WarrantyServices.decide#WarrantyException"/>
+    <link type="implements" artifact="service:mantle.request.WarrantyServices.link#WarrantyWork"/>
+    <link type="implements" artifact="service:mantle.request.WarrantyServices.notify#WarrantyWorkFinished"/>
+    <link type="implements" artifact="eeca:component://mr-mantle/entity/SupportWarranty.eecas.xml#WarrantyWorkFinished"/>
+    <link type="code" file="service/mantle/request/Warranty.js"/>
+    <trigger>A customer reports that a product they bought failed.</trigger>
+    <step id="t80yd"><text>Look for a service agreement with the customer that covers the product, then for the
+        product's own warranty, counted from the day it was shipped to them.</text></step>
+    <step id="tmioz"><text>Record the decision: covered, covered in part, rejected or goodwill, with its terms and
+        reason.</text></step>
+    <step id="tohsm"><text>Treat goodwill, and cover after the warranty ended, as exceptions that someone else
+        approves, unless the organization allows it to the one who decides.</text></step>
+    <step id="tx2y4"><text>Order a repair only when the decision covers it, or when the customer agreed to the
+        charge.</text></step>
+    <step id="td693"><text>When the repair is done, tell the one who has the case; settling the case is left to
+        them.</text></step>
+</process-outline>

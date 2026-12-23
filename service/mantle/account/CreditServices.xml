@@ -31,6 +31,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="ended" default-value="N"><description>Y ends the policy in effect.</description></parameter>
         </in-parameters>
     </service>
+    <!-- hemp: mr-mantle:process/CheckCredit -->
     <service verb="store" noun="Policy" allow-remote="false">
         <description>Set a customer's credit policy with the organization: the row in effect ends and a new one starts, its
             fields audit-logged with the reason; nothing changes when the values are the same (changed false). Refuses an
@@ -67,6 +68,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="changed" from="stored.changed"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/CheckCredit -->
     <service verb="evaluate" noun="OrderCredit" allow-remote="false">
         <description>The credit check of an order's sales parts (an internal organization selling to an outside customer),
             or the part given, each against its customer's policy in effect, else the organization's default. A part released
@@ -114,6 +116,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.context.putAll(checked)</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/CheckCredit -->
     <service verb="release" noun="CreditHold" allow-remote="false">
         <description>Release an order's credit hold (the part's, given orderPartSeqId) with a reason: the release is the
             one approval model's (kind AakCreditHold: an Approval of the hold, asked by the hold and decided by the caller at

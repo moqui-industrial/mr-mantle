@@ -28,9 +28,10 @@ const {blank, statusText, enumText} = ec.resource.script("component://framework/
 const L = words => ec.l10n.localize(words)
 const dateText = value => (value == null || value === "" ? "" : ec.l10n.format(new Date(Number(ms(value))), "d MMM yyyy HH:mm"))
 const plain = value =>
-    String(value || "")
-        .replace(/<(br|\/p|\/div|\/li)[^>]*>/gi, "\n")
-        .replace(/<[^>]*>/g, "")
+    StringUtilities.stripTags(
+        String(value || "")
+            .replace(/<(br|\/p|\/div|\/li)[^<>]*>/gi, "\n")
+    )
         .replace(/&nbsp;/g, " ")
         .replace(/&lt;/g, "<")
         .replace(/&gt;/g, ">")

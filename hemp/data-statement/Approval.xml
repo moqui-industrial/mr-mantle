@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<data-concept title="What an approval records" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <statement id="d36yw">
+        <text>A request is for one record as it was then, for an organization, by someone and with an amount if it
+            has one; only one waits for a record at a time.</text>
+        <link type="designs" ref="story/ApproveRequests#a5ckl"/>
+        <link type="designs" ref="story/ApproveRequests#a06nd"/>
+        <link type="implements" artifact="entity:mantle.approval.Approval"/>
+        <link type="implements" artifact="field:mantle.approval.Approval.recordRevision"/>
+        <link type="implements" artifact="field:mantle.approval.Approval.requestedByPartyId"/>
+        <link type="implements" artifact="field:mantle.approval.Approval.amount"/>
+        <link type="implements" artifact="field:mantle.approval.Approval.statusId"/>
+    </statement>
+    <statement id="dp92d">
+        <text>A rule says for an organization and a kind of request, from which amount on and for which department
+            or person, who decides and who stands in.</text>
+        <link type="designs" ref="story/ApproveRequests#aegmi"/>
+        <link type="implements" artifact="entity:mantle.approval.ApprovalPolicy"/>
+        <link type="implements" artifact="field:mantle.approval.ApprovalPolicy.fromAmount"/>
+        <link type="implements" artifact="field:mantle.approval.ApprovalPolicy.approverRoleEnumId"/>
+        <link type="implements" artifact="field:mantle.approval.ApprovalPolicy.alternatePartyId"/>
+    </statement>
+    <statement id="d6p8l">
+        <text>A request has a step for each rule that applies, in order, and each can need more than one
+            approval.</text>
+        <link type="designs" ref="story/ApproveRequests#a8y0m"/>
+        <link type="implements" artifact="entity:mantle.approval.ApprovalStep"/>
+        <link type="implements" artifact="field:mantle.approval.ApprovalStep.sequenceNum"/>
+        <link type="implements" artifact="field:mantle.approval.ApprovalStep.quorum"/>
+    </statement>
+    <statement id="dd1v4">
+        <text>A decision keeps who made it, when, why and in what capacity, and is never changed.</text>
+        <link type="designs" ref="story/ApproveRequests#atklo"/>
+        <link type="designs" ref="story/ApproveRequests#as90a"/>
+        <link type="designs" ref="story/ApproveRequests#ab7o1"/>
+        <link type="implements" artifact="entity:mantle.approval.ApprovalDecision"/>
+        <link type="implements" artifact="field:mantle.approval.ApprovalDecision.decidedByPartyId"/>
+        <link type="implements" artifact="field:mantle.approval.ApprovalDecision.approverViaEnumId"/>
+        <link type="implements" artifact="field:mantle.approval.ApprovalDecision.reason"/>
+    </statement>
+    <statement id="dnp27">
+        <text>Who made or changed the record is known, so that they do not approve it.</text>
+        <link type="designs" ref="story/ApproveRequests#atklo"/>
+        <link type="implements" artifact="entity:mantle.approval.ApprovalContributor"/>
+        <link type="implements" artifact="field:mantle.approval.ApprovalContributor.isCreator"/>
+    </statement>
+    <statement id="djk8p">
+        <text>If nobody could decide a step, it is kept who gave it to whom and why.</text>
+        <link type="designs" ref="story/ApproveRequests#a0uxw"/>
+        <link type="implements" artifact="entity:mantle.approval.ApprovalStepAssignment"/>
+        <link type="implements" artifact="field:mantle.approval.ApprovalStepAssignment.reason"/>
+    </statement>
+</data-concept>

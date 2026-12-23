@@ -45,6 +45,7 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
     </service>
 
+    <!-- hemp: mr-mantle:process/RunPeriodCalculation -->
     <service verb="preview" noun="Run" allow-remote="false">
         <description>Calculate a period run without posting (ACCOUNTING_GL_POST): its kind's results for the
             organization's open period, stored with the version of the calculation; an earlier preview of the same kind
@@ -92,6 +93,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="results" from="found.results"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/RunPeriodCalculation -->
     <service verb="post" noun="Run" allow-remote="false">
         <description>Post a previewed period run (ACCOUNTING_GL_POST) through its kind's posting service, under the
             run's lock and in an open period, when its kind calculates the same results again (RUN_CHANGED otherwise) and

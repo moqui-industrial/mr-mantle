@@ -74,6 +74,7 @@ along with this software (see the LICENSE.md file). If not, see
             if (nameOut?.matchList?.length) hasDuplicates = true
         ]]></script></actions>
     </service>
+    <!-- hemp: mr-mantle:process/MergeParties -->
     <service verb="find" noun="PartyDuplicateMatches" authenticate="anonymous-view"><!-- read only: Marble's Find Duplicates renders it; find#PartyDuplicates sets the flags from it -->
         <description>The parties that may be duplicates of a party, each with what matched; read only (find#PartyDuplicates
             runs it and sets the hasDuplicates and lastDupCheckDate flags of the party and those it matched). Reasons, each a matchType on the record:
@@ -217,6 +218,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/MergeParties -->
     <service verb="find" noun="PartyDuplicates" authenticate="anonymous-all"><!-- called async in job check#AllPartyDuplicates -->
         <description>The parties that may be duplicates of a party, each with what matched (find#PartyDuplicateMatches), and
             the hasDuplicates and lastDupCheckDate flags of the party and those it matched set again; a personal contact, or a
@@ -456,6 +458,7 @@ along with this software (see the LICENSE.md file). If not, see
             otherPartyIdList = notDuplicateList.map((row) => row.otherPartyId)
         ]]></script></actions>
     </service>
+    <!-- hemp: mr-mantle:process/MergeParties -->
     <service verb="mark" noun="PartyNotDuplicate">
         <description>
             Records that two directory parties are not duplicates (one PartyNotDuplicate row for the pair, whichever comes
@@ -808,6 +811,7 @@ along with this software (see the LICENSE.md file). If not, see
             </iterate>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/MergeParties -->
     <service verb="check" noun="PartyMerge" read-only="true">
         <description>Whether the caller may merge fromPartyId into toPartyId, as merge#Parties' guards would decide, without failing
             (mantle/party/PartyMerge.js; impl-sales P3, X15): allowed, how the caller is admitted (system, contactAdmin, owner,
@@ -832,6 +836,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="message" from="found.message"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/MergeParties -->
     <service verb="merge" noun="Parties">
         <description>Merges fromPartyId into toPartyId: the merged party is disabled (mergedToPartyId) and its contact information,
             roles, relationships, documents and history move to the kept one. The guards are here, so every caller meets them

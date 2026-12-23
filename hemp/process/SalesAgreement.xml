@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Bring a customer agreement into effect" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/ManageParties#abn9j"/>
+    <link type="designs" ref="story/BusinessByTheClock#a0m31"/>
+    <link type="implements" artifact="service:mantle.party.SalesAgreementServices.create#SalesAgreement"/>
+    <link type="implements" artifact="service:mantle.party.SalesAgreementServices.store#SalesAgreement"/>
+    <link type="implements" artifact="service:mantle.party.SalesAgreementServices.store#AgreementItem"/>
+    <link type="implements" artifact="service:mantle.party.SalesAgreementServices.activate#SalesAgreement"/>
+    <link type="implements" artifact="service:mantle.party.SalesAgreementServices.renew#SalesAgreement"/>
+    <link type="implements" artifact="service:mantle.party.SalesAgreementServices.end#SalesAgreement"/>
+    <link type="implements" artifact="service:mantle.party.SalesAgreementServices.expire#SalesAgreements"/>
+    <trigger>A sales manager agreed on terms and prices with a customer.</trigger>
+    <step id="tpj6m"><text>Keep the agreement as a draft with its parties, products and prices.</text></step>
+    <step id="tr7o2"><text>Bring it into effect only with a customer, someone who signs for them and dates in
+        order.</text></step>
+    <step id="tewbk"><text>After that change only its name and text, and its end to a later day.</text></step>
+    <step id="t4efc"><text>While it is in effect, its prices are the customer's prices.</text></step>
+    <step id="t4v22"><text>Renew it as a new draft that starts where this one ends.</text></step>
+    <step id="t0vpw"><text>Each day end the agreements whose time is over; from then on their prices are not
+        used.</text></step>
+</process-outline>

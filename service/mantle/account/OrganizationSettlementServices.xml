@@ -55,6 +55,7 @@ along with this software (see the LICENSE.md file). If not, see
             </parameter>
         </out-parameters>
     </service>
+    <!-- hemp: mr-mantle:process/MoveMoney -->
     <service verb="preview" noun="OrganizationSettlement" allow-remote="false">
         <description>Review the net payment that settles what two organizations owe each other in a currency, through a day
             (thruDate; all of it without one), in full or for a chosen amount; retained for thirty minutes for its user to
@@ -112,6 +113,7 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/MoveMoney -->
     <service verb="create" noun="OrganizationSettlement" allow-remote="false">
         <description>Confirm a retained settlement review: plan it again under a lock of both organizations and create its one
             delivered payment (PtOrgSettlement) through mantle.account.PaymentServices.create#Payment, whose posting clears the
@@ -162,6 +164,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="!canReadLedger"><set field="acctgTransIds" from="null"/></if>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/MoveMoney -->
     <service verb="reverse" noun="OrganizationSettlement" allow-remote="false">
         <description>Void a delivered settlement between two organizations: the postings of both books are reversed and what it
             paid is due again. Refuses a user without payment authority in both organizations, a payment that is not a

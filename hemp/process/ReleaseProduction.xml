@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Create and release a production order" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>A production order is a production run: a work effort with its lines and operations.</description>
+    <link type="designs" ref="story/MakeProducts#artey"/>
+    <link type="designs" ref="story/MakeProducts#aheji"/>
+    <link type="designs" ref="story/MakeProducts#a2b97"/>
+    <link type="designs" ref="story/MakeProducts#ac3n3"/>
+    <link type="designs" ref="story/MakeProducts#ah2gt"/>
+    <link type="designs" ref="story/DefineProduction#ax1qn"/>
+    <link type="implements" artifact="service:mantle.work.ProductionServices.create#ProductionOrder"/>
+    <link type="implements" artifact="service:mantle.work.ProductionServices.release#ProductionOrder"/>
+    <link type="implements" artifact="service:mantle.work.ProductionServices.transition#ProductionOrder"/>
+    <link type="implements" artifact="service:mantle.work.ProductionServices.substitute#ProductionMaterial"/>
+    <link type="implements" artifact="service:mantle.work.ProductionPlanningServices.schedule#ProductionOperation"/>
+    <link type="implements" artifact="service:mantle.work.ProductionServices.cancel#ProductionOrder"/>
+    <trigger>A planner orders a product to be made.</trigger>
+    <step id="twnr4"><text>Create the order with a line for the output, for each component of the released method
+        and for each by-product.</text></step>
+    <step id="ta2dv"><text>On release, refuse when the method was released anew since, or work the lines out again
+        for another review.</text></step>
+    <step id="t12c8"><text>Refuse when components are short, unless a supervisor or the organization's rules allow
+        to start with what is there; the short lines stay blocked.</text></step>
+    <step id="tlrmr"><text>Put a substitute the method allows in the place of a component that is short, when a
+        supervisor agrees.</text></step>
+    <step id="tjbar"><text>Create the operations, and fix the lines, the standard cost and the inspections for this
+        order.</text></step>
+    <step id="twoyl"><text>Plan an operation at its work center or an alternate; what conflicts with the calendar,
+        the capacity or another operation needs a supervisor.</text></step>
+    <step id="t2olv"><text>Cancel an order nothing was recorded for. Otherwise return what was issued, or finish it
+        with what is left as a loss.</text></step>
+</process-outline>

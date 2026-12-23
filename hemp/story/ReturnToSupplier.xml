@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-story title="Buyer returns products to their supplier"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>Products that are faulty, wrong or too many, from the receipt they came with to the supplier's
+        credit.</description>
+    <activity id="a8l29" actors="Buyer">
+        <action>finds the receipt and the order the products came with</action>
+    </activity>
+    <activity id="a3c16" actors="Buyer Supplier">
+        <action>agree on the return, and on a credit or a replacement</action>
+    </activity>
+    <activity id="afhmo" actors="Buyer">
+        <condition>When the supplier agrees</condition>
+        <action>authorizes the return with the supplier's return number</action>
+    </activity>
+    <activity id="aia9d" actors="Stocker">
+        <action>takes the products for the return out of stock</action>
+    </activity>
+    <activity id="avskd" actors="ShipmentClerk">
+        <action>ships them to the supplier</action>
+    </activity>
+    <activity id="a95p9" actors="Buyer">
+        <condition>If the supplier replaces the products</condition>
+        <action>orders the replacement</action>
+    </activity>
+    <activity id="a7w4x" actors="PayablesClerk" detail="story/PayBills">
+        <condition>If the supplier gives a credit</condition>
+        <action>records it against the bill</action>
+    </activity>
+</process-story>

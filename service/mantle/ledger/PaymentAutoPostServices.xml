@@ -14,6 +14,7 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
 
+    <!-- hemp: mr-mantle:process/PostFromWork -->
     <service verb="post" noun="Payment">
         <in-parameters>
             <parameter name="paymentId" required="true"/>
@@ -476,6 +477,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/PostFromWork -->
     <service verb="post" noun="PaymentApplication">
         <description>If payment was posted as unapplied then post to consider it applied in the GL.</description>
         <in-parameters><parameter name="paymentApplicationId" required="true"/></in-parameters>
