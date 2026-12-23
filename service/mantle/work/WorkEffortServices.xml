@@ -144,7 +144,7 @@ along with this software (see the LICENSE.md file). If not, see
                     in-map="{rootWorkEffortId:workEffort.rootWorkEffortId, parentWorkEffortId:workEffort.parentWorkEffortId}"/>
             <if condition="ec.message.hasError()"><return/></if>
             <!-- <log level="warn" message="Cloning ${baseWorkEffortId} to ${workEffort.workEffortId}"/> -->
-            <entity-create value-field="workEffort"/>
+            <script>ec.resource.script(workAccess).createCopy(workEffort)</script>
             <set field="workEffortId" from="workEffort.workEffortId"/>
 
             <if condition="copyAssetAssign">

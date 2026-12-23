@@ -480,6 +480,20 @@ function copiedItems(items) {
         (info.isClient || hidden.includes(row.workEffortId) || ["WevRestricted", "WevConfidential"].includes(row.visibilityEnumId))
     return rows.filter(row => !restricted(row) || taskSeen(row.workEffortId))
 }
+/* stores the row of a copy (clone#WorkEffort), within the user's filters but for an item copied with the project or task above it,
+ * which requireCopy answered for: a new project is not among those the user sees until its parties are on it */
+function createCopy(row) {
+    if (entityLib.personCall() || row.workEffortTypeEnumId === "WetProject" || !(row.rootWorkEffortId || row.parentWorkEffortId)) {
+        row.create()
+        return
+    }
+    const wasDisabled = ec.artifactExecution.disableAuthz()
+    try {
+        row.create()
+    } finally {
+        if (!wasDisabled) ec.artifactExecution.enableAuthz()
+    }
+}
 /* the parties (rows of WorkEffortParty) of a work effort (baseWorkEffortId) that come with its copy (workEffortId): on a project
  * and the work in it those already on the project and those the user may put on it (mayPutOn); the others are left out. All of
  * them in a copy within the same project or of other work, and in a call with no user. */
@@ -579,6 +593,7 @@ function requireCopy(workEffortId, p) {
     managesUnprojected,
     requireRunCreate,
     copiedItems,
+    createCopy,
     copiedParties,
     partiesLeftOut
 })

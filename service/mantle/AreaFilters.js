@@ -186,18 +186,24 @@ function projects() {
 }
 
 // What project staff may create, for the write map of projects(): new work is in none of its lists yet. As WorkAccess.js
-// requireCreate says for a task: an item of a project the user works in, whatever its visibility, and a personal task; and
-// for one who manages projects, a project, its copied items or a task of an organization of theirs.
+// requireCreate and requireProjectCreate say: an item of a project the user works in, whatever its visibility, and a personal
+// task; and for one who manages projects, an item of any project they see, and a project or a task of no project of an
+// organization of theirs, but no maintenance work or production run, as in projects().
 function projectsNew() {
     const info = ec.service.sync().name("mantle.work.ProjectServices.get#VisibleProjectInfo").disableAuthz().call()
     const me = ec.user.userAccount?.partyId
     if (!info || !me || info.isClient) return {workEffortId: []}
     const organizations = {organizationPartyId: Array.from(info.orgIds || [])}
+    const task = {workEffortTypeEnumId: "WetTask", rootWorkEffortId: null}
     const rows = [
         {rootWorkEffortId: Array.from(new Set([...(info.memberProjectIds || []), ...(info.managedProjectIds || [])]))},
-        all({workEffortTypeEnumId: "WetTask", rootWorkEffortId: null, ownerPartyId: me}, any({organizationPartyId: null}, organizations))
+        all({...task, ownerPartyId: me}, any({organizationPartyId: null}, organizations))
     ]
-    if (ec.user.hasPermission("PROJECT_MANAGE")) rows.push(organizations)
+    if (ec.user.hasPermission("PROJECT_MANAGE")) rows.push(
+        {rootWorkEffortId: Array.from(info.visibleProjectIds || [])},
+        all({workEffortTypeEnumId: "WetProject", rootWorkEffortId: null}, organizations),
+        all(task, except("purposeEnumId", ["WepMaintenance", "WepProductionRun"]), organizations)
+    )
     return any(...rows)
 }
 
