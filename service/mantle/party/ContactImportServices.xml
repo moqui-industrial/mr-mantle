@@ -646,10 +646,7 @@ along with this software (see the LICENSE.md file). If not, see
                     `Address ${n} - City`, `Address ${n} - PO Box`, `Address ${n} - Region`, `Address ${n} - Postal Code`,
                     `Address ${n} - Country`, `Address ${n} - Extended Address`)
                 for (let n = 1; n <= slots('websites'); n++) header.push(`Website ${n} - Label`, `Website ${n} - Value`)
-                const quote = (value) => {
-                    const textValue = value == null ? '' : String(value)
-                    return /[",\r\n]/.test(textValue) ? `"${textValue.replace(/"/g, '""')}"` : textValue
-                }
+                const quote = ec.resource.script('component://mr-mantle/service/mantle/product/CatalogCsv.js').cell
                 const lines = [header.map(quote).join(',')]
                 for (const contact of contacts) {
                     const labels = ['* myContacts'].concat(contact.isFavorite ? ['* starred'] : [], contact.groupNames)

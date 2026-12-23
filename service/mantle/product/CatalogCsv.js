@@ -93,11 +93,20 @@ function validateUtf8(bytes) {
     }
     return true
 }
-const quote = v => {
-    let s = String(v ?? "")
-    if (/^[=+@-]/.test(s)) s = "'" + s
-    return '"' + s.replace(/"/g, '""') + '"'
+/* A cell of a CSV a person may open in a spreadsheet, for every export (ASVS 1.2.10): text the spreadsheet would read as a
+   formula (starting =, +, -, @, a tab or a carriage return) behind an apostrophe, but not a plain number, nor a telephone
+   number, whose signs and digits alone run nothing and which another program reads back. Quoted when it holds a comma, a
+   quote or a line break. A file whose bytes a bank or a tax office defines writes its own. */
+const PLAIN = /^(?:-?\d+(?:\.\d+)?|\+?[\d ().-]*\d)$/
+const guarded = value => {
+    const text = String(value ?? "")
+    return /^[=+\-@\t\r]/.test(text) && !PLAIN.test(text) ? "'" + text : text
 }
+function cell(value) {
+    const text = guarded(value)
+    return /[",\r\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text
+}
+const quote = value => '"' + guarded(value).replace(/"/g, '""') + '"'
 function csv(headers, rows) {
     return (
         "\ufeff" +
@@ -107,4 +116,4 @@ function csv(headers, rows) {
         "\r\n"
     )
 }
-;({parse, csv, validateUtf8})
+;({parse, csv, cell, quote, validateUtf8})
