@@ -133,8 +133,9 @@ function lockShipmentsOf(orderId) {
 }
 // A sales order: every part sold by an internal organization to an outside party. Scoped, one of the user's organizations
 // sells it; a missing order, a purchase order and another organization's are refused alike (RECORD_UNAVAILABLE).
+const orderUnavailable = orderId => denied("RECORD_UNAVAILABLE", "Order " + (orderId || "") + " is not available")
 function orderOf(orderId, options = {}) {
-    const unavailable = () => denied("RECORD_UNAVAILABLE", "Order " + (orderId || "") + " is not available")
+    const unavailable = () => orderUnavailable(orderId)
     if (blank(orderId)) unavailable()
     if (options.lock) lockShipmentsOf(orderId)
     const order = options.lock ? find(ORDER, {orderId}).forUpdate(true).one() : one(ORDER, {orderId})
@@ -566,7 +567,14 @@ function save(p, ask = true) {
     else {
         // a customer contact's own order: unscoped, then checked as theirs
         so = orderOf(orderId, {lock: true, scoped: false})
-        if (!customerSide(so)) denied("PERMISSION_DENIED", "ORDER_CHANGE_REQUEST is required")
+        if (!customerSide(so)) {
+            // who does not see the order is told no more than for one that does not exist
+            if (!sales().seesOrder(orderId)) {
+                if (!hasAny(readPermissions)) orderUnavailable(orderId)
+                orderOf(orderId)
+            }
+            denied("PERMISSION_DENIED", "ORDER_CHANGE_REQUEST is required")
+        }
     }
     if (existing && !existing.own && !staff && !salesFiler) denied("PERMISSION_DENIED", "ORDER_CHANGE_REQUEST is required")
     const kind = text(p.orderChangeKindEnumId) || existing?.kind
@@ -578,7 +586,11 @@ function save(p, ask = true) {
               orderId,
               kind,
               lines: p.lines || [],
-              reason: p.reason || null
+              reason: p.reason || null,
+              part: Object.fromEntries(
+                  ["orderPartSeqId", "addressContactMechId", "shipmentMethodEnumId", "carrierPartyId"].map(name => [name, text(p[name])])
+              ),
+              customerConsentRef: text(p.customerConsentRef)
           })
         : null
     if (operation?.old) return lib.previous(operation)

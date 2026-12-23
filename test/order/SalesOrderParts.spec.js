@@ -467,6 +467,15 @@ feature(
             })
             const agent = propose(state.agent, 4)
             const outsider = propose(state.outsider, 4)
+            const missing = propose(state.outsider, 4, {orderId: "SOT_MISSING", expectedOrderRevision: 1})
+            const keyed = kind =>
+                Object.assign({operationKey: "sot-propose-key", orderChangeKindEnumId: kind, lines: [], orderPartSeqId: "01"})
+            const asked = propose(state.agent, 4, Object.assign(keyed("OckShipMethod"), {shipmentMethodEnumId: "ShMthNextDay"}))
+            const askedAgain = propose(
+                state.agent,
+                4,
+                Object.assign(keyed("OckShipMethod"), {shipmentMethodEnumId: "ShMthSecondDay"})
+            )
             const options = username => run(username, "mantle.order.OrderChangeServices.get#OrderChangeOptions", {orderId})
             const noRevision = propose(state.sales, 4, {expectedOrderRevision: null})
             const stale = propose(state.sales, 4, {expectedOrderRevision: 1})
@@ -477,6 +486,10 @@ feature(
                 afterNoPolicy,
                 agent,
                 outsider,
+                missing,
+                orderId,
+                asked,
+                askedAgain,
                 noRevision,
                 stale,
                 beforeApplied,
@@ -497,7 +510,12 @@ feature(
             r.agent.outcome === "waiting"
             r.agent.reason.includes("SALES_APPROVE")
             r.waiting.statusId === "ReqSubmitted"
-            code(r.outsider) === "PERMISSION_DENIED"
+            // an order that is not there for the user reads as one that does not exist
+            code(r.outsider) === "RECORD_UNAVAILABLE"
+            r.outsider.error.split(r.orderId).join("SOT_MISSING") === r.missing.error
+            // the same key with another method is another request
+            r.asked.error === ""
+            code(r.askedAgain) === "OPERATION_KEY_CONFLICT"
             code(r.noRevision) === "REVISION_REQUIRED"
             code(r.stale) === "STALE_ORDER"
             r.beforeApplied === 5
