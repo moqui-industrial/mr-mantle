@@ -145,7 +145,8 @@ const skipTexts = {
     COOLDOWN: "Enrolled again too soon after the last time",
     NO_STEPS: "The automation has no steps",
     NOT_ELIGIBLE: "Not eligible for the topic",
-    PARTY_UNAVAILABLE: "Not a person an automation sends to"
+    PARTY_UNAVAILABLE: "Not a person an automation sends to",
+    WAITING: "Waits for the automation's next run"
 }
 
 const {text, blank, statusText, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
@@ -293,44 +294,20 @@ const ownerText = userId => {
     const account = userId ? one("moqui.security.UserAccount", {userId}) : null
     return account ? account.userFullName || account.username || userId : "its owner"
 }
-// body(problem) signed in as the automation's owner (activatedByUserId) with authorization off for the run's own writes, the user
-// before it put back after; problem is why the owner cannot run it now (null when they can). A user who is the owner already is not
-// signed in again.
+// body(problem) as the automation's owner (activatedByUserId) with authorization off for the run's own writes, in a scope of
+// their login (EntityLib.js inLogin), so whoever runs it, a person in a request or the job, stays signed in as they are; problem
+// is why the owner cannot run it now (null when they can), and one who cannot sign in has body(problem) run as the caller. A
+// user who is the owner already is not signed in again.
 function asOwner(automation, body) {
     const ownerUserId = automation.activatedByUserId || null
     if (ownerUserId && ec.user.userId === ownerUserId)
         return withoutAuthz(() => body(withoutAuthz(() => ownerProblem(automation))))
-    const previous = ec.user.username || null
-    const account = ownerUserId ? one("moqui.security.UserAccount", {userId: ownerUserId}) : null
-    // the login gate refuses a disabled or terminated account; its error is kept off the run's messages
-    let signedIn = false
-    ec.message.pushErrors()
-    try {
-        signedIn = !!account && ec.user.internalLoginUser(account.username) === true && ec.user.userId === ownerUserId
-    } finally {
-        ec.message.clearErrors()
-        ec.message.popErrors()
-    }
-    try {
-        const problem = !ownerUserId
-            ? "has no owner: activate it again"
-            : !signedIn
-              ? "cannot sign in"
-              : withoutAuthz(() => ownerProblem(automation))
-        return withoutAuthz(() => body(problem && "Its owner " + ownerText(ownerUserId) + " " + problem))
-    } finally {
-        // back to the user before the run, or none: an owner never outlives the run. logoutLocal, as logoutUser would mark the
-        // owner's account logged out and end their own sessions at every run
-        ec.message.pushErrors()
-        try {
-            if (previous) {
-                if (ec.user.username !== previous) ec.user.internalLoginUser(previous)
-            } else if (ec.user.userId) ec.user.logoutLocal()
-        } finally {
-            ec.message.clearErrors()
-            ec.message.popErrors()
-        }
-    }
+    const told = problem => body(problem && "Its owner " + ownerText(ownerUserId) + " " + problem)
+    return lib.inLogin(
+        ownerUserId,
+        () => withoutAuthz(() => told(ownerProblem(automation))),
+        () => withoutAuthz(() => told(ownerUserId ? "cannot sign in" : "has no owner: activate it again"))
+    )
 }
 function withoutAuthz(body) {
     const disabled = ec.artifactExecution.disableAuthz()
@@ -1277,15 +1254,19 @@ function enrollParty(p) {
     // rechecks the event and owner in this transaction. The editor's grant ends at the identity switch.
     if (event.statusId === "AseFiled")
         asOwner(automation, problem => {
-            if (problem) return pauseFor(automation, problem)
+            // an agent's run narrows the owner's check by what its user turned off for agents: that pauses nothing, and the
+            // event waits for the job
+            if (problem) return ec.user.agentId ? null : pauseFor(automation, problem)
             return call(SERVICES + "admit#SourceEvent", {automationSourceEventId: event.automationSourceEventId})
         })
     const after = one(EVENT, {automationSourceEventId: event.automationSourceEventId})
+    // one still filed (the automation paused here, or an agent's run) is admitted by the job once the automation runs
+    const reasonCode = after.reasonCode || (after.statusId === "AseFiled" ? "WAITING" : null)
     return {
         automationSourceEventId: after.automationSourceEventId,
         admitted: after.statusId === "AseAdmitted",
-        reasonCode: after.reasonCode || null,
-        reasonText: after.reasonCode ? reasonText(after.reasonCode) : "",
+        reasonCode,
+        reasonText: reasonText(reasonCode),
         automationEnrollmentId: after.automationEnrollmentId || null,
         alreadyFiled: !filed.created
     }

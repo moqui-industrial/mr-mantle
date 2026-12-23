@@ -29,7 +29,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="get" noun="ContactObjectTags">
         <description>The cards of a contact book for CardDAV: each current member the user may see, by its name (davName,
             else partyId.vcf), with an entity tag over the rows its vCard is made of (the party, person or organization,
-            contact mechanisms, relationships, face images, the book membership), and the book's ctag; or, for a projected collection, the
+            contact mechanisms, relationships, face images, the book membership), and the book's ctag; an employee's private data
+            left out of the user's card (PersonPrivacy.js) is left out of its tag too; or, for a projected collection, the
             cards of partyIdList (not disabled), named partyId.vcf, with collectionId in its ctag. No access check: the callers
             check the book or the projection's owner.</description>
         <in-parameters>
@@ -63,6 +64,9 @@ along with this software (see the LICENSE.md file). If not, see
             objectList = []
             const ids = Array.from(new Set(members.map((row) => row.partyId)))
             if (!ids.length) { ctag = hash(`${projected ? collectionId : contactBookId}|empty`); return }
+            // whose private data the card leaves out: a part of the tag, so a device fetches the card again when that changes
+            const {privateFields, contactPrivacy} = ec.resource.script('component://mr-mantle/service/mantle/party/PersonPrivacy.js')
+            const privacy = contactPrivacy(ids)
             const stamps = new Map()
             const add = (id, value) => { if (!stamps.has(id)) stamps.set(id, []); stamps.get(id).push(millis(value)) }
             // the fields the card is made of, so two changes in one millisecond still change the tag
@@ -70,8 +74,9 @@ along with this software (see the LICENSE.md file). If not, see
                 'personalTitle', 'suffix', 'nickname', 'birthDate'], 'mantle.party.Organization': ['organizationName']}
             for (const [entity, fields] of Object.entries(partyFields))
                 for (const row of Array.from(ec.entity.find(entity).condition(cf.makeCondition('partyId', 'in', ids)).list()))
-                    add(row.partyId, fields.map((field) => String(row[field] ?? '')).concat(millis(row.lastUpdatedStamp)).join('~'))
-            const mechs = Array.from(ec.entity.find('mantle.party.contact.PartyContactMech').condition(cf.makeCondition('partyId', 'in', ids)).list())
+                    add(row.partyId, fields.map((field) => privacy.limits(row.partyId) && privateFields.includes(field) ? 'left-out' : String(row[field] ?? ''))
+                            .concat(millis(row.lastUpdatedStamp)).join('~'))
+            const mechs = privacy.shown(ec.entity.find('mantle.party.contact.PartyContactMech').condition(cf.makeCondition('partyId', 'in', ids)).list())
             const mechOwners = new Map()
             for (const row of mechs) {
                 add(row.partyId, `${row.contactMechId}~${row.contactMechPurposeId}~${millis(row.thruDate)}~${millis(row.lastUpdatedStamp)}`)

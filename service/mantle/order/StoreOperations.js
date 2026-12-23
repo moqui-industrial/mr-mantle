@@ -1053,12 +1053,11 @@ function getStoreCustomer(p) {
     const cartOrders = orders.filter(order => order.statusId === "OrderOpen")
     const cartData = cartFacts(cartOrders.map(o => o.orderId), storeIds)
     const carts = cartOrders.map(order => cartRow(order, cartData))
-    const addresses = Array.from(
-        find("mantle.party.contact.PartyContactMechPostalAddress", {partyId})
-            .conditionDate("fromDate", "thruDate", ec.user.nowTimestamp)
-            .limit(limits.detail)
-            .list()
-    ).map(row => ({
+    // without the private contacts of a customer who is an employee (party/PersonPrivacy.js)
+    const {shownContacts} = ec.resource.script("component://mr-mantle/service/mantle/party/PersonPrivacy.js")
+    const contacts = query =>
+        shownContacts(query.conditionDate("fromDate", "thruDate", ec.user.nowTimestamp).limit(limits.detail).list())
+    const addresses = contacts(find("mantle.party.contact.PartyContactMechPostalAddress", {partyId})).map(row => ({
         contactMechId: row.contactMechId,
         purposeText: enumText(row.contactMechPurposeId) || row.contactMechPurposeId || "",
         addressText: [row.address1, row.address2, row.city, row.stateProvinceGeoId, row.postalCode, row.countryGeoId]
@@ -1084,12 +1083,9 @@ function getStoreCustomer(p) {
                     .join(" ") || "Payment method"
         }
     })
-    const emails = Array.from(
-        find("mantle.party.contact.PartyContactMechInfo", {partyId, contactMechTypeEnumId: "CmtEmailAddress"})
-            .conditionDate("fromDate", "thruDate", ec.user.nowTimestamp)
-            .limit(5)
-            .list()
-    ).map(row => row.infoString)
+    const emails = contacts(find("mantle.party.contact.PartyContactMechInfo", {partyId, contactMechTypeEnumId: "CmtEmailAddress"}))
+        .slice(0, 5)
+        .map(row => row.infoString)
     const requests = requestRows(requestIdsOf(s, storeIds, partyId).slice(0, limits.detail))
     const returnIds = unique(
         Array.from(

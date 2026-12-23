@@ -671,3 +671,19 @@ feature("search#Universal limits the active organization filter with no active o
         opal == ["RV-O1", "RV-O2", "RV-R1", "RV-T1", "RV-T2", "RV_WP1"]
     },
 })
+
+feature("who sees a party reads its attachments by their place in its folder, whatever another party's slot is numbered", {
+    when() {
+        const location = (partyId) => `dbresource://mantle/content/party/${partyId}/content_RV_FILE/file.txt`
+        call("create#mantle.record.RecordContent", { recordContentId: "RV_FILE", recordEntityName: "mantle.party.Party", recordId: "RV_ORG",
+                contentTypeEnumId: "PcntUserDefined", contentLocation: location("RV_ORG") })
+        call("create#mantle.party.PartyContent", { partyContentId: "RV_FILE", partyId: "RV_ORG2", partyContentTypeEnumId: "PcntIdentityDocument",
+                contentLocation: location("RV_ORG2") })
+        return { attachment: as("rv.opal", () => call(`${COMM}.get#RecordLinkInfo`, { recordEntityName: "mantle.party.Party",
+                recordId: "RV_ORG", checkOnly: true, recordFile: "content_RV_FILE" })) }
+    },
+    then({ attachment }) {
+        attachment.fileRule == true
+        attachment.recordVisible == true
+    },
+})

@@ -52,7 +52,8 @@ along with this software (see the LICENSE.md file). If not, see
         <description>The organization's posted ledger lines by account and book day with opening and running balances, at
             most 10,000 lines. Refuses a user without report read, an account, facility or cost centre outside the
             organization, a unit that is not a currency, a date range that does not increase and a ledger over 10,000
-            lines.</description>
+            lines. A reader without PAYROLL_VIEW gets an account's payroll lines in each currency as one "Payroll" line
+            before its other lines, so its balances add up and none of them tells a payroll line's amount.</description>
         <implements service="mantle.ledger.FinanceReportServices.define#ReportOptions"/>
         <out-parameters>
             <parameter name="reportRows" type="List"/>

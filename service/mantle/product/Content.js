@@ -7,14 +7,11 @@ const find = (n, p = {}) => helper().find(n, p),
     call = (n, p = {}) => helper().call(n, p),
     ms = v => helper().ms(v),
     pick = (p, f) => helper().pick(p, f)
+const personCall = () => ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js").personCall()
+// what an editor gives of a document, and with it what translations and sized images record of the one they came from
+const editable = ["description", "locale", "productStoreId", "productFeatureId", "fromDate", "thruDate", "sequenceNum"]
 const metadata = [
-    "description",
-    "locale",
-    "productStoreId",
-    "productFeatureId",
-    "fromDate",
-    "thruDate",
-    "sequenceNum",
+    ...editable,
     "sourceProductContentId",
     "sourceProductCategoryContentId",
     "reviewedSourceRevision",
@@ -152,13 +149,41 @@ function get(p, edit = false, lock = false) {
     const a = access(Object.assign({}, p, {[c.owner]: row[c.owner]}), edit)
     return {row: map(row), c, a}
 }
+// A file's name as one name in its folder (RecordContent.js fileName), without the path an upload may give with it
 function safeName(name) {
-    return (
-        String(name || "document.txt")
-            .split(/[\\/]/)
-            .at(-1)
-            .replace(/[\x00-\x1f#?]/g, "_") || "document.txt"
-    )
+    const last = String(name || "")
+        .split(/[\\/]/)
+        .at(-1)
+    return ec.resource.script("component://mr-mantle/service/mantle/record/RecordContent.js").fileName(last || "document.txt")
+}
+// The feature and store a document is limited to are ones the editor reads (a: access's answer).
+function requireLinks(p, a) {
+    if (p.productFeatureId) {
+        const feature = one("mantle.product.feature.ProductFeature", {productFeatureId: p.productFeatureId})
+        if (!feature || (!a.systemAdmin && !a.ownerPartyIds.includes(feature.ownerPartyId || "_NA_")))
+            throw new Error("Content feature is not available")
+    }
+    if (p.productStoreId) {
+        const store = one("mantle.product.store.ProductStore", {productStoreId: p.productStoreId})
+        if (!store || (!a.systemAdmin && !a.organizationPartyIds.includes(store.organizationPartyId)))
+            throw new Error("Content store is not available")
+    }
+}
+// A person's own call (EntityLib.personCall) of ProductServices' create#, update# and save#...File of a kind of record (config)
+// asks this first, from the service's actions: the document is of a record whose content they edit, as store#CatalogContent
+// asks, and the feature and store it is limited to are ones they read.
+function requireEdit(p, kind) {
+    if (!personCall()) return
+    const named = Object.assign({}, p, {recordKind: kind})
+    const a = named[config(named).id] ? get(named, true).a : access(named, true)
+    if (!a.owner) throw new Error("Choose a catalog record")
+    requireLinks(named, a)
+}
+// What a new document takes from the call: on a person's what an editor gives, its author being the caller; a service's all.
+function given(p, kind) {
+    if (!personCall()) return p
+    const c = config({recordKind: kind})
+    return pick(p, [...editable, c.type, c.owner, "contentLocation"])
 }
 function retainConflict(row, c, p, currentRevision) {
     const id = ec.entity.sequencedIdPrimary("mantle.product.ContentEditConflict", 0, 50),
@@ -213,7 +238,8 @@ function update(p, category = false) {
     const dated = Object.assign({}, row, pick(p, ["fromDate", "thruDate"]))
     if (dated.fromDate && dated.thruDate && ms(dated.thruDate) <= ms(dated.fromDate))
         throw new Error("Content end must follow its start")
-    const data = Object.assign(pick(p, [...metadata, c.type, "contentLocation"]), {[c.id]: row[c.id]}),
+    const fields = personCall() ? editable : metadata
+    const data = Object.assign(pick(p, [...fields, c.type, "contentLocation"]), {[c.id]: row[c.id]}),
         file = p.contentFile,
         hasFile = file && file.size > 0
     if (hasFile && !owned(row, c)) {
@@ -371,18 +397,7 @@ function store(p, translation = false) {
         old = p[c.id] ? get(p, true) : null,
         a = old?.a || access(p, true)
     if (!a.owner) throw new Error("Choose a catalog record")
-    const allowed = translation
-            ? metadata
-            : metadata.filter(
-                  f =>
-                      ![
-                          "sourceProductContentId",
-                          "sourceProductCategoryContentId",
-                          "reviewedSourceRevision",
-                          "reviewedByUserId",
-                          "reviewedDate"
-                      ].includes(f)
-              ),
+    const allowed = translation ? metadata : editable,
         data = Object.assign(
             pick(p, [
                 ...allowed,
@@ -429,16 +444,7 @@ function store(p, translation = false) {
         }
         data.contentLocation = location
     }
-    if (p.productFeatureId) {
-        const feature = one("mantle.product.feature.ProductFeature", {productFeatureId: p.productFeatureId})
-        if (!feature || (!a.systemAdmin && !a.ownerPartyIds.includes(feature.ownerPartyId || "_NA_")))
-            throw new Error("Content feature is not available")
-    }
-    if (p.productStoreId) {
-        const store = one("mantle.product.store.ProductStore", {productStoreId: p.productStoreId})
-        if (!store || (!a.systemAdmin && !a.organizationPartyIds.includes(store.organizationPartyId)))
-            throw new Error("Content store is not available")
-    }
+    requireLinks(p, a)
     if (p.fromDate && p.thruDate && ms(p.thruDate) <= ms(p.fromDate)) throw new Error("Content end must follow its start")
     const out = call("mantle.product.ProductServices." + (old ? "update" : "create") + "#" + c.noun, data)
     return Object.assign({}, out, {contentId: out[c.id] || p[c.id]})
@@ -845,6 +851,8 @@ function execute(op, p) {
     served,
     locationRefusal,
     safeName,
+    requireEdit,
+    given,
     get,
     downloadLocationRefused,
     shopTextTypes,

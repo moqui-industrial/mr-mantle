@@ -33,6 +33,9 @@ spec({
             contactMechTypeEnumId: "CmtEmailAddress",
             infoString: "contact@example.org"
         })
+        // a person names only a contact the party has or had: those given it by a store below had it before
+        for (const name of ["A", "H", "J", "VERIFY"])
+            call("create#" + entity, {...key(name, "EmailOther"), fromDate: now - 2000, thruDate: now - 1000})
     },
     setup() {
         ec.artifactExecution.disableAuthz()

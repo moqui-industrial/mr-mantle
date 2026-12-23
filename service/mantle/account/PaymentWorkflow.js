@@ -931,6 +931,12 @@ function contentQuery(scope) {
         )
     return query
 }
+// Whether the user, who reads the payment, reads what is under name in its content folder (payment/<paymentId>/<name>/...): a
+// check image by the same rule as contentQuery.
+function readsFile(paymentId, name) {
+    const files = ec.resource.script("component://mr-mantle/service/mantle/record/RecordContent.js")
+    return !files.isTypeFolder(P, "PctCheckImage", name) || !!treasury(paymentScope({paymentId}))
+}
 // A payment the user may read, and what they may do with its files: add them (canChange), replace or remove them
 // (not once the payment is posted: contentLocked) and read check images (canReadCheck).
 function access(p) {
@@ -1187,6 +1193,7 @@ const paymentDetail = paymentDetailRead
     broadRead,
     ledgerRead,
     treasury,
+    readsFile,
     paymentContext,
     paymentQuery,
     paymentScope,

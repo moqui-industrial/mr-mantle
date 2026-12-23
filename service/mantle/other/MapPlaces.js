@@ -51,7 +51,9 @@ const access = lib.access
 const PROVENANCE = "mantle.party.contact.GeoPointProvenance"
 const GEO_POINT = "moqui.basic.GeoPoint"
 const DATA_SOURCE = "MANTLE_MAP_CHOICE"
-const PRIVATE_PURPOSES = ["PostalHome"]
+// a home address, named with the other private contacts in party/PersonPrivacy.js
+const {privatePurposes} = ec.resource.script("component://mr-mantle/service/mantle/party/PersonPrivacy.js")
+const PRIVATE_PURPOSES = [privatePurposes.homeAddress]
 // a person's address another user reads: the public work identity's (as People's Employees.js workPurposes)
 const PERSON_BUSINESS_PURPOSES = ["PostalWork"]
 // the address a party's map opens on when no purpose is asked for, before its other addresses

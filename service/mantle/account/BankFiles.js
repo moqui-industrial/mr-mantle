@@ -1,10 +1,12 @@
 // A bank account's payment files (NACHA, Positive Pay), for mantle.account.PaymentMethodServices find#PaymentMethodFiles
 // and get#PaymentMethodFileText. A file holds the payees' account numbers and tells the bank to pay, so reading one, as
 // making, sending and cancelling one, needs payment run approval (PAYMENT_RUN_APPROVE) in the bank account's
-// organization (BankReconciliation.js bank, need runApprove), checked here before any read.
+// organization (BankReconciliation.js bank, need runApprove), checked here before any read. A file that pays payroll is read
+// and sent only with PAYROLL_VIEW too (PayrollOrigin.js requireFile): the list shows another that it is there, with no totals.
 const {one, rows, rowsIn, enumText, statusText, page} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const reconciliation = ec.resource.script("component://mr-mantle/service/mantle/account/BankReconciliation.js")
 const {denied} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const payrollOrigin = ec.resource.script("component://mr-mantle/service/mantle/account/PayrollOrigin.js")
 const FILE = "mantle.account.method.PaymentMethodFile"
 // a message in one of these is over: the file may be sent again (produce#PaymentMethodFileSystemMessage's own rule)
 const ENDED = ["SmsgRejected", "SmsgCancelled", "SmsgError"]
@@ -26,7 +28,8 @@ function list(p) {
         "entryCount",
         "debitAmountTotal",
         "creditAmountTotal",
-        "isCancelled"
+        "isCancelled",
+        "payrollOrigin"
     ]
     const found = page(query().selectFields(fields).orderBy("-fileDate,-paymentMethodFileId"), p, "fileRows", query().count(), {
         pageSize: 20
@@ -44,21 +47,24 @@ function list(p) {
     )
     const bank = one("mantle.account.method.BankAccount", {paymentMethodId: p.paymentMethodId})
     const method = scope.method
+    const payroll = new Set(payrollOrigin.hiddenFileIds(files))
     found.fileRows = files.map(file => {
         const live = messages.filter(m => m.paymentMethodFileId === file.paymentMethodFileId && !ENDED.includes(m.statusId))
         const cancelled = file.isCancelled === "Y"
         const sent = live.some(m => SENT.includes(m.statusId))
+        const masked = payroll.has(file.paymentMethodFileId)
         return {
             paymentMethodFileId: file.paymentMethodFileId,
             fileTypeText: enumText(file.fileTypeEnumId),
             fileDateText: file.fileDate == null ? "" : ec.l10n.format(file.fileDate, "yyyy-MM-dd HH:mm"),
-            entryCount: file.entryCount,
-            debitAmountTotal: file.debitAmountTotal,
-            creditAmountTotal: file.creditAmountTotal,
+            entryCount: masked ? null : file.entryCount,
+            debitAmountTotal: masked ? null : file.debitAmountTotal,
+            creditAmountTotal: masked ? null : file.creditAmountTotal,
             currencyUomId: method?.currencyUomId || null,
             stateText: cancelled ? "Cancelled" : live.length ? statusText(live[live.length - 1].statusId) : "Not sent",
             stateColor: cancelled ? "grey" : sent ? "positive" : live.length ? "info" : "warning",
-            canSend: !cancelled && !live.length && configured.has(file.fileTypeEnumId),
+            canRead: !masked,
+            canSend: !masked && !cancelled && !live.length && configured.has(file.fileTypeEnumId),
             canCancel: !cancelled && !sent
         }
     })
@@ -72,6 +78,7 @@ function text(p) {
     approver(p.paymentMethodId)
     const file = p.paymentMethodFileId ? one(FILE, {paymentMethodFileId: p.paymentMethodFileId}) : null
     if (!file || file.paymentMethodId !== p.paymentMethodId) denied("BANK_FILE_UNAVAILABLE", "The payment file is not available")
+    payrollOrigin.requireFile(file)
     return {fileText: file.fileText || "", fileName: `${file.fileTypeEnumId || "PaymentFile"}-${file.paymentMethodFileId}.txt`}
 }
 

@@ -7,17 +7,21 @@
 // change the party, and a type given here: SLOTS; on one's own party OWN alone; a KEPT type with the permission of who
 // answers for it. A type not listed is a system administrator's, as a role not listed is.
 //
+// Whoever sees the party reads its slots and files, but for the KEPT types (PartyContentReaders.js) and the Constitution,
+// read as ConstitutionServices says; mayRead answers for a row, and inFolder for a file by its place in the party's folder.
+//
 // An organization's Constitution (PcntConstitution) is written by ConstitutionServices alone, which asks
 // ORG_CONSTITUTION_EDIT, checks the document and records the change: these services refuse it whoever calls, and the document
 // is read only from the folder that service writes (constitution). CC0 plus patent grant.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {denied, access, personCall} = lib
 const notes = ec.resource.script("component://mr-mantle/service/mantle/party/PartyNotes.js")
+const readers = ec.resource.script("component://mr-mantle/service/mantle/party/PartyContentReaders.js")
 
 const UPLOADS = ["PcntInternal", "PcntUserDefined"]
 const OWN = ["PcntPrimaryImage", "PcntFaceImage", "PcntBio"]
 const SLOTS = [...OWN, "PcntLogoImage", "PcntVendorShipping", "PcntInvoiceMessageFrom", "PcntInvoiceMessageTo"]
-// the signature printed on checks, and the papers of a person's employment
+// the signature printed on checks, and the papers of a person's employment: who writes each
 const KEPT = {
     PcntPaymentSignaturePrimary: "ACCOUNTING_ADMIN",
     PcntPaymentSignatureSecondary: "ACCOUNTING_ADMIN",
@@ -55,6 +59,29 @@ function requireUploadChange(row) {
     if (!personCall()) return
     requireUpload(row.recordId)
     if (row.userId !== ec.user.userId) notes.requirePartyEdit(row.recordId)
+}
+// Whether the user reads a slot (its PartyContent row) of a party they see.
+function mayRead(row) {
+    if (row.partyContentTypeEnumId !== CONSTITUTION) return readers.readable(row)
+    return (
+        lib.call("mantle.party.ConstitutionServices.check#OrganizationConstitutionAccess", {
+            organizationPartyId: row.partyId
+        })?.canRead === true
+    )
+}
+// Whether the user reads what is under name in the content folder of a party they see (party/<partyId>/<name>/...). A slot is
+// found by its id, whichever party holds it: a merged party's stays in the folder it was saved in. An attachment's folder is
+// named the same way by an id of its own, so a slot counts only when its file is in this folder, or it names none.
+function inFolder(partyId, name) {
+    if (/^constitution$/i.test(name)) return mayRead({partyId, partyContentTypeEnumId: CONSTITUTION})
+    const partyContentId = /^content_(.+)$/i.exec(name)?.[1]
+    if (!partyContentId) return true
+    // a store may read a folder's name in any case
+    const ids = [partyContentId, partyContentId.toUpperCase(), partyContentId.toLowerCase()]
+    const folder = ("/party/" + partyId + "/").toLowerCase()
+    return Array.from(ec.entity.find("mantle.party.PartyContent").condition("partyContentId", "in", ids).disableAuthz().list())
+        .filter(row => !row.contentLocation || String(row.contentLocation).toLowerCase().includes(folder))
+        .every(mayRead)
 }
 // The content types a form offers the user for the party: an attachment's, and the slots they may give it (a system
 // administrator every type but the Constitution).
@@ -119,6 +146,8 @@ function constitution(organizationPartyId) {
     requireSlot,
     requireUpload,
     requireUploadChange,
+    mayRead,
+    inFolder,
     given,
     constitutionFolder,
     isConstitutionFile,
