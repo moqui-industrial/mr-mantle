@@ -1,6 +1,5 @@
 // What an order is compared with before its approval (mantle.order.OrderInfoServices.check#OrderPreApprove): the customer's other orders,
 // counted and summed in the query, so the check takes no longer for a customer with many.
-// hemp: mr-mantle:process/ApproveOrder
 const {find} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 
 // {count, values, sum, squares} of a row of the stats views: how many rows, how many with a value, their sum and that of their squares
