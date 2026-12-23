@@ -463,7 +463,7 @@ function shipToOf(part) {
         contactMechId,
         text: addressText(contactMechId),
         trustLevelEnumId: mech?.trustLevelEnumId || null,
-        trustText: mech?.trustLevelEnumId ? enumText(mech.trustLevelEnumId) : L("Not checked"),
+        trustText: ["", "CmtlNew"].includes(mech?.trustLevelEnumId || "") ? L("Not checked") : enumText(mech.trustLevelEnumId),
         validateMessage: mech?.validateMessage || "",
         correction: correctionOf(part)
     }

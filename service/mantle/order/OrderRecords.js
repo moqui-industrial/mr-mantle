@@ -29,7 +29,7 @@ const confirmations = () => ec.resource.script("component://mr-mantle/service/ma
 const storeOperations = () => ec.resource.script("component://mr-mantle/service/mantle/order/StoreOperations.js")
 const gatewaySends = () => ec.resource.script("component://mr-mantle/service/mantle/account/GatewaySends.js")
 const delays = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderDelays.js")
-const {find, one, rows, denied, ms, access, dateText} = lib
+const {find, one, rows, denied, ms, access} = lib
 const {blank, text, enumText, statusText, rowsIn, unique, dayText, quantityText} = ec.resource.script(
     "component://framework/service/org/moqui/ScriptLib.js"
 )
@@ -53,6 +53,12 @@ const groupBy = (list, field) => {
     const groups = new Map()
     for (const row of list) groups.set(row[field], (groups.get(row[field]) || []).concat(row))
     return groups
+}
+// a moment as an order shows it, in the user's time zone: the day, with the time unless it is midnight
+function dateText(value) {
+    if (value == null || value === "") return ""
+    const shown = ec.l10n.format(new Date(ms(value)), "d MMM yyyy HH:mm")
+    return shown.endsWith(" 00:00") ? shown.slice(0, -6) : shown
 }
 // a quantity, "" for none
 const someText = value => (value == null || toDecimal(value).isZero() ? "" : quantityText(value))
@@ -565,6 +571,12 @@ function paymentRows(facts, audience, editor) {
     })
 }
 
+// How much the order's payments have taken, "" while none has and for a reader who does not see them.
+function paidText(facts, audience) {
+    const {captured} = orderFacts.paymentTotals(facts.payments)
+    return audience.payments && audience.amounts && captured.compare(0) > 0 ? moneyText(captured, facts.order.currencyUomId) : ""
+}
+
 // ===== alerts =====
 // What the page says above everything: {key, level (warning or info), text, action (a can key) and the record it is about}.
 function alertsOf(facts, record, audience) {
@@ -591,7 +603,7 @@ function alertsOf(facts, record, audience) {
         else if (
             !shipTo &&
             order.placedDate &&
-            !endedStatuses.includes(order.statusId) &&
+            !["OrderCompleted", ...endedStatuses].includes(order.statusId) &&
             part.lines.some(line => line.productId)
         )
             add("address", "warning", L("No ship-to address"), {
@@ -634,7 +646,19 @@ function alertsOf(facts, record, audience) {
     for (const payment of record.payments.filter(row => !row.outcomeUnknown && !row.gatewayHeld)) {
         const extra = {action: payment.can.authorize.allowed ? "authorize" : null, paymentId: payment.paymentId}
         if (payment.statusId === "PmntDeclined" || payment.authorizationResult === "refused")
-            add("paymentDeclined", "warning", [L("Payment declined"), payment.gatewayText].filter(Boolean).join(" · "), extra)
+            // the same card is seldom accepted the second time: another payment first, for as long as the order takes one
+            add(
+                "paymentDeclined",
+                "warning",
+                [
+                    L("Payment declined") + ": " + (payment.methodText || payment.instrumentText),
+                    payment.amountText,
+                    ...payment.gatewayHistory.slice(0, 1).map(row => row.message)
+                ]
+                    .filter(Boolean)
+                    .join(" · "),
+                record.can.addPayment.allowed ? {...extra, action: "addPayment"} : extra
+            )
         else if (payment.authorizationResult === "approved")
             add("paymentLapsed", "warning", L("A payment's authorization expired or was released; authorize it again"), extra)
         else if (payment.authorizationResult === "changed")
@@ -858,6 +882,7 @@ function record(orderId, audienceOf, orderItemSeqId = null) {
             paymentText: audience.payments ? L(payment.text) : orderFacts.invoicedState(invoices),
             unpaidAmount: unpaid ? String(unpaid) : null,
             unpaidText: unpaid ? amount(unpaid) : "",
+            paidText: paidText(facts, audience),
             parentOrder: parent ? orderLink(parent) : null
         },
         // Sales' own facts of the order: its opportunity and the acceptance of its quote
