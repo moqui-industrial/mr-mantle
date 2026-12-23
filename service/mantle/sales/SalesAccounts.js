@@ -15,6 +15,7 @@
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const salesAccess = ec.resource.script("component://mr-mantle/service/mantle/sales/SalesAccess.js")
 const {find, one, rows, denied, ms} = lib
+const {shownContacts} = ec.resource.script("component://mr-mantle/service/mantle/party/PersonPrivacy.js")
 const access = lib.access
 
 const sharedOwner = "_NA_"
@@ -108,17 +109,21 @@ function currentTo(relationshipTypeEnumId, partyIds) {
     return out
 }
 // A party's email as its quotes and orders go to it: its primary one, else its newest current one (get#PrimaryEmailAddress;
-// Big-Reviews1 3.7)
+// Big-Reviews1 3.7); an employee's private email and phone are left out (PersonPrivacy.js)
 function emailOf(partyId) {
-    return lib.call("mantle.party.ContactServices.get#PrimaryEmailAddress", {partyId, anyPurpose: true}).emailAddress || ""
+    return (
+        lib.call("mantle.party.ContactServices.get#PrimaryEmailAddress", {partyId, anyPurpose: true, shownOnly: true})
+            .emailAddress || ""
+    )
 }
 function phoneOf(partyId) {
-    const row = find("mantle.party.contact.PartyContactMechTelecomNumber")
-        .condition("partyId", partyId)
-        .condition(currentCondition())
-        .orderBy("-fromDate")
-        .limit(1)
-        .one()
+    const row = shownContacts(
+        find("mantle.party.contact.PartyContactMechTelecomNumber")
+            .condition("partyId", partyId)
+            .condition(currentCondition())
+            .orderBy("-fromDate")
+            .list()
+    )[0]
     return row ? [row.countryCode, row.areaCode, row.contactNumber].filter(Boolean).join(" ") : ""
 }
 // Whether a person works for the organization now (an employee, agent or member), as get#PartyInternalOrgIds counts it.
@@ -746,11 +751,13 @@ const given = value => (value == null || String(value).trim() === "" ? null : St
 // The contact's own email addresses (current, of the email type), lower case.
 function emailsOf(partyId) {
     const out = []
-    for (const row of find("mantle.party.contact.PartyContactMechInfo")
-        .condition("partyId", partyId)
-        .condition("contactMechTypeEnumId", "CmtEmailAddress")
-        .condition(currentCondition())
-        .list()) {
+    for (const row of shownContacts(
+        find("mantle.party.contact.PartyContactMechInfo")
+            .condition("partyId", partyId)
+            .condition("contactMechTypeEnumId", "CmtEmailAddress")
+            .condition(currentCondition())
+            .list()
+    )) {
         const email = String(row.infoString || "")
             .trim()
             .toLowerCase()

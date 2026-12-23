@@ -56,8 +56,8 @@ function storeParty(p) {
 // The statuses of a shipment not yet shipped, whose addresses may change (the owner's Q6, mr-moqui plans/Big-Reviews1.md 2.1)
 const UNSHIPPED = ["ShipInput", "ShipScheduled", "ShipPicked", "ShipPacked"]
 const segmentsOf = shipmentId => rows("mantle.shipment.ShipmentRouteSegment", {shipmentId})
-// Whether an address may be the shipment's: a current address of its to or from party, of a facility of its route segments,
-// or the replacement of the address it had (ContactMech.replacesContactMechId, a correction).
+// Whether an address (or a phone number) may be the shipment's: a current one of its to or from party, of a facility of its
+// route segments, or the replacement of the address it had (ContactMech.replacesContactMechId, a correction).
 function addressAllowed(shipment, contactMechId, replaces = null) {
     for (const partyId of [shipment.toPartyId, shipment.fromPartyId].filter(Boolean))
         if (rows("mantle.party.contact.PartyContactMech", {partyId, contactMechId}).some(row => lib.active(row))) return true
@@ -72,7 +72,7 @@ function addressAllowed(shipment, contactMechId, replaces = null) {
 }
 function requireAddress(shipment, contactMechId, replaces = null) {
     if (!addressAllowed(shipment, contactMechId, replaces))
-        denied("ADDRESS_UNAVAILABLE", "Address " + contactMechId + " is not of the shipment's parties or facilities")
+        denied("ADDRESS_UNAVAILABLE", "Address or phone " + contactMechId + " is not of the shipment's parties or facilities")
 }
 // An address on the shipment's route segments: on each segment with replacesContactMechId on a side, that side; with
 // setOrigin or setDest, that side of the segment named and of each segment with no address on it yet (when nothing is
@@ -143,13 +143,17 @@ function storeAddress(p) {
     if (!partyId || ![shipment.toPartyId, shipment.fromPartyId].includes(partyId))
         denied("PARTY_UNAVAILABLE", "Party " + (partyId || "") + " is not the shipment's")
     // the shipping address and phone only, the address changed only when the shipment goes to or from it now; anything else
-    // is the party's own (requirePartyEdit)
+    // is the party's own (requirePartyEdit; PartyContacts.requireOwn for the ids)
     const partyNotes = ec.resource.script("component://mr-mantle/service/mantle/party/PartyNotes.js")
     const currentIds = segmentsOf(shipment.shipmentId)
         .flatMap(segment => [segment.originPostalContactMechId, segment.destPostalContactMechId])
         .filter(Boolean)
     const {contact, extras} = partyNotes.shipToContact(info, currentIds)
-    if (extras.length && lib.personCall()) partyNotes.requirePartyEdit(partyId)
+    if (extras.length && lib.personCall()) {
+        partyNotes.requirePartyEdit(partyId)
+        const {requireOwn} = ec.resource.script("component://mr-mantle/service/mantle/party/PartyContacts.js")
+        requireOwn(partyId, {...contact, postalContactMechId: null})
+    }
     const stored = call("mantle.party.ContactServices.store#PartyContactInfo", Object.assign(contact, {partyId}))
     if (!stored.postalContactMechId) return {shipmentRouteSegmentSeqIds: []}
     const out = setAddress({
@@ -179,7 +183,8 @@ const SEGMENT_ADDRESSES = [
     "originPostalContactMechId",
     "destPostalContactMechId",
     "originTelecomContactMechId",
-    "destTelecomContactMechId"
+    "destTelecomContactMechId",
+    "returnPostalContactMechId"
 ]
 const SEGMENT_FACILITIES = ["originFacilityId", "destinationFacilityId"]
 function requirePersonUpdate(p) {
@@ -222,8 +227,13 @@ function requirePersonUpdate(p) {
         denied("SHIPMENT_SHIPPED", "Shipment " + shipment.shipmentId + " is " + shipment.statusId + "; its addresses stay")
     const userScope = posting.scope()
     for (const field of facilities) if (!blank(p[field])) posting.facility(userScope, String(p[field]))
-    for (const field of ["originPostalContactMechId", "destPostalContactMechId"])
-        if (addresses.includes(field) && !blank(p[field])) requireAddress(shipment, String(p[field]))
+    const {namesPhone} = ec.resource.script("component://mr-mantle/service/mantle/party/PartyContacts.js")
+    for (const field of addresses.filter(name => !blank(p[name]))) {
+        // a phone also when the address of its side, the one given or the one it has, names it
+        const addressField = field.replace("Telecom", "Postal")
+        if (addressField !== field && namesPhone(p[addressField] ?? segment?.[addressField], p[field])) continue
+        requireAddress(shipment, String(p[field]))
+    }
 }
 // pack#ShipmentProduct's check for a person's call (a screen, REST, an app's service; EntityLib.personCall): the warehouse
 // pack permission (SHIPMENT_PACK) and a shipment of a facility of the user's organizations; Mantle's own callers beneath

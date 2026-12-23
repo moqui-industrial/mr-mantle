@@ -211,6 +211,14 @@ organization, whose identifications and payroll bank accounts are People's (SEC-
 `store#PayrollBankAccount`, and `store#CustomerBankAccount` refuses a `PmpPayroll` account); a supplier's
 identifications need `PAYABLE_EDIT`, and `store#CustomerIdentification` refuses the tax types.
 
+**Payment methods.** `mantle.account.PaymentMethodServices` called by a person (a screen, REST, an app's service) asks
+`account/PaymentMethodAccess.js`. A bank account needs `PAYMENT_EDIT` and `BANK_RECONCILE`, and is not an employee's; an
+internal organization's own needs `BANK_RECONCILE` in it; a payroll one is changed in People only. A card needs
+`PAYMENT_EDIT`, `RECEIVABLE_EDIT`, `CARD_NUMBER_EDIT`, `SALES_ORDER_EDIT` or `SALES_ACCOUNT_EDIT`. The party is one the
+user reads, with records in one of their organizations or in none yet; one's own methods are one's own to change. The
+trust level, ledger account, gateway profile and balances need `PAYMENT_EDIT`. Mantle's own services beneath have checked
+theirs.
+
 **Due date.** `checkSet#InvoiceDueDate` (the `InvoiceSetDueDate` EECA): the invoice's term, else the newest agreement
 term, else for a bill the supplier's term in effect on the invoice date, else for a receivable the organization's.
 

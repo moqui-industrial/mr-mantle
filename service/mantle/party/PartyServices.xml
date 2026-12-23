@@ -1184,6 +1184,8 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions>
             <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyNotes.js').execute('requireNewParty', context)</script>
+            <!-- a new person has no contact yet: one named in a person's call is refused (PartyContacts.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js').requireOwn(partyId, context)</script>
             <set field="makesAccount" from="createUserAccount || (createUserAccount == null &amp;&amp; emailAddress &amp;&amp; newPassword)"/>
             <if condition="makesAccount"><script>ec.resource.script('component://mr-mantle/service/mantle/party/Identity.js').requireNewAccount({newPassword:newPassword})</script></if>
             <service-call name="mantle.party.PartyServices.create#Person" in-map="context" out-map="context"/>
@@ -1265,6 +1267,8 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions>
             <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyNotes.js').execute('requireNewParty', context)</script>
+            <!-- a new person has no contact yet: one named in a person's call is refused (PartyContacts.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js').requireOwn(partyId, context)</script>
             <set field="makesAccount" from="createUserAccount || (createUserAccount == null &amp;&amp; emailAddress &amp;&amp; userGroupId)"/>
             <if condition="makesAccount"><script>ec.resource.script('component://mr-mantle/service/mantle/party/Identity.js').requireNewAccount({newPassword:newPassword})</script></if>
             <service-call name="mantle.party.PartyServices.create#Person" in-map="context" out-map="context"/>

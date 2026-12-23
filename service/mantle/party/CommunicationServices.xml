@@ -723,8 +723,10 @@ along with this software (see the LICENSE.md file). If not, see
                             .selectField('partyId').limit(500).disableAuthz().list()) found.add(row.partyId)
                     const mechIds = Array.from(ec.entity.find('mantle.party.contact.ContactMech').condition('contactMechTypeEnumId', 'CmtEmailAddress')
                             .condition(like('infoString', key)).selectField('contactMechId').limit(500).disableAuthz().list()).map((row) => row.contactMechId)
-                    if (mechIds.length) for (const row of ec.entity.find('mantle.party.contact.PartyContactMech').condition('contactMechId', 'in', mechIds)
-                            .selectField('partyId').disableAuthz().list()) found.add(row.partyId)
+                    // not by an address an employee keeps private (PersonPrivacy.js)
+                    if (mechIds.length) for (const row of ec.resource.script('component://mr-mantle/service/mantle/party/PersonPrivacy.js').shownContacts(
+                            ec.entity.find('mantle.party.contact.PartyContactMech').condition('contactMechId', 'in', mechIds)
+                            .selectField('partyId').selectField('contactMechPurposeId').disableAuthz().list())) found.add(row.partyId)
                     partyCache[key] = Array.from(found)
                     return partyCache[key]
                 }
