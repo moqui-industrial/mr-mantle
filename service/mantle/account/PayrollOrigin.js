@@ -109,6 +109,36 @@ function visibleRows(list, fields = {}) {
     return list.filter(shows)
 }
 
+// ===== bank files (PaymentMethodFile) =====
+// The files that pay payroll, each naming its payees with their account and amount: a payment of the file is payroll-origin. A
+// cancelled file has let go of its payments and carries the mark itself (markFile).
+function payrollFileIds(files) {
+    const list = Array.from(files || []).filter(Boolean)
+    const ids = new Set(list.filter(file => file[field] === "Y").map(file => file.paymentMethodFileId))
+    const open = list.map(file => file.paymentMethodFileId).filter(id => id && !ids.has(id))
+    if (!open.length) return [...ids]
+    const legs = Array.from(
+        find("mantle.account.payment.PaymentLeg")
+            .condition("paymentMethodFileId", "in", open)
+            .selectField("paymentId,paymentMethodFileId")
+            .list()
+    )
+    const payments = new Set(payrollPaymentIds(legs.map(leg => leg.paymentId)))
+    for (const leg of legs) if (payments.has(leg.paymentId)) ids.add(leg.paymentMethodFileId)
+    return [...ids]
+}
+// Of a list of files, those whose entries and totals a user without PAYROLL_VIEW is not shown (none for a holder).
+const hiddenFileIds = files => (canRead() ? [] : payrollFileIds(files))
+// A file that pays payroll is read and sent by a reader of payroll's, as a payment run's is (PaymentRuns.js requireFileReader).
+function requireFile(file) {
+    if (hiddenFileIds([file]).length)
+        denied("PAYROLL_VIEW_REQUIRED", "The bank file of payments that include payroll needs PAYROLL_VIEW")
+}
+// A file is marked before it is cancelled, while its payments still name it (cancel#PaymentMethodFile, which stores it).
+function markFile(file) {
+    if (file && file[field] !== "Y" && payrollFileIds([file]).length) file[field] = "Y"
+}
+
 // ===== the mark (entity/PayrollOrigin.eecas.xml) =====
 const markRows = (entityName, conditions) =>
     find(entityName, conditions)
@@ -261,6 +291,9 @@ function migrate() {
     requirePayment,
     maskRows,
     visibleRows,
+    hiddenFileIds,
+    requireFile,
+    markFile,
     markPayment,
     markPaymentValue,
     markTransactionValue,

@@ -4,6 +4,25 @@ The table check adds new tables and columns on start, but never changes a primar
 `docs/Run-Deploy.md`, Upgrading). A Mantle entity whose key changed needs its table rebuilt once on a database made
 before the change. A new database needs nothing.
 
+## Organization filters: which ones hold some records only, and a party's files (December 2026)
+
+`EntityFilter` has a new field, `someRecordsOnly`, which the table check adds. It is `Y` on the filters that limit some kinds of an
+entity's records only (`NoteWriter`, `NoteOrder`, `ContactBook` and `9P` of `MANTLE_USER_ORG` and `MANTLE_ACTIVE_ORG`), so that a data
+document is not taken as limited to the user's organizations because of one of them. `MANTLE_PRIVATE_CONTACT` also has a new filter,
+`MANTLE_PRIVATE_PCNT`, by which a party's payment signatures and employment papers are listed for who may read them.
+
+A seed load brings the `NoteWriter` rows only; the others are initial data. On a database made before, load their file too, with
+the server stopped:
+
+```
+moqui load types=seed
+moqui load location=runtime/components/addon/mr-mantle/data/15-seed-initial/OrganizationFilters.xml
+```
+
+Until then reports that list messages, contacts or parties are offered as before to a user limited to their organizations, and the lists of
+a party's files are not filtered. The file writes the rows of the filter sets as shipped, so redo a deployment's own changes to those
+sets afterwards. With MR Marble load its groups' file as well (mr-marble `docs/Upgrading.md`).
+
 ## The test carrier answers nothing on a production instance (December 2026)
 
 On an instance whose `instance@purpose` is `production` the test carrier (`TEST_SHIPPING`,
@@ -322,9 +341,31 @@ the component. `update#BankAccount` takes no `ownerPartyId`. `store#PaymentMetho
 right, and for another contact purpose needs the right to change the party; `get#PartyPaymentMethodInfo` answers for a party
 the user reads.
 
+A person's call of `ProductServices`' content, category member, feature, clone and delete services and of `StoreServices`'
+URL slugs needs `PRODUCT_CATALOG_EDIT` over the owner of the product or category, as the catalog's other services do
+(`service/mantle/product/CatalogPolicy.js`, `Content.js`): one of an organization of theirs, a shared product or the content of
+a shared category by a system administrator, and another change of a shared category with `PRODUCT_CATALOG_ADMIN`. A clone of a
+shared product is of the user's organization, and `clone#Product` leaves out, with a message, the categories, features,
+associations and prices the user could not add. A new document takes only an editor's fields from the call.
+`delete#Product` and `delete#VariantProducts` take a `callOutServiceName` only from another Mantle service: do the work before
+the delete in the component's own service. `StoreServices.clone#ProductStore` needs `COMMERCE_STORE_EDIT`, stays in the base
+store's organization and takes only `storeName` from the call.
+
 A person's call of `RateServices.create#RateAmount` and `update#RateAmount` is of a project or task they see or of an
 organization of theirs (`service/mantle/humanres/RateAccess.js`). A client or worker rate of no project keeps the
 organization given, or the user's only one; a user of several names one (`ORGANIZATION_REQUIRED`), and a rate shared by every
 organization is made and changed by one who works in every internal organization or administers every project.
 `EmploymentServices.get#PayRateAccess` hides and locks the pay rate of an employee whose employer is another internal
-organization, also from a holder of `PAYROLL_VIEW` and `PAYROLL_EDIT`; a people administrator reaches every employer.
+organization, also from a holder of `PAYROLL_VIEW` and `PAYROLL_EDIT`; a people administrator reaches every employer. It
+answers no `canViewPay` or `canEditPay`: a page goes by `hiddenPartyIds` and `lockedPartyIds`, or for a time entry by
+`hiddenKeys` and `lockedKeys`, which are the employer's on the entry's date.
+
+A bank file with a payroll-origin payment is downloaded and sent with `PAYROLL_VIEW` beside `PAYMENT_RUN_APPROVE`
+(`PAYROLL_VIEW_REQUIRED`), and one a user without it makes from a bank account leaves payroll's payments for payroll's file.
+`PaymentMethodFile.payrollOrigin` keeps the mark on a cancelled file; one cancelled before this version has none.
+
+A person's call of `LedgerServices` `recalculate#GlAccountOrgTimePeriodAmounts` and `close#FinancialTimePeriod` needs
+`FISCAL_CLOSE` in the period's organization, `reopen#FinancialTimePeriod` `FISCAL_REOPEN` there, and
+`recalculate#GlAccountOrgSummaries` `FISCAL_CLOSE`: with no organization given it recalculates the active one, else each of
+the user's; the hourly job still recalculates every one. `post#GlJournal` with `closeJournal` leaves a journal open that has
+a transaction not posted.

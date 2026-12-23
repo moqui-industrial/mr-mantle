@@ -541,6 +541,20 @@ along with this software (see the LICENSE.md file). If not, see
         <alias-all entity-alias="CEV"><exclude field="communicationEventId"/></alias-all>
     </view-entity>
 
+    <!-- the events two parties both have a row on -->
+    <view-entity entity-name="CommunicationEventPartyPair" package="mantle.party.communication">
+        <member-entity entity-alias="CEPTY" entity-name="mantle.party.communication.CommunicationEventParty"/>
+        <member-entity entity-alias="OTHER" entity-name="mantle.party.communication.CommunicationEventParty" join-from-alias="CEPTY">
+            <key-map field-name="communicationEventId"/></member-entity>
+        <member-entity entity-alias="CEV" entity-name="mantle.party.communication.CommunicationEvent" join-from-alias="CEPTY">
+            <key-map field-name="communicationEventId"/></member-entity>
+        <alias name="communicationEventId" entity-alias="CEPTY"/>
+        <alias name="partyId" entity-alias="CEPTY"/>
+        <alias name="otherPartyId" entity-alias="OTHER" field="partyId"/>
+        <alias name="communicationEventTypeId" entity-alias="CEV"/>
+        <alias name="entryDate" entity-alias="CEV"/>
+    </view-entity>
+
     <view-entity entity-name="WikiPageCommEventDetail" package="mantle.party.communication">
         <member-entity entity-alias="WPCE" entity-name="mantle.party.communication.WikiPageCommunicationEvent"/>
         <member-entity entity-alias="CEV" entity-name="mantle.party.communication.CommunicationEvent" join-from-alias="WPCE">

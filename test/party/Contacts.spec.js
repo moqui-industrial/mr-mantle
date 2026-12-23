@@ -411,13 +411,20 @@ feature("delete#Contact: Erin removes her personal contact with nothing referrin
             const messaged = call("mantle.party.ContactBookServices.create#PersonalContact", { firstName: "Kept", lastName: "Writer" })
             call("create#mantle.party.communication.CommunicationEvent", { communicationEventTypeId: "Message", statusId: "CeSent",
                     fromPartyId: erinPartyId, toPartyId: messaged.partyId, subject: "Hello", entryDate: ec.user.nowTimestamp })
+            // an identity document, which human resources reads, goes with the contact too
+            const was = ec.artifactExecution.disableAuthz()
+            try {
+                call("create#mantle.party.PartyContent", { partyId: plain.partyId, partyContentTypeEnumId: "PcntIdentityDocument" })
+            } finally {
+                if (!was) ec.artifactExecution.enableAuthz()
+            }
             at(6)
             const removed = call("mantle.party.ContactBookServices.delete#Contact", { partyId: plain.partyId })
             const disabled = call("mantle.party.ContactBookServices.delete#Contact", { partyId: messaged.partyId })
             return {
                 plainId: plain.partyId, messagedId: messaged.partyId, removed, disabled,
-                plainLeft: [PARTY, "mantle.party.Person", "mantle.party.contact.PartyContactMech", "mantle.party.contact.ContactBookParty"]
-                        .map((entityName) => countOf(entityName, { partyId: plain.partyId })),
+                plainLeft: [PARTY, "mantle.party.Person", "mantle.party.contact.PartyContactMech", "mantle.party.contact.ContactBookParty",
+                        "mantle.party.PartyContent"].map((entityName) => countOf(entityName, { partyId: plain.partyId })),
                 messagedParty: partyOf(messaged.partyId),
                 messagedInBook: currentCount("mantle.party.contact.ContactBookParty", { partyId: messaged.partyId }),
                 messagedRows: countOf("mantle.party.contact.ContactBookParty", { partyId: messaged.partyId }),
@@ -427,7 +434,7 @@ feature("delete#Contact: Erin removes her personal contact with nothing referrin
     then({ removed, disabled, plainLeft, messagedParty, messagedInBook, messagedRows }) {
         removed.removed == true
         removed.disabled == false
-        plainLeft == [0, 0, 0, 0]
+        plainLeft == [0, 0, 0, 0, 0]
         disabled.removed == false
         disabled.disabled == true
         disabled.referencedByList == ["mantle.party.communication.CommunicationEvent.toPartyId"]

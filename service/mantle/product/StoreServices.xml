@@ -22,6 +22,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="sequenceNum"/>
         </in-parameters>
         <actions>
+            <!-- a person's call: a store they change (StoreAdmin.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/product/StoreAdmin.js').requireStoreEdit(productStoreId)</script>
             <if condition="carrierAndShipmentMethod">
                 <set field="carrierPartyId" from="carrierAndShipmentMethod.split(':')[0]"/>
                 <set field="shipmentMethodEnumId" from="carrierAndShipmentMethod.split(':')[1]"/>
@@ -134,6 +136,10 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <service verb="clone" noun="ProductStore">
+        <description>A copy of a store with what the copy flags name. A person's call needs store editing access
+            (COMMERCE_STORE_EDIT) to the base store, and makes a store of the same organization with the base's values under the
+            name given (StoreAdmin.js cloneValues); StoreAdminServices.clone#Store is the guarded clone for another
+            organization.</description>
         <in-parameters>
             <parameter name="baseProductStoreId" required="true"/>
             <parameter name="productStoreId"/>
@@ -160,10 +166,11 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="productStoreId"/>
         </out-parameters>
         <actions>
+            <set field="newValues" from="ec.resource.script('component://mr-mantle/service/mantle/product/StoreAdmin.js').cloneValues(context)"/>
             <entity-find-one entity-name="mantle.product.store.ProductStore" value-field="productStore" cache="false">
                 <field-map field-name="productStoreId" from="baseProductStoreId"/></entity-find-one>
 
-            <entity-set value-field="productStore" include="nonpk"/>
+            <entity-set value-field="productStore" map="newValues" include="nonpk"/>
 
             <if condition="productStoreId &amp;&amp; productStoreId != baseProductStoreId"><then>
                 <set field="productStore.productStoreId" from="productStoreId"/>
@@ -282,6 +289,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="outUrlSlug"/>
         </out-parameters>
         <actions>
+            <!-- a person's call: catalog edit over the product (CatalogPolicy.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/product/CatalogPolicy.js').requireEdit({productIds:[productId]})</script>
             <if condition="!productName">
                 <entity-find-one entity-name="mantle.product.Product" value-field="product"/>
                 <!-- TODO: Add handling for if Product with productId doesn't exist -->
@@ -305,6 +314,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="outUrlSlug"/>
         </out-parameters>
         <actions>
+            <!-- a person's call: catalog edit over the category (CatalogPolicy.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/product/CatalogPolicy.js').requireEdit({editCategoryId:productCategoryId})</script>
             <if condition="!categoryName">
                 <entity-find-one entity-name="mantle.product.category.ProductCategory" value-field="productCategory"/>
                 <!-- TODO: Add handling for if ProductCategory with productCategoryId doesn't exist -->

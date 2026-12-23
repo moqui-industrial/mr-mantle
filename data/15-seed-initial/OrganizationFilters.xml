@@ -96,7 +96,7 @@
                 filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_EvidenceUse" entityName="mantle.record.EvidenceUse"
                 filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
-    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_NoteOrder" entityName="mantle.party.communication.CommunicationEvent"
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_NoteOrder" someRecordsOnly="Y" entityName="mantle.party.communication.CommunicationEvent"
                 filterMap="({_join:'or', _list:[{noteOrderId:null}, {noteOrganizationPartyId:(filterOrgIds || [])}, {noteBuyerOrganizationPartyId:(filterOrgIds || [])}]})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_RecordContent" entityName="mantle.record.RecordContent" joinOr="Y"
             filterMap="({organizationPartyId: (filterOrgIds || []), scopeFromPartyId: (filterOrgIds || []), scopeToPartyId: (filterOrgIds || []), scopeOverrideOrgPartyId: (filterOrgIds || [])})"/>
@@ -364,7 +364,7 @@
     <!-- Shared configuration has no organization or uses the common _NA_ owner. -->
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_PartyConsent" entityName="mantle.party.PartyConsent"
             filterMap="({_join:'or', _list:[{organizationPartyId:['_NA_'].concat((filterOrgIds || []))}, {organizationPartyId:null}]})"/>
-    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_ContactBook" entityName="mantle.party.contact.ContactBook"
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_ContactBook" someRecordsOnly="Y" entityName="mantle.party.contact.ContactBook"
             filterMap="({_join:'or', _list:[{organizationPartyId:['_NA_'].concat((filterOrgIds || []))}, {organizationPartyId:null}]})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_SupplierProfile" entityName="mantle.party.supplier.SupplierProfile"
             filterMap="({_join:'or', _list:[{organizationPartyId:['_NA_'].concat((filterOrgIds || []))}, {organizationPartyId:null}]})"/>
@@ -392,7 +392,7 @@
     <!-- Personal contacts: a party with privateOwnerUserId is seen only by that user. A second filter on Party, so it
         is ANDed with the one above; the or-list form because a null in an IN list is not IS NULL. The same condition
         is explicit in find#Party, search#Party, lookup#ById, the duplicate services and the party drop-downs. -->
-    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_9P" entityName="mantle.party.Party"
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_9P" someRecordsOnly="Y" entityName="mantle.party.Party"
             filterMap="({_join: 'or', _list: [{privateOwnerUserId: null}, {privateOwnerUserId: ec.user.userId || null}]})"/>
     <!-- Shared catalog masters remain readable alongside the user organization scope. -->
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_A" entityName="mantle.product.Product" filterMap="({ownerPartyId: ['_NA_'].concat(filterOrgIds || [])})"/>
@@ -565,7 +565,7 @@
                 filterMap="({organizationPartyId: activeOrgId})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_EvidenceUse" entityName="mantle.record.EvidenceUse"
                 filterMap="({organizationPartyId: activeOrgId})"/>
-    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_NoteOrder" entityName="mantle.party.communication.CommunicationEvent"
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_NoteOrder" someRecordsOnly="Y" entityName="mantle.party.communication.CommunicationEvent"
                 filterMap="({_join:'or', _list:[{noteOrderId:null}, {noteOrganizationPartyId:activeOrgId}, {noteBuyerOrganizationPartyId:activeOrgId}]})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_RecordContent" entityName="mantle.record.RecordContent" joinOr="Y"
             filterMap="({organizationPartyId: activeOrgId, scopeFromPartyId: activeOrgId, scopeToPartyId: activeOrgId, scopeOverrideOrgPartyId: activeOrgId})"/>
@@ -833,7 +833,7 @@
     <!-- Shared configuration has no organization or uses the common _NA_ owner. -->
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_PartyConsent" entityName="mantle.party.PartyConsent"
             filterMap="({_join:'or', _list:[{organizationPartyId:['_NA_'].concat(activeOrgId)}, {organizationPartyId:null}]})"/>
-    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_ContactBook" entityName="mantle.party.contact.ContactBook"
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_ContactBook" someRecordsOnly="Y" entityName="mantle.party.contact.ContactBook"
             filterMap="({_join:'or', _list:[{organizationPartyId:['_NA_'].concat(activeOrgId)}, {organizationPartyId:null}]})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_SupplierProfile" entityName="mantle.party.supplier.SupplierProfile"
             filterMap="({_join:'or', _list:[{organizationPartyId:['_NA_'].concat(activeOrgId)}, {organizationPartyId:null}]})"/>
@@ -860,7 +860,7 @@
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_9" entityName="mantle.party.Party" joinOr="Y"
             filterMap="({ownerPartyId: (activeOrgId ? [activeOrgId, '_NA_'] : null)})"/>
     <!-- Personal contacts, as MANTLE_USER_ORG_9P -->
-    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_9P" entityName="mantle.party.Party"
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_9P" someRecordsOnly="Y" entityName="mantle.party.Party"
             filterMap="({_join: 'or', _list: [{privateOwnerUserId: null}, {privateOwnerUserId: ec.user.userId || null}]})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_A" entityName="mantle.product.Product"
             filterMap="({ownerPartyId: (activeOrgId ? [activeOrgId, '_NA_'] : null)})"/>
