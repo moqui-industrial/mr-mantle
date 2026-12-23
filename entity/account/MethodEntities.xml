@@ -153,6 +153,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="creditAmountTotal" type="currency-amount"/>
         <field name="fileText" type="text-very-long"/>
         <field name="isCancelled" type="text-indicator"/>
+        <field name="payrollOrigin" type="text-indicator"><description>Y: a cancelled file whose payments included payroll, read
+            only with PAYROLL_VIEW (mantle/account/PayrollOrigin.js); a file not cancelled is known by its payments</description></field>
 
         <relationship type="one" related="mantle.account.method.PaymentMethod" short-alias="paymentMethod"/>
         <relationship type="one" title="PaymentMethodFileType" related="moqui.basic.Enumeration" short-alias="fileTypeEnum">

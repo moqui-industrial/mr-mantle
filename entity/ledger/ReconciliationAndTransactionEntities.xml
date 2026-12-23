@@ -59,7 +59,9 @@ along with this software (see the LICENSE.md file). If not, see
     <entity entity-name="AccountingCloseRun" package="mantle.ledger.transaction" cache="never">
         <description>One close of an organization's fiscal period (CloseServices.close#Period): who closed it, why, the
             checklist it passed, the closing transactions it posted and the totals of the summary rows it stored. A
-            reopen (reopen#Period) marks the run reopened with its reason and keeps it; the next close is a new run.</description>
+            reopen (reopen#Period) marks the run reopened with its reason and keeps it; the next close is a new run. A
+            close asked for in the background (start#PeriodClose) has its run from the start, requested, then closed or
+            failed with the reason.</description>
         <field name="accountingCloseRunId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id"/>
         <field name="timePeriodId" type="id"/>
@@ -76,6 +78,16 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="summaryAccountCount" type="number-integer"/>
         <field name="summaryDebitTotal" type="currency-amount"/>
         <field name="summaryCreditTotal" type="currency-amount"/>
+        <field name="wholeYear" type="text-indicator"><description>Y when a year's open periods were asked to be closed
+            with it (close#Year)</description></field>
+        <field name="closedPeriodCount" type="number-integer"><description>How many periods a close of a whole year in the
+            background has closed so far</description></field>
+        <field name="failureMessage" type="text-long"><description>Why a close in the background ended without closing the
+            period</description></field>
+        <field name="serverInstanceId" type="id"><description>The server that has a close in the background
+            (moqui.server.ClusterMember.instanceId): when it is gone, so is the close (end#LostCloses)</description></field>
+        <field name="startedDate" type="date-time"><description>When that server began a close in the
+            background</description></field>
         <field name="reopenedByUserId" type="id" enable-audit-log="true"/>
         <field name="reopenedDate" type="date-time" enable-audit-log="true"/>
         <!-- hemp: mr-mantle:data-statement/AccountingSettings#dxuiq -->
@@ -93,10 +105,18 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="ACCTG_CLOSE_RUN_PERIOD"><index-field name="timePeriodId"/></index>
         <seed-data>
             <moqui.basic.StatusType statusTypeId="AccountingCloseRun" description="Period close"/>
+            <moqui.basic.StatusItem statusId="CrnRequested" description="Requested" sequenceNum="3"
+                    statusTypeId="AccountingCloseRun"/>
+            <moqui.basic.StatusItem statusId="CrnFailed" description="Failed" sequenceNum="4"
+                    statusTypeId="AccountingCloseRun"/>
             <moqui.basic.StatusItem statusId="CrnClosing" description="Closing" sequenceNum="0"
                     statusTypeId="AccountingCloseRun"/>
             <moqui.basic.StatusItem statusId="CrnClosed" description="Closed" sequenceNum="1"
                     statusTypeId="AccountingCloseRun"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="CrnRequested" toStatusId="CrnClosing"
+                    transitionName="Start"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="CrnRequested" toStatusId="CrnFailed"
+                    transitionName="Fail"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="CrnClosing" toStatusId="CrnClosed"
                     transitionName="Close"/>
             <moqui.basic.StatusItem statusId="CrnReopened" description="Reopened" sequenceNum="2"

@@ -71,7 +71,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="paymentMethod">
                 <set field="bankAccount" from="paymentMethod['mantle.account.method.BankAccount']"/>
                 <set field="bankAccountTypeEnum" from="bankAccount?.['BankAccountType#moqui.basic.Enumeration']"/>
-                <set field="maskedAccountNumber" from="bankAccount?.accountNumber ? '•••• ' + String(bankAccount.accountNumber).slice(-4) : ''"/>
+                <set field="maskedAccountNumber" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').masked(bankAccount?.accountNumber)"/>
                 <set field="bankAccount" from="bankAccount ? Object.fromEntries(Object.entries(bankAccount.getMap()).filter(([name]) => fullNumbers || name !== 'accountNumber')) : null"/>
 
                 <set field="creditCard" from="paymentMethod['mantle.account.method.CreditCard']"/>
@@ -81,12 +81,13 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="expireMonth" from="creditCard?.expireDate ? creditCard.expireDate.substring(0, creditCard.expireDate.indexOf('/')) : null"/>
                 <set field="expireYear" from="creditCard?.expireDate ? creditCard.expireDate.substring(creditCard.expireDate.indexOf('/')+1) : null"/>
                 <set field="cardNumber" from="creditCard?.cardNumber"/>
-                <set field="maskedCardNumber" from="cardNumber ? '*'.repeat(Math.max(cardNumber.length - 4, 0)) + cardNumber.substring(cardNumber.length - 4, cardNumber.length) : ''"/>
+                <set field="maskedCardNumber" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').maskedCard(cardNumber)"/>
                 <if condition="creditCard &amp;&amp; !fullNumbers"><script>delete creditCard.cardNumber</script></if>
 
                 <!-- TODO: support other payment method types -->
 
-                <set field="postalAddress" from="paymentMethod['mantle.party.contact.PostalAddress']"/>
+                <set field="postalAddress" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js')
+                        .withoutAccessCode(paymentMethod['mantle.party.contact.PostalAddress'])"/>
                 <set field="postalAddressStateGeo" from="postalAddress?.['StateProvince#moqui.basic.Geo']"/>
                 <set field="postalContactMechId" from="paymentMethod.postalContactMechId"/>
 
@@ -150,7 +151,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="bankAccount" from="paymentMethod['mantle.account.method.BankAccount']"/>
                 <set field="infoMap.bankAccountTypeEnum" from="bankAccount?.['BankAccountType#moqui.basic.Enumeration']"/>
                 <!-- a list answers the account number masked (SEC-BAP-04) -->
-                <set field="infoMap.maskedAccountNumber" from="bankAccount?.accountNumber ? '•••• ' + String(bankAccount.accountNumber).slice(-4) : ''"/>
+                <set field="infoMap.maskedAccountNumber" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').masked(bankAccount?.accountNumber)"/>
                 <set field="infoMap.bankAccount" from="bankAccount ? Object.fromEntries(Object.entries(bankAccount.getMap()).filter(([name]) => name !== 'accountNumber')) : null"/>
                 <set field="infoMap.isBankAccount" from="paymentMethod.paymentMethodTypeEnumId == 'PmtBankAccount'"/>
 
@@ -162,13 +163,14 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="infoMap.expireMonth" from="creditCard?.expireDate ? creditCard.expireDate.substring(0, creditCard.expireDate.indexOf('/')) : null"/>
                 <set field="infoMap.expireYear" from="creditCard?.expireDate ? creditCard.expireDate.substring(creditCard.expireDate.indexOf('/')+1) : null"/>
                 <set field="cardNumber" from="creditCard?.cardNumber"/>
-                <set field="infoMap.maskedCardNumber" from="cardNumber ? '*'.repeat(Math.max(cardNumber.length - 4, 0)) + cardNumber.substring(cardNumber.length - 4, cardNumber.length) : ''"/>
+                <set field="infoMap.maskedCardNumber" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').maskedCard(cardNumber)"/>
                 <if condition="creditCard"><script>delete creditCard.cardNumber</script></if>
                 <set field="infoMap.isCreditCard" from="paymentMethod.paymentMethodTypeEnumId == 'PmtCreditCard'"/>
 
                 <!-- TODO: support other payment method types -->
 
-                <set field="infoMap.postalAddress" from="paymentMethod['mantle.party.contact.PostalAddress']"/>
+                <set field="infoMap.postalAddress" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js')
+                        .withoutAccessCode(paymentMethod['mantle.party.contact.PostalAddress'])"/>
                 <set field="infoMap.postalAddressStateGeo" from="infoMap.postalAddress?.['StateProvince#moqui.basic.Geo']"/>
                 <set field="infoMap.postalContactMechId" from="paymentMethod.postalContactMechId"/>
 
@@ -312,8 +314,10 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- NOTE: out paymentMethodId set from service-call.@out-map=context -->
 
             <if condition="origPaymentMethodId &amp;&amp; origPaymentMethodId != paymentMethodId">
-                <!-- update Payment.paymentMethodId and .toPaymentMethodId on open Payment records -->
-                <entity-find entity-name="mantle.account.payment.Payment" list="paymentList">
+                <!-- update Payment.paymentMethodId and .toPaymentMethodId on open Payment records, on those the user is not shown
+                    (payroll's) too, which the messages do not name -->
+                <set field="payrollRead" from="ec.resource.script('component://mr-mantle/service/mantle/account/PayrollOrigin.js').canRead()"/>
+                <entity-find entity-name="mantle.account.payment.Payment" list="paymentList" disable-authz="true">
                     <econdition field-name="paymentMethodId" from="origPaymentMethodId"/>
                     <econdition field-name="statusId" operator="in" value="PmntProposed,PmntPromised,PmntAuthorized,PmntDeclined"/>
                     <econdition field-name="paymentAuthCode" operator="is-null"/>
@@ -321,16 +325,18 @@ along with this software (see the LICENSE.md file). If not, see
                 <iterate list="paymentList" entry="payment">
                     <set field="payment.paymentMethodId" from="paymentMethodId"/>
                     <entity-update value-field="payment"/>
-                    <message>Updated Payment Method on Payment ${payment.paymentId}</message>
+                    <if condition="payrollRead || payment.payrollOrigin != 'Y'">
+                        <message>Updated Payment Method on Payment ${payment.paymentId}</message></if>
                 </iterate>
-                <entity-find entity-name="mantle.account.payment.Payment" list="toPaymentList">
+                <entity-find entity-name="mantle.account.payment.Payment" list="toPaymentList" disable-authz="true">
                     <econdition field-name="toPaymentMethodId" from="origPaymentMethodId"/>
                     <econdition field-name="statusId" operator="in" value="PmntProposed,PmntPromised,PmntAuthorized,PmntDeclined"/>
                 </entity-find>
                 <iterate list="toPaymentList" entry="toPayment">
                     <set field="toPayment.toPaymentMethodId" from="paymentMethodId"/>
                     <entity-update value-field="toPayment"/>
-                    <message>Updated To Payment Method on Payment ${toPayment.paymentId}</message>
+                    <if condition="payrollRead || toPayment.payrollOrigin != 'Y'">
+                        <message>Updated To Payment Method on Payment ${toPayment.paymentId}</message></if>
                 </iterate>
             </if>
         </actions>
@@ -373,7 +379,8 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <actions>
             <script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentMethodAccess.js').requireChange(paymentMethodId)</script>
-            <entity-find-count entity-name="mantle.account.payment.Payment" count-field="paymentCount">
+            <!-- every open payment counts, one the user is not shown (payroll's) too -->
+            <entity-find-count entity-name="mantle.account.payment.Payment" count-field="paymentCount" disable-authz="true">
                 <econditions combine="or">
                     <econdition field-name="paymentMethodId"/>
                     <econdition field-name="toPaymentMethodId" from="paymentMethodId"/>
@@ -506,7 +513,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <entity-find-one entity-name="moqui.basic.Enumeration" value-field="creditCardTypeEnum">
                     <field-map field-name="enumId" from="creditCardTypeEnumId"/>
                 </entity-find-one>
-                <set field="cardNumberDisplay" from="cardNumber ? '*'.repeat(Math.max(cardNumber.length - 4, 0)) + cardNumber.substring(cardNumber.length - 4, cardNumber.length) : ''"/>
+                <set field="cardNumberDisplay" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').maskedCard(cardNumber)"/>
                 <set field="description" from="(creditCardTypeEnum?.description || 'Credit Card') + ' ' + cardNumberDisplay"/>
             </if>
             <entity-make-value entity-name="mantle.account.method.PaymentMethod" value-field="paymentMethod"/>
@@ -584,7 +591,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <if condition="!newPaymentMethod.description">
                     <entity-find-one entity-name="moqui.basic.Enumeration" value-field="creditCardTypeEnum">
                         <field-map field-name="enumId" from="newCreditCard.creditCardTypeEnumId"/></entity-find-one>
-                    <set field="cardNumberDisplay" from="cardNumber ? '*'.repeat(Math.max(cardNumber.length - 4, 0)) + cardNumber.substring(cardNumber.length - 4, cardNumber.length) : ''"/>
+                    <set field="cardNumberDisplay" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').maskedCard(cardNumber)"/>
                     <set field="newPaymentMethod.description" from="(creditCardTypeEnum?.description || 'Credit Card') + ' ' + cardNumberDisplay"/>
                 </if>
                 <entity-create value-field="newPaymentMethod"/>
@@ -619,7 +626,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js').requireOwn(ownerPartyId, context)</script>
             <!-- the description is a label shown in lists and pickers: the account number's last four digits only -->
             <if condition="!description"><set field="description" from="(bankName || 'Bank Account') +
-                (accountNumber ? ' •••• ' + String(accountNumber).slice(-4) : '')"/></if>
+                (accountNumber ? ' ' + ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').masked(accountNumber) : '')"/></if>
             <service-call name="create#mantle.account.method.PaymentMethod" in-map="context" out-map="context"/>
             <service-call name="create#mantle.account.method.BankAccount" in-map="context"/>
         </actions>
@@ -672,7 +679,8 @@ along with this software (see the LICENSE.md file). If not, see
                     <entity-find-one entity-name="moqui.basic.Enumeration" value-field="typeEnum">
                         <field-map field-name="enumId" from="newBankAccount.typeEnumId"/></entity-find-one>
                     <set field="newPaymentMethod.description" from="(typeEnum?.description || 'Bank Account') +
-                        (newBankAccount.accountNumber ? ' •••• ' + String(newBankAccount.accountNumber).slice(-4) : '')"/>
+                        (newBankAccount.accountNumber ? ' ' + ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
+                            .masked(newBankAccount.accountNumber) : '')"/>
                 </if>
                 <entity-create value-field="newPaymentMethod"/>
 
@@ -715,8 +723,8 @@ along with this software (see the LICENSE.md file). If not, see
                     try {
                         ec.entity.makeValue('mantle.account.method.BankAccount').setAll({paymentMethodId, accountNumber: plain}).update()
                         const method = ec.entity.find('mantle.account.method.PaymentMethod').condition('paymentMethodId', paymentMethodId).one()
-                        if (method?.description && plain.length > 4 && String(method.description).includes(plain)) {
-                            method.set('description', String(method.description).split(plain).join('•••• ' + plain.slice(-4)))
+                        if (method?.description && plain.length >= 4 && String(method.description).includes(plain)) {
+                            method.set('description', String(method.description).split(plain).join(ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').masked(plain)))
                             method.update()
                         }
                         migratedCount++
@@ -888,6 +896,8 @@ along with this software (see the LICENSE.md file). If not, see
                 </iterate>
             </if>
 
+            <!-- a file that pays payroll stays payroll's once its payments are out of it -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/PayrollOrigin.js').markFile(paymentMethodFile)</script>
             <entity-find entity-name="mantle.account.payment.PaymentLeg" list="paymentLegList">
                 <econdition field-name="paymentMethodFileId"/>
                 <order-by field-name="paymentId,paymentLegId"/>
@@ -907,10 +917,10 @@ along with this software (see the LICENSE.md file). If not, see
 
     <service verb="find" noun="PaymentMethodFiles" allow-remote="false">
         <description>A bank account's payment files, newest first, one page, without their text (BankFiles.js list): each
-            with its type, day, entries and totals, the state of its message to the bank, and whether it may be sent and
-            cancelled; positivePay when the account has a Positive Pay format. Needs payment run approval
-            (PAYMENT_RUN_APPROVE) in the bank account's organization (check#BankAccess runApprove), as making a file
-            does.</description>
+            with its type, day, entries and totals (not those of a file that pays payroll without PAYROLL_VIEW), the state of
+            its message to the bank, and whether it may be read (canRead), sent and cancelled; positivePay when the account
+            has a Positive Pay format. Needs payment run approval (PAYMENT_RUN_APPROVE) in the bank account's organization
+            (check#BankAccess runApprove), as making a file does.</description>
         <in-parameters>
             <parameter name="paymentMethodId" required="true"/>
             <parameter name="pageIndex" type="Integer" default="0"/>
@@ -932,7 +942,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="get" noun="PaymentMethodFileText" allow-remote="false">
         <description>A payment file's text to download, with a file name of its type and id (BankFiles.js text). It holds
             the payees' account numbers, so it needs payment run approval (PAYMENT_RUN_APPROVE) in the given bank account's
-            organization, checked before the file is looked up; a file of another bank account is not available.</description>
+            organization, checked before the file is looked up, and PAYROLL_VIEW for a file that pays payroll
+            (PAYROLL_VIEW_REQUIRED); a file of another bank account is not available.</description>
         <in-parameters>
             <parameter name="paymentMethodFileId" required="true"/>
             <parameter name="paymentMethodId" required="true"/>
@@ -948,7 +959,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="produce" noun="PaymentMethodFileSystemMessage">
         <description>Send PaymentMethodFile by queueing a SystemMessage. Sending tells the bank to pay, so a direct caller needs
             what making the file needs: payment run approval (PAYMENT_RUN_APPROVE) in the bank account's organization
-            (check#BankAccess runApprove); a caller with authorization off (a job, a payment run's own code) is not checked.</description>
+            (check#BankAccess runApprove), and PAYROLL_VIEW for a file that pays payroll (PayrollOrigin.js requireFile); a
+            caller with authorization off (a job, a payment run's own code) is not checked.</description>
         <in-parameters>
             <parameter name="paymentMethodFileId" required="true"/>
             <parameter name="systemMessageTypeId"><description>If not specified looked up in PaymentMethodFileType</description></parameter>
@@ -963,6 +975,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <service-call name="mantle.account.ReconciliationServices.check#BankAccess"
                         in-map="{paymentMethodId:paymentMethodFile.paymentMethodId, need:'runApprove'}"/>
                 <if condition="ec.message.hasError()"><return/></if>
+                <script>ec.resource.script('component://mr-mantle/service/mantle/account/PayrollOrigin.js').requireFile(paymentMethodFile)</script>
             </if>
 
             <if condition="!systemMessageTypeId || !systemMessageRemoteId">

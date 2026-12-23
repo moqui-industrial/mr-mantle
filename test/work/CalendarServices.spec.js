@@ -56,7 +56,7 @@ spec({
 
 // run as one of the spec's users (authz stays disabled, so only the services' own conditions apply)
 function as(first, run) {
-    login(`cs.${first.toLowerCase()}`, "moqui1!!")
+    login(`cs.${first.toLowerCase()}`, "Lantern-quartz-41!")
     try { return run() } finally { login("john.doe") }
 }
 const event = (name, fields) => call(`${EV}.create#Event`, Object.assign({ workEffortName: name }, fields)).workEffortId
@@ -78,7 +78,7 @@ feature("four users of an organization, an outside contact, two meeting rooms (o
             const username = `cs.${first.toLowerCase()}`
             party[first] = call("mantle.party.PartyServices.create#Person", { firstName: first, lastName: "Calendarspec" }).partyId
             user[first] = call("mantle.party.PartyServices.create#PartyUserAccount", { partyId: party[first], emailAddress: `${username}@example.com`,
-                    username, newPassword: "moqui1!!", newPasswordVerify: "moqui1!!", timeZone: "America/Chicago" }).userId
+                    username, newPassword: "Lantern-quartz-41!", newPasswordVerify: "Lantern-quartz-41!", timeZone: "America/Chicago" }).userId
             call("create#mantle.party.PartyRelationship", { relationshipTypeEnumId: "PrtEmployee", fromPartyId: party[first], fromRoleTypeId: "Employee",
                     toPartyId: "ORG_ZIZI_RETAIL", toRoleTypeId: "OrgInternal", fromDate: dayStart - 30 * day })
         }
@@ -257,6 +257,24 @@ feature("only the organizer or an editor of its calendar books for an event", {
     then({ ben }) {
         // Ben may view Ada Projects, so he sees the event but may not change it
         ben.includes("Only the organizer of Focus time")
+    },
+})
+
+// an event's text is what was written, also with a < in it (an invitation's <https://...>): each place that shows it escapes it
+feature("update#WorkEffort keeps an event's name and description as written", {
+    when() {
+        const workEffortName = "Plan: cost < budget"
+        const description = "Join at <https://meet.example.com/plan>"
+        const workEffortId = as("Ada", () => event("Plan", { estimatedStartDate: at(16) }))
+        const error = as("Ada", () => errorOf("mantle.work.WorkEffortServices.update#WorkEffort", { workEffortId, workEffortName, description }))
+        const stored = ec.entity.find("mantle.work.effort.WorkEffort").condition("workEffortId", workEffortId).one()
+        call("mantle.work.WorkEffortServices.delete#WorkEffort", { workEffortId, deleteWorkEffortParties: true })
+        return { workEffortName, description, error, stored }
+    },
+    then({ workEffortName, description, error, stored }) {
+        !error
+        stored.workEffortName == workEffortName
+        stored.description == description
     },
 })
 

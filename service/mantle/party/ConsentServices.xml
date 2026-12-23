@@ -954,7 +954,7 @@ along with this software (see the LICENSE.md file). If not, see
                     if (row.statusId === 'CLPT_UNSUBSCRIBED' || row.statusId === target) continue
                     row.set('statusId', target)
                     if (target === 'CLPT_UNSUBS_PENDING') {
-                        if (!newVerifyCode) newVerifyCode = ec.user.randomString(20)
+                        if (!newVerifyCode) newVerifyCode = ec.user.randomString(22)
                         row.set('optInVerifyCode', newVerifyCode)
                     }
                     row.update()

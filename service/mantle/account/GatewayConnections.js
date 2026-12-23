@@ -734,6 +734,12 @@ function storePaymentGatewayOrganization(p) {
         if (yes(p.remove)) fromDate = thruDate
         else return refused("DATES_INVALID", "The binding ends before it starts", out({revision}))
     }
+    // a permission that opens the gateway to the organization (a new one, or one that ended or was off) is for a gateway the
+    // caller may read and change (paymentGatewayHidden); one in use is ended, turned off or dated by its own organization
+    if (!wasActive && disabled !== "Y" && (thruDate === null || thruDate > now)) {
+        const hidden = paymentGatewayHidden(paymentGatewayConfigId)
+        if (hidden) return Object.assign(out({revision}), hidden)
+    }
     const fields = {fromDate, thruDate, disabled}
     const changed =
         !stored ||

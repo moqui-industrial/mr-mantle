@@ -100,7 +100,7 @@ feature("a project repository takes the organization's repository defaults", {
 feature("repository rights follow the project roles: leads delete, members push, client contacts read only when shared", {
     when() {
         const account = call("mantle.party.PartyServices.create#Account", { firstName: "Gitr", lastName: "Client",
-            emailAddress: "gitr.client@test.com", username: "gitr.client", newPassword: "moqui1!!", newPasswordVerify: "moqui1!!", loginAfterCreate: false })
+            emailAddress: "gitr.client@test.com", username: "gitr.client", newPassword: "Lantern-quartz-41!", newPasswordVerify: "Lantern-quartz-41!", loginAfterCreate: false })
         outsider = account.userId
         call("create#mantle.work.effort.WorkEffortParty", { workEffortId: PROJECT, partyId: account.partyId, roleTypeId: "ClientManager", fromDate: ec.user.nowTimestamp })
         const john = userIdOf(JOHN), joe = userIdOf(JOE)

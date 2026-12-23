@@ -19,8 +19,10 @@ along with this software (see the LICENSE.md file). If not, see
         <description>Meant for copying projects setup as template for copy then use, but can be used for any project. The copy's
             task numbers (Project_KEY sequence) go on after the highest number copied from the base project, so a template
             numbered from 1 gives a project numbered from 1; the copy is not a template unless isTemplate is Y. A person's call
-            copies one the user sees, or a template offered to the user's organizations (RECORD_UNAVAILABLE), as
-            clone#WorkEffort.</description>
+            copies one the user sees, or a template offered to the user's organizations (RECORD_UNAVAILABLE), and is asked what
+            create#Project asks of a new project: who makes one, for which organization (ownerPartyId, else the base's) and under
+            which parent (WorkAccess.js requireCopy). A message says how many of the base's parties are not on the copy
+            (copiedParties: those the user may not put on it).</description>
         <in-parameters>
             <parameter name="baseWorkEffortId" required="true"/>
             <parameter name="workEffortId" required="true"><matches regexp="[A-Za-z0-9]{1,8}"
@@ -55,7 +57,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="workEffortId"/></out-parameters>
         <actions>
-            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireBase(baseWorkEffortId)">
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireCopy(baseWorkEffortId, context)">
                 <return/></if>
             <!-- the copies keep the numbers after the key (BASE-12 becomes KEY-12): new tasks start after the highest -->
             <script><![CDATA[
@@ -69,6 +71,11 @@ along with this software (see the LICENSE.md file). If not, see
             ]]></script>
             <service-call name="mantle.work.ProjectServices.init#ProjectSequence" in-map="{workEffortId:workEffortId, lastTaskNum:lastTaskNum}"/>
             <service-call name="mantle.work.WorkEffortServices.clone#WorkEffort" in-map="context" out-map="context"/>
+            <if condition="copyParty &amp;&amp; !ec.message.hasError()"><script><![CDATA[
+                const count = ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').partiesLeftOut(baseWorkEffortId, workEffortId)
+                if (count) ec.message.addMessage(ec.resource.expand('${count} on ${baseWorkEffortId} are not on the copy: one of their own organization puts them on a project',
+                        '', {count, baseWorkEffortId}), 'warning')
+            ]]></script></if>
             <!-- the base's own settings come along (not its public form token, mail plus tag, docs space or Estimate milestone, which
                 stay the base's); a
                 project made from a template is Based on it (WeatBasedOn), which the Projects templates count as uses -->
@@ -94,6 +101,10 @@ along with this software (see the LICENSE.md file). If not, see
 
     <!-- hemp: mr-mantle:process/PlanProject -->
     <service verb="create" noun="Project">
+        <description>Makes a project, its number sequence and its parties, the user who makes it its Manager when no vendor manager is
+            given. Called by a person (not through another Mantle service), by one who manages projects (PROJECT_MANAGE or an
+            administrator of Projects), for an organization of theirs, a project and no other kind, under a project they may change
+            and with parties they may put on one (WorkAccess.js requireProjectCreate).</description>
         <in-parameters>
             <parameter name="workEffortId"><matches regexp="[A-Za-z0-9]{1,8}"
                     message="Project ID must be only letters and digits and between 1 and 8 characters long"/></parameter>
@@ -124,6 +135,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="alreadyApplied" from="true"/><return/></if>
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
             <if condition="ec.message.hasError()"><return/></if>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireProjectCreate(context)"><return/></if>
             <if condition="estimatedStartDate != null &amp;&amp; estimatedCompletionDate != null &amp;&amp;
                            Number(estimatedCompletionDate) &lt; Number(estimatedStartDate)">
                 <return error="true" message="Project date range is not valid."/>
@@ -172,6 +184,9 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="update" noun="Project">
+        <description>Changes a project. Called by a person (not through another Mantle service), by one who manages it; it stays a
+            project, goes only under a project they manage too, and a party new in its role is one they may put on a project
+            (WorkAccess.js requireProjectUpdate).</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <auto-parameters entity-name="mantle.work.effort.WorkEffort" include="nonpk">
@@ -186,6 +201,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="managerPartyId"/>
         </in-parameters>
         <actions>
+            <!-- who may change it, where it may go and whom they put on it (WorkAccess.js requireProjectUpdate; Mantle's own callers pass) -->
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireProjectUpdate(context)"><return/></if>
             <!-- a closed project is read only except for the status change that reopens it -->
             <set field="reopening" from="statusId &amp;&amp; statusId != 'WeClosed' &amp;&amp; ec.entity.find('mantle.work.effort.WorkEffort')
                     .condition('workEffortId', workEffortId).disableAuthz().one()?.statusId == 'WeClosed'"/>
@@ -1658,7 +1675,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="create" noun="PlanItem" allow-remote="false">
         <description>A milestone, release or component of a project (create#Milestone, create#Release, create#Component): the id
             given (refused when taken) or the next of get#PlanItemDefaults; a name (a release's version, which no other release
-            of the project has); dates (the due date not before the start).</description>
+            of the project has); dates (the due date not before the start). Called by a person (not through another Mantle
+            service), as each of the three is, by the project's team (WorkAccess.js requireProject).</description>
         <in-parameters>
             <parameter name="rootWorkEffortId" required="true"/>
             <parameter name="workEffortTypeEnumId" required="true"/>
@@ -1673,6 +1691,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
             <if condition="ec.message.hasError()"><return/></if>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireProject(rootWorkEffortId, 'update')"><return/></if>
             <script><![CDATA[
             const kinds = {WetMilestone: 'milestone', WetRelease: 'release', WetComponent: 'component'}
             if (!kinds[workEffortTypeEnumId]) { ec.message.addError(ec.resource.expand('${workEffortTypeEnumId} is not a kind of plan item', '', {workEffortTypeEnumId})); return }
@@ -1717,6 +1736,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="workEffortId"/></out-parameters>
         <actions>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireProject(rootWorkEffortId, 'update')"><return/></if>
             <service-call name="mantle.work.ProjectServices.create#PlanItem" out-map="context" in-map="{rootWorkEffortId:rootWorkEffortId,
                     workEffortTypeEnumId:'WetMilestone', workEffortId:workEffortId, workEffortName:workEffortName, description:description,
                     estimatedStartDate:estimatedStartDate, estimatedCompletionDate:estimatedCompletionDate, statusId:statusId}"/>
@@ -1737,6 +1757,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="workEffortId"/></out-parameters>
         <actions>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireProject(rootWorkEffortId, 'update')"><return/></if>
             <service-call name="mantle.work.ProjectServices.create#PlanItem" out-map="context" in-map="{rootWorkEffortId:rootWorkEffortId,
                     workEffortTypeEnumId:'WetRelease', workEffortId:workEffortId, workEffortName:workEffortName, description:description,
                     estimatedStartDate:estimatedStartDate, estimatedCompletionDate:estimatedCompletionDate, statusId:statusId}"/>
@@ -1752,6 +1773,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="workEffortId"/></out-parameters>
         <actions>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireProject(rootWorkEffortId, 'update')"><return/></if>
             <service-call name="mantle.work.ProjectServices.create#PlanItem" out-map="context" in-map="{rootWorkEffortId:rootWorkEffortId,
                     workEffortTypeEnumId:'WetComponent', workEffortId:workEffortId, workEffortName:workEffortName, description:description,
                     statusId:'WeInProgress'}"/>
@@ -1762,7 +1784,8 @@ along with this software (see the LICENSE.md file). If not, see
             is left as it is, and clearFields (a list or comma text of description, estimatedStartDate, estimatedCompletionDate)
             empties those. A release keeps a version no other release of its project has; the due date is not before the start.
             A status moves by the Default flow. A milestone whose gate requires approval (WstApprovalRequired Y) is not reached
-            (Complete or Closed) while its approval does not hold (approve#MilestoneApproval reaches it).</description>
+            (Complete or Closed) while its approval does not hold (approve#MilestoneApproval reaches it). Called by a person (not
+            through another Mantle service), by the team of the item's own project (WorkAccess.js requireChange).</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="workEffortName"/>
@@ -1780,6 +1803,7 @@ along with this software (see the LICENSE.md file). If not, see
             if (plan == null || !['WetMilestone', 'WetRelease', 'WetComponent'].includes(plan.workEffortTypeEnumId)) {
                 ec.message.addError(ec.resource.expand('Plan item ${workEffortId} not found', '', {workEffortId})); return
             }
+            if (!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireChange(workEffortId)) return
             const fields = {workEffortId: workEffortId}
             if (workEffortName != null) {
                 const name = String(workEffortName).trim()
@@ -3511,7 +3535,8 @@ along with this software (see the LICENSE.md file). If not, see
         <description>A project template (design-projects.md §12 Templates NewTemplate, §4 ProjectSettings TemplateBox): a copy of
             baseWorkEffortId kept as a template (clone#Project with isTemplate Y: its tree, members, settings and files, the
             dates cleared and the items back in planning), or with no base a blank one (create#Project, isTemplate Y). The
-            template has the base's owner, else ownerPartyId.</description>
+            template has the base's owner, else ownerPartyId. A person's call is asked what clone#Project and create#Project
+            ask.</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"><matches regexp="[A-Za-z0-9]{1,8}"
                     message="Project ID must be only letters and digits and between 1 and 8 characters long"/></parameter>
@@ -3525,14 +3550,16 @@ along with this software (see the LICENSE.md file). If not, see
             if (ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', workEffortId).one() != null) {
                 ec.message.addError(ec.resource.expand('The key ${workEffortId} is taken', '', {workEffortId})); return }
             if (baseWorkEffortId) {
-                // the base as clone#Project asks for a person's call
-                if (!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireBase(baseWorkEffortId)) return
                 const base = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', baseWorkEffortId).one()
+                // the base and the copy as clone#Project asks for a person's call
+                if (!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireCopy(baseWorkEffortId,
+                        {workEffortId, ownerPartyId: base?.ownerPartyId || ownerPartyId})) return
                 if (base == null || base.workEffortTypeEnumId !== 'WetProject') { ec.message.addError(ec.resource.expand('Project ${baseWorkEffortId} not found', '', {baseWorkEffortId})); return }
                 ec.service.sync().name('mantle.work.ProjectServices.clone#Project').parameters({baseWorkEffortId: baseWorkEffortId, workEffortId: workEffortId,
                     workEffortName: workEffortName, isTemplate: 'Y', ownerPartyId: base.ownerPartyId || ownerPartyId || null,
                     description: description || base.description || null}).call()
             } else {
+                if (!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireProjectCreate({workEffortId, ownerPartyId})) return
                 ec.service.sync().name('mantle.work.ProjectServices.create#Project').parameters({workEffortId: workEffortId, workEffortName: workEffortName,
                     isTemplate: 'Y', ownerPartyId: ownerPartyId || null, description: description || null, visibilityEnumId: 'WevGeneral'}).call()
             }

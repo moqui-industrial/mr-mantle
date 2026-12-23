@@ -77,8 +77,8 @@ function person(key, organizations, username = null, relationshipTypeEnumId = "P
               partyId,
               emailAddress: username + "@example.com",
               username,
-              newPassword: "moqui1!!",
-              newPasswordVerify: "moqui1!!"
+              newPassword: "Lantern-quartz-41!",
+              newPasswordVerify: "Lantern-quartz-41!"
           }).userId
         : null
     return {partyId, userId, username}

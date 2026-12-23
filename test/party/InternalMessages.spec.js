@@ -34,7 +34,7 @@ function errorOf(name, params) {
 }
 // run as one of the spec's users (authz stays disabled, so only the services' own conditions apply)
 function as(first, run) {
-    login(`im.${first.toLowerCase()}`, "moqui1!!")
+    login(`im.${first.toLowerCase()}`, "Lantern-quartz-41!")
     try { return run() } finally { login("john.doe") }
 }
 const nameOf = (partyId) => Object.keys(party).find((name) => party[name] === partyId) || partyId
@@ -71,7 +71,7 @@ feature("five users", {
             const username = `im.${first.toLowerCase()}`
             party[first] = call("mantle.party.PartyServices.create#Person", { firstName: first, lastName: "Inmessage" }).partyId
             user[first] = call("mantle.party.PartyServices.create#PartyUserAccount", { partyId: party[first], emailAddress: `${username}@example.com`,
-                    username, newPassword: "moqui1!!", newPasswordVerify: "moqui1!!" }).userId
+                    username, newPassword: "Lantern-quartz-41!", newPasswordVerify: "Lantern-quartz-41!" }).userId
         }
         return {}
     },

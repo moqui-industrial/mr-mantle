@@ -34,7 +34,7 @@ spec({
 
 // as the user, with authorization on as a screen would have it (the services authorized by the CL_SERVICES group)
 function as(username, run) {
-    login(username, username === "john.doe" ? "moqui" : "moqui1!!")
+    login(username, username === "john.doe" ? "moqui" : "Lantern-quartz-41!")
     ec.artifactExecution.enableAuthz()
     try { return run() } finally {
         ec.artifactExecution.disableAuthz()
@@ -43,7 +43,7 @@ function as(username, run) {
 }
 // as the user, authorization off (the services that do not depend on it)
 function asOff(username, run) {
-    login(username, username === "john.doe" ? "moqui" : "moqui1!!")
+    login(username, username === "john.doe" ? "moqui" : "Lantern-quartz-41!")
     try { return run() } finally { login("john.doe") }
 }
 function sees(map) {
@@ -94,7 +94,7 @@ feature("two client organizations with their contacts, three client projects (on
             parties[first] = partyId
             if (username) {
                 users[first] = call("mantle.party.PartyServices.create#PartyUserAccount", { partyId, emailAddress: `${username}@example.com`, username,
-                    newPassword: "moqui1!!", newPasswordVerify: "moqui1!!" }).userId
+                    newPassword: "Lantern-quartz-41!", newPasswordVerify: "Lantern-quartz-41!" }).userId
                 for (const userGroupId of groups) call("create#moqui.security.UserGroupMember", { userGroupId, userId: users[first], fromDate: past })
             }
             if (orgId) call("create#mantle.party.PartyRelationship", { relationshipTypeEnumId: relationship, fromPartyId: partyId,
@@ -420,5 +420,27 @@ feature("a forum post is never a client's record, though its event is RecPublic 
     then({ forumPost, plain }) {
         forumPost == false
         plain == true
+    },
+})
+
+feature("a client answers a comment on their own request, named as the record the comment is on", {
+    when() {
+        call("create#moqui.security.ArtifactGroupMember", { artifactGroupId: "CL_SERVICES", artifactTypeEnumId: "AT_SERVICE",
+            artifactName: `${COMM}.reply#CommunicationEvent`, nameIsPattern: "N", inheritAuthz: "Y" })
+        call("create#mantle.request.Request", { requestId: "CLR4", rootWorkEffortId: "CLP1", requestName: "Request CLR4", requestTypeEnumId: "RqtSupport",
+            statusId: "ReqSubmitted", requestDate: ec.user.nowTimestamp, filedByPartyId: parties.Cleo })
+        const question = message("EX_JOHN_DOE", parties.Cleo, "Comment", "Which version?", [REQUEST, "CLR4"])
+        const reply = as("cl.cleo", () => call(`${COMM}.reply#CommunicationEvent`, { recordEntityName: REQUEST, recordId: "CLR4",
+            parentCommEventId: question, subject: "Re: Which version?", body: "The latest", audienceEnumId: "RecExternal" }))
+        const event = ec.entity.find(EVENT).condition("communicationEventId", reply.communicationEventId).one()
+        return { from: event.fromPartyId === parties.Cleo, to: event.toPartyId, type: event.communicationEventTypeId,
+            thread: event.rootCommEventId === question, audience: event.audienceEnumId }
+    },
+    then({ from, to, type, thread, audience }) {
+        from == true
+        to == "EX_JOHN_DOE"
+        type == "Comment"
+        thread == true
+        audience == "RecExternal"
     },
 })
