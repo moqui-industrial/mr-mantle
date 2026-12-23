@@ -26,7 +26,9 @@
     <!-- Shop's payment limits: shop-payment-calls a requester's payment result and payment form calls in ten minutes,
         shop-payment-forms the hosted payment forms one payment attempt is given in ten minutes; each asks the provider
         (SEC-PSS-84); a customer's renewal resumptions and card changes count with the payment calls, and
-        shop-renewal-resumes is how many times a day the customer has one renewal charged again (SEC-PSS-86).
+        shop-renewal-resumes is how many times a day the customer has one renewal charged again (SEC-PSS-86);
+        shop-delivery-calls a requester's checkout steps in ten minutes that ask the store's carriers or tax service (an
+        address, the delivery options, a delivery choice, a submit).
         Marketing's event registrations: marketing-reservations-per-offer how many places an event's offer takes in a day
         from one requester (a verified signed-in account counted as itself) and for one buyer address,
         marketing-tickets-per-address how many tickets (one a place) are mailed a day to one attendee address (SEC-PSS-88). -->
@@ -54,6 +56,7 @@
     <mantle smithy-github-api="https://api.github.com" smithy-agreement-max-commits="" calendar-email-from=""
             content-root="dbresource://mantle/content" content-large-root="dbresource://mantle/content"
             shop-payment-calls="120" shop-payment-forms="10" shop-renewal-resumes="2"
+            shop-delivery-calls="120"
             marketing-reservations-per-offer="20" marketing-tickets-per-address="10"
             mail-provider-authserv-ids="" forum-inbound-accounts="" forum-inbound-addressed-only="true"
             forum-drafts-per-member="50" forum-draft-days="90" forum-report-exports-per-day="20"
@@ -124,6 +127,9 @@
         servable); bounded, as each generation change leaves the earlier keys behind -->
     <cache-list>
         <cache name="mantle.product.feedServing" type="local" max-elements="2000" expire-time-live="86400"/>
+        <!-- a shop's sitemap entries by site, generation and release (ShopCatalog.js getSitemap), for a minute; about 500 KB
+            for the most products it lists -->
+        <cache name="mantle.product.shopSitemap" type="local" max-elements="50" expire-time-live="60"/>
         <!-- Smithy DG7 (SmithySite.js): a docs or landing page rendered, by its blob id, and the component.xml of a commit,
             by repository and commit id; bounded, as each change leaves the earlier keys behind -->
         <cache name="smithy.docs.rendered" type="local" max-elements="2000" expire-time-live="86400"/>

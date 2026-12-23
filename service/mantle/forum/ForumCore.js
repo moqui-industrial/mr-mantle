@@ -238,14 +238,8 @@ function site(id, staff = false) {
             m.statusId === 'PspActive' &&
             m.roleEnumId === 'PsroOwner' &&
             !sanctioned(id, m.partyId, null, 'suspend')
-    if (staff && !owner && !isOperator())
-        fail('Unauthorized', 'Site owner access required')
-    if (staff) {
-        v = one(S + 'PublicSite', { siteId: id }, true)
-        if (!v) missing()
-    }
-    // Internal staff keep using bound mailboxes through Comms before publication; category access still decides
-    // what they can read there.
+    // An unpublished site is Not Found, as an id of none is, before anything else is said of it. Internal staff keep using
+    // bound mailboxes through Comms before publication; category access still decides what they can read there.
     if (
         v.statusId !== 'PsiPublished' &&
         !owner &&
@@ -253,6 +247,12 @@ function site(id, staff = false) {
         !internalParty(me())
     )
         missing()
+    if (staff && !owner && !isOperator())
+        fail('Unauthorized', 'Site owner access required')
+    if (staff) {
+        v = one(S + 'PublicSite', { siteId: id }, true)
+        if (!v) missing()
+    }
     return v
 }
 function revision(row, expected) {
@@ -594,6 +594,9 @@ function sourceGate(rootCommEventId, partyId = me()) {
             return false
     return true
 }
+/* Whether the caller wrote a post. A visitor never did, and a post with no known author (a system's or an old message) is
+   nobody's own. */
+const isAuthor = (event) => !!me() && event?.fromPartyId === me()
 /* records: the caller handles the conversation of a record (an issue), whose access is its app's (recordAccess).
    Every other caller refuses one, after the same Not Found for a reader who may not see it. */
 function topic(root, siteId, lock = false, records = false) {
@@ -613,11 +616,14 @@ function topic(root, siteId, lock = false, records = false) {
     if (
         !a.canRead &&
         !a.canModerate &&
-        !find(E + 'CommunicationEvent', {
-            rootCommEventId: root,
-            fromPartyId: me(),
-        }).count() &&
-        event.fromPartyId !== me()
+        !isAuthor(event) &&
+        !(
+            me() &&
+            find(E + 'CommunicationEvent', {
+                rootCommEventId: root,
+                fromPartyId: me(),
+            }).count()
+        )
     )
         missing()
     if (!a.canModerate && !sourceGate(root)) missing()
@@ -625,7 +631,7 @@ function topic(root, siteId, lock = false, records = false) {
     if (
         state &&
         state.statusId !== 'FpsApproved' &&
-        event.fromPartyId !== me() &&
+        !isAuthor(event) &&
         !a.canModerate
     )
         missing()
@@ -636,7 +642,7 @@ function postVisible(state, event, a) {
     if (isStaffPost(state, event)) return !!a.canReadStaff
     return (
         state.statusId === 'FpsApproved' ||
-        event.fromPartyId === me() ||
+        isAuthor(event) ||
         a.canModerate ||
         // a private conversation's message held as spam is its participants' to see and release (Forum.js)
         (state.statusId === 'FpsPending' &&
@@ -1752,7 +1758,7 @@ function recordTopic(t) {
     if (
         state &&
         state.statusId !== 'FpsApproved' &&
-        event.fromPartyId !== me() &&
+        !isAuthor(event) &&
         !a.canModerate
     )
         missing()
@@ -2335,6 +2341,7 @@ function privateTopic(t) {
     sourceGate,
     topic,
     postVisible,
+    isAuthor,
     trustLevel,
     json,
     page,

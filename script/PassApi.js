@@ -92,15 +92,15 @@ const fail = (kind, message) => {
     e.moquiErrorKind = kind
     throw e
 }
-/* Wrong client secrets by address, as the host's gRPC listener counts them (pass_authority FAILURE_LIMIT, 10 in ten
-   minutes; SEC-PSA-03): each wrong one is counted in the framework's attempt buckets (record#Attempt, in its own
-   transaction) and logged, and an address that has used them up is refused every call that names a secret, right or
-   wrong, until its window ends, so a secret cannot be guessed at the webapp's general rate; each wrong one is also noted
-   for the web protection's auth-failure ban (ec.web.noteAuthFailure). */
+/* Wrong client secrets by address (an IPv6 one by its network, clientNetwork), as the host's gRPC listener counts them
+   (pass_authority FAILURE_LIMIT, 10 in ten minutes; SEC-PSA-03): each wrong one is counted in the framework's attempt
+   buckets (record#Attempt, in its own transaction) and logged, and an address that has used them up is refused every call
+   that names a secret, right or wrong, until its window ends, so a secret cannot be guessed at the webapp's general rate;
+   each wrong one is also noted for the web protection's auth-failure ban (ec.web.noteAuthFailure). */
 const SECRET_FAILURES = 10,
     SECRET_WINDOW = 600000
 function checkSecret(request, account, clientId, clientSecret) {
-    const address = String(request.remoteAddr || 'unknown').slice(0, 64)
+    const address = account.clientNetwork(request.remoteAddr) || 'unknown'
     const key = 'pass-client-secret:' + address
     if (!account.execute('recordAttempt', { key, limit: SECRET_FAILURES, windowMillis: SECRET_WINDOW, peek: true }).allowed)
         fail('Tarpit', 'Too many wrong client secrets; wait')

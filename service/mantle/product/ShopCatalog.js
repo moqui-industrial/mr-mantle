@@ -51,7 +51,8 @@ const limits = {
     treeNodes: 300,
     queryLength: 100,
     quantity: 999,
-    // searches a requester makes in ten minutes (SEC-PSS-08): each reads the store's published products and the index
+    // searches (searchShop, and findProducts with a query) a requester makes in ten minutes (SEC-PSS-08): each reads the
+    // store's published products
     searches: 120
 }
 // The stock band thresholds: at or below lowStock is "low stock".
@@ -544,9 +545,11 @@ function getCategory(p) {
     })
 }
 // find#Products: a page of the store's public products, of a category of its tree when given, whose name has the query
-// when given, in a registered sort.
+// when given (a search, counted as one), in a registered sort.
 function findProducts(p) {
     const shop = shopOf(p)
+    const query = text(p.query) ? queryOf(p.query) : null
+    if (query) countSearch()
     const sort = sortOf(p.sort)
     const size = pageSizeOf(p.limit)
     const offset = cursorOf(p.cursor)
@@ -557,11 +560,16 @@ function findProducts(p) {
         const members = new Set(memberIds([productCategoryId], shop.at))
         candidates = candidates.filter(id => members.has(id))
     }
-    const query = text(p.query)
-    if (query) candidates = nameMatches(candidates, queryOf(query))
+    if (query) candidates = nameMatches(candidates, query)
     const page = publicPage(shop, sorted(candidates, sort), offset, size)
     return answer(shop, {products: cards(shop, page.answers), nextCursor: page.nextCursor, sort})
 }
+// Counts a search by text against the requester, as cart and review writes are (SEC-PSS-08): a registered frontend's
+// visitor by the address it forwards.
+const countSearch = () =>
+    ec.resource
+        .script("component://mr-mantle/service/mantle/party/ExternalAccess.js")
+        .throttle("shop-search", limits.searches, "Wait a few minutes before searching again")
 function queryOf(value) {
     const query = text(value)
     if (!query || query.length > limits.queryLength)
@@ -583,11 +591,7 @@ function nameMatches(candidates, query) {
 function searchShop(p) {
     const shop = shopOf(p)
     const query = queryOf(p.query)
-    // counted against the requester, as cart and review writes are (SEC-PSS-08): a registered frontend's visitor by the
-    // address it forwards
-    ec.resource
-        .script("component://mr-mantle/service/mantle/party/ExternalAccess.js")
-        .throttle("shop-search", limits.searches, "Wait a few minutes before searching again")
+    countSearch()
     const sort = sortOf(p.sort)
     const size = pageSizeOf(p.limit)
     const offset = cursorOf(p.cursor)
@@ -822,8 +826,20 @@ function getPage(p) {
 }
 // get#Sitemap: the site paths of the store's current public pages: home, the category tree, the public products and the
 // live Shop pages (design-shop §11: only current public pages). Paths under the mount; the frontend makes them absolute.
+// It is the same for every visitor and reads the whole store, so it is kept for a minute (mantle.product.shopSitemap), as a
+// remote frontend keeps its reads, under the generation and release it was made at.
 function getSitemap(p) {
     const shop = shopOf(p)
+    const cache = ec.cache.getCache("mantle.product.shopSitemap")
+    const key = JSON.stringify([shop.siteId, shop.productStoreId, shop.base, shop.publication, String(ec.user.locale || "")])
+    let entries = cache.get(key)
+    if (!entries) {
+        entries = JSON.stringify(sitemapEntries(shop))
+        cache.put(key, entries)
+    }
+    return answer(shop, {entries: JSON.parse(entries)})
+}
+function sitemapEntries(shop) {
     const entries = [{path: urls.home(shop), kind: "home"}]
     const walk = nodes => {
         for (const node of nodes) {
@@ -846,7 +862,7 @@ function getSitemap(p) {
                 kind: "product"
             })
     for (const row of livePages(shop)) entries.push({path: urls.page(shop, row.routePath), kind: "page"})
-    return answer(shop, {entries})
+    return entries
 }
 
 // ===== the theme view (ThemeView.js pages and sources) =====
