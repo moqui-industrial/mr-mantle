@@ -7,6 +7,8 @@
 const contacts = "mantle.party.ContactServices."
 const CODE = "GATE-4417"
 const PARTY = "SPEC_RSTR_PERSON"
+// as long as the field takes in the clear: what is stored of it is longer
+const ACCOUNTS = "ACCT-5550002 ".repeat(19).trim()
 const address = contactMechId => ec.entity.find("mantle.party.contact.PostalAddress").condition({contactMechId}).one()
 const cell = sql => String(ec.entity.runSqlStatement("transactional", sql, 1).records[0][0])
 const audits = (changedEntityName, changedFieldName, pkPrimaryValue) =>
@@ -52,7 +54,7 @@ feature("a tax registration's number, tax account numbers and a door code are ci
         }).taxAuthorityPartyId
         call("update#mantle.other.tax.TaxAuthorityParty", {taxAuthorityPartyId, partyTaxId: "98-1112222"})
         call("create#mantle.humanres.employment.Employee", {partyId: PARTY, taxAccountNumbers: "ACCT-5550001"})
-        call("update#mantle.humanres.employment.Employee", {partyId: PARTY, taxAccountNumbers: "ACCT-5550002"})
+        call("update#mantle.humanres.employment.Employee", {partyId: PARTY, taxAccountNumbers: ACCOUNTS})
         const other = call("create#mantle.party.contact.ContactMech", {contactMechTypeEnumId: "CmtPostalAddress"}).contactMechId
         call("create#mantle.party.contact.PostalAddress", {contactMechId: other, address1: "2 Gate Rd", accessCode: CODE})
         call("update#mantle.party.contact.PostalAddress", {contactMechId: other, accessCode: "GATE-9001"})
@@ -62,7 +64,8 @@ feature("a tax registration's number, tax account numbers and a door code are ci
             code: cell(`SELECT ACCESS_CODE FROM POSTAL_ADDRESS WHERE CONTACT_MECH_ID = '${contactMechId}'`),
             read: [
                 ec.entity.find("mantle.other.tax.TaxAuthorityParty").condition({taxAuthorityPartyId}).one().partyTaxId,
-                address(contactMechId).accessCode
+                address(contactMechId).accessCode,
+                ec.entity.find("mantle.humanres.employment.Employee").condition({partyId: PARTY}).one().taxAccountNumbers
             ],
             audits: {
                 taxId: audits("mantle.other.tax.TaxAuthorityParty", "partyTaxId", taxAuthorityPartyId),
@@ -74,8 +77,11 @@ feature("a tax registration's number, tax account numbers and a door code are ci
     then({taxId, accounts, code, read, audits}) {
         sealed(taxId, "98-1112222")
         sealed(accounts, "ACCT-5550002")
+        // longer than a text-medium column of the databases that hold it to 255 characters (PostgreSQL does not)
+        accounts.length > 255
+        ec.entity.getEntityDefinition("mantle.humanres.employment.Employee").getFieldInfo("taxAccountNumbers").type == "text-long"
         sealed(code, CODE)
-        read == ["98-1112222", CODE]
+        read == ["98-1112222", CODE, ACCOUNTS]
         // a create of a registration is audited too
         audits.taxId.length == 2
         audits.accounts.length == 1
