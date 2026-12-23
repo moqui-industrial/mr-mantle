@@ -38,18 +38,21 @@ function inScope(orderId, orderPartSeqId = null, edit = false) {
     return parts
 }
 // ===== a person's call of the older order services (EntityLib.personCall; Mantle's own services beneath check their own) =====
-// A customer's own cart: open, and every part of it bought by the user's own party
-function ownCart(orderId) {
-    const partyId = ec.user.userAccount?.partyId
-    const order = blank(orderId) || !partyId ? null : one(ORDER, {orderId})
-    if (order?.statusId !== "OrderOpen") return false
-    const parts = rows(PART, {orderId})
-    return parts.length > 0 && parts.every(part => part.statusId === "OrderOpen" && part.customerPartyId === partyId)
-}
 // An edit of the order: its lines, header, codes, amounts and status, by the edit permission of its direction in its
-// organization (inScope), or of a customer's own cart
+// organization (inScope). A customer sets the shipping and payment of their own cart only (requirePartChange); the shop's own
+// services change its lines.
 function requirePersonEdit(orderId, orderPartSeqId = null) {
-    if (lib.personCall() && !ownCart(orderId)) inScope(orderId, text(orderPartSeqId), true)
+    if (lib.personCall()) inScope(orderId, text(orderPartSeqId), true)
+}
+// A copy of an order (clone#Order): the order's own rule, and that of a new part for the parties and addresses given for it
+function requirePersonCopy(orderId, p) {
+    if (!lib.personCall()) return
+    const [part] = inScope(orderId, null, true)
+    const given = ["vendorPartyId", "customerPartyId", "facilityId", "postalContactMechId", "telecomContactMechId"].filter(name => !blank(p[name]))
+    if (!given.length) return
+    const next = {orderId, vendorPartyId: part.vendorPartyId, customerPartyId: part.customerPartyId, facilityId: part.facilityId}
+    for (const name of given) next[name] = p[name]
+    requirePersonPart(next)
 }
 // Stock reserved for a line or let go, and a part's shipment made: who edits the order, or who picks, packs, ships and moves
 // the stock of its organization
@@ -218,13 +221,21 @@ function ownFacility(facilityId) {
     const facility = blank(facilityId) ? null : one("mantle.facility.Facility", {facilityId: text(facilityId)})
     return !!facility && !!scopes.ownsFacility(scopes.scope(), facility)
 }
-// A person's new part (create#OrderPart): the order's other parts in the user's organizations with the edit permission of
-// their direction, and the new part's own direction's; the address and phone given are of its customer, a party the user
-// reads, or of its facility, one of the user's, or those another part of the order has. Mantle's own callers beneath pass.
+// A new order's organization: one of the user's sells or buys it.
+function requireOwnSide(p) {
+    const scopes = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
+    if (!scopes.owns(scopes.scope("SALES"), text(p.vendorPartyId)) && !scopes.owns(scopes.scope("PURCHASING"), text(p.customerPartyId)))
+        denied("ORGANIZATION_DENIED", "Choose an organization you work for as the seller or the buyer")
+}
+// A person's new part (create#OrderPart, and a new order's first: create#Order): the order's other parts in the user's
+// organizations with the edit permission of their direction, and the new part's own direction's; the address and phone
+// given are of its customer, a party the user reads, or of its facility, one of the user's, or those another part of the
+// order has. Mantle's own callers beneath pass.
 function requirePersonPart(p) {
     if (!lib.personCall()) return
-    const parts = rows(PART, {orderId: p.orderId})
+    const parts = blank(p.orderId) ? [] : rows(PART, {orderId: p.orderId})
     if (parts.length) inScope(p.orderId, null, true)
+    else requireOwnSide(p)
     orderBatch().requireEdit(p.orderId, [p])
     if (blank(p.postalContactMechId) && blank(p.telecomContactMechId)) return
     if (!blank(p.customerPartyId)) partyNotes().readable(p.customerPartyId)
@@ -459,6 +470,7 @@ const entry = {createNote, updateNote, deleteNote, addPartParty, removePartParty
     editableStatusIds,
     requirePartChange,
     requirePersonEdit,
+    requirePersonCopy,
     requirePersonPart,
     requirePersonStock,
     requirePersonShipPart,

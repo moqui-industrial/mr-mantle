@@ -1866,6 +1866,8 @@ along with this software (see the LICENSE.md file). If not, see
                 bill's money before</description></parameter>
         </out-parameters>
         <actions>
+            <!-- a person's call is about the payment its id names -->
+            <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()"><set field="payment" from="null"/></if>
             <if condition="payment == null"><entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/></if>
             <if condition="payment == null"><return message="Payment ${paymentId} not found"/></if>
             <!-- a person's call: who may, and the payment's own gateway without a merchant's stored credential (PaymentRuns.js) -->
