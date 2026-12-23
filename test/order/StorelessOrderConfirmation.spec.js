@@ -2,7 +2,9 @@
 // send#OrderConfirmation over the delivery ledger, the OrderPlacedSalesConfirmation rule): a storeless direct order placed sends one
 // confirmation (Customer Service's stored confirmation as placed, attached, from the seller's own address) to its customer; its
 // approval, and a hold released back to Approved, send none again; one released after a change of the order sends the changed
-// confirmation, and one after a send that failed sends it; a store order of the seller sends none (its store mail is the store's). The seller's own confirmation template is used. Standalone: SalesQuoteIssueFixtures (C storeless with a tax gateway, A with a store) and a spec-local user.
+// confirmation, and one after a send that failed sends it; a send tried again tells the order as it is then, which is what the ledger
+// keeps of it; a store order of the seller sends none (its store mail is the store's). The seller's own confirmation template
+// is used. Standalone: SalesQuoteIssueFixtures (C storeless with a tax gateway, A with a store) and a spec-local user.
 // Run: ./moq test mr-mantle --spec StorelessOrderConfirmation
 const fx = ec.resource.script("component://mr-mantle/test/order/SalesQuoteIssueFixtures.js")
 const {call, system, as, make, one, revision, status} = fx
@@ -106,7 +108,7 @@ feature("a storeless order's placement sends one confirmation; its approval and 
     }
 })
 
-feature("a hold released after a change sends the changed confirmation once, and one whose last send failed goes out again", {
+feature("a release after a change sends the changed confirmation once, a retry tells the order as it is, a failed one is sent", {
     when() {
         const orderId = placedOrder(f.orgC, f.accounts.c, null)
         drain()
@@ -137,7 +139,34 @@ feature("a hold released after a change sends the changed confirmation once, and
                     .list()
             )
         )
-        const [last] = deliveries(orderId).filter(row => row.eventKey.endsWith("@2"))
+        const second = () => deliveries(orderId).find(row => row.eventKey.endsWith("@2"))
+        const last = second()
+        // tried again once the order was changed: it tells the change, and a release after it has nothing to add
+        const {messageDeliveryId: deliveryId} = last
+        system(() => call("update#mantle.party.MessageDelivery", {messageDeliveryId: deliveryId, statusId: "MdsRetry"}))
+        as(seller, orders + "store#SalesOrderLine", {
+            orderId,
+            orderItemSeqId: "01",
+            quantity: 4,
+            orderRevision: revision(orderId)
+        })
+        system(() => call("mantle.party.MessageServices.attempt#Delivery", {deliveryId}))
+        const retried = second()
+        counts.push(holdAndRelease())
+        // what the documents print besides the lines
+        const notices = ec.resource.script("component://mr-mantle/service/mantle/order/OrderNotices.js")
+        const told = [
+            ["OrderHeader", {orderName: "Spring order"}],
+            ["OrderPart", {orderPartSeqId: "01", otherPartyOrderId: "PO-7"}],
+            ["OrderPart", {orderPartSeqId: "01", shippingInstructions: "Ring twice"}],
+            ["OrderPart", {orderPartSeqId: "01", giftMessage: "Enjoy"}]
+        ].map(([entity, values]) =>
+            system(() => {
+                const before = notices.contentDigest(orderId)
+                call("update#mantle.order." + entity, {orderId, ...values})
+                return notices.contentDigest(orderId) !== before
+            })
+        )
         system(() =>
             call("mantle.party.MessageServices.record#DeliveryReceipt", {
                 deliveryId: last.messageDeliveryId,
@@ -145,10 +174,13 @@ feature("a hold released after a change sends the changed confirmation once, and
             })
         )
         counts.push(holdAndRelease())
-        return {counts, mail, stored, last, statusId: status(orderId)}
+        return {counts, mail, stored, last, retried, told, statusId: status(orderId)}
     },
-    then({counts, mail, stored, last, statusId}) {
-        counts == [1, 2, 2, 3]
+    then({counts, mail, stored, last, retried, told, statusId}) {
+        counts == [1, 2, 2, 2, 3]
+        retried.statusId == "MdsSent"
+        retried.contentDigest != last.contentDigest
+        told == [true, true, true, true]
         statusId == "OrderPlaced"
         last.statusId == "MdsSent"
         mail.body.includes("It replaces the one sent before")

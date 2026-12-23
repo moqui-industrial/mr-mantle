@@ -15,11 +15,12 @@ along with this software (see the LICENSE.md file). If not, see
 <!-- A sales order's confirmation as placed (design-customer-service §4 OrderDetail; impl-customer-service §4, P3, F29, F55;
     OrderConfirmations.js): the order as placed, read back from the audit log, rendered to a PDF and stored as an OrderContent
     (OctOrderConfirmation), and stored again only when the order is placed or approved with other lines, prices, delivery or total,
-    as after a change during a hold; each resend attaches the newest stored PDF to a mail client draft sent through
+    as after a change during a hold; each resend attaches the order as it is (the newest stored PDF while that tells it, else a new
+    one, stored too) to a mail client draft sent through
     mantle.party.CommunicationServices.send#EmailDraft to a checked recipient and is recorded as an OrderEmailMessage with
     the content it sent. An organization with SalesPolicy.orderConfirmationOnPlace Y has it stored when an order is
     placed (store#PlacedOrderConfirmation, OrderReturn.secas.xml); the flag is off by default, so Mantle's placement path is
-    unchanged, and an order with none is rendered as of its placed time by the first store or resend (F55). A resend whose
+    unchanged, and an order with none is rendered as of its placed time by store#OrderConfirmation (F55). A resend whose
     send fails is cancelled (cancel#FailedConfirmationSend, entity/OrderConfirmation.eecas.xml). Each service requires SUPPORT_CASE_EDIT, ORDER_APPROVE or SALES_ORDER_APPROVE and an
     order of the user's organizations. -->
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
@@ -110,14 +111,16 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="resend" noun="OrderConfirmation" allow-remote="false">
-        <description>Send the order's newest stored confirmation again (store#OrderConfirmation; never a new render once stored) to
+        <description>Send the order's confirmation again, as the order is: its newest stored confirmation while the order's content
+            is what it tells, else a new one, stored too (stored true); of an order cancelled or rejected the newest stored one. To
             one checked recipient: an email address of the order's customer or of a current contact, employee or
             representative of it. A mail client draft in the account the user sends from (emailAccountId, else their account
             of the selling organization, else their first they may send from) with the PDF attached, sent through
             send#EmailDraft and filed on the order once it is sent; recorded as an OrderEmailMessage with the recipient's
             party and the content sent (orderContentId, the version). The answer's status is queued until the send commits
             (the message's statusId has the result after). The same operation key and request answers the first result;
-            a second resend is a new message of the same content. Refuses as store#OrderConfirmation does, and no recipient
+            a second resend of an unchanged order is a new message of the same content. Refuses as get#OrderConfirmationPrint does
+            (PERMISSION_DENIED, RECORD_UNAVAILABLE, ORDER_NOT_PLACED), but for the amount permission, and no recipient
             (RECIPIENT_REQUIRED), an invalid address (RECIPIENT_INVALID), an address that is not the customer's or its
             contacts' (RECIPIENT_UNCHECKED), no account to send from (SEND_ACCOUNT_REQUIRED) and a reused operation key
             (OPERATION_KEY_CONFLICT).</description>

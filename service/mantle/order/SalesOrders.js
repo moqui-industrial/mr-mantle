@@ -1107,6 +1107,7 @@ function buildConfirmation(p) {
     return Object.assign(toAddress ? {toAddress} : {}, {
         bodyParameters: {subject, fromAddress, fromName: partyName(part.vendorPartyId)},
         body,
+        contentDigest: stored.contentDigest,
         attachments: [{fileName: location.substring(location.lastIndexOf("/") + 1), contentType: "application/pdf", contentBytes}]
     })
 }

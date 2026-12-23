@@ -3,9 +3,10 @@
 // PDF, the order's OrderContent of type OctOrderConfirmation. The rules of a placed order (an organization with
 // orderConfirmationOnPlace, off by default, and the storeless confirmation) store the order as it is, and again when it is placed or
 // approved with other content than the newest stored one tells (OrderNotices.js contentDigest), as after a change during a hold.
-// With none stored, the first store or resend renders the order as placed: its lines read back from the audit log as of the placed
-// time (product, quantity and unit price are audit-logged on create and update). Every resend attaches the newest stored PDF, never
-// a new render. A resend goes to a checked recipient
+// store#OrderConfirmation of an order with none stored renders it as placed: its lines read back from the audit log as of the placed
+// time (product, quantity and unit price are audit-logged on create and update). A resend attaches the order as it is: the newest
+// stored PDF while that tells it, else a new one (of an order cancelled or rejected, the newest stored one as it is). It goes to a
+// checked recipient
 // (an email of the order's customer or of a current contact or employee of it) as a mail client draft of an account the user may
 // send from, through send#EmailDraft, filed on the order, and is recorded as an OrderEmailMessage naming the recipient's party
 // and the stored content it sent; the message keeps the address and its result. The same operation key answers the first result.
@@ -340,7 +341,8 @@ function store(p) {
     const so = salesOrder(p.orderId)
     return contentResult(so, storeOf(so))
 }
-// resend#OrderConfirmation: the newest stored confirmation to a checked recipient.
+// resend#OrderConfirmation: the confirmation of the order as it is to a checked recipient; one cancelled or rejected has nothing left
+// to tell, so what was stored of it goes.
 function resend(p) {
     requirePermission()
     const so = salesOrder(p.orderId)
@@ -360,7 +362,7 @@ function resend(p) {
         )
     if (!so.order.placedDate) denied("ORDER_NOT_PLACED", "Order " + so.orderId + " has not been placed")
     const account = senderAccount(p.emailAccountId, so.organizationPartyId)
-    const stored = storeOf(so)
+    const stored = ["OrderCancelled", "OrderRejected"].includes(so.order.statusId) ? storeOf(so) : storeNow(so)
     const content = stored.content
     const fileName = "OrderConfirmation-" + so.orderId + ".pdf"
     const organizationName = partyName(so.organizationPartyId)
@@ -461,6 +463,7 @@ const operations = {print, store, resend, storeOnPlace, cancelFailed}
         return {
             orderContentId: stored.content.orderContentId,
             contentLocation: stored.content.contentLocation,
+            contentDigest: stored.content.contentDigest,
             stored: stored.stored
         }
     },

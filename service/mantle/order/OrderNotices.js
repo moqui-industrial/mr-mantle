@@ -25,9 +25,23 @@ const amount = value =>
               .replace(/(\.\d*?)0+$/, "$1")
               .replace(/\.$/, "")
 const texts = list => list.map(row => JSON.stringify(row)).sort()
+const addressFields = [
+    "toName",
+    "attnName",
+    "address1",
+    "unitNumber",
+    "address2",
+    "city",
+    "stateProvinceGeoId",
+    "postalCode",
+    "postalCodeExt",
+    "countryGeoId"
+]
 
-// A digest of what an order tells its customer: each part's lines with their prices, where, how and when it is delivered, and the
-// total. The revision, the statuses and the numbers of the parts and lines are not in it, nor is what was cancelled whole.
+// A digest of what an order tells its customer, in its confirmation (OrderConfirmations.js printOf) and in the store's email
+// (mr-marble OrderPlacedBody.html.fancy): its name, each part's lines with their prices, the customer's own number for it, where, how
+// and when it is delivered with the instructions and the gift message, and the total. The revision, the statuses and the numbers of
+// the parts and lines are not in it, nor is what was cancelled whole.
 function contentDigest(orderId) {
     const {order, parts, items} = orderFacts.factsOf(orderId)
     const lines = part =>
@@ -46,8 +60,12 @@ function contentDigest(orderId) {
         const address = part.postalContactMechId
             ? one("mantle.party.contact.PostalAddress", {contactMechId: part.postalContactMechId})
             : null
-        const fields = ["toName", "attnName", "address1", "address2", "city", "stateProvinceGeoId", "postalCode", "countryGeoId"]
-        return address && fields.map(field => address[field] || "")
+        return address && addressFields.map(field => address[field] || "")
+    }
+    const phone = part => {
+        const {telecomContactMechId: contactMechId} = part
+        const number = contactMechId ? one("mantle.party.contact.TelecomNumber", {contactMechId}) : null
+        return number && ["countryCode", "areaCode", "contactNumber"].map(field => number[field] || "")
     }
     return lib.hash([
         texts(
@@ -56,6 +74,8 @@ function contentDigest(orderId) {
                 .map(part => [
                     texts(lines(part)),
                     shipTo(part),
+                    phone(part),
+                    ...["otherPartyOrderId", "shippingInstructions", "giftMessage"].map(field => part[field] || ""),
                     part.carrierPartyId,
                     part.shipmentMethodEnumId,
                     ...["shipAfterDate", "shipBeforeDate", "estimatedShipDate", "estimatedDeliveryDate"].map(field =>
@@ -63,6 +83,7 @@ function contentDigest(orderId) {
                     )
                 ])
         ),
+        order.orderName || "",
         amount(order.grandTotal),
         order.currencyUomId
     ])
