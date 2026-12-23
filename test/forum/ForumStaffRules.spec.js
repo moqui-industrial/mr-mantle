@@ -831,6 +831,20 @@ feature("a site that is not published is Not Found to everyone but its owner, by
     }
 })
 
+feature("a category tells its settings' revision and sources to a signed-in reader, not to a visitor", {
+    when() {
+        const read = username => op(username, "getCategory", {contactListId: ids.general}).category
+        return {visitor: read(null), member: read("FSR_ANN")}
+    },
+    then({visitor, member}) {
+        visitor.contactListId == ids.general
+        visitor.name == member.name
+        !("policyRevision" in visitor)
+        !("qualifyingSources" in visitor)
+        Number(member.policyRevision) >= 1
+    }
+})
+
 feature("a review is claimed and decided by the site's staff, and a member who is none is refused", {
     when() {
         lib.settled(SITE, "FSR_ANN")

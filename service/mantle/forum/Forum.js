@@ -862,8 +862,10 @@ function categoryProjection(a) {
     return {
         ...pick(
             a.category,
-            'contactListId parentContactListId sequenceNum slug rules policyRevision qualifyingSources',
+            'contactListId parentContactListId sequenceNum slug rules',
         ),
+        // what its settings use, which a visitor has none of
+        ...(me() ? pick(a.category, 'policyRevision qualifyingSources') : {}),
         ...core.categoryWords(a.category),
         name: l?.contactListName || '',
         description: l?.description || '',
