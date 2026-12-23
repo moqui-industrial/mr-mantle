@@ -358,7 +358,7 @@ feature("a private note of a task is its author's and those with the right to re
             call("create#mantle.work.effort.WorkEffortParty", { workEffortId: "RN-T1", partyId, roleTypeId: "Assignee", statusId: "WeptAssigned", fromDate: more })
             call("create#mantle.record.RecordFollower", { recordEntityName: WORK, recordId: "RN-T1", userId, notifyNotes: "Y", fromDate: more })
         }
-        grants.services("RN_NOTE_USERS", ["get#RecordTimeline", "log#RecordNote", "update#RecordNote", "delete#RecordNote", "reply#CommunicationEvent",
+        grants.services("RN_NOTE_USERS", ["get#RecordTimeline", "log#RecordNote", "update#RecordNote", "delete#RecordNote", "react#RecordNote", "reply#CommunicationEvent",
             "link#CommunicationEventRecord", "get#RecordLinkInfo"].map((name) => `${COMM}.${name}`), ["MANTLE_USER_ORG", "MANTLE_PRIVATE_CONTACT"])
         const task = { recordEntityName: WORK, recordId: "RN-T1" }
         // every notice a user has, with those still being sent
@@ -385,6 +385,7 @@ feature("a private note of a task is its author's and those with the right to re
         const asked = (communicationEventId) => authorized("rn.mia", () => [
             errorOf(`${COMM}.update#RecordNote`, Object.assign({ communicationEventId, body: "Mine now" }, task)),
             errorOf(`${COMM}.delete#RecordNote`, Object.assign({ communicationEventId }, task)),
+            errorOf(`${COMM}.react#RecordNote`, Object.assign({ communicationEventId, reactionKey: "like" }, task)),
             errorOf("mantle.work.TaskServices.update#TaskComment", { workEffortId: task.recordId, communicationEventId, body: "Mine now" }),
             errorOf("mantle.work.TaskServices.delete#TaskComment", { workEffortId: task.recordId, communicationEventId }),
             errorOf(`${COMM}.log#RecordNote`, Object.assign({ body: "An answer", parentCommEventId: communicationEventId }, task)),
@@ -418,13 +419,35 @@ feature("a private note of a task is its author's and those with the right to re
         authorized("rn.mia", () => call(`${COMM}.log#RecordNote`, Object.assign({ body: "Mia's, before she is a client", isPrivate: true }, task)))
         const mayRead = () => [as("rn.noel", () => privateNotes().canRead()), as("rn.mia", () => privateNotes().list("RN-T1").length)]
         const asStaff = mayRead()
+        // a reaction of one who reads the note, and a file, which a private note takes none of
+        const react = (username, communicationEventId, reactionKey) => authorized(username, () =>
+            errorOf(`${COMM}.react#RecordNote`, Object.assign({ communicationEventId, reactionKey }, task)))
+        const reacted = [react("rn.noel", id, "like"), react("rn.noel", id, "like"), react("rn.mia", plainId, "wow"), react("rn.mia", plainId, "thanks")]
+        const ownReaction = errorOf(`${COMM}.react#RecordNote`, Object.assign({ communicationEventId: id, reactionKey: "like" }, task))
+        const reactions = [id, plainId].map((communicationEventId) => count("mantle.forum.ForumReaction", { communicationEventId }))
+        // the same one asked for again before the first is committed
+        const again = { communicationEventId: plainId, reactionKey: "agree" }
+        const atOnce = authorized("rn.noel", () => {
+            const ask = (service) => service.name(`${COMM}.react#RecordNote`).parameters({ ...again, ...task })
+            const second = ec.transaction.runUseOrBegin(null, "Not reacted", () => {
+                ask(ec.service.sync()).call()
+                const future = ask(ec.service.async()).callFuture()
+                for (const until = Date.now() + 300; Date.now() < until; );
+                return future
+            })
+            try { second.get(); return null } catch (error) { return String(error) }
+        })
+        reactions.push(count("mantle.forum.ForumReaction", again))
+        const withFile = errorOf(`${COMM}.log#RecordNote`, Object.assign({ body: "With a file", isPrivate: true,
+            contentFiles: [uploadedFile("plan.txt", "The plan")] }, task))
         for (const userGroupId of ["RN_RECORD_NOTE_PRIVATE_VIEW", "RN_RECORD_NOTE_PRIVATE_ADD"])
             call("create#moqui.security.UserGroupPermission", { userGroupId, userPermissionId: "PROJECT_CLIENT", fromDate: 0 })
-        const asClient = mayRead()
+        const asClient = mayRead().concat(react("rn.mia", plainId, "like"))
         return { noel: noel.userId, logged, told, links, mia, found, both, answer, noelWrites, elsewhere, made, written, deleted, answerAfter: ce(answer.communicationEventId),
-            gone: ce(own) == null && ce(last) == null, asStaff, asClient }
+            gone: ce(own) == null && ce(last) == null, asStaff, asClient, reacted, ownReaction, reactions, atOnce, withFile }
     },
-    then({ noel, logged, told, links, mia, found, both, answer, noelWrites, elsewhere, made, written, deleted, answerAfter, gone, asStaff, asClient }) {
+    then({ noel, logged, told, links, mia, found, both, answer, noelWrites, elsewhere, made, written, deleted, answerAfter, gone, asStaff, asClient,
+            reacted, ownReaction, reactions, atOnce, withFile }) {
         logged.isPrivate == true
         logged.mentionedUserIds == []
         logged.unreachedUserIds == [miaUserId]
@@ -448,6 +471,12 @@ feature("a private note of a task is its author's and those with the right to re
         answerAfter.rootCommEventId == null
         gone
         asStaff == [true, 1]
-        asClient == [false, 0]
+        asClient.slice(0, 2) == [false, 0]
+        asClient[2].includes("not found")
+        reacted.map((error) => error && error.includes("Choose one of the reactions")) == [null, null, true, null]
+        ownReaction.includes("your own note")
+        reactions == [1, 1, 1]
+        atOnce == null
+        withFile.includes("A private note takes no files")
     },
 })

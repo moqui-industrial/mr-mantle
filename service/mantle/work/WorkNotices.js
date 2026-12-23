@@ -7,6 +7,9 @@
 // They are asked for in the apps that open work items (RecordLinkScreen), and one who has none of these in the app the change was
 // made in, which may show more than its user may know: there only the staff on the item are told, and no other item is named.
 //
+// A note written together with changes of its item is quoted in the notice of them to a reader who may read it, and its own notice
+// (notify#RecordFollowers) goes to its other followers.
+//
 // changed runs in the rule of the audit log's rows (WorkEffort.secas.xml) and registers one notify#WorkItemChanged for the
 // transaction, which send does once it is committed: it reads what the transaction wrote by the id its rows share, so no change
 // of another one is in its notice. An item being made, and hours left alone (logged time moves them), tell no one. A change with
@@ -17,13 +20,16 @@ const {find, one, unique, toMillis} = ec.resource.script("component://framework/
 const {WORK, itemOf, itemsOf, visibleProjects, accessOf, mayName, employed, nameOf} = ec.resource.script(
     "component://mr-mantle/service/mantle/work/WorkItems.js"
 )
-const {AUDIT, ASSOC, PARTY, changedIn, madeIn, changesOf, reader} = ec.resource.script(
+const {AUDIT, ASSOC, PARTY, changedIn, madeIn, changesOf, onlyRemaining, reader} = ec.resource.script(
     "component://mr-mantle/service/mantle/work/WorkHistory.js"
 )
 const readers = ec.resource.script("component://mr-mantle/service/mantle/record/RecordReaders.js")
+const recordNotes = ec.resource.script("component://mr-mantle/service/mantle/record/RecordNotes.js")
 const TOPIC = "WorkItemChanged"
 const TOGETHER = TOPIC + "|together"
+const NOTES = TOPIC + "|notes"
 const REGISTERED = "registered"
+const MARKED_ROLLBACK = 1
 const SUMMARY = 200
 const FIRST_ITEMS = 5
 
@@ -37,17 +43,21 @@ function itemIds(row) {
 }
 // The first time of the transactions, each {transactionId, from (the time of its first row)}.
 const firstOf = changes => new Date(changes.reduce((first, change) => Math.min(first, change.from), Infinity))
-// Registers the notice of the transactions.
-const notify = changes =>
+// Registers the notice of the transactions, and of the notes written with them, for when the one in place commits. One marked to
+// be rolled back, as by a part that was refused, does not, and has nothing to tell.
+function notify(changes, notes = []) {
+    if (ec.transaction.getStatus() === MARKED_ROLLBACK) return
     ec.service
         .special()
         .name("mantle.work.TaskServices.notify#WorkItemChanged")
         .parameters({
             transactionIds: changes.map(change => change.transactionId),
-            fromDate: firstOf(changes),
+            fromDate: changes.length ? firstOf(changes) : null,
+            notes,
             accessScreenLocation: readers.stackScreens().join(",")
         })
         .registerOnCommit()
+}
 // The first audit row of a write: when it is about a work item, its transaction is told of once it commits. Every write of the
 // transaction comes here, so the first of them has its time.
 function changed(row) {
@@ -81,11 +91,24 @@ function added(entityName, row) {
     const first = rows.find(audit => audit.auditHistorySeqId === audit.changeId)
     if (first) changed(first)
 }
-// Registers the one notice of the transactions. Those committed already, each on its own, are told of now, so also when the
-// caller fails after them; the one in place when it commits.
-function notifyTogether(changes) {
+// A note on a work item, written in a body of together: {recordId, communicationEventId, subject, body, recordUrl, authorUserId,
+// excludeUserIds (told of it already)}. Its followers are told with the changes. false outside of one: the caller tells them.
+function noted(note) {
+    const shared = ec.context.sharedMap
+    if (!shared[TOGETHER]) return false
+    shared[NOTES] = (shared[NOTES] || []).concat([note])
+    return true
+}
+// Registers the one notice of the transactions and the notes. Those committed already, each on its own, are told of now, so also
+// when the caller fails after them; the one in place when it commits.
+function notifyTogether(changes, notes) {
     const ids = changes.map(change => change.transactionId)
+    const inPlace = ec.transaction.isTransactionInPlace()
     const committed = ec.transaction.runRequireNew(null, "The changes of work items were not told of", () => {
+        if (!ids.length) {
+            if (!inPlace) notify([], notes)
+            return new Set()
+        }
         const rows = find(AUDIT)
             .condition("changedInTransactionId", "in", ids)
             .condition("changedDate", "greater-equals", firstOf(changes))
@@ -93,11 +116,12 @@ function notifyTogether(changes) {
             .distinct(true)
             .list()
         const seen = new Set(Array.from(rows, row => row.changedInTransactionId))
-        if (seen.size) notify(changes.filter(change => seen.has(change.transactionId)))
+        const told = changes.filter(change => seen.has(change.transactionId))
+        if (told.length || (!inPlace && notes.length)) notify(told, inPlace ? [] : notes)
         return seen
     })
     const pending = changes.filter(change => !committed.has(change.transactionId))
-    if (pending.length && ec.transaction.isTransactionInPlace()) notify(pending)
+    if (inPlace && (pending.length || notes.length)) notify(pending, notes)
 }
 // Runs body, a change of several items, whether in a transaction or each in its own: what it changes is told in one notice a
 // user.
@@ -107,9 +131,10 @@ function together(body) {
     try {
         return body()
     } finally {
-        const changes = Array.from(ec.context.sharedMap[TOGETHER])
+        const [changes, notes] = [TOGETHER, NOTES].map(key => Array.from(ec.context.sharedMap[key] || []))
         ec.context.sharedMap[TOGETHER] = null
-        if (changes.length) notifyTogether(changes)
+        ec.context.sharedMap[NOTES] = null
+        if (changes.length || notes.length) notifyTogether(changes, notes)
     }
 }
 
@@ -166,8 +191,25 @@ function toldOf({item, save}, app, read) {
     const access = accessOf(item, app.projects)
     if (!access.visible || (!app.listed && !access.isOwner && !access.isParty)) return null
     const changeList = changesOf(save, read).map(({fieldName, label, text}) => ({fieldName, label, text}))
-    if (changeList.every(change => change.fieldName === "remainingWorkTime")) return null
+    if (onlyRemaining(changeList)) return null
     return {workEffortId: item.workEffortId, workEffortName: item.workEffortName, changeList}
+}
+// Whether the signed-in reader may read a note of an item they may open.
+const readable = event =>
+    event.audienceEnumId === recordNotes.PRIVATE
+        ? ec.resource.script("component://mr-mantle/service/mantle/work/PrivateNotes.js").readable(event)
+        : recordNotes.writerReadable(event)
+// What the reader is told of an item, with the note written with its changes when they may read it.
+function quoting(told, notes) {
+    const note = notes.find(({recordId}) => recordId === told.workEffortId)
+    const event = note ? one(recordNotes.EVENT, {communicationEventId: note.communicationEventId}) : null
+    if (!event || !readable(event)) return told
+    const text = clipped(StringUtilities.stripTags(String(event.body ?? ""), " ").replace(/\s+/g, " ").trim())
+    return {
+        ...told,
+        communicationEventId: event.communicationEventId,
+        changeList: told.changeList.concat({fieldName: "note", label: ec.l10n.localize("Note"), text})
+    }
 }
 const clipped = text => (text.length > SUMMARY ? text.slice(0, SUMMARY - 1) + "…" : text)
 const wordsOf = changeList => clipped(changeList.map(change => change.label + ": " + change.text).join("; "))
@@ -188,7 +230,11 @@ function messageOf(told, authorUserId) {
         authorName: authorUserId ? author?.userFullName || author?.username || "Someone" : null,
         itemCount: told.length,
         ...(told.length === 1
-            ? {changeList: first.changeList, summary: wordsOf(first.changeList)}
+            ? {
+                  changeList: first.changeList,
+                  communicationEventId: first.communicationEventId || null,
+                  summary: wordsOf(first.changeList)
+              }
             : {
                   itemList: shown.map(({changeList, ...item}) => ({...item, summary: wordsOf(changeList)})),
                   summary: clipped(shown.map(nameOf).join(", ")) + more
@@ -197,10 +243,31 @@ function messageOf(told, authorUserId) {
         recordId: first.workEffortId
     }
 }
-// Tells of what the transactions changed, none of them before a time: one notice a user.
-function send({transactionIds, fromDate, accessScreenLocation}) {
-    const saved = savedItems(transactionIds, fromDate)
-    if (!saved.length) return []
+// Tells of what the transactions changed, none of them before a time, and of the notes written with it: one notice a user.
+function send({transactionIds, fromDate, notes, accessScreenLocation}) {
+    const saved = transactionIds.length ? savedItems(transactionIds, fromDate) : []
+    const {toldUserIds, quoted} = saved.length ? tell(saved, notes, accessScreenLocation) : {toldUserIds: [], quoted: new Map()}
+    // the followers of a note whose notice of the changes had not the note
+    for (const {excludeUserIds, ...note} of notes) {
+        if (!one(recordNotes.EVENT, {communicationEventId: note.communicationEventId})) continue
+        const out = ec.service
+            .sync()
+            .name("mantle.party.CommunicationServices.notify#RecordFollowers")
+            .parameters({
+                ...note,
+                recordEntityName: WORK,
+                kind: "notes",
+                excludeUserIds: excludeUserIds.concat(quoted.get(note.communicationEventId) || []),
+                accessScreenLocation
+            })
+            .disableAuthz()
+            .call()
+        toldUserIds.push(...Array.from(out?.notifiedUserIds || []))
+    }
+    return unique(toldUserIds)
+}
+// Tells of the saved items: who was told, and who with each note.
+function tell(saved, notes, accessScreenLocation) {
     const authorUserIds = unique(saved.flatMap(({save}) => save.items.map(({row}) => row.changedByUserId)))
     const authorUserId = authorUserIds.length === 1 ? authorUserIds[0] : null
     const itemsFor = new Map()
@@ -225,12 +292,14 @@ function send({transactionIds, fromDate, accessScreenLocation}) {
                 .map(entry => toldOf(entry, app, read))
                 .filter(item => item)
             if (!told.length) return
+            if (told.length === 1 && app.listed) told[0] = quoting(told[0], notes)
             const key = JSON.stringify(told)
             if (!notices.has(key)) notices.set(key, {told, userIds: []})
             notices.get(key).userIds.push(account.userId)
         }
     )
     const toldUserIds = []
+    const quoted = new Map()
     for (const {told, userIds} of notices.values()) {
         try {
             const notice = ec
@@ -242,6 +311,12 @@ function send({transactionIds, fromDate, accessScreenLocation}) {
             if (told.length === 1) notice.record(WORK, told[0].workEffortId)
             notice.send()
             toldUserIds.push(...userIds)
+            const {communicationEventId} = told[0]
+            if (communicationEventId)
+                quoted.set(
+                    communicationEventId,
+                    (quoted.get(communicationEventId) || []).concat(Array.from(notice.getNotifyUserIds() ?? []))
+                )
         } catch (error) {
             ec.logger.error(
                 "Changes of " +
@@ -256,7 +331,7 @@ function send({transactionIds, fromDate, accessScreenLocation}) {
             )
         }
     }
-    return toldUserIds
+    return {toldUserIds, quoted}
 }
 
-;({changed, added, together, send})
+;({changed, added, noted, together, send})
