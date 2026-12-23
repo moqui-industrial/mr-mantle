@@ -18,7 +18,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- mantle.facility -->
     <!-- ========================================================= -->
     <!-- hemp: mr-mantle:data-statement/Facility#dvq28 -->
-    <entity entity-name="Facility" package="mantle.facility" short-alias="facilities">
+    <entity entity-name="Facility" package="mantle.facility" short-alias="facilities" custom-fields="true">
         <field name="facilityId" type="id" is-pk="true"/>
         <field name="pseudoId" type="text-short" default="facilityId"/>
         <field name="facilityTypeEnumId" type="id"/>

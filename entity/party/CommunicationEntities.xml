@@ -18,7 +18,8 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- mantle.party.communication -->
     <!-- ========================================================= -->
     <!-- hemp: mr-mantle:data-statement/RecordHistory#dwfm6 -->
-    <entity entity-name="CommunicationEvent" package="mantle.party.communication" short-alias="communicationEvents" cache="never">
+    <entity entity-name="CommunicationEvent" package="mantle.party.communication" short-alias="communicationEvents" cache="never"
+            custom-fields="true">
         <field name="communicationEventId" type="id" is-pk="true"/>
         <field name="communicationEventTypeId" type="id"/>
         <field name="contactMechTypeEnumId" type="id"/>
