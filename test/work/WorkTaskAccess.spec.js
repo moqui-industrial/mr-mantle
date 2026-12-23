@@ -35,15 +35,19 @@ function errorOf(name, params) {
     return null
 }
 const we = id => ec.entity.find("mantle.work.effort.WorkEffort").condition("workEffortId", id).one()
+// signed in without the password, whose check is slow by design and not what is tested here
+function signIn(username) {
+    if (!ec.user.internalLoginUser(username)) throw new Error(username + " not signed in: " + ec.message.getErrorsString())
+}
 // as the user, authorization on, with Mantle's work services granted as an app would grant them
 function as(username, run) {
-    login(username, "moqui1!!")
+    signIn(username)
     ec.artifactExecution.enableAuthz()
     try {
         return run()
     } finally {
         ec.artifactExecution.disableAuthz()
-        login("john.doe")
+        signIn("john.doe")
     }
 }
 function errorOfAs(username, name, params) {
