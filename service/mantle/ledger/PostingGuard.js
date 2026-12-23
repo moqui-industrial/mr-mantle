@@ -591,9 +591,10 @@ function requirePersonPost(acctgTransId) {
     const need = needsGlPost ? "glPost" : "admin"
     lib.record({kind: "journals", recordId: acctgTransId, organizationPartyId: tx.organizationPartyId}, need)
 }
-// A person's write of a transaction (create#, update#AcctgTrans, and the posted-ledger tools update#AcctgTransPosted and
-// move#AcctgTransEntry, besides their own ACCOUNTING_POSTED_EDIT): in the books of an organization the user works for
-// (Accounting administrators follow their active selection).
+// A person's write of a transaction (create#, update#, delete#AcctgTrans, its entries by create#, update#,
+// delete#AcctgTransEntry, and the posted-ledger tools update#AcctgTransPosted and move#AcctgTransEntry, besides their own
+// ACCOUNTING_POSTED_EDIT): in the books of an organization the user works for (Accounting administrators follow their active
+// selection).
 function requirePersonBooks(organizationPartyId) {
     if (!lib.lib.personCall()) return
     const {ids} = lib.lib.access.scope("ACCOUNTING")

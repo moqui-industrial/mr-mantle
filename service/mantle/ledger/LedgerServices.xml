@@ -533,6 +533,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="acctgTransId" required="true"/>
         </in-parameters>
         <actions>
+            <!-- a person's call: a transaction of an organization the user works for (PostingGuard.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/PostingGuard.js').requirePersonOrganization(acctgTransId)</script>
             <entity-find-one entity-name="mantle.ledger.transaction.AcctgTrans" value-field="acctgTrans" for-update="true"/>
             <if condition="acctgTrans.isPosted == 'Y'">
                 <return error="true" message="Not deleting transaction ${acctgTransId}, transaction is posted"/>
@@ -568,6 +570,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="acctgTransEntrySeqId"/>
         </out-parameters>
         <actions>
+            <!-- a person's call: a transaction of an organization the user works for (PostingGuard.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/PostingGuard.js').requirePersonOrganization(acctgTransId)</script>
             <if condition="!acctgTrans">
                 <entity-find-one entity-name="mantle.ledger.transaction.AcctgTrans" value-field="acctgTrans" for-update="true"/>
             </if>
@@ -589,6 +593,8 @@ along with this software (see the LICENSE.md file). If not, see
             <auto-parameters entity-name="mantle.ledger.transaction.AcctgTransEntry" include="nonpk"/>
         </in-parameters>
         <actions>
+            <!-- a person's call: a transaction of an organization the user works for (PostingGuard.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/PostingGuard.js').requirePersonOrganization(acctgTransId)</script>
             <entity-find-one entity-name="mantle.ledger.transaction.AcctgTrans" value-field="acctgTrans" for-update="true"/>
             <if condition="acctgTrans.isPosted == 'Y'">
                 <return error="true" message="Cannot update entry for transaction [${acctgTransId}], already posted."/>
@@ -602,6 +608,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="acctgTransEntrySeqId" required="true"/>
         </in-parameters>
         <actions>
+            <!-- a person's call: a transaction of an organization the user works for (PostingGuard.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/PostingGuard.js').requirePersonOrganization(acctgTransId)</script>
             <entity-find-one entity-name="mantle.ledger.transaction.AcctgTrans" value-field="acctgTrans" for-update="true"/>
             <if condition="acctgTrans.isPosted == 'Y'">
                 <return error="true" message="Cannot delete entry for transaction [${acctgTransId}], already posted."/>

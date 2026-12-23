@@ -368,7 +368,8 @@ A person's call of `LedgerServices` `recalculate#GlAccountOrgTimePeriodAmounts` 
 `FISCAL_CLOSE` in the period's organization, `reopen#FinancialTimePeriod` `FISCAL_REOPEN` there, and
 `recalculate#GlAccountOrgSummaries` `FISCAL_CLOSE`: with no organization given it recalculates the active one, else each of
 the user's; the hourly job still recalculates every one. `post#GlJournal` with `closeJournal` leaves a journal open that has
-a transaction not posted.
+a transaction not posted. A transaction and its entries are entered, changed and deleted by `LedgerServices` in an organization the
+user works for, and a posted transaction stays in its organization's books.
 
 A person's call of `OrderServices`, `OrderBulkServices.store#Order` and `PromotionServices`' code services needs the edit
 permission of the order's direction in an organization of theirs (`service/mantle/order/OrderNotes.js`): `SALES_ORDER_EDIT` where
