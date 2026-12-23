@@ -1370,6 +1370,30 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyNotes.js').execute('removeSetting', context)</script>
         </actions>
     </service>
+    <service verb="create" noun="PartyRelationship" allow-remote="false">
+        <description>A relationship of two parties made by a person (Relationships.js): one that makes the from party an agent,
+            employee, member or representative of an internal organization through IdentityServices
+            store#OrganizationMembership, an organization's parent through store#OrganizationParent, a reporting line, a
+            team's membership or an account's manager by a holder of its own service's permission, and any other between two
+            parties the user reads. A service with a check of its own writes the row itself.</description>
+        <in-parameters><auto-parameters entity-name="mantle.party.PartyRelationship" include="nonpk"/></in-parameters>
+        <out-parameters><parameter name="partyRelationshipId"/></out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/Relationships.js').execute('create', context))</script></actions>
+    </service>
+    <service verb="update" noun="PartyRelationship" allow-remote="false">
+        <description>A change of a relationship by a person (Relationships.js), decided by the stored row: its kind and
+            parties stay (RELATIONSHIP_RESTRICTED), one with an internal organization that create#PartyRelationship gives to
+            IdentityServices is only ended (thruDate) and through it, an organization's parent is not changed here, and any
+            other needs what making it needs. A field left out keeps its value.</description>
+        <in-parameters>
+            <parameter name="partyRelationshipId" required="true"/>
+            <auto-parameters entity-name="mantle.party.PartyRelationship" include="nonpk"/>
+            <parameter name="expectedRevision"><description>The revision read, of a relationship with an internal organization; the
+                stored one when empty</description></parameter>
+        </in-parameters>
+        <out-parameters><parameter name="partyRelationshipId"/></out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/Relationships.js').execute('update', context))</script></actions>
+    </service>
     <service verb="set" noun="VendorRepresentative" allow-remote="false">
         <description>A vendor's representative: a PrtRepresentative relationship from the person (Manager) to the vendor
             (Vendor) from now, the current one ended now. SUPPLIER_PROFILE_EDIT on a vendor the user reads (PartyNotes.js).</description>

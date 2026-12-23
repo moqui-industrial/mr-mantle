@@ -302,7 +302,8 @@ function setRepresentative(p) {
     const party = readable(p.partyId)
     if (!access.has("SUPPLIER_PROFILE_EDIT")) denied("PERMISSION_DENIED", "A vendor's representative needs SUPPLIER_PROFILE_EDIT")
     const repPartyId = text(p.repPartyId)
-    if (!repPartyId || !one("mantle.party.Party", {partyId: repPartyId})) denied("PARTY_UNAVAILABLE", "Choose an existing party")
+    if (!repPartyId) denied("PARTY_UNAVAILABLE", "Choose an existing party")
+    readable(repPartyId)
     const now = ec.user.nowTimestamp
     for (const row of rows("mantle.party.PartyRelationship", {
         relationshipTypeEnumId: "PrtRepresentative",
@@ -324,6 +325,7 @@ function setRepresentative(p) {
 const entry = {createNote, updateNote, deleteNote, removeRole, requireAddRole, removeSetting, setRepresentative}
 ;({
     readable,
+    internalAbove,
     requirePartyEdit,
     requireContactEdit,
     shipToContact,
