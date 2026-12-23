@@ -49,7 +49,7 @@ function linkRequest(requestId, recordEntityName, recordId) {
 }
 // run as a user with authz on, as a screen would, then back to john.doe with authz off
 function asUser(username, run) {
-    login(username, "moqui1!!")
+    login(username, "Lantern-quartz-41!")
     call("mantle.party.PartyServices.setup#UserOrganizationInfo", {})
     ec.artifactExecution.enableAuthz()
     try { return run() } finally {
@@ -92,7 +92,7 @@ feature("records of each kind, a mailbox and two more users", {
         for (const [first, username] of [["Mia", "rl.mia"], ["Noah", "rl.noah"]]) {
             const partyId = call("mantle.party.PartyServices.create#Person", { firstName: first, lastName: "Recordlink" }).partyId
             const userId = call("mantle.party.PartyServices.create#PartyUserAccount", { partyId, emailAddress: `${username}@example.com`, username,
-                    newPassword: "moqui1!!", newPasswordVerify: "moqui1!!" }).userId
+                    newPassword: "Lantern-quartz-41!", newPasswordVerify: "Lantern-quartz-41!" }).userId
             if (first === "Mia") { miaUserId = userId; miaPartyId = partyId } else noahUserId = userId
         }
         return {}
@@ -554,7 +554,7 @@ feature("a record the user may not see is refused, the way other record links ar
         call("create#moqui.security.ArtifactAuthzFilter", { artifactAuthzId: "RL_FILTERED", entityFilterSetId: "MANTLE_USER_ORG" })
         const partyId = call("mantle.party.PartyServices.create#Person", { firstName: "Lee", lastName: "Recordlink" }).partyId
         const userId = call("mantle.party.PartyServices.create#PartyUserAccount", { partyId, emailAddress: "rl.lee@example.com", username: "rl.lee",
-                newPassword: "moqui1!!", newPasswordVerify: "moqui1!!" }).userId
+                newPassword: "Lantern-quartz-41!", newPasswordVerify: "Lantern-quartz-41!" }).userId
         call("create#moqui.security.UserGroupMember", { userGroupId: "RL_FILTERED", userId, fromDate: effectiveTime - 86400000 })
         // Lee can see the source request as its reporter. The order being linked remains outside Lee's scope.
         call("create#mantle.request.RequestParty", { requestId: "RL-R1", partyId, roleTypeId: "Reporter", fromDate: effectiveTime - 86400000 })
@@ -632,7 +632,7 @@ feature("a record's changes leave out a field its entity keeps from readers: ai-
 function spareUser(first, username, groups) {
     const partyId = call("mantle.party.PartyServices.create#Person", { firstName: first, lastName: "Recordlink" }).partyId
     const userId = call("mantle.party.PartyServices.create#PartyUserAccount", { partyId, emailAddress: `${username}@example.com`, username,
-            newPassword: "moqui1!!", newPasswordVerify: "moqui1!!" }).userId
+            newPassword: "Lantern-quartz-41!", newPasswordVerify: "Lantern-quartz-41!" }).userId
     for (const [userGroupId, authz] of Object.entries(groups)) {
         if (!ec.entity.find("moqui.security.UserGroup").condition("userGroupId", userGroupId).one())
             call("create#moqui.security.UserGroup", { userGroupId, description: `Record links spec ${userGroupId}` })

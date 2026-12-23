@@ -678,6 +678,19 @@ along with this software (see the LICENSE.md file). If not, see
             </iterate>
         </actions>
     </service>
+    <service verb="find" noun="PasswordRefuseWords" authenticate="anonymous-all" allow-remote="false" read-only="true">
+        <description>The names of the internal organizations, which a new password may not contain (the framework's
+            user-facade/password@refuse-words-service; crates/moqui-core/src/user/screen.rs). Called with authorization
+            disabled, for a person setting their own password before they are signed in too.</description>
+        <in-parameters><parameter name="userId"/></in-parameters>
+        <out-parameters><parameter name="words" type="List"/></out-parameters>
+        <actions><script><![CDATA[
+            const partyIds = Array.from(ec.entity.find('mantle.party.PartyRole').condition('roleTypeId', 'OrgInternal')
+                .selectField('partyId').limit(200).useCache(true).list()).map(row => row.partyId)
+            words = !partyIds.length ? [] : Array.from(ec.entity.find('mantle.party.Organization').condition('partyId', 'in', partyIds)
+                .selectField('organizationName').useCache(true).list()).map(row => row.organizationName).filter(Boolean)
+        ]]></script></actions>
+    </service>
     <service verb="setup" noun="QueuedContext" allow-remote="false" read-only="true">
         <description>Worker dispatch only. Recompute membership before restoring the original selection.</description>
         <in-parameters>
@@ -800,8 +813,8 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- UserAccount fields -->
             <parameter name="username" default="emailAddress"/>
-            <parameter name="newPassword"><description>If empty won't set a password, user will have to change or reset.</description></parameter>
-            <parameter name="newPasswordVerify"/>
+            <parameter name="newPassword" allow-html="any"><description>If empty won't set a password, user will have to change or reset.</description></parameter>
+            <parameter name="newPasswordVerify" allow-html="any"/>
             <parameter name="currencyUomId"/>
             <parameter name="locale"/>
             <parameter name="timeZone"/>
@@ -969,8 +982,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="emailAddress" required="true"><text-email/></parameter>
             <parameter name="username" default="emailAddress" required="true"/>
 
-            <parameter name="newPassword"><description>If empty won't set a password, user will have to change or reset.</description></parameter>
-            <parameter name="newPasswordVerify"/>
+            <parameter name="newPassword" allow-html="any"><description>If empty won't set a password, user will have to change or reset.</description></parameter>
+            <parameter name="newPasswordVerify" allow-html="any"/>
             <parameter name="disabled" default-value="N"/>
             <parameter name="requirePasswordChange" default-value="N"/>
 
@@ -1162,8 +1175,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="createUserAccount" type="Boolean"><description>If true create UserAccount, if false do not,
                 if not specified (null) create UserAccount if emailAddress and newPassword are specified</description></parameter>
             <parameter name="username" default="emailAddress"/>
-            <parameter name="newPassword"><description>If empty won't set a password, user will have to change or reset.</description></parameter>
-            <parameter name="newPasswordVerify"/>
+            <parameter name="newPassword" allow-html="any"><description>If empty won't set a password, user will have to change or reset.</description></parameter>
+            <parameter name="newPasswordVerify" allow-html="any"/>
             <parameter name="disabled" default-value="N"/>
             <parameter name="requirePasswordChange" default-value="N"/>
             <parameter name="currencyUomId"/>
@@ -1243,8 +1256,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="createUserAccount" type="Boolean"><description>If true create UserAccount, if false do not,
                 if not specified (null) create UserAccount if emailAddress and userGroupId are specified</description></parameter>
             <parameter name="username" default="emailAddress"/>
-            <parameter name="newPassword"><description>If empty won't set a password, user will have to change or reset.</description></parameter>
-            <parameter name="newPasswordVerify"/>
+            <parameter name="newPassword" allow-html="any"><description>If empty won't set a password, user will have to change or reset.</description></parameter>
+            <parameter name="newPasswordVerify" allow-html="any"/>
             <parameter name="disabled" default-value="N"/>
             <parameter name="requirePasswordChange" default-value="N"/>
             <parameter name="currencyUomId"/>
