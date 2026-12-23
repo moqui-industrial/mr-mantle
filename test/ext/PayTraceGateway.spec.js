@@ -231,7 +231,7 @@ const enhancedResponses = paymentId =>
             .list()
     )
 // An order of a widget line (3 at 10.00, a 3.00 discount and 2.16 tax), a service line (1 hour at 5.00), shipping 7.50,
-// an order discount of 2.00, VAT (not in totals) and a cancelled line: 39.66 in all.
+// an order discount of 2.00, VAT (not in totals), one more of the first line cancelled and a cancelled line: 39.66 in all.
 function makeOrder() {
     const orderId = call("create#mantle.order.OrderHeader", {
         statusId: "OrderPlaced",
@@ -248,7 +248,7 @@ function makeOrder() {
     })
     const item = (orderItemSeqId, fields) =>
         call("create#mantle.order.OrderItem", Object.assign({orderId, orderItemSeqId, orderPartSeqId: "01"}, fields))
-    item("01", {itemTypeEnumId: "ItemProduct", productId, quantity: 3, unitAmount: 10})
+    item("01", {itemTypeEnumId: "ItemProduct", productId, quantity: 3, quantityCancelled: 1, unitAmount: 10})
     item("02", {itemTypeEnumId: "ItemDiscount", parentItemSeqId: "01", quantity: 1, unitAmount: -3})
     item("03", {itemTypeEnumId: "ItemSalesTax", parentItemSeqId: "01", quantity: 1, unitAmount: 2.16})
     item("04", {
@@ -261,7 +261,7 @@ function makeOrder() {
     item("05", {itemTypeEnumId: "ItemShipping", itemDescription: "Ground", quantity: 1, unitAmount: 7.5})
     item("06", {itemTypeEnumId: "ItemDiscount", itemDescription: "Order discount", quantity: 1, unitAmount: -2})
     item("07", {itemTypeEnumId: "ItemVatTax", quantity: 1, unitAmount: 1})
-    item("08", {itemTypeEnumId: "ItemProduct", productId, quantity: 2, quantityCancelled: 2, unitAmount: 10})
+    item("08", {itemTypeEnumId: "ItemProduct", productId, quantity: 0, quantityCancelled: 2, unitAmount: 10})
     return orderId
 }
 const enhancedOk = () => ({response_code: 170, response_message: "Enhanced data was successfully added."})
@@ -671,6 +671,37 @@ feature("a lost answer is unknown and blocks a new charge; the lookup finds it b
         notDone.statusId == "PmntPromised"
         again.idempotencyKey == notFound.idempotencyKey && again.resultSuccess == "Y"
         sentAgain.statusId == "PmntAuthorized"
+    }
+})
+
+feature("a lost answer whose transaction PayTrace still holds stays open with its reference; one found voided is told", {
+    when() {
+        const paymentId = cardPayment(29)
+        const authorize = () => call(P + "authorize#SinglePayment", {paymentId, paymentToken: protectToken()})
+        lost("/v3/card/authorize/pt-protect")
+        const key = response(authorize().paymentGatewayResponseId).idempotencyKey
+        const found = status => {
+            reply("POST", "/v3/transactions/export/by-date", {
+                response_code: 1,
+                status_message: "",
+                transactions: [{transaction_id: "70500", description: key + " Payment " + paymentId, amount: 29}]
+            })
+            readTx("70500", transaction("70500", status, "auth_only", {requested_amount: 29, invoice_number: key}))
+            call(P + "get#SinglePaymentGatewayDetails", {paymentId})
+            return [payment(paymentId).statusId, payment(paymentId).paymentRefNum]
+        }
+        const held = found("P")
+        const blocked = authorize().reasonCode
+        const voided = found("V")
+        reply("POST", "/v3/card/authorize/pt-protect", approved("70501"))
+        authorize()
+        return {held, blocked, voided, after: payment(paymentId)}
+    },
+    then({held, blocked, voided, after}) {
+        held == ["PmntPromised", "70500"]
+        blocked == "GATEWAY_OUTCOME_UNKNOWN"
+        voided[0] == "PmntDeclined"
+        after.statusId == "PmntAuthorized" && after.paymentRefNum == "70501"
     }
 })
 

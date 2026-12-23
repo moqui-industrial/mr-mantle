@@ -2705,7 +2705,12 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="invoiceId"/></entity-find>
             <iterate list="paymentApplicationList" entry="paymentApplication">
                 <if condition="paymentApplication.paymentId &amp;&amp; !paymentIdSet.includes(paymentApplication.paymentId)"><script>paymentIdSet.push(paymentApplication.paymentId)</script></if></iterate>
-            <script>paymentIdSet.sort()</script>
+            <script>paymentIdSet.sort()
+            const gatewaySends = ec.resource.script('component://mr-mantle/service/mantle/account/GatewaySends.js')
+            for (const endedId of paymentIdSet) {
+                const ended = ec.entity.find("mantle.account.payment.Payment").condition("paymentId", endedId).one()
+                if (ended.isGroupPayment !== "Y") gatewaySends.requireAnswered(ended)
+            }</script>
 
             <!-- most of the work is done through SECA rules, so here we just have to set statuses -->
             <service-call name="update#mantle.account.invoice.Invoice" in-map="{invoiceId:invoiceId, statusId:'InvoiceCancelled'}"/>

@@ -166,7 +166,8 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <!-- hemp: mr-mantle:data-statement/Project#ddvms -->
-    <entity entity-name="WorkEffort" package="mantle.work.effort" short-alias="workEfforts" cache="never" sequence-bank-size="10">
+    <entity entity-name="WorkEffort" package="mantle.work.effort" short-alias="workEfforts" cache="never" sequence-bank-size="10"
+            custom-fields="true">
         <field name="organizationPartyId" type="id" enable-audit-log="true"/>
         <field name="workEffortId" type="id" is-pk="true"/>
         <field name="universalId" type="text-medium"/>
@@ -583,7 +584,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="fromDate" type="date-time" not-null="true" default="ec.user.nowTimestamp" audit-identity="true" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="sequenceNum" type="number-integer"/>
-        <field name="lagDays" type="number-decimal"><description>For WeatDependsOn (workEffortId depends on toWorkEffortId,
+        <field name="lagDays" type="number-decimal" enable-audit-log="update"><description>For WeatDependsOn (workEffortId depends on toWorkEffortId,
             finish to start): the working days between the end of toWorkEffortId and the start of workEffortId</description></field>
         <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
         <relationship type="one" title="To" related="mantle.work.effort.WorkEffort" short-alias="toWorkEffort">
@@ -657,7 +658,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <entity entity-name="WorkEffortCategoryAppl" package="mantle.work.effort">
         <field name="workEffortId" type="id" is-pk="true"/>
-        <field name="workEffortCategoryId" type="id" is-pk="true"/>
+        <field name="workEffortCategoryId" type="id" is-pk="true" enable-audit-log="true"/>
         <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
         <relationship type="one" related="mantle.work.effort.WorkEffortCategory" short-alias="category"/>
     </entity>

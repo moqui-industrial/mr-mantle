@@ -21,9 +21,11 @@ along with this software (see the LICENSE.md file). If not, see
     <link type="implements" artifact="service:mantle.order.OrderServices.release#OrderHold"/>
     <trigger>Something must be settled before an order goes on: credit, a change, a purchase, a payment, or what a
         person says.</trigger>
-    <step id="tgkw6"><text>Record the reason, who gave it, and the status the order comes back to.</text></step>
+    <step id="tgkw6"><text>Record the reason, who gave it, and the status the order, and each part of it, comes back
+        to.</text></step>
     <step id="tcytu"><text>Set the order on hold. Its reservations stay, and no new shipment is made for
         it.</text></step>
     <step id="tsem2"><text>End a reason when it is settled, with a comment.</text></step>
-    <step id="ta1ph"><text>Bring the order back to where it was when no other reason is open.</text></step>
+    <step id="ta1ph"><text>Bring the order and each part back to where it was when no other reason holds it. A payment
+        that was authorized or declined before is not sent again.</text></step>
 </process-outline>

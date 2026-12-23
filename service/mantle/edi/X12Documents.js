@@ -360,7 +360,7 @@ function purchaseOrderAck(p) {
     const po1s = applied.lines.map(line => {
         const item = items.find(row => row.orderItemSeqId === line.orderItemSeqId)
         const ordered = decimal(line.quantity)
-        const quantity = item ? decimal(item.quantity).subtract(decimal(item.quantityCancelled)) : decimal(0)
+        const quantity = item ? decimal(item.quantity) : decimal(0)
         let code = "IA"
         if (rejected || !item || quantity.compare(0) <= 0) code = "IR"
         else {

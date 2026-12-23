@@ -217,7 +217,7 @@ function issuancesOf(shipmentItemSourceId) {
     )
     const receipts = rows(RECEIPT, {shipmentItemSourceId})
     return issuances.map(issuance => {
-        const issued = positive(dec(issuance.quantity).subtract(dec(issuance.quantityCancelled)))
+        const issued = positive(dec(issuance.quantity))
         const received = receipts
             .filter(row => row.sourceAssetIssuanceId === issuance.assetIssuanceId)
             .reduce((sum, row) => sum.add(dec(row.quantityAccepted)).add(dec(row.quantityRejected)), zero())

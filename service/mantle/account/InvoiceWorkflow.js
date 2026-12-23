@@ -6,6 +6,7 @@ const guard = ec.resource.script("component://mr-mantle/service/mantle/ledger/Po
 const {find, one, rows, call, denied, has} = lib
 const books = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js")
 const balances = ec.resource.script("component://mr-mantle/service/mantle/ledger/InvoiceBalances.js")
+const gatewaySends = () => ec.resource.script("component://mr-mantle/service/mantle/account/GatewaySends.js")
 // a book's approval on the one approval model (AakInvoice, AakPayable) and the invoice's contributors
 const approvals = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceApprovals.js")
 const I = lib.invoiceEntity
@@ -437,6 +438,8 @@ function cancelWithPayments(scope, p) {
     if (record.statusId === "InvoiceCancelled") denied("STATE_TRANSITION_INVALID", "This invoice is already cancelled")
     if (!String(p.changeReason || "").trim()) denied("REASON_REQUIRED", "Give a reason for this invoice change")
     const paymentIds = invoicePaymentIds(record.invoiceId)
+    // one its gateway has not answered is not ended
+    for (const payment of endedPayments(paymentIds)) gatewaySends().requireAnswered(payment)
     const paymentPosted = paymentIds.some(paymentId => find(T, {paymentId, isPosted: "Y"}).count() > 0)
     if (isPosted(record.invoiceId) || paymentPosted) guard.requirePostedEdit("Cancelling a posted invoice with its payments")
     return "InvoiceCancelled"
@@ -444,17 +447,22 @@ function cancelWithPayments(scope, p) {
 // After the invoice is cancelled: each of its payments is cancelled, or voided once authorized or delivered. A payment
 // shared by a seller group (isGroupPayment) stays: the cancel's own rule (cancel#Invoice) has unapplied it from this
 // invoice, and the other sellers' orders and applications still stand on it.
+const endedPayments = paymentIds =>
+    paymentIds
+        .map(paymentId => one("mantle.account.payment.Payment", {paymentId}))
+        .filter(
+            payment =>
+                payment &&
+                !["PmntCancelled", "PmntVoid", "PmntDeclined"].includes(payment.statusId) &&
+                payment.isGroupPayment !== "Y"
+        )
 function endPayments(invoiceId, reason) {
-    for (const paymentId of invoicePaymentIds(invoiceId)) {
-        const payment = one("mantle.account.payment.Payment", {paymentId})
-        if (!payment || ["PmntCancelled", "PmntVoid", "PmntDeclined"].includes(payment.statusId)) continue
-        if (payment.isGroupPayment === "Y") continue
+    for (const {paymentId, statusId} of endedPayments(invoicePaymentIds(invoiceId)))
         call("update#mantle.account.payment.Payment", {
             paymentId,
-            statusId: ["PmntProposed", "PmntPromised"].includes(payment.statusId) ? "PmntCancelled" : "PmntVoid",
+            statusId: ["PmntProposed", "PmntPromised"].includes(statusId) ? "PmntCancelled" : "PmntVoid",
             statusId_changeReason: reason
         })
-    }
 }
 // A cancelled invoice back to its draft status (the InvoiceSpecial flow's Uncancel): a customer invoice to In Process, a
 // bill to Received, with a reason.
@@ -640,7 +648,7 @@ function cancelPaymentWithInvoices(p) {
     // gateway's instruction, a reconciled one
     if (record.refundForPaymentId || record.paymentTypeEnumId !== "PtInvoicePayment" || payment.tradeExcluded)
         denied("PAYMENT_SLICE_UNAVAILABLE", "This payment uses a later lifecycle workflow")
-    if (find("mantle.account.method.PaymentGatewayResponse", {paymentId: record.paymentId}).count() > 0)
+    if (gatewaySends().everSent(record.paymentId))
         denied("GATEWAY_PAYMENT_MANAGED", "Existing provider instructions require the gateway workflow")
     if (ec.resource.script("component://mr-mantle/service/mantle/account/PaymentOrganizations.js").hasMatch(record.paymentId))
         denied("PAYMENT_RECONCILED", "A reconciled payment needs a reconciliation correction first")

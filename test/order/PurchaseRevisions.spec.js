@@ -696,13 +696,21 @@ feature(
                 userPermissionId: "ORDER_CHANGE_HOLD_RELEASE",
                 fromDate: since
             })
+            // another hold still open when the revision's is released, and released after it
+            const revisions = ec.resource.script("component://mr-mantle/service/mantle/order/PurchaseRevisions.js")
+            const alone = revisions.releaseReturn(hold)("OrderApproved")
+            const {orderHoldReasonId} = call(O + "hold#Order", {orderId, holdTypeEnumId: "OhtManual", holdComment: "Spec"})
             const released = release()
-            return {orderId, applied, refused, released}
+            const between = statusOf(orderId)
+            call(O + "release#OrderHold", {orderHoldReasonId, releaseComment: "Spec"})
+            return {orderId, applied, refused, released, between, alone}
         },
-        then({orderId, applied, refused, released}) {
+        then({orderId, applied, refused, released, between, alone}) {
             applied.error == ""
             refused.error.includes("ORDER_CHANGE_HOLD_RELEASE")
             released.error == ""
+            alone == "OrderPlaced"
+            between == "OrderHold"
             statusOf(orderId) == "OrderPlaced"
         }
     }
