@@ -852,7 +852,8 @@ caller are scoped (F6), and answers `asOf` with `complete` and the reasons a fig
 - The postings before open periods are summed once per organization and carried forward by the postings between
   periods; `childOrgPeriods` reads only the organizations the user works in.
 - **`get#PeriodSeriesSummary`** totals the same rows by period and class; `get#AccountLedgerInfo` opens from the period's
-  summary row and reads its entries by book day.
+  summary row and reads its entries by book day; a reader without `PAYROLL_VIEW` gets payroll's as one "Payroll" line after
+  the opening balance, so the account adds up.
 - **`run#PostedAmountSummary`** answers each account's posted debits, credits, net and balance before and after, in one
   currency, by book day (`PostedAmountSummary` gained `accountingDate` and `isPosted` for its conditions); a fiscal period
   sets the days; without one the through date is included, as it always was.
