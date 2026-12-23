@@ -10,8 +10,8 @@
 // The legacy invoice edits (update#Invoice, create#, update# and delete#InvoiceItem) check the side's permission and organization and refuse a
 // posted invoice to a person; a call with no user is not refused by the posting check. A line's split (create#, update# and
 // delete#InvoiceItemDetail) is a clerk's of the organization, on a draft. A settlement's effective date in a closed period is refused (preview#Settlement).
-// A stored-value account's movements and a payment's application are the finance clerk's of the organization. A
-// payroll payment is applied by who sees it.
+// A stored-value account's movements and a payment's application are the finance clerk's of the organization. A payment or an
+// invoice left without its posting is posted by who edits it or posts to the ledger, and a payroll payment is applied by who sees it.
 // Run: ./moq test mr-mantle --spec MoneyGuards
 const settle = () => ec.resource.script("component://mr-mantle/test/account/AccountingSettlementFixtures.js")
 const I = "mantle.account.InvoiceServices."
@@ -595,6 +595,43 @@ feature("a payroll payment is applied by a payments clerk who sees payroll, and 
     then({unseen, amountApplied}) {
         unseen.includes("PAYMENT_UNAVAILABLE")
         toDecimal(amountApplied).toNumber() == 60
+    }
+})
+
+feature("a payment and an invoice left without their posting are posted by who edits them, or by who posts to the ledger", {
+    when() {
+        const post = {payment: "mantle.ledger.PaymentAutoPostServices.post#Payment", invoice: "mantle.ledger.InvoiceAutoPostServices.post#Invoice"}
+        const poster = settle().user(f, "POSTER", ["ACCOUNTING_GL_POST", "ACCOUNTING_VIEW"])
+        const posted = key =>
+            settle().lib.rows("mantle.ledger.transaction.AcctgTrans", {...key, isPosted: "Y"})
+                .filter(tx => !tx.reversedByAcctgTransId && !tx.reverseOfAcctgTransId).length
+        // a delivered receipt and an issued invoice whose postings were reversed
+        const payment = () => {
+            const paymentId = settle().payment(f, "20")
+            settle().call("mantle.ledger.PaymentAutoPostServices.revert#PaymentPost", {paymentId})
+            return paymentId
+        }
+        const invoice = () => {
+            const invoiceId = settle().invoice(f, "20")
+            settle().call("mantle.ledger.InvoiceAutoPostServices.revert#InvoicePost", {invoiceId})
+            return invoiceId
+        }
+        const ids = {clerk: [payment(), invoice()], poster: [payment(), invoice()]}
+        const before = posted({paymentId: ids.clerk[0]}) + posted({invoiceId: ids.clerk[1]})
+        login(reader)
+        const byReader = settle().rejected(post.payment, {paymentId: ids.clerk[0]})
+        for (const [username, [paymentId, invoiceId]] of [[clerk, ids.clerk], [poster, ids.poster]]) {
+            login(username)
+            settle().call(post.payment, {paymentId})
+            settle().call(post.invoice, {invoiceId})
+        }
+        login("john.doe")
+        return {before, byReader, counts: Object.values(ids).flatMap(([paymentId, invoiceId]) => [posted({paymentId}), posted({invoiceId})])}
+    },
+    then({before, byReader, counts}) {
+        before == 0
+        byReader.includes("PERMISSION_DENIED")
+        counts == [1, 1, 1, 1]
     }
 })
 

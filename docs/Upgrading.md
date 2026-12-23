@@ -421,6 +421,8 @@ A person's or a REST client's own call of these older services needs a permissio
   (`forInvoiceId`) is taken off the bill before that, by `update#Payment` with an empty `forInvoiceId` (Marble's Edit Payment,
   Take off invoice), and no sooner than the bill is approved where it needs an approval the user does not give by paying it. A
   payment run makes the payments of approved bills itself.
+- `post#Payment` and `post#Invoice` (Marble's Post Payment and Post Invoice): the edit permission of the payment or of the
+  invoice's side, `ACCOUNTING_GL_POST` or `ACCOUNTING_ADMIN`, in its organization.
 - the movements and holds of a stored-value account (`FinancialAccountServices` `adjust#`, `deposit#`, `withdraw#`, `transfer#`,
   `disburse#`, `replenish#`, `authorize#`, `reverse#FinancialAccountTrans`, `expire#FinancialAccountAuth`): `PAYMENT_EDIT` and
   `PAYMENT_VIEW` in the account's organization.

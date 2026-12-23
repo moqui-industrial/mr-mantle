@@ -26,6 +26,7 @@ const obligationKinds = ids =>
         ? ec.resource.script("component://mr-mantle/service/mantle/humanres/PayrollObligations.js").obligationKinds(ids)
         : {}
 const payrollOrigin = () => ec.resource.script("component://mr-mantle/service/mantle/account/PayrollOrigin.js")
+const postingGuard = () => ec.resource.script("component://mr-mantle/service/mantle/ledger/PostingGuard.js")
 // the run's approval on the one approval model (AakPaymentRun): its decision, its approved total and its void
 const approvals = () => ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceApprovals.js")
 
@@ -1087,11 +1088,14 @@ const financeFields = [
 // compared as numbers: a form sends 100 back as "100.00"
 const numberFields = ["appliedTotal", "unappliedTotal", "originalCurrencyAmount", "processAttempt"]
 const orderNotes = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderNotes.js")
+function requireOrganization(payment) {
+    const {ids} = lib.access.scope("ACCOUNTING")
+    if (ids && ![payment.fromPartyId, payment.toPartyId, payment.overrideOrgPartyId].some(partyId => ids.includes(partyId)))
+        denied("ORGANIZATION_DENIED", "The payment belongs to another organization")
+}
 function requirePersonEdit(payment) {
     if (has("PAYMENT_EDIT")) {
-        const {ids} = lib.access.scope("ACCOUNTING")
-        if (ids && ![payment.fromPartyId, payment.toPartyId, payment.overrideOrgPartyId].some(partyId => ids.includes(partyId)))
-            denied("ORGANIZATION_DENIED", "The payment belongs to another organization")
+        requireOrganization(payment)
         return true
     }
     if (!payment.orderId) denied("PERMISSION_DENIED", "PAYMENT_EDIT is required")
@@ -1228,7 +1232,17 @@ function personVoid(paymentId) {
     if (!personal()) return
     personPayments(paymentId)
     if (find("mantle.ledger.transaction.AcctgTrans", {paymentId, isPosted: "Y"}).count() > 0)
-        ec.resource.script("component://mr-mantle/service/mantle/ledger/PostingGuard.js").requirePostedEdit("Voiding a posted payment")
+        postingGuard().requirePostedEdit("Voiding a posted payment")
+}
+// post#Payment's check for a person's call (Edit Payment's Post, REST), of a payment whose delivery did not post it: payment edit,
+// which delivers it, or the ledger's authority over a document's posting (PostingGuard.js mayPostDocument), in its organization.
+// The rule that posts a delivered payment (AccountingLedger.secas.xml) goes on.
+function personPost(payment) {
+    if (!personal()) return
+    payrollOrigin().requirePayment(payment)
+    if (!has("PAYMENT_EDIT") && !postingGuard().mayPostDocument())
+        denied("PERMISSION_DENIED", "PAYMENT_EDIT or ACCOUNTING_GL_POST is required to post a payment")
+    requireOrganization(payment)
 }
 // send#PromisedPayment's check for a person's call (Edit Invoice's Send & Apply, REST), of the payment found as the user: what
 // update#Payment asks of the values given, and the status as of a payment a person makes (requirePersonPayment): money that leaves
@@ -1254,4 +1268,4 @@ function personGateway(payment) {
     if (ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js").personCall()) requirePersonEdit(payment)
 }
 ;({execute: run, version, supplierBank, requireMethods, requirePersonUpdate, requirePersonPayment, personAuthorize, personGateway,
-    personal, personPayments, personApply, personVoid, personSend})
+    personal, personPayments, personApply, personPost, personVoid, personSend})

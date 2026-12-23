@@ -68,6 +68,16 @@ function linkEdit(p) {
     if (lib.entityLib.personCall()) lib.writeInvoice({invoiceId: p.invoiceId, organizationPartyId: p.organizationPartyId || null})
     return {}
 }
+// post#Invoice as a person calls it (Edit Invoice's Post, REST), for an issued invoice or approved bill whose posting did not
+// happen: the side's edit permission, which issues it, or the ledger's authority over a document's posting (PostingGuard.js
+// mayPostDocument), in an organization the user works in. The rules that post it (AccountingLedger.secas.xml) go on.
+function posting(p) {
+    if (!lib.entityLib.personCall() || lib.entityLib.ruleBeneath()) return {}
+    const {permission} = lib.invoice({invoiceId: p.invoiceId})
+    if (!has(permission) && !guard.mayPostDocument())
+        denied("PERMISSION_DENIED", permission + " or ACCOUNTING_GL_POST is required to post an invoice")
+    return {}
+}
 // send#CustomerPastDueEmail as a person calls it (Edit Invoice): RECEIVABLE_EDIT in the organization owed, and the addresses given
 // only the customer's and its contacts', as an order's email takes them (OrderConfirmations.js).
 function pastDueSend(p) {
@@ -1139,6 +1149,7 @@ const operations = {
     legacyEdit,
     splitEdit,
     linkEdit,
+    posting,
     pastDueSend,
     creation,
     serviceKept,
