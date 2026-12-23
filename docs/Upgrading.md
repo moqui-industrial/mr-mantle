@@ -403,3 +403,11 @@ Marble with `ADMIN_CONNECTION_MANAGE`, which `MarbleErpFull` does not have.
 A task moves into a project, or under a task of it, only for someone who may add a task there: a member of the project or one
 who manages it, and never while it is closed (`mantle.work.TaskServices.update#Task` and the other services that change a
 work effort). Before, seeing the project was enough. Someone who moves tasks between projects joins both teams.
+
+## A week on another organization's project goes to the line manager (December 2026)
+
+Under the project approval policy, a week of time that nobody of the person's own projects approves, with time on a project
+of an organization they do not work for, is now approved by the person's line manager
+(`mantle.work.TimesheetServices.get#TimesheetApprovers`). Before, only an administrator could approve it. Weeks already
+submitted are approved by the new rule. It needs the line in People (the employment's manager): a person with none still
+waits for an administrator.

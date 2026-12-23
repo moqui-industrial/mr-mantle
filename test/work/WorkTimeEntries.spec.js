@@ -833,3 +833,61 @@ feature("under the line policy a manager replaced at the policy's employer and k
         ada == [ned]
     }
 })
+
+// Under the project policy a week on another organization's project alone, whose manager has only the project's own entries, goes to
+// the person's line manager; a project manager of the person's own organization still comes first.
+feature("under the project policy a week on another organization's project goes to the person's line manager", {
+    when() {
+        const internal = organizationName => {
+            const {partyId} = call("mantle.party.PartyServices.create#Organization", {organizationName})
+            call("create#mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
+            return partyId
+        }
+        const own = internal("Week Own"),
+            other = internal("Week Other")
+        const relate = (fromPartyId, relationshipTypeEnumId, toPartyId, toRoleTypeId) =>
+            call("create#mantle.party.PartyRelationship", {
+                fromPartyId,
+                relationshipTypeEnumId,
+                toPartyId,
+                toRoleTypeId,
+                fromDate: at(1, 0)
+            })
+        const person = (firstName, organizationPartyId) => {
+            const {partyId} = call("mantle.party.PartyServices.create#Person", {firstName, lastName: "Weeks"})
+            relate(partyId, "PrtEmployee", organizationPartyId, "OrgEmployer")
+            return partyId
+        }
+        const lena = person("Lena", own),
+            lars = person("Lars", own),
+            omar = person("Omar", other),
+            pia = person("Pia", own)
+        relate(lars, "PrtManager", lena, "Employee")
+        const project = (organizationPartyId, managerPartyId) => {
+            const {workEffortId} = call("create#mantle.work.effort.WorkEffort", {
+                workEffortTypeEnumId: "WetProject",
+                workEffortName: "Weeks",
+                statusId: "WeInProgress",
+                organizationPartyId,
+                ownerPartyId: organizationPartyId
+            })
+            const on = (partyId, roleTypeId) =>
+                call("create#mantle.work.effort.WorkEffortParty", {workEffortId, partyId, roleTypeId, fromDate: at(1, 0)})
+            on(managerPartyId, "ProjectManager")
+            on(lena, "Worker")
+            return workEffortId
+        }
+        const approvers = () =>
+            Array.from(
+                call(`${TS}.get#TimesheetApprovers`, {partyId: lena, fromDate: at(8, 0), thruDate: at(15, 0)}).approverPartyIds || []
+            )
+        project(other, omar)
+        const lent = approvers()
+        project(own, pia)
+        return {lent, both: approvers(), lars, pia}
+    },
+    then({lent, both, lars, pia}) {
+        lent == [lars]
+        both == [pia]
+    }
+})

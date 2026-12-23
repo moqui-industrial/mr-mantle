@@ -55,6 +55,12 @@ function managesWeek(partyId, managerPartyId, project) {
     const manager = organizationsOf(managerPartyId)
     return manager.length ? anyRelated(person, manager) : !organizationPartyId
 }
+/* whether one of the projects (their rows) is of an organization the person works for no part of, whose managers then have only the
+ * project's own entries: with no other approver such a week goes to the person's line managers */
+function onOthersProject(partyId, projects) {
+    const person = organizationsOf(partyId)
+    return person.length > 0 && projects.some(row => row.organizationPartyId && !anyRelated(person, [row.organizationPartyId]))
+}
 /* one of the first in the group of one of the others */
 const anyInGroup = (some, others) => some.some(one => others.some(other => sameGroup(one, other)))
 /* whether one who manages a project may put a party on it, by whom the party works for: a party that works for no organization
@@ -116,4 +122,4 @@ function offered(partyIds, organizationPartyId) {
         bases = organizationPartyId ? [organizationPartyId] : [...own, ...organizationsOfProjects(info.managedProjectIds)]
     return people.filter(id => id === self || contractors.has(id) || anyInGroup(employers.get(id), bases))
 }
-;({organizationsOf, managesWeek, mayPutOn, offered})
+;({organizationsOf, managesWeek, onOthersProject, mayPutOn, offered})
