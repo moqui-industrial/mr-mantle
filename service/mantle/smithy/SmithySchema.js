@@ -51,7 +51,7 @@
     },
     getCommit: {
         service: "mantle.smithy.SmithyServices.get#Commit",
-        fields: ["siteId", "repositoryId", "commitId", "path", "diffLineOffset", "diffLineLimit"]
+        fields: ["siteId", "repositoryId", "commitId", "path", "allDiffs", "diffLineOffset", "diffLineLimit"]
     },
     getCompare: {
         service: "mantle.smithy.SmithyServices.get#Compare",

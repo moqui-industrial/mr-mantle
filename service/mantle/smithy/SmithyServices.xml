@@ -102,7 +102,7 @@
         </actions>
     </service>
     <service verb="get" noun="Commit" authenticate="anonymous-all" allow-remote="false">
-        <description>A commit by its id (7 to 40 hex digits): the files it changed with their counts, their diffs within the page's limits (100 files, 20,000 changed lines; truncated says more were left out) or the one of path (with diffLineLimit only that many lines of its hunks from diffLineOffset, the file with diffLineCount), in one diff call (a commit of more than 100 files has its file list and no diffs: truncated), and its statuses. Not Found as get#Repository and for an id that names no commit.</description>
+        <description>A commit by its id (7 to 40 hex digits): the files it changed with their counts, their diffs within the page's limits (100 files, 20,000 changed lines; truncated says more were left out) or the one of path (with diffLineLimit only that many lines of its hunks from diffLineOffset, the file with diffLineCount), in one diff call, and its statuses. With allDiffs every diff the host gives (git-server commit-max-diff-files, 300 files) as unifiedDiff alone, up to 4 MiB in all, for a commit's change as one text. Not Found as get#Repository and for an id that names no commit.</description>
         <in-parameters><parameter name="input" type="Map"/></in-parameters>
         <out-parameters><parameter name="result" type="Map"/></out-parameters>
         <actions>

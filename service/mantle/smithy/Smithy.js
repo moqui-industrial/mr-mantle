@@ -20,6 +20,9 @@ const TEXT_LIMIT = 1048576
 const RENDER_LIMIT = 524288
 const DIFF_FILES = 100
 const DIFF_LINES = 20000
+// a commit's diff as one text (getCommit allDiffs): the host's files (git-server commit-max-diff-files), and their text in
+// all, which each script it passes through holds a copy of in its heap (resource-facade script-heap-cap-mib)
+const WHOLE_DIFF_BYTES = 4194304
 // a file larger than this is not diffed on a page of files: the page links to it alone
 const INLINE_FILE_LINES = 3000
 // one file asked by its path may be larger than a page of files
@@ -328,16 +331,18 @@ const diffAsk = (path, part) => ({
 /* The diffs a page shows: at most DIFF_FILES files and DIFF_LINES changed lines, none of more than INLINE_FILE_LINES (one
  * file asked by its path: FILE_DIFF_LINES), the rest left to the file list; truncated says some file's diff is left out. A
  * file the host gave a part of (lineWindow) has diffLineCount, the lines of all its hunks, and diffLineOffset, where the
- * part starts. */
-function boundedDiffs(files, path) {
+ * part starts. whole: every diff the host gave, for one text of a commit's change (the host was asked for at most WHOLE_DIFF_BYTES). */
+function boundedDiffs(files, path, whole) {
     const shown = []
     let lines = 0
     let truncated = false
-    const most = path ? FILE_DIFF_LINES : DIFF_LINES
+    const most = whole ? Infinity : path ? FILE_DIFF_LINES : DIFF_LINES
+    const mostFiles = whole ? Infinity : DIFF_FILES
+    const mostInFile = whole || path ? Infinity : INLINE_FILE_LINES
     for (const file of Array.from(files || [])) {
         if (path && file.path !== path) continue
         const changed = Number(file.insertions || 0) + Number(file.deletions || 0)
-        if (file.diffOmitted || shown.length >= DIFF_FILES || lines + changed > most || (!path && changed > INLINE_FILE_LINES)) {
+        if (file.diffOmitted || shown.length >= mostFiles || lines + changed > most || changed > mostInFile) {
             truncated = true
             continue
         }
@@ -788,25 +793,27 @@ methods.findCommits = p => {
 methods.getCommit = p => {
     const r = core.repository(p.repositoryId, p.siteId)
     if (!core.HEX.test(text(p.commitId))) missing()
-    const found = git("get#GitCommit", {repositoryId: p.repositoryId, commitId: p.commitId, stats: true})
+    // allDiffs: the counts come with the diffs, so the change is read once
+    const whole = !p.path && flag(p.allDiffs)
+    const found = git("get#GitCommit", {repositoryId: p.repositoryId, commitId: p.commitId, stats: !whole})
     if (!found.commit?.commitId || !String(found.commit.commitId).startsWith(p.commitId.toLowerCase())) missing()
     const commitId = found.commit.commitId
     // one diff call: the file of path, or every file of a commit that changed no more than the page shows; a larger
     // commit has its file list and no diffs here, and the page asks for a file's by path
-    const files = Array.from(found.fileList || [])
-    if (p.path && !files.some(file => file.path === p.path)) missing()
+    if (p.path && !Array.from(found.fileList || []).some(file => file.path === p.path)) missing()
     // the first files' diffs (the host diffs at most 300); the rest are in the file list
-    const diffs = boundedDiffs(
-        Array.from(
-            git("get#GitCommitDiff", {
-                repositoryId: p.repositoryId,
-                commitId,
-                path: p.path || null,
-                ...lineWindow(p)
-            }).fileDiffList || []
-        ),
-        p.path || null
+    const diffed = Array.from(
+        git("get#GitCommitDiff", {
+            repositoryId: p.repositoryId,
+            commitId,
+            path: p.path || null,
+            ...lineWindow(p),
+            ...(whole ? {withHtml: false, maxDiffBytes: WHOLE_DIFF_BYTES} : {})
+        }).fileDiffList || []
     )
+    const files = whole ? diffed : Array.from(found.fileList || [])
+    const total = key => (whole ? diffed.reduce((sum, file) => sum + Number(file[key] || 0), 0) : Number(found[key] || 0))
+    const diffs = boundedDiffs(diffed, p.path || null, whole)
     const statuses = git("get#GitCommitStatuses", {repositoryId: p.repositoryId, commitId})
     // the issues the commit names that the caller may read, and a count of the other items it names (§8.2)
     const named = issues.linkedIssues(r, commitId, core.actor(), found.commit.message)
@@ -822,10 +829,10 @@ methods.getCommit = p => {
         })),
         refsTruncated: !!contained.truncated,
         fileList: fileViews(files),
-        insertions: Number(found.insertions || 0),
-        deletions: Number(found.deletions || 0),
+        insertions: total("insertions"),
+        deletions: total("deletions"),
         fileDiffList: diffs.shown,
-        truncated: diffs.truncated || !!found.filesTruncated || (!p.path && files.length > DIFF_FILES),
+        truncated: diffs.truncated || !!found.filesTruncated || (!p.path && !whole && files.length > DIFF_FILES),
         // what a check says, never whose account set it: that is a user id and a login name
         statusList: Array.from(statuses.statusList || []).map(status => ({
             context: status.context,
@@ -1322,6 +1329,7 @@ const FLAGS = [
     "withDiffs",
     "checkMergeable",
     "namesOnly",
+    "allDiffs",
     "withReadme",
     "archived",
     "issuesEnabled",
