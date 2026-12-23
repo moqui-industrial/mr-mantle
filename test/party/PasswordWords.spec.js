@@ -10,15 +10,16 @@ function organization(name, roleTypeId) {
     if (!partyId) throw new Error(ec.message.errorsString)
     return partyId
 }
-// what create#UserAccount says to the password, or "" with an account made
+// what create#UserAccount says to the password, or "" when it made the account
 function said(suffix, password) {
     ec.message.clearAll()
-    const out = ec.service.sync().name("org.moqui.impl.UserServices.create#UserAccount")
-        .parameters({username: `pww.${run}.${suffix}`, newPassword: password, newPasswordVerify: password, userFullName: "Ida Ng"})
-        .disableAuthz().call() || {}
+    const username = `pww.${run}.${suffix}`
+    ec.service.sync().name("org.moqui.impl.UserServices.create#UserAccount").parameters({username, newPassword: password, newPasswordVerify: password, userFullName: "Ida Ng"})
+        .disableAuthz().call()
+    const refused = ec.message.hasError()
     const text = [ec.message.getErrorsString(), ...ec.message.getPublicMessages().map(String)].join(" ")
     ec.message.clearAll()
-    return out.userId ? "" : text
+    return refused ? text : ""
 }
 
 feature("v5.0.0-6.2.11: a new password with an internal organization's name in it is refused", {

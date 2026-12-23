@@ -232,8 +232,8 @@ feature("an invitation of the personal contact by another operator, made before 
                 result(S + "accept#Invitation", {
                     token,
                     username: "pcn.earlier.user." + run,
-                    newPassword: "Pcn-pass-" + run,
-                    newPasswordVerify: "Pcn-pass-" + run
+                    newPassword: "Harbour-quartz-49!",
+                    newPasswordVerify: "Harbour-quartz-49!"
                 })
             )
         }
@@ -253,8 +253,8 @@ feature("a personal contact who accepts the owner's invitation is staff, no one'
                 token,
                 username: "pcn.staff.user." + run,
                 userFullName: "Sam Pcnstaff",
-                newPassword: "Pcn-pass-" + run,
-                newPasswordVerify: "Pcn-pass-" + run
+                newPassword: "Harbour-quartz-49!",
+                newPasswordVerify: "Harbour-quartz-49!"
             })
         )
         return {accepted, party: rows("mantle.party.Party", {partyId: staffId})[0], listed: listed(users.otherName, invitationId)}
