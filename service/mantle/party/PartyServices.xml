@@ -75,8 +75,6 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="search" noun="Party">
         <in-parameters>
-            <parameter name="searchPartyIndexName" default-value="mantle_party"/>
-            <parameter name="searchPartyDocType" default-value="MantleParty"/>
             <parameter name="anyField"/>
 
             <parameter name="roleTypeId"/><parameter name="partyClassificationId"/>
@@ -111,8 +109,6 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="documentListPageRangeHigh" type="Integer"/>
         </out-parameters>
         <actions>
-            <set field="indexName" from="searchPartyIndexName || 'mantle_party'"/>
-            <set field="documentType" from="searchPartyDocType || 'MantleParty'"/>
             <!-- <set field="orderByField" from="orderByField ?: 'combinedName'"/> -->
             <set field="nestedQueryMap" from="{}"/>
             <set field="nowTimeLong" from="Date.now()"/>
@@ -122,11 +118,9 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="noteMatchesTruncated" from="false"/>
 
             <if condition="queryString">
-                <if condition="documentType === 'MantleParty'">
-                    <set field="noteQuery" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyNoteSearch.js').queryOf(anyField, queryString)"/>
-                    <set field="queryString" from="noteQuery.queryString"/>
-                    <set field="noteMatchesTruncated" from="noteQuery.truncated"/>
-                </if>
+                <set field="noteQuery" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyNoteSearch.js').queryOf(anyField, queryString)"/>
+                <set field="queryString" from="noteQuery.queryString"/>
+                <set field="noteMatchesTruncated" from="noteQuery.truncated"/>
                 <set field="queryString" from="'(' + queryString + ')'"/>
             </if>
 
@@ -217,8 +211,9 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="roleTypeId"><set field="highlightFields" from="highlightFields.filter(name =&gt; name !== 'roles.roleTypeId')"/></if>
             <!-- <log level="warn" message="Product search queryString: ${queryString}"/> -->
             <if condition="queryString">
+                <!-- the party documents, never an index or a document type the caller names -->
                 <service-call name="org.moqui.search.SearchServices.search#DataDocuments" out-map="context"
-                        in-map="{indexName:indexName, documentType:documentType, queryString:queryString, flattenDocument:false,
+                        in-map="{indexName:'mantle', documentType:'MantleParty', queryString:queryString, flattenDocument:false,
                              orderByFields:orderByFields, highlightFields:highlightFields, nestedQueryMap:nestedQueryMap, filter:filter,
                              pageIndex:pageIndex, pageSize:pageSize, pageNoLimit:pageNoLimit}"/>
                 <!-- a person who is only an applicant is a hit only for a recruiter of their application's employer or its panel,

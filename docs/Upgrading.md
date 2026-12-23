@@ -42,6 +42,20 @@ Rules that change what some people can do from the day of the upgrade. No data h
 - A contact whose relationship to a customer or supplier ends loses their access to its records on the public sites, and gets
   it again by an invitation.
 
+## Searches and amounts (December 2026)
+
+`search#Universal` (Mantle's REST `search`, BOSS's Commons Search) and `search#MantleFiltered` (Marble's search) follow the user's
+reads of amounts:
+
+- An order's `grandTotal` and `currencyUomId` are in a result for a reader of that side's amounts (`PRICE_VIEW`,
+  `RECEIVABLE_VIEW` or `ACCOUNTING_VIEW` for a sale; a purchaser, an approver of purchases, `SUPPLIER_PRICE_VIEW` or
+  `ACCOUNTING_VIEW` for a purchase), and for one Sales or Commerce opens the order to.
+- A search by an amount (`grandTotal:`, `invoiceTotal:`, `unpaidTotal:`, `prices.price:`, or a number among the words) finds an
+  order or an invoice of a side whose amounts the user reads, and a product for a reader of both sales and supplier prices.
+  Other searches find what they found before.
+
+An integration that reads totals from the search signs in as a user with these permissions. The index is not changed.
+
 ## The test carrier answers nothing on a production instance (December 2026)
 
 On an instance whose `instance@purpose` is `production` the test carrier (`TEST_SHIPPING`,
