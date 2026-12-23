@@ -18,7 +18,10 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="store" noun="Order">
         <description>Store (create or update) an order from an external source (generally receiving a customer purchase
             order, saved locally as a sales order). This can be called directly through an external interface like
-            JSON-RPC, or be called by a service that parses some other message like EDI or OAGIS.</description>
+            JSON-RPC, or be called by a service that parses some other message like EDI or OAGIS. The prices of a person's
+            call by REST are judged as entered ones, as on the screens; those of a partner's own integration account (the
+            receiveUserId of a message connection) and of a parsed message are the external order's (OrderNotes.js
+            entersPrices).</description>
         <in-parameters>
             <parameter name="header" type="Map"><description>Fields from OrderHeader and OrderPart, ie a single-part order.</description>
                 <parameter name="externalId"><description>May be customer's PO number or a document number maintained
@@ -176,6 +179,7 @@ along with this software (see the LICENSE.md file). If not, see
             </iterate>
 
             <set field="isCreate" from="orderId ? false : true"/>
+            <set field="enteredPrice" from="ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').entersPrices()"/>
 
             <if condition="isCreate">
                 <then>
@@ -188,7 +192,8 @@ along with this software (see the LICENSE.md file). If not, see
                     <iterate list="items" entry="item">
                         <set field="item.orderId" from="orderId"/>
                         <set field="item.orderPartSeqId" from="orderPartSeqId"/>
-                        <service-call name="mantle.order.OrderServices.create#OrderItem" in-map="item" out-map="createItemOut"/>
+                        <service-call name="mantle.order.OrderServices.create#OrderItem" in-map="Object.assign({}, item, {enteredPrice})"
+                                out-map="createItemOut"/>
                     </iterate>
                 </then>
                 <else>
@@ -225,12 +230,13 @@ along with this software (see the LICENSE.md file). If not, see
                             <then>
                                 <script>itemSeqIdSeenList.push(orderItem.orderItemSeqId)</script>
                                 <set field="item.orderItemSeqId" from="orderItem.orderItemSeqId"/>
-                                <!-- the external order's own price, not a person's entered one -->
+                                <!-- the external order's own price, unless a person entered it -->
                                 <service-call name="mantle.order.OrderServices.update#OrderItem" out-map="updateItemOut"
-                                        in-map="Object.assign({priceSource:'external'}, item)"/>
+                                        in-map="Object.assign(enteredPrice ? {} : {priceSource:'external'}, item, {enteredPrice})"/>
                             </then>
                             <else>
-                                <service-call name="mantle.order.OrderServices.create#OrderItem" in-map="item" out-map="createItemOut"/>
+                                <service-call name="mantle.order.OrderServices.create#OrderItem"
+                                        in-map="Object.assign({}, item, {enteredPrice})" out-map="createItemOut"/>
                             </else>
                         </if>
                     </iterate>

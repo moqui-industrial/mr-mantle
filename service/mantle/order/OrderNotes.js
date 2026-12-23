@@ -384,6 +384,11 @@ function personPrice(p, item, isProductItem) {
         return {calculatedUnitAmount, priceSource: found.priceSource || "product-price"}
     return Object.assign({calculatedUnitAmount}, entered)
 }
+// Whether the prices a call of store#Order gives (REST, PUT orders) are a person's entered ones: any signed-in user's own call, but
+// for a partner's integration account, the receiveUserId of a message connection, whose prices are the external order's.
+function entersPrices() {
+    return lib.personCall() && !rows("moqui.service.message.SystemMessageRemote", {receiveUserId: ec.user.userId}).length
+}
 // What pays for a part (set#OrderBillingShippingInfo): the payment it changes (the one named of the part, else its first)
 // and the methods given, through PaymentRuns.requireMethods: a paying method or financial account of the part's customer or
 // a bill-to party (CustomerBillTo), a receiving method of its seller (for a purchase, the supplier's current bank account),
@@ -517,6 +522,7 @@ const entry = {createNote, updateNote, deleteNote, addPartParty, removePartParty
     requirePersonEdit,
     requirePersonCopy,
     personPrice,
+    entersPrices,
     requirePersonPurchase,
     requirePersonPart,
     requirePersonStock,

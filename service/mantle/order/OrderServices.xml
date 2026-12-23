@@ -375,6 +375,8 @@ General Order Placement and eCommerce Usage
             <parameter name="quantity" type="BigDecimal" default="1"/>
             <parameter name="requireInventory" type="Boolean">
                 <description>If true make sure inventory is available, if false don't check. If null defer to ProductStore setting.</description></parameter>
+            <parameter name="enteredPrice" type="Boolean"><description>The unitAmount is one a person entered, for a Mantle service that
+                calls this for them (store#Order): judged as the price of a person's own call is.</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="orderItemSeqId" required="true"/>
@@ -441,7 +443,7 @@ General Order Placement and eCommerce Usage
                 <set field="priceSource" from="priceMap.priceAvailable ? priceMap.priceSource || 'product-price' : null"/>
             </if>
             <!-- a person's entered price: what its approval is judged by is the server's (OrderNotes.js personPrice) -->
-            <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()">
+            <if condition="enteredPrice || ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()">
                 <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').personPrice(context, null, isProductItem))</script></if>
             <if condition="isProductItem"><script>
                 const snapshot = ec.resource.script('component://mr-mantle/service/mantle/product/Costs.js').orderSnapshot({orderId:orderId,orderPartSeqId:orderPartSeqId,productId:productId,quantityUomId:quantityUomId})
@@ -481,6 +483,8 @@ General Order Placement and eCommerce Usage
                 priceOverrideReason (PRICE_REASON_REQUIRED).</description></parameter>
             <parameter name="expectedOrderRevision" type="Integer"><description>The order's revision as the caller read it;
                 another is refused (REVISION_CHANGED).</description></parameter>
+            <parameter name="enteredPrice" type="Boolean"><description>The unitAmount is one a person entered, for a Mantle service that
+                calls this for them (store#Order): judged as the price of a person's own call is.</description></parameter>
         </in-parameters>
         <actions>
             <!-- a person's call: the order's organization and the edit permission of its direction (OrderNotes.js) -->
@@ -680,7 +684,7 @@ General Order Placement and eCommerce Usage
             <if condition="context.containsKey('priceListId')"><set field="productPriceListId" from="priceListId"/></if>
             <if condition="context.containsKey('priceRuleId')"><set field="productPriceRuleId" from="priceRuleId"/></if>
             <!-- a person's entered price: what its approval is judged by is the server's (OrderNotes.js personPrice) -->
-            <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()">
+            <if condition="enteredPrice || ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()">
                 <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').personPrice(context, orderItem, isProductItem))</script></if>
             <service-call name="update#mantle.order.OrderItem" in-map="context"/>
             <!-- leave this out, may be nice to have a way to easily ignore messages from a specific service call: <message>Order item ${orderItemSeqId} updated</message> -->

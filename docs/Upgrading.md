@@ -25,6 +25,20 @@ REST client too: keep it promised, ask with `request#PaymentApproval` and have a
 changed it call `approve#Payment`. A refund above the amount stays promised, asked for, and is delivered by `deliver#RefundPayment`. What
 the amount does not cover is in [AccountingImplementation](AccountingImplementation.md) (Payment approval).
 
+## A person's orders by REST follow the discount rule (December 2026)
+
+An order that a person writes with `PUT /rest/s1/mantle/orders` (`OrderBulkServices.store#Order`), new or revised, is judged by the
+seller's approval rules as one typed on the screens (the owner's decision of December 2026): the unit prices it gives are entered
+prices, so one below the discount limit makes the order wait for an approval. A price that is the calculated one, and a revised line
+that keeps its price, are judged as they were.
+
+**Which calls count as a person's:** every call of the service by a signed-in user, with a password, a login key or another credential,
+whatever the client. Not a person's are the call of an account that is the `receiveUserId` of a message connection
+(`SystemMessageRemote`), which is a partner's own integration account, and an order that a Mantle service reads out of a message (EDI):
+their prices stay the external order's and go on as before. So before upgrading look which accounts your integrations use for it: an
+account of their own that no connection names yet is named as the `receiveUserId` of its partner's connection. Name one account for
+each partner, and never the account of a person who also enters orders.
+
 ## A purchase request's assignee (December 2026)
 
 An organization's purchase request is given its assignee, and its other parties, by its requester or a holder of `PURCHASE_ORDER_EDIT`
