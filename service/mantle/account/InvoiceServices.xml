@@ -162,6 +162,9 @@ along with this software (see the LICENSE.md file). If not, see
                 </econditions>
                 <order-by field-name="appliedDate"/>
             </entity-find>
+            <!-- without payroll's for a user who is not shown it, as BOSS's invoice page -->
+            <set field="paymentApplicationList" from="ec.resource.script('component://mr-mantle/service/mantle/account/PayrollOrigin.js')
+                    .visibleRows(Array.from(paymentApplicationList), {invoice: ['invoiceId', 'toInvoiceId'], payment: ['paymentId', 'toPaymentId']})"/>
             <!-- get payments with reverse from/to parties that might be applied to this invoice -->
             <entity-find entity-name="mantle.account.payment.Payment" list="unappliedPaymentList" limit="50">
                 <econdition field-name="fromPartyId" from="invoice.toPartyId"/>

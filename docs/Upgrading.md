@@ -337,4 +337,16 @@ organization of theirs (`service/mantle/humanres/RateAccess.js`). A client or wo
 organization given, or the user's only one; a user of several names one (`ORGANIZATION_REQUIRED`), and a rate shared by every
 organization is made and changed by one who works in every internal organization or administers every project.
 `EmploymentServices.get#PayRateAccess` hides and locks the pay rate of an employee whose employer is another internal
-organization, also from a holder of `PAYROLL_VIEW` and `PAYROLL_EDIT`; a people administrator reaches every employer.
+organization, also from a holder of `PAYROLL_VIEW` and `PAYROLL_EDIT`; a people administrator reaches every employer. It
+answers no `canViewPay` or `canEditPay`: a page goes by `hiddenPartyIds` and `lockedPartyIds`, or for a time entry by
+`hiddenKeys` and `lockedKeys`, which are the employer's on the entry's date.
+
+A bank file with a payroll-origin payment is downloaded and sent with `PAYROLL_VIEW` beside `PAYMENT_RUN_APPROVE`
+(`PAYROLL_VIEW_REQUIRED`), and one a user without it makes from a bank account leaves payroll's payments for payroll's file.
+`PaymentMethodFile.payrollOrigin` keeps the mark on a cancelled file; one cancelled before this version has none.
+
+A person's call of `LedgerServices` `recalculate#GlAccountOrgTimePeriodAmounts` and `close#FinancialTimePeriod` needs
+`FISCAL_CLOSE` in the period's organization, `reopen#FinancialTimePeriod` `FISCAL_REOPEN` there, and
+`recalculate#GlAccountOrgSummaries` `FISCAL_CLOSE`: with no organization given it recalculates the active one, else each of
+the user's; the hourly job still recalculates every one. `post#GlJournal` with `closeJournal` leaves a journal open that has
+a transaction not posted.
