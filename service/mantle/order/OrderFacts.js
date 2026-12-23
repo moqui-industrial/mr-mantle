@@ -138,7 +138,8 @@ function standingStatus(facts, part = null, released = null) {
 // What each line has, by its orderItemSeqId: its quantity, cancelled, reserved, picked, issued (packed on a shipment not shipped
 // yet), shipped, billed on a final and on a draft invoice, returned (a return not cancelled), the shortage a picker reported, what
 // is still open, and the live shipment sources with their shipments. Every quantity is in the line's own unit but those of the
-// stock (reserved, picked, issued, shipped, short), which are in the product's stock unit.
+// stock (reserved, picked, issued, packed, shipped, short), which are in the product's stock unit: stockFactor of them are one of
+// the line (1 for a line with nothing on a shipment), and inLineUnit counts them in the line's.
 function linesFrom(facts) {
     const sources = facts.sources.filter(row => row.statusId !== "SisCancelled")
     const shipments = new Map(
@@ -200,6 +201,11 @@ function linesFrom(facts) {
             }
             const quantity = number(item.quantity)
             const lineSources = rowsOf("sources")
+            const stockFactor =
+                issued > 0 || lineSources.length
+                    ? lib.call("mantle.order.OrderServices.get#OrderItemStockFactor", {orderItem: item}).stockFactor
+                    : toDecimal(1)
+            const inLineUnit = stock => number(toDecimal(stock).divide(stockFactor, 6, "HALF_UP"))
             return [
                 String(item.orderItemSeqId),
                 {
@@ -220,7 +226,9 @@ function linesFrom(facts) {
                         (total, row) => total + sum(shorts.get(String(row.shipmentItemSourceId)) || [], "quantityShort"),
                         0
                     ),
-                    open: Math.max(0, quantity - issued),
+                    open: Math.max(0, quantity - inLineUnit(issued)),
+                    stockFactor: number(stockFactor),
+                    inLineUnit,
                     sources: lineSources,
                     shipments
                 }

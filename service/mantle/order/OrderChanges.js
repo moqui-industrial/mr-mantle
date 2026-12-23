@@ -382,15 +382,16 @@ function checkLines(ch, lineRows, strict) {
         const entry = {item, orderItemSeqId, facts, quantity, cancelQuantity: 0, reopen: [], substitute: null}
         const found = conflicts.length
         if (item.changeActionEnumId === "OclCancel") {
-            if (quantity > facts.quantity - facts.shipped)
+            const shipped = facts.inLineUnit(facts.shipped)
+            if (quantity > facts.quantity - shipped)
                 conflict(
                     "ALREADY_SHIPPED",
                     "Line " +
                         orderItemSeqId +
                         " has " +
-                        quantityText(facts.shipped) +
+                        quantityText(shipped) +
                         " shipped; only " +
-                        quantityText(Math.max(0, facts.quantity - facts.shipped)) +
+                        quantityText(Math.max(0, facts.quantity - shipped)) +
                         " can be cancelled, and a return handles the rest"
                 )
             if (facts.billedFinal > facts.quantity - quantity)
@@ -398,9 +399,9 @@ function checkLines(ch, lineRows, strict) {
                     "BILLING_CONFLICT",
                     "Line " + orderItemSeqId + " has " + quantityText(facts.billedFinal) + " on a finalized invoice"
                 )
-            entry.cancelQuantity = Math.min(quantity, Math.max(0, facts.quantity - facts.shipped))
-            // between pack and ship: the packed quantity comes off its package first
-            let need = Math.max(0, entry.cancelQuantity - facts.open)
+            entry.cancelQuantity = Math.min(quantity, Math.max(0, facts.quantity - shipped))
+            // between pack and ship: the packed quantity comes off its package first, counted in stock units as a package is
+            let need = Math.max(0, entry.cancelQuantity - facts.open) * facts.stockFactor
             for (const [shipmentId, packedQuantity] of facts.packed) {
                 if (need <= 0) break
                 const invoices = packing()
@@ -432,7 +433,10 @@ function checkLines(ch, lineRows, strict) {
                 }
             }
             if (need > 0)
-                conflict("STOCK_CHANGED", "Line " + orderItemSeqId + " has " + quantityText(need) + " issued outside a package")
+                conflict(
+                    "STOCK_CHANGED",
+                    "Line " + orderItemSeqId + " has " + quantityText(facts.inLineUnit(need)) + " issued outside a package"
+                )
         } else if (item.changeActionEnumId === "OclSubstitute") {
             const exception = item.pickExceptionId ? one(EXCEPTION, {shipmentPickExceptionId: item.pickExceptionId}) : null
             const source = exception ? one(SOURCE, {shipmentItemSourceId: exception.shipmentItemSourceId}) : null
@@ -454,7 +458,7 @@ function checkLines(ch, lineRows, strict) {
                 conflict("PRODUCT_NOT_USABLE", productText(item.productId) + " cannot be sold now: " + (usable.reason || ""))
             if (exception.resolutionEnumId === "SpresSubstitute" && ch.request.statusId === "ReqCompleted")
                 conflict("CHANGE_CLOSED", "Short pick " + exception.shipmentPickExceptionId + " is already substituted")
-            entry.cancelQuantity = Math.min(number(exception.quantityShort), facts.open)
+            entry.cancelQuantity = Math.min(facts.inLineUnit(number(exception.quantityShort)), facts.open)
             entry.substitute = {exception, shipment, productId: item.productId, quantity}
         }
         entry.open = conflicts.length === found
