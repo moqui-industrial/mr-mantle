@@ -97,8 +97,8 @@ function product(productId, price, canDropShip) {
         canDropShip: canDropShip ? "Y" : "N"
     })
 }
-// a sales order of the organization to the customer: its lines as [productId, quantity, facilityId], one part per facility,
-// placed and approved by john.doe in its own transaction
+// a sales order of the organization to the customer: its lines as [productId, quantity, facilityId, cancelled], one part per
+// facility, placed, the line's cancelled quantity taken off it, and approved by john.doe in its own transaction
 function salesOrder(organizationPartyId, lines, approve = true, withNotes = false) {
     login("john.doe")
     const created = call(O + "create#Order", {
@@ -108,7 +108,8 @@ function salesOrder(organizationPartyId, lines, approve = true, withNotes = fals
     })
     const orderId = created.orderId
     const parts = {}
-    for (const [productId, quantity, facilityId] of lines) {
+    const cancels = []
+    for (const [productId, quantity, facilityId, cancelled] of lines) {
         if (!parts[facilityId]) {
             parts[facilityId] = Object.keys(parts).length
                 ? call(O + "create#OrderPart", {
@@ -128,13 +129,21 @@ function salesOrder(organizationPartyId, lines, approve = true, withNotes = fals
                 shipmentMethodEnumId: "ShMthGround"
             })
         }
-        call(O + "add#OrderProductQuantity", {orderId, orderPartSeqId: parts[facilityId], productId, quantity, unitAmount: 20})
+        const added = call(O + "add#OrderProductQuantity", {
+            orderId,
+            orderPartSeqId: parts[facilityId],
+            productId,
+            quantity,
+            unitAmount: 20
+        })
+        if (cancelled) cancels.push({orderId, orderItemSeqId: added.orderItemSeqId, cancelQuantity: cancelled})
     }
     if (withNotes) {
         call(O + "create#OrderNote", {orderId, noteText: "Internal margin"})
         call(O + "create#OrderNote", {orderId, noteText: "Use side entrance", internalNote: "N"})
     }
     const placed = run("john.doe", O + "place#Order", {orderId})
+    for (const cancel of cancels) run("john.doe", O + "cancel#OrderItem", cancel)
     const approved = approve ? run("john.doe", O + "approve#Order", {orderId}) : {error: ""}
     return {orderId, parts, error: placed.error + approved.error}
 }
@@ -319,7 +328,8 @@ feature(
         when() {
             capture.clear()
             const sales = salesOrder(org, [
-                [dropProduct, 2, facility],
+                // 5 ordered and 3 cancelled: the supplier is asked for the 2 left
+                [dropProduct, 5, facility, 3],
                 [stockProduct, 3, "ZIRET_WH"]
             ], true, true)
             state.sales = sales
@@ -589,7 +599,15 @@ feature(
             const payments = rows("mantle.account.payment.Payment", {orderId: sales.orderId})
             const setup = run(state.buyer, D + "get#DropShipSetup", {supplierPartyId: supplier})
             const otherSetup = run(state.buyer, D + "get#DropShipSetup", {supplierPartyId: prefix + "_GATE_SUPPLIER"})
+            // one of the four cancelled at the supplier: three are left to deliver
+            run("john.doe", O + "cancel#OrderItem", {
+                orderId: line.orderId,
+                orderItemSeqId: line.orderItemSeqId,
+                cancelQuantity: 1
+            })
+            const partly = run(state.buyer, D + "get#OrderDropShip", {orderId: line.orderId})
             return {
+                partly,
                 setup,
                 otherSetup,
                 payments,
@@ -620,8 +638,11 @@ feature(
             payments,
             grandTotal,
             setup,
-            otherSetup
+            otherSetup,
+            partly
         }) {
+            partly.dropShip.lines[0].orderedText == "3"
+            partly.dropShip.lines[0].remainingText == "3"
             sales.error == ""
             noPermission.error.includes("PERMISSION_DENIED")
             routed.error == ""
