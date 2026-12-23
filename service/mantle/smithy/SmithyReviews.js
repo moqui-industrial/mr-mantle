@@ -902,6 +902,7 @@ kit => {
                 repositoryId: r.repo.repositoryId,
                 base: "refs/heads/" + targetRef,
                 head: "refs/heads/" + sourceRef,
+                withFiles: false,
                 ...(fromFork ? {headRepositoryId: source.repo.repositoryId} : {})
             })
             if (compared.problem != null) refuseOpen(compared.problem)
@@ -1392,7 +1393,12 @@ kit => {
     }
     const entryAt = (repositoryId, commitId, path) => {
         const cut = path.lastIndexOf("/")
-        const parent = soft("get#GitTree", {repositoryId, revision: commitId, path: cut < 0 ? "" : path.slice(0, cut)})
+        const parent = soft("get#GitTree", {
+            repositoryId,
+            revision: commitId,
+            path: cut < 0 ? "" : path.slice(0, cut),
+            withLastCommit: false
+        })
         return Array.from(parent.entryList || []).find(entry => entry.path === path) || null
     }
     /* Where an edit of a branch may be saved by the caller, the default first (§9.5): the branch, for a Developer when

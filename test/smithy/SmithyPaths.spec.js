@@ -267,6 +267,7 @@ feature("the history, a commit, a compare of two refs and the refs are the repos
         compare.behindBy == 0
         compare.fileList.map(f => f.path) == ["src/help.js"]
         compare.fileDiffList.length == 1
+        compare.truncated == false
         // a trial merge only when asked
         compare.mergeable == null
         merged == true

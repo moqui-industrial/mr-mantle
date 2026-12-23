@@ -338,7 +338,12 @@ kit => {
         }
         const cut = path.lastIndexOf("/")
         const tree = head
-            ? reviews().soft("get#GitTree", {repositoryId, revision: head.commitId, path: cut < 0 ? "" : path.slice(0, cut)})
+            ? reviews().soft("get#GitTree", {
+                  repositoryId,
+                  revision: head.commitId,
+                  path: cut < 0 ? "" : path.slice(0, cut),
+                  withLastCommit: false
+              })
             : {}
         const blobId = Array.from(tree.entryList || []).find(entry => entry.path === path)?.objectId || null
         if (!blobId) {
@@ -763,6 +768,7 @@ kit => {
             repositoryId: repo.repositoryId,
             base: c.oldId,
             head: c.mergeSourceCommitId,
+            withFiles: false,
             includeHidden: true
         })
         const commits = Array.from(compare.commitList || [])
@@ -1075,7 +1081,11 @@ kit => {
         if (p.repositoryId && effective(row).required) {
             const path = effective(row).path
             const cut = path.lastIndexOf("/")
-            const tree = reviews().soft("get#GitTree", {repositoryId: row.repositoryId, path: cut < 0 ? "" : path.slice(0, cut)})
+            const tree = reviews().soft("get#GitTree", {
+                repositoryId: row.repositoryId,
+                path: cut < 0 ? "" : path.slice(0, cut),
+                withLastCommit: false
+            })
             if (!Array.from(tree.entryList || []).some(entry => entry.path === path))
                 invalid("notAvailable[agreementPath]: " + path + " is not in the repository's default branch")
         }
@@ -1180,7 +1190,8 @@ kit => {
             const tree = reviews().soft("get#GitTree", {
                 repositoryId,
                 revision: head.commitId,
-                path: cut < 0 ? "" : setting.path.slice(0, cut)
+                path: cut < 0 ? "" : setting.path.slice(0, cut),
+                withLastCommit: false
             })
             const entry = Array.from(tree.entryList || []).find(one => one.path === setting.path)
             const source = entry ? blobText(repositoryId, head.commitId, setting.path) : null

@@ -1351,6 +1351,7 @@ kit => {
             repositoryId: ctx.repositoryId,
             base: "refs/heads/" + mr.targetRef,
             head: headRefOf(Number(mr.mergeRequestNum)),
+            withFiles: false,
             checkMergeable: open,
             includeHidden: true
         }).out

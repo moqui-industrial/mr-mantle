@@ -141,12 +141,17 @@ kit => {
     /* The entry of a path in its directory at a commit, or null. */
     function entryAt(repositoryId, commitId, path) {
         const cut = path.lastIndexOf("/")
-        const tree = quietGit("get#GitTree", {repositoryId, revision: commitId, path: cut < 0 ? "" : path.slice(0, cut)})
+        const tree = quietGit("get#GitTree", {
+            repositoryId,
+            revision: commitId,
+            path: cut < 0 ? "" : path.slice(0, cut),
+            withLastCommit: false
+        })
         return Array.from(tree.entryList || []).find(entry => entry.path === path) || null
     }
     /* README.md of a directory at a commit (in any case), or null. */
     function readmeIn(repositoryId, commitId, directory) {
-        const tree = quietGit("get#GitTree", {repositoryId, revision: commitId, path: directory})
+        const tree = quietGit("get#GitTree", {repositoryId, revision: commitId, path: directory, withLastCommit: false})
         return (
             Array.from(tree.entryList || []).find(
                 entry => entry.type === "file" && /^readme\.(md|markdown)$/i.test(entry.name)
@@ -417,7 +422,7 @@ kit => {
         let directories = 0
         while (queue.length && files.length < DOCS_FILES && directories++ < DOCS_DIRECTORIES) {
             const {path, depth} = queue.shift()
-            const tree = quietGit("get#GitTree", {repositoryId, revision: commitId, path})
+            const tree = quietGit("get#GitTree", {repositoryId, revision: commitId, path, withLastCommit: false})
             if (tree.isFile) continue
             for (const entry of Array.from(tree.entryList || [])) {
                 if (entry.type === "dir") {
@@ -1177,7 +1182,7 @@ kit => {
         const key = repositoryId + ":" + commitId
         const kept = cache.get(key)
         if (kept != null) return {component: JSON.parse(kept), failed: false}
-        const tree = gitRead("get#GitTree", {repositoryId, revision: commitId, path: ""})
+        const tree = gitRead("get#GitTree", {repositoryId, revision: commitId, path: "", withLastCommit: false})
         if (tree.failed) return {component: null, failed: true}
         const entry = Array.from(tree.out.entryList || []).find(row => row.path === "component.xml") || null
         let component = null
