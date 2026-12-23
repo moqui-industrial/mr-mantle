@@ -607,7 +607,8 @@ along with this software (see the LICENSE.md file). If not, see
             and its memberships ended at the date; a person who still works for another organization keeps the account's access
             (the memberships step skipped, naming it). The steps run now for an identity operator of the organization, checked as
             start#Lifecycle checks them (a privileged identity, the administration path); for anyone else they wait for one
-            (OPERATOR_REQUIRED). A person with no account has nothing to end (NO_ACCOUNT, nothing recorded). Refuses a change that
+            (OPERATOR_REQUIRED). The account's steps of a person whose access the operator may not end (IDENTITY_PRIVILEGED) say
+            what stays open until someone who may runs them again, and the other operators are told. A person with no account has nothing to end (NO_ACCOUNT, nothing recorded). Refuses a change that
             is not an applied separation the caller may request for (its requester, the one whose decision applied it, an HR
             editor of the employer, an identity operator of it; RECORD_UNAVAILABLE).</description>
         <in-parameters>
