@@ -950,5 +950,9 @@
                 filterMap="ec.resource.script('component://mr-mantle/service/mantle/request/RequestScope.js').privacyMap(activeOrgId)"/>
         <filters entityFilterId="MANTLE_PRIVATE_CONTACT_1" entityName="mantle.party.Party"
                 filterMap="({_join: 'or', _list: [{privateOwnerUserId: null}, {privateOwnerUserId: ec.user.userId || null}]})"/>
+        <!-- A private note of a work item is in no find with authorization on, its author's included: PrivateNotes.js reads
+             them, for those who may. -->
+        <filters entityFilterId="MANTLE_PRIVATE_NOTE" entityName="mantle.party.communication.CommunicationEvent"
+                filterMap="({_join: 'or', _list: [{audienceEnumId: null}, {audienceEnumId: 'RecPrivate', _comp: 'not-equals'}]})"/>
     </moqui.security.EntityFilterSet>
 </entity-facade-xml>

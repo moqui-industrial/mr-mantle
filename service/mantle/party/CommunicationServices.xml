@@ -402,8 +402,9 @@ along with this software (see the LICENSE.md file). If not, see
                     .map((id) => String(id).trim()).filter((id) => id)
             const parent = ec.entity.find('mantle.party.communication.CommunicationEvent').condition('communicationEventId', parentCommEventId).one()
             if (parent == null) { ec.message.addError(`Communication event ${parentCommEventId} not found`); return }
-            // IronStone People P21 review: a note or message filed on a confidential case is answered only by its people
-            if (ec.user.userId && ec.resource.script('component://mr-mantle/service/mantle/request/PeopleCases.js').hiddenEventIds([parentCommEventId]).length) {
+            // IronStone People P21 review: a note or message filed on a confidential case is answered only by its people; a private
+            // note is answered by a private note (log#RecordNote)
+            if (ec.user.userId && ec.resource.script('component://mr-mantle/service/mantle/record/RecordNotes.js').hidden([parentCommEventId]).length) {
                 ec.message.addError(`Communication event ${parentCommEventId} not found`); return }
             const canShare = ec.resource.script('component://mr-mantle/service/mantle/record/RecordNotes.js').external(parent)
             if (audienceEnumId !== 'RecInternal' && (!canShare || (audienceEnumId === 'RecPublic' && parent.audienceEnumId !== 'RecPublic'))) {
@@ -2700,6 +2701,8 @@ along with this software (see the LICENSE.md file). If not, see
                 if (entityName === REQUEST && value.requestTypeEnumId === 'RqtHrCase')
                     return peopleCases().hiddenRequestIds([id]).length === 0
                 if (entityName === COMM_EVENT) {
+                    // a private note is read on its work item alone, for every caller too (PrivateNotes.js)
+                    if (value.audienceEnumId === 'RecPrivate') return false
                     const filedOn = peopleCases().caseEvents([value.communicationEventId])[value.communicationEventId]
                     if (filedOn) return peopleCases().hiddenRequestIds([filedOn]).length === 0
                 }
@@ -3308,7 +3311,7 @@ along with this software (see the LICENSE.md file). If not, see
             if (commEvent == null) { ec.message.addError(`Communication event ${communicationEventId} not found`); return }
             // IronStone People P21 review: a note or message filed on a confidential case is linked elsewhere only by its people
             // (else its subject and text would show on the other record's timeline and in its followers' notices)
-            if (ec.user.userId && ec.resource.script('component://mr-mantle/service/mantle/request/PeopleCases.js').hiddenEventIds([communicationEventId]).length) {
+            if (ec.user.userId && ec.resource.script('component://mr-mantle/service/mantle/record/RecordNotes.js').hidden([communicationEventId]).length) {
                 ec.message.addError(`Communication event ${communicationEventId} not found`); return }
 
             const info = ec.service.sync().name('mantle.party.CommunicationServices.get#RecordLinkInfo')
@@ -3754,9 +3757,14 @@ along with this software (see the LICENSE.md file). If not, see
             source (the entity or service it came from)} with the fields of its kind:
             communicationEventId, communicationEventTypeId, fromPartyId, toPartyId, parentCommEventId, rootCommEventId,
             emailMessageId, contactListId, editedDate (when its author last changed its text, update#RecordNote) and
-            attachments and audienceEnumId for a message or a Comment note; workEffortId and purposeEnumId for an activity;
+            attachments and audienceEnumId for a message or a Comment note (RecPrivate for a private note of a work item, which
+            only a reader who may has: PrivateNotes.js); workEffortId and purposeEnumId for an activity;
             auditHistorySeqId, fieldName, oldValue, newValue, oldValueDescription and newValueDescription (status
             descriptions) and changeReason for a change; contentKey, contentLocation and contentTypeEnumId for a file;
+            a work item's change is one save (WorkHistory.js): changeList has each of its changes, {fieldName, label, oldValue,
+            newValue, oldText, newText (as the user reads them; null for none), text (the change in words)}, and for the
+            description diffHtml, diffStats and clipped (longer than the log keeps) in place of oldText and newText; title is the labels, body a line for each, and fieldName
+            to newValueDescription are set when it changed one thing;
             for a chat message (kind chat, source moqui.chat.ChatEvent: the room's messages of the main timeline, not
             removed, edits applied) chatRoomId, eventSeq, roomName (also the title), authorName, bodyText (the body is the
             message's HTML), edited, threadReplyCount, chatAttachments and records (as get#Timeline has them), and url,
@@ -3848,6 +3856,22 @@ along with this software (see the LICENSE.md file). If not, see
             const callSource = (serviceName, parameters) =>
                     ec.service.sync().name(serviceName).parameters(parameters).requireNewTransaction(true).call()
 
+            // an entry of a communication event
+            const addEvent = (value) => {
+                const commEvent = value.getMap()
+                const kind = commEvent.communicationEventTypeId === 'Comment' ? 'note' : 'message'
+                if (!wants(kind)) return
+                entries.push({kind: kind, date: commEvent.entryDate ?? commEvent.datetimeStarted ?? commEvent.lastUpdatedStamp,
+                    entryKey: `ce:${commEvent.communicationEventId}`, authorPartyId: commEvent.fromPartyId ?? null,
+                    authorUserId: commEvent.noteUserId ?? null, audienceEnumId: commEvent.audienceEnumId || 'RecInternal',
+                    title: commEvent.subject ?? null,
+                    body: commEvent.body ?? null, contentType: commEvent.contentType ?? null, statusId: commEvent.statusId ?? null,
+                    source: 'mantle.party.communication.CommunicationEvent', communicationEventId: commEvent.communicationEventId,
+                    communicationEventTypeId: commEvent.communicationEventTypeId, fromPartyId: commEvent.fromPartyId ?? null,
+                    toPartyId: commEvent.toPartyId ?? null, parentCommEventId: commEvent.parentCommEventId ?? null,
+                    rootCommEventId: commEvent.rootCommEventId ?? null, emailMessageId: commEvent.emailMessageId ?? null,
+                    contactListId: commEvent.contactListId ?? null, editedDate: commEvent.editedDate ?? null})
+            }
             // messages and notes: communication events
             if (wants('message') || wants('note')) runSource('communicationEvents', () => {
                 const ids = new Set()
@@ -3890,22 +3914,13 @@ along with this software (see the LICENSE.md file). If not, see
                 // the posts of a record conversation (an issue's) are not a record's or a party's messages
                 const recordPosts = ec.resource.script('component://mr-mantle/service/mantle/forum/RecordPosts.js')
                         .recordPostIds(Array.from(found).map((value) => value.communicationEventId))
-                for (const value of found) {
-                    if (recordPosts[value.communicationEventId]) continue
-                    const commEvent = value.getMap()
-                    const kind = commEvent.communicationEventTypeId === 'Comment' ? 'note' : 'message'
-                    if (!wants(kind)) continue
-                    entries.push({kind: kind, date: commEvent.entryDate ?? commEvent.datetimeStarted ?? commEvent.lastUpdatedStamp,
-                        entryKey: `ce:${commEvent.communicationEventId}`, authorPartyId: commEvent.fromPartyId ?? null,
-                        authorUserId: commEvent.noteUserId ?? null, audienceEnumId: commEvent.audienceEnumId || 'RecInternal',
-                        title: commEvent.subject ?? null,
-                        body: commEvent.body ?? null, contentType: commEvent.contentType ?? null, statusId: commEvent.statusId ?? null,
-                        source: 'mantle.party.communication.CommunicationEvent', communicationEventId: commEvent.communicationEventId,
-                        communicationEventTypeId: commEvent.communicationEventTypeId, fromPartyId: commEvent.fromPartyId ?? null,
-                        toPartyId: commEvent.toPartyId ?? null, parentCommEventId: commEvent.parentCommEventId ?? null,
-                        rootCommEventId: commEvent.rootCommEventId ?? null, emailMessageId: commEvent.emailMessageId ?? null,
-                        contactListId: commEvent.contactListId ?? null, editedDate: commEvent.editedDate ?? null})
-                }
+                for (const value of found) if (!recordPosts[value.communicationEventId]) addEvent(value)
+            })
+
+            // a work item's private notes, those the user may read
+            if (recordEntityName === 'mantle.work.effort.WorkEffort' && wants('note')) runSource('privateNotes', () => {
+                for (const value of ec.resource.script('component://mr-mantle/service/mantle/work/PrivateNotes.js')
+                        .list(recordId, before, fetch)) addEvent(value)
             })
 
             // activities: the record's calls, emails, to-dos and meetings; done ones in the timeline, open ones planned
@@ -3949,8 +3964,23 @@ along with this software (see the LICENSE.md file). If not, see
                 plannedActivities.sort((left, right) => dueOf(left) - dueOf(right))
             })
 
-            // changes: the entity audit log of the record's enable-audit-log fields
+            // changes: the entity audit log of the record's enable-audit-log fields; a work item's by the save that made them
+            // (WorkHistory.js), but for a client contact, who reads its status alone
             if (wants('change')) runSource('auditLog', () => {
+                if (!clientMode && recordEntityName === 'mantle.work.effort.WorkEffort'
+                        && ec.resource.script('component://mr-mantle/service/mantle/work/WorkItems.js').itemOf(recordId)) {
+                    const history = ec.resource.script('component://mr-mantle/service/mantle/work/WorkHistory.js')
+                    for (const save of history.entries(recordId, before, fetch)) {
+                        const only = save.changeList.length === 1 ? save.changeList[0] : {}
+                        entries.push({kind: 'change', date: save.date, entryKey: `save:${save.auditHistorySeqId}`, authorPartyId: null,
+                            authorUserId: save.authorUserId, title: save.changeList.map((change) => change.label).join(', '), body: save.text,
+                            contentType: 'text/plain', statusId: null, source: 'moqui.entity.EntityAuditLog',
+                            auditHistorySeqId: save.auditHistorySeqId, changeList: save.changeList, fieldName: only.fieldName ?? null,
+                            oldValue: only.oldValue ?? null, newValue: only.newValue ?? null, oldValueDescription: only.oldText ?? null,
+                            newValueDescription: only.newText ?? null, changeReason: save.changeReason})
+                    }
+                    return
+                }
                 let find = ec.entity.find('moqui.entity.EntityAuditLog').condition('changedEntityName', recordEntityName)
                         .condition('pkPrimaryValue', recordId).condition(cf.makeCondition('pkSecondaryValue', 'is-null', null))
                         .orderBy('-changedDate').limit(fetch).disableAuthz()
@@ -4136,6 +4166,9 @@ along with this software (see the LICENSE.md file). If not, see
             record, or whose access could not be confirmed, is told without it (notify#RecordMention), and is in
             mentionedUserIds and withheldUserIds. A failed
             notification is logged; the note stays.
+            A private note (isPrivate, and any answer to one) is a work item's, by a user who may write them
+            (PrivateNotes.js); only those mentioned and following who may read it are told, and the others are in
+            unreachedUserIds.
         </description>
         <in-parameters>
             <parameter name="recordEntityName" required="true"/>
@@ -4144,6 +4177,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="subject"/>
             <parameter name="contentType" default-value="text/plain"/>
             <parameter name="parentCommEventId"><description>The note or message this answers</description></parameter>
+            <parameter name="isPrivate" type="Boolean" default="false"/>
             <parameter name="mentionUserIds" type="List"/>
             <parameter name="mentionPartyIds" type="List"/>
             <parameter name="recordUrl"><description>The record's screen, for the notifications' link</description></parameter>
@@ -4153,31 +4187,49 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="linkEntityName"/>
             <parameter name="mentionedUserIds" type="List"/>
             <parameter name="withheldUserIds" type="List"><description>The users mentioned who were told without the record</description></parameter>
+            <parameter name="unreachedUserIds" type="List"><description>The users mentioned in a private note who may not read it, and
+                were not told</description></parameter>
+            <parameter name="isPrivate" type="Boolean"/>
             <parameter name="notifiedFollowerUserIds" type="List"/>
         </out-parameters>
         <actions><script><![CDATA[
             mentionedUserIds = []
             withheldUserIds = []
             notifiedFollowerUserIds = []
+            unreachedUserIds = []
             let rootCommEventId = null
-            if (parentCommEventId) {
+            let noteRecord = null
+            const privateNotes = ec.resource.script('component://mr-mantle/service/mantle/work/PrivateNotes.js')
+            if (isPrivate || (parentCommEventId && privateNotes.one(recordId, parentCommEventId))) {
+                isPrivate = true
+                const info = ec.service.sync().name('mantle.party.CommunicationServices.get#RecordLinkInfo')
+                        .parameters({recordEntityName: recordEntityName, recordId: recordId}).call()
+                if (ec.message.hasError()) return
+                if (info.recordEntityName !== 'mantle.work.effort.WorkEffort') { ec.message.addError('Only a work item has private notes'); return }
+                communicationEventId = privateNotes.create(recordId, {body: body, contentType: contentType, subject: subject, parentCommEventId: parentCommEventId})
+                if (ec.message.hasError()) return
+                noteRecord = info.recordEntityName
+            } else if (parentCommEventId) {
                 const parent = ec.entity.find('mantle.party.communication.CommunicationEvent').condition('communicationEventId', parentCommEventId).one()
                 if (parent == null) { ec.message.addError(`Communication event ${parentCommEventId} not found`); return }
                 rootCommEventId = parent.rootCommEventId || parentCommEventId
             }
-            const messageOut = ec.service.sync().name('mantle.party.CommunicationServices.create#Message').parameters({
-                communicationEventTypeId: 'Comment', contactMechTypeEnumId: 'CmtWebForm', statusId: 'CeSent', subject: subject,
-                audienceEnumId: 'RecInternal', isRecordNote: 'Y',
-                body: body, contentType: contentType, parentCommEventId: parentCommEventId, rootCommEventId: rootCommEventId}).call()
-            if (ec.message.hasError()) return
-            communicationEventId = messageOut.communicationEventId
-            const linkOut = ec.service.sync().name('mantle.party.CommunicationServices.link#CommunicationEventRecord')
-                    .parameters({communicationEventId: communicationEventId, recordEntityName: recordEntityName, recordId: recordId}).call()
-            if (ec.message.hasError()) return
-            linkEntityName = linkOut.linkEntityName
-            ec.resource.script('component://mr-mantle/service/mantle/record/RecordNotes.js').changed(linkOut.recordEntityName, recordId)
+            if (!noteRecord) {
+                const messageOut = ec.service.sync().name('mantle.party.CommunicationServices.create#Message').parameters({
+                    communicationEventTypeId: 'Comment', contactMechTypeEnumId: 'CmtWebForm', statusId: 'CeSent', subject: subject,
+                    audienceEnumId: 'RecInternal', isRecordNote: 'Y',
+                    body: body, contentType: contentType, parentCommEventId: parentCommEventId, rootCommEventId: rootCommEventId}).call()
+                if (ec.message.hasError()) return
+                communicationEventId = messageOut.communicationEventId
+                const linkOut = ec.service.sync().name('mantle.party.CommunicationServices.link#CommunicationEventRecord')
+                        .parameters({communicationEventId: communicationEventId, recordEntityName: recordEntityName, recordId: recordId}).call()
+                if (ec.message.hasError()) return
+                linkEntityName = linkOut.linkEntityName
+                ec.resource.script('component://mr-mantle/service/mantle/record/RecordNotes.js').changed(linkOut.recordEntityName, recordId)
+                noteRecord = linkOut.recordEntityName
+            }
 
-            const notifyParameters = {recordEntityName: linkOut.recordEntityName, recordId: recordId, communicationEventId: communicationEventId,
+            const notifyParameters = {recordEntityName: noteRecord, recordId: recordId, communicationEventId: communicationEventId,
                 subject: subject, body: body, recordUrl: recordUrl}
             if (mentionUserIds?.length || mentionPartyIds?.length) {
                 const mentionOut = ec.service.sync().name('mantle.party.CommunicationServices.notify#RecordMention')
@@ -4185,6 +4237,7 @@ along with this software (see the LICENSE.md file). If not, see
                 if (ec.message.hasError()) return
                 mentionedUserIds = mentionOut.notifiedUserIds
                 withheldUserIds = Array.from(mentionOut.withheldUserIds || [])
+                unreachedUserIds = Array.from(mentionOut.unreachedUserIds || [])
             }
             const followerOut = ec.service.sync().name('mantle.party.CommunicationServices.notify#RecordFollowers')
                     .parameters(Object.assign({kind: 'notes', excludeUserIds: mentionedUserIds}, notifyParameters)).call()
@@ -4202,7 +4255,8 @@ along with this software (see the LICENSE.md file). If not, see
             CommunicationEventRecord, of the note or of the root of its thread; for a party the note is from or to it or has
             a CommunicationEventParty row of it. Its author (the from party is the user's party) changes it; its author or a
             user in the ADMIN group deletes it, and not while it has replies. An error otherwise; a note that is not on the
-            record is not found.
+            record is not found, and so is a private note of a work item that the user may not read (isPrivate for one they
+            may; its replies do not hold it, since its author may not read them).
         </description>
         <in-parameters>
             <parameter name="recordEntityName" required="true"/>
@@ -4217,10 +4271,12 @@ along with this software (see the LICENSE.md file). If not, see
                 join row (RequestCommEvent for a request); null when it is on the record otherwise</description></parameter>
             <parameter name="isAuthor" type="Boolean"/>
             <parameter name="isAdmin" type="Boolean"/>
+            <parameter name="isPrivate" type="Boolean"/>
         </out-parameters>
         <actions><script><![CDATA[
             isAuthor = false
             isAdmin = false
+            isPrivate = false
             ownJoin = null
             if (action !== 'update' && action !== 'delete') { ec.message.addError(`Note action ${action} is not update or delete`); return }
             const info = ec.service.sync().name('mantle.party.CommunicationServices.get#RecordLinkInfo')
@@ -4228,14 +4284,19 @@ along with this software (see the LICENSE.md file). If not, see
             if (ec.message.hasError()) return
             recordEntityName = info.recordEntityName
             const notFound = () => ec.message.addError(`Note ${communicationEventId} not found on ${info.recordTypeName} ${recordId}`)
-            const value = ec.entity.find('mantle.party.communication.CommunicationEvent').condition('communicationEventId', communicationEventId).one()
+            const notes = ec.resource.script('component://mr-mantle/service/mantle/record/RecordNotes.js')
+            const privateNote = recordEntityName === 'mantle.work.effort.WorkEffort' ? ec.resource
+                    .script('component://mr-mantle/service/mantle/work/PrivateNotes.js').one(recordId, communicationEventId) : null
+            const value = privateNote || ec.entity.find('mantle.party.communication.CommunicationEvent').condition('communicationEventId', communicationEventId).one()
             if (value == null || value.statusId === 'CeCancelled') { notFound(); return }
             // IronStone People P21 review: a note filed on a confidential case is its people's alone, missing to anyone else by any
             // record (its author's party included), ADMIN too
-            if (ec.resource.script('component://mr-mantle/service/mantle/request/PeopleCases.js').hiddenEventIds([communicationEventId]).length) { notFound(); return }
+            if (!privateNote && notes.hidden([communicationEventId]).length) { notFound(); return }
             const found = (entityName, keys) => ec.entity.find(entityName).condition(keys).count() > 0
-            let on = false
-            if (info.isParty) {
+            let on = !!privateNote
+            if (on) {
+                isPrivate = true
+            } else if (info.isParty) {
                 on = value.isRecordNote === 'Y'
                         ? found('mantle.party.communication.CommunicationEventParty', {communicationEventId, partyId: recordId, roleTypeId:'_NA_'})
                         : value.fromPartyId === recordId || value.toPartyId === recordId ||
@@ -4252,9 +4313,8 @@ along with this software (see the LICENSE.md file). If not, see
                     if (on) break
                 }
             }
-            const notes = ec.resource.script('component://mr-mantle/service/mantle/record/RecordNotes.js')
             // another organization's internal note on a shared record (Big-Reviews1 2.6) is not found, by any reader
-            if (!on || !notes.exclusive(value, recordEntityName, recordId) || !notes.writerReadable(value)) { notFound(); return }
+            if (!on || (!isPrivate && !notes.exclusive(value, recordEntityName, recordId)) || !notes.writerReadable(value)) { notFound(); return }
             if (value.communicationEventTypeId !== 'Comment') {
                 ec.message.addError(action === 'update' ? 'Only a note or a comment can be changed: a message once sent stays as it is'
                         : 'Only a note or a comment can be deleted: take a message off the record instead')
@@ -4267,7 +4327,7 @@ along with this software (see the LICENSE.md file). If not, see
             if (action === 'delete') {
                 if (!isAuthor && !isAdmin) { ec.message.addError('You may delete only your own notes'); return }
                 const cf = ec.entity.conditionFactory
-                const replies = ec.entity.find('mantle.party.communication.CommunicationEvent').condition(cf.makeCondition([
+                const replies = isPrivate ? 0 : ec.entity.find('mantle.party.communication.CommunicationEvent').condition(cf.makeCondition([
                     cf.makeCondition('parentCommEventId', 'equals', communicationEventId),
                     cf.makeCondition('rootCommEventId', 'equals', communicationEventId)], 'or'))
                         .condition(cf.makeCondition('communicationEventId', 'not-equals', communicationEventId)).disableAuthz().count()
@@ -4315,7 +4375,10 @@ along with this software (see the LICENSE.md file). If not, see
             if (!text) { ec.message.addError('A note needs its text: delete it instead'); return }
             const newSubject = subject != null && String(subject).trim() !== '' ? subject : (old.subject ?? null)
             const newType = contentType || old.contentType || 'text/plain'
-            if (access.ownJoin && access.recordEntityName === 'mantle.request.Request') {
+            if (access.isPrivate) {
+                ec.resource.script('component://mr-mantle/service/mantle/work/PrivateNotes.js').update(communicationEventId,
+                    {subject: newSubject, body: body, contentType: newType})
+            } else if (access.ownJoin && access.recordEntityName === 'mantle.request.Request') {
                 ec.service.sync().name('mantle.request.RequestServices.update#RequestComment').parameters({requestId: recordId,
                     communicationEventId: communicationEventId, subject: newSubject, body: body, contentType: newType}).call()
             } else {
@@ -4368,7 +4431,9 @@ along with this software (see the LICENSE.md file). If not, see
             const access = ec.service.sync().name('mantle.party.CommunicationServices.check#RecordNoteAccess').parameters({
                 recordEntityName: recordEntityName, recordId: recordId, communicationEventId: communicationEventId, action: 'delete'}).call()
             if (ec.message.hasError()) return
-            if (access.ownJoin && access.recordEntityName === 'mantle.request.Request') {
+            if (access.isPrivate) {
+                ec.resource.script('component://mr-mantle/service/mantle/work/PrivateNotes.js').remove(communicationEventId)
+            } else if (access.ownJoin && access.recordEntityName === 'mantle.request.Request') {
                 ec.service.sync().name('mantle.request.RequestServices.delete#RequestComment').parameters({requestId: recordId,
                     communicationEventId: communicationEventId}).call()
             } else {
@@ -4500,7 +4565,8 @@ along with this software (see the LICENSE.md file). If not, see
             open the record (filter#RecordVisibleUsers, as themselves under accessScreenLocation or the caller's screens) gets
             it, a subscriber included; the others are told on ChatterMentionHidden, with the author's name alone: no record,
             text or link (SH-UI-009; send#RecordNotices). notifiedUserIds is everyone told, withheldUserIds those told without
-            the record. A failed send is logged and notifies no one.
+            the record. Of a private note only those who may read it are told, and nothing says so to the others, who are in
+            unreachedUserIds. A failed send is logged and notifies no one.
         </description>
         <in-parameters>
             <parameter name="recordEntityName" required="true"/>
@@ -4519,11 +4585,14 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="notifiedUserIds" type="List"/>
             <parameter name="withheldUserIds" type="List"><description>The users told without the record: they may not open it, or that
                 could not be confirmed</description></parameter>
+            <parameter name="unreachedUserIds" type="List"><description>The users who may not read the private note the notice is about,
+                and were not told</description></parameter>
             <parameter name="notificationMessageId"/>
         </out-parameters>
         <actions><script><![CDATA[
             notifiedUserIds = []
             withheldUserIds = []
+            unreachedUserIds = []
             // IronStone People P21: a note on a confidential case tells its people alone, on PeopleCaseUpdate (no name, no text)
             if (recordEntityName === 'mantle.request.Request' && ec.resource.script('component://mr-mantle/service/mantle/request/PeopleCases.js').isCase(recordId)) {
                 notifiedUserIds = Array.from(ec.service.sync().name('mantle.request.RequestServices.notify#PeopleCaseUpdate')
@@ -4549,6 +4618,7 @@ along with this software (see the LICENSE.md file). If not, see
                 recordId: recordId, userIds: Array.from(userIds), topic: 'ChatterMention', message: message, recordUrl: recordUrl || null,
                 hiddenTopic: 'ChatterMentionHidden', hiddenMessage: {authorUserId: authorUserId ?? null, authorName: message.authorName},
                 accessScreenLocation: accessScreenLocation || null}).call()
+            unreachedUserIds = Array.from(sent?.unreachedUserIds || [])
             notificationMessageId = sent?.notificationMessageId ?? null
             notifiedUserIds = Array.from(sent?.notifiedUserIds || [])
             withheldUserIds = Array.from(sent?.withheldUserIds || [])
@@ -4561,7 +4631,8 @@ along with this software (see the LICENSE.md file). If not, see
             that of notify#RecordMention plus kind and workEffortId; a record of a ConfidentialRecordType is told to the
             followers alone (directOnly), as there. A follower not found to open the record now is told on RecordFollowHidden
             instead, with the author's name and the kind alone (SH-UI-009), as notify#RecordMention does. notifiedUserIds is
-            everyone told, withheldUserIds those told without the record. A failed send is logged and notifies no one.
+            everyone told, withheldUserIds those told without the record. Of a private note only the followers who may read it
+            are told. A failed send is logged and notifies no one.
         </description>
         <in-parameters>
             <parameter name="recordEntityName" required="true"/>
@@ -4632,7 +4703,8 @@ along with this software (see the LICENSE.md file). If not, see
             check under, none is. A user who may open the record only in another app, through a screen the writer did not use,
             is not found either: the notice withholds the record without saying why. With communicationEventId, an internal
             note with a writer's organization (Big-Reviews1 2.6) must also be found by the user under the same grant, so the
-            other organization's staff on a shared record are not told its text. Never an error: a failure is logged.</description>
+            other organization's staff on a shared record are not told its text, and a private note must be one the user may read
+            (PrivateNotes.js). Never an error: a failure is logged.</description>
         <in-parameters>
             <parameter name="recordEntityName" required="true"/>
             <parameter name="recordId" required="true"/>
@@ -4642,90 +4714,28 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="visibleUserIds" type="List"/></out-parameters>
         <actions><script><![CDATA[
-            visibleUserIds = []
-            const wanted = Array.from(new Set(Array.from(userIds || []).map((id) => String(id)).filter((id) => id)))
-            if (!wanted.length) return
-            const stacked = Array.from(ec.artifactExecution.getStackArray() || []).filter((frame) => frame.typeEnumId === 'AT_XML_SCREEN')
-                    .map((frame) => String(frame.name))
+            const readers = ec.resource.script('component://mr-mantle/service/mantle/record/RecordReaders.js')
+            const stacked = readers.stackScreens()
             // the kept screens only for a caller with none (the filing after a send): never in place of the caller's own
-            const given = stacked.length ? [] : String(accessScreenLocation || '').split(',').map((location) => location.trim())
-                    .filter((location) => location)
-            const screens = Array.from(new Set(stacked.length ? stacked : given))
-            if (!screens.length) return
-            const accounts = Array.from(ec.entity.find('moqui.security.UserAccount').condition('userId', 'in', wanted)
-                    .selectField('userId,username').disableAuthz().list())
+            const screens = Array.from(new Set(stacked.length ? stacked : readers.screenList(accessScreenLocation)))
             // an internal note that is its writer's organization's: each user must find the note too
             const event = communicationEventId ? ec.entity.find('mantle.party.communication.CommunicationEvent')
                     .condition('communicationEventId', communicationEventId).disableAuthz().one() : null
             const noteEventId = event && event.noteWriterOrganizationPartyId && event.communicationEventTypeId === 'Comment'
                     && !ec.resource.script('component://mr-mantle/service/mantle/record/RecordNotes.js').external(event)
                     ? communicationEventId : null
-            // the first screen the signed-in user's groups allow for all actions, by their rows decided as the framework decides
-            // them (authz.rs decide, Q16: an always-allow over a deny over an allow), and only one the framework counts for the
-            // user (isPermittedOwn: not a group they turned off for agents)
-            const heldScreen = () => {
-                const groupIds = Array.from(ec.user.getUserGroupIdSet() || [])
-                if (!groupIds.length) return null
-                const rows = Array.from(ec.entity.find('moqui.security.ArtifactAuthzCheckView').condition('userGroupId', 'in', groupIds)
-                        .condition('artifactTypeEnumId', 'AT_XML_SCREEN').condition('authzActionEnumId', 'in', ['AUTHZA_ALL', 'AUTHZA_VIEW'])
-                        .disableAuthz().list())
-                // a pattern that does not compile: a deny of it applies (fails closed), another is skipped
-                const names = (row, location) => {
-                    if (row.nameIsPattern !== 'Y') return row.artifactName === location
-                    try { return new RegExp(`^(?:${row.artifactName})$`).test(location) } catch (err) { return row.authzTypeEnumId === 'AUTHZT_DENY' }
-                }
-                const typed = (location, authzTypeEnumId, all) => rows.some((row) => names(row, location)
-                        && row.authzTypeEnumId === authzTypeEnumId && (!all || row.authzActionEnumId === 'AUTHZA_ALL'))
-                // a deny of any of the screens (an app root around an allowed inner screen) that no always-allow of that screen
-                // overrides leaves none: fails closed
-                if (screens.some((location) => typed(location, 'AUTHZT_DENY') && !typed(location, 'AUTHZT_ALWAYS'))) return null
-                return screens.find((location) => (typed(location, 'AUTHZT_ALWAYS', true) || typed(location, 'AUTHZT_ALLOW', true))
-                        && !!ec.artifactExecution.isPermittedOwn(location, 'AT_XML_SCREEN', 'AUTHZA_VIEW')) || null
-            }
-            // whether the user opens the record under that screen: any failure, a refusal of the screen included, is no
-            const opens = (account) => {
-                if (ec.user.internalLoginUser(account.username) !== true || ec.user.userId !== account.userId) return false
-                const location = heldScreen()
-                if (!location) return false
-                // An internal login does not render a screen's pre-actions. Populate this recipient's organization filter
-                // before the first entity lookup, exactly as their app does when they open the record.
-                ec.service.sync().name('mantle.party.PartyServices.setup#UserOrganizationInfo').call()
-                if (ec.message.hasError()) return false
-                let visible = false
-                try {
-                    ec.artifactExecution.runAsUser(location, () => {
-                        const info = ec.service.sync().name('mantle.party.CommunicationServices.get#RecordLinkInfo')
-                                .parameters({recordEntityName: recordEntityName, recordId: recordId, checkOnly: true}).call()
-                        visible = !ec.message.hasError() && info?.recordVisible === true
-                        if (visible && noteEventId) visible = ec.entity.find('mantle.party.communication.CommunicationEvent')
-                                .condition('communicationEventId', noteEventId).count() > 0
-                    })
-                } catch (err) {
-                    ec.logger.warn(`Whether user ${account.userId} may open ${recordEntityName} ${recordId} under ${location} was not found: ${err}`)
-                    return false
-                }
-                return visible
-            }
+            const privateNote = event?.audienceEnumId === 'RecPrivate' ? event : null
             const visible = []
-            try {
-                ec.artifactExecution.runAsSystem(() => {
-                    for (const account of accounts) {
-                        try {
-                            if (opens(account)) visible.push(account.userId)
-                        } catch (err) {
-                            ec.logger.warn(`Whether user ${account.userId} may open ${recordEntityName} ${recordId} was not found: ${err}`)
-                        } finally {
-                            // a refused sign-in or check is not the caller's error
-                            ec.message.clearErrors()
-                        }
-                    }
-                    if (ec.user.userId) ec.user.logoutLocal()
-                })
-            } catch (err) {
-                ec.logger.error(`Who may open ${recordEntityName} ${recordId} was not found, so no one is told of it: ${err}`)
-                return
-            }
-            visibleUserIds = visible
+            const asked = readers.eachReader(userIds, [screens], `${recordEntityName} ${recordId}`, (account) => {
+                const info = ec.service.sync().name('mantle.party.CommunicationServices.get#RecordLinkInfo')
+                        .parameters({recordEntityName: recordEntityName, recordId: recordId, checkOnly: true}).call()
+                if (ec.message.hasError() || info?.recordVisible !== true) return
+                if (privateNote && !ec.resource.script('component://mr-mantle/service/mantle/work/PrivateNotes.js').readable(privateNote)) return
+                if (noteEventId && !ec.entity.find('mantle.party.communication.CommunicationEvent')
+                        .condition('communicationEventId', noteEventId).count()) return
+                visible.push(account.userId)
+            })
+            visibleUserIds = asked ? visible : []
         ]]></script></actions>
     </service>
     <service verb="send" noun="RecordNotices">
@@ -4734,7 +4744,8 @@ along with this software (see the LICENSE.md file). If not, see
             subscribers to every message (NotificationTopicUser allNotifications) who may, unless the record type is confidential;
             sent directly to them alone, and not at all when none may, so no notice holding its text is kept for nobody. The other
             users of userIds get hiddenTopic with hiddenMessage, which names no record and holds no text, and no link.
-            notifiedUserIds is everyone told; withheldUserIds those told without the record. A failed send is logged.</description>
+            notifiedUserIds is everyone told; withheldUserIds those told without the record. A private note is told to those of
+            them who may read it; the other users are told nothing and are in unreachedUserIds. A failed send is logged.</description>
         <in-parameters>
             <parameter name="recordEntityName" required="true"/>
             <parameter name="recordId" required="true"/>
@@ -4749,11 +4760,13 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters>
             <parameter name="notifiedUserIds" type="List"/>
             <parameter name="withheldUserIds" type="List"/>
+            <parameter name="unreachedUserIds" type="List"/>
             <parameter name="notificationMessageId"/>
         </out-parameters>
         <actions><script><![CDATA[
             notifiedUserIds = []
             withheldUserIds = []
+            unreachedUserIds = []
             const direct = Array.from(new Set(Array.from(userIds || []).map((id) => String(id))))
             const confidential = !!ec.service.sync().name('mantle.party.CommunicationServices.check#ConfidentialRecordType')
                     .parameter('recordEntityName', recordEntityName).call()?.confidential
@@ -4777,7 +4790,9 @@ along with this software (see the LICENSE.md file). If not, see
                 ec.logger.error(`${topic} notification for ${recordEntityName} ${recordId} not sent: ${err}`)
             }
             const hidden = direct.filter((id) => !visible.has(id))
-            if (hidden.length) try {
+            if (ec.resource.script('component://mr-mantle/service/mantle/record/RecordNotes.js').isPrivate(message.communicationEventId)) {
+                unreachedUserIds = hidden
+            } else if (hidden.length) try {
                 ec.makeNotificationMessage().topic(hiddenTopic).message(hiddenMessage).userIds(hidden).directOnly().send()
                 for (const id of hidden) told.add(id)
                 withheldUserIds = hidden
@@ -4815,7 +4830,8 @@ along with this software (see the LICENSE.md file). If not, see
         <description>
             The user (by default the current one) follows a record. kinds (a list or comma-separated: messages, notes,
             activities, changes) sets which notify, the others off; without it a new follower gets messages, notes and
-            activities, and an existing one keeps its kinds. Following again updates the kinds.
+            activities, and a work item's its changes too (WorkNotices.js), and an existing one keeps its kinds. Following again
+            updates the kinds.
         </description>
         <in-parameters>
             <parameter name="recordEntityName" required="true"/>
@@ -4855,8 +4871,10 @@ along with this software (see the LICENSE.md file). If not, see
                 if (flags) ec.service.sync().name('update#mantle.record.RecordFollower').parameters(Object.assign({}, keys, flags)).call()
             } else {
                 fromDate = ec.user.nowTimestamp
+                const isItem = info.recordEntityName === 'mantle.work.effort.WorkEffort' &&
+                        !!ec.resource.script('component://mr-mantle/service/mantle/work/WorkItems.js').itemOf(recordId)
                 ec.service.sync().name('create#mantle.record.RecordFollower').parameters(Object.assign({fromDate: fromDate},
-                        flags || {notifyMessages: 'Y', notifyNotes: 'Y', notifyActivities: 'Y', notifyChanges: 'N'}, keys)).call()
+                        flags || {notifyMessages: 'Y', notifyNotes: 'Y', notifyActivities: 'Y', notifyChanges: isItem ? 'Y' : 'N'}, keys)).call()
             }
         ]]></script></actions>
     </service>

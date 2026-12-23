@@ -372,7 +372,7 @@ feature("a contact files and sees its own cases, an administrator the customer's
     when() {
         const filed = page(state.contact, S + "create#CustomerCase", {
             requestName: "Filter does not fit",
-            description: "The new filter is too wide",
+            description: "The new filter is too wide: level < 5 and pressure > 3 bar",
             operationId: opId()
         })
         const repeat = page(state.contact, S + "create#CustomerCase", {requestName: "x", description: "y", operationId: "short"})
@@ -623,6 +623,7 @@ feature("the case summary's customer copy holds the outward messages and shared 
         customer.error === "" && customer.audience === "customer"
         customer.printHtml.includes("Customer copy")
         customer.printHtml.includes("It is 2 mm too wide")
+        customer.printHtml.includes("The new filter is too wide: level &lt; 5 and pressure &gt; 3 bar")
         customer.printHtml.includes("size-chart.pdf")
         customer.printHtml.includes("Withdrawn by the customer")
         !customer.printHtml.includes("refund risk")

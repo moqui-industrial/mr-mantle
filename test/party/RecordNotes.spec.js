@@ -10,7 +10,9 @@ function errorOf(name, params) {
     return null
 }
 function as(username, run) {
-    login(username)
+    // this spec's own users have its password
+    if (username.startsWith("rn.")) login(username, "moqui1!!")
+    else login(username)
     try { return run() } finally { login("john.doe") }
 }
 const effectiveTime = Date.now()
@@ -21,6 +23,7 @@ const WORK = "mantle.work.effort.WorkEffort"
 const SHIPMENT = "mantle.shipment.Shipment"
 const JOE = "ORG_ZIZI_JD"
 const requestUrl = "/qapps/Commons/Requests/RequestDetail?requestId=RN-R1"
+const grants = ec.resource.script("component://mr-mantle/test/ServiceGrants.js")
 let miaUserId, noteId, joeNoteId, shipmentNoteId
 const ce = (id) => ec.entity.find("mantle.party.communication.CommunicationEvent").condition("communicationEventId", id).one()
 const count = (entityName, fields) => ec.entity.find(entityName).condition(fields).count()
@@ -329,5 +332,122 @@ feature("an invoice's recipients are checked under their own organization filter
     },
     then({ own, visible }) {
         visible == [own]
+    },
+})
+
+// A private note (mantle/work/PrivateNotes.js) on a task all three may open: John of the ADMIN group writes it, Noel holds the
+// right to read private notes, Mia the right to write them alone (both this spec's own users: the rights stay after it). What Mia asks of a private note she did not write answers as
+// it does for one that never was, and nothing she reads or is told says there is one.
+feature("a private note of a task is its author's and those with the right to read them; to anyone else it is not there", {
+    when() {
+        at(13)
+        const COMM = "mantle.party.CommunicationServices"
+        const EVENT = "mantle.party.communication.CommunicationEvent"
+        const NONE = "RN-NONE"
+        const more = effectiveTime - 60 * minute
+        const account = (username) => ec.entity.find("moqui.security.UserAccount").condition("username", username).one()
+        const noel = account("rn.noel"), miaAccount = account("rn.mia")
+        call("create#moqui.security.UserGroupMember", { userGroupId: "RN_SCREEN_USERS", userId: noel.userId, fromDate: more })
+        // the services' grant is of a group of these two: one of John's would narrow what he finds in a later spec of the run
+        call("create#moqui.security.UserGroup", { userGroupId: "RN_NOTE_USERS", description: "Record notes spec private note users" })
+        for (const [{ userId, partyId }, userPermissionId] of [[noel, "RECORD_NOTE_PRIVATE_VIEW"], [miaAccount, "RECORD_NOTE_PRIVATE_ADD"]]) {
+            const userGroupId = "RN_" + userPermissionId
+            call("create#moqui.security.UserGroup", { userGroupId, description: "Record notes spec: " + userPermissionId })
+            call("create#moqui.security.UserGroupPermission", { userGroupId, userPermissionId, fromDate: 0 })
+            for (const id of [userGroupId, "RN_NOTE_USERS"]) call("create#moqui.security.UserGroupMember", { userGroupId: id, userId, fromDate: more })
+            call("create#mantle.work.effort.WorkEffortParty", { workEffortId: "RN-T1", partyId, roleTypeId: "Assignee", statusId: "WeptAssigned", fromDate: more })
+            call("create#mantle.record.RecordFollower", { recordEntityName: WORK, recordId: "RN-T1", userId, notifyNotes: "Y", fromDate: more })
+        }
+        grants.services("RN_NOTE_USERS", ["get#RecordTimeline", "log#RecordNote", "update#RecordNote", "delete#RecordNote", "reply#CommunicationEvent",
+            "link#CommunicationEventRecord", "get#RecordLinkInfo"].map((name) => `${COMM}.${name}`), ["MANTLE_USER_ORG", "MANTLE_PRIVATE_CONTACT"])
+        const task = { recordEntityName: WORK, recordId: "RN-T1" }
+        // every notice a user has, with those still being sent
+        const all = (userId) => {
+            assert(ec.factory.waitWorkerPoolEmpty(50), "The notices were not sent")
+            return count("moqui.security.user.NotificationMessageUser", { userId })
+        }
+        // the bodies of the task's notes a user reads in its timeline
+        const authorized = (username, run) => as(username, () => {
+            ec.artifactExecution.enableAuthz()
+            try { return run() } finally { ec.artifactExecution.disableAuthz() }
+        })
+        const timelineOf = () => Array.from(call(`${COMM}.get#RecordTimeline`, Object.assign({ kinds: "notes" }, task)).entryList)
+                .filter((entry) => entry.audienceEnumId === "RecPrivate").map((entry) => entry.body)
+        const reads = (username) => authorized(username, timelineOf)
+        const before = { noel: all(noel.userId), mia: all(miaUserId) }
+        const logged = fromScreen(() => call(`${COMM}.log#RecordNote`, Object.assign({ body: `<p>The client will not pay ${mention(miaUserId, "Mia")}</p>`,
+            contentType: "text/html", isPrivate: true, mentionUserIds: [miaUserId] }, task)))
+        const id = logged.communicationEventId
+        const told = { noel: all(noel.userId) - before.noel, mia: all(miaUserId) - before.mia }
+        const links = ["mantle.work.effort.WorkEffortCommEvent", "mantle.party.communication.CommunicationEventRecord",
+            "mantle.party.communication.CommunicationEventParty"].map((entityName) => count(entityName, { communicationEventId: id }))
+        // what Mia asks of the note by its id, as of an id nothing has
+        const asked = (communicationEventId) => authorized("rn.mia", () => [
+            errorOf(`${COMM}.update#RecordNote`, Object.assign({ communicationEventId, body: "Mine now" }, task)),
+            errorOf(`${COMM}.delete#RecordNote`, Object.assign({ communicationEventId }, task)),
+            errorOf("mantle.work.TaskServices.update#TaskComment", { workEffortId: task.recordId, communicationEventId, body: "Mine now" }),
+            errorOf("mantle.work.TaskServices.delete#TaskComment", { workEffortId: task.recordId, communicationEventId }),
+            errorOf(`${COMM}.log#RecordNote`, Object.assign({ body: "An answer", parentCommEventId: communicationEventId }, task)),
+            errorOf(`${COMM}.reply#CommunicationEvent`, { parentCommEventId: communicationEventId, body: "An answer" }),
+            errorOf(`${COMM}.link#CommunicationEventRecord`, Object.assign({ communicationEventId }, task)),
+            errorOf(`${COMM}.get#RecordLinkInfo`, { recordEntityName: EVENT, recordId: communicationEventId }),
+        ].map((answer) => String(answer).split(communicationEventId).join("")))
+        const mia = { note: asked(id), none: asked(NONE), reads: reads("rn.mia") }
+        // a find under a grant with the filters every app has gives none, to a reader of private notes either
+        const plainId = call(`${COMM}.log#RecordNote`, Object.assign({ body: "A note for all" }, task)).communicationEventId
+        const found = authorized("rn.noel", () => {
+            ec.artifactExecution.push(`${COMM}.get#RecordTimeline`, "AT_SERVICE", "AUTHZA_ALL", true)
+            try { return [id, plainId].map((communicationEventId) => count(EVENT, { communicationEventId })) } finally { ec.artifactExecution.pop() }
+        })
+        // her own she reads, and not the answer to it
+        const own = authorized("rn.mia", () => call(`${COMM}.log#RecordNote`, Object.assign({ body: "Mia's private note", isPrivate: true }, task)).communicationEventId)
+        const answer = call(`${COMM}.log#RecordNote`, Object.assign({ body: "An answer to Mia", parentCommEventId: own }, task))
+        const both = { john: timelineOf(), noel: reads("rn.noel"), mia: reads("rn.mia") }
+        const noelWrites = authorized("rn.noel", () => errorOf(`${COMM}.log#RecordNote`, Object.assign({ body: "Noel's", isPrivate: true }, task)))
+        const elsewhere = errorOf(`${COMM}.log#RecordNote`, { recordEntityName: REQUEST, recordId: "RN-R1", body: "Not here", isPrivate: true })
+        const made = errorOf(`create#${EVENT}`, { communicationEventTypeId: "Comment", audienceEnumId: "RecPrivate", isRecordNote: "Y", body: "Made" })
+        // no other service writes one, whatever it is allowed
+        const written = [errorOf(`update#${EVENT}`, { communicationEventId: id, audienceEnumId: "RecInternal" }), errorOf(`delete#${EVENT}`, { communicationEventId: id })]
+        const deleted = call(`${COMM}.delete#RecordNote`, Object.assign({ communicationEventId: own }, task)).deleted
+        // a task deleted takes its private notes with it
+        call("mantle.work.TaskServices.create#Task", { workEffortId: "RN-T2", workEffortName: "Record notes task to delete" })
+        const last = call(`${COMM}.log#RecordNote`, { recordEntityName: WORK, recordId: "RN-T2", body: "Gone with its task", isPrivate: true }).communicationEventId
+        call("mantle.work.WorkEffortServices.delete#WorkEffort", { workEffortId: "RN-T2" })
+        // a client contact reads none, whatever else they hold and whoever wrote it
+        const privateNotes = () => ec.resource.script("component://mr-mantle/service/mantle/work/PrivateNotes.js")
+        authorized("rn.mia", () => call(`${COMM}.log#RecordNote`, Object.assign({ body: "Mia's, before she is a client", isPrivate: true }, task)))
+        const mayRead = () => [as("rn.noel", () => privateNotes().canRead()), as("rn.mia", () => privateNotes().list("RN-T1").length)]
+        const asStaff = mayRead()
+        for (const userGroupId of ["RN_RECORD_NOTE_PRIVATE_VIEW", "RN_RECORD_NOTE_PRIVATE_ADD"])
+            call("create#moqui.security.UserGroupPermission", { userGroupId, userPermissionId: "PROJECT_CLIENT", fromDate: 0 })
+        const asClient = mayRead()
+        return { noel: noel.userId, logged, told, links, mia, found, both, answer, noelWrites, elsewhere, made, written, deleted, answerAfter: ce(answer.communicationEventId),
+            gone: ce(own) == null && ce(last) == null, asStaff, asClient }
+    },
+    then({ noel, logged, told, links, mia, found, both, answer, noelWrites, elsewhere, made, written, deleted, answerAfter, gone, asStaff, asClient }) {
+        logged.isPrivate == true
+        logged.mentionedUserIds == []
+        logged.unreachedUserIds == [miaUserId]
+        logged.notifiedFollowerUserIds == [noel]
+        told == { noel: 1, mia: 0 }
+        links == [0, 0, 0]
+        mia.reads == []
+        mia.note.map((answer, i) => [answer, mia.none[i]]).filter(([note, none]) => note !== none) == []
+        !mia.note.includes("null")
+        found == [0, 1]
+        both.john.length == 3
+        both.noel == both.john
+        both.mia == ["Mia's private note"]
+        answer.isPrivate == true
+        noelWrites.includes("may not write private notes")
+        elsewhere.includes("Only a work item has private notes")
+        made.includes("AUDIENCE_INVALID")
+        written.every((error) => error?.includes("not found"))
+        deleted == true
+        answerAfter.parentCommEventId == null
+        answerAfter.rootCommEventId == null
+        gone
+        asStaff == [true, 1]
+        asClient == [false, 0]
     },
 })
