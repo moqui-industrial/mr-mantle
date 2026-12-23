@@ -19,10 +19,17 @@ return. The services are run by an administrator (Tools, Service Run).
 **An invoice made from a shipment** has the stock quantity at the line's price: 40.00, not 10.00. Its order line counts as
 billed beyond what was ordered, so a later shipment of the line bills nothing.
 
-- In an open period: `mantle.account.InvoiceServices.cancel#Invoice`, then `create#SalesShipmentInvoices` (a supplier's:
-  `create#PurchaseShipmentInvoices`) with the `shipmentId` makes the invoice of 10.00. Do it for each shipment of the line,
-  also for one that billed nothing. A payment that was applied is unapplied by the cancel: apply it to the new invoice, and
-  refund or keep on account what is left of it.
+- In an open period, in this order:
+  1. Cancel all of the line's old invoices with `mantle.account.InvoiceServices.cancel#Invoice`. While one of them stands,
+     the line counts as billed: a shipment that is billed too early bills nothing or too little, with no error.
+  2. Bill each shipment of the line, also one that billed nothing, with `create#SalesShipmentInvoices` (a supplier's:
+     `create#PurchaseShipmentInvoices`) and its `shipmentId`. Two boxes in one shipment make an invoice of 10.00.
+  3. Check that the order's invoices come to the order's total, or, of an order shipped in part, to that part's. If they come
+     to less, do step 2 again for each shipment.
+
+  A change that a person made on an invoice (a price, a discount, a line) is lost when it is cancelled: note it first, and make
+  it again on the new one. A payment that was applied is unapplied by the cancel: apply it to the new invoice, and refund or
+  keep on account what is left of it.
 - In a closed period do not cancel: the invoice is cancelled, but its reversal stays unposted, also when the period is opened
   again. The same goes for an invoice that must stand as it was sent. Credit the difference, 30.00, with
   `create#InvoiceCreditMemo` (`linkToOriginal`, `allocateToLines`). Do not bill the shipment again after a credit: nothing is
