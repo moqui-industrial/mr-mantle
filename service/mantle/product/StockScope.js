@@ -131,6 +131,79 @@ function personCorrectionCondition() {
         "or"
     )
 }
+// Whether a receipt, an issue or a count of the asset is posted in the ledger
+function assetPosted(assetId) {
+    const cf = ec.entity.conditionFactory
+    const receiptIds = Array.from(lib.rows("mantle.product.receipt.AssetReceipt", {assetId})).map(row => row.assetReceiptId)
+    const ofAsset = [cf.makeCondition("assetId", "equals", assetId)]
+    if (receiptIds.length) ofAsset.push(cf.makeCondition("assetReceiptId", "in", receiptIds))
+    return lib.find("mantle.ledger.transaction.AcctgTrans", {isPosted: "Y"}).condition(cf.makeCondition(ofAsset, "or")).count() > 0
+}
+// update#AssetAndReceipt for a person's call: STOCK_RECEIVE, an asset whose owner and facility are the user's to correct, and
+// its own receipt. The owner, facility, status and expiry are not changed by it (CHANGE_PATH; Asset Detail's correction, the
+// stock status, move and lot services change them), but that incoming stock given its received date has arrived and is
+// available. A changed cost, received date or accepted quantity posts the asset again: once it is posted that needs
+// ACCOUNTING_POSTED_EDIT, asked here since the ledger's own guard passes what a Mantle service calls. The cost of stock already
+// received needs it always, as update#AssetAcquireCost; that of incoming stock not posted is given as at a receipt. Answers
+// the values the service goes on with, the stored ones for what is not taken; null for Mantle's own calls.
+function personReceiptChange(p, receipt) {
+    if (!lib.personCall()) return null
+    requirePermission("STOCK_RECEIVE")
+    const userScope = scope()
+    const asset = correctableAsset(userScope, p.assetId)
+    const facilityOpen = facilityId => facilityAllowed(userScope, one("mantle.facility.Facility", {facilityId}))
+    if (userScope.organizationIds != null && !blank(asset.facilityId) && !facilityOpen(asset.facilityId)) unavailable("Asset", p.assetId)
+    const other = (value, stored) => !blank(value) && value !== stored
+    if (receipt?.assetId !== asset.assetId || other(p.shipmentId, receipt.shipmentId) || other(p.productId, asset.productId))
+        unavailable("The receipt of asset", p.assetId)
+    const incoming = asset.statusId === "AstIncoming"
+    const arrives = incoming && !blank(p.receivedDate)
+    const statusId = arrives ? "AstAvailable" : asset.statusId
+    const otherDay = value => !blank(value) && lib.ms(value) !== lib.ms(asset.expectedEndOfLife)
+    if (
+        other(p.ownerPartyId, asset.ownerPartyId) ||
+        other(p.facilityId, asset.facilityId) ||
+        other(p.statusId, statusId) ||
+        otherDay(p.expectedEndOfLife) ||
+        otherDay(p.expirationDate)
+    )
+        denied("CHANGE_PATH", "The owner, facility, status and expiry of an asset are changed on the asset, not on its receipt")
+    if (other(p.containerId, asset.containerId)) {
+        requireContainer(p.containerId, facilityOpen)
+        const {facilityId} = one("mantle.product.asset.Container", {containerId: p.containerId})
+        if (facilityId && facilityId !== asset.facilityId) unavailable("Container", p.containerId)
+    }
+    const differs = (value, stored) => !blank(value) && (blank(stored) || !toDecimal(value).eq(stored))
+    // a form gives the date to the minute
+    const minute = value => Math.floor(lib.ms(value) / 60000)
+    const redated = !blank(p.receivedDate) && (blank(asset.receivedDate) || minute(p.receivedDate) !== minute(asset.receivedDate))
+    const costChanged = differs(p.acquireCost, asset.acquireCost) || other(p.acquireCostUomId, asset.acquireCostUomId)
+    const posted = assetPosted(asset.assetId)
+    if ((costChanged && !incoming) || (posted && (costChanged || differs(p.quantityAccepted, receipt.quantityAccepted) || (redated && !arrives))))
+        requirePermission(POSTED_EDIT)
+    else if (costChanged) requireCostRead(p.acquireCost)
+    return {
+        assetReceiptId: receipt.assetReceiptId,
+        shipmentId: receipt.shipmentId,
+        workEffortId: receipt.workEffortId,
+        productId: asset.productId,
+        statusId,
+        receivedDate: redated ? p.receivedDate : asset.receivedDate,
+        expectedEndOfLife: asset.expectedEndOfLife,
+        expirationDate: null,
+        acquireCost: blank(p.acquireCost) ? asset.acquireCost : p.acquireCost,
+        acquireCostUomId: blank(p.acquireCostUomId) ? asset.acquireCostUomId : p.acquireCostUomId,
+        quantityAccepted: blank(p.quantityAccepted) ? receipt.quantityAccepted : p.quantityAccepted,
+        quantityRejected: blank(p.quantityRejected) ? receipt.quantityRejected : p.quantityRejected
+    }
+}
+// The parameters of update#AssetAndReceipt a person's call writes: those personReceiptChange answers and a receipt's own
+const RECEIPT_FIELDS = [
+    ...["assetId", "assetReceiptId", "shipmentId", "workEffortId", "productId", "statusId", "receivedDate", "expectedEndOfLife"],
+    ...["acquireCost", "acquireCostUomId", "quantityAccepted", "quantityRejected", "quantityDiff", "rejectionReasonEnumId"],
+    ...["lotId", "manufacturedDate", "assetPoolId", "serialNumber", "locationSeqId", "containerId", "comments"]
+]
+const receiptFields = p => Object.fromEntries(Object.entries(p).filter(([name]) => RECEIPT_FIELDS.includes(name)))
 // Whether a count's new date changes what it recorded: some change of stock of it is at another date
 function countRedated(physicalInventoryId, date) {
     const changes = lib.rows("mantle.product.asset.AssetDetail", {physicalInventoryId})
@@ -158,6 +231,9 @@ function requirePersonCountDate(physicalInventoryId, date) {
     requirePersonReceive,
     requirePersonCorrection,
     personCorrectionCondition,
+    assetPosted,
+    personReceiptChange,
+    receiptFields,
     countRedated,
     requirePersonCountDate
 })

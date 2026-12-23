@@ -3130,6 +3130,13 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <service verb="update" noun="AssetAndReceipt">
+        <description>Correct what a receipt recorded: the receipt, its asset, the quantity and the postings that follow. A person's
+            call needs STOCK_RECEIVE and the asset's own receipt, in the user's organizations (RECORD_UNAVAILABLE). It changes the
+            quantities and rejection reason, the received date, the lot, serial number, pool, location, container and comments,
+            and the cost; the owner, facility, status and expiry are changed on the asset (CHANGE_PATH), except that incoming
+            stock given its received date becomes available. Once the asset is posted, a changed cost, received date or accepted
+            quantity needs ACCOUNTING_POSTED_EDIT. Other parameters are for Mantle's services beneath, which check their
+            own.</description>
         <in-parameters>
             <parameter name="assetId" required="true"/>
             <parameter name="assetReceiptId"><description>If not specified will look it up with assetId and shipmentId.</description></parameter>
@@ -3176,6 +3183,10 @@ along with this software (see the LICENSE.md file). If not, see
                 <entity-find-one entity-name="mantle.product.receipt.AssetReceipt" value-field="originalAssetReceipt"/>
             </else></if>
             <if condition="!assetReceiptId"><return error="true" message="Cannot update Asset and Receipt, could not find AssetReceipt record for assetId [${assetId}], shipmentId [${shipmentId}]"/></if>
+            <!-- a person's call: checked, and what it does not take kept as stored (StockScope.js); null for Mantle's own -->
+            <set field="stockScope" from="ec.resource.script('component://mr-mantle/service/mantle/product/StockScope.js')"/>
+            <set field="personChange" from="stockScope.personReceiptChange(context, originalAssetReceipt)"/>
+            <if condition="personChange"><script>Object.assign(context, personChange)</script></if>
 
             <!-- calculate the quantityAccepted difference, will be set in quantityOnHandDiff and availableToPromiseDiff -->
             <set field="quantityDiff" from="toDecimal(quantityAccepted != null ? quantityAccepted : (originalAssetReceipt.quantityAccepted ?? 0)).subtract(originalAssetReceipt.quantityAccepted ?? 0)"/>
@@ -3214,11 +3225,12 @@ along with this software (see the LICENSE.md file). If not, see
                 </else></if>
             </else-if></if>
 
-            <if condition="!receivedDate &amp;&amp; statusId &amp;&amp; statusId != 'AstIncoming'">
+            <if condition="!personChange &amp;&amp; !receivedDate &amp;&amp; statusId &amp;&amp; statusId != 'AstIncoming'">
                 <set field="receivedDate" from="ec.user.nowTimestamp"/></if>
 
             <!-- update AssetReceipt -->
-            <service-call name="update#mantle.product.receipt.AssetReceipt" in-map="context" out-map="context"/>
+            <service-call name="update#mantle.product.receipt.AssetReceipt" out-map="context"
+                    in-map="personChange ? stockScope.receiptFields(context) : context"/>
 
             <!-- update ShipmentItemSource -->
             <entity-find-one entity-name="mantle.shipment.ShipmentItemSource" value-field="shipmentItemSource" for-update="true">
@@ -3233,7 +3245,8 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
 
             <!-- update the Asset record -->
-            <service-call name="update#mantle.product.asset.Asset" in-map="context" out-map="context"/>
+            <service-call name="update#mantle.product.asset.Asset" out-map="context"
+                    in-map="personChange ? stockScope.receiptFields(context) : context"/>
 
             <!-- before adjusting new quantity see if we just changed status to Available and if so set ATP to QOH -->
             <if condition="toDecimal(oldAtp ?? 0).compare(0) &lt;= 0 &amp;&amp; statusId == 'AstAvailable' &amp;&amp; oldStatusId != 'AstAvailable'">
@@ -3246,7 +3259,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <service-call name="mantle.product.AssetServices.reserve#IncreasedAsset" in-map="{assetId:assetId}"/>
             </if>
 
-            <if condition="!quantityDiff.isZero()"><service-call name="mantle.product.AssetServices.change#AssetQuantity" in-map="context"/></if>
+            <if condition="!quantityDiff.isZero()"><service-call name="mantle.product.AssetServices.change#AssetQuantity"
+                    in-map="personChange ? stockScope.receiptFields(context) : context"/></if>
 
             <!-- if acquireCost is updated adjust the GL, if set from null do GL posting -->
             <!-- if quantityAccepted is updated and GL entry exists adjust the GL! -->
