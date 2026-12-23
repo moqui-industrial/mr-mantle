@@ -97,17 +97,38 @@ function takesOwner(row, ownerPartyId) {
     return mayPutOn(ownerPartyId, row.organizationPartyId)
 }
 /* a work effort (row) changed field by field (update#WorkEffort): one the user may change, which keeps its kind, gets another
- * owner only as takesOwner says, and goes only into a project or under a parent they may change too */
+ * owner only as takesOwner says, and goes only into a project or under a parent they may change too (entersProject) */
 function requireWorkUpdate(row, p) {
     if (systemCall()) return true
     if (!requireChange(row.workEffortId) || !keepsKind(row, p) || !takesOwner(row, p.ownerPartyId)) return false
-    return ["rootWorkEffortId", "parentWorkEffortId"].every(
+    const changeable = ["rootWorkEffortId", "parentWorkEffortId"].every(
         field => !p[field] || p[field] === row[field] || p[field] === row.workEffortId || requireChange(p[field])
     )
+    return changeable && (row.workEffortTypeEnumId !== "WetTask" || entersProject(row, p))
+}
+/* a project the user puts a task in, a new one or one moved there: one they work in (get#ProjectAccess update: a member or one
+ * who manages it, never a client contact, never a closed project; BOSS Projects' quick add asks the same) */
+function requireTaskProject(workEffortId) {
+    const access = quiet("mantle.work.ProjectServices.get#ProjectAccess", {workEffortId, need: "none"})
+    if (access.canUpdate) return true
+    // a closed project's work is read only, as get#TaskAccess answers it (PROJECT_CLOSED)
+    if (access.canView && access.project?.statusId === "WeClosed")
+        return refused("PROJECT_CLOSED: The project is closed; reopen it before changing its work or plan")
+    return refused("PERMISSION_DENIED: You may not add a task to project " + workEffortId)
+}
+/* a task (row) changed by the fields given (p) goes into another project, by its root or under a parent there, only where the user
+ * may make one (requireTaskProject); one that stays in its project passes */
+function entersProject(row, p) {
+    const root = p.rootWorkEffortId || row.rootWorkEffortId
+    const moved = p.parentWorkEffortId && String(p.parentWorkEffortId) !== row.parentWorkEffortId
+    const parent = moved ? workRow(p.parentWorkEffortId) : null
+    return Array.from(new Set([root, parent?.rootWorkEffortId]))
+        .filter(id => id && String(id) !== row.rootWorkEffortId && workRow(id)?.workEffortTypeEnumId === "WetProject")
+        .every(id => requireTaskProject(String(id)))
 }
 /* a task changed field by field (p: update#Task's parameters): one the user may update, which stays a task and gets another
- * owner only as takesOwner says; a new parent is a task they may update too, and a new root a project (update#Task asks that they
- * see it), the new parent's own root, or other work they may change */
+ * owner only as takesOwner says; a new parent is a task they may update too, and a new root a project they work in
+ * (entersProject), the new parent's own root, or other work they may change */
 function requireTaskUpdate(p) {
     if (systemCall()) return true
     if (!requireTask(p.workEffortId)) return false
@@ -116,7 +137,7 @@ function requireTaskUpdate(p) {
     const parent = changed("parentWorkEffortId")
     // a parent that is no task is update#Task's own refusal (PARENT_NOT_TASK)
     if (!keepsKind(row, p) || (parent?.workEffortTypeEnumId === "WetTask" && !requireTask(parent.workEffortId))) return false
-    if (!takesOwner(row, p.ownerPartyId)) return false
+    if (!takesOwner(row, p.ownerPartyId) || !entersProject(row, p)) return false
     const root = changed("rootWorkEffortId")
     if (!root || root.workEffortTypeEnumId === "WetProject" || root.workEffortId === row.workEffortId) return true
     return parent?.rootWorkEffortId === root.workEffortId || requireChange(root.workEffortId)
@@ -263,9 +284,8 @@ function taskOrganization(p) {
 /* true when the user may create the task (p: create#Task's or create#SimpleTask's parameters); else an error is added and
  * false is answered. A task in an organization (taskOrganization) only of one of the user's organizations, but for
  * allOrganizations.
- * In a project, one who works in it (get#ProjectAccess update: a member or one who manages it, never a client contact,
- * never in a closed project; BOSS Projects' quick add asks the same); of no project, a personal task (the user its owner or
- * its assignee), or ADMIN or PROJECT_MANAGE in its organization (managesUnprojected); under a parent, a task the user may
+ * In a project, one who works in it (requireTaskProject); of no project, a personal task (the user its owner or its
+ * assignee), or ADMIN or PROJECT_MANAGE in its organization (managesUnprojected); under a parent, a task the user may
  * change (get#TaskAccess, the projects or the Commons rule); for a request (requestId), one they see and change
  * (requireRequest). */
 function requireCreate(p) {
@@ -285,16 +305,7 @@ function requireCreate(p) {
         if (!access("projects").canUpdate && !access("commons").canUpdate)
             return refuse("You may not add a task under " + p.parentWorkEffortId)
     }
-    if (p.rootWorkEffortId) {
-        const project = quiet("mantle.work.ProjectServices.get#ProjectAccess", {workEffortId: p.rootWorkEffortId, need: "none"})
-        if (project.canUpdate) return true
-        // a closed project's work is read only, as get#TaskAccess answers it (PROJECT_CLOSED)
-        if (project.canView && project.project?.statusId === "WeClosed") {
-            ec.message.addError("PROJECT_CLOSED: The project is closed; reopen it before changing its work or plan")
-            return false
-        }
-        return refuse("You may not add a task to project " + p.rootWorkEffortId)
-    }
+    if (p.rootWorkEffortId) return requireTaskProject(String(p.rootWorkEffortId))
     const self = me()
     if (
         (!!self && (p.ownerPartyId === self || p.assignToPartyId === self)) ||

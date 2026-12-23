@@ -397,3 +397,9 @@ older services counts as its author, so another user approves it, unless the org
 price is at most what was billed for its order line; the price of an item of no order line is not changed. A payment term another
 organization uses is changed by the finance administration of every organization. A payment or shipping gateway is made and renamed in
 Marble with `ADMIN_CONNECTION_MANAGE`, which `MarbleErpFull` does not have.
+
+## Moving a task needs the project's team (December 2026)
+
+A task moves into a project, or under a task of it, only for someone who may add a task there: a member of the project or one
+who manages it, and never while it is closed (`mantle.work.TaskServices.update#Task` and the other services that change a
+work effort). Before, seeing the project was enough. Someone who moves tasks between projects joins both teams.
