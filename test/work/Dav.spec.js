@@ -75,7 +75,7 @@ feature("a user with an app password, a default calendar with an event, a task a
         return {}
     },
     then() {
-        s.password.length == 24
+        s.password.length == 34
         s.calendarId != null
         s.eventId != null
         s.taskId != null
