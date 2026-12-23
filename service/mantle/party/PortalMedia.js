@@ -1,7 +1,7 @@
 // A public page's file (CX-PORTALS, impl-customer-service F58): staged under PASS's media root and scanned, as Forum stages an
 // attachment, then kept as a record's content. Moved here from Accounting's Portal.js (a supplier's bill, Purchasing's quote and
 // acknowledgement files) so the Support app's case files and return evidence (Customer Service P15) use the same rules: the
-// file's leading bytes must be the PDF, PNG or JPEG it says it is, at most 10 MB, clean by pass@scanner-service, kept under a
+// file's leading bytes must be the PDF, PNG or JPEG it says it is, at most 10 MB, clean by the scanner (scannerService), kept under a
 // name whose extension is its type's; anything else is refused (Unprocessable), and with no scanner or media root nothing is
 // received (Unavailable). The type table (media), its byte check (matches, headMatches) and the scan step (scan) are also
 // Forum's, ForumImport's and ThemeAuthoring's (R:B2-9): a forum post's file and avatar, an imported upload and a theme's image
@@ -103,10 +103,15 @@ function matches(location, type, {textBytes = Infinity} = {}) {
         stream.close()
     }
 }
-// The scan step: whether pass@scanner-service finds the staged file clean. False with no scanner or when the scan fails (logged
-// naming what); the caller refuses or quarantines it.
+// The service that scans: pass@scanner-service, else the server's own malware scan when it has a scanner (the framework's
+// resource-facade/malware-scan, which scanned the file already if it came as an upload and does not send it again); "" with neither.
+const scannerService = () =>
+    ec.factory.getConfValue("pass@scanner-service") ||
+    (ec.factory.getConfValue("resource-facade/malware-scan@address") ? "org.moqui.resource.MalwareServices.scan#File" : "")
+// The scan step: whether the scanner finds the staged file clean. False with no scanner or when the scan fails (logged naming
+// what); the caller refuses or quarantines it.
 function scan(location, type, what = "File at " + location) {
-    const scanner = ec.factory.getConfValue("pass@scanner-service")
+    const scanner = scannerService()
     if (!scanner) return false
     try {
         return ec.service.sync().throwOnError(true).name(scanner).parameters({location, mimeType: type}).call().clean === true
@@ -123,9 +128,8 @@ function stage(file, noun = "file", folder = "support") {
         fail("Unprocessable", "Attach the " + noun + ", at most 10 MB")
     const type = String(file.contentType || "")
     if (!types.includes(type)) fail("Unprocessable", "Attach the " + noun + " as a PDF, PNG or JPEG file")
-    const scanner = ec.factory.getConfValue("pass@scanner-service"),
-        root = ec.factory.getConfValue("pass@media-root")
-    if (!scanner || !root) fail("Unavailable", "Files cannot be received now")
+    const root = ec.factory.getConfValue("pass@media-root")
+    if (!scannerService() || !root) fail("Unavailable", "Files cannot be received now")
     const location = String(root).replace(/\/$/, "") + "/" + folder + "/" + ec.user.randomString(32)
     file.write(location)
     const refuse = (message, why) => {
@@ -175,4 +179,4 @@ function typeOf(filename) {
     if (name.endsWith(".txt")) return "text/plain"
     return "application/octet-stream"
 }
-;({media, types, headMatches, sniff, matches, scan, stage, stageGiven, keep, unstage, contentRoot, typeOf})
+;({media, types, headMatches, sniff, matches, scannerService, scan, stage, stageGiven, keep, unstage, contentRoot, typeOf})

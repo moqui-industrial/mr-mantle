@@ -94,6 +94,11 @@ const memberView = (m) => ({
     role: wordOf('siteRole', m?.roleEnumId),
     ...pick(m, 'joinedDate fromDate thruDate revision'),
 })
+/* The type checks and the scan step of a file a visitor gives. */
+const portalMedia = () =>
+    ec.resource.script(
+        'component://mr-mantle/service/mantle/party/PortalMedia.js',
+    )
 /* The conditions on a ForumPostSearch of a post that is no staff post (#32): its event's audience is not internal, or
    it is not shown. */
 const publicAudience = (cf) =>
@@ -2298,11 +2303,8 @@ methods.checkReadiness = (p) => {
     site(p.siteId, true)
     let scannerReady = false
     try {
-        scannerReady =
-            !!ec.factory.getConfValue('pass@scanner-service') &&
-            !!ec.service.getServiceDefinition(
-                ec.factory.getConfValue('pass@scanner-service'),
-            )
+        const scanner = portalMedia().scannerService()
+        scannerReady = !!scanner && !!ec.service.getServiceDefinition(scanner)
     } catch (error) {
         ec.message.clearErrors()
     }
@@ -2894,18 +2896,15 @@ methods.stageAttachment = (p) => {
     )
     if (!counted)
         fail('Tarpit', 'limitReached: Daily upload limit reached; try again tomorrow')
-    const scanner = ec.factory.getConfValue('pass@scanner-service'),
+    const media = portalMedia(),
         root = ec.factory.getConfValue('pass@media-root')
-    if (!scanner || !root)
+    if (!media.scannerService() || !root)
         fail('Unavailable', 'Media scanning and storage must be configured')
     const attachmentId = id(),
         location = String(root).replace(/\/$/, '') + '/' + attachmentId
     file.write(location)
     // its bytes are the type it is given as (PortalMedia.matches: a binary type's leading bytes, the text rule for text/plain),
     // an avatar's too; one that is not is removed and refused, never kept (R:B2-9). A repository's file is of any type.
-    const media = ec.resource.script(
-        'component://mr-mantle/service/mantle/party/PortalMedia.js',
-    )
     if (repositoryBytes == null && !media.matches(location, type)) {
         ec.resource.getLocationReference(location).delete()
         invalid('The file is not the ' + type + ' file it says it is')
