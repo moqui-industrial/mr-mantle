@@ -606,18 +606,7 @@ along with this software (see the LICENSE.md file). If not, see
                 }
             }
             // the lock: the stored entry's timesheet, and the one it goes on
-            const lockedSheets = {}
-            const isLocked = (id) => {
-                if (!id) return false
-                if (!(id in lockedSheets)) {
-                    const sheet = ec.entity.find('mantle.work.time.Timesheet').condition('timesheetId', id).disableAuthz().one()
-                    let locked = !!sheet && (sheet.statusId === 'TmshCompleted' || sheet.statusId === 'TmshApproved')
-                    if (locked) locked = ec.service.sync().name('mantle.work.TimesheetServices.get#TimesheetPolicy').parameters({partyId: sheet.partyId})
-                            .call()?.policy?.lock !== false
-                    lockedSheets[id] = locked
-                }
-                return lockedSheets[id]
-            }
+            const {isLocked} = ec.resource.script('component://mr-mantle/service/mantle/work/TimesheetLock.js')
             const stored = timeEntry || null
             const storedSheet = stored?.timesheetId || null
             const L = (text) => ec.l10n.localize(text)
