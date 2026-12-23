@@ -228,6 +228,27 @@ function requireContactEdit(partyId, facilityId = null) {
     if (!blank(facilityId))
         ec.resource.script("component://mr-mantle/service/mantle/facility/FacilitySetup.js").requireFacilityEdit(facilityId)
 }
+// A person's change of a contact mechanism with neither named (update#ContactMechMutable, validate#PostalAddress): the right to
+// change one of the parties or facilities that have it, or had it; one that nobody has is ADDRESS_UNAVAILABLE.
+function requireMechEdit(contactMechId) {
+    const owners = blank(contactMechId)
+        ? []
+        : [
+              ...rows("mantle.party.contact.PartyContactMech", {contactMechId}).map(row => [row.partyId, null]),
+              ...rows("mantle.facility.FacilityContactMech", {contactMechId}).map(row => [null, row.facilityId])
+          ]
+    if (!owners.length) denied("ADDRESS_UNAVAILABLE", "Contact information " + (contactMechId || "") + " is not available")
+    const editable = owners.some(([partyId, facilityId]) => {
+        try {
+            requireContactEdit(partyId, facilityId)
+            return true
+        } catch (error) {
+            if (!lib.reasonCode(error)) throw error
+            return false
+        }
+    })
+    if (!editable) denied("PERMISSION_DENIED", "Contact information " + contactMechId + " is not yours to change")
+}
 // The customer panel of an order or shipment can be open without a right to the party itself.
 function visibleNotes(partyId) {
     if (!partyId || !ec.entity.find(PARTY).condition("partyId", partyId).one()) return []
@@ -326,6 +347,7 @@ const entry = {createNote, updateNote, deleteNote, removeRole, requireAddRole, r
     readable,
     requirePartyEdit,
     requireContactEdit,
+    requireMechEdit,
     shipToContact,
     visibleNotes,
     execute: (op, parameters) => {

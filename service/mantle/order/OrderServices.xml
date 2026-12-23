@@ -180,6 +180,8 @@ General Order Placement and eCommerce Usage
             <parameter name="orderPartSeqId" required="true"/>
         </out-parameters>
         <actions>
+            <!-- a person's call: an address and phone given are of the part's customer or facility (OrderNotes.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonPart(context)</script>
             <set field="orderId" from="ec.resource.script('component://mr-mantle/service/mantle/order/OrderScope.js').orderForPart(context)"/>
             <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/order/OrderScope.js').scope(context))</script>
             <!-- If customer is internal org and there is a facility get default ship dest contact info -->

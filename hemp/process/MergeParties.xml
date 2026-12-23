@@ -28,7 +28,8 @@ along with this software (see the LICENSE.md file). If not, see
     <step id="t2hx4"><text>Find the parties with the same identification, the same email address, the same name and
         birthday, the same phone number or address with the same first or organization name, or a similar
         name.</text></step>
-    <step id="tkh3k"><text>Leave out personal contacts, disabled parties and those marked as not the same.</text></step>
+    <step id="tkh3k"><text>Leave out personal contacts, disabled parties and those marked as not the same. A match by an
+        employee's birthday or private contacts is shown only to them and HR.</text></step>
     <step id="tgdtp"><text>Let a contact administrator merge, the owner of a personal contact, or a sales manager
         for an account of their organization. Only the first and the last of these may say that two parties are not the
         same.</text></step>

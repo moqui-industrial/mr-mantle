@@ -240,6 +240,15 @@ along with this software (see the LICENSE.md file). If not, see
                         &amp;&amp; !ec.user.hasPermission('CARD_NUMBER_EDIT')">
                     <return error="true" message="PERMISSION_DENIED: CARD_NUMBER_EDIT is required to submit a number or security code for a stored card"/>
                 </if>
+            </if>
+            <!-- a billing contact named in a person's call is one of the party's (PartyContacts.js), or the payment method's own -->
+            <script>{
+                const given = {}
+                for (const name of ['postalContactMechId', 'telecomContactMechId', 'emailContactMechId'])
+                    if (context[name] !== context.visibleMethod?.[name]) given[name] = context[name]
+                ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js').requireOwn(partyId, given)
+            }</script>
+            <if condition="paymentMethodId">
                 <if condition="!postalContactMechId"><set field="postalContactMechId" from="paymentMethod.postalContactMechId"/></if>
                 <if condition="!telecomContactMechId"><set field="telecomContactMechId" from="paymentMethod.telecomContactMechId"/></if>
                 <if condition="!emailContactMechId"><set field="emailContactMechId" from="paymentMethod.emailContactMechId"/></if>
@@ -466,6 +475,8 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="paymentMethodId" required="true"/></out-parameters>
         <actions>
+            <!-- a billing contact named in a person's call is one of the owner's (PartyContacts.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js').requireOwn(ownerPartyId, context)</script>
             <if condition="!description">
                 <entity-find-one entity-name="moqui.basic.Enumeration" value-field="creditCardTypeEnum">
                     <field-map field-name="enumId" from="creditCardTypeEnumId"/>
@@ -515,6 +526,8 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-set value-field="newCreditCard" include="nonpk"/>
 
             <entity-find-one entity-name="mantle.account.method.PaymentMethod" value-field="origPaymentMethod"/>
+            <!-- a billing contact named in a person's call is one of the owner's (PartyContacts.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js').requireOwn(origPaymentMethod.ownerPartyId, context)</script>
             <set field="newPaymentMethod" from="origPaymentMethod.cloneValue()"/>
             <entity-set value-field="newPaymentMethod" include="nonpk"/>
 
@@ -572,6 +585,8 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="paymentMethodId"/></out-parameters>
         <actions>
+            <!-- a billing contact named in a person's call is one of the owner's (PartyContacts.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js').requireOwn(ownerPartyId, context)</script>
             <!-- the description is a label shown in lists and pickers: the account number's last four digits only -->
             <if condition="!description"><set field="description" from="(bankName || 'Bank Account') +
                 (accountNumber ? ' •••• ' + String(accountNumber).slice(-4) : '')"/></if>
@@ -592,6 +607,8 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-set value-field="newBankAccount" include="nonpk" set-if-empty="true"/>
 
             <entity-find-one entity-name="mantle.account.method.PaymentMethod" value-field="origPaymentMethod"/>
+            <!-- a billing contact named in a person's call is one of the owner's (PartyContacts.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js').requireOwn(origPaymentMethod.ownerPartyId, context)</script>
             <set field="newPaymentMethod" from="origPaymentMethod.cloneValue()"/>
             <entity-set value-field="newPaymentMethod" include="nonpk"/>
 

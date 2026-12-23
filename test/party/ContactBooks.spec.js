@@ -73,6 +73,8 @@ const members = (contactBookId, params) => call("mantle.party.ContactBookService
         Object.assign({ contactBookId, pageNoLimit: true }, params || {}))
 // a date field's UTC day (dates reach scripts as epoch millis text)
 const dayOf = (value) => value == null ? null : new Date(Number(value)).toISOString().substring(0, 10)
+// the birthday is Person's: the views of a party's detail have none
+const birthDayOf = (partyId) => dayOf(ec.entity.find("mantle.party.Person").condition("partyId", partyId).one()?.birthDate)
 const countOf = (entityName, fields) => ec.entity.find(entityName).condition(fields).count()
 const currentCount = (entityName, fields) => ec.entity.find(entityName).condition(fields)
         .condition(ec.entity.conditionFactory.makeConditionDate("fromDate", "thruDate", null)).count()
@@ -637,7 +639,7 @@ feature("a Google Contacts CSV: the columns mapped by the preset, a preview, and
         imported.skippedCount == 1
         imported.failedCount == 0
         gina.privateOwnerUserId == averyUserId
-        dayOf(gina.birthDate) == "1985-04-12"
+        birthDayOf(gina.partyId) == "1985-04-12"
         gina.comments == "Met at the fair, 2024"
         ginaEmails == ["gina.googler@example.com:EmailPrimary", "gina@widgets.example.com:EmailOther"]
         ginaPhone.countryCode == "1"
@@ -705,7 +707,7 @@ feature("an Outlook CSV: a bad row is reported and the rest imported, a match up
         badRows == 0
         olive.privateOwnerUserId == averyUserId
         olive.personalTitle == "Dr."
-        dayOf(olive.birthDate) == "1980-05-17"
+        birthDayOf(olive.partyId) == "1980-05-17"
         olivePhone.contactMechPurposeId == "PhoneMobile"
         olivePhone.areaCode == "801"
         oliveAddress.contactMechPurposeId == "PostalWork"
@@ -869,7 +871,7 @@ feature("a vCard file: 3.0 and 4.0 cards previewed and imported into a book as p
         // names, with the folded NOTE joined
         ;[vera.firstName, vera.middleName, vera.lastName, vera.personalTitle] == ["Vera", "Q.", "Cardholder", "Ms."]
         vera.privateOwnerUserId == averyUserId
-        dayOf(vera.birthDate) == "1990-02-03"
+        birthDayOf(veraId) == "1990-02-03"
         vera.comments == "Met at the print expo, prefers email over phone calls on weekdays and evenings"
         ;[wade.firstName, wade.lastName, wade.privateOwnerUserId] == ["Wade", "Cardholder", averyUserId]
         // the preferred email is the primary one: TYPE=PREF in 3.0, PREF=1 in 4.0

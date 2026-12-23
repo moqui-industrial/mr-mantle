@@ -1170,6 +1170,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="userId"/>
         </out-parameters>
         <actions>
+            <!-- a new person has no contact yet: one named in a person's call is refused (PartyContacts.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js').requireOwn(partyId, context)</script>
             <service-call name="mantle.party.PartyServices.create#Person" in-map="context" out-map="context"/>
             <service-call name="mantle.party.ContactServices.store#PartyContactInfo" in-map="context" out-map="context"/>
             <if condition="cardNumber">
@@ -1244,6 +1246,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="userId"/>
         </out-parameters>
         <actions>
+            <!-- a new person has no contact yet: one named in a person's call is refused (PartyContacts.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js').requireOwn(partyId, context)</script>
             <service-call name="mantle.party.PartyServices.create#Person" in-map="context" out-map="context"/>
             <service-call name="mantle.party.ContactServices.store#PartyContactInfo" in-map="context" out-map="context"/>
             <if condition="createUserAccount || (createUserAccount == null &amp;&amp; emailAddress &amp;&amp; userGroupId)">

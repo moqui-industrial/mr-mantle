@@ -292,3 +292,25 @@ quotes already written.
 The same phase's review adds the request for quote acknowledgement (two SalesPolicy columns, which the table check adds on
 start, off until an organization turns it on in Sales' defaults) and its delivery source and mail template, seed rows in
 `10-seed/Sales.xml` that the `moqui load types=seed` above loads too.
+
+## An employee's private contacts leave the party index (December 2026)
+
+The party document (`MantleParty`) no longer holds an employee's home and mobile phone and home address, nor their primary
+email while they have a work one (`service/mantle/party/PersonPrivacy.js`). A new database needs nothing. On a database
+made before it, index the parties again once after the start: `org.moqui.search.SearchServices.index#DataFeedDocuments`
+with `dataFeedId` `MantleSearch` and `dataDocumentId` `MantleParty`; until then a party search still answers what was
+indexed.
+
+The view `mantle.party.PartyDetail` no longer has `birthDate` and `gender`: a component that read them there reads them from
+`mantle.party.Person`. A saved spreadsheet over the view opens without those two columns. The other views that join a party's
+detail (an order part's customer, a request's or task's party, an asset's or facility's owner, a relationship's sides, a user
+account's person) have none either; the employment views People reads keep them.
+
+A person's call of the contact services names a contact by its id only for a party that has or had it
+(`service/mantle/party/PartyContacts.js`): `get#PartyContactInfo` and `get#PartyContactInfoList` leave another's empty, and a
+change refuses it with `PARTY_CONTACT_UNAVAILABLE`. A component's page that shows the address of an order or shipment by
+its id passes `orderId` or `shipmentId` with it, and one that made a payment method with a contact its party does not have
+stores that contact for the party first. An order part, a shipment's route segment and a new return take an address and a
+phone of their own party or facility only (`ADDRESS_UNAVAILABLE`, `CONTACT_UNAVAILABLE` for a return), or the phone their
+address names, and a facility's address names a phone or email address of the facility (`FACILITY_CONTACT_UNAVAILABLE`). A
+service of the component that is not beneath a Mantle one is a person's call too.
