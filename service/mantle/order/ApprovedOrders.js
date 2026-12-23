@@ -16,6 +16,21 @@ const approvals = () => ec.resource.script("component://mr-mantle/service/mantle
 // the statuses that shipping, receiving and billing take as approved
 const approvedStatuses = ["OrderApproved", "OrderSent", "OrderProcessing", "OrderCompleted"]
 
+// The roles of a part that say who looks after it, no party to its terms (Order.eecas.xml OrderPartPartyRevision)
+const ASSIGNMENT_ROLES = ["SalesRepresentative", "SalesTeam"]
+// How a sales part is handled in the warehouse, which its approver does not decide. A purchase part's are terms (its delivery
+// date is one, PurchaseRevisions.js).
+const HANDLING = [
+    "priority",
+    "shipAfterDate",
+    "shipBeforeDate",
+    "estimatedShipDate",
+    "estimatedDeliveryDate",
+    "shippingInstructions",
+    "isGift",
+    "giftMessage"
+]
+
 // Whether an order of these parts is approved by someone else: a part's organization has its setting on
 const gated = parts => purchases().gatedParts(parts).length > 0 || sales().gatedParts(parts).length > 0
 // Whether the order, or a part of it, is approved, or on a hold that returns to an approved status
@@ -42,6 +57,16 @@ function requireChange(orderId) {
         )
     if (["OrderPlaced", "OrderHold"].includes(order.statusId)) approvals().contribute(ORDER, orderId, {revision: order.orderRevision ?? 1})
 }
+// Whether an update of a sales part that waits for an approval, or has it, changed how it is handled only, or the customer's
+// reference: no commercial change, so its approval stands (handle#OrderPartChange; original: the part before the update)
+function handlingOnly(orderId, orderPartSeqId, original) {
+    const part = one(PART, {orderId, orderPartSeqId})
+    if (!part || purchases().isPurchasePart(part) || !gated([part])) return false
+    const other = ["otherPartyOrderId", "otherPartyOrderDate", "isNewCustomer", "lastUpdatedStamp"]
+    return Object.keys(original)
+        .filter(name => !HANDLING.includes(name) && !other.includes(name))
+        .every(name => String(part[name] ?? "") === String(original[name] ?? ""))
+}
 // Whether the approval given to a purchase order stands for what the order is now: its latest one is approved at the present
 // revision. An order nobody was asked to approve (approved with the gate off) has none, and stands on its status.
 function purchaseStands(order, organizationPartyId) {
@@ -54,4 +79,4 @@ function purchaseStands(order, organizationPartyId) {
     return !latest || (latest.statusId === "ApvApproved" && latest.recordRevision === String(order.orderRevision ?? 1))
 }
 
-;({gated, requireChange, purchaseStands})
+;({ASSIGNMENT_ROLES, HANDLING, gated, requireChange, handlingOnly, purchaseStands})

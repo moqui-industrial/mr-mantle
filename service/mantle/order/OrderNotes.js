@@ -37,6 +37,48 @@ function inScope(orderId, orderPartSeqId = null, edit = false) {
     if (edit) orderBatch().requireEdit(orderId, parts)
     return parts
 }
+// ===== a person's call of the older order services (EntityLib.personCall; Mantle's own services beneath check their own) =====
+// An edit of the order: its lines, header, codes, amounts and status, by the edit permission of its direction in its
+// organization (inScope). A customer sets the shipping and payment of their own cart only (requirePartChange); the shop's own
+// services change its lines.
+function requirePersonEdit(orderId, orderPartSeqId = null) {
+    if (lib.personCall()) inScope(orderId, text(orderPartSeqId), true)
+}
+// A copy of an order (clone#Order): the order's own rule, and that of a new part for the parties and addresses given for it
+function requirePersonCopy(orderId, p) {
+    if (!lib.personCall()) return
+    const [part] = inScope(orderId, null, true)
+    const given = ["vendorPartyId", "customerPartyId", "facilityId", "postalContactMechId", "telecomContactMechId"].filter(name => !blank(p[name]))
+    if (!given.length) return
+    const next = {orderId, vendorPartyId: part.vendorPartyId, customerPartyId: part.customerPartyId, facilityId: part.facilityId}
+    for (const name of given) next[name] = p[name]
+    requirePersonPart(next)
+}
+// Stock reserved for a line or let go, and a part's shipment made: who edits the order, or who picks, packs, ships and moves
+// the stock of its organization
+const WAREHOUSE = ["SHIPMENT_PICK", "SHIPMENT_PACK", "SHIPMENT_SHIP", "SHIPMENT_LOAD_EDIT", "STOCK_RECEIVE", "STOCK_MOVE"]
+function requirePersonStock(orderId, orderPartSeqId = null) {
+    if (!lib.personCall()) return
+    const parts = inScope(orderId, text(orderPartSeqId))
+    if (!WAREHOUSE.some(lib.access.has)) orderBatch().requireEdit(orderId, parts)
+}
+// A part packed and shipped at once (ship#OrderPart, REST): both steps' permissions
+function requirePersonShipPart(orderId, orderPartSeqId) {
+    if (!lib.personCall()) return
+    inScope(orderId, text(orderPartSeqId))
+    for (const permission of ["SHIPMENT_PACK", "SHIPMENT_SHIP"])
+        if (!lib.access.has(permission)) denied("PERMISSION_DENIED", permission + " is required")
+}
+// An order's file, as its notes: added by anyone who works for the order's organization, changed by who added it or by the
+// edit permission. A changed one is found by its own id, with its order.
+function requirePersonFile(orderId, orderContentId = null) {
+    if (!lib.personCall()) return
+    if (blank(orderContentId)) return void inScope(orderId)
+    const content = one("mantle.order.OrderContent", {orderContentId})
+    if (!content || (!blank(orderId) && content.orderId !== String(orderId)))
+        denied("RECORD_UNAVAILABLE", "File " + orderContentId + " is not available")
+    inScope(content.orderId, null, content.userId !== ec.user.userId)
+}
 // Called after the order's own access check. Clones get independent event ids. A drop ship
 // copies only explicitly external notes to the supplier and never copies other correspondence.
 function list(orderId) {
@@ -85,6 +127,11 @@ function deleteNote(p) {
     return {}
 }
 
+// A part's parties (who is billed among them) are terms of an approved order; who looks after it is not
+function requireRoleChange(orderId, roleTypeId) {
+    const approved = approvedOrders()
+    if (!approved.ASSIGNMENT_ROLES.includes(roleTypeId)) approved.requireChange(orderId)
+}
 // Another party of an order part in a role (a contact, a ship-to, an agent): an existing party and role type, once.
 function addPartParty(p) {
     if (blank(p.orderPartSeqId)) denied("ORDER_PART_REQUIRED", "Choose the order part")
@@ -97,6 +144,7 @@ function addPartParty(p) {
     if (!roleTypeId || !one("mantle.party.RoleType", {roleTypeId})) denied("ROLE_INVALID", "Choose a role")
     const key = {orderId: p.orderId, orderPartSeqId: p.orderPartSeqId, partyId, roleTypeId}
     if (one(PART_PARTY, key)) return {alreadyAdded: true}
+    requireRoleChange(p.orderId, roleTypeId)
     call("create#" + PART_PARTY, key)
     return {alreadyAdded: false}
 }
@@ -106,6 +154,7 @@ function removePartParty(p) {
     const key = {orderId: p.orderId, orderPartSeqId: p.orderPartSeqId, partyId: text(p.partyId), roleTypeId: text(p.roleTypeId)}
     if (!key.partyId || !key.roleTypeId || !one(PART_PARTY, key))
         denied("PARTY_ROLE_UNAVAILABLE", "The party is not in that role on the order part")
+    requireRoleChange(p.orderId, key.roleTypeId)
     call("delete#" + PART_PARTY, key)
     return {}
 }
@@ -172,12 +221,24 @@ function ownFacility(facilityId) {
     const facility = blank(facilityId) ? null : one("mantle.facility.Facility", {facilityId: text(facilityId)})
     return !!facility && !!scopes.ownsFacility(scopes.scope(), facility)
 }
-// A person's new part (create#OrderPart): the address and phone given are of its customer, a party the user reads, or of its
-// facility, one of the user's, or those another part of the order has. Mantle's own callers beneath pass.
+// A new order's organization: one of the user's sells or buys it.
+function requireOwnSide(p) {
+    const scopes = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
+    if (!scopes.owns(scopes.scope("SALES"), text(p.vendorPartyId)) && !scopes.owns(scopes.scope("PURCHASING"), text(p.customerPartyId)))
+        denied("ORGANIZATION_DENIED", "Choose an organization you work for as the seller or the buyer")
+}
+// A person's new part (create#OrderPart, and a new order's first: create#Order): the order's other parts in the user's
+// organizations with the edit permission of their direction, and the new part's own direction's; the address and phone
+// given are of its customer, a party the user reads, or of its facility, one of the user's, or those another part of the
+// order has. Mantle's own callers beneath pass.
 function requirePersonPart(p) {
-    if (!lib.personCall() || (blank(p.postalContactMechId) && blank(p.telecomContactMechId))) return
+    if (!lib.personCall()) return
+    const parts = blank(p.orderId) ? [] : rows(PART, {orderId: p.orderId})
+    if (parts.length) inScope(p.orderId, null, true)
+    else requireOwnSide(p)
+    orderBatch().requireEdit(p.orderId, [p])
+    if (blank(p.postalContactMechId) && blank(p.telecomContactMechId)) return
     if (!blank(p.customerPartyId)) partyNotes().readable(p.customerPartyId)
-    const parts = rows(PART, {orderId: p.orderId})
     const part = {
         orderId: p.orderId,
         orderPartSeqId: null,
@@ -349,9 +410,10 @@ function requirePartChange(orderId, orderPartSeqId, changes) {
     // the total is of the part's lines (update#OrderPartTotal)
     if (!blank(changes.partTotal) && !toDecimal(changes.partTotal).eq(part.partTotal ?? 0))
         denied("TOTAL_COMPUTED", "The total of order part " + orderId + ":" + orderPartSeqId + " is computed from its lines")
-    // an approved order's parties and terms wait for its revision; its ship-to has its own check below
-    if (given.some(name => changed(name) && !SHIP_TO.includes(name) && !NOT_TERMS.includes(name)))
-        approvedOrders().requireChange(orderId)
+    // an approved order's parties and terms wait for its revision; its ship-to has its own check below, and how a sales part
+    // is handled is no term
+    const notTerms = [...SHIP_TO, ...NOT_TERMS, ...(purchaseOrders().isPurchasePart(part) ? [] : approvedOrders().HANDLING)]
+    if (given.some(name => changed(name) && !notTerms.includes(name))) approvedOrders().requireChange(orderId)
     const next = Object.assign({}, part, {
         vendorPartyId: changed("vendorPartyId") ? text(changes.vendorPartyId) : part.vendorPartyId,
         customerPartyId: changed("customerPartyId") ? text(changes.customerPartyId) : part.customerPartyId
@@ -407,7 +469,12 @@ const entry = {createNote, updateNote, deleteNote, addPartParty, removePartParty
     copy,
     editableStatusIds,
     requirePartChange,
+    requirePersonEdit,
+    requirePersonCopy,
     requirePersonPart,
+    requirePersonStock,
+    requirePersonShipPart,
+    requirePersonFile,
     coversParty,
     coversAddress,
     execute: (op, parameters) => {

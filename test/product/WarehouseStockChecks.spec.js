@@ -34,17 +34,20 @@ function receive(productId, quantity, locationSeqId) {
         })
     ).assetId
 }
+// the customer's order that reserves it, placed by who may edit orders
 function order(productId, quantity) {
-    const created = call("mantle.order.OrderServices.create#Order", {vendorPartyId: org, customerPartyId: customer, facilityId: from})
-    call("mantle.order.OrderServices.add#OrderProductQuantity", {
-        orderId: created.orderId,
-        orderPartSeqId: created.orderPartSeqId,
-        productId,
-        quantity,
-        unitAmount: 5
+    return asAdmin(() => {
+        const created = call("mantle.order.OrderServices.create#Order", {vendorPartyId: org, customerPartyId: customer, facilityId: from})
+        call("mantle.order.OrderServices.add#OrderProductQuantity", {
+            orderId: created.orderId,
+            orderPartSeqId: created.orderPartSeqId,
+            productId,
+            quantity,
+            unitAmount: 5
+        })
+        call("mantle.order.OrderServices.place#Order", {orderId: created.orderId})
+        return created.orderId
     })
-    call("mantle.order.OrderServices.place#Order", {orderId: created.orderId})
-    return created.orderId
 }
 const reservations = orderId => rows("mantle.product.issuance.AssetReservation", {orderId})
 const asset = assetId => one("mantle.product.asset.Asset", {assetId})
@@ -53,7 +56,7 @@ spec({
     setupSpec() {
         login("john.doe")
         ec.artifactExecution.disableAuthz()
-        // a spec-local clerk in no group: the services read here check no permission, but for the transfer and the receipts (asAdmin)
+        // a spec-local clerk in no group: the services read here check no permission, but for the transfer, the receipts and the orders (asAdmin)
         call("create#mantle.party.Party", {partyId: "WHC_CLERK", partyTypeEnumId: "PtyPerson"})
         call("create#mantle.party.Person", {partyId: "WHC_CLERK", firstName: "Stock", lastName: "Clerk"})
         call("create#moqui.security.UserAccount", {

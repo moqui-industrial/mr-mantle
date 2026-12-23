@@ -381,11 +381,11 @@ feature("purchase with return credit", {
     when() {
         const productStoreId = "POPC_DEFAULT"
 
-        // ========== place order as customer
+        // ========== place order for the customer
 
         logout()
-        login("joe@public.com")
-        const customerPartyId = ec.user.userAccount.partyId
+        login("john.doe")
+        const customerPartyId = "CustJqp"
         // get customer credit account
         const custFaList = ec.entity.find("mantle.account.financial.FinancialAccount")
                 .condition({ ownerPartyId: customerPartyId, finAccountTypeId: 'CustomerCredit' }).list()

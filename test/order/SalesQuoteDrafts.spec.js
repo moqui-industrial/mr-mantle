@@ -216,9 +216,11 @@ spec({
             quotes.base = call("mantle.order.OrderServices.create#Order", {
                 vendorPartyId: orgA,
                 customerPartyId: accounts.a,
-                orderPurposeEnumId: "OrpRecurringTemplate",
-                statusId: "OrderApproved"
+                orderPurposeEnumId: "OrpRecurringTemplate"
             }).orderId
+            // as an approved base stands
+            one("mantle.order.OrderHeader", {orderId: quotes.base}).set("statusId", "OrderApproved").update()
+            one("mantle.order.OrderPart", {orderId: quotes.base, orderPartSeqId: "01"}).set("statusId", "OrderApproved").update()
         })
         quotes.rep = as(users.rep, "create#Quote", {customerPartyId: accounts.a, orderName: "Rep's quote"}).orderId
         quotes.other = as(users.other, "create#Quote", {organizationPartyId: orgA, customerPartyId: accounts.a}).orderId

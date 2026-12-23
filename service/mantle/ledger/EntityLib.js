@@ -101,6 +101,15 @@ function mantleBeneath() {
 function personCall() {
     return !!ec.user.userId && !mantleBeneath()
 }
+// Whether a rule (SECA) of a Mantle entity's own service (update#mantle.order.OrderHeader and the like) called the running
+// service. A rule run after the commit has that service alone beneath it and the user who made the change, so personCall
+// alone takes it for a person's call.
+function ruleBeneath() {
+    return Array.from(ec.artifactExecution.getStackArray() || [])
+        .filter(frame => frame.typeEnumId === "AT_SERVICE")
+        .slice(1)
+        .some(frame => /^[a-z]+#mantle\./.test(String(frame.name)))
+}
 // body() in a scope of a user's login (ec.artifactExecution.runAsLogin): for work on another user's behalf in a person's
 // request or a job, whose own sign-in is not touched. refused() is what it answers when there is no such user or they cannot
 // sign in now (disabled, terminated, a password change owed); an error of body is thrown as it is. Authorization is on there
@@ -517,6 +526,7 @@ function previous(op) {
     hash,
     mantleBeneath,
     personCall,
+    ruleBeneath,
     inLogin,
     denied,
     reasonCode,

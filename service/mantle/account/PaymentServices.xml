@@ -1884,8 +1884,14 @@ along with this software (see the LICENSE.md file). If not, see
                 bill's money before</description></parameter>
         </out-parameters>
         <actions>
+            <!-- a person's call is about the payment its id names -->
+            <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()"><set field="payment" from="null"/></if>
             <if condition="payment == null"><entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/></if>
             <if condition="payment == null"><return message="Payment ${paymentId} not found"/></if>
+            <!-- a person's call: who may, and the payment's own gateway without a merchant's stored credential (PaymentRuns.js) -->
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/account/PaymentRuns.js').personAuthorize(payment)">
+                <set field="paymentGatewayConfigId" from="null"/><set field="storedCredential" from="null"/>
+                <set field="returnUrl" from="null"/></if>
             <!-- a retry with the same operation key answers the first gateway response; an unknown or pending outcome
                 stops a new one -->
             <service-call name="mantle.account.PaymentServices.begin#PaymentGatewayOperation" out-map="beginOut"
@@ -2683,6 +2689,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="paymentGatewayResponseId"/>
         </out-parameters>
         <actions>
+            <!-- a person's call asks about the payment its id names -->
+            <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()">
+                <set field="payment" from="null"/></if>
             <if condition="payment == null"><entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/></if>
             <if condition="payment == null"><return message="Payment ${paymentId} not found"/></if>
             <!-- the latest operation of this payment whose answer was lost, looked up by its idempotency key -->
