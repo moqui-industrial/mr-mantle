@@ -461,6 +461,41 @@ feature("tax users maintain dated customer registrations and AR cannot submit th
         askedByAr.includes("PERMISSION_DENIED")
     }
 })
+// The number is answered only of a party that the organization deals with, on the side asked for. Does not prove: that each relationship
+// of a side opens it (check#CustomerScope's own, in the features above).
+feature("a tax user is refused the whole number of a stranger, of an employee and of another internal organization", {
+    when() {
+        const parties = {stranger: "TAX_NUMBER_STRANGER", employee: "TAX_NUMBER_EMPLOYEE", internal: "TAX_NUMBER_INTERNAL"}
+        const asked = {}
+        for (const [kind, partyId] of Object.entries(parties)) {
+            helper().call("create#mantle.party.Party", {partyId, partyTypeEnumId: kind === "internal" ? "PtyOrganization" : "PtyPerson"})
+            asked[kind] = {
+                organizationPartyId: f.org,
+                taxAuthorityPartyId: helper().call("create#mantle.other.tax.TaxAuthorityParty", {
+                    partyId, taxAuthorityId: "UsaIrs", fromDate: 0, partyTaxId: "98-7654321"
+                }).taxAuthorityPartyId
+            }
+        }
+        helper().call("create#mantle.party.PartyRole", {partyId: parties.internal, roleTypeId: "OrgInternal"})
+        helper().call("create#mantle.party.PartyRelationship", {
+            fromPartyId: parties.employee, toPartyId: f.org, relationshipTypeEnumId: "PrtEmployee", fromDate: 0
+        })
+        // each would be a customer of the organization but for what it is
+        for (const partyId of [parties.employee, parties.internal])
+            helper().call("create#mantle.party.PartyRelationship", {
+                fromPartyId: partyId, toPartyId: f.org, relationshipTypeEnumId: "PrtCustomer", fromDate: 0
+            })
+        login(f.users.tax)
+        const answers = kind => ["customer", "supplier"].map(side =>
+            helper().rejected("mantle.other.TaxServices.get#TaxRegistrationNumber", {...asked[kind], side}))
+        return {stranger: answers("stranger"), employee: answers("employee"), internal: answers("internal")}
+    },
+    then({stranger, employee, internal}) {
+        stranger[0].includes("CUSTOMER_SCOPE_INVALID") && stranger[1].includes("SUPPLIER_SCOPE_INVALID")
+        employee.every(text => text.includes("EMPLOYEE_EXCLUDED"))
+        internal.every(text => text.includes("INTERCOMPANY_EXCLUDED"))
+    }
+})
 feature("customer aging by due date and the latest received payment are by currency", {
     when() {
         const invoice = (name, p) => helper().call("mantle.account.InvoiceServices." + name, p)
