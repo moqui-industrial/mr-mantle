@@ -1733,6 +1733,8 @@ along with this software (see the LICENSE.md file). If not, see
                     <set field="totalAuthorized" from="totalAuthorized.add(offer.orderAmount ?? 0)"/>
                     <continue/>
                 </if>
+                <!-- one the others leave nothing of the total to pay has nothing to authorize -->
+                <if condition="toDecimal(payment.amount ?? 0).isZero()"><continue/></if>
                 <!-- Only the lead can start the authorization. Other sellers can use its share. -->
                 <if condition="offer.isGroupPayment === 'Y' &amp;&amp; offer.orderId !== orderId"><continue/></if>
                 <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment">

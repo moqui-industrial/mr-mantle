@@ -344,7 +344,7 @@ feature(
     }
 )
 
-feature("an answer lost at placement or at the release of a hold: neither sends the payment again", {
+feature("an answer lost at placement or at the release of a hold: neither sends the payment again; one of nothing is not sent", {
     when() {
         const losing = prefix + "_LOSING"
         make("mantle.account.method.PaymentGatewayConfig", {
@@ -381,18 +381,20 @@ feature("an answer lost at placement or at the release of a hold: neither sends 
         sys("mantle.account.PaymentServices.get#SinglePaymentGatewayDetails", {paymentId: first})
         const {orderHoldReasonId} = sys(O + "hold#Order", {orderId, holdTypeEnumId: "OhtManual", holdComment: "Spec"})
         const second = payment({orderId, orderPartSeqId: "01", paymentMethodId})
+        const nothing = payment({orderId, orderPartSeqId: "01", paymentMethodId: state.methodId, amount: 0})
         const release = () => refusal(O + "release#OrderHold", {orderHoldReasonId, releaseComment: "Spec"}, true)
         const heldStill = [release() !== "", statusOf(), now(second)]
         gateway(ids.approve)
         const released = [release(), statusOf(), now(second)]
-        return {lost, placed, looked: now(first), heldStill, released}
+        return {lost, placed, looked: now(first), heldStill, released, nothing: now(nothing)}
     },
-    then({lost, placed, looked, heldStill, released}) {
+    then({lost, placed, looked, heldStill, released, nothing}) {
         lost == [true, "OrderOpen", "PmntPromised 1 "]
         placed == ["OrderPlaced", "PmntPromised 0 Y"]
         looked.startsWith("PmntAuthorized 0 ")
         heldStill == [true, "OrderHold", "PmntPromised 1 "]
         released == ["", "OrderPlaced", "PmntPromised 0 Y"]
+        nothing === "PmntPromised 0 "
     }
 })
 
