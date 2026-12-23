@@ -16,7 +16,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <service verb="search" noun="Universal" authenticate="true">
         <description>
-            One search over the authorized Mantle documents in an index: parties, products, facilities, orders, invoices,
+            One search over the authorized Mantle documents of the mantle index: parties, products, facilities, orders, invoices,
             shipments, assets, communications, and wiki pages.
 
             The document types are those whose primary entity the user may view. When the user has an organization
@@ -55,7 +55,6 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="limit" type="Integer" default="20"/>
             <parameter name="facets" type="List"/>
             <parameter name="highlight" type="Boolean" default="true"/>
-            <parameter name="indexName" default-value="mantle"/>
             <parameter name="linkSet" default-value="boss"/>
         </in-parameters>
         <out-parameters>
@@ -98,7 +97,7 @@ along with this software (see the LICENSE.md file). If not, see
             // the document types the user may see: view authz on the primary entity, and an organization scope under a limit
             const requested = entityType ? String(entityType).split(',').map((type) => type.trim()).filter((type) => type) : null
             const documents = {}
-            for (const documentId of ec.search.documentTypes({indexName: indexName})) {
+            for (const documentId of ec.search.documentTypes({indexName: 'mantle'})) {
                 if (requested && !requested.includes(documentId)) continue
                 if (['MantlePayment','MantleGlAccount','MantleAcctgTrans'].includes(documentId)) {
                     const finance = ec.resource.script('component://mr-mantle/service/mantle/ledger/AccountingPolicy.js')

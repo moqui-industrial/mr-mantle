@@ -251,7 +251,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <service verb="search" noun="MantleFiltered">
-        <description>Marble's general search of the documents of indexName (the mantle index): every type of it but messages and
+        <description>Marble's general search of the documents of the mantle index (an indexName is not looked at): every type of it but messages and
             wiki pages, or the documentType named (one or a comma list), each of which must be such a type (SEC-DAT-81: mail,
             mailbox posts, wiki pages, chat, drive files, other indexes and the telemetry stores are searched by their own
             screens, whose access rules this search does not have; another type finds nothing, with a message). Under the user's
@@ -268,6 +268,8 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <script><![CDATA[
                 const searchScope = ec.resource.script('component://mr-mantle/service/mantle/search/SearchScope.js')
+                // the mantle index, never one the caller names
+                indexName = 'mantle'
                 // the types Marble searches: the index's own but those with access rules of their own screens (SEC-DAT-81)
                 const withOwnAccess = ['MantleCommunicationEvent', 'MantleWikiPage']
                 const indexTypes = ec.search.isAvailable() ? Array.from(ec.search.documentTypes({indexName: indexName}) || []) : []
