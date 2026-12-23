@@ -76,6 +76,32 @@ const sameLines = (current, requested) =>
     current.every((row, index) =>
         lineFields.every(field => toDecimal(row[field] ?? 0).eq(toDecimal(requested[index][field] ?? 0)))
     )
+// Whether an organization of a list uses a term: as its accounting or purchasing default, on its lines, invoices, orders,
+// suppliers, projects or recurring invoices.
+const termUses = [
+    ["mantle.ledger.config.PartyAcctgPreference", "organizationPartyId"],
+    ["mantle.order.purchase.PurchasePolicy", "organizationPartyId"],
+    ["mantle.work.effort.ProjectPolicy", "organizationPartyId"],
+    ["mantle.party.supplier.SupplierProfile", "organizationPartyId"],
+    ["mantle.account.invoice.InvoiceSchedule", "organizationPartyId"],
+    [L, "organizationPartyId"],
+    ["mantle.account.invoice.InvoiceAndOrganization", "organizationPartyId"],
+    ["mantle.order.OrderPart", "vendorPartyId"],
+    ["mantle.order.OrderPart", "customerPartyId"]
+]
+const usedBy = (settlementTermId, organizationIds) =>
+    termUses.some(([entity, field]) => find(entity, {settlementTermId}).condition(field, "in", organizationIds).limit(1).list().length > 0)
+// An existing term's change (store#SettlementTerm; scope: AccountingPolicy.js organization's): a term is a row of the whole
+// instance, so one that an organization the user does not administer uses takes the finance administration of every one.
+function requireTerm(scope, settlementTermId) {
+    if (lib.policy.everyOrganizationAdmin(scope)) return
+    const mine = scope.organizationPartyIds || [scope.organizationPartyId]
+    const others = rows("mantle.party.PartyRole", {roleTypeId: "OrgInternal"})
+        .map(row => row.partyId)
+        .filter(partyId => !mine.includes(partyId))
+    if (others.length && usedBy(settlementTermId, others))
+        denied("TERM_SHARED", "Other organizations use this payment term; add one for this organization")
+}
 // Replace a term's lines in effect: the lines in effect end now and the new ones start now; the same lines change nothing.
 // No lines given leaves them as they are; an empty list ends them. Called by store#SettlementTerm, which checked the
 // permission and the term.
@@ -356,4 +382,4 @@ function execute(op, parameters) {
     ec.context.putAll(result)
     return result
 }
-;({execute, checkPromptDiscount, lineDays, linesInEffect, linesOfDay, schedule, schedules, discountAccount, day, stampDay, addDays})
+;({execute, checkPromptDiscount, lineDays, linesInEffect, linesOfDay, requireTerm, schedule, schedules, discountAccount, day, stampDay, addDays})
