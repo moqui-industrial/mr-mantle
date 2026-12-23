@@ -155,7 +155,10 @@ if (anyText) {
 
 // any role; a personal contact has none, so the user's own still come unless personalContacts leaves them out
 if (hasRole === true || hasRole === "true" || hasRole === "Y") {
-    const withRole = cf.makeCondition("anyRoleTypeId", "is-not-null", null)
+    // the role of an applicant alone puts a person in the directory of who recruits, not of others (withoutApplicants below)
+    const withRole = ec.user.hasPermission("PEOPLE_RECRUIT_VIEW")
+        ? cf.makeCondition("anyRoleTypeId", "is-not-null", null)
+        : cf.makeCondition("anyRoleTypeId", "not-equals", "Applicant")
     if (userId && personalContacts !== "exclude") {
         ef = ef.condition(cf.makeCondition([withRole, cf.makeCondition("privateOwnerUserId", "equals", userId)], "or"))
     } else {
@@ -194,10 +197,11 @@ const pageIndexInt = Math.trunc(Number(pageIndex))
 const pageSizeInt = Math.trunc(Number(pageSize))
 if (!pageNoLimit) ef = ef.offset(pageIndexInt * pageSizeInt).limit(pageSizeInt)
 
-partyIdList = []
-for (const ev of ef.list()) partyIdList.push(ev.partyId)
+// a person who is only an applicant is found by who recruits them alone (PartyReach.js), and is not counted for another
+const foundIds = Array.from(ef.list()).map(ev => ev.partyId)
+partyIdList = ec.resource.script("component://mr-mantle/service/mantle/party/PartyReach.js").withoutApplicants(foundIds)
 
-partyIdListCount = countFind.count()
+partyIdListCount = countFind.count() - (foundIds.length - partyIdList.length)
 // as the find reports them: page 0 of the default size 20 when there is no limit
 partyIdListPageIndex = pageNoLimit ? 0 : pageIndexInt
 partyIdListPageSize = pageNoLimit ? 20 : pageSizeInt

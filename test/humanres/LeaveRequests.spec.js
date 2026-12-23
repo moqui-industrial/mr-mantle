@@ -354,6 +354,10 @@ feature("the reason is read on the request by the person, the approver and HR, n
         out.own = run(state.uAna, L + "get#Request", {leaveRequestId: state.am}).request?.reason
         out.approver = run(state.uMgr, L + "get#Request", {leaveRequestId: state.am}).request?.reason
         out.hr = run(state.hr, L + "get#Request", {leaveRequestId: state.am}).request?.reason
+        // the balance is read by the person, their manager and HR
+        out.balances = [state.uAna, state.uMgr, state.hr].map(
+            username => run(username, L + "get#Request", {leaveRequestId: state.am}).statement?.balance != null
+        )
         out.hrB = code(run(state.hrB, L + "get#Request", {leaveRequestId: state.am}))
         out.list = JSON.stringify(run(state.uMgr, L + "find#Requests", {}).requests || [])
         out.calendar = run(state.uMgr, L + "get#TeamAbsences", {start: "2027-03-01", end: "2027-03-31"}).eventList || []
@@ -401,6 +405,7 @@ feature("the reason is read on the request by the person, the approver and HR, n
     },
     then({
         own,
+        balances,
         approver,
         hr,
         hrB,
@@ -416,6 +421,7 @@ feature("the reason is read on the request by the person, the approver and HR, n
         outsider,
         colleagueRequest
     }) {
+        balances == [true, true, true]
         // a colleague by the manager and one by the team see the day, never the type or reason, and do not open the request
         colleague.length == 1 && colleague[0].title == "Leave ANA · Out (morning)" && !colleague[0].openable
         teammate.length == 1 && teammate[0].leaveRequestId == state.am && !teammate[0].openable

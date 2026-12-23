@@ -205,7 +205,7 @@ feature(
                 requestId,
                 productId: product,
                 quantity: 4,
-                maximumAmount: 60,
+                maximumAmount: 50,
                 costCenterId: costCenter
             })
             const badCostCenter = run(state.requester, R + "store#PurchaseRequestItem", {
@@ -239,6 +239,12 @@ feature(
                 quantity: 5,
                 changeReason: "One more"
             })
+            // so does the most to pay for the line
+            const limit = run(state.requester, R + "store#PurchaseRequestItem", {
+                requestId,
+                requestItemSeqId: line.requestItemSeqId,
+                maximumAmount: 60
+            })
             const stale = run(state.approver, R + "decide#PurchaseRequestApproval", {
                 requestId,
                 sourceRevision: submitted.sourceRevision
@@ -257,6 +263,18 @@ feature(
                 message
             })
             const item = one("mantle.request.RequestItem", {requestId, requestItemSeqId: line.requestItemSeqId})
+            // the buyer of an approved line sends it as it is with its cost centre
+            const bought = run(state.buyer, R + "store#PurchaseRequestItem", {
+                requestId,
+                requestItemSeqId: line.requestItemSeqId,
+                productId: product,
+                description: item.description,
+                quantity: 5,
+                quantityUomId: item.quantityUomId,
+                requiredByDate: item.requiredByDate,
+                maximumAmount: 60,
+                costCenterId: costCenter
+            })
             const audit = rows("moqui.entity.EntityAuditLog", {
                 changedEntityName: "mantle.request.RequestItem",
                 pkPrimaryValue: requestId,
@@ -283,10 +301,12 @@ feature(
                 notified,
                 requesterDecides,
                 changed,
+                limit,
                 stale,
                 refusedNoReason,
                 approved,
                 item,
+                bought,
                 audit,
                 link,
                 requirement,
@@ -310,11 +330,13 @@ feature(
             r.requesterDecides.error.includes("PERMISSION_DENIED")
             r.changed.error == ""
             r.changed.sourceRevision > r.submitted.sourceRevision
+            r.limit.sourceRevision > r.changed.sourceRevision
             r.stale.error.includes("STALE_REVISION")
             r.refusedNoReason.error.includes("REASON_REQUIRED")
             r.approved.error == ""
             r.item.quantityUomId == "OTH_ea"
             r.item.costCenterId == costCenter
+            r.bought.error == ""
             r.audit.some(row => row.changeReason == "One more")
             r.link.length == 1
             r.requirement.statusId == "RqmtStApproved"
@@ -547,6 +569,53 @@ feature("a cancel releases the unsourced demand and its commitment, and names th
         r.commitments.every(row => row.statusId == "BcReleased")
         r.cancelled.releasedCount == 1
         r.sourcedCancel.orderIds.length == 3
+    }
+})
+
+// What the general request pages (mr-marble) ask here: requirePeople of a party, and a line saved with its form's whole row.
+feature("a purchase request's people change by its requester or a buyer until it is approved; then a buyer still gives its assignee and a line's supplier", {
+    when() {
+        const people = (username, requestId, roleTypeId, newPartyId = null) => {
+            login(username)
+            try {
+                ec.resource.script("component://mr-mantle/service/mantle/request/PurchaseRequests.js")
+                    .requirePeople({requestId, roleTypeId, newPartyId})
+                return ""
+            } catch (error) {
+                return String(error.message || error)
+            } finally {
+                login("john.doe")
+                ec.artifactExecution.disableAuthz()
+            }
+        }
+        const requestId = submittedRequest("Chairs", [[supplierA, 4, 60]])
+        const open = [
+            people(state.requester, requestId, "Approver"),
+            people(state.buyer, requestId, "Assignee", state.buyer),
+            people(state.otherRequester, requestId, "Assignee", state.otherRequester)
+        ]
+        approve(requestId)
+        const line = one("mantle.request.RequestItem", {requestId})
+        const row = {requestId, requestItemSeqId: line.requestItemSeqId, productId: line.productId, quantity: "4", maximumAmount: "60.00",
+            description: line.description, requiredByDate: line.requiredByDate}
+        const supplier = run(state.buyer, R + "store#PurchaseRequestItem", {...row, supplierPartyId: supplierB})
+        const more = run(state.buyer, R + "store#PurchaseRequestItem", {...row, quantity: "9"})
+        return {
+            open,
+            fixed: people(state.requester, requestId, "Approver"),
+            assigned: people(state.buyer, requestId, "Assignee", state.buyer),
+            supplier,
+            more,
+            stored: one("mantle.request.RequestItem", {requestId})
+        }
+    },
+    then(r) {
+        r.open[0] == "" && r.open[1] == ""
+        r.open[2].includes("PERMISSION_DENIED")
+        r.fixed.includes("REQUEST_CLOSED")
+        r.assigned == ""
+        r.supplier.error == "" && r.stored.supplierPartyId == supplierB
+        r.more.error.includes("REQUEST_APPROVED") && r.stored.quantity.toNumber() == 4
     }
 })
 

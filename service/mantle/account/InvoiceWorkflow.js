@@ -52,6 +52,42 @@ function legacyEdit(p) {
     if (person && !p.closed) recordChange(p)
     return {}
 }
+// The split of a line by facility, asset or party (create#, update#, delete# and distribute#InvoiceItemDetail): the checks
+// of create# and delete#InvoiceItem, the invoice locked, legacyEdit's for a person, and for anyone a status in which lines change.
+function splitEdit(p) {
+    const invoice = p.invoiceId ? ec.entity.find(I).condition("invoiceId", p.invoiceId).forUpdate(true).one() : null
+    if (!invoice) denied("INVOICE_UNAVAILABLE", "Invoice " + (p.invoiceId || "") + " not found")
+    legacyEdit({invoiceId: p.invoiceId, organizationPartyId: p.organizationPartyId, personOnly: true})
+    if (!books.editable(invoice))
+        denied("INVOICE_NOT_EDITABLE", "Invoice " + p.invoiceId + " is not in a status that allows change")
+    return {}
+}
+// A person's link of an invoice's lines to an order or a shipment, or its end (apply# and unapply#InvoiceItem...; Marble): the edit
+// permission of the invoice's side in an organization the user works in, whatever its status, since a bill is linked once entered.
+function linkEdit(p) {
+    if (lib.entityLib.personCall()) lib.writeInvoice({invoiceId: p.invoiceId, organizationPartyId: p.organizationPartyId || null})
+    return {}
+}
+// post#Invoice as a person calls it (Edit Invoice's Post, REST), for an issued invoice or approved bill whose posting did not
+// happen: the side's edit permission, which issues it, or the ledger's authority over a document's posting (PostingGuard.js
+// mayPostDocument), in an organization the user works in. The rules that post it (AccountingLedger.secas.xml) go on.
+function posting(p) {
+    if (!lib.entityLib.personCall() || lib.entityLib.ruleBeneath()) return {}
+    const {permission} = lib.invoice({invoiceId: p.invoiceId})
+    if (!has(permission) && !guard.mayPostDocument())
+        denied("PERMISSION_DENIED", permission + " or ACCOUNTING_GL_POST is required to post an invoice")
+    return {}
+}
+// send#CustomerPastDueEmail as a person calls it (Edit Invoice): RECEIVABLE_EDIT in the organization owed, and the addresses given
+// only the customer's and its contacts', as an order's email takes them (OrderConfirmations.js).
+function pastDueSend(p) {
+    if (!lib.entityLib.personCall()) return {}
+    lib.organization(p.fromPartyId, "RECEIVABLE_EDIT")
+    ec.resource
+        .script("component://mr-mantle/service/mantle/order/OrderConfirmations.js")
+        .requireCustomerAddresses([p.toPartyId], Array.from(p.toAddresses || []))
+    return {}
+}
 // create#Invoice as a person calls it: the side's edit permission in an organization the user works in, the books' one.
 function creation(p) {
     if (!lib.entityLib.personCall()) return {}
@@ -1111,6 +1147,10 @@ function batch(p) {
 const operations = {
     scope,
     legacyEdit,
+    splitEdit,
+    linkEdit,
+    posting,
+    pastDueSend,
     creation,
     serviceKept,
     application,

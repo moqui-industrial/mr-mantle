@@ -154,6 +154,14 @@ function billOf(paymentId) {
     return invoice && payment.fromPartyId === invoice.toPartyId &&
         (payment.toPartyId === invoice.fromPartyId || payment.isGroupPayment === "Y") ? invoice.invoiceId : null
 }
+// Before a payment whose money has not moved is taken off the bill it is made for, or made for another: what its delivery for the
+// bill asks of the approval holds, so the payment of a bill nobody approved goes by the bill's approvers first.
+function requireReleasable(payment) {
+    const invoiceId = ["PmntDelivered", "PmntConfirmed"].includes(payment.statusId) ? null : billOf(payment.paymentId)
+    const book = invoiceId && organizations.forInvoice(invoiceId).find(awaitsApproval)
+    if (book && !payable(book))
+        denied("APPROVAL_REQUIRED", "Bill " + invoiceId + " is not approved: its payment is taken off it once it is approved")
+}
 // The payment's delivery. Money already taken is recorded whatever the bill's state: a bill nobody approved keeps its payment
 // waiting, unapplied (waits), and its approval applies it. A charge checked before its gateway was asked (CHECKED) approves
 // its bill, unless something changed since.
@@ -291,4 +299,4 @@ function check(invoiceId) {
     paid(invoiceId, totals.unpaidTotal)
 }
 ;({seller, issue, issuing, returning, status, payable, finalizes, approve, delivering, waits, leaves, recording, taken, charged, requireSide,
-    requireCash, requireApplicable, requireChargeable, busyOrChargeable, incoming, checked, paid, reopened, check})
+    requireCash, requireApplicable, requireReleasable, requireChargeable, busyOrChargeable, incoming, checked, paid, reopened, check})

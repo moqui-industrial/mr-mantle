@@ -112,14 +112,19 @@ const isRestricted = enumId => typeFamily(enumId).some(id => restrictedKinds.inc
 
 // ===== access =====
 // How the caller reads a person: self, a manager (team), an HR reader, a development reader or another staff reader of an
-// employer of theirs; the level of the projection; and what they may change. A person outside the scope reads nothing.
+// employer of theirs; the level of the projection; and what they may change. A person outside the scope reads nothing. Skills and
+// qualifications are one record a person, so staff of a former employer read none once the person works for another (People.js
+// keepsPrivateData).
 function accessTo(userScope, partyId, asOf = null) {
     const admitted = people.checkedAccess(userScope, partyId, asOf, true)
     const kinds = admitted.kinds
     const staffEmployments = admitted.employments.filter(row => userScope.organizationPartyIds.includes(row.organizationPartyId))
     return accessOf(userScope, partyId, {
         self: kinds.includes("self"),
-        staff: kinds.includes("staff") && staffEmployments.length > 0,
+        staff:
+            kinds.includes("staff") &&
+            staffEmployments.length > 0 &&
+            people.keepsPrivateData(userScope, partyId),
         team: kinds.includes("team")
     })
 }

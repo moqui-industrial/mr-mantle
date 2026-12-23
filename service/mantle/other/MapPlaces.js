@@ -182,8 +182,8 @@ function salesAccountEditor(who, partyId) {
     return sales.contactAccounts(userScope, partyId).some(found => !found.shared)
 }
 // Whether People admits the caller to a person's private contacts as an HR reader: PEOPLE_HR_VIEW and an employment of theirs
-// by an employer of the caller's People scope (People.js partyAccess staff, as Employee360's private region). A failure is
-// logged and admits nobody.
+// by an employer of the caller's People scope that keeps their private data (People.js partyAccess staff and keepsPrivateData, as
+// Employee360's private region). A failure is logged and admits nobody.
 function hrReader(who, partyId) {
     if (!partyId || !access.has("PEOPLE_HR_VIEW")) return false
     if (who.hrReads.has(partyId)) return who.hrReads.get(partyId)
@@ -192,7 +192,8 @@ function hrReader(who, partyId) {
         const userScope = who.peopleScope()
         admitted =
             !!userScope.capabilities.hrView &&
-            peopleAccess().checkedAccess(userScope, partyId, null, true).kinds.includes("staff")
+            peopleAccess().checkedAccess(userScope, partyId, null, true).kinds.includes("staff") &&
+            peopleAccess().keepsPrivateData(userScope, partyId)
     } catch (error) {
         ec.logger.error("People's HR access to " + partyId + " was not read for a map: " + (error?.message ?? error))
     }

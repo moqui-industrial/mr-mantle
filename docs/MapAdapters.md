@@ -53,8 +53,8 @@ own grants reach no service. A record that is not there and one the caller may n
   and facility it is current for, of any purpose, allows it, so an address row shared with a record the user may not
   locate (an internal organization's, another party's) is not located through the one they may.
 - **Home addresses and HR.** A person's home address is also read, never located, by an HR reader People admits them
-  to: `PEOPLE_HR_VIEW` and an employment by an employer of their People scope (`People.js` `partyAccess` staff), as
-  Employee360's private region; only when the map asks for that purpose (`addressPurpose` `PostalHome`, or the address
+  to: `PEOPLE_HR_VIEW` and an employment by an employer of their People scope that keeps the person's data (`People.js`
+  `partyAccess` staff and `keepsPrivateData`), as Employee360's private region; only when the map asks for that purpose (`addressPurpose` `PostalHome`, or the address
   itself), never as a party's fallback. A person's own point stays theirs. The contact services and screens keep an
   employee's home address, home and mobile phone and birth date by the same rule
   (`service/mantle/party/PersonPrivacy.js`, which names the purposes for both).

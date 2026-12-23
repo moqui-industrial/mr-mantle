@@ -1,8 +1,8 @@
 /* Who may change a work effort through Mantle's generic work services (MR-Upgrade §6.1 and §6.14 in mr-marble's plan). The task
  * services (TaskServices.xml: update#Task, set#TaskStatus, move#Task, the dependencies, labels, ranks, plan items and the repeat
  * rule) ask requireTask: a task, by one who may update it (mantle.work.TaskServices.get#TaskAccess, by the rule of its project
- * when it has one). The services for any kind (update# and delete#WorkEffort, add#WorkEffortProduct, set#TaskDates, a plan
- * item's changes) ask requireChange, which has a rule for each kind and refuses a kind that has none; the parties of a work
+ * when it has one). The services for any kind (update# and delete#WorkEffort, add# and update#WorkEffortProduct, set#TaskDates,
+ * a plan item's changes) ask requireChange, which has a rule for each kind and refuses a kind that has none; the parties of a work
  * effort are requirePartyAdd's, its files requireContent's and requireContentChange's, a project's plan and repositories
  * requireProject's and requireRepository's. The check is the person's or the app's:
  * a Mantle service beneath this one on the artifact stack (a recurring task, a checklist, a closed issue, a timer) is

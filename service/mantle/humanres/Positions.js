@@ -483,6 +483,8 @@ function storePosition(p) {
             overtimeFlag: flag(p.overtimeFlag)
         }
         const created = call("create#" + POSITION, values)
+        // who plans a position or changes its terms does not decide its activation
+        approvals().contribute(POSITION, created.emplPositionId, {creator: true})
         const position = one(POSITION, {emplPositionId: created.emplPositionId})
         return {emplPositionId: created.emplPositionId, revision: String(stampOf(position))}
     }
@@ -534,6 +536,7 @@ function storePosition(p) {
         if (Object.hasOwn(changes, field)) changes[field + "_changeReason"] = reason
     if (Object.keys(changes).length > 1) {
         call("update#" + POSITION, changes)
+        approvals().contribute(POSITION, position.emplPositionId)
         // new terms supersede an activation request made at the earlier revision (P5)
         approvals().recordChanged(approvalKind, position.emplPositionId)
     }

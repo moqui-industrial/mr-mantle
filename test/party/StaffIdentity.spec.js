@@ -405,6 +405,49 @@ feature(
     }
 )
 
+feature("an organization's own contact, applicant and customer company's contact join its staff with ADMIN_IDENTITY_MANAGE", {
+    when() {
+        const person = (key, ownerPartyId) =>
+            call("mantle.party.PartyServices.create#Person", {firstName: key, lastName: "Known", ownerPartyId}).partyId
+        const owned = person("Olly", orgId)
+        const applicant = person("Abby", "_NA_")
+        call("create#mantle.humanres.employment.EmploymentApplication", {
+            organizationPartyId: orgId,
+            applyingPartyId: applicant,
+            applicationDate: ec.user.nowTimestamp
+        })
+        const contact = person("Carl", "_NA_")
+        const company = call("mantle.party.PartyServices.create#Organization", {
+            organizationName: "Staff Customer Co",
+            roleTypeId: "Customer",
+            ownerPartyId: orgId
+        }).partyId
+        call("create#mantle.party.PartyRelationship", {
+            relationshipTypeEnumId: "PrtContact",
+            fromPartyId: contact,
+            toPartyId: company,
+            fromDate: effectiveTime - dayMillis
+        })
+        return as("sid.operator", () => ({
+            owned: result(S + "store#OrganizationMembership", {partyId: owned, organizationPartyId: orgId}),
+            applicant: result(S + "store#OrganizationMembership", {partyId: applicant, organizationPartyId: orgId}),
+            contact: result(S + "create#StaffAccount", {
+                partyId: contact,
+                emailAddress: "sid.known@example.com",
+                organizationPartyId: orgId,
+                bundleGroupIdList: ["SID_BUNDLE"],
+                sendReset: false
+            })
+        }))
+    },
+    then({owned, applicant, contact}) {
+        owned.applied == true
+        applicant.applied == true
+        contact.applied == true
+        contact.userId != null
+    }
+})
+
 feature(
     "bounded delegation: an account holding a sealed permission the operator lacks, one in a group a wider administrator assigns, or a site identity, is refused (review R1, R2)",
     {

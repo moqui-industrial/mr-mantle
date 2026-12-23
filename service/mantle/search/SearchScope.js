@@ -263,6 +263,139 @@ function hideClauses(type) {
     return []
 }
 
+// ===== amounts =====
+// The indexed fields that hold amounts not every finder of a record is shown, each with the trusted clause of the documents it
+// is shown of to the user, or null for none of them; a field the user reads in every document is not in it, and {} is no limit.
+// An order's total goes by the side of the order (order/OrderAmounts.js), an invoice's totals by the side of the invoice
+// (AccountingPolicy.js capabilities), and a product's prices, sales prices and suppliers' in one list which does not say whose
+// each is, are for a reader of both (PriceResolver.js).
+function withheldFields() {
+    const has = permission => ec.resource.script("component://mr-mantle/service/mantle/product/ProductAccess.js").has(permission)
+    let internalIds = null
+    // the clause of a side: the party of it is an internal organization
+    const ofSide = name => {
+        internalIds ??= Array.from(
+            ec.entity
+                .find("mantle.party.PartyRole")
+                .condition("roleTypeId", "OrgInternal")
+                .selectField("partyId")
+                .disableAuthz()
+                .useCache(true)
+                .list()
+        ).map(row => row.partyId)
+        return {field: {name, op: "in", values: internalIds}}
+    }
+    const out = {}
+    const bySide = (names, ours, theirs, ourField, theirField) => {
+        if (ours && theirs) return
+        for (const name of names) out[name] = ours ? ofSide(ourField) : theirs ? ofSide(theirField) : null
+    }
+    const order = ec.resource.script("component://mr-mantle/service/mantle/order/OrderAmounts.js").sidesRead()
+    bySide(["grandTotal"], order.sale, order.purchase, "parts.vendorPartyId", "parts.customerPartyId")
+    const finance = ec.resource.script("component://mr-mantle/service/mantle/ledger/AccountingPolicy.js").capabilities()
+    const books = finance.systemAdmin || finance.admin || finance.reportRead
+    bySide(["invoiceTotal", "unpaidTotal"], books || finance.arRead, books || finance.apRead, "fromPartyId", "toPartyId")
+    const salePrices = has("PRICE_VIEW") || has("PRICE_EDIT")
+    const supplierPrices = has("SUPPLIER_PRICE_VIEW") || has("SUPPLIER_PRICE_EDIT")
+    if (!salePrices || !supplierPrices) out.prices = null
+    return out
+}
+// The withheld field a name is of, itself or as its child list ("prices.price"), or null.
+const withheldName = (fields, name) => {
+    const root = String(name ?? "")
+        .replace(/^[+-]/, "")
+        .split(".")[0]
+    return Object.hasOwn(fields, root) ? root : null
+}
+// matches no document of any type
+const noDocument = {field: {name: "_document", op: "eq", value: ""}}
+
+// The caller's query (a query map, or a query string) held to what the user is shown (withheldFields): words match by the
+// other fields alone, so that a number finds no order by its total, and a clause that names a withheld field matches only in
+// the documents the field is shown of. Such a clause tests the value and does not score, so the order of the hits does not tell
+// it either. A name with a wildcard names every field that fits it, so it matches nothing here.
+function withhold(query, fields) {
+    const names = Object.keys(fields)
+    if (!names.length || query == null || query === "match_all") return query
+    if (typeof query === "string") return withhold(ec.search.parseQuery(query), fields)
+    const keys = Object.keys(query)
+    // not a query: the search says so
+    if (keys.length !== 1 || query[keys[0]] == null) return query
+    const kind = keys[0]
+    const body = query[kind]
+    const held = (name, clause) => {
+        if (/[*?]/.test(String(name))) return noDocument
+        const field = withheldName(fields, name)
+        return !field ? clause : fields[field] ? {bool: {all: [clause, fields[field]]}} : noDocument
+    }
+    const each = list => (list == null ? null : [].concat(list).map(item => withhold(item, fields)))
+    if (kind === "lucene") return withhold(String(body), fields)
+    if (kind === "bool") return {bool: {...body, all: each(body.all), any: each(body.any), none: each(body.none)}}
+    if (kind === "boost") return {boost: {...body, query: withhold(body.query, fields)}}
+    if (kind === "field") return held(body.name, query)
+    if (kind === "child")
+        return withheldName(fields, body.path) ? held(body.path, query) : {child: {...body, query: withhold(body.query, fields)}}
+    if (!["text", "near", "fuzzy"].includes(kind)) return query
+    // a fuzzy query with no fields is of the title
+    if (body.fields == null && kind === "fuzzy") return query
+    if (body.fields == null || body.fields === "all" || body.fields === "*") return {[kind]: {...body, fields: {not: names}}}
+    if (body.fields.not) return {[kind]: {...body, fields: {not: names.concat(body.fields.not)}}}
+    const asked = [].concat(body.fields)
+    const others = asked.filter(name => held(name, true) === true)
+    const any = others.length ? [{[kind]: {...body, fields: others}}] : []
+    if (kind === "text") {
+        const op = {prefix: "prefix", wildcard: "wildcard", contains: "wildcard"}[body.match] || "eq"
+        const value = body.match === "contains" ? "*" + body.terms + "*" : body.terms
+        for (const name of asked) if (withheldName(fields, name)) any.push(held(name, {field: {name, op, value}}))
+    }
+    return any.length === 1 ? any[0] : any.length ? {bool: {any}} : noDocument
+}
+
+// What a search answers the user of those amounts, asked once for a search (fields: what is withheld, withheldFields):
+// withhold(query), heldSearch(asked) and shown(type, id, document).
+function amountScope(fields = withheldFields()) {
+    const names = Object.keys(fields)
+    let orders = null
+    // What a caller asks of search#DataDocuments ({queryString, query, nestedQueryMap, orderByFields, highlightFields}) held to
+    // what the user is shown: the same map when nothing is withheld, else its query as one query map, found by words, and not
+    // sorted or marked by a withheld field. Text that does not parse is left as it is: the search answers that it does not.
+    function heldSearch(asked) {
+        if (!names.length) return asked
+        const all = []
+        try {
+            all.push(ec.search.parseQuery(asked.queryString))
+            for (const [path, nested] of Object.entries(asked.nestedQueryMap || {})) {
+                const inner = ec.search.elasticQuery(nested)
+                all.push(path && path !== "null" ? {child: {path, query: inner}} : inner)
+            }
+        } catch (error) {
+            return asked
+        }
+        if (asked.query) all.push(asked.query)
+        const others = list => (list ? Array.from(list).filter(name => !withheldName(fields, name)) : null)
+        return {
+            ...asked,
+            queryString: "*:*",
+            query: withhold({bool: {all}}, fields),
+            nestedQueryMap: null,
+            orderByFields: others(asked.orderByFields),
+            highlightFields: others(asked.highlightFields),
+            retrieval: "lexical"
+        }
+    }
+    // A document of the index as the user is shown it: an order without its total and currency when they are not shown to them
+    // (order/OrderAmounts.js), a product without its prices when those are withheld.
+    function shown(type, id, document) {
+        const without = dropped => Object.fromEntries(Object.entries(document).filter(([name]) => !dropped.includes(name)))
+        if (type === "MantleOrder" && document.grandTotal != null) {
+            orders ??= ec.resource.script("component://mr-mantle/service/mantle/order/OrderAmounts.js").reader()
+            if (!orders.shown(document.orderId || id)) return without(["grandTotal", "currencyUomId"])
+        }
+        return type === "MantleProduct" && Object.hasOwn(fields, "prices") ? without(["prices"]) : document
+    }
+    return {withhold: query => withhold(query, fields), heldSearch, shown}
+}
+
 ;({
     scopes,
     scopeOf,
@@ -276,5 +409,6 @@ function hideClauses(type) {
     recordSeen,
     financeHidden,
     keepPage,
-    hideClauses
+    hideClauses,
+    amountScope
 })

@@ -114,9 +114,11 @@ write-offs (`ItemPromptDiscount`, `ItemWriteOff`) on an explicit account. Confir
 
 The `apply#*` services lock the organization and both documents, and refuse for every caller an application dated
 before a document's posting, an internal transfer, a gateway authorization or held gateway cash, and an amount finer
-than the currency. `unapply#PaymentApplication` refuses the application that funds a completed refund, and leaves
-`Invoice.paidDate` as it was. `PostingGuard`, inside `post#AcctgTrans` and the apply and unapply services, checks the
-periods, locks, source postings and accounts.
+than the currency. A person's own call of them (Marble, REST) needs what `update#Payment` asks of each payment
+(`PaymentRuns.js` `personPayments`), or for a payment to an invoice the edit permission of the invoice's side, as
+`apply#Settlement` does (`personApply`). `unapply#PaymentApplication` refuses the application that funds a completed
+refund, and leaves `Invoice.paidDate` as it was. `PostingGuard`, inside `post#AcctgTrans` and the apply and unapply
+services, checks the periods, locks, source postings and accounts.
 
 **Payments.** `find#Payments` lists the organization's payments by queue (incoming, outgoing, to validate,
 unapplied, refunds, transfers, all) with their application balances; the unapplied queue leaves out transfers.
@@ -977,7 +979,9 @@ Accounting's customer and supplier pages are the PASS Billing and Supplier apps 
   per requester) and `check#AccessCapability` (a token's record within its scope, or a record whose outside party the
   signed-in user holds a contact grant for, on that organization's app; anything else NotFound). `invite#Contact` makes a
   PASS invitation bound to an app and an outside organization; `redeem#Invitation` then gives the account's party an
-  `ExternalAccessContact` grant for that organization, app and party, with no user group. Every token lookup counts
+  `ExternalAccessContact` grant for that organization, app and party, with no user group. `find#Contacts` lists a party's
+  grants in effect and `end#Contact` ends one with the links its contact made, both with the invitation's permission; the end
+  of the person's contact relationship to the party ends it too (`ExternalAccess.eecas.xml`). Every token lookup counts
   against the requester's limit (the framework's `requesterKey`) before it is made. A new pay link revokes the earlier
   ones its issuer kind made (`issuerKind`: the organization's, or a contact's).
 - **Site apps.** `public/PublicApps.js` lists the apps a site may mount; Billing and Supplier take an internal
