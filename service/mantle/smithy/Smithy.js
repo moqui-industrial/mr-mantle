@@ -865,8 +865,10 @@ methods.getCompare = p => {
         withDiffs: flag(p.withDiffs),
         ...(flag(p.withDiffs) ? diffAsk(p.path || null, lineWindow(p)) : {}),
         // a trial merge only when the page asks for it
-        checkMergeable: flag(p.checkMergeable)
+        checkMergeable: flag(p.checkMergeable),
+        ...reviews.forVisitor()
     })
+    reviews.refuseBusy(compared.problem)
     if (/^GitNotInNetwork: /.test(text(compared.problem))) invalid("Those repositories are not forks of one repository")
     const out = compared.out
     if (compared.problem != null || !out.headCommitId || !out.baseCommitId) missing()
@@ -904,6 +906,8 @@ methods.getCompare = p => {
         openMergeRequestNum: open?.mergeRequestNum ?? null
     }
 }
+// how long the comparisons of one list of branches may take in all
+const REF_COMPARE_MS = 5000
 methods.findRefs = p => {
     const r = core.repository(p.repositoryId, p.siteId)
     if (p.refType && !["branch", "tag"].includes(p.refType)) invalid("refType must be branch or tag")
@@ -941,18 +945,27 @@ methods.findRefs = p => {
                   .map(request => [request.sourceRef, request.mergeRequestNum])
             : []
     )
+    // how far a branch is from the default one is left out (null) where the host has no answer now, and for the branches
+    // left when the list's time is up, so the list shows whatever its comparisons cost
+    const until = Date.now() + REF_COMPARE_MS
+    let comparing = true
+    const distance = ref => {
+        if (!comparing || Date.now() >= until) return null
+        const {out, problem} = reviews.hosted(core.GIT + "get#GitCompare", {
+            repositoryId: p.repositoryId,
+            base: defaultBranch,
+            head: ref.refName,
+            withFiles: false,
+            ...reviews.forVisitor()
+        })
+        // none free now: the branches after it are not asked for either
+        if (reviews.busy(problem)) comparing = false
+        return problem == null && out.headCommitId ? out : null
+    }
     return {
         defaultBranch,
         refList: shown.slice(pg.offset, pg.offset + pg.limit).map(ref => {
-            const compared =
-                detailed && ref.shortName !== defaultBranch
-                    ? git("get#GitCompare", {
-                          repositoryId: p.repositoryId,
-                          base: defaultBranch,
-                          head: ref.refName,
-                          withFiles: false
-                      })
-                    : null
+            const compared = detailed && ref.shortName !== defaultBranch ? distance(ref) : null
             return {
                 name: ref.shortName,
                 refType: ref.refType,

@@ -82,6 +82,13 @@ kit => {
     }
     /* A read of the git host that may have nothing to say (a commit no ref reaches now): its answer, or {}. */
     const soft = (name, parameters) => hosted(GIT + name, parameters).out
+    /* A comparison for a visitor takes one of the few the host makes for visitors at once (get#GitCompare forVisitor). */
+    const forVisitor = () => (core.actor().userId ? {} : {forVisitor: true})
+    /* Whether the host refused a comparison because all of those are taken. */
+    const busy = problem => /^GitBusy: /.test(text(problem))
+    const refuseBusy = problem => {
+        if (busy(problem)) fail("Tarpit", "rateLimited: Other comparisons are being made for visitors; try again in a moment, or sign in")
+    }
     const forumOps = () => ec.resource.script("component://mr-mantle/service/mantle/forum/Forum.js")
     /* An account by its profile, when the caller is shown that profile. */
     function profileView(siteId, partyId) {
@@ -527,13 +534,15 @@ kit => {
         return out
     }
     /* What a merge request changes, as the host compares it (a hidden one's head is read for those who see it). */
-    function diffOf(mr, withDiffs, path, part) {
+    function diffOf(mr, withDiffs, path, part, visitor) {
         const {out, problem} = hosted(REVIEW + "get#MergeRequestDiff", {
             mergeRequestId: mr.mergeRequestId,
             withDiffs,
             // no more than the page shows: one file's diff (or a part of it), or a page's bounded, as hunks
-            ...(withDiffs ? kit.diffAsk(path || null, part) : {})
+            ...(withDiffs ? kit.diffAsk(path || null, part) : {}),
+            ...(visitor || {})
         })
+        refuseBusy(problem)
         if (problem != null) missing()
         return out
     }
@@ -565,7 +574,7 @@ kit => {
             }
         }
         const withDiffs = flag(p.withDiffs)
-        const diff = diffOf(mr, withDiffs, p.path, kit.lineWindow(p))
+        const diff = diffOf(mr, withDiffs, p.path, kit.lineWindow(p), forVisitor())
         const files = Array.from(diff.fileList || [])
         if (p.path && !files.some(file => file.path === p.path)) missing()
         const diffs = kit.boundedDiffs(withDiffs ? files : [], p.path || null)
@@ -1760,6 +1769,9 @@ kit => {
         heldRequest,
         hosted,
         soft,
+        forVisitor,
+        busy,
+        refuseBusy,
         ensure,
         handleEvent,
         syncHidden,
