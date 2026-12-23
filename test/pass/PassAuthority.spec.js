@@ -276,17 +276,41 @@ feature("a registered client's sign-in has a code sent to a factor it was offere
             const sent = code(), again = code()
             ec.factory.waitWorkerPoolEmpty(50)
             // its own only: in a full run a mail that an earlier spec left to a worker may arrive now
-            const own = capture.getMessages().filter(row => Array.from(row.toList).includes("paspec.mail@example.test"))
-            const mails = own.length, mail = own.at(-1)
+            const own = () => capture.getMessages().filter(row => Array.from(row.toList).includes("paspec.mail@example.test"))
+            const mails = own().length, mail = own().at(-1)
             const done = action("challenge", {code: mail?.body.match(/code is: (\d{6})/)?.[1]})
-            return {nobody, started, sent, again, mails, to: Array.from(mail?.toList || []), done}
+            // the signed-in visitor's own forms: each call by the delegation, with no session of the authority's kept between
+            const by = (credential, name, input) => {
+                logout()
+                ec.web.renewSession()
+                return handle({operation: "account." + name, input, clientId: CLIENT, clientVerified: true, delegation: credential})
+            }
+            const credential = done.result.credential
+            const offered = by(credential, "security", {action: "factors"})
+            sys(() => ec.entity.find("moqui.security.UserAuthcFactor").condition({userId, factorTypeEnumId: "UafSingleUse"}).list()
+                .forEach(row => { row.set("fromDate", Date.now() - 60000); row.update() }))
+            by(credential, "code", {factorId: "PASPEC_MAIL_1"})
+            ec.factory.waitWorkerPoolEmpty(50)
+            const formCode = own().at(-1)?.body.match(/code is: (\d{6})/)?.[1]
+            // another sign-in of the account, at the same site
+            const other = sys(() => {
+                logout()
+                ec.user.internalLoginUser("paspec.mail")
+                return call("org.moqui.public.AccountServices.issue#Delegation", {input: {siteId: SITE, clientId: CLIENT,
+                    clientSecret: "pass-authority-spec-secret"}}).result.credential
+            })
+            const fresh = "Granite-willow-73!"
+            const change = held => by(held, "security",
+                {action: "password", oldPassword: "Harbour-quartz-62!", newPassword: fresh, newPasswordVerify: fresh, code: formCode})
+            const elsewhere = change(other), changed = change(credential)
+            return {nobody, started, sent, again, mails, to: Array.from(mail?.toList || []), done, offered, other, elsewhere, changed}
         } finally {
             capture.reset()
             mailFrom(templateFrom)
             logout()
         }
     },
-    then({nobody, started, sent, again, mails, to, done}) {
+    then({nobody, started, sent, again, mails, to, done, offered, other, elsewhere, changed}) {
         started.result.authenticated == false
         started.result.secondFactorRequired == true
         started.result.sendableFactors == [{factorId: "PASPEC_MAIL_1", factorTypeEnumId: "UafEmail", address: "p•••@example.test"}]
@@ -297,6 +321,10 @@ feature("a registered client's sign-in has a code sent to a factor it was offere
         to == ["paspec.mail@example.test"]
         done.result.authenticated == true
         done.result.credential.length == 64
+        offered.result.sendableFactors == started.result.sendableFactors
+        other.length == 64
+        !elsewhere.result?.updateSuccessful
+        changed.result.updateSuccessful == true
     }
 })
 // OWASP ASVS 5.0.0 7.5.2 (mr-pass docs/ASVS-Matrix.md): the account's web session here and its sign-ins at a remote frontend are
