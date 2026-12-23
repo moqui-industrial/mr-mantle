@@ -446,6 +446,8 @@ function convertApplication(p) {
     return {converted: true, exchangeAmount: exchange ? exchange.amount : toDecimal(0)}
 }
 function csv(text) {
+    // an exported cell's apostrophe before a formula character comes off
+    const {unguarded} = ec.resource.script("component://mr-mantle/service/mantle/product/CatalogCsv.js")
     const result = [],
         row = []
     let value = "",
@@ -461,10 +463,10 @@ function csv(text) {
             else value += ch
         } else if (ch === '"' && !value) quoted = true
         else if (ch === ",") {
-            row.push(value)
+            row.push(unguarded(value))
             value = ""
         } else if (ch === "\n") {
-            row.push(value.replace(/\r$/, ""))
+            row.push(unguarded(value.replace(/\r$/, "")))
             if (row.some(v => v !== "")) result.push(row.slice())
             row.length = 0
             value = ""

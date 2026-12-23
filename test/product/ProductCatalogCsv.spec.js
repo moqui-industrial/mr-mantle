@@ -37,7 +37,8 @@ feature("catalog report CSV quotes values and prevents spreadsheet formulas in u
         data.includes("'=HYPERLINK")
         data.includes('"one, two"')
         const parsed = csv().parse(data)
-        parsed.rows[0].sourceValues.code.startsWith("'=")
+        // read back, the text is what was exported
+        parsed.rows[0].sourceValues.code == '=HYPERLINK("example")'
     }
 })
 feature("CSV uploads reject malformed UTF-8 instead of storing replacement characters", {

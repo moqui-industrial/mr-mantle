@@ -891,8 +891,14 @@ feature("an 855 reports a changed quantity and a cancelled line (AC with IQ and 
         call("mantle.order.OrderServices.update#OrderItem", {
             orderId: doc.orderId,
             orderItemSeqId: items[0].orderItemSeqId,
-            quantity: 4,
+            quantity: 5,
             unitAmount: 10
+        })
+        // one more of the first line cancelled: 4 left, as the second line's cancel leaves none
+        call("mantle.order.OrderServices.cancel#OrderItem", {
+            orderId: doc.orderId,
+            orderItemSeqId: items[0].orderItemSeqId,
+            cancelQuantity: 1
         })
         call("mantle.order.OrderServices.cancel#OrderItem", {orderId: doc.orderId, orderItemSeqId: items[1].orderItemSeqId})
         call("mantle.order.OrderServices.approve#Order", {orderId: doc.orderId})

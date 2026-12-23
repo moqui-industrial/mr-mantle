@@ -155,6 +155,9 @@ spec({
             [productA, 4, 20],
             [productB, 2, 10]
         ])
+        // productB's two were unpacked and packed again: the issuance keeps the two put back beside the two sent
+        const repacked = rows("mantle.product.issuance.AssetIssuance", {orderId: ids.orderId, productId: productB})[0]
+        svc("update#mantle.product.issuance.AssetIssuance", {assetIssuanceId: repacked.assetIssuanceId, quantityCancelled: 2})
     },
     setup() {
         ec.artifactExecution.disableAuthz()

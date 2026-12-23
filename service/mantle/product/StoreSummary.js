@@ -38,11 +38,7 @@ const redactPairs = pairs =>
 const row = (item, value, state) => ({item: text(item), value: text(value), state: text(state)})
 
 // ===== the export =====
-function csvCell(value) {
-    let cell = value == null ? "" : String(value)
-    if (/^[=+\-@\t\r]/.test(cell)) cell = "'" + cell
-    return /[",\n\r]/.test(cell) ? '"' + cell.replace(/"/g, '""') + '"' : cell
-}
+const {cell: csvCell} = ec.resource.script("component://mr-mantle/service/mantle/product/CatalogCsv.js")
 function csvOf(summary) {
     const lines = [
         ["Store configuration summary", summary.store.storeName + " (" + summary.store.productStoreId + ")"],

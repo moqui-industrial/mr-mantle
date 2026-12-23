@@ -470,6 +470,18 @@ const batchPath = operationKey => String(operationKey).replace(/^@scoped:/, "")
 // A link a customer's page writes to an href (a tracking link, an event's join link): an https address with no quote, space
 // or angle bracket, else null (SEC-PSF-84).
 const httpsUrl = value => (/^https:\/\/[^\s"'<>]+$/i.test(String(value || "")) ? String(value) : null)
+// Whether a state or province a customer entered for an address goes with its country: one of the country's own (its GAT_REGIONS
+// rows). A country with none on file takes any that is not another country's; a US territory entered as the country (PRI) takes
+// its own US state (USA_PR, the same two-letter code). Leave it out for an address without a state.
+function regionOfCountry(geoId, countryGeoId) {
+    const region = one("moqui.basic.Geo", {geoId})
+    if (!region || region.geoTypeEnumId === "GEOT_COUNTRY") return false
+    const some = match => rows("moqui.basic.GeoAssoc", {geoAssocTypeEnumId: "GAT_REGIONS", ...match}).length > 0
+    if (some({geoId: countryGeoId, toGeoId: geoId})) return true
+    if (some({geoAssocTypeEnumId: "GAT_GROUP_MEMBER", geoId: "USTR", toGeoId: geoId}))
+        return region.geoCodeAlpha2 === one("moqui.basic.Geo", {geoId: countryGeoId})?.geoCodeAlpha2
+    return !some({geoId: countryGeoId}) && !some({toGeoId: geoId})
+}
 function previous(op) {
     return op.old ? Object.assign(json(op.old.resultJson, {}), {alreadyApplied: true}) : null
 }
@@ -534,5 +546,6 @@ function previous(op) {
     previous,
     claimBatch,
     batchPath,
-    httpsUrl
+    httpsUrl,
+    regionOfCountry
 })

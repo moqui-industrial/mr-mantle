@@ -561,7 +561,8 @@ feature("the issued share splits by what took the stock: 99 sold to cost of good
         })
         product("P13_SPLIT", null)
         const r = receive("P13_SPLIT", 100, 1)
-        issue(r.assetId, "P13_SPLIT", 99)
+        // 99 sold: the 5 more that were put back are not issued
+        issue(r.assetId, "P13_SPLIT", 99, {quantityCancelled: 5})
         issue(r.assetId, "P13_SPLIT", 1, {workEffortId: "P13_RUN"})
         const posted = postLanded(landed(freightBill(100), [r.assetReceiptId]), "P13-SPLIT")
         return {lines: debits(posted.acctgTransId)}
@@ -594,7 +595,7 @@ feature("stock transferred to another facility keeps its on-hand share there (F2
             toPartyId: f.org,
             statusId: "ShipDelivered"
         }).shipmentId
-        issue(r.assetId, "P13_MOVED", 4, {shipmentId})
+        issue(r.assetId, "P13_MOVED", 4, {shipmentId, quantityCancelled: 2})
         const moved = receive("P13_MOVED", 4, 3, {shipmentId, facilityId: "ACCT_P13_WH2"})
         const review = landed(freightBill(20), [r.assetReceiptId])
         postLanded(review, "P13-MOVED")

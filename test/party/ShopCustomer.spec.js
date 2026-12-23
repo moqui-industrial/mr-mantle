@@ -379,6 +379,51 @@ feature("reorder rebuilds the lines in a cart at today's price; addresses are th
     }
 })
 
+// OWASP ASVS 5.0.0 2.2.3 (mr-pass docs/ASVS-Matrix.md): an address's state is one of its country (EntityLib.js regionOfCountry).
+// Does not prove: that the city, the postal code or the street is a real one of that state.
+feature("v5.0.0-2.2.3: an address's state is one of the country chosen; one without a state, or a country with none on file, is taken", {
+    when() {
+        const saved = []
+        const store = (stateProvinceGeoId, countryGeoId) => {
+            const out = op(ids.buyer, A + "store#Address", {
+                address1: "5 Region Road", city: "Springfield", postalCode: "62701", stateProvinceGeoId, countryGeoId
+            })
+            if (out.result) saved.push(out.result.contactMechId)
+            return out
+        }
+        const answers = {
+            own: store("USA_IL", "USA"),
+            other: store("CAN_ON", "USA"),
+            otherWay: store("USA_IL", "CAN"),
+            unknown: store("USA_ZZ", "USA"),
+            country: store("CAN", "USA"),
+            none: store("", "CAN"),
+            noneOnFile: store("", "FRA"),
+            stale: store("USA_IL", "FRA"),
+            territory: store("USA_PR", "PRI"),
+            notItsOwn: store("USA_GU", "PRI"),
+            notTerritory: store("USA_NY", "PRI")
+        }
+        for (const contactMechId of saved) op(ids.buyer, A + "end#Address", {contactMechId})
+        return answers
+    },
+    then(r) {
+        // the controls: a state of the country, and addresses without one
+        !!r.own.result?.contactMechId
+        !!r.none.result?.contactMechId
+        !!r.noneOnFile.result?.contactMechId
+        // a US territory chosen as the country, with its US state
+        !!r.territory.result?.contactMechId
+        r.other.error.includes("VALUE_INVALID[stateProvinceGeoId]")
+        r.otherWay.error.includes("VALUE_INVALID[stateProvinceGeoId]")
+        r.unknown.error.includes("VALUE_INVALID[stateProvinceGeoId]")
+        r.country.error.includes("VALUE_INVALID[stateProvinceGeoId]")
+        r.stale.error.includes("VALUE_INVALID[stateProvinceGeoId]")
+        r.notItsOwn.error.includes("VALUE_INVALID[stateProvinceGeoId]")
+        r.notTerritory.error.includes("VALUE_INVALID[stateProvinceGeoId]")
+    }
+})
+
 feature("an account's address and card setup posts count against its requester (SEC-PSS-67)", {
     when() {
         // a requester of this feature's own, filled to the limit for this window (record#Attempt's bucket, Account.js)

@@ -294,6 +294,10 @@ feature(
                 description: "Rewound motor on the bench",
                 userId: state.tech
             }).workEffortContentId
+            // one more ordered and cancelled again: one is left to accept
+            const line = {orderId: state.orderId, orderItemSeqId: state.orderItemSeqId}
+            call("mantle.order.OrderServices.update#OrderItem", Object.assign({quantity: 2, unitAmount: 480}, line))
+            call("mantle.order.OrderServices.cancel#OrderItem", Object.assign({cancelQuantity: 1}, line))
             const techAccepts = as(state.tech, S + "accept#MaintenanceService", {
                 workEffortId: state.work,
                 orderId: state.orderId,
@@ -343,7 +347,9 @@ feature(
                 "OctServiceEvidence"
             item.statusId != "ItemCompleted"
             read.orderLines.find(row => row.orderId == state.orderId).acceptedText == "1"
+            read.orderLines.find(row => row.orderId == state.orderId).quantityText == "1"
             order.maintenanceOrder.items[0].workEffortId == state.work
+            order.maintenanceOrder.items[0].quantityText == "1"
         }
     }
 )

@@ -608,6 +608,12 @@ feature("cancel refuses without a reason and cancels with one; clone makes a new
     when() {
         const orderId = state.draftId
         const noReason = run(state.buyer, P + "cancel#PurchaseOrder", {orderId})
+        // 4 of the line's 9 cancelled: the copy asks for the 5 left, with nothing of its own cancelled
+        call(O + "cancel#OrderItem", {
+            orderId,
+            orderItemSeqId: rows("mantle.order.OrderItem", {orderId})[0].orderItemSeqId,
+            cancelQuantity: 4
+        })
         const cloned = run(state.buyer, P + "clone#PurchaseOrder", {orderId})
         const totalOf = id => String(one(ORDER, {orderId: id}).grandTotal)
         const ordered = totalOf(orderId)
@@ -629,14 +635,16 @@ feature("cancel refuses without a reason and cancels with one; clone makes a new
                 ])
             ),
             clonedStatus: statusOf(cloned.orderId),
-            clonedLines: rows("mantle.order.OrderItem", {orderId: cloned.orderId}).length
+            clonedLines: rows("mantle.order.OrderItem", {orderId: cloned.orderId})
         }
     },
     then({noReason, cloned, cancelled, again, placed, totals, quantities, clonedStatus, clonedLines}) {
         noReason.error.includes("REASON_REQUIRED")
         cloned.error == ""
         clonedStatus == "OrderOpen"
-        clonedLines == 1
+        clonedLines.length == 1
+        clonedLines[0].quantity == 5
+        clonedLines[0].quantityCancelled == null
         cancelled.error == ""
         cancelled.statusId == "OrderCancelled"
         again.error == "" && placed.error == ""

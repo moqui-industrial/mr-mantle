@@ -84,7 +84,9 @@ headerCells.forEach((header, index) => {
     if (!indexesOf[header]) { indexesOf[header] = []; names.push(header) }
     indexesOf[header].push(index)
 })
-const dataRecords = nonEmpty.slice(1)
+// an exported cell's apostrophe before a formula character comes off
+const {unguarded} = ec.resource.script("component://mr-mantle/service/mantle/product/CatalogCsv.js")
+const dataRecords = nonEmpty.slice(1).map((record) => record.map((value) => unguarded(String(value))))
 rowCount = dataRecords.length
 
 // ===== presets: Jira, Redmine and GitHub issues exports, and a generic match by header words

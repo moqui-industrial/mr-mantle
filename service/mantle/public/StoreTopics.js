@@ -432,7 +432,7 @@ function checkoutOfCode(siteId, code) {
     if (!match) return null
     const checkout = one(C, {storeCheckoutId: match[1]})
     if (!ownership.owned(checkout) || checkout.siteId !== siteId || !checkout.optInCodeHash) return null
-    if (checkout.optInCodeHash !== ec.user.singleUseCodeHash(value)) return null
+    if (!System.secretEquals(ec.user.singleUseCodeHash(value), checkout.optInCodeHash)) return null
     if (ms(ec.user.nowTimestamp) - (ms(checkout.optInCodeDate) ?? 0) > limits.confirmDays * 86400000) return null
     return checkout
 }

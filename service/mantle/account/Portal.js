@@ -391,7 +391,7 @@ function getPaymentResult(p) {
         const settledLongAgo = row.settledDate && Date.now() - lib.ms(row.settledDate) > RETURN_READ_MS
         if (
             row.siteId !== p.siteId ||
-            row.returnKeyHash !== ec.user.singleUseCodeHash(String(returnToken)) ||
+            !System.secretEquals(ec.user.singleUseCodeHash(String(returnToken)), row.returnKeyHash) ||
             record?.organizationPartyId !== organizationPartyId ||
             settledLongAgo
         )
