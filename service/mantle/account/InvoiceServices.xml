@@ -1801,6 +1801,11 @@ along with this software (see the LICENSE.md file). If not, see
 
     <!-- hemp: mr-mantle:process/BillApprovedTime -->
     <service verb="create" noun="ProjectInvoiceItems">
+        <description>A project's time billed to its client (RaprClient), with its expenses, or a worker's time billed to its vendor
+            (RaprVendor), on a new invoice or a draft given. A person's call needs a project the user sees (PROJECT_UNAVAILABLE),
+            RECEIVABLE_EDIT or PAYABLE_EDIT in the organization that bills it, and a draft between the same parties; one's own
+            time, and the workers' time of one who manages money and the project, need no such permission. Mantle's services
+            beneath check their own.</description>
         <in-parameters>
             <parameter name="invoiceId"><description>If specified add item(s) to this Invoice. If empty an Invoice will be created.</description></parameter>
             <parameter name="workEffortId" required="true"/>
@@ -1845,6 +1850,8 @@ along with this software (see the LICENSE.md file). If not, see
             </entity-find>
             <set field="billFromWep" from="billFromList?.length ? billFromList[0] : null"/>
             <set field="vendorPartyId" from="billFromWep?.partyId"/>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/TimeBillingAccess.js').requireBilling({workEffortId,
+                organizationPartyId:vendorPartyId, workerPartyId, ratePurposeEnumId, invoiceId})</script>
 
             <if condition="workerPartyId">
                 <entity-find-one entity-name="mantle.party.PartyDetail" value-field="workerParty">
@@ -2030,6 +2037,8 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <service verb="create" noun="WorkerInvoiceItems">
+        <description>A worker's time billed to an organization, on a new invoice or a draft given. A person's call as
+            create#ProjectInvoiceItems for a worker: PAYABLE_EDIT in the organization, or one's own time on a project.</description>
         <in-parameters>
             <parameter name="workerPartyId" required="true"/>
             <parameter name="vendorPartyId" required="true"><description>Matches TimeEntry.vendorPartyId, a Project Vendor or Employer</description></parameter>
@@ -2042,6 +2051,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="timesheetId"><description>If specified get TimeEntry records constrained on it.</description></parameter>
         </in-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/TimeBillingAccess.js').requireBilling({workEffortId,
+                organizationPartyId:vendorPartyId, workerPartyId, ratePurposeEnumId:'RaprVendor', invoiceId})</script>
             <entity-find-one entity-name="mantle.party.PartyDetail" value-field="workerParty">
                 <field-map field-name="partyId" from="workerPartyId"/></entity-find-one>
             <!-- is worker an employee? -->
@@ -2087,6 +2098,9 @@ along with this software (see the LICENSE.md file). If not, see
 
     <!-- InvoiceItems based on TimeEntry -->
     <service verb="create" noun="TimeEntryInvoiceItems">
+        <description>The lines of time entries on an invoice. A person's call needs a draft invoice the user may change
+            (InvoiceWorkflowLib.writeInvoice), whose organization's time alone is billed, and a project the user sees when one is
+            given.</description>
         <in-parameters>
             <parameter name="invoiceId" required="true"/>
             <parameter name="workEffortId"><description>If specified filter TimeEntry query by the specified WorkEffort and all WorkEfforts matching on rootWorkEffortId (for projects, etc) or parentWorkEffortId</description></parameter>
@@ -2118,6 +2132,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="invoiceItemCreatedCount" type="Long"/>
         </out-parameters>
         <actions>
+            <set field="billingAccess" value="component://mr-mantle/service/mantle/account/TimeBillingAccess.js"/>
+            <set field="vendorPartyId" from="ec.resource.script(billingAccess).requireEntryBilling({invoiceId, workEffortId, vendorPartyId, ratePurposeEnumId})"/>
             <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="workEffort"/>
             <entity-find-one entity-name="mantle.party.PartyDetail" value-field="workerParty">
                 <field-map field-name="partyId" from="workerPartyId"/></entity-find-one>
@@ -2161,6 +2177,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="vendorPartyId" ignore-if-empty="true" or-null="true"/>
                 <order-by field-name="fromDate"/>
             </entity-find>
+            <if condition="vendorPartyId &amp;&amp; !workEffortId">
+                <set field="timeEntryList" from="ec.resource.script(billingAccess).billedBy(timeEntryList, vendorPartyId)"/></if>
             <!-- approvedOnly: the entries whose timesheet is approved -->
             <if condition="approvedOnly">
                 <set field="candidateSheetIds" from="Array.from(new Set(Array.from(timeEntryList).map((te) => te.timesheetId).filter((id) => id)))"/>

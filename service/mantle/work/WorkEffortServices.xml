@@ -70,6 +70,10 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <service verb="clone" noun="WorkEffort">
+        <description>A copy of a work effort, with its items when deepClone is true. A person's call copies one the user sees
+            (RECORD_UNAVAILABLE): a project by get#ProjectAccess, a template by get#ProjectTemplates, a task by get#TaskAccess, an
+            event by check#EventAccess and a production run by its organization. Notes and restricted items the user may not see
+            are not copied. Mantle's services beneath check their own.</description>
         <in-parameters>
             <parameter name="workEffortId"><description>The new workEffortId unless no baseWorkEffortId is specified then this is
                 the base and a sequenced ID will be generated for the new ID</description></parameter>
@@ -105,6 +109,8 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- a goal is People's, never copied as work (impl-people follow-up 2) -->
             <if condition="workEffort?.workEffortTypeEnumId == 'WetGoal' || workEffortTypeEnumId == 'WetGoal'">
                 <return error="true" message="GOAL_NOT_WORK: A goal is changed in Goals, not as work"/></if>
+            <set field="workAccess" value="component://mr-mantle/service/mantle/work/WorkAccess.js"/>
+            <if condition="!ec.resource.script(workAccess).requireBase(baseWorkEffortId)"><return/></if>
 
             <entity-set value-field="workEffort" include="nonpk" set-if-empty="false"/>
             <if condition="clearDates">
@@ -190,7 +196,7 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <if condition="copyNote"><script><![CDATA[
                 const notes = ec.resource.script('component://mr-mantle/service/mantle/record/RecordNotes.js')
-                for (const row of notes.list('mantle.work.effort.WorkEffort', baseWorkEffortId))
+                for (const row of notes.list('mantle.work.effort.WorkEffort', baseWorkEffortId).filter(notes.writerReader()))
                     notes.create('mantle.work.effort.WorkEffort', workEffortId, {body:row.body, subject:row.subject, contentType:row.contentType,
                         entryDate:row.entryDate, audienceEnumId:row.audienceEnumId || 'RecInternal', noteUserId:row.noteUserId || null,
                         fromPartyId:row.fromPartyId || null})
@@ -238,7 +244,7 @@ along with this software (see the LICENSE.md file). If not, see
 
                 <entity-find entity-name="mantle.work.effort.WorkEffort" list="childList">
                     <econdition field-name="parentWorkEffortId" from="baseWorkEffortId"/></entity-find>
-                <iterate list="childList" entry="child">
+                <iterate list="ec.resource.script(workAccess).copiedItems(childList)" entry="child">
                     <service-call name="mantle.work.WorkEffortServices.clone#WorkEffort"
                             in-map="Object.assign({}, subMap, {baseWorkEffortId:child.workEffortId, parentWorkEffortId:workEffortId})"/>
                 </iterate>
@@ -246,7 +252,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <econdition field-name="rootWorkEffortId" from="baseWorkEffortId"/>
                     <econdition field-name="parentWorkEffortId" operator="is-null"/>
                 </entity-find>
-                <iterate list="childList" entry="child">
+                <iterate list="ec.resource.script(workAccess).copiedItems(childList)" entry="child">
                     <service-call name="mantle.work.WorkEffortServices.clone#WorkEffort"
                             in-map="Object.assign({}, subMap, {baseWorkEffortId:child.workEffortId, parentWorkEffortId:null})"/>
                 </iterate>

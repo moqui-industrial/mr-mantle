@@ -297,13 +297,10 @@ function requirePersonReceive(shipmentId, facilityId, ownerPartyId) {
     const userScope = posting.scope()
     posting.facility(userScope, blank(facilityId) ? destination : facilityId)
     // an owner of the user's organizations, or one outside the install (a supplier's consignment stock, as Receive Item
-    // offers); another internal organization's is not the user's to name
-    if (
-        !blank(ownerPartyId) &&
-        !facilityScope.owns(userScope, ownerPartyId) &&
-        one("mantle.party.PartyRole", {partyId: ownerPartyId, roleTypeId: "OrgInternal"})
-    )
-        denied("RECORD_UNAVAILABLE", "Owner " + ownerPartyId + " is not available")
+    // offers), as receive#Asset takes it
+    ec.resource
+        .script("component://mr-mantle/service/mantle/product/StockScope.js")
+        .requireReceiptOwner(userScope.organizationPartyIds, ownerPartyId)
 }
 // cancel#Shipment's check for a person's call: one of the warehouse permissions of a shipment's work and a shipment of a
 // facility of the user's organizations (its first origin, else its last destination; a drop shipment, which passes through

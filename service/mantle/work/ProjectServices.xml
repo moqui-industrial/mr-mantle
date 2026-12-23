@@ -18,7 +18,9 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="clone" noun="Project">
         <description>Meant for copying projects setup as template for copy then use, but can be used for any project. The copy's
             task numbers (Project_KEY sequence) go on after the highest number copied from the base project, so a template
-            numbered from 1 gives a project numbered from 1; the copy is not a template unless isTemplate is Y.</description>
+            numbered from 1 gives a project numbered from 1; the copy is not a template unless isTemplate is Y. A person's call
+            copies one the user sees, or a template offered to the user's organizations (RECORD_UNAVAILABLE), as
+            clone#WorkEffort.</description>
         <in-parameters>
             <parameter name="baseWorkEffortId" required="true"/>
             <parameter name="workEffortId" required="true"><matches regexp="[A-Za-z0-9]{1,8}"
@@ -53,6 +55,8 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="workEffortId"/></out-parameters>
         <actions>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireBase(baseWorkEffortId)">
+                <return/></if>
             <!-- the copies keep the numbers after the key (BASE-12 becomes KEY-12): new tasks start after the highest -->
             <script><![CDATA[
                 lastTaskNum = 0
@@ -3521,6 +3525,8 @@ along with this software (see the LICENSE.md file). If not, see
             if (ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', workEffortId).one() != null) {
                 ec.message.addError(ec.resource.expand('The key ${workEffortId} is taken', '', {workEffortId})); return }
             if (baseWorkEffortId) {
+                // the base as clone#Project asks for a person's call
+                if (!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireBase(baseWorkEffortId)) return
                 const base = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', baseWorkEffortId).one()
                 if (base == null || base.workEffortTypeEnumId !== 'WetProject') { ec.message.addError(ec.resource.expand('Project ${baseWorkEffortId} not found', '', {baseWorkEffortId})); return }
                 ec.service.sync().name('mantle.work.ProjectServices.clone#Project').parameters({baseWorkEffortId: baseWorkEffortId, workEffortId: workEffortId,

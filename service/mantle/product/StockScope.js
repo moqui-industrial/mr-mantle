@@ -6,6 +6,7 @@
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
 const {one, denied} = lib
+const {blank} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const access = lib.access
 
 function scope() {
@@ -43,5 +44,195 @@ function facilityIds(userScope) {
 function requirePermission(permission) {
     if (!access.has(permission)) denied("PERMISSION_DENIED", permission + " is required")
 }
+const unavailable = (label, id) => denied("RECORD_UNAVAILABLE", label + " " + id + " is not available")
+// The owner stock is received for: one of the organizations (null for every one), or a party outside the install (a
+// supplier's consignment stock). Another internal organization's is not the user's to name.
+function requireReceiptOwner(organizationIds, ownerPartyId) {
+    if (blank(ownerPartyId) || facilityScope.owns({organizationPartyIds: organizationIds}, ownerPartyId)) return
+    if (one("mantle.party.PartyRole", {partyId: ownerPartyId, roleTypeId: "OrgInternal"}))
+        denied("RECORD_UNAVAILABLE", "Owner " + ownerPartyId + " is not available")
+}
+// A cost given by hand for a receipt needs financial read (ACCOUNTING_VIEW; COST_NOT_PERMITTED).
+function requireCostRead(cost) {
+    if (!blank(cost) && !access.has("ACCOUNTING_VIEW")) denied("COST_NOT_PERMITTED", "Setting a cost needs financial read")
+}
+function requireContainer(containerId, facilityOpen) {
+    const container = one("mantle.product.asset.Container", {containerId})
+    if (!container || (container.facilityId && !facilityOpen(container.facilityId))) unavailable("Container", containerId)
+}
+// receive#Asset's check for a person's call (a screen, REST, an app's service; EntityLib.personCall), asked when the owner is
+// known and before anything is written: STOCK_RECEIVE; the facility, and the asset, the container and the work effort when
+// named, of the user's organizations; the asset's own owner (correctableAsset), the owner (requireReceiptOwner) and a given cost (requireCostRead). Stock of a shipment,
+// an order or a return is received through its own receipt (RECEIPT_PATH), which a system administrator may still name here
+// (REST). Mantle's receipts beneath check their own, and a call with no user passes.
+const RECEIPT_SOURCES = ["shipmentId", "shipmentItemSourceId", "orderId", "returnId"]
+function requirePersonReceive(p) {
+    if (!lib.personCall()) return
+    requirePermission("STOCK_RECEIVE")
+    if (!access.systemAdmin() && RECEIPT_SOURCES.some(field => !blank(p[field])))
+        denied("RECEIPT_PATH", "Stock of a shipment, an order or a return is received through its own receipt")
+    requireCostRead(p.acquireCost)
+    const userScope = scope()
+    if (userScope.organizationIds == null) return
+    const facilityOpen = facilityId => facilityAllowed(userScope, one("mantle.facility.Facility", {facilityId}))
+    if (!facilityOpen(p.facilityId)) unavailable("Facility", p.facilityId)
+    if (!blank(p.assetId)) correctableAsset(userScope, p.assetId)
+    if (!blank(p.containerId)) requireContainer(p.containerId, facilityOpen)
+    if (!blank(p.workEffortId)) {
+        const effort = one("mantle.work.effort.WorkEffort", {workEffortId: p.workEffortId})
+        if (!effort || (effort.organizationPartyId && !ownerAllowed(userScope, effort.organizationPartyId)))
+            unavailable("Work effort", p.workEffortId)
+    }
+    requireReceiptOwner(userScope.organizationIds, p.ownerPartyId)
+}
+// The corrections of received stock below are asked for a person's call; Mantle's repairs beneath (a unit cost repair, an
+// assembly broken down) check their own, and a call with no user passes. One that writes posted history again needs the
+// posted-ledger permission, which PostingGuard asks only of a direct call.
+const POSTED_EDIT = "ACCOUNTING_POSTED_EDIT"
+// An asset whose books are the user's to correct: in scope, and not owned by another internal organization
+function correctableAsset(userScope, assetId) {
+    const asset = one("mantle.product.asset.Asset", {assetId})
+    if (!assetAllowed(userScope, asset)) unavailable("Asset", assetId)
+    requireReceiptOwner(userScope.organizationIds, asset.ownerPartyId)
+    return asset
+}
+// A changed cost or owner of received stock: ACCOUNTING_POSTED_EDIT, the asset when one is named (correctableAsset), and a
+// new owner that is one of the user's organizations (OWNER_UNAVAILABLE).
+function requirePersonCorrection(p) {
+    if (!lib.personCall()) return
+    requirePermission(POSTED_EDIT)
+    const userScope = scope()
+    const asset = blank(p.assetId) ? null : correctableAsset(userScope, p.assetId)
+    if (
+        !blank(p.ownerPartyId) &&
+        p.ownerPartyId !== asset?.ownerPartyId &&
+        !ownerAllowed(userScope, p.ownerPartyId) &&
+        !facilityScope.scope().memberPartyIds.includes(p.ownerPartyId)
+    )
+        denied("OWNER_UNAVAILABLE", "Organization " + p.ownerPartyId + " is not one of yours")
+}
+// The condition on Asset for a person's correction of many assets: those the user's organizations own, and unowned ones in
+// their facilities; null (no condition) for every organization and for a call that is not a person's.
+function personCorrectionCondition() {
+    if (!lib.personCall()) return null
+    const userScope = scope()
+    if (userScope.organizationIds == null) return null
+    const cf = ec.entity.conditionFactory
+    const within = (field, ids) => cf.makeCondition(field, "in", ids.length ? ids : ["_NA_"])
+    return cf.makeCondition(
+        [
+            within("ownerPartyId", userScope.organizationIds),
+            cf.makeCondition(
+                [cf.makeCondition("ownerPartyId", "is-null", null), within("facilityId", facilityIds(userScope))],
+                "and"
+            )
+        ],
+        "or"
+    )
+}
+// Whether a receipt, an issue or a count of the asset is posted in the ledger
+function assetPosted(assetId) {
+    const cf = ec.entity.conditionFactory
+    const receiptIds = Array.from(lib.rows("mantle.product.receipt.AssetReceipt", {assetId})).map(row => row.assetReceiptId)
+    const ofAsset = [cf.makeCondition("assetId", "equals", assetId)]
+    if (receiptIds.length) ofAsset.push(cf.makeCondition("assetReceiptId", "in", receiptIds))
+    return lib.find("mantle.ledger.transaction.AcctgTrans", {isPosted: "Y"}).condition(cf.makeCondition(ofAsset, "or")).count() > 0
+}
+// update#AssetAndReceipt for a person's call: STOCK_RECEIVE, an asset whose owner and facility are the user's to correct, and
+// its own receipt. The owner, facility, status and expiry are not changed by it (CHANGE_PATH; Asset Detail's correction, the
+// stock status, move and lot services change them), but that incoming stock given its received date has arrived and is
+// available. A changed cost, received date or accepted quantity posts the asset again: once it is posted that needs
+// ACCOUNTING_POSTED_EDIT, asked here since the ledger's own guard passes what a Mantle service calls. The cost of stock already
+// received needs it always, as update#AssetAcquireCost; that of incoming stock not posted is given as at a receipt. Answers
+// the values the service goes on with, the stored ones for what is not taken; null for Mantle's own calls.
+function personReceiptChange(p, receipt) {
+    if (!lib.personCall()) return null
+    requirePermission("STOCK_RECEIVE")
+    const userScope = scope()
+    const asset = correctableAsset(userScope, p.assetId)
+    const facilityOpen = facilityId => facilityAllowed(userScope, one("mantle.facility.Facility", {facilityId}))
+    if (userScope.organizationIds != null && !blank(asset.facilityId) && !facilityOpen(asset.facilityId)) unavailable("Asset", p.assetId)
+    const other = (value, stored) => !blank(value) && value !== stored
+    if (receipt?.assetId !== asset.assetId || other(p.shipmentId, receipt.shipmentId) || other(p.productId, asset.productId))
+        unavailable("The receipt of asset", p.assetId)
+    const incoming = asset.statusId === "AstIncoming"
+    const arrives = incoming && !blank(p.receivedDate)
+    const statusId = arrives ? "AstAvailable" : asset.statusId
+    const otherDay = value => !blank(value) && lib.ms(value) !== lib.ms(asset.expectedEndOfLife)
+    if (
+        other(p.ownerPartyId, asset.ownerPartyId) ||
+        other(p.facilityId, asset.facilityId) ||
+        other(p.statusId, statusId) ||
+        otherDay(p.expectedEndOfLife) ||
+        otherDay(p.expirationDate)
+    )
+        denied("CHANGE_PATH", "The owner, facility, status and expiry of an asset are changed on the asset, not on its receipt")
+    if (other(p.containerId, asset.containerId)) {
+        requireContainer(p.containerId, facilityOpen)
+        const {facilityId} = one("mantle.product.asset.Container", {containerId: p.containerId})
+        if (facilityId && facilityId !== asset.facilityId) unavailable("Container", p.containerId)
+    }
+    const differs = (value, stored) => !blank(value) && (blank(stored) || !toDecimal(value).eq(stored))
+    // a form gives the date to the minute
+    const minute = value => Math.floor(lib.ms(value) / 60000)
+    const redated = !blank(p.receivedDate) && (blank(asset.receivedDate) || minute(p.receivedDate) !== minute(asset.receivedDate))
+    const costChanged = differs(p.acquireCost, asset.acquireCost) || other(p.acquireCostUomId, asset.acquireCostUomId)
+    const posted = assetPosted(asset.assetId)
+    if ((costChanged && !incoming) || (posted && (costChanged || differs(p.quantityAccepted, receipt.quantityAccepted) || (redated && !arrives))))
+        requirePermission(POSTED_EDIT)
+    else if (costChanged) requireCostRead(p.acquireCost)
+    return {
+        assetReceiptId: receipt.assetReceiptId,
+        shipmentId: receipt.shipmentId,
+        workEffortId: receipt.workEffortId,
+        productId: asset.productId,
+        statusId,
+        receivedDate: redated ? p.receivedDate : asset.receivedDate,
+        expectedEndOfLife: asset.expectedEndOfLife,
+        expirationDate: null,
+        acquireCost: blank(p.acquireCost) ? asset.acquireCost : p.acquireCost,
+        acquireCostUomId: blank(p.acquireCostUomId) ? asset.acquireCostUomId : p.acquireCostUomId,
+        quantityAccepted: blank(p.quantityAccepted) ? receipt.quantityAccepted : p.quantityAccepted,
+        quantityRejected: blank(p.quantityRejected) ? receipt.quantityRejected : p.quantityRejected
+    }
+}
+// The parameters of update#AssetAndReceipt a person's call writes: those personReceiptChange answers and a receipt's own
+const RECEIPT_FIELDS = [
+    ...["assetId", "assetReceiptId", "shipmentId", "workEffortId", "productId", "statusId", "receivedDate", "expectedEndOfLife"],
+    ...["acquireCost", "acquireCostUomId", "quantityAccepted", "quantityRejected", "quantityDiff", "rejectionReasonEnumId"],
+    ...["lotId", "manufacturedDate", "assetPoolId", "serialNumber", "locationSeqId", "containerId", "comments"]
+]
+const receiptFields = p => Object.fromEntries(Object.entries(p).filter(([name]) => RECEIPT_FIELDS.includes(name)))
+// Whether a count's new date changes what it recorded: some change of stock of it is at another date
+function countRedated(physicalInventoryId, date) {
+    const changes = lib.rows("mantle.product.asset.AssetDetail", {physicalInventoryId})
+    return changes.some(row => Number(row.effectiveDate) !== Number(date))
+}
+// update#PhysicalInventoryDate: a count of the user's organizations; a new date for the changes of stock it recorded, which
+// posts them again, needs ACCOUNTING_POSTED_EDIT, and the date or comments of any other count STOCK_COUNT.
+function requirePersonCountDate(physicalInventoryId, date) {
+    if (!lib.personCall()) return
+    requirePermission(countRedated(physicalInventoryId, date) ? POSTED_EDIT : "STOCK_COUNT")
+    const count = one("mantle.product.asset.PhysicalInventory", {physicalInventoryId})
+    if (!count || !ownerAllowed(scope(), count.organizationPartyId)) unavailable("Count", physicalInventoryId)
+}
 
-;({scope, history, ownerAllowed, facilityAllowed, assetAllowed, facilityIds, requirePermission})
+;({
+    scope,
+    history,
+    ownerAllowed,
+    facilityAllowed,
+    assetAllowed,
+    facilityIds,
+    requirePermission,
+    requireReceiptOwner,
+    requireCostRead,
+    requirePersonReceive,
+    requirePersonCorrection,
+    personCorrectionCondition,
+    assetPosted,
+    personReceiptChange,
+    receiptFields,
+    countRedated,
+    requirePersonCountDate
+})
