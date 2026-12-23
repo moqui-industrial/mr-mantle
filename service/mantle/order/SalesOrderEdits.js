@@ -120,9 +120,12 @@ function shippingRefusal(facts, part, itemTypeEnumId) {
     return refusal("SHIPPING_CALCULATED", "The store works out the shipping charge; change the shipment method")
 }
 const onShipment = line => line.sources.length > 0
-// A line's own values: not once it is on a shipment, which follows its quantity and is packed whatever the order's status.
+// A line's description and required-by date, which a shipment being planned does not follow.
+const lineDetailsRefusal = (facts, part, line) => lineRefusal(line) || shippingRefusal(facts, part, line.item.itemTypeEnumId)
+// A line's quantity, unit and price: not once it is on a shipment, which follows its quantity and is packed whatever the order's
+// status.
 function changeLineRefusal(facts, part, line) {
-    const refused = lineRefusal(line) || shippingRefusal(facts, part, line.item.itemTypeEnumId)
+    const refused = lineDetailsRefusal(facts, part, line)
     if (refused || !onShipment(line)) return refused
     return refusal(
         "LINE_ON_SHIPMENT",
@@ -356,6 +359,13 @@ const targetOf = (edit, part) => ({
     customerPartyId: part.customerPartyId,
     placed: !salesOrders.isDirectDraft(edit.facts)
 })
+// Whether a change of a line leaves its quantity, unit and price as they are.
+const detailsOnly = (item, p) =>
+    blank(p.unitAmount) &&
+    !flag(p.freeLine) &&
+    !flag(p.useCalculatedPrice) &&
+    (blank(p.quantity) || Number(String(p.quantity)) === Number(String(item.quantity ?? 1))) &&
+    (blank(p.quantityUomId) || text(p.quantityUomId) === item.quantityUomId)
 // store#SalesOrderLine: a line changed, or a new one on the part named (SalesQuotes.js writeLine).
 function storeLine(p) {
     const edit = open(p)
@@ -366,7 +376,8 @@ function storeLine(p) {
     } else {
         const found = lineOf(edit, p.orderItemSeqId, p.orderPartSeqId)
         part = found.part
-        refuse(changeLineRefusal(edit.facts, part, found.line))
+        const refusalOf = detailsOnly(found.line.item, p) ? lineDetailsRefusal : changeLineRefusal
+        refuse(refusalOf(edit.facts, part, found.line))
     }
     const {orderItemSeqId} = quotes().writeLine(edit.userScope, targetOf(edit, part), p)
     return finish(edit, true, {orderItemSeqId})
@@ -792,6 +803,7 @@ const operations = {
         lines: linesRefusal,
         // of one line, after its part's (lines)
         line: changeLineRefusal,
+        lineDetails: lineDetailsRefusal,
         deleteLine: (facts, part, line) => deleteRefusal(facts, line) || shippingRefusal(facts, part, line.item.itemTypeEnumId),
         closeLine: closeRefusal,
         delivery: deliveryRefusal,

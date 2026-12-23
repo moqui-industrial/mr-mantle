@@ -295,6 +295,8 @@ function lineRow(facts, line, names, audience, children, rights) {
             })),
         can: {
             edit: partCan(refusals.line(facts, part, line)),
+            // its description and required-by date alone
+            details: partCan(refusals.lineDetails(facts, part, line)),
             delete: partCan(refusals.deleteLine(facts, part, line)),
             close: can(rights.editor && !rights.draft && !!item.productId, partRefused || refusals.closeLine(line))
         }
@@ -476,13 +478,13 @@ function paymentRows(facts, audience, editor) {
             approvalCode: audience.finance ? row.approvalCode || "" : ""
         }))
         const shown = editor && payment.isGroupPayment !== "Y"
-        return {
-            paymentId: payment.paymentId,
         // promised again after its authorization expired or was released, or refused without a decline
         const waits = payment.statusId === "PmntPromised" && (audience.finance || editor)
+        return {
+            paymentId: payment.paymentId,
+            authorizationResult: waits ? orderFacts.authorizationResult(payment, answers.get(payment.paymentId) || []) : "",
             orderPartSeqId: payment.orderPartSeqId || null,
             statusId: payment.statusId,
-            authorizationResult: waits ? orderFacts.authorizationResult(payment, answers.get(payment.paymentId) || []) : "",
             statusText: statusText(payment.statusId),
             amount: audience.amounts && payment.amount != null ? String(payment.amount) : null,
             amountText: amount(payment.amount, payment.amountUomId),

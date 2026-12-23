@@ -374,6 +374,11 @@ feature("a line on a shipment, billed or returned takes no edit, and a part on a
         const planned = {delete: line("02", "delete#SalesOrderLine")}
         planned.quantity = code(edit("store#SalesOrderLine", orderId, {orderItemSeqId: "02", quantity: 9}))
         planned.price = code(edit("store#SalesOrderLine", orderId, {orderItemSeqId: "02", unitAmount: 1, overrideReason: "Spec"}))
+        // its description and required-by date are not what is packed, the quantity sent with them unchanged
+        const details = {orderItemSeqId: "02", quantity: "3.0", itemDescription: "Blue", requiredByDate: "2030-03-04 00:00:00"}
+        const described = edit("store#SalesOrderLine", orderId, details)
+        const lineCan = run(state.sales, "mantle.order.OrderRecordServices.get#OrderRecord", {orderId}).parts[0].lines[1].can
+        const describedItem = itemOf(orderId, "02")
         planned.toPack = n(sourceOf("02").quantity)
         planned.delivery = code(edit("update#SalesOrderPart", orderId, {postalContactMechId: state.address2}))
         planned.instructions = edit("update#SalesOrderPart", orderId, {shippingInstructions: "Ring twice"}).error
@@ -425,12 +430,33 @@ feature("a line on a shipment, billed or returned takes no edit, and a part on a
         const billed = line("02")
         const billedTerm = code(edit("update#SalesOrder", orderId, {settlementTermId: "Net30"}))
         const billedName = edit("update#SalesOrder", orderId, {orderName: "Named", otherPartyOrderId: "PO 7"}).error
-        return {planned, picked, returned, packed, cancel, shipped, billed, billedTerm, billedName, part: partOf(orderId)}
+        return {
+            described,
+            describedItem,
+            lineCan,
+            planned,
+            picked,
+            returned,
+            packed,
+            cancel,
+            shipped,
+            billed,
+            billedTerm,
+            billedName,
+            part: partOf(orderId)
+        }
     },
     then(r) {
         r.planned.delete === "LINE_ON_SHIPMENT"
         r.planned.quantity === "LINE_ON_SHIPMENT"
         r.planned.price === "LINE_ON_SHIPMENT"
+        r.described.error === ""
+        r.describedItem.itemDescription === "Blue"
+        new Date(Number(r.describedItem.requiredByDate)).getFullYear() === 2030
+        n(r.describedItem.quantity) === 3
+        n(r.describedItem.unitAmount) === 5
+        r.lineCan.edit.allowed === false
+        r.lineCan.details.allowed === true
         r.planned.toPack === 3
         r.planned.delivery === "PART_ON_SHIPMENT"
         r.planned.instructions === ""

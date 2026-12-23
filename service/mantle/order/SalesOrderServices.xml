@@ -70,9 +70,10 @@ along with this software (see the LICENSE.md file). If not, see
             (useCalculatedPrice); an unknown unit is refused (UOM_INVALID). Needs SALES_ORDER_EDIT on an order the caller may
             change (RECORD_UNAVAILABLE, PERMISSION_DENIED). Refuses a stale revision (REVISION_CHANGED), an approved
             or sent order, on hold too (ORDER_APPROVED: propose a change), such a part or another status (PART_NOT_EDITABLE,
-            ORDER_NOT_EDITABLE), a part on an invoice (PART_BILLED), and a line shipped (ALREADY_SHIPPED), picked (ACTIVE_PICK), on a
-            shipment (LINE_ON_SHIPMENT), billed (BILLING_CONFLICT), returned (ALREADY_RETURNED), of a promotion (PROMOTION_LINE) or
-            not on the order (ITEM_UNAVAILABLE). The part's promotions, tax and totals and the line's reservations follow, and the
+            ORDER_NOT_EDITABLE), a part on an invoice (PART_BILLED), and a line shipped (ALREADY_SHIPPED), picked (ACTIVE_PICK), billed
+            (BILLING_CONFLICT), returned (ALREADY_RETURNED), of a promotion (PROMOTION_LINE) or not on the order (ITEM_UNAVAILABLE).
+            A line planned on a shipment takes a new description or required-by date, not a quantity, unit or price
+            (LINE_ON_SHIPMENT). The part's promotions, tax and totals and the line's reservations follow, and the
             order's revision moves.</description>
         <in-parameters>
             <parameter name="orderId" required="true"/>
