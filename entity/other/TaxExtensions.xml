@@ -15,7 +15,7 @@ along with this software (see the LICENSE.md file). If not, see
 <entities xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-entity-definition.xsd">
     <extend-entity entity-name="TaxAuthorityParty" package="mantle.other.tax">
-        <field name="partyTaxId" type="text-short" enable-audit-log="true"/>
+        <field name="partyTaxId" type="text-medium" encrypt="true" ai-opt-out="true" enable-audit-log="true"/>
         <field name="isExempt" type="text-indicator" enable-audit-log="true"/>
         <field name="isNexus" type="text-indicator" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>

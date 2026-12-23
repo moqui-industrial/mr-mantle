@@ -396,6 +396,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- get order info by part for more detailed display -->
             <script><![CDATA[
+            const {withoutAccessCode} = ec.resource.script("component://mr-mantle/service/mantle/party/PartyContacts.js")
             orderPartInfoList = []
             for (const orderPart of orderPartList) {
                 const partStatusItem = orderPart.status
@@ -464,8 +465,8 @@ along with this software (see the LICENSE.md file). If not, see
                         partPaymentInfo.creditCard = creditCard
                         partPaymentInfo.creditCardTypeEnum = creditCard?.type
                         const cardNumber = creditCard?.cardNumber
-                        partPaymentInfo.maskedCardNumber = cardNumber ? '*'.repeat(Math.max(cardNumber.length - 4, 0)) + cardNumber.slice(-4) : ''
-                        partPaymentInfo.postalAddress = paymentMethod.PostalAddress
+                        partPaymentInfo.maskedCardNumber = ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').maskedCard(cardNumber)
+                        partPaymentInfo.postalAddress = withoutAccessCode(paymentMethod.PostalAddress)
                         partPaymentInfo.postalAddressStateGeo = partPaymentInfo.postalAddress?.["StateProvince#moqui.basic.Geo"]
                         partPaymentInfo.telecomNumber = paymentMethod.TelecomNumber
                         partPaymentInfo.paymentMethodTypeEnum = paymentMethod.methodType
@@ -495,7 +496,7 @@ along with this software (see the LICENSE.md file). If not, see
                 partShipmentIdSet.sort()
 
                 const telecomNumber = orderPart['mantle.party.contact.TelecomNumber']
-                const postalAddress = orderPart['mantle.party.contact.PostalAddress']
+                const postalAddress = withoutAccessCode(orderPart['mantle.party.contact.PostalAddress'])
                 const postalAddressStateGeo = postalAddress?.["StateProvince#moqui.basic.Geo"]
                 const facility = orderPart['mantle.facility.Facility']
                 let facilityContactInfo = null
@@ -1384,9 +1385,11 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ========== Order Notification Services ========== -->
 
     <service verb="send" noun="OrderStoreEmail" authenticate="anonymous-view">
-        <description>Called by SECA rule in OrderReturn.secas.xml on tx-commit so always run async from triggering thread. The store's
-            email of the type goes to the customer when none went yet or the order's lines, prices, delivery or total are not what
-            the last one told (OrderNotices.js), so the release of a hold sends none a second time.</description>
+        <description>The store's email of an order (placed, approved and the like) to its customer. Called by the rules in
+            OrderReturn.secas.xml on tx-commit so always run async from triggering thread: it goes when none went yet or the order's
+            lines, prices, delivery or total are not what the last one told (OrderNotices.js), so the release of a hold sends none
+            a second time. A person's call needs the edit permission of the order's direction in its organization, and sends to an
+            address of the customer, of its contacts or of its checkout only (RECIPIENT_UNCHECKED).</description>
         <in-parameters>
             <parameter name="orderId" required="true"/>
             <parameter name="emailTypeEnumId" required="true"/>
@@ -1395,6 +1398,8 @@ along with this software (see the LICENSE.md file). If not, see
                 went, and a warning says when no email is set up to send</description></parameter>
         </in-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderConfirmations.js').requirePersonSend(orderId, toAddresses)</script>
+            <set field="givenAddresses" from="toAddresses"/>
             <entity-find-one entity-name="mantle.order.OrderHeader" value-field="orderHeader"/>
             <if condition="orderHeader == null"><return/></if>
             <!-- a recurring base (RecurringTemplate, X5) sends no store email: it is never placed for the customer (mr-pass impl-shop P7) -->
@@ -1450,9 +1455,10 @@ along with this software (see the LICENSE.md file). If not, see
                         profileUrlPath:productStore.profileUrlPath, headerImagePath:storeEmail.headerImagePath,
                         detailLinkPath:storeEmail.detailLinkPath}"/>
                     <!-- a Shop order's receipt carries the link that confirms the buyer's checkout opt-ins waiting for it
-                        (impl-commerce P9 follow-up; StoreTopics.js); any other order gets none and this changes nothing -->
+                        (impl-commerce P9 follow-up; StoreTopics.js), sent to the checkout's own address when one is given; any
+                        other order gets none and this changes nothing -->
                     <if condition="emailTypeEnumId == 'PsetOrderPlaced'">
-                        <service-call name="mantle.public.AccountHubServices.make#OptInConfirmLink" in-map="{orderId:orderId}"
+                        <service-call name="mantle.public.AccountHubServices.make#OptInConfirmLink" in-map="{orderId:orderId, toAddress:givenAddresses}"
                                 out-map="optInLink" transaction="force-new" ignore-error="true" disable-authz="true"/>
                         <if condition="optInLink?.confirmUrl"><set field="bodyParameters" from="Object.assign({}, bodyParameters, {optInConfirmUrl: optInLink.confirmUrl})"/></if>
                     </if>

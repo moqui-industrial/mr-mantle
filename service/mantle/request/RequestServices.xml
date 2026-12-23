@@ -577,6 +577,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <service verb="create" noun="RequestContent">
+        <description>A file or note on a request the user sees (RequestContent.js requireSeen).</description>
         <in-parameters>
             <parameter name="requestId" required="true"/>
             <parameter name="contentTypeEnumId"/><parameter name="description"/>
@@ -586,14 +587,14 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters><parameter name="requestContentId"/></out-parameters>
         <actions><script><![CDATA[
             const files = ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')
-            if (ec.resource.script('component://mr-mantle/service/mantle/request/PeopleCases.js').hiddenRequestIds([requestId]).length)
-                throw new Error('RECORD_UNAVAILABLE: Request not found')
+            ec.resource.script('component://mr-mantle/service/mantle/request/RequestContent.js').requireSeen(requestId)
             requestContentId = files.create('mantle.request.Request', requestId,
                 Object.fromEntries(Object.entries({contentTypeEnumId, description, contentDate, sequenceNum, contentFile}).filter(([, value]) => value != null)))
         ]]></script></actions>
     </service>
 
     <service verb="update" noun="RequestContent">
+        <description>Changes a file or note of a request the user sees, which it stays on: a requestId given must be its own.</description>
         <in-parameters>
             <parameter name="requestContentId" required="true"/>
             <parameter name="requestId"/>
@@ -606,14 +607,14 @@ along with this software (see the LICENSE.md file). If not, see
             const current = files.lookup('mantle.request.Request', requestContentId, true)
             if (!current || (requestId && current.recordId !== requestId)) throw new Error('CONTENT_UNAVAILABLE: File is not on this record')
             requestId = current.recordId
-            if (ec.resource.script('component://mr-mantle/service/mantle/request/PeopleCases.js').hiddenRequestIds([requestId]).length)
-                throw new Error('RECORD_UNAVAILABLE: Request not found')
+            ec.resource.script('component://mr-mantle/service/mantle/request/RequestContent.js').requireSeen(requestId)
             files.update('mantle.request.Request', requestId, requestContentId,
                 Object.fromEntries(Object.entries({contentTypeEnumId, description, contentDate, sequenceNum, contentFile}).filter(([, value]) => value != null)))
         ]]></script></actions>
     </service>
 
     <service verb="save" noun="RequestContentFile">
+        <description>Stores the bytes of a file of a request the user sees.</description>
         <in-parameters>
             <parameter name="requestContentId" required="true"/>
             <parameter name="requestId" required="true"/>
@@ -623,8 +624,7 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters><parameter name="contentLocation"/></out-parameters>
         <actions><script><![CDATA[
             const files = ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')
-            if (ec.resource.script('component://mr-mantle/service/mantle/request/PeopleCases.js').hiddenRequestIds([requestId]).length)
-                throw new Error('RECORD_UNAVAILABLE: Request not found')
+            ec.resource.script('component://mr-mantle/service/mantle/request/RequestContent.js').requireSeen(requestId)
             contentLocation = files.save('mantle.request.Request', requestId, requestContentId, contentFile)
         ]]></script></actions>
     </service>

@@ -334,9 +334,8 @@ feature(
         when() {
             const orderId = state.approvedId
             call(O + "update#OrderStatus", {orderId, statusId: "OrderSent"})
-            // a part received in full, which the hold leaves as it is
-            const {orderPartSeqId} = call(O + "create#OrderPart", {orderId, vendorPartyId: supplier, customerPartyId: org})
-            find("mantle.order.OrderPart", {orderId, orderPartSeqId}).updateAll({statusId: "OrderCompleted"})
+            // a part received in full, which the hold leaves as it is (made as it stands: no person adds a part to an approved order)
+            const {orderPartSeqId} = call("create#mantle.order.OrderPart", {orderId, vendorPartyId: supplier, customerPartyId: org, statusId: "OrderCompleted"})
             const partStatuses = () =>
                 rows("mantle.order.OrderPart", {orderId})
                     .map(row => row.orderPartSeqId + row.statusId)

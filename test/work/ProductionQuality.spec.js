@@ -549,6 +549,63 @@ feature("a disposition releases five, reserved first to the pegged order item, a
     }
 })
 
+feature("the output of a run made for a kit's order line is inspected and released, with no demand of its own", {
+    when() {
+        const kitOrder = as("john.doe", () => {
+            call("create#mantle.product.Product", {
+                productId: "PQG_KIT",
+                productName: "PQG_KIT",
+                productTypeEnumId: "PtPickAssembly",
+                ownerPartyId: org
+            })
+            call("create#mantle.product.ProductAssoc", {
+                productId: "PQG_KIT",
+                toProductId: "PQG_FIN",
+                productAssocTypeEnumId: "PatMfgBom",
+                fromDate: since,
+                quantity: 1
+            })
+            const orderId = salesOrder("PQG_KIT", 2)
+            call("create#mantle.request.requirement.Requirement", {
+                requirementId: "PQG_REQ",
+                organizationPartyId: org,
+                facilityId: plant,
+                productId: "PQG_FIN",
+                quantity: 2
+            })
+            call("create#mantle.request.requirement.RequirementOrderItem", {
+                requirementId: "PQG_REQ",
+                orderId,
+                orderItemSeqId: "01"
+            })
+            return orderId
+        })
+        const r = runningRun("PQG_FIN", 2, {sourceOrderId: kitOrder, orderItemSeqId: "01", requirementId: "PQG_REQ"})
+        const received = receive(r.workEffortId, 2)
+        const id = received.result?.qualityInspectionIds?.[0]
+        const inspection = id ? one(INSPECTION, {qualityInspectionId: id}) : null
+        submitFinal(id, state.finTemplate, 2, 0)
+        run("pqg_verifier", Q + "verify#Inspection", {qualityInspectionId: id})
+        const released = run("pqg_verifier", Q + "dispose#Inspection", {
+            operationKey: key(),
+            qualityInspectionId: id,
+            dispositionEnumId: "QdRelease",
+            quantity: 2
+        })
+        return {kitOrder, r, received, inspection, released}
+    },
+    then({kitOrder, r, received, inspection, released}) {
+        one("mantle.work.production.WorkEffortAndProduction", {workEffortId: r.workEffortId}).demandOrderId == kitOrder
+        received.error == ""
+        received.result.statusId == "AstQuarantine"
+        inspection.productId == "PQG_FIN"
+        inspection.demandOrderId == null
+        inspection.demandOrderItemSeqId == null
+        released.error == ""
+        released.result.statusId == "AstAvailable"
+    }
+})
+
 feature("an in-process failure blocks the dependent operation's start, the resume and the completion, naming the inspection", {
     when() {
         const r = runningRun("PQG_FIN", 4)

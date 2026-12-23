@@ -414,6 +414,8 @@ function clone(p) {
 
 // ===== the approval =====
 const gateOn = organizationPartyId => policy.effective(organizationPartyId).policy.approvalGateEnabled === "Y"
+// The purchase parts of a list whose buyer has the gate on (SalesOrders.js gatedParts for the sales side)
+const gatedParts = parts => Array.from(parts || []).filter(part => isPurchasePart(part) && gateOn(part.customerPartyId))
 // Whether the order's approval holds at its revision (P4; R14): its PasOrder approval of the buying organization approved at
 // the current revision, with every step the rules in force now select decided by approvals that have not expired.
 function approvalComplete(order) {
@@ -718,6 +720,8 @@ const operations = {create, update, storeItem, removeItem, place, cancel, clone,
     portalClaim,
     claimed,
     approvalWarnings,
+    gatedParts,
+    supplierCheck,
     approveRefusal,
     approvePermissions,
     mayApprovePart,

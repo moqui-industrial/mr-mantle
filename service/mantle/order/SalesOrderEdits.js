@@ -424,7 +424,8 @@ function addLines(p) {
             } catch (error) {
                 const code = lib.reasonCode(error)
                 if (!code) throw error
-                const message = String(error.message).replace(new RegExp("^(Error: )?" + code + ": "), "")
+                const said = String(error.message).replace(/^Error: /, "")
+                const message = said.startsWith(code + ": ") ? said.slice(code.length + 2) : said
                 ec.message.clearErrors()
                 return denied(code, "Item " + (index + 1) + " (" + line.productId + "): " + message)
             }

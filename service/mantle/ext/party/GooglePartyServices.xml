@@ -21,8 +21,11 @@ along with this software (see the LICENSE.md file). If not, see
         Superseded (mr-moqui plans/archive/Maps.md §2, §6.1, P3): geocoding is the framework's, through the map provider interface of
         org.moqui.maps.MapServices (a registered mapProvider connection with a write-only key, outside requests only when
         maps@external-requests allows them and the installation enabled the workflow), and a record's place is Mantle's map
-        adapters' (mantle.other.MapPlaceServices). Nothing calls these services and their key is a user preference; they are
-        kept for an installation that called them, and are not to be used for new work.
+        adapters' (mantle.other.MapPlaceServices). Nothing calls these services; they are kept for an installation that
+        called them, and are not to be used for new work.
+
+        Their API key is the password of the connection (moqui.service.message.SystemMessageRemote) GoogleMaps, which an
+        installation that calls them makes: encrypted, and never shown again.
     -->
 
     <service verb="get" noun="MapsGeoCodeResults">
@@ -38,7 +41,6 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="postalCode"/>
             <parameter name="country"><description>Two character ISO 3166-1 country code (matches Geo.geoCodeAlpha2)</description></parameter>
             <parameter name="resultType" default-value="street_address"/>
-            <parameter name="googleCloudKey" default="ec.user.getPreference('google.cloud.api.key')"/>
         </in-parameters>
         <out-parameters>
             <parameter name="resultList" type="List"><parameter name="resultMap" type="Map">
@@ -50,6 +52,8 @@ along with this software (see the LICENSE.md file). If not, see
             </parameter></parameter>
         </out-parameters>
         <actions>
+            <set field="googleCloudKey" from="ec.entity.find('moqui.service.message.SystemMessageRemote')
+                    .condition('systemMessageRemoteId', 'GoogleMaps').disableAuthz().one()?.password"/>
             <if condition="!googleCloudKey">
                 <log level="warn" message="In get#MapsGeoCodeResults no API key found, returning no results"/>
                 <return/>
@@ -97,7 +101,6 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="location"/>
             <parameter name="radius"/>
             <parameter name="region"><description>for region options see: https://en.wikipedia.org/wiki/Country_code_top-level_domain</description></parameter>
-            <parameter name="googleCloudKey" default="ec.user.getPreference('google.cloud.api.key')"/>
         </in-parameters>
         <out-parameters>
             <parameter name="resultList" type="List"><parameter name="resultMap" type="Map">
@@ -108,6 +111,8 @@ along with this software (see the LICENSE.md file). If not, see
             </parameter></parameter>
         </out-parameters>
         <actions>
+            <set field="googleCloudKey" from="ec.entity.find('moqui.service.message.SystemMessageRemote')
+                    .condition('systemMessageRemoteId', 'GoogleMaps').disableAuthz().one()?.password"/>
             <if condition="!googleCloudKey">
                 <log level="warn" message="In get#MapsPlacesResults no API key found, returning no results"/>
                 <return/>
@@ -155,7 +160,6 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="placeId" required="true"/>
             <parameter name="fields" default-value="formatted_address,address_component,geometry,place_id,plus_code,type"/>
-            <parameter name="googleCloudKey" default="ec.user.getPreference('google.cloud.api.key')"/>
         </in-parameters>
         <out-parameters>
             <parameter name="result" type="Map">
@@ -168,6 +172,8 @@ along with this software (see the LICENSE.md file). If not, see
             </parameter>
         </out-parameters>
         <actions>
+            <set field="googleCloudKey" from="ec.entity.find('moqui.service.message.SystemMessageRemote')
+                    .condition('systemMessageRemoteId', 'GoogleMaps').disableAuthz().one()?.password"/>
             <if condition="!googleCloudKey">
                 <log level="warn" message="In get#MapsPlacesResults no API key found, returning no results"/>
                 <return/>

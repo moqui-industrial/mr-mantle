@@ -357,6 +357,39 @@ function senderAccount(emailAccountId, organizationPartyId) {
     return account
 }
 
+// The addresses a person gives for a store's email of orders: each one of their customers, of the customers' contacts or of the
+// orders' checkouts
+function requireAddresses(orderIds, toAddresses) {
+    const given = String(toAddresses || "")
+        .split(",")
+        .map(address => address.trim().toLowerCase())
+        .filter(Boolean)
+    if (!given.length) return
+    const parts = orderIds.flatMap(orderId => rows("mantle.order.OrderPart", {orderId}))
+    const allowed = allowedRecipients([...new Set(parts.map(part => part.customerPartyId).filter(Boolean))])
+    const checkouts = orderIds.map(orderId => String(one("mantle.order.StoreCheckout", {orderId})?.contactEmail || "").toLowerCase())
+    for (const address of given)
+        if (!allowed.has(address) && !checkouts.includes(address))
+            denied("RECIPIENT_UNCHECKED", address + " is not an address of the order's customer or of its contacts")
+}
+// send#OrderStoreEmail's check for a person's call (Order Detail's Email): the order's edit permission in its organization, and
+// the addresses given. The rules that send on a status pass: after the commit they run as whoever changed it (a customer who
+// placed their order), with the entity's own service beneath.
+const sentByPerson = () => lib.personCall() && !lib.ruleBeneath()
+function requirePersonSend(orderId, toAddresses) {
+    if (!sentByPerson()) return
+    ec.resource.script("component://mr-mantle/service/mantle/order/OrderNotes.js").requirePersonEdit(orderId)
+    requireAddresses([orderId], toAddresses)
+}
+// send#ShipmentStoreEmail's (Shipment Detail's Email): a warehouse permission and a shipment of the user's organizations, and
+// the addresses given, of the customers of its orders
+function requirePersonShipmentSend(shipmentId, toAddresses) {
+    if (!sentByPerson()) return
+    ec.resource.script("component://mr-mantle/service/mantle/shipment/ShipmentRecords.js").requirePersonWork(shipmentId)
+    const orderIds = rows("mantle.shipment.ShipmentItemSource", {shipmentId}).map(row => row.orderId)
+    requireAddresses([...new Set(orderIds.filter(Boolean))], toAddresses)
+}
+
 // ===== services =====
 // get#OrderConfirmationPrint: the confirmation as placed, rendered (not stored).
 function print(p) {
@@ -488,6 +521,8 @@ const operations = {print, store, resend, storeOnPlace, cancelFailed}
     printNow,
     // P10: the order-change confirmation's sender (OrderChanges.js confirm)
     senderAccount,
+    requirePersonSend,
+    requirePersonShipmentSend,
     // Sales P11: the storeless confirmation's build (SalesOrders.js), after its own order checks: the stored confirmation of the
     // order as it is, with no user check (the delivery ledger's attempt runs as the system)
     storeAsSystem: orderId => {

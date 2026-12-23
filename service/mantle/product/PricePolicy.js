@@ -108,6 +108,14 @@ function access(r, write = false, scope = call(P + "ProductServices.get#CatalogO
     }
     return {direction: d, organizationPartyId: org, product: b, systemAdmin: admin, scope}
 }
+// Whether the user may store the price: access's rule for a write, for a caller that leaves out what they may not
+function settable(r) {
+    try {
+        return !!access(r, true)
+    } catch (e) {
+        return false
+    }
+}
 function lock(r) {
     find("moqui.basic.EnumerationType", {enumTypeId: "ProductPriceType"}).forUpdate(true).one()
     find(P + "Product", {productId: r.productId})
@@ -456,4 +464,4 @@ function execute(op, p) {
         earlierScopesVisible
     }[op](p)
 }
-;({execute, direction, overlaps, successorRefusal, catalogHistory})
+;({execute, direction, overlaps, successorRefusal, catalogHistory, settable})

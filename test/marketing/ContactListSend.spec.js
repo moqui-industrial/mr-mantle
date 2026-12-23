@@ -269,7 +269,7 @@ feature("an unsubscribe by the page's link from a list that requires confirmatio
         out.unsubscribePending
         out.verifyEmailSent
         row.statusId == "CLPT_UNSUBS_PENDING"
-        row.optInVerifyCode.length == 20
+        row.optInVerifyCode.length == 22
         messages.length == 1
         messages[0].toList == ["ann.sendspec@example.com"]
         messages[0].subject == "Confirm: Sendspec Updates"

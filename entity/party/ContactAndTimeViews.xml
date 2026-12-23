@@ -28,7 +28,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="partyId"/></member-entity>
         <alias-all entity-alias="CBP"/>
         <alias-all entity-alias="PTY"><exclude field="partyId"/><exclude field="comments"/></alias-all>
-        <alias-all entity-alias="PER"><exclude field="partyId"/><exclude field="mothersMaidenName"/></alias-all>
+        <alias-all entity-alias="PER"><exclude field="partyId"/><exclude field="mothersMaidenName"/><exclude field="birthDate"/><exclude field="gender"/></alias-all>
         <alias-all entity-alias="ORG"><exclude field="partyId"/></alias-all>
     </view-entity>
 
@@ -64,12 +64,45 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="PER" name="lastName"/>
         <alias entity-alias="PER" name="nickname"/>
         <alias entity-alias="PCM" name="partyContactMechId"/>
+        <alias entity-alias="PCM" name="contactMechPurposeId"/>
         <alias entity-alias="PCM" name="pcmFromDate" field="fromDate"/>
         <alias entity-alias="PCM" name="pcmThruDate" field="thruDate"/>
         <alias entity-alias="CM" name="contactMechTypeEnumId"/>
         <alias entity-alias="CM" name="infoString"/>
         <alias entity-alias="TN" name="areaCode"/>
         <alias entity-alias="TN" name="contactNumber"/>
+    </view-entity>
+
+    <view-entity entity-name="EmployeeContactMech" package="mantle.party.contact">
+        <description>For service/mantle/party/PersonPrivacy.js searchLimits: the contact mechanisms of the people who have, or
+            had, an employment (PrtEmployee), a row per employment and contact mechanism; select partyId and
+            contactMechPurposeId distinct.</description>
+        <member-entity entity-alias="REL" entity-name="mantle.party.PartyRelationship"/>
+        <member-entity entity-alias="PCM" entity-name="mantle.party.contact.PartyContactMech" join-from-alias="REL">
+            <key-map field-name="fromPartyId" related="partyId"/></member-entity>
+        <member-entity entity-alias="CM" entity-name="mantle.party.contact.ContactMech" join-from-alias="PCM" join-optional="true">
+            <key-map field-name="contactMechId"/></member-entity>
+        <member-entity entity-alias="PA" entity-name="mantle.party.contact.PostalAddress" join-from-alias="PCM" join-optional="true">
+            <key-map field-name="contactMechId"/></member-entity>
+        <member-entity entity-alias="TN" entity-name="mantle.party.contact.TelecomNumber" join-from-alias="PCM" join-optional="true">
+            <key-map field-name="contactMechId"/></member-entity>
+        <alias entity-alias="PCM" name="partyId"/>
+        <alias entity-alias="PCM" name="contactMechPurposeId"/>
+        <alias entity-alias="PCM" name="fromDate"/>
+        <alias entity-alias="PCM" name="thruDate"/>
+        <alias entity-alias="CM" name="contactMechTypeEnumId"/>
+        <alias entity-alias="CM" name="emailAddress" field="infoString"/>
+        <alias entity-alias="PA" name="address1"/>
+        <alias entity-alias="PA" name="address2"/>
+        <alias entity-alias="PA" name="unitNumber"/>
+        <alias entity-alias="PA" name="city"/>
+        <alias entity-alias="PA" name="stateProvinceGeoId"/>
+        <alias entity-alias="PA" name="countryGeoId"/>
+        <alias entity-alias="PA" name="postalCode"/>
+        <alias entity-alias="TN" name="countryCode"/>
+        <alias entity-alias="TN" name="areaCode"/>
+        <alias entity-alias="TN" name="contactNumber"/>
+        <entity-condition><econdition entity-alias="REL" field-name="relationshipTypeEnumId" value="PrtEmployee"/></entity-condition>
     </view-entity>
 
     <view-entity entity-name="ContactMechTelecomNumber" package="mantle.party.contact">

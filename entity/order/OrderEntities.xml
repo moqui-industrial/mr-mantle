@@ -388,7 +388,8 @@ along with this software (see the LICENSE.md file). If not, see
             <description>The amount here is already represented in the item price, such as VAT taxes.</description></field>
         <field name="exemptAmount" type="currency-amount"><description>An amount that would normally apply, but not to
             this order; for tax exemption represents the what the tax would have been.</description></field>
-        <field name="customerReferenceId" type="text-short"><description>For tax entries this is partyTaxId</description></field>
+        <field name="customerReferenceId" type="text-short"><description>The customer's reference. Never a tax ID: those are
+            encrypted, in TaxAuthorityParty.partyTaxId</description></field>
         <field name="taxAuthorityId" type="id"/>
 
         <relationship type="one" related="mantle.order.OrderHeader" short-alias="header"/>

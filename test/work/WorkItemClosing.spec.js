@@ -19,7 +19,7 @@ spec({
         // Wendy, who with John may change work items through an app of the spec's own, and a project she is not on
         state.wendy = call("mantle.party.PartyServices.create#Person", { firstName: "Wendy", lastName: "Closing" }).partyId
         const { userId } = call("mantle.party.PartyServices.create#PartyUserAccount", { partyId: state.wendy, emailAddress: "pwc.wendy@example.com", username: "pwc.wendy",
-            newPassword: "moqui1!!", newPasswordVerify: "moqui1!!" })
+            newPassword: "Lantern-quartz-41!", newPasswordVerify: "Lantern-quartz-41!" })
         state.wendyUserId = userId
         grants.workItemScreen("PWC_SCREEN")
         grants.services("PWC_SCREEN", [`${TASK}.set#TaskStatus`, "mantle.party.CommunicationServices.get#RecordTimeline"])
@@ -72,7 +72,7 @@ feature("a work item is not completed over open sub-items or blockers nor cancel
         })
         call(`${TASK}.set#TaskRecurrence`, { workEffortId: "PWC-7", rrule: "FREQ=WEEKLY" })
         const set = (workEffortId, statusId, more) => errorOf(`${TASK}.set#TaskStatus`, Object.assign({ workEffortId, statusId }, more || {}))
-        login("pwc.wendy", "moqui1!!")
+        login("pwc.wendy", "Lantern-quartz-41!")
         ec.artifactExecution.enableAuthz()
         const complete = set("PWC-1", "WeComplete")
         const cancel = set("PWC-1", "WeCancelled")

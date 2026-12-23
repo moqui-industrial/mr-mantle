@@ -16,7 +16,7 @@ function errorOf(name, params) {
     return null
 }
 function as(username, run) {
-    login(username, "moqui1!!")
+    login(username, "Lantern-quartz-41!")
     try { return run() } finally { login("john.doe") }
 }
 const rows = (partyId) => ec.entity.find("mantle.party.PartyContent").condition("partyId", partyId)
@@ -44,7 +44,7 @@ feature("two internal organizations, an editor working in one and an editor work
         for (const [first, username, org] of [["Mia", "cns.mia", orgId], ["Noa", "cns.noa", otherOrgId]]) {
             const partyId = call("mantle.party.PartyServices.create#Person", { firstName: first, lastName: "Ruler" }).partyId
             users[first] = call("mantle.party.PartyServices.create#PartyUserAccount", { partyId, emailAddress: `${username}@example.com`,
-                    username, newPassword: "moqui1!!", newPasswordVerify: "moqui1!!" }).userId
+                    username, newPassword: "Lantern-quartz-41!", newPasswordVerify: "Lantern-quartz-41!" }).userId
             call("create#mantle.party.PartyRelationship", { relationshipTypeEnumId: "PrtEmployee", fromPartyId: partyId, fromRoleTypeId: "Employee",
                     toPartyId: org, toRoleTypeId: "OrgInternal", fromDate: effectiveTime - dayMillis })
             call("create#moqui.security.UserGroupMember", { userGroupId: "CNS_EDITORS", userId: users[first], fromDate: effectiveTime - dayMillis })

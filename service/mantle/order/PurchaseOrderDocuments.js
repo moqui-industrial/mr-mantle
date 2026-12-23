@@ -14,6 +14,7 @@ const ORDER = "mantle.order.OrderHeader",
     PART = "mantle.order.OrderPart",
     ITEM = "mantle.order.OrderItem"
 // P9: a revision's changes on its print (PurchaseRevisions.js)
+const approvedOrders = () => ec.resource.script("component://mr-mantle/service/mantle/order/ApprovedOrders.js")
 const revisions = () => ec.resource.script("component://mr-mantle/service/mantle/order/PurchaseRevisions.js")
 // P9: the part's fields a print reads back as of a time (the supplier, delivery, terms and the supplier's reference, F36)
 const partFields = [
@@ -308,6 +309,12 @@ function sendOf(po, p) {
     if (operation.old) return lib.previous(operation)
     if (!sendStatuses.includes(order.statusId))
         denied("ORDER_SEND_STATE", "Purchase order " + po.orderId + " is sent once it is approved")
+    // the approval it goes out on is of what it is now (ApprovedOrders.js)
+    if (orders.gatedParts([po.part]).length && !approvedOrders().purchaseStands(order, po.organizationPartyId))
+        denied(
+            "PURCHASE_APPROVAL_REQUIRED",
+            "Purchase order " + po.orderId + " changed after it was approved; it is sent once revision " + revision + " is approved"
+        )
     if (!blank(p.orderRevision) && Number(p.orderRevision) !== revision)
         denied("STALE_REVISION", "Purchase order " + po.orderId + " is at revision " + revision + "; review it again")
     const emailTemplateId = p.emailTemplateId || "MANTLE_PURCHASE_ORDER_EMAIL"

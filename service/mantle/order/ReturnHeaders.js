@@ -52,6 +52,28 @@ function scopedReturn(returnId) {
 function partyContact(partyId, contactMechId) {
     return rows("mantle.party.contact.PartyContactMech", {partyId, contactMechId}).some(row => lib.active(row))
 }
+// The address and phone a person gives a return: the party's in effect, the phone also when the return's address names it.
+function requireContacts(partyId, {postalContactMechId, telecomContactMechId}, addressId = postalContactMechId) {
+    const {namesPhone} = ec.resource.script("component://mr-mantle/service/mantle/party/PartyContacts.js")
+    if (
+        (postalContactMechId && !partyContact(partyId, postalContactMechId)) ||
+        (telecomContactMechId && !partyContact(partyId, telecomContactMechId) && !namesPhone(addressId, telecomContactMechId))
+    )
+        denied("CONTACT_UNAVAILABLE", "Choose an address or phone of " + partyId)
+}
+// Those of a person's new return (create#Return, create#ReturnFromOrder): of its other party, one the user reads, or the
+// ones the order's part it is made from has. Mantle's own callers beneath pass.
+function requirePersonContacts(p, part = null) {
+    if (!lib.personCall()) return
+    const {vendorPartyId, customerPartyId} = part || p
+    const partyId = isInternal(vendorPartyId) ? customerPartyId : vendorPartyId
+    const given = {}
+    for (const field of ["postalContactMechId", "telecomContactMechId"])
+        if (!blank(p[field]) && String(p[field]) !== part?.[field]) given[field] = String(p[field])
+    if (!Object.keys(given).length) return
+    ec.resource.script("component://mr-mantle/service/mantle/party/PartyNotes.js").readable(partyId)
+    requireContacts(partyId, given, text(p.postalContactMechId) || part?.postalContactMechId)
+}
 function validate(scope, values) {
     if (values.facilityId && facilityScope.facilityOrganization(values.facilityId) !== scope.organizationPartyId)
         denied("FACILITY_UNAVAILABLE", "Choose a warehouse of " + scope.organizationPartyId)
@@ -60,9 +82,7 @@ function validate(scope, values) {
         if (!scope.customerReturn || account?.ownerPartyId !== scope.header.customerPartyId)
             denied("ACCOUNT_UNAVAILABLE", "Choose a financial account of the customer")
     }
-    for (const field of ["postalContactMechId", "telecomContactMechId"])
-        if (values[field] && !partyContact(scope.otherPartyId, values[field]))
-            denied("CONTACT_UNAVAILABLE", "Choose an address or phone of " + scope.otherPartyId)
+    requireContacts(scope.otherPartyId, values, values.postalContactMechId || scope.header.postalContactMechId)
     if (
         values.shipmentMethodEnumId &&
         one("moqui.basic.Enumeration", {enumId: values.shipmentMethodEnumId})?.enumTypeId !== "ShipmentMethod"
@@ -259,6 +279,7 @@ const operations = {update}
         return operations[op](parameters)
     },
     requirePersonFromOrder,
+    requirePersonContacts,
     requirePersonStatus,
     requirePersonWrite,
     requirePersonWriteOf,

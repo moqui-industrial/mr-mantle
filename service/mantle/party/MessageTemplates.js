@@ -222,11 +222,8 @@ const fill = (value, map) =>
         )
         .replace(/\\\$\{/g, "${")
         .replace(/[\r\n]+/g, " ")
-function renderLocation(location, map) {
-    if (blank(location)) return ""
-    if (!ec.resource.getLocationReference(location).getExists()) return ""
-    return String(ec.resource.template(location, map) || "")
-}
+const renderLocation = (location, map) =>
+    ec.resource.script("component://mr-mantle/service/mantle/record/TemplateLocation.js").render(location, map)
 // A content rendered with values: {subject, preheader, body, bodyText, missing}.
 function render(content, values) {
     const {map, missing} = renderMap(variablesOf(content), values)
