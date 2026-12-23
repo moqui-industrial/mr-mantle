@@ -1,5 +1,6 @@
-// A payment of a sales order whose gateway had answered when the change that sent it failed (mantle.account GatewaySends.js): it is
-// not sent a second time, and the answer is taken by the next try or by a lookup. Standalone: SalesOrderEditFixtures.
+// A payment of a sales order that its gateway still decides (held for its review), and one whose answer was known when the change that
+// sent it failed (mantle.account GatewaySends.js): neither is sent a second time, and each has a way out, by the gateway's lookup, by
+// its poll job or by a person's record of what the gateway did. Standalone: SalesOrderEditFixtures.
 // Run: ./moq test mr-mantle --spec PaymentHeld
 const lib = ec.resource.script("component://mr-mantle/test/order/SalesOrderEditFixtures.js")
 const {find, one, rows, n, code, user, run} = lib
@@ -12,6 +13,9 @@ const T = "mantle.account.PaymentTestServices.",
     SEND = "mantle.account.method.PaymentGatewaySend",
     ANSWER = "mantle.account.method.PaymentGatewayResponse"
 const gateways = {
+    PHD_HELD: ["alwaysPending", "alwaysPending#PaymentDetails"],
+    PHD_HELD_APPROVED: ["alwaysPending", "alwaysApprove#PaymentDetails"],
+    PHD_HELD_NO_LOOKUP: ["alwaysPending", null],
     PHD_APPROVED: ["alwaysApprove", null],
     PHD_DECLINED: ["alwaysDecline", null]
 }
@@ -39,6 +43,24 @@ const actions = order => {
     return Array.from(actionList || []).join() + " " + (reasonCode || "")
 }
 const lookup = order => onGateway("lookup#PaymentGatewayDetails", order)
+const record = (order, parameters) =>
+    onGateway(
+        "record#PaymentGatewayOutcome",
+        order,
+        Object.assign(
+            {
+                sentDate: Number(onGateway("get#PaymentGatewayActions", order).openOperation?.sentDate || 0),
+                outcome: "done",
+                reason: "Seen at the gateway"
+            },
+            parameters
+        )
+    )
+const alertsOf = ({orderId}, username = state.finance) =>
+    run(username, "mantle.order.OrderRecordServices.get#OrderRecord", {orderId})
+        .alerts.filter(alert => String(alert.key).startsWith("payment"))
+        .map(alert => alert.key + (alert.action ? " " + alert.action : ""))
+        .join()
 
 spec({
     setupSpec() {
@@ -66,6 +88,82 @@ spec({
     }
 })
 
+feature("a payment held for its gateway's review is looked up by a person or the poll job, and shown on its order until then", {
+    when() {
+        const order = paidOrder("PHD_HELD_APPROVED"),
+            polled = paidOrder("PHD_HELD_APPROVED"),
+            page = paidOrder("PHD_HELD_APPROVED")
+        call("create#mantle.account.payment.PortalPaymentAttempt", {
+            paymentId: page.paymentId,
+            createdDate: ec.user.nowTimestamp
+        })
+        const before = {
+            actions: actions(order),
+            alert: alertsOf(order),
+            reader: alertsOf(order, state.sales),
+            cancel: code(run("john.doe", P + "update#Payment", {paymentId: order.paymentId, statusId: "PmntCancelled"}))
+        }
+        const cancelled = edit("cancel#SalesOrder", order.orderId, {reason: "Spec"}, state.sales).error
+        const after = {cancelled, payment: now(order), alert: alertsOf(order)}
+        const looked = lookup(order)
+        call(P + "poll#PaymentGatewayDetails", {statusIds: ["PmntAuthorized"]})
+        return {
+            before,
+            after,
+            looked,
+            found: [now(order), alertsOf(order)],
+            polled: now(polled),
+            page: [now(page), alertsOf(page)]
+        }
+    },
+    then({before, after, looked, found, polled, page}) {
+        before ==
+            {
+                actions: "lookup GATEWAY_OUTCOME_PENDING",
+                alert: "paymentHeld lookup",
+                reader: "paymentHeld",
+                cancel: "GATEWAY_OUTCOME_PENDING"
+            }
+        after == {cancelled: "", payment: "PmntPromised 20", alert: "paymentHeld lookup"}
+        looked.error === ""
+        found == ["PmntAuthorized 20", "paymentLeft"]
+        polled === "PmntAuthorized 20"
+        // a customer's open payment page has a job of its own
+        page == ["PmntPromised 20", ""]
+    }
+})
+
+feature("only a decision of the gateway ends its review: a lookup that finds it pending does not, a person's record does", {
+    when() {
+        // declined, then sent again and held
+        const again = paidOrder("PHD_DECLINED")
+        authorize(again, "PHD_HELD")
+        call(P + "get#SinglePaymentGatewayDetails", {paymentId: again.paymentId})
+        const third = code(authorize(again, "TEST_APPROVE"))
+        const approved = paidOrder("PHD_HELD_NO_LOOKUP"),
+            refused = paidOrder("PHD_HELD_NO_LOOKUP")
+        const offered = [actions(approved), alertsOf(approved)]
+        const errors = [record(approved), record(refused, {outcome: "notDone"})].map(out => out.error)
+        const recorded = [now(approved), paymentOf(approved.paymentId).paymentRefNum, now(refused)]
+        return {
+            third,
+            held: [now(again), sent(again), actions(again), paymentOf(again.paymentId).paymentGatewayConfigId],
+            offered,
+            errors,
+            recorded,
+            later: authorize(refused, "TEST_APPROVE").outcome
+        }
+    },
+    then({third, held, offered, errors, recorded, later}) {
+        third === "GATEWAY_OUTCOME_PENDING"
+        held == ["PmntDeclined 20", 2, "lookup GATEWAY_OUTCOME_PENDING", "PHD_HELD"]
+        offered == ["record GATEWAY_OUTCOME_PENDING", "paymentHeld recordOutcome"]
+        errors == ["", ""]
+        recorded == ["PmntAuthorized 20", "TEST-PENDING", "PmntDeclined 20"]
+        later === "authorized"
+    }
+})
+
 feature("a change that fails after the gateway answered: the answer is kept, so nothing is sent twice or asked for again", {
     when() {
         // sent in a transaction that then fails for another reason
@@ -83,8 +181,8 @@ feature("a change that fails after the gateway answered: the answer is kept, so 
             ec.message.clearErrors()
             return order
         }
-        const [again, looked, declined] = ["PHD_APPROVED", "PHD_APPROVED", "PHD_DECLINED"].map(lost)
-        const kept = [again, declined].map(({paymentId}) => {
+        const [again, looked, declined, held] = ["PHD_APPROVED", "PHD_APPROVED", "PHD_DECLINED", "PHD_HELD_NO_LOOKUP"].map(lost)
+        const kept = [again, declined, held].map(({paymentId}) => {
             const [row] = rows(SEND, {paymentId})
             return [row?.resultSuccess, row?.resultDeclined, row?.referenceNum].join()
         })
@@ -92,10 +190,11 @@ feature("a change that fails after the gateway answered: the answer is kept, so 
         // the second try answers what the first one got
         const second = authorize(again, "PHD_APPROVED").outcome
         const offered = actions(looked)
-        const {error} = lookup(looked)
+        const errors = [lookup(looked).error]
         // a refusal holds nothing: the payment can change, and be sent again
         const free = code(run("john.doe", P + "update#Payment", {paymentId: declined.paymentId, amount: 12}))
         const resent = authorize(declined, "TEST_APPROVE").outcome
+        errors.push(record(held).error)
         // on the customer's payment page the refusal is unknown until its lookup records it
         const page = lost("PHD_DECLINED")
         const attempts = ec.resource.script("component://mr-mantle/service/mantle/account/PaymentAttempts.js")
@@ -105,11 +204,11 @@ feature("a change that fails after the gateway answered: the answer is kept, so 
             nothingYet,
             second,
             offered,
-            error,
+            errors,
             free,
             resent,
             pageStates,
-            after: [again, looked, declined].map(order => [
+            after: [again, looked, declined, held].map(order => [
                 now(order),
                 sent(order),
                 paymentOf(order.paymentId).paymentRefNum,
@@ -117,12 +216,12 @@ feature("a change that fails after the gateway answered: the answer is kept, so 
             ])
         }
     },
-    then({kept, nothingYet, second, offered, error, free, resent, pageStates, after}) {
-        kept == ["Y,N,TEST", "N,Y,TEST"]
+    then({kept, nothingYet, second, offered, errors, free, resent, pageStates, after}) {
+        kept == ["Y,N,TEST", "N,Y,TEST", "N,N,TEST-PENDING"]
         nothingYet == ["PmntPromised 20", 0]
         second === "authorized"
         offered === "lookup GATEWAY_OUTCOME_UNKNOWN"
-        error === ""
+        errors == ["", ""]
         free === ""
         resent === "authorized"
         pageStates == ["unknown", "declined"]
@@ -130,7 +229,8 @@ feature("a change that fails after the gateway answered: the answer is kept, so 
             [
                 ["PmntAuthorized 20", 1, "TEST", 0],
                 ["PmntAuthorized 20", 1, "TEST", 0],
-                ["PmntAuthorized 12", 2, "TEST", 0]
+                ["PmntAuthorized 12", 2, "TEST", 0],
+                ["PmntAuthorized 20", 1, "TEST-PENDING", 0]
             ]
     }
 })

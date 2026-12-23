@@ -65,10 +65,11 @@ along with this software (see the LICENSE.md file). If not, see
             the payment's next gateway mutation is refused until a details lookup resolves it
             (outcomeResolvedDate).</description></field>
         <field name="outcomeResolvedDate" type="date-time"><description>When a details lookup
-            (get#SinglePaymentGatewayDetails) told the outcome of an unknown response.</description></field>
-        <field name="outcomeFound" type="text-indicator"><description>The resolved outcome of an unknown response: Y the
-            provider did the operation, N it has none (a retry with the operation key sends it again, with the same
-            idempotency key).</description></field>
+            (get#SinglePaymentGatewayDetails), or a person (record#PaymentGatewayOutcome), told the outcome of an unknown
+            response or of an authorization the provider still had to decide.</description></field>
+        <field name="outcomeFound" type="text-indicator"><description>The resolved outcome: Y the provider did the operation,
+            also when it has ended it since; N it has none (a retry with the operation key sends it again, with the same
+            idempotency key), or refused it.</description></field>
         <relationship type="one" title="Refund" related="mantle.account.payment.Payment" short-alias="refundPayment">
             <key-map field-name="refundPaymentId" related="paymentId"/>
         </relationship>

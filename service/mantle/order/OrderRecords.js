@@ -451,10 +451,10 @@ function holdTypes(facts, so) {
 }
 
 // ===== payments =====
-// What one who may change the payment's money may do about an answer of its gateway that is not known: ask the gateway, or record what
-// it did where it has no lookup (get#PaymentGatewayActions). None for who may not see the payment in Accounting.
-function outcomeActions(paymentId, lost) {
-    if (!lost || !access.has("PAYMENT_EDIT")) return []
+// What one who may change the payment's money may do about an answer of its gateway that is not known or still to come: ask the
+// gateway, or record what it did where it has no lookup (get#PaymentGatewayActions). None for who may not see the payment in Accounting.
+function outcomeActions(paymentId, open) {
+    if (!open || !access.has("PAYMENT_EDIT")) return []
     try {
         return Array.from(lib.probe("mantle.account.PaymentServices.get#PaymentGatewayActions", {paymentId}).actionList || [])
     } catch (_) {
@@ -496,8 +496,8 @@ function paymentRows(facts, audience, editor) {
             referenceNum: audience.finance ? row.referenceNum || "" : "",
             approvalCode: audience.finance ? row.approvalCode || "" : ""
         }))
-        const lost = audience.finance || editor ? gatewaySends().lostOperation(payment.paymentId) : null
-        const actions = outcomeActions(payment.paymentId, lost)
+        const open = audience.finance || editor ? gatewaySends().openOperation(payment) : null
+        const actions = outcomeActions(payment.paymentId, open)
         const shown = editor && payment.isGroupPayment !== "Y"
         // promised again after its authorization expired or was released, refused without a decline, or changed since it was sent
         const waits = payment.statusId === "PmntPromised" && (audience.finance || editor)
@@ -516,9 +516,10 @@ function paymentRows(facts, audience, editor) {
             methodText: methods.get(payment.paymentMethodId) || "",
             shared: payment.isGroupPayment === "Y",
             lastUpdated: payment.lastUpdatedStamp == null ? null : ms(payment.lastUpdatedStamp),
-            outcomeUnknown: !!lost,
-            gatewayText: lost
-                ? L("No answer yet") + ": " + enumText(lost.paymentOperationEnumId) + " · " + dateText(lost.sentDate)
+            outcomeUnknown: !!open && !open.held,
+            gatewayHeld: !!open?.held && gatewaySends().held(payment),
+            gatewayText: open
+                ? L("No answer yet") + ": " + enumText(open.paymentOperationEnumId) + " · " + dateText(open.sentDate)
                 : gatewayHistory.length
                   ? [gatewayHistory[0].resultText, gatewayHistory[0].message].filter(Boolean).join(": ")
                   : "",
@@ -574,12 +575,14 @@ function alertsOf(facts, record, audience) {
     const amount = value => (audience.amounts ? moneyText(value, currencyUomId) : "")
     const {captured, authorized, live} = orderFacts.paymentTotals(facts.payments)
     const secured = captured.add(authorized)
-    for (const payment of record.payments.filter(row => row.outcomeUnknown))
+    for (const payment of record.payments.filter(row => row.outcomeUnknown || row.gatewayHeld))
         add(
-            "paymentUnknown",
+            payment.outcomeUnknown ? "paymentUnknown" : "paymentHeld",
             "warning",
             [
-                L("A payment was sent to its gateway and the answer is not known; nothing more is sent until it is"),
+                payment.outcomeUnknown
+                    ? L("A payment was sent to its gateway and the answer is not known; nothing more is sent until it is")
+                    : L("A payment is held for review by its gateway; nothing more is sent until the gateway decides"),
                 payment.amountText
             ]
                 .filter(Boolean)
@@ -600,7 +603,7 @@ function alertsOf(facts, record, audience) {
             )
         return found
     }
-    for (const payment of record.payments.filter(row => !row.outcomeUnknown)) {
+    for (const payment of record.payments.filter(row => !row.outcomeUnknown && !row.gatewayHeld)) {
         const extra = {action: payment.can.authorize.allowed ? "authorize" : null, paymentId: payment.paymentId}
         if (payment.statusId === "PmntDeclined" || payment.authorizationResult === "refused")
             add("paymentDeclined", "warning", [L("Payment declined"), payment.gatewayText].filter(Boolean).join(" · "), extra)

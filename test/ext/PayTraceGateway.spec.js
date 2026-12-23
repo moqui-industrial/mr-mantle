@@ -674,6 +674,37 @@ feature("a lost answer is unknown and blocks a new charge; the lookup finds it b
     }
 })
 
+feature("a lost answer whose transaction PayTrace still holds stays open with its reference; one found voided is told", {
+    when() {
+        const paymentId = cardPayment(29)
+        const authorize = () => call(P + "authorize#SinglePayment", {paymentId, paymentToken: protectToken()})
+        lost("/v3/card/authorize/pt-protect")
+        const key = response(authorize().paymentGatewayResponseId).idempotencyKey
+        const found = status => {
+            reply("POST", "/v3/transactions/export/by-date", {
+                response_code: 1,
+                status_message: "",
+                transactions: [{transaction_id: "70500", description: key + " Payment " + paymentId, amount: 29}]
+            })
+            readTx("70500", transaction("70500", status, "auth_only", {requested_amount: 29, invoice_number: key}))
+            call(P + "get#SinglePaymentGatewayDetails", {paymentId})
+            return [payment(paymentId).statusId, payment(paymentId).paymentRefNum]
+        }
+        const held = found("P")
+        const blocked = authorize().reasonCode
+        const voided = found("V")
+        reply("POST", "/v3/card/authorize/pt-protect", approved("70501"))
+        authorize()
+        return {held, blocked, voided, after: payment(paymentId)}
+    },
+    then({held, blocked, voided, after}) {
+        held == ["PmntPromised", "70500"]
+        blocked == "GATEWAY_OUTCOME_UNKNOWN"
+        voided[0] == "PmntDeclined"
+        after.statusId == "PmntAuthorized" && after.paymentRefNum == "70501"
+    }
+})
+
 feature("a duplicate block is unknown, and a lost capture is found captured on the authorization's transaction", {
     when() {
         const paymentId = cardPayment(29)

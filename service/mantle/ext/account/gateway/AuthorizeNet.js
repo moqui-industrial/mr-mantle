@@ -491,8 +491,7 @@ function graceSeconds(gw) {
 function statusFor(payment, tx) {
     const status = tx.transactionStatus
     if (isRefund(payment)) return refundStatus[status] || null
-    // a voided authorization; a voided capture was a refund before settlement and stays Delivered with its refund
-    if (status === "voided") return payment.statusId === "PmntAuthorized" ? "PmntVoid" : null
+    if (status === "voided") return G.voidedStatus(payment)
     return paymentStatus[status] || null
 }
 function settlementDate(tx) {
@@ -527,7 +526,7 @@ function details(p) {
         )
         return {}
     }
-    return detailsOut(gw, payment, got.transaction, statusFor(payment, got.transaction))
+    return detailsOut(gw, payment, got.transaction, statusFor(payment, got.transaction), {operationFound: true})
 }
 // The lookup's answer; a PgoTxDetails response records a change only: a status that differs from the payment's, or a
 // transaction status other than the last one recorded (so a poll does not add a row each time).
@@ -551,7 +550,7 @@ function detailsOut(gw, payment, tx, gatewayStatusId, extra = {}) {
                 responseCode: tx.responseCode == null ? null : String(tx.responseCode),
                 reasonCode: tx.responseReasonCode == null ? null : String(tx.responseReasonCode),
                 reasonMessage: tx.responseReasonDescription,
-                resultDeclined: tx.transactionStatus === "declined" ? "Y" : "N"
+                resultDeclined: gatewayStatusId === "PmntDeclined" ? "Y" : "N"
             }
         )
     return out
