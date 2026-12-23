@@ -68,6 +68,16 @@ function linkEdit(p) {
     if (lib.entityLib.personCall()) lib.writeInvoice({invoiceId: p.invoiceId, organizationPartyId: p.organizationPartyId || null})
     return {}
 }
+// send#CustomerPastDueEmail as a person calls it (Edit Invoice): RECEIVABLE_EDIT in the organization owed, and the addresses given
+// only the customer's and its contacts', as an order's email takes them (OrderConfirmations.js).
+function pastDueSend(p) {
+    if (!lib.entityLib.personCall()) return {}
+    lib.organization(p.fromPartyId, "RECEIVABLE_EDIT")
+    ec.resource
+        .script("component://mr-mantle/service/mantle/order/OrderConfirmations.js")
+        .requireCustomerAddresses([p.toPartyId], Array.from(p.toAddresses || []))
+    return {}
+}
 // create#Invoice as a person calls it: the side's edit permission in an organization the user works in, the books' one.
 function creation(p) {
     if (!lib.entityLib.personCall()) return {}
@@ -1129,6 +1139,7 @@ const operations = {
     legacyEdit,
     splitEdit,
     linkEdit,
+    pastDueSend,
     creation,
     serviceKept,
     application,

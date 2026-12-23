@@ -3456,6 +3456,9 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="send" noun="CustomerPastDueEmail">
+        <description>Send a customer the store's past due email for its unpaid invoices of an organization, to its billing addresses or
+            those given. A person's call needs RECEIVABLE_EDIT in the organization, and sends to an address of the customer or of its
+            contacts only (RECIPIENT_UNCHECKED).</description>
         <in-parameters>
             <parameter name="fromPartyId" required="true"/>
             <parameter name="toPartyId" required="true"/>
@@ -3477,6 +3480,8 @@ along with this software (see the LICENSE.md file). If not, see
 
             <set field="toAddressesList" from="Array.from(toAddressList ?? [])"/>
             <if condition="toAddresses"><script>for (const address of toAddresses.split(',')) toAddressesList.push(address.trim())</script></if>
+            <!-- a person's call: who may send it, and where to (InvoiceWorkflow.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('pastDueSend', {fromPartyId, toPartyId, toAddresses:toAddressesList})</script>
 
             <if condition="!toAddressesList.length">
                 <!-- see if customer has a EmailBilling address, or if also primary then look for EmailPrimary too -->
