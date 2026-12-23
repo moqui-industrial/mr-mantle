@@ -319,3 +319,10 @@ A person's call of `PaymentMethodServices` needs the right to change the method 
 [Accounting](AccountingImplementation.md)): a customer's or supplier's bank account `PAYMENT_EDIT` and `BANK_RECONCILE`, a
 card one of the sales or finance permissions. Give them to the groups of people who keep bank accounts through a screen of
 the component. `update#BankAccount` takes no `ownerPartyId`.
+
+A person's call of `RateServices.create#RateAmount` and `update#RateAmount` is of a project or task they see or of an
+organization of theirs (`service/mantle/humanres/RateAccess.js`). A client or worker rate of no project keeps the
+organization given, or the user's only one; a user of several names one (`ORGANIZATION_REQUIRED`), and a rate shared by every
+organization is made and changed by one who works in every internal organization or administers every project.
+`EmploymentServices.get#PayRateAccess` hides and locks the pay rate of an employee whose employer is another internal
+organization, also from a holder of `PAYROLL_VIEW` and `PAYROLL_EDIT`; a people administrator reaches every employer.
