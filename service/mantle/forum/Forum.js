@@ -32,6 +32,8 @@ const {
     grantActive,
     member,
     isOperator,
+    isSiteStaff,
+    joinedMember,
     site,
     revision,
     bump,
@@ -780,7 +782,7 @@ methods.getProfile = (p) => {
         v.discoverabilityEnumId !== 'PpdPublic' &&
         !(
             v.discoverabilityEnumId === 'PpdMembers' &&
-            member(p.siteId)?.statusId === 'PspActive'
+            joinedMember(p.siteId)
         )
     )
         missing()
@@ -4109,21 +4111,21 @@ function setTagCategories(forumTagId, allowed) {
     for (const contactListId of new Set(allowed))
         if (!kept.has(contactListId)) create(F + 'ForumTagCategory', { forumTagId, contactListId })
 }
+function categoryDiscoverable(contactListId) {
+    const a = categoryAccess(contactListId)
+    return !!a && !!(a.canDiscover || a.canReadOwn || a.canModerate)
+}
 /* A tag limited to categories the reader cannot discover stays hidden, so it reveals none of them. */
 function tagDiscoverable(tag) {
     const allowed = tagCategories(tag.forumTagId)
-    return (
-        !allowed.length ||
-        allowed.some((id) => {
-            const a = categoryAccess(id)
-            return a && (a.canDiscover || a.canReadOwn || a.canModerate)
-        })
-    )
+    return !allowed.length || allowed.some(categoryDiscoverable)
 }
+/* The tags of a topic, those this reader may see. */
 const topicTags = (root) =>
     rows(F + 'ForumTopicTag', { rootCommEventId: root }, 10)
-        .map((v) => one(F + 'ForumTag', { forumTagId: v.forumTagId })?.name)
-        .filter(Boolean)
+        .map((v) => one(F + 'ForumTag', { forumTagId: v.forumTagId }))
+        .filter((tag) => tag && tagDiscoverable(tag))
+        .map((tag) => tag.name)
         .sort()
 function setTopicTags(siteId, root, a, names) {
     if (!Array.isArray(names) || names.length > 5)
@@ -4191,6 +4193,8 @@ methods.findTags = (p) =>
             if (batch.length < 200) break
         }
         const list = []
+        // the site's staff, who edit a tag's categories, are given them all; another reader those they can discover
+        const wholeLists = isSiteStaff(p.siteId)
         // the topics one call inspects to count, 50 a tag and 1,000 across its tags (SEC-PFS-98): a page of 100 tags of
         // 1,000 topics each was 100,000 topic reads for one anonymous request; a count past its share is a lower bound
         // (topicCountMore)
@@ -4220,7 +4224,7 @@ methods.findTags = (p) =>
                 }
             list.push({
                 ...pick(tag, 'tagId=forumTagId name description revision'),
-                allowedCategories: tagCategories(tag.forumTagId),
+                allowedCategories: wholeLists ? limitedTo : limitedTo.filter(categoryDiscoverable),
                 topicCount: count,
                 topicCountMore: more || !window,
             })

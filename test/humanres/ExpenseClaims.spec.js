@@ -267,13 +267,17 @@ feature(
     {
         when() {
             const empty = run(state.uAna, E + "submit#Claim", {invoiceId: state.claim})
+            // as the trusted mail gateway authenticated them
+            setConf("smtp-server@authserv-id", "gw.spec.test")
             for (const [id, from] of [
-                ["1", "Ana Expense <ana.expense@spec.example.com>"],
+                ["1", "ana.expense@spec.example.com"],
                 ["2", "stranger@spec.example.com"]
             ])
                 call("create#moqui.basic.email.EmailMessage", {
                     emailMessageId: prefix + "_MAIL" + id,
                     fromAddress: from,
+                    headersString:
+                        "From: " + from + "\r\nAuthentication-Results: gw.spec.test; dmarc=pass header.from=spec.example.com",
                     subject: "Taxi to the airport",
                     body: "Yellow Cab, 2026-03-03, total 42.50 USD",
                     sentDate: ec.user.nowTimestamp

@@ -85,6 +85,38 @@ feature("a CSV of a site's move imports each line on its own; resolve finds the 
     }
 })
 
+feature("a redirect into a repository, by its path or its address, is told to who may view the repository", {
+    when() {
+        const store = (key, repository) =>
+            op("SST_OWNER", "storeRedirect", {
+                oldPath: "https://forum.old.test/source/" + key,
+                targetPath: "https://" + lib.SITE7_HOST + "/code/sstgroup/" + repository,
+                operationId: "sst-view-" + key
+            })
+        store("site", "Site")
+        store("secret", "secret")
+        store("none", "no-such-repository")
+        const at = (username, key) =>
+            lib.service(username, "mantle.smithy.SmithySiteServices.resolve#Redirect", {
+                siteId: lib.SITE7,
+                host: "forum.old.test",
+                path: "/source/" + key
+            }).targetPath || null
+        return {
+            open: at(null, "site"),
+            maintainer: at("SST_MAINT", "secret"),
+            visitor: at(null, "secret"),
+            none: at(null, "none")
+        }
+    },
+    then({open, maintainer, visitor, none}) {
+        open == "https://" + lib.SITE7_HOST + "/code/sstgroup/Site"
+        maintainer == "https://" + lib.SITE7_HOST + "/code/sstgroup/secret"
+        visitor == null
+        none == null
+    }
+})
+
 feature("an old path the site's Shop redirects, now or later, is refused in any case; a withdrawn one is not (R:B2-11)", {
     when() {
         const shop = (key, oldPath, state) =>

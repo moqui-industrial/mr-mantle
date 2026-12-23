@@ -603,9 +603,10 @@ along with this software (see the LICENSE.md file). If not, see
             the EmailRuleAction enumeration ErActCreateExpenseLine; impl-people F65), run with authorization off, so it checks itself
             what it does. The claimant is the person whose current work address (EmailWork) sent the message and who is employed now
             (value names the employer when they have several); the message's files (else its text) become the receipts of one draft
-            line on their open draft claim with that employer, or a new draft, for the claimant to review: never submitted by mail, so
-            a forged sender adds a draft line at most. A message makes one line once (answered again, created false); a sender who is
-            no one's work address, or several people's, or not employed there adds nothing (logged).</description>
+            line on their open draft claim with that employer, or a new draft, for the claimant to review, never submitted by
+            mail. A message makes one line once (answered again, created false); a sender the trusted mail gateway did not
+            authenticate (smtp-server@authserv-id, mantle@mail-provider-authserv-ids), who is no one's work address, or several
+            people's, or not employed there adds nothing (logged).</description>
         <in-parameters>
             <parameter name="emailMessageId" required="true"/>
             <parameter name="emailAccountId"/>
