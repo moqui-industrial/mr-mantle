@@ -905,3 +905,98 @@ feature("token lookups count before the lookup: past the limit even a good token
         }
     }
 })
+
+feature("an inviter lists a customer's contacts and ends one's access with the links that contact made; the others keep theirs, and a contact relationship that ends takes its access along", {
+    when() {
+        const c = settlement().call
+        const emailOf = name => name + "@leaving.example"
+        const contact = name => {
+            const id = "ACCT_PORTAL_" + name.toUpperCase()
+            login(f.users.ar)
+            const {token} = access("invite#Contact", {organizationPartyId: f.org, app: "billing", partyId: f.customer, emailAddress: emailOf(name)})
+            login("john.doe")
+            ec.artifactExecution.disableAuthz()
+            c("create#mantle.party.Party", {partyId: id, partyTypeEnumId: "PtyPerson"})
+            c("create#mantle.party.Person", {partyId: id, firstName: name, lastName: "Contact"})
+            c("create#moqui.security.UserAccount", {
+                userId: id,
+                username: id.toLowerCase(),
+                partyId: id,
+                emailAddress: emailOf(name),
+                currentPassword: "16ac58bbfa332c1c55bd98b53e60720bfa90d394",
+                passwordHashType: "SHA"
+            })
+            c("create#moqui.security.public.VerifiedAddress", {userId: id, emailAddress: emailOf(name), verifiedDate: ec.user.nowTimestamp})
+            login(id.toLowerCase())
+            c("mantle.public.SiteServices.redeem#Invitation", {input: {siteId: site, token}})
+            return id
+        }
+        // two invoices, as a contact's new link replaces the earlier one of the same invoice
+        const invoiceId = invoice("35"),
+            leaverInvoice = invoice("36")
+        const [leaver, stayer, mover] = ["leaver", "stayer", "mover"].map(contact)
+        const opens = username => {
+            login(username.toLowerCase())
+            return !!portal("get#Invoice", {siteId: site, invoiceId}).invoice
+        }
+        const linkOf = username => {
+            login(username.toLowerCase())
+            return portal("issue#InvoiceAccess", {siteId: site, invoiceId}).capabilityId
+        }
+        const madeByStayer = linkOf(stayer)
+        login(f.users.ar)
+        const madeByOrganization = access("create#AccessCapability", {recordType: "Invoice", recordId: invoiceId, scopes: "InvoicePay"}).capabilityId
+        login(leaver.toLowerCase())
+        const madeByLeaver = portal("issue#InvoiceAccess", {siteId: site, invoiceId: leaverInvoice}).capabilityId
+        const listed = username => {
+            login(username)
+            return access("find#Contacts", {outsidePartyId: f.customer}).contactList.filter(row => [leaver, stayer, mover].includes(row.partyId))
+        }
+        const forAr = listed(f.users.ar)
+        const forAp = listed(f.users.ap)
+        const grantId = forAr.find(row => row.partyId == leaver).externalAccessContactId
+        login(f.users.ap)
+        const apRefused = rejected("end#Contact", {externalAccessContactId: grantId, outsidePartyId: f.customer})
+        login(f.users.ar)
+        access("end#Contact", {externalAccessContactId: grantId, outsidePartyId: f.customer})
+        const afterEnd = listed(f.users.ar).map(row => row.partyId).sort()
+        const active = capabilityId => {
+            login("john.doe")
+            ec.artifactExecution.disableAuthz()
+            return !one("mantle.party.ExternalAccessCapability", {externalAccessCapabilityId: capabilityId}).revokedDate
+        }
+        const links = [madeByLeaver, madeByStayer, madeByOrganization].map(active)
+        const stays = opens(stayer)
+        // the customer's own record of the third contact, a person of the same email address
+        login("john.doe")
+        ec.artifactExecution.disableAuthz()
+        c("create#mantle.party.Party", {partyId: "ACCT_PORTAL_MOVER_CRM", partyTypeEnumId: "PtyPerson"})
+        const contactMechId = c("create#mantle.party.contact.ContactMech", {contactMechTypeEnumId: "CmtEmailAddress", infoString: emailOf("mover")}).contactMechId
+        c("create#mantle.party.contact.PartyContactMech", {
+            partyId: "ACCT_PORTAL_MOVER_CRM",
+            contactMechId,
+            contactMechPurposeId: "EmailPrimary",
+            fromDate: 0
+        })
+        const relationship = {fromPartyId: "ACCT_PORTAL_MOVER_CRM", toPartyId: f.customer, relationshipTypeEnumId: "PrtContact", fromDate: 0}
+        const {partyRelationshipId} = c("create#mantle.party.PartyRelationship", relationship)
+        const whileContact = opens(mover)
+        login("john.doe")
+        ec.artifactExecution.disableAuthz()
+        c("update#mantle.party.PartyRelationship", {partyRelationshipId, thruDate: ec.user.nowTimestamp})
+        const afterRelationship = listed(f.users.ar).map(row => row.partyId)
+        return {leaver, stayer, mover, forAr, forAp, apRefused, afterEnd, links, stays, whileContact, afterRelationship, still: opens(stayer)}
+    },
+    then({leaver, stayer, mover, forAr, forAp, apRefused, afterEnd, links, stays, whileContact, afterRelationship, still}) {
+        forAr.map(row => row.partyId).sort().join() == [leaver, mover, stayer].sort().join()
+        forAr.every(row => row.app == "billing" && row.organizationPartyId == f.org)
+        forAp.length == 0
+        apRefused.includes("PERMISSION_DENIED")
+        afterEnd.join() == [mover, stayer].sort().join()
+        links.join() == "false,true,true"
+        stays == true
+        whileContact == true
+        afterRelationship.join() == stayer
+        still == true
+    }
+})
