@@ -2253,11 +2253,23 @@ const ATTACHMENT_TYPES = [
     'application/pdf',
     'text/plain',
 ]
+// The names a browser runs, by extension, and those it shows as something other than text, by type (a .ts is TypeScript here,
+// not a video).
+const RUNS = /\.(?:x?html?|xht|shtml?|mht|mhtml|hta|svgz?|m?js)$/i
+const SHOWN = /^(?:application\/pdf|(?:image|audio|video|font)\/)/
 const attachmentName = (name, type = null) => {
     const kept = String(name || 'attachment')
         .replace(/[^a-zA-Z0-9._ -]/g, '_')
         .slice(0, 100)
-    if (!type || ec.resource.contentTypeOf(kept) === type) return kept
+    const named = ec.resource.contentTypeOf(kept)
+    if (!type || named === type) return kept
+    // text keeps the name of any kind of text (.sql, .json, .xml, .patch, one with no extension)
+    if (
+        type === 'text/plain' &&
+        !RUNS.test(kept) &&
+        (!SHOWN.test(named || '') || /\.[cm]?ts$/i.test(kept))
+    )
+        return kept
     // a name that says another type gets its own type's extension: a saved copy opens as what its bytes are
     const { media } = ec.resource.script(
         'component://mr-mantle/service/mantle/party/PortalMedia.js',
