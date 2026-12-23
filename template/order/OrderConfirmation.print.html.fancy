@@ -13,8 +13,9 @@ along with this software (see the LICENSE.md file). If not, see
 <#-- A sales order's confirmation as placed (mantle.order.OrderConfirmationServices.get#OrderConfirmationPrint): its PDF is
      what store#OrderConfirmation keeps and every resend attaches. titleText, orderId, orderName, organizationName, customerName,
      customerReference, placedText, changedText (when it replaces an earlier one), shipToText, deliveryText, currencyText,
-     totalText and lines (seq, productText, description, quantityText, unitText, priceText, amountText, requiredText), each as of
-     the placed time, or as of the change. With copyText, when it was printed, it is a copy of the order as it is now, with its
+     totalText and groups, the order's parts, each with its lines (seq, productText, description, quantityText, unitText,
+     priceText, amountText, requiredText), each as of the placed time, or as of the change. Of an order in several parts a group
+     has a titleText and its own shipToText, deliveryText and customerReference, and the order has none of these. With copyText, when it was printed, it is a copy of the order as it is now, with its
      statusText, and no confirmation (mantle.order.OrderRecordServices.get#OrderPrint). -->
 <!doctype html>
 <html><head><meta charset="utf-8"><title>${titleText} ${orderId}</title>
@@ -57,7 +58,13 @@ tbody tr { break-inside: avoid; }
         <th>${ec.l10n.localize('Required by')}</th>
     </tr></thead>
     <tbody>
-    <#list lines as line>
+    <#list groups as group>
+    <#if group.titleText>
+        <tr>
+            <td colspan="6"><b>${group.titleText}</b><#if group.shipToText> · ${ec.l10n.localize('Ship to')} ${group.shipToText}</#if><#if group.deliveryText> · ${ec.l10n.localize('Delivery')} ${group.deliveryText}</#if><#if group.customerReference> · ${ec.l10n.localize('Your reference')} ${group.customerReference}</#if></td>
+        </tr>
+    </#if>
+    <#list group.lines as line>
         <tr>
             <td>${line.seq}</td>
             <td>${line.productText}<#if line.description><br><span class="note">${line.description}</span></#if></td>
@@ -66,6 +73,7 @@ tbody tr { break-inside: avoid; }
             <td class="amount">${line.amountText}</td>
             <td>${line.requiredText}</td>
         </tr>
+    </#list>
     </#list>
         <tr class="total">
             <td></td><td></td><td></td>

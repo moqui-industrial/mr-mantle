@@ -45,6 +45,8 @@ function requirePermission() {
     if (!permissions.some(permission => access.has(permission)))
         denied("PERMISSION_DENIED", permissions.join(" or ") + " is required")
 }
+const partsOf = orderId =>
+    rows(PART, {orderId}).sort((a, b) => String(a.orderPartSeqId).localeCompare(String(b.orderPartSeqId)))
 // A sales order of one of the user's organizations: every part sold by an internal organization to an outside party. A
 // missing order, a purchase order and another organization's are refused alike (RECORD_UNAVAILABLE).
 function salesOrder(orderId, lock = false, scoped = true) {
@@ -52,7 +54,7 @@ function salesOrder(orderId, lock = false, scoped = true) {
     // A confirmation's order ID becomes one path segment and part of the PDF filename.
     if (blank(orderId) || /[\\/%?#]/.test(orderId) || [".", ".."].includes(String(orderId))) unavailable()
     const order = lock ? find(ORDER, {orderId}).forUpdate(true).one() : one(ORDER, {orderId})
-    const parts = order ? rows(PART, {orderId}) : []
+    const parts = order ? partsOf(orderId) : []
     if (!parts.length || !parts.every(part => isInternal(part.vendorPartyId) && !isInternal(part.customerPartyId))) unavailable()
     const organizationPartyId = parts[0].vendorPartyId
     if (scoped) {
@@ -109,6 +111,7 @@ function linesAsPlaced(so) {
         const decimal = value => (value == null || value === "" ? toDecimal(0) : toDecimal(value))
         lines.push({
             orderItemSeqId: item.orderItemSeqId,
+            orderPartSeqId: item.orderPartSeqId,
             productId: at("productId"),
             itemDescription: item.itemDescription || "",
             quantity: decimal(at("quantity")),
@@ -126,6 +129,7 @@ const linesNow = so =>
         .sort((a, b) => String(a.orderItemSeqId).localeCompare(String(b.orderItemSeqId)))
         .map(item => ({
             orderItemSeqId: item.orderItemSeqId,
+            orderPartSeqId: item.orderPartSeqId,
             productId: item.productId,
             itemDescription: item.itemDescription || "",
             quantity: toDecimal(item.quantity ?? 0),
@@ -148,8 +152,8 @@ function deliveryText(part) {
         .join(", ")
 }
 // The confirmation's print: the order as placed, or with asNow as it is now, changedDate when it replaces one stored before: its
-// HTML, a hash of it and the file name. With copy it is no confirmation: the order with its status, every address it ships to and
-// when it was printed.
+// HTML, a hash of it and the file name. With copy it is no confirmation: the order with its status and when it was printed. Of an
+// order in several parts the lines stand under the part they are in, each with its own address, delivery and customer's reference.
 function printOf(so, {asNow = false, changedDate = null, copy = false} = {}) {
     if (!so.order.placedDate) denied("ORDER_NOT_PLACED", "Order " + so.orderId + " has not been placed")
     const currencyUomId = so.order.currencyUomId
@@ -163,6 +167,7 @@ function printOf(so, {asNow = false, changedDate = null, copy = false} = {}) {
         total = total.add(amount)
         const uom = line.quantityUomId ? one("moqui.basic.Uom", {uomId: line.quantityUomId}) : null
         return {
+            orderPartSeqId: line.orderPartSeqId,
             seq: line.orderItemSeqId,
             productText,
             description: product && line.itemDescription !== product.productName ? line.itemDescription : "",
@@ -173,7 +178,7 @@ function printOf(so, {asNow = false, changedDate = null, copy = false} = {}) {
             requiredText: line.requiredByDate ? lib.dateText(line.requiredByDate) : ""
         }
     })
-    const part = so.parts[0]
+    const several = so.parts.length > 1
     const shipToText = contactMechId => {
         const shipTo = contactMechId ? one("mantle.party.contact.PostalAddress", {contactMechId}) : null
         return shipTo
@@ -182,7 +187,18 @@ function printOf(so, {asNow = false, changedDate = null, copy = false} = {}) {
                   .join(", ")
             : ""
     }
-    const shipTos = new Set((copy ? so.parts : [part]).map(row => shipToText(row.postalContactMechId)).filter(Boolean))
+    const groups = so.parts
+        .map((part, index) => ({
+            titleText: several
+                ? ec.resource.expand("Part ${number} of ${count}", "", {number: index + 1, count: so.parts.length})
+                : "",
+            shipToText: shipToText(part.postalContactMechId),
+            deliveryText: asNow ? deliveryText(part) : "",
+            customerReference: part.otherPartyOrderId || "",
+            lines: lines.filter(line => !several || line.orderPartSeqId === part.orderPartSeqId)
+        }))
+        .filter(group => !several || group.lines.length)
+    const only = several ? {shipToText: "", deliveryText: "", customerReference: ""} : groups[0]
     const printHtml = ec.resource.template("component://mr-mantle/template/order/OrderConfirmation.print.html.fancy", {
         orderId: so.orderId,
         titleText: ec.l10n.localize(copy ? "Order" : "Order confirmation"),
@@ -191,14 +207,14 @@ function printOf(so, {asNow = false, changedDate = null, copy = false} = {}) {
         orderName: so.order.orderName || "",
         organizationName: partyName(so.organizationPartyId),
         customerName: so.customerPartyIds.map(partyName).join(", "),
-        customerReference: part.otherPartyOrderId || "",
+        customerReference: only.customerReference,
         placedText: lib.dateText(so.order.placedDate),
         changedText: lib.dateText(changedDate),
-        deliveryText: asNow ? deliveryText(part) : "",
-        shipToText: Array.from(shipTos).join("; "),
+        deliveryText: only.deliveryText,
+        shipToText: only.shipToText,
         currencyText: currencyUomId || "",
         totalText: ec.l10n.formatCurrency(ec.l10n.roundCurrency(total, currencyUomId), currencyUomId),
-        lines
+        groups
     })
     return {
         printHtml,
@@ -210,7 +226,7 @@ function printOf(so, {asNow = false, changedDate = null, copy = false} = {}) {
 // A copy of the order as it is now, for its page (OrderRecords.js printOf, which has checked who asks): {printHtml, fileName}.
 function printNow(orderId) {
     const order = one(ORDER, {orderId})
-    const parts = rows(PART, {orderId}).sort((a, b) => String(a.orderPartSeqId).localeCompare(String(b.orderPartSeqId)))
+    const parts = partsOf(orderId)
     const customerPartyIds = Array.from(new Set(parts.map(part => part.customerPartyId).filter(Boolean)))
     const so = {order, parts, orderId: String(orderId), organizationPartyId: parts[0]?.vendorPartyId, customerPartyIds}
     const {printHtml, fileName} = printOf(so, {asNow: true, copy: true})

@@ -230,15 +230,29 @@ feature(
             const line = record(orderId, {orderItemSeqId: "02"})
             call(O + "approve#Order", {orderId})
             const approved = record(orderId)
+            const firstRecord = record(first)
+            // the second line in a part of its own, delivered later and with another reference
+            const part = rows("mantle.order.OrderPart", {orderId, orderPartSeqId: "01"})[0]
+            call("create#mantle.order.OrderPart", {
+                orderId,
+                orderPartSeqId: "02",
+                vendorPartyId: part.vendorPartyId,
+                customerPartyId: part.customerPartyId,
+                statusId: part.statusId,
+                shipBeforeDate: "2039-04-02 12:00:00",
+                otherPartyOrderId: "SOR-PO-8"
+            })
+            call("update#mantle.order.OrderPart", {orderId, orderPartSeqId: "01", shipBeforeDate: "2039-03-01 12:00:00"})
+            call("update#mantle.order.OrderItem", {orderId, orderItemSeqId: "02", orderPartSeqId: "02"})
             return {
+                inParts: print(orderId),
                 orderId,
                 first,
-                firstRecord: record(first),
+                firstRecord,
                 placed,
                 printed,
                 contents,
                 revision,
-
                 line,
                 noLine: record(orderId, {orderItemSeqId: "77"}),
                 approved,
@@ -270,6 +284,12 @@ feature(
             r.printed.printHtml.includes("<h1>Order " + r.orderId)
             r.printed.printHtml.includes("$38.00")
             r.contents === 0
+            // in several parts, each with its own delivery and reference over its own lines
+            const [head, one, two] = r.inParts.printHtml.split(/<b>Part \d of 2<\/b>/)
+            !head.includes("Ship to") && !head.includes("SOR-PO")
+            one.includes("2039-03-01") && one.includes("SOR-PO-7") && !one.includes("2039-04-02") && !one.includes("SOR-PO-8")
+            two.includes("2039-04-02") && two.includes("SOR-PO-8") && !two.includes("SOR-PO-7")
+            one.includes("<td>01</td>") && !one.includes("<td>02</td>") && two.includes("<td>02</td>")
             code(r.foreign) === "RECORD_UNAVAILABLE"
             code(r.draft) === "ORDER_NOT_PLACED"
         }
