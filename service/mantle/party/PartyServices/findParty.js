@@ -52,17 +52,32 @@ if (firstName) ef = ef.condition(like("firstName", firstName))
 if (lastName) ef = ef.condition(like("lastName", lastName))
 if (suffix) ef = ef.condition(like("suffix", suffix))
 
-if (address1) ef = ef.condition(like("address1", address1))
-if (address2) ef = ef.condition(like("address2", address2))
-if (city) ef = ef.condition(like("city", city))
-if (stateProvinceGeoId) ef = ef.condition("stateProvinceGeoId", stateProvinceGeoId)
-if (postalCode) ef = ef.condition(like("postalCode", postalCode))
+// The address, phone and email criteria. An employee is not found by a private contact the user is not shown
+// (PersonPrivacy.js): searchLimits adds the condition, over the same criteria.
+const contactPrivacy = ec.resource.script("component://mr-mantle/service/mantle/party/PersonPrivacy.js")
+const addContactCriteria = (criteria, purposeField) => {
+    if (!criteria.length) return
+    const matching = (find) => criteria.reduce((query, criterion) => query.condition(criterion), find)
+    ef = matching(ef)
+    for (const limit of contactPrivacy.searchLimits(matching, purposeField)) ef = ef.condition(limit)
+}
+const equal = (field, value) => cf.makeCondition(field, "equals", value)
 
-if (countryCode) ef = ef.condition("countryCode", countryCode)
-if (areaCode) ef = ef.condition("areaCode", areaCode)
-if (contactNumber) ef = ef.condition(like("contactNumber", contactNumber, false))
+const postalCriteria = []
+if (address1) postalCriteria.push(like("address1", address1))
+if (address2) postalCriteria.push(like("address2", address2))
+if (city) postalCriteria.push(like("city", city))
+if (stateProvinceGeoId) postalCriteria.push(equal("stateProvinceGeoId", stateProvinceGeoId))
+if (postalCode) postalCriteria.push(like("postalCode", postalCode))
+addContactCriteria(postalCriteria, "postalContactMechPurposeId")
 
-if (emailAddress) ef = ef.condition(like("emailAddress", emailAddress))
+const telecomCriteria = []
+if (countryCode) telecomCriteria.push(equal("countryCode", countryCode))
+if (areaCode) telecomCriteria.push(equal("areaCode", areaCode))
+if (contactNumber) telecomCriteria.push(like("contactNumber", contactNumber, false))
+addContactCriteria(telecomCriteria, "telecomContactMechPurposeId")
+
+if (emailAddress) addContactCriteria([like("emailAddress", emailAddress)], "emailContactMechPurposeId")
 
 if (assetSerialNumber) ef = ef.condition(like("assetSerialNumber", assetSerialNumber))
 
@@ -82,7 +97,9 @@ if (anyText) {
     }
     if (!/\s/.test(anyText)) {
         branches.push(cf.makeCondition([like("emailAddress", anyText), cf.makeCondition("emailContactMechTypeEnumId", "equals", "CmtEmailAddress"),
-            cf.makeConditionDate("emailFromDate", "emailThruDate", null)], "and"))
+            cf.makeConditionDate("emailFromDate", "emailThruDate", null)].concat(contactPrivacy.searchLimits((find) =>
+                find.condition(like("emailAddress", anyText)).condition("contactMechTypeEnumId", "CmtEmailAddress"),
+                "emailContactMechPurposeId")), "and"))
     }
     // the parties found apart and added by id (an organization's people, phones by their digits), up to maxIds each, a
     // limit a text matching that many is past being a search; the finds run under the user's entity filters
@@ -115,17 +132,21 @@ if (anyText) {
         const tail = digits.slice(-4)
         // four digits may have a separator between them ("555-12" against 555-1234), fewer are taken as they are
         const pattern = "%" + (tail.length === 4 ? tail.split("").join("%") : tail) + "%"
-        const phonePartyIds = new Set()
+        const phoneRows = []
         for (const tn of ec.entity.find("mantle.party.contact.PartyContactMechTelecomNumber")
                 .condition(cf.makeCondition("contactNumber", "like", pattern)).condition(cf.makeConditionDate("fromDate", "thruDate", null))
-                .selectField("partyId,countryCode,areaCode,contactNumber").list()) {
+                .selectField("partyId,contactMechPurposeId,countryCode,areaCode,contactNumber").list()) {
             const local = `${tn.areaCode || ""}${tn.contactNumber || ""}`.replace(/\D/g, "")
             const full = `${tn.countryCode || ""}`.replace(/\D/g, "") + local
             // the digits in the number, with or without its country code; or the number with a country code (or an
             // international prefix) before it that it does not have
             const matches = full.includes(digits) || local.includes(digits) ||
                     (local.length >= 7 && digits.length > local.length && digits.length - local.length <= 5 && digits.endsWith(local))
-            if (matches && phonePartyIds.size < maxIds) phonePartyIds.add(tn.partyId)
+            if (matches) phoneRows.push({partyId: tn.partyId, contactMechPurposeId: tn.contactMechPurposeId})
+        }
+        const phonePartyIds = new Set()
+        for (const row of contactPrivacy.contactPrivacy(phoneRows.map((row) => row.partyId)).shown(phoneRows)) {
+            if (phonePartyIds.size < maxIds) phonePartyIds.add(row.partyId)
         }
         addIds("phone", phonePartyIds)
     }
@@ -157,7 +178,12 @@ if (orderByField) {
         if (orderByField.includes("-")) ef = ef.orderBy("-organizationName,-firstName,-lastName")
         else ef = ef.orderBy("organizationName,firstName,lastName")
     } else {
-        ef = ef.orderBy(orderByField)
+        // by the party's own names and codes only: the order by a birth date or a contact would tell of those not shown
+        const sorts = ["partyId", "pseudoId", "partyTypeEnumId", "disabled", "hasDuplicates", "roleTypeId", "username",
+            "organizationName", "firstName", "middleName", "lastName"]
+        for (const field of orderByField.split(",")) {
+            if (sorts.includes(field.replace(/[^A-Za-z]/g, ""))) ef = ef.orderBy(field.trim())
+        }
     }
 }
 

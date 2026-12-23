@@ -32,6 +32,8 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="workEffortId"/></out-parameters>
         <actions>
+            <!-- a person's call: SHIPMENT_LOAD_EDIT and the user's organizations (ShipmentLoads.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/work/ShipmentLoads.js').requirePersonLoad(context)</script>
             <service-call name="create#mantle.work.effort.WorkEffort" in-map="context" out-map="context"/>
 
             <iterate list="assetIdList" entry="assetId">

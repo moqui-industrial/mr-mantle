@@ -862,7 +862,8 @@ along with this software (see the LICENSE.md file). If not, see
             name from PartyFullNameTemplate; other account changes preserve the user's existing display name. The account is
             the caller's own (its userId the caller's, and its party the caller's party), or the caller holds
             ADMIN_IDENTITY_MANAGE, the account administrator's permission (check#AccountAction's), and update#UserAccount
-            still refuses another account's sign-in fields when that account holds access the caller lacks; work with
+            still refuses another account's sign-in fields when that account holds access the caller lacks. An employee's birth
+            date and gender are changed only by one who is shown them (PersonPrivacy.js); work with
             authorization disabled answers for itself (plans/archive/Security-Review.md SEC-RTE-81).</description>
         <in-parameters>
             <parameter name="userId"/>
@@ -894,6 +895,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <if condition="!ec.user.userId || userId != ec.user.userId || (partyId &amp;&amp; partyId != ec.user.userAccount?.partyId)">
                     <return error="true" message="That account is not yours"/></if>
             </if>
+            <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/PartyDetails.js').execute('keepPrivate', context))</script>
             <set field="accountNameFields" from="['salutation', 'firstName', 'middleName', 'lastName', 'personalTitle', 'suffix', 'nickname']"/>
             <set field="accountPersonBefore" from="partyId ? ec.entity.find('mantle.party.Person').condition('partyId', partyId).one() : null"/>
             <set field="accountNameBefore" from="accountNameFields.map(name =&gt; accountPersonBefore?.[name] ?? '')"/>
@@ -1184,6 +1186,8 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions>
             <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyNotes.js').execute('requireNewParty', context)</script>
+            <!-- a new person has no contact yet: one named in a person's call is refused (PartyContacts.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js').requireOwn(partyId, context)</script>
             <set field="makesAccount" from="createUserAccount || (createUserAccount == null &amp;&amp; emailAddress &amp;&amp; newPassword)"/>
             <if condition="makesAccount"><script>ec.resource.script('component://mr-mantle/service/mantle/party/Identity.js').requireNewAccount({newPassword:newPassword})</script></if>
             <service-call name="mantle.party.PartyServices.create#Person" in-map="context" out-map="context"/>
@@ -1265,6 +1269,8 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions>
             <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyNotes.js').execute('requireNewParty', context)</script>
+            <!-- a new person has no contact yet: one named in a person's call is refused (PartyContacts.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js').requireOwn(partyId, context)</script>
             <set field="makesAccount" from="createUserAccount || (createUserAccount == null &amp;&amp; emailAddress &amp;&amp; userGroupId)"/>
             <if condition="makesAccount"><script>ec.resource.script('component://mr-mantle/service/mantle/party/Identity.js').requireNewAccount({newPassword:newPassword})</script></if>
             <service-call name="mantle.party.PartyServices.create#Person" in-map="context" out-map="context"/>
@@ -1299,7 +1305,8 @@ along with this software (see the LICENSE.md file). If not, see
         <description>The descriptive fields of a party, its person or its organization. A person's call needs the right to change
             the party, as its contact information (PartyNotes.js requirePartyEdit), and changes neither whose personal contact
             it is, its owner organization, its kind, whether it is hidden, what it was merged into nor its gateway id
-            (PARTY_FIELD_RESTRICTED; PartyDetails.js says which service does).</description>
+            (PARTY_FIELD_RESTRICTED; PartyDetails.js says which service does), nor an employee's birth date or gender, unless
+            the caller is shown them.</description>
         <in-parameters>
             <auto-parameters entity-name="mantle.party.Party" include="nonpk"/>
             <auto-parameters entity-name="mantle.party.Person" include="nonpk"/>
@@ -1736,6 +1743,8 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- =========================================== -->
 
     <service verb="get" noun="PartyContentLocation">
+        <description>The newest content of a party of the first type listed that it has. On a person's call a slot they may not
+            read (PartyContent.js mayRead) is passed over, as one the party does not have.</description>
         <in-parameters>
             <parameter name="partyId" required="true"/>
             <parameter name="partyContentTypeEnumIdList" type="List" required="true"/>
@@ -1747,6 +1756,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="contentText"><description>Only populated if getText is true</description></parameter>
         </out-parameters>
         <actions>
+            <set field="slots" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyContent.js')"/>
+            <set field="isPersonCall" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()"/>
             <iterate list="partyContentTypeEnumIdList" entry="partyContentTypeEnumId">
                 <if condition="['PcntInternal','PcntUserDefined'].includes(partyContentTypeEnumId)">
                     <script><![CDATA[
@@ -1760,7 +1771,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <entity-find entity-name="mantle.party.PartyContent" list="partyContentList">
                     <econdition field-name="partyId"/><econdition field-name="partyContentTypeEnumId"/>
                     <order-by field-name="-contentDate"/></entity-find>
-                <if condition="(partyContentList?.length > 0)">
+                <if condition="partyContentList?.length > 0 &amp;&amp; (!isPersonCall || slots.mayRead(partyContentList[0]))">
                     <set field="partyContent" from="partyContentList[0]"/>
                     <break/>
                 </if>

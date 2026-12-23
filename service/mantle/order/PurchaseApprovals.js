@@ -414,8 +414,9 @@ function categoriesOf(productIds) {
     )
 }
 // Who wrote a purchase order's current revision: who entered it, who placed it (the audit log of its status to OrderPlaced),
-// and who applied a change under a Change hold of the current revision, released or not (the order's ApprovalContributor rows
-// since that hold was placed: a release does not make its reviser an approver; SEC-BAP-110).
+// and who changed it since (the order's ApprovalContributor rows): under a Change hold of the current revision, released or
+// not, those since that hold was placed (a release does not make its reviser an approver; SEC-BAP-110), else every one of
+// them (a line or term changed while the order was placed, ApprovedOrders.js requireChange).
 function orderAuthors(order) {
     const revision = Number(order.orderRevision ?? 1)
     const placers = rows("moqui.entity.EntityAuditLog", {
@@ -428,12 +429,9 @@ function orderAuthors(order) {
         hold => !blank(hold.appliedRevision) && Number(hold.appliedRevision) === revision
     )
     const since = holds.length ? Math.min(...holds.map(hold => ms(hold.placedDate) ?? 0)) : null
-    const revisers =
-        since == null
-            ? []
-            : rows("mantle.approval.ApprovalContributor", {recordEntityName: ORDER, recordId: order.orderId})
-                  .filter(row => (ms(row.lastDate) ?? 0) >= since)
-                  .map(row => row.userId)
+    const revisers = rows("mantle.approval.ApprovalContributor", {recordEntityName: ORDER, recordId: order.orderId})
+        .filter(row => since == null || (ms(row.lastDate) ?? 0) >= since)
+        .map(row => row.userId)
     return unique(usersOfParty(order.enteredByPartyId).concat(placers, revisers))
 }
 // A purchase order as a source (po from PurchaseOrders.js purchaseOrder): its total, currency, facility and the categories of

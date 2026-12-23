@@ -1,6 +1,7 @@
 // A party's public document contains only notes explicitly filed on the party as public.
 // Search internal notes live for staff. The shared search backend sees party IDs, never the
-// restricted text, so snippets, suggestions and documents cannot disclose a private body.
+// restricted text, so snippets, suggestions and documents cannot disclose a private body. Nor does it see an employee's private
+// contacts, which the document leaves out for every reader (PersonPrivacy.js).
 const {find, call, access} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const PARTY = "mantle.party.Party"
 const NOTE = "mantle.party.communication.CommunicationEventPartyAndEvent"
@@ -21,6 +22,11 @@ function documentData(document) {
     const out = {...document}
     delete out.notes
     out.publicNotes = ""
+    if (out.partyId && !out.privateOwnerUserId && document.contactMechs?.length)
+        out.contactMechs = ec.resource.script("component://mr-mantle/service/mantle/party/PersonPrivacy.js").openContacts(
+            out.partyId,
+            document.contactMechs
+        )
     if (!out.partyId || out.privateOwnerUserId || !document.notes?.length) return out
     const rows = Array.from(notes().condition("partyId", out.partyId).condition("audienceEnumId", "RecPublic").list())
     out.publicNotes = safe(rows)
