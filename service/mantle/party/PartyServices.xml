@@ -1303,7 +1303,8 @@ along with this software (see the LICENSE.md file). If not, see
         <description>The descriptive fields of a party, its person or its organization. A person's call needs the right to change
             the party, as its contact information (PartyNotes.js requirePartyEdit), and changes neither whose personal contact
             it is, its owner organization, its kind, whether it is hidden, what it was merged into nor its gateway id
-            (PARTY_FIELD_RESTRICTED; PartyDetails.js says which service does).</description>
+            (PARTY_FIELD_RESTRICTED; PartyDetails.js says which service does), nor an employee's birth date or gender, unless
+            the caller is shown them.</description>
         <in-parameters>
             <auto-parameters entity-name="mantle.party.Party" include="nonpk"/>
             <auto-parameters entity-name="mantle.party.Person" include="nonpk"/>

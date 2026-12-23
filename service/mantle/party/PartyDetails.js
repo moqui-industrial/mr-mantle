@@ -7,6 +7,7 @@
 // link#PersonalContactToDirectory), its owner organization and whether it is hidden (set#PartyVisibility), its kind (convert#),
 // what it was merged into and its duplicate flags (DuplicateServices), its id at a payment gateway (the gateway's services).
 // A person's call that would change one is refused (PARTY_FIELD_RESTRICTED); a form that posts the stored value, or none, is not.
+// An employee's birth date and gender are refused too from a caller who is not shown them (PersonPrivacy.js).
 //
 // Hiding a party or giving it to an organization (setVisibility) takes it from the lists of others: a contact administrator's
 // (CONTACT_ADMIN), to an organization they work in, while no other organization has orders, invoices, payments, opportunities
@@ -15,6 +16,7 @@
 // merged party stays hidden. Mantle's own callers and a call with no user pass. CC0 plus patent grant.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const notes = ec.resource.script("component://mr-mantle/service/mantle/party/PartyNotes.js")
+const privacy = ec.resource.script("component://mr-mantle/service/mantle/party/PersonPrivacy.js")
 const {one, rows, call, denied, access} = lib
 const {textOrNull: text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 
@@ -46,6 +48,17 @@ function keepDecided(p) {
     for (const name of decided) {
         if (differs(party, name, p[name])) denied("PARTY_FIELD_RESTRICTED", name + " is not changed with a party's details")
         kept[name] = party[name] ?? null
+    }
+    return Object.assign(kept, keepPrivate(p))
+}
+// An employee's birth date and gender (PersonPrivacy.js), for a caller who is not shown them: as they are stored.
+function keepPrivate(p) {
+    if (!privacy.contactPrivacy([p.partyId]).limits(p.partyId)) return {}
+    const person = one("mantle.party.Person", {partyId: p.partyId})
+    const kept = {}
+    for (const name of privacy.privateFields) {
+        if (text(p[name])) denied("PARTY_FIELD_RESTRICTED", name + " of an employee is changed with the employee's record")
+        kept[name] = person?.[name] ?? null
     }
     return kept
 }
