@@ -252,11 +252,17 @@ feature("a cancelled credit is taken off what the return's items were responded 
         const second = returned(orderId, {[whole]: 1})
         receive(second, whole, 1)
         totals.push(settle(second, whole).total)
-        return {totals, cancelled, again: responded()}
+        const again = responded()
+        // of an item given 8.00 for its 10.00, the cancelled credit leaves nothing, not 2.00 less
+        svc("update#mantle.order.return.ReturnItem", {returnId: first, returnItemSeqId: returnSeq(first, whole), responseAmount: 8})
+        const {invoiceId} = billings(first).find(row => !toDecimal(row.quantity).isZero())
+        svc("mantle.account.InvoiceServices.cancel#Invoice", {invoiceId})
+        return {totals, cancelled, again, given: responded()}
     },
-    then({totals, cancelled, again}) {
+    then({totals, cancelled, again, given}) {
         totals == [9.5, 9.5, 9.5]
         cancelled == [null, null]
         again == [10, -0.5]
+        given == [null, null]
     }
 })
