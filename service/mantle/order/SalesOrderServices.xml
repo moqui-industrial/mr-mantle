@@ -304,14 +304,16 @@ along with this software (see the LICENSE.md file). If not, see
         <description>An order's promised, proposed or declined payment sent to its gateway for authorization. The gateway's answer is
             the outcome and never an error, so what was sent stays recorded. Refuses a draft's (ORDER_NOT_PLACED), a payment with no
             method (PAYMENT_METHOD_REQUIRED) or gateway (GATEWAY_UNAVAILABLE), one made on the customer's payment page
-            (PAYMENT_ATTEMPT), and a gateway that takes the money at once unless the caller has PAYMENT_EDIT (CAPTURE_DENIED).
-            Capture, void and refund are Accounting's.</description>
+            (PAYMENT_ATTEMPT), one that with the order's other live payments is over its total, as a declined one that another
+            replaced is (PAYMENT_EXCEEDS_ORDER), and a gateway that takes the money at once unless the caller has PAYMENT_EDIT
+            (CAPTURE_DENIED). Capture, void and refund are Accounting's.</description>
         <in-parameters>
             <parameter name="orderId" required="true"/>
             <parameter name="orderRevision" required="true"/>
             <parameter name="paymentId" required="true"/>
             <parameter name="lastUpdated" required="true"/>
-            <parameter name="operationKey"/>
+            <parameter name="operationKey"><description>A repeat with the same key answers the first outcome, whatever changed since,
+                and sends nothing; a new try takes a new key</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="orderId"/>

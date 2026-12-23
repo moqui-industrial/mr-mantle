@@ -255,6 +255,13 @@ function partOf(edit, orderPartSeqId) {
     if (blank(orderPartSeqId) && parts.length === 1) return parts[0]
     const part = parts.find(row => row.orderPartSeqId === String(orderPartSeqId ?? ""))
     if (!part) denied("PART_REQUIRED", "Choose the part of order " + edit.orderId)
+    // the payments authorized, taken or promised never come to more than the total: a declined one counts again once it is sent
+    const others = orderFacts.paymentTotals(facts.payments.filter(row => row.paymentId !== payment.paymentId)).live
+    if (others.add(payment.amount ?? 0).compare(facts.order.grandTotal ?? 0) > 0)
+        return refusal(
+            "PAYMENT_EXCEEDS_ORDER",
+            "With payment " + payment.paymentId + " the payments of order " + facts.orderId + " come to more than its total"
+        )
     return part
 }
 // The line an edit is for, with its part.
@@ -506,16 +513,15 @@ function paymentAmount(edit, value, remaining) {
         )
     return amount
 }
-// add#SalesOrderPayment: a promised payment of the part by its customer, for what the order still needs unless an amount is given.
-// The same operation key answers the first payment.
-function addPayment(p) {
-    const operation = blank(p.operationKey)
+// The operation a caller's key names, for the values of the call given: null without a key.
+const operationOf = (p, operationType, names) =>
+    blank(p.operationKey)
         ? null
         : lib.operation(
               p,
-              "SalesOrderPaymentAdd",
+              operationType,
               salesAccess.requireEditableOrder(salesAccess.scope(), text(p.orderId)).organizationPartyId,
-              Object.fromEntries(paymentFields.map(name => [name, p[name] == null ? null : String(p[name])]))
+              Object.fromEntries(names.map(name => [name, p[name] == null ? null : String(p[name])]))
           )
     if (operation?.old) return lib.previous(operation)
     const edit = open(p)
@@ -560,6 +566,10 @@ function paymentOf(edit, p) {
     return payment
 }
 // update#SalesOrderPayment: the amount, instrument and method of a payment not authorized yet.
+// add#SalesOrderPayment: a promised payment of the part by its customer, for what the order still needs unless an amount is given.
+// The same operation key answers the first payment.
+function addPayment(p) {
+    const operation = operationOf(p, "SalesOrderPaymentAdd", paymentFields)
 function updatePayment(p) {
     const edit = open(p)
     const {facts} = edit
@@ -577,17 +587,18 @@ function updatePayment(p) {
     return finish(edit, false, {paymentId: payment.paymentId})
 }
 // authorize#SalesOrderPayment: the payment sent to its gateway for authorization. The gateway's answer is the outcome, never an error,
-// so what was sent stays recorded: authorized, declined, pending (its review or an answer not known yet) or failed.
+// so what was sent stays recorded: authorized, declined, pending (its review or an answer not known yet) or failed. The same operation
+// key answers the first outcome.
 function authorizePayment(p) {
     const edit = open(p)
     const {facts} = edit
     const payment = paymentOf(edit, p)
     refuse(authorizeRefusal(facts, payment))
-    const {productStoreId} = facts.order
-    const out = call(
-        "mantle.account.PaymentServices." + (productStoreId ? "authorize#StorePayment" : "authorize#SinglePayment"),
-        Object.assign({paymentId: payment.paymentId}, productStoreId ? {productStoreId} : {operationKey: text(p.operationKey)})
-    )
+    const out = call("mantle.account.PaymentServices.authorize#SinglePayment", {
+        paymentId: payment.paymentId,
+        paymentGatewayConfigId: gatewayOf(facts, payment).paymentGatewayConfigId,
+        operationKey: text(p.operationKey)
+    })
     const answer = out.paymentGatewayResponse
     const {statusId} = one(PAYMENT, {paymentId: payment.paymentId})
     const outcome = ["PmntAuthorized", "PmntDelivered", "PmntConfirmed"].includes(statusId)
@@ -597,7 +608,7 @@ function authorizePayment(p) {
           : answer && ["resultError", "resultNsf", "resultBadExpire", "resultBadCardNumber"].some(name => answer[name] === "Y")
             ? "failed"
             : "pending"
-    return finish(edit, false, {
+    const result = finish(edit, false, {
         paymentId: payment.paymentId,
         outcome,
         paymentStatusId: statusId,
@@ -622,6 +633,8 @@ function addPromoCode(p) {
     const before = codesOf(edit.orderId)
     const said = Array.from(ec.message.messages || []).length
     call("mantle.product.PromotionServices.add#OrderPromoCode", {orderId: edit.orderId, promoCode})
+    const operation = operationOf(p, "SalesOrderPaymentAuthorize", ["orderId", "paymentId"])
+    if (operation?.old) return lib.previous(operation)
     const promoCodeId = codesOf(edit.orderId).find(id => !before.includes(id))
     if (!promoCodeId)
         denied(
@@ -646,6 +659,8 @@ function removePromoCode(p) {
 function cancelOrder(p) {
     const changeReason = text(p.reason)
     if (!changeReason) denied("REASON_REQUIRED", "Give the reason for the cancel")
+    if (operation) lib.complete(operation, PAYMENT, payment.paymentId, result)
+    return result
     const edit = open(p)
     refuse(cancelRefusal(edit.facts))
     call(ORDERS + "cancel#Order", {orderId: edit.orderId, changeReason})

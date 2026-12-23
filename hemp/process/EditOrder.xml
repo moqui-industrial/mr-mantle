@@ -42,5 +42,5 @@ along with this software (see the LICENSE.md file). If not, see
     <step id="tz1ru"><text>Have an order that was approved before its hold approved again, and check the customer's credit
         when a total goes up.</text></step>
     <step id="t6fnp"><text>Never authorize, charge or refund a payment by itself: show by how much the payments differ from
-        the total, and let a person act.</text></step>
+        the total, let a person act, and never authorize more than the total.</text></step>
 </process-outline>
