@@ -158,7 +158,7 @@ feature(
     }
 )
 
-// Whoever may write an address may try codes on it: what they are answered is the same for the right one and a wrong one.
+// A change of an address and a merge answer the same whatever code is given, so the answer says nothing of the stored one.
 feature("a right guess of a door code is answered as a wrong one, by the change of an address and by a merge", {
     when() {
         const person = (partyId, accessCode) => {

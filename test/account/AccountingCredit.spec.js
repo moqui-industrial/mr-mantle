@@ -113,7 +113,8 @@ spec({
         ec.artifactExecution.disableAuthz()
         f = helper().fixtures(prefix)
         svc("create#mantle.facility.Facility", {facilityId: facility, facilityTypeEnumId: "FcTpWarehouse", ownerPartyId: f.org})
-        credit = user("manager", ["CREDIT_HOLD_RELEASE", "CUSTOMER_CREDIT_VIEW", "RECEIVABLE_VIEW"])
+        // a credit manager who enters orders too
+        credit = user("manager", ["CREDIT_HOLD_RELEASE", "CUSTOMER_CREDIT_VIEW", "RECEIVABLE_VIEW", "SALES_ORDER_EDIT"])
         approver = user("approver", ["ORDER_APPROVE"])
         warnedCustomer = prefix + "_WARNED"
         svc("create#mantle.party.Party", {partyId: warnedCustomer, partyTypeEnumId: "PtyOrganization"})

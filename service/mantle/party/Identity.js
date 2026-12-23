@@ -600,6 +600,31 @@ function storeOrganizationMembership(p) {
     return {applied: true, partyRelationshipId, revision: stamp(one(RELATIONSHIP, {partyRelationshipId}))}
 }
 
+// ===== a new account by a person's call =====
+// What a person's call of PartyServices create#PartyUserAccount needs, and of create#PersonCustomer and create#PersonEmployee
+// when they make an account (no partyId yet): this right, as a staff account and a change of an account do; for a party that
+// exists, one the user reads, with no account, that works for no organization out of the user's scope without
+// ADMIN_IDENTITY_GLOBAL; and no password but an instance administrator's, as a staff account has none. Mantle's own callers, a
+// call with no user (a registration) and work with authorization disabled answer for themselves.
+function requireNewAccount(p) {
+    if (!lib.personCall() || ec.artifactExecution.authzDisabled()) return
+    requirePermission(MANAGE)
+    if (text(p.newPassword) && !access.systemAdmin())
+        denied("PASSWORD_NOT_GIVEN", "A new account has no password: its user sets one through a mailed reset password")
+    const partyId = text(p.partyId)
+    if (!partyId) return
+    ec.resource.script("component://mr-mantle/service/mantle/party/PartyNotes.js").readable(partyId)
+    if (one(ACCOUNT, {partyId})) denied("ACCOUNT_EXISTS", partyName(partyId) + " already has an account")
+    const owners = partyOrganizations(partyId)
+    if (!owners.length || ec.user.hasPermission(GLOBAL)) return
+    const mine = scope().organizationIds
+    if (owners.some(id => !mine.includes(id)))
+        denied(
+            "IDENTITY_GLOBAL",
+            partyName(partyId) + " works for an organization you do not administer: an account for them needs " + GLOBAL
+        )
+}
+
 // ===== create#StaffAccount =====
 // The exceptional direct staff account (design §4 Users NewStaffAccount; invitations are the default, P5): a person (an
 // existing one, or a new one from the names) with a relationship to an internal organization the caller administers, an account
@@ -843,6 +868,9 @@ const operations = {
     // ADMIN_IDENTITY_GLOBAL, or holding access the caller could not be given (for the lifecycle, P6)
     accountWideRefusal,
     heldBeyondRefusal,
+    // refuses a person's call that would make an account the caller may not (PartyServices)
+    requireNewAccount,
+    partyOrganizations,
     // a find on UserAccountOrganization under the caller's organization filters (an account's row for each of its
     // organizations in scope), or null when nothing is in scope
     scopedAccounts: () => scopedFind(ACCOUNT_ORGANIZATION),

@@ -26,6 +26,11 @@ along with this software (see the LICENSE.md file). If not, see
             run-before="false" get-entire-entity="true" get-original-value="true">
         <actions><script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentSources.js').refreshRoute(entityValue, originalValue)</script></actions>
     </eeca>
+    <!-- a file stays on the shipment it was added to -->
+    <eeca id="ShipmentContentScope" entity="mantle.shipment.ShipmentContent" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true">
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentSources.js').content(entityValue, originalValue)</script></actions>
+    </eeca>
     <eeca id="ShipmentPackageScope" entity="mantle.shipment.ShipmentPackageRouteSeg" on-create="true" on-update="true"
             run-before="true" get-entire-entity="true" get-original-value="true">
         <actions><script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentSources.js').evidence(entityValue, originalValue)</script></actions>

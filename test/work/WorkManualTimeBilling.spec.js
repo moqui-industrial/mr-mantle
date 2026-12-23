@@ -332,3 +332,60 @@ feature("a worker invoice refuses an employee's time when named and leaves it ou
         contractorInvoiced
     }
 })
+
+feature("receivables staff of the project's organization bill its time without being on the project, and find it to bill", {
+    when() {
+        const projectId = "TMBR"
+        const clerkId = "TMB_CLERK"
+        made.projects.push(projectId)
+        call("mantle.work.ProjectServices.create#Project", {workEffortId: projectId, workEffortName: "Billed by receivables"})
+        for (const [partyId, roleTypeId] of [
+            ["ORG_ZIZI_SERVICES", "Vendor"],
+            ["TMB_CLIENT", "Customer"]
+        ])
+            call("create#mantle.work.effort.WorkEffortParty", {
+                workEffortId: projectId,
+                partyId,
+                roleTypeId,
+                fromDate: stamp("2026-10-01 00:00:00"),
+                statusId: "WeptAssigned"
+            })
+        call("create#mantle.work.time.TimeEntry", {
+            partyId: "ORG_ZIZI_JD",
+            vendorPartyId: "ORG_ZIZI_SERVICES",
+            workEffortId: projectId,
+            fromDate: stamp("2026-10-13 09:00:00"),
+            thruDate: stamp("2026-10-13 11:00:00"),
+            hours: 2,
+            clientHourRate: 100,
+            rateTypeEnumId: "RatpStandard",
+            hasModifiedRates: "Y"
+        })
+        call("create#moqui.security.UserGroup", {userGroupId: clerkId, description: "Receivables clerk"})
+        call("create#moqui.security.UserGroupPermission", {userGroupId: clerkId, userPermissionId: "RECEIVABLE_EDIT", fromDate: 0})
+        call("create#mantle.party.Party", {partyId: clerkId, partyTypeEnumId: "PtyPerson"})
+        call("create#mantle.party.Person", {partyId: clerkId, firstName: "Receivables", lastName: "Clerk"})
+        call("create#moqui.security.UserAccount", {userId: clerkId, username: clerkId, partyId: clerkId})
+        call("create#moqui.security.UserGroupMember", {userId: clerkId, userGroupId: clerkId, fromDate: 0})
+        call("create#mantle.party.PartyRelationship", {
+            fromPartyId: clerkId,
+            toPartyId: "ORG_ZIZI_SERVICES",
+            relationshipTypeEnumId: "PrtEmployee",
+            fromDate: 0
+        })
+        ec.user.internalLoginUser(clerkId)
+        try {
+            const billing = ec.resource.script("component://mr-mantle/service/mantle/account/TimeBillingAccess.js")
+            const offered = billing.billedProjectIds().includes(projectId)
+            const created = call(INVOICE + ".create#ProjectInvoiceItems", {workEffortId: projectId, currencyUomId: "USD"})
+            made.invoices.push(created.invoiceId)
+            return {offered, created}
+        } finally {
+            ec.user.internalLoginUser("john.doe")
+        }
+    },
+    then({offered, created}) {
+        offered
+        created.invoiceItemCreatedCount == 1
+    }
+})

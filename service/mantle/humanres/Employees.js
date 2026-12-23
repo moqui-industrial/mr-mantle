@@ -13,7 +13,8 @@
 //   employments, the termination reason;
 // - private person data (the person themselves, or an HR reader of an employer of theirs): the private contacts of
 //   privatePurposes, birth date and gender, and for HR the identifications other than tax ones, their values masked. Tax and
-//   bank fields are reviewed payroll setup (P23) and are neither read nor written here.
+//   bank fields are reviewed payroll setup (P23) and are neither read nor written here. The contact paths (a contact record, a
+//   list, an export, a search) leave the same contacts and fields out by the same rule (party/PersonPrivacy.js).
 // Pay, review, case and leave data is never part of any answer. Missing and unauthorized people are refused alike
 // (RECORD_UNAVAILABLE, from partyAccess).
 // hemp: mr-mantle:process/HireEmployee
@@ -27,7 +28,7 @@ const EMPLOYMENT = "mantle.humanres.employment.Employment"
 // the contact purposes of the public work identity, and of the private contacts
 // (the work email is EmailWork, the user's call of Nov 11, 2026: EmailPrimary may be a personal address)
 const workPurposes = {workEmail: "EmailWork", workPhone: "PhoneWork", workAddress: "PostalWork"}
-const privatePurposes = {homePhone: "PhoneHome", mobilePhone: "PhoneMobile", homeAddress: "PostalHome"}
+const {privatePurposes} = ec.resource.script("component://mr-mantle/service/mantle/party/PersonPrivacy.js")
 // identifications that are tax fields: payroll's reviewed setup, never shown or written here
 const taxIdTypes = ["PtidSsn", "PtidFein", "PtidFuid"]
 // what a person may correct themselves; an HR editor of their employer may change these and the rest

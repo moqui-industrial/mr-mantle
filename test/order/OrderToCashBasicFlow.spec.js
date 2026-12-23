@@ -51,14 +51,16 @@ function assetTotals() {
 
 feature("create Sales Order", {
     when() {
-        login("joe@public.com")
+        // the seller's staff enters the customer's order: a customer sets only the shipping and payment of an open cart here,
+        // the shop's services change its lines
+        login("john.doe")
 
         const productStoreId = "POPC_DEFAULT"
         const productStore = ec.entity.find("mantle.product.store.ProductStore").condition("productStoreId", productStoreId).one()
         const currencyUomId = productStore.defaultCurrencyUomId
         const priceUomId = productStore.defaultCurrencyUomId
         const vendorPartyId = productStore.organizationPartyId
-        const customerPartyId = ec.user.userAccount.partyId
+        const customerPartyId = "CustJqp"
 
         const priceMap = call("mantle.product.PriceServices.get#ProductPrice",
                 { productId: "DEMO_1_1", priceUomId, productStoreId, vendorPartyId, customerPartyId })
@@ -69,12 +71,9 @@ feature("create Sales Order", {
         cartOrderId = addOut1.orderId
         cartOrderPartSeqId = addOut1.orderPartSeqId
 
-        // disable tax and shipping calc so existing items don't get removed on recalc for order change: the seller's staff
-        // sets them (a customer sets only the shipping and payment of their cart)
-        login("john.doe")
+        // disable tax and shipping calc so existing items don't get removed on recalc for order change
         call("mantle.order.OrderServices.update#OrderPart",
                 { orderId: cartOrderId, orderPartSeqId: cartOrderPartSeqId, disablePromotions: "Y", disableShippingCalc: "Y", disableTaxCalc: "Y" })
-        login("joe@public.com")
 
         // without orderPartSeqId
         const addOut2 = call("mantle.order.OrderServices.add#OrderProductQuantity",

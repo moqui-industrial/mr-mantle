@@ -28,6 +28,8 @@ feature("workers and a client", {
         workerB = call("mantle.party.PartyServices.create#Person", { firstName: "Ivan", lastName: "Importer" }).partyId
         clientId = call("mantle.party.PartyServices.create#Organization", { organizationName: "Import Client", roleTypeId: "Customer" }).partyId
         vendorId = call("mantle.party.PartyServices.create#Organization", { organizationName: "Import Vendor", roleTypeId: "Vendor" }).partyId
+        // the organization that bills the time and is invoiced by its workers is an internal one
+        call("create#mantle.party.PartyRole", { partyId: vendorId, roleTypeId: "OrgInternal" })
         return { ids: [workerA, workerB, clientId, vendorId] }
     },
     then({ ids }) { ids.every(id => id != null) },

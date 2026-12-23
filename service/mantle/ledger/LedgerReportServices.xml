@@ -681,6 +681,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="get" noun="AccountLedgerInfo">
         <description>An account's posted lines in a fiscal period by book day, with running balances from the period's
             opening balance (its summary row: stored for a closed period, summed from posted entries for an open one).
+            A reader without PAYROLL_VIEW sees the account's payroll entries as one "Payroll" line after the opening balance, so
+            the account still adds up.
             Refuses a user without report read in the organization and a period of another organization.</description>
         <in-parameters>
             <parameter name="glAccountIdList" type="List" required="true"/>
@@ -720,6 +722,7 @@ along with this software (see the LICENSE.md file). If not, see
                     .sort((a, b) =&gt; a.glAccountId.localeCompare(b.glAccountId))"/>
 
             <set field="entryInfoList" from="[]"/>
+            <set field="payrollRead" from="ec.resource.script('component://mr-mantle/service/mantle/account/PayrollOrigin.js').canRead()"/>
             <iterate list="glAccountOrgTimePeriodList" entry="glAccountOrgTimePeriod">
                 <set field="glAccountId" from="glAccountOrgTimePeriod.glAccountId"/>
                 <entity-find-one entity-name="mantle.ledger.account.GlAccount" value-field="glAccount" cache="true">
@@ -742,8 +745,9 @@ along with this software (see the LICENSE.md file). If not, see
                     }
                 </script>
 
-                <!-- do the main query -->
-                <entity-find entity-name="mantle.ledger.transaction.AcctgTransAndEntrySummary" list="acctgTransEntryList">
+                <!-- do the main query: every entry of the organization checked above, payroll's folded below -->
+                <entity-find entity-name="mantle.ledger.transaction.AcctgTransAndEntrySummary" list="acctgTransEntryList"
+                        disable-authz="true">
                     <econdition field-name="glAccountId"/>
                     <econdition field-name="organizationPartyId"/>
                     <econdition-object field="bookDays"/>
@@ -756,14 +760,36 @@ along with this software (see the LICENSE.md file). If not, see
                     <select-field field-name="reversedByAcctgTransId,reverseOfAcctgTransId"/>
                     <select-field field-name="invoiceId,paymentId,assetId,productId,acctgTransEntrySeqId"/>
                     <select-field field-name="otherPartyId,pseudoId,organizationName,firstName,lastName "/>
-                    <select-field field-name="paymentRefNum,referenceNumber,otherPartyOrderId,amount,debitCreditFlag"/>
+                    <select-field field-name="paymentRefNum,referenceNumber,otherPartyOrderId,amount,debitCreditFlag,payrollOrigin"/>
                     <order-by field-name="transactionDate,acctgTransId,acctgTransEntrySeqId"/>
                 </entity-find>
 
                 <!-- prep the list -->
                 <set field="balance" from="toDecimal(glAccountOrgTimePeriod.beginningBalance ?? 0)"/>
                 <script>entryInfoList.push({transactionDate:fromTimestamp, description:glAccount.accountName, accountCode:accountCode, balance:balance})</script>
-                <set field="totalsRow" from="{description:(' Totals (' + acctgTransEntryList.length + ' transactions)'), accountCode:accountCode}"/>
+                <!-- Payroll's one line, with no entry, date or person (PayrollOrigin.js). It comes before the other entries: at their
+                    dates the running balance would tell each amount. -->
+                <script><![CDATA[
+                    payrollLine = null
+                    if (!payrollRead) {
+                        const isPayroll = row => row.payrollOrigin === 'Y'
+                        const payrollIds = new Set(Array.from(acctgTransEntryList).filter(isPayroll).map(row => row.acctgTransId))
+                        // an entry and its reversal are left out as below
+                        const payrollEntries = Array.from(acctgTransEntryList).filter(row => isPayroll(row) && (showReverses ||
+                            !payrollIds.has(row.reversedByAcctgTransId || row.reverseOfAcctgTransId)))
+                        acctgTransEntryList = Array.from(acctgTransEntryList).filter(row => !isPayroll(row))
+                        if (payrollEntries.length) {
+                            const sumOf = flag => payrollEntries.filter(row => row.debitCreditFlag === flag)
+                                .reduce((total, row) => total.add(row.amount ?? 0), toDecimal(0))
+                            const debit = sumOf('D'), credit = sumOf('C')
+                            balance = balance.add(isDebitAccount ? debit.subtract(credit) : credit.subtract(debit))
+                            payrollLine = {description: ec.l10n.localize('Payroll'), debit, credit, balance}
+                            entryInfoList.push(payrollLine)
+                        }
+                    }
+                ]]></script>
+                <set field="totalsRow" from="{description:(' Totals (' + acctgTransEntryList.length + ' transactions)'),
+                        accountCode:accountCode, debit:payrollLine?.debit ?? null, credit:payrollLine?.credit ?? null}"/>
                 <iterate list="acctgTransEntryList" entry="acctgTransEntry">
                     <!-- if !showReverses and reversedByAcctgTransId || reverseOfAcctgTransId check for pair, if in list skip this -->
                     <if condition="!showReverses">

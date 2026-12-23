@@ -259,6 +259,49 @@ feature(
     }
 )
 
+feature("how an approved sales part is handled, and who looks after it, change by hand and its approval stands", {
+    when() {
+        const before = revision(f.viaSales)
+        const key = {orderId: f.viaSales, orderPartSeqId: "01"}
+        const partyId = one("moqui.security.UserAccount", {userId: users.seller}).partyId
+        const handling = native(
+            users.seller,
+            "mantle.order.OrderServices.update#OrderPart",
+            Object.assign({priority: 2, shippingInstructions: "Leave it at the dock", shipAfterDate: ec.user.nowTimestamp}, key)
+        )
+        const assignment = native(
+            users.seller,
+            "mantle.order.OrderServices.add#OrderPartParty",
+            Object.assign({partyId, roleTypeId: "SalesRepresentative"}, key)
+        )
+        const part = one("mantle.order.OrderPart", key)
+        return {
+            handling,
+            assignment,
+            priority: Number(part.priority),
+            instructions: part.shippingInstructions,
+            assigned: one("mantle.order.OrderPartParty", Object.assign({partyId, roleTypeId: "SalesRepresentative"}, key)) != null,
+            orderStatus: status(f.viaSales),
+            sameRevision: revision(f.viaSales) == before,
+            approvals: system(() =>
+                Array.from(
+                    ec.entity
+                        .find("mantle.approval.Approval")
+                        .condition({recordId: f.viaSales, approvalKindEnumId: "SapOrder"})
+                        .list()
+                ).map(row => row.statusId)
+            )
+        }
+    },
+    then({handling, assignment, priority, instructions, assigned, orderStatus, sameRevision, approvals}) {
+        handling == "" && assignment == ""
+        priority == 2 && instructions == "Leave it at the dock"
+        assigned
+        orderStatus == "OrderApproved" && sameRevision
+        approvals.join() == "ApvApproved"
+    }
+})
+
 feature(
     "with the setting on a store and a storeless order with a covering authorization stay placed; an order rule is decided by its approver",
     {

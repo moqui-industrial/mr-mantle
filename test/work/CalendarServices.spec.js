@@ -260,6 +260,24 @@ feature("only the organizer or an editor of its calendar books for an event", {
     },
 })
 
+// an event's text is what was written, also with a < in it (an invitation's <https://...>): each place that shows it escapes it
+feature("update#WorkEffort keeps an event's name and description as written", {
+    when() {
+        const workEffortName = "Plan: cost < budget"
+        const description = "Join at <https://meet.example.com/plan>"
+        const workEffortId = as("Ada", () => event("Plan", { estimatedStartDate: at(16) }))
+        const error = as("Ada", () => errorOf("mantle.work.WorkEffortServices.update#WorkEffort", { workEffortId, workEffortName, description }))
+        const stored = ec.entity.find("mantle.work.effort.WorkEffort").condition("workEffortId", workEffortId).one()
+        call("mantle.work.WorkEffortServices.delete#WorkEffort", { workEffortId, deleteWorkEffortParties: true })
+        return { workEffortName, description, error, stored }
+    },
+    then({ workEffortName, description, error, stored }) {
+        !error
+        stored.workEffortName == workEffortName
+        stored.description == description
+    },
+})
+
 // Commons calendar editors (Nov 12, 2026): putting an event in a calendar gives its editors no more than the one who put it there.
 // Ben, invited to Ada's design review, puts it in his own calendar to see it there: he, and Cy who edits Ben's calendar, change
 // nothing; Dee, an editor of Ada's calendar, still changes it, and putting it in her own calendar keeps that

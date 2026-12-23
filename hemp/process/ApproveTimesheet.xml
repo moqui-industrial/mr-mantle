@@ -34,7 +34,9 @@ along with this software (see the LICENSE.md file). If not, see
         organization asks for.</text></step>
     <step id="tzkd3"><text>A week that was sent is not changed, unless the organization allows it.</text></step>
     <step id="tl1iq"><text>The managers of its projects approve it, or the employee's manager, or anyone who may, as
-        the organization decided; never the employee.</text></step>
+        the organization decided; never the employee. A project's manager approves the week of a person of their
+        own or the project's organization, or of a contractor of none; of another organization's person they see and
+        record the project's own time only.</text></step>
     <step id="tmwaj"><text>Approved time can be billed and paid; if the organization posts project cost, post
         it.</text></step>
     <step id="tt3js"><text>A week that is returned or opened again goes back to the employee with the reason; once

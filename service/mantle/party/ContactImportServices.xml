@@ -151,7 +151,8 @@ along with this software (see the LICENSE.md file). If not, see
             personal contact only its owner's): by a current email address (ignoring case), else by a phone number (the
             last ten digits, at least seven) of a party whose first or last name, or organization name, is the contact's
             too (a shared office number is not a match), else by name (a person's first and last name, an organization's
-            name) when exactly one party has it.
+            name) when exactly one party has it. An employee's private contacts (PersonPrivacy.js) match only for themselves
+            and HR.
         </description>
         <in-parameters><parameter name="contact" type="Map" required="true"/></in-parameters>
         <out-parameters>
@@ -169,6 +170,8 @@ along with this software (see the LICENSE.md file). If not, see
                 if (party == null || party.disabled === 'Y' || (party.privateOwnerUserId && party.privateOwnerUserId !== userId)) return null
                 return party
             }
+            const {contactPrivacy} = ec.resource.script('component://mr-mantle/service/mantle/party/PersonPrivacy.js')
+            const shown = (rows) => contactPrivacy(rows.map((row) => row.partyId)).shown(rows)
             const found = (party, reason) => {
                 matchedPartyId = party.partyId
                 matchedPseudoId = party.pseudoId || party.partyId
@@ -180,7 +183,7 @@ along with this software (see the LICENSE.md file). If not, see
                 const rows = ec.entity.find('mantle.party.contact.PartyContactMechInfo').condition('contactMechTypeEnumId', 'CmtEmailAddress')
                         .condition(cf.makeCondition('infoString', 'equals', String(email.emailAddress).trim(), false, true)).condition(current)
                         .orderBy('partyId').limit(20).list()
-                for (const row of rows) { const party = visible(row.partyId); if (party != null) { found(party, 'email'); return } }
+                for (const row of shown(Array.from(rows))) { const party = visible(row.partyId); if (party != null) { found(party, 'email'); return } }
             }
             const lastDigits = (text) => String(text || '').replace(/\D/g, '').slice(-10)
             for (const phone of contact.phones || []) {
@@ -188,10 +191,12 @@ along with this software (see the LICENSE.md file). If not, see
                 if (digits.length < 7) continue
                 const rows = ec.entity.find('mantle.party.contact.PartyContactMechTelecomNumber').condition(current)
                         .condition(cf.makeCondition('contactNumber', 'like', `%${digits.slice(-4)}`)).orderBy('partyId').limit(200).list()
-                for (const row of rows) {
+                const sameNumber = Array.from(rows).filter((row) => {
                     const have = lastDigits(`${row.areaCode || ''}${row.contactNumber || ''}`)
                     const length = Math.min(have.length, digits.length)
-                    if (length < 7 || have.slice(-length) !== digits.slice(-length)) continue
+                    return length >= 7 && have.slice(-length) === digits.slice(-length)
+                })
+                for (const row of shown(sameNumber)) {
                     const party = visible(row.partyId)
                     if (party == null) continue
                     const same = (a, b) => a && b && String(a).trim().toLowerCase() === String(b).trim().toLowerCase()
@@ -521,7 +526,8 @@ along with this software (see the LICENSE.md file). If not, see
             addresses, websites, birthday, notes, groups): an export through a registration that names its fields
             (export#ContactBookTransfer). Without it every field is written, as before. With withPhoto a vCard carries the
             party's photo (ContactDavServices.get#CardPhotos: its face image's card.png, else a small original), as the CardDAV
-            adapter asks; the file exports carry none.
+            adapter asks; the file exports carry none. An employee's birth date and private contacts are left out but for
+            themselves and HR (PersonPrivacy.js).
         </description>
         <in-parameters>
             <parameter name="contactBookId"/>
@@ -570,7 +576,10 @@ along with this software (see the LICENSE.md file). If not, see
                 const textValue = String(value)
                 return /^-?\d+$/.test(textValue) ? new Date(Number(textValue)).toISOString().substring(0, 10) : textValue.substring(0, 10)
             }
-            // each party as the user may see it, with its current contact information
+            // each party as the user may see it, with its current contact information; an employee's private data left out but
+            // for themselves and HR
+            const privacy = ec.resource.script('component://mr-mantle/service/mantle/party/PersonPrivacy.js').contactPrivacy(ids)
+            const birthDates = privacy.birthDates(ids)
             const contacts = []
             for (const id of ids) {
                 const party = ec.entity.find('mantle.party.PartyDetail').condition('partyId', id).one()
@@ -579,7 +588,7 @@ along with this software (see the LICENSE.md file). If not, see
                     continue
                 }
                 const isOrg = party.partyTypeEnumId === 'PtyOrganization'
-                const infos = Array.from(ec.entity.find('mantle.party.contact.PartyContactMechInfo').condition('partyId', id).condition(current)
+                const infos = privacy.shown(ec.entity.find('mantle.party.contact.PartyContactMechInfo').condition('partyId', id).condition(current)
                         .orderBy('fromDate').list())
                 const emails = infos.filter((info) => info.contactMechTypeEnumId === 'CmtEmailAddress' && info.infoString)
                         .sort((a, b) => (a.contactMechPurposeId === 'EmailPrimary' ? 0 : 1) - (b.contactMechPurposeId === 'EmailPrimary' ? 0 : 1))
@@ -588,11 +597,11 @@ along with this software (see the LICENSE.md file). If not, see
                         .map((info) => ({webAddress: info.infoString, contactMechPurposeId: info.contactMechPurposeId}))
                 const phoneRank = ['PhonePrimary', 'PhoneMobile']
                 const rank = (purposeId) => { const index = phoneRank.indexOf(purposeId); return index < 0 ? phoneRank.length : index }
-                const phones = Array.from(ec.entity.find('mantle.party.contact.PartyContactMechTelecomNumber').condition('partyId', id)
+                const phones = privacy.shown(ec.entity.find('mantle.party.contact.PartyContactMechTelecomNumber').condition('partyId', id)
                         .condition(current).orderBy('fromDate').list()).map((tn) => tn.getMap())
                         .sort((a, b) => rank(a.contactMechPurposeId) - rank(b.contactMechPurposeId))
                 const seenAddresses = new Set()
-                const addresses = Array.from(ec.entity.find('mantle.party.contact.PartyContactMechPostalAddress').condition('partyId', id)
+                const addresses = privacy.shown(ec.entity.find('mantle.party.contact.PartyContactMechPostalAddress').condition('partyId', id)
                         .condition(current).orderBy('fromDate').list()).map((pa) => pa.getMap())
                         .filter((pa) => !seenAddresses.has(pa.contactMechId) && seenAddresses.add(pa.contactMechId))
                 for (const address of addresses) {
@@ -612,7 +621,7 @@ along with this software (see the LICENSE.md file). If not, see
                 contacts.push({partyId: id, isOrganization: isOrg, firstName: party.firstName ?? null, middleName: party.middleName ?? null,
                     lastName: party.lastName ?? null, personalTitle: party.personalTitle ?? null, suffix: party.suffix ?? null,
                     nickname: party.nickname ?? null, organizationName: organizationName, jobTitle: jobTitle,
-                    birthDate: dayOf(party.birthDate), comments: party.comments ?? null,
+                    birthDate: dayOf(birthDates.get(id)), comments: party.comments ?? null,
                     name: ec.resource.expand('PartyFullNameTemplate', '', party).trim(), emails: emails, phones: phones,
                     addresses: addresses, websites: websites, groupNames: groupsByParty.get(id) || [], isFavorite: favorites.has(id)})
             }
