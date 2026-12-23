@@ -29,7 +29,8 @@
  *   consentOrganizationPartyId): Marketing's evidenced rule at each attempt (organizationTopicConsent below): the purpose withdrawn by
  *   its global or organization row, the topic's list row withdrawn or the address's solicitation refused blocks; a granted consent of
  *   the topic or of the purpose in the organization admits. A topic's delivery queued without it is checked as before. The build
- *   may give the reply-to (the send's own, over the profile's). resolve#Delivery reaches the deliveries of the reviewer's
+ *   may give the reply-to (the send's own, over the profile's), and the digest of what it tells now (contentDigest), kept with the
+ *   delivery in place of the one it was queued with. resolve#Delivery reaches the deliveries of the reviewer's
  *   organizations (a system administrator every one) and keeps who resolved it, when and why.
  * - Outcomes: a Message-ID is sent; retryable is tried again with backoff (five tries, then failed); permanent is failed;
  *   anything else is uncertain and waits for review: never a blind resend.
@@ -130,6 +131,7 @@ function queue(p) {
         Object.assign({}, key, {
             recordEntityName: text(p.recordEntityName) || null,
             recordId: text(p.recordId) || null,
+            contentDigest: text(p.contentDigest) || null,
             sourceEnumId: p.sourceEnumId,
             toAddress: text(p.toAddress) || null,
             siteId: p.siteId || null,
@@ -495,7 +497,9 @@ function prepareStep(deliveryId) {
         leaseExpireDate: new Date(nowMs() + limits.leaseMinutes * 60000),
         consentJson: JSON.stringify(consent),
         // the address it goes to, when its source gives it at the attempt (the forum's): what a bounce's block is of
-        ...(text(delivery.toAddress) ? {} : {toAddress})
+        ...(text(delivery.toAddress) ? {} : {toAddress}),
+        // what this attempt tells, when its source makes the message again from a record that may have changed since it was queued
+        ...(text(built.contentDigest) ? {contentDigest: text(built.contentDigest)} : {})
     })
     writeAttempt(delivery, "create#" + ATTEMPT, {
         messageDeliveryId: delivery.messageDeliveryId,

@@ -169,7 +169,8 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- mantle.account.financial -->
     <!-- ========================================================= -->
     <!-- hemp: mr-mantle:data-statement/FinancialAccount#d9ryc -->
-    <entity entity-name="FinancialAccount" package="mantle.account.financial" short-alias="financialAccounts" cache="never">
+    <entity entity-name="FinancialAccount" package="mantle.account.financial" short-alias="financialAccounts" cache="never"
+            custom-fields="true">
         <field name="finAccountId" type="id" is-pk="true"/>
         <!-- hemp: mr-mantle:data-statement/FinancialAccount#d9ryc -->
         <field name="finAccountTypeId" type="id"/>

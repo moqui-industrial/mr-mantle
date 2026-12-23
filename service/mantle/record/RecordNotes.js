@@ -285,7 +285,53 @@ function setWriter(communicationEventId, noteWriterOrganizationPartyId) {
         vars[SCOPE] = previous
     }
 }
+// A private note is written, changed and deleted by PrivateNotes.js alone (scoped), on one work item, from its author and to
+// nobody, and stays so. Whatever else writes one by its id is told it is not there.
+const PRIVATE = "RecPrivate"
+const PRIVATE_SCOPE = "mantle.record.RecordNotes.private"
+function scoped(body) {
+    const vars = ec.context.sharedMap,
+        previous = vars[PRIVATE_SCOPE]
+    vars[PRIVATE_SCOPE] = true
+    try {
+        return body()
+    } finally {
+        vars[PRIVATE_SCOPE] = previous
+    }
+}
+// The communication events among the ids the user may not read by their id alone: private notes, which only PrivateNotes.js reads,
+// and the notes and messages of a confidential case the user is no part of. A reader answers them as missing.
+const isPrivate = communicationEventId =>
+    !!communicationEventId && find(EVENT, {communicationEventId, audienceEnumId: PRIVATE}).count() > 0
+function hidden(communicationEventIds) {
+    const cases = ec.resource.script("component://mr-mantle/service/mantle/request/PeopleCases.js")
+    return Array.from(communicationEventIds).filter(isPrivate).concat(cases.hiddenEventIds(communicationEventIds))
+}
+const notFound = communicationEventId => {
+    throw new Error("Communication event " + communicationEventId + " not found")
+}
+function privateGuard(row, original) {
+    if (!ec.context.sharedMap[PRIVATE_SCOPE]) {
+        if (original?.audienceEnumId === PRIVATE) notFound(original.communicationEventId)
+        denied("AUDIENCE_INVALID", "Choose a record audience")
+    }
+    const isNote = row.isRecordNote === "Y" && row.communicationEventTypeId === "Comment" && row.noteUserId
+    const kept = !original || (original.audienceEnumId === PRIVATE && original.noteWorkEffortId === row.noteWorkEffortId)
+    if (row.audienceEnumId !== PRIVATE || !row.noteWorkEffortId || !isNote || !kept || row.fromPartyId || row.toPartyId)
+        denied("AUDIENCE_INVALID", "Choose a record audience")
+}
+function deleteGuard(communicationEventId) {
+    if (!ec.context.sharedMap[PRIVATE_SCOPE] && isPrivate(communicationEventId)) notFound(communicationEventId)
+}
+// What is not private does not answer a private note: a reader of the one would learn of the other.
+function threadGuard(row, original) {
+    for (const field of ["parentCommEventId", "rootCommEventId"])
+        if (row[field] && row[field] !== original?.[field] && isPrivate(row[field])) notFound(row[field])
+}
 function guard(row, original) {
+    if (row.noteWorkEffortId || [row, original].some(event => event?.audienceEnumId === PRIVATE))
+        return privateGuard(row, original)
+    threadGuard(row, original)
     if (row.audienceEnumId && !external(row) && row.audienceEnumId !== "RecInternal")
         denied("AUDIENCE_INVALID", "Choose a record audience")
     if (row.isRecordNote === "Y" && row.communicationEventTypeId !== "Comment")
@@ -300,7 +346,14 @@ function guard(row, original) {
         denied("NOTE_ORDER_FIXED", "The order sets its notes' books")
 }
 ;({
+    EVENT,
     JOINS,
+    PRIVATE,
+    content,
+    deleteGuard,
+    hidden,
+    isPrivate,
+    scoped,
     create,
     update,
     remove,

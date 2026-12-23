@@ -404,6 +404,15 @@ feature("Order again makes a new open order of the same store at today's price, 
                 unitAmount: 5
             })
         )
+        // three left of a line after four of it were cancelled (cancel#OrderItem takes them off the quantity)
+        system(() =>
+            call("update#mantle.order.OrderItem", {
+                orderId: ids.placed,
+                orderItemSeqId: "01",
+                quantity: 3,
+                quantityCancelled: 4
+            })
+        )
         const key = prefix + "_REORDER_" + Date.now()
         const revision = Number(list("mantle.order.OrderHeader", {orderId: ids.placed})[0].orderRevision ?? 1)
         const out = run(users.operator, O + "reorder#StoreOrder", {
@@ -437,6 +446,8 @@ feature("Order again makes a new open order of the same store at today's price, 
         r.header.statusId == "OrderOpen"
         r.header.productStoreId == ids.storeA
         r.items.filter(item => item.productId == ids.product).map(item => Number(String(item.unitAmount))) == [10]
+        r.items.filter(item => item.productId == ids.product).map(item => Number(String(item.quantity))) == [3]
+        r.items.some(item => item.quantityCancelled) == false
         r.items.some(item => item.productId === ids.withdrawn) == false
         r.out.message.includes("Left out unavailable items: Withdrawn item") == true
         r.out.message.includes(ids.withdrawn) == false
