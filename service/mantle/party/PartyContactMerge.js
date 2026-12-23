@@ -38,7 +38,9 @@ function detail(row) {
                 p.postalCodeGeoId,
                 p.geoPointId,
                 p.commercial,
-                p.accessCode,
+                // two codes are never compared, which would tell who merges whether a code tried on one address is the other's:
+                // an address with a door code is the same as no other
+                p.accessCode ? contactMechId : null,
                 p.telecomContactMechId,
                 p.emailContactMechId,
                 p.shipGatewayAddressId

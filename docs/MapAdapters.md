@@ -115,7 +115,8 @@ removing the code or country clears a postal-code Geo. A failure is logged and l
 of a US territory filed among the US codes is not looked up there, as `get#PostalLocation` does.
 
 `service/mantle/ext/party/GooglePartyServices.xml` is superseded by the framework's geocoder provider interface and kept
-only for an installation that called it.
+only for an installation that called it. Such an installation keeps the Google key as the password of a connection
+(`SystemMessageRemote`) named `GoogleMaps`.
 
 ## Tests
 

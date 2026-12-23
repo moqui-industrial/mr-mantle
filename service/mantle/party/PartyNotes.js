@@ -188,7 +188,8 @@ const SHIP_TO_POSTAL = [
     "postalCode",
     "postalCodeExt",
     "commercial",
-    "accessCode"
+    "accessCode",
+    "clearAccessCode"
 ]
 const SHIP_TO_PHONE = ["countryCode", "areaCode", "contactNumber", "telecomExtension"]
 const SHIP_TO_KEYS = [

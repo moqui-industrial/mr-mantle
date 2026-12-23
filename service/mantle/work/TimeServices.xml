@@ -1617,6 +1617,8 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- a person's import of others' time needs PEOPLE_IMPORT (a Mantle service calling checks its own) -->
             <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall() &amp;&amp; !ec.user.hasPermission('PEOPLE_IMPORT')">
                 <return error="true" message="PERMISSION_DENIED: Importing a time file needs PEOPLE_IMPORT"/></if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/party/ImportFiles.js').tooLarge(timeFile.size)</script>
+            <if condition="ec.message.hasError()"><return/></if>
             <set field="fileText" from="timeFile.getString('UTF-8')"/>
             <!-- its records held to the importer's organizations (TimeImportScope.js) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/work/TimeImportScope.js').hold(ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall(), () => ec.service.sync().name('mantle.work.TimeServices.import#TimeSummaryFile')
@@ -1634,6 +1636,9 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall() &amp;&amp; !ec.user.hasPermission('PEOPLE_IMPORT')">
                 <return error="true" message="PERMISSION_DENIED: Importing a time file needs PEOPLE_IMPORT"/></if>
             <!-- its records held to the importer's organizations (TimeImportScope.js) -->
+            <script>const files = ec.resource.script('component://mr-mantle/service/mantle/party/ImportFiles.js')
+                if (!files.tooLarge(fileText.length)) files.tooManyLines(fileText)</script>
+            <if condition="ec.message.hasError()"><return/></if>
             <script>
             recordsLoaded = ec.resource.script('component://mr-mantle/service/mantle/work/TimeImportScope.js').hold(ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall(), () => ec.entity.makeDataLoader().csvText(fileText)
                     .csvEntityName("mantle.work.TimeServices.import#TimeSummaryRecord")
@@ -1692,6 +1697,8 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- a person's import of others' time needs PEOPLE_IMPORT (a Mantle service calling checks its own) -->
             <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall() &amp;&amp; !ec.user.hasPermission('PEOPLE_IMPORT')">
                 <return error="true" message="PERMISSION_DENIED: Importing a time file needs PEOPLE_IMPORT"/></if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/party/ImportFiles.js').tooLarge(timeFile.size)</script>
+            <if condition="ec.message.hasError()"><return/></if>
             <set field="fileText" from="timeFile.getString('UTF-8')"/>
             <!-- its records held to the importer's organizations (TimeImportScope.js) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/work/TimeImportScope.js').hold(ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall(), () => ec.service.sync().name('mantle.work.TimeServices.import#TimeDetailFile')
@@ -1709,6 +1716,9 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall() &amp;&amp; !ec.user.hasPermission('PEOPLE_IMPORT')">
                 <return error="true" message="PERMISSION_DENIED: Importing a time file needs PEOPLE_IMPORT"/></if>
             <!-- its records held to the importer's organizations (TimeImportScope.js) -->
+            <script>const files = ec.resource.script('component://mr-mantle/service/mantle/party/ImportFiles.js')
+                if (!files.tooLarge(fileText.length)) files.tooManyLines(fileText)</script>
+            <if condition="ec.message.hasError()"><return/></if>
             <script>
             recordsLoaded = ec.resource.script('component://mr-mantle/service/mantle/work/TimeImportScope.js').hold(ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall(), () => ec.entity.makeDataLoader().csvText(fileText)
                     .csvEntityName("mantle.work.TimeServices.import#TimeDetailRecord")
@@ -2116,13 +2126,15 @@ along with this software (see the LICENSE.md file). If not, see
             }
             if (content == null || String(content).trim() === '') { ec.message.addError(L('The time file is empty')); return }
             content = String(content)
+            const files = ec.resource.script('component://mr-mantle/service/mantle/party/ImportFiles.js')
+            if (files.tooLarge(content.length)) return
             if (content.charCodeAt(0) === 0xFEFF) content = content.substring(1)
             const firstLine = content.split(/\r?\n/, 1)[0]
             const outside = firstLine.replace(/"[^"]*"/g, '')
             const delimiter = [',', ';', '\t'].map((d) => [d, outside.split(d).length]).sort((a, b) => b[1] - a[1])[0][0]
             const records = []
             let record = [], field = '', quoted = false
-            for (let i = 0; i < content.length; i++) {
+            for (let i = 0; i < content.length && records.length < files.MAX_RECORDS; i++) {
                 const ch = content[i]
                 if (quoted) {
                     if (ch === '"') { if (content[i + 1] === '"') { field += '"'; i++ } else quoted = false } else field += ch
@@ -2135,6 +2147,7 @@ along with this software (see the LICENSE.md file). If not, see
             }
             if (field !== '' || record.length) { record.push(field); records.push(record) }
             const lines = records.filter((rec) => rec.some((value) => String(value).trim() !== ''))
+            if (files.tooManyRecords(records, lines)) return
             if (!lines.length) { ec.message.addError(L('The time file has no header line')); return }
             const headers = lines[0].map((header) => String(header).trim())
             const norm = (text) => String(text).toLowerCase().replace(/[^a-z0-9]/g, '')

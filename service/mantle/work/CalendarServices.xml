@@ -1322,8 +1322,11 @@ along with this software (see the LICENSE.md file). If not, see
             if (ec.message.hasError()) return
             if (access.calendar.calendarKindEnumId === 'CalkSubscription') { ec.message.addError('The events of a subscription calendar come from its feed'); return }
             if (ec.factory.getToolFactory('ICalendar') == null) { ec.message.addError('Calendar import is not available yet'); return }
+            const files = ec.resource.script('component://mr-mantle/service/mantle/party/ImportFiles.js')
+            if (!fileText && files.tooLarge(calendarFile?.size)) return
             const text = fileText || (calendarFile ? calendarFile.getString('UTF-8') : null)
             if (!text) { ec.message.addError('No calendar file to import'); return }
+            if (files.tooLarge(text.length) || files.tooManyOf(text, 'VEVENT')) return
             const parsed = ec.factory.getTool('ICalendar').parse(text)
             const stored = ec.service.sync().name('mantle.work.CalendarServices.store#CalendarFeedEvents')
                     .parameters({calendarId: calendarId, eventList: Array.from(parsed?.events || []), replaceAll: false}).call()

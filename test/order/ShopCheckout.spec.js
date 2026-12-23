@@ -442,8 +442,8 @@ feature("v5.0.0-2.2.3: a checkout's delivery and billing state is one of the cou
     }
 })
 
-// The same for an address the buyer saved before that rule, or that an import left; and it is held to the store's destinations,
-// as a typed one is.
+// The same for an address a data load left with a state of another country, which no address service saves (AddressRegions.spec.js);
+// and it is held to the store's destinations, as a typed one is.
 feature("v5.0.0-2.2.3: a saved address whose state is not in its country is refused at checkout, with what to do", {
     when() {
         login("john.doe")
@@ -451,7 +451,8 @@ feature("v5.0.0-2.2.3: a saved address whose state is not in its country is refu
         const address = stateProvinceGeoId => system(() => call("mantle.party.ContactServices.create#PostalAddress", {
             partyId, contactMechPurposeId: "PostalShippingDest", address1: "1 Region Way", city: "Springfield", postalCode: "62701", countryGeoId: "USA", stateProvinceGeoId
         }).contactMechId)
-        const wrong = address("CAN_ON"), right = address("USA_IL")
+        const wrong = address("USA_UT"), right = address("USA_IL")
+        system(() => call("update#mantle.party.contact.PostalAddress", {contactMechId: wrong, stateProvinceGeoId: "CAN_ON"}))
         const own = (name, input) => {
             login("john.doe")
             ec.message.pushErrors()
