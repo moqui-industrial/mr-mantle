@@ -16,7 +16,7 @@ function parse(text, delimiter = ",") {
         quoted = false,
         closed = false
     const cell = () => {
-            row.push(value)
+            row.push(unguarded(value))
             value = ""
             closed = false
         },
@@ -93,15 +93,20 @@ function validateUtf8(bytes) {
     }
     return true
 }
-/* A cell of a CSV a person may open in a spreadsheet, for every export (ASVS 1.2.10): text the spreadsheet would read as a
-   formula (starting =, +, -, @, a tab or a carriage return) behind an apostrophe, but not a plain number, nor a telephone
-   number, whose signs and digits alone run nothing and which another program reads back. Quoted when it holds a comma, a
-   quote or a line break. A file whose bytes a bank or a tax office defines writes its own. */
-const PLAIN = /^(?:-?\d+(?:\.\d+)?|\+?[\d ().-]*\d)$/
+/* A cell of a CSV a person may open in a spreadsheet, for every export of Mantle and BOSS (ASVS 1.2.10): text the spreadsheet
+   would read as a formula (starting =, +, -, @, a tab, a carriage return or a NUL) behind an apostrophe, but not a plain
+   number (-12.5, -1,234.50, -5%) nor a telephone number, with its extension, which run nothing and which another program
+   reads back. Quoted when it holds a comma, a quote or a line break. unguarded, which each importer of CSV reads a cell by,
+   takes that apostrophe off again, so an export read back is the text it was: text that itself starts with an apostrophe
+   and one of those is written with one more. A file whose bytes a bank or a tax office defines writes its own. */
+const FORMULA = /^'*[=+\-@\t\r\0]/
+const PLAIN =
+    /^(?:[+-]?(?:\d+|\d{1,3}(?:[,.' \u00a0\u202f]\d{3})+)(?:[.,]\d+)?\s?%?|\+?[\d ().-]*\d(?:\s?(?:x|ext\.?)\s?\d{1,6})?)$/i
 const guarded = value => {
     const text = String(value ?? "")
-    return /^[=+\-@\t\r]/.test(text) && !PLAIN.test(text) ? "'" + text : text
+    return FORMULA.test(text) && !(text.length <= 40 && PLAIN.test(text)) ? "'" + text : text
 }
+const unguarded = text => (text[0] === "'" && FORMULA.test(text) ? text.slice(1) : text)
 function cell(value) {
     const text = guarded(value)
     return /[",\r\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text
@@ -116,4 +121,4 @@ function csv(headers, rows) {
         "\r\n"
     )
 }
-;({parse, csv, cell, quote, validateUtf8})
+;({parse, csv, cell, quote, unguarded, validateUtf8})

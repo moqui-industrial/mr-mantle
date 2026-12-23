@@ -311,12 +311,8 @@ function renderXml(feed, projection) {
         "</channel>\n</rss>\n"
     )
 }
-// A CSV cell: text a spreadsheet would read as a formula behind an apostrophe; quoted when it holds a comma, quote or line.
-function csvCell(value) {
-    let cell = value == null ? "" : String(value)
-    if (/^[=+\-@\t\r]/.test(cell)) cell = "'" + cell
-    return /[",\n\r]/.test(cell) ? '"' + cell.replace(/"/g, '""') + '"' : cell
-}
+// A CSV cell: CatalogCsv.js has the rule.
+const {cell: csvCell} = ec.resource.script("component://mr-mantle/service/mantle/product/CatalogCsv.js")
 const csvColumns = [
     ["id", "id"],
     ["title", "title"],

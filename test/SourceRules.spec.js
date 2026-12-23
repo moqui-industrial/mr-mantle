@@ -68,38 +68,54 @@ feature("v5.0.0-11.2.4: a presented token, code or key is compared with its stor
 })
 
 // A CSV a person downloads opens in a spreadsheet, which runs a cell starting =, +, -, @, a tab or a carriage return. Every
-// script that writes one (it doubles the quotes in a cell) guards such a cell, by product/CatalogCsv.js cell or quote or by
-// the same rule beside it. The one left out writes a bank's Positive Pay file, whose bytes the bank defines.
+// script that writes one (it would double the quotes in a cell) writes its cells by product/CatalogCsv.js cell or quote, the
+// one place that guards such a cell. The one left out writes a bank's Positive Pay file, whose bytes the bank defines. An
+// importer takes the apostrophe off, so what was exported comes back as it was.
 // Does not prove: the framework's own CSV (a form's export, its data transfer), which has its tests, nor what a person's
 // spreadsheet does with the apostrophe.
 const QUOTING = /\.replace\(\/"\/g, ?(?:'""'|`""`|"\\"\\"")\)/
-const GUARD = /\^\[=[+@\\\-tr]+\]/
-const BANK_FORMAT = ["mr-mantle/service/mantle/ext/account/PositivePayServices.xml"]
+// a script that reads CSV by itself, and those whose files are not such exports: a bank's statement, a site's redirects (paths)
+const READING = /\bquoted = true|\bparseDelimited\(/
+const FOREIGN = ["mr-mantle/service/mantle/account/BankReconciliation.js", "mr-mantle/service/mantle/smithy/SmithySite.js"]
+const WRITERS = ["mr-mantle/service/mantle/product/CatalogCsv.js", "mr-mantle/service/mantle/ext/account/PositivePayServices.xml"]
 feature("v5.0.0-1.2.10: a cell of an exported CSV cannot start a formula", {
     when() {
         const csv = ec.resource.script("component://mr-mantle/service/mantle/product/CatalogCsv.js")
-        const unguarded = []
-        let writers = 0
+        const own = []
+        let users = 0
+        let readers = 0
         eachSource((path, text) => {
-            if (!QUOTING.test(text)) return
-            writers++
-            if (!GUARD.test(text) && !BANK_FORMAT.includes(path)) unguarded.push(path)
+            if (text.includes("CatalogCsv.js")) users++
+            if (QUOTING.test(text) && !WRITERS.includes(path)) own.push(path)
+            if (READING.test(text) && !FOREIGN.includes(path)) {
+                readers++
+                if (!text.includes("unguarded(")) own.push(path + " reads a cell with its apostrophe")
+            }
         })
+        const back = value => csv.parse("a,b\n" + csv.cell(value) + ",1").rows[0].sourceValues.a
+        const texts = ["=1+1", "+cmd|' /C calc'!A0", "-2+3", "@x", "\t=1", "'=1", "''-x", "'plain", "-5%", "-12.50", "it's", "plain"]
         return {
-            writers,
-            unguarded,
+            users,
+            readers,
+            own,
+            texts,
+            back: texts.map(back),
             cells: ['=HYPERLINK("http://x.example","a")', "+cmd|' /C calc'!A0", "-2+3", "@SUM(A1)", "\t=1", "\r=1"].map(csv.cell),
+            numbers: ["-1,234.50", "-1.234,50", "-5%", "+2.5 %", "+1 (801) 555-8123 x204", "+1 801 555 8123 ext. 7"].filter(value => csv.cell(value).replace(/"/g, "") !== value),
             plain: ["-12.50", "+1 (801) 555-8123", "Acme, Inc.", "a \"b\"", "a-b", null].map(csv.cell),
             quoted: [csv.quote("=1"), csv.quote("-3")]
         }
     },
-    then({writers, unguarded, cells, plain, quoted}) {
-        unguarded.join("\n") == ""
-        writers >= 9
+    then({users, readers, own, texts, back, cells, numbers, plain, quoted}) {
+        own.join("\n") == ""
+        users >= 20 && readers >= 7
         cells.every(cell => cell.replace(/^"/, "").startsWith("'"))
-        // the control: a number, a telephone number and other text are as they were
+        // the control: a number, a percentage, a telephone number and other text are as they were
+        numbers.join("; ") == ""
         plain == ["-12.50", "+1 (801) 555-8123", '"Acme, Inc."', '"a ""b"""', "a-b", ""]
         quoted == ['"\'=1"', '"-3"']
+        // and an importer reads back the text that was exported
+        back == texts
     }
 })
 

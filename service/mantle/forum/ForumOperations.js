@@ -1408,14 +1408,10 @@
     }
 
     /* ---- Reports ---- */
-    /* A CSV cell: quoted when needed, and a leading formula character neutralized for spreadsheets. */
-    function csvCell(value) {
-        let text = value == null ? '' : String(value)
-        if (/^[=+\-@\t\r]/.test(text)) text = "'" + text
-        return /[",\r\n]/.test(text)
-            ? '"' + text.replace(/"/g, '""') + '"'
-            : text
-    }
+    /* A CSV cell: CatalogCsv.js has the rule. */
+    const { cell: csvCell } = ec.resource.script(
+        'component://mr-mantle/service/mantle/product/CatalogCsv.js',
+    )
     const csv = (header, lines) =>
         [header, ...lines]
             .map((cells) => cells.map(csvCell).join(','))
