@@ -18,7 +18,7 @@ const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/Enti
 const salesAccess = ec.resource.script("component://mr-mantle/service/mantle/sales/SalesAccess.js")
 const orderFacts = ec.resource.script("component://mr-mantle/service/mantle/order/OrderFacts.js")
 const salesOrders = ec.resource.script("component://mr-mantle/service/mantle/order/SalesOrders.js")
-const {refusals} = ec.resource.script("component://mr-mantle/service/mantle/order/SalesOrderEdits.js")
+const {refusals, remainingOf} = ec.resource.script("component://mr-mantle/service/mantle/order/SalesOrderEdits.js")
 const statusLabels = ec.resource.script("component://mr-mantle/service/mantle/other/StatusLabels.js")
 const itemKinds = ec.resource.script("component://mr-mantle/service/mantle/order/OrderItemKinds.js")
 const approvals = () => ec.resource.script("component://mr-mantle/service/mantle/order/SalesApprovals.js")
@@ -639,7 +639,6 @@ function alertsOf(facts, record, audience) {
             ? compared === secured
                 ? L("Payment short, less is authorized than the order's total")
                 : L("Payment short, the payments come to less than the order's total")
-
             : waiting
               ? L("The payments come to more than the order's total; lower one not authorized yet")
               : L("The payments come to more than the order's total")
@@ -755,6 +754,9 @@ function record(orderId, audienceOf, orderItemSeqId = null) {
     const invoices = receivablesOf(facts.invoiceIds, vendorIds)
     const digital = store ? rows("mantle.product.store.StoreItemFulfillment", {orderId}) : []
     const payment = orderFacts.paymentState(order, orderFacts.openHolds(facts), {invoices, payments: facts.payments})
+    // what the live payments leave open of the total, of an order that still takes one
+    const left = audience.payments && audience.amounts && !endedStatuses.includes(order.statusId) ? remainingOf(facts) : null
+    const unpaid = left && left.compare(0) > 0 ? left : null
     const tracking = orderFacts.trackingOf(facts.shipments.map(row => row.shipmentId))
     const shippedOf = shipmentId =>
         facts.sources
@@ -840,6 +842,8 @@ function record(orderId, audienceOf, orderItemSeqId = null) {
             fulfillmentText: fulfillmentText(order, facts.shipments, digital),
             paymentKey: audience.payments ? payment.key : null,
             paymentText: audience.payments ? L(payment.text) : orderFacts.invoicedState(invoices),
+            unpaidAmount: unpaid ? String(unpaid) : null,
+            unpaidText: unpaid ? amount(unpaid) : "",
             parentOrder: parent ? orderLink(parent) : null
         },
         // Sales' own facts of the order: its opportunity and the acceptance of its quote

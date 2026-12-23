@@ -259,7 +259,8 @@ feature("the order record has every part with its lines, totals, holds, payments
         r.sales.payments[0].can.authorize.allowed === true
         r.sales.alerts.some(row => row.key === "paymentDifference" && row.under && row.differenceText.includes("20.00"))
         r.sales.can.edit.allowed === true
-        r.sales.parts[0].lines[0].can.delete.reason.includes("close it instead")
+        r.sales.parts[0].lines[0].can.delete.reason.includes("cancel what is left of it instead")
+
         r.sales.parts[0].can.createShipment.shown === false
         // two holds open: each in the alerts, a Manual one for its approver
         r.held.holds.length === 2
@@ -466,6 +467,7 @@ feature(
             })
             const agent = propose(state.agent, 4)
             const outsider = propose(state.outsider, 4)
+            const options = username => run(username, "mantle.order.OrderChangeServices.get#OrderChangeOptions", {orderId})
             const noRevision = propose(state.sales, 4, {expectedOrderRevision: null})
             const stale = propose(state.sales, 4, {expectedOrderRevision: 1})
             const beforeApplied = priceNow()
@@ -479,6 +481,8 @@ feature(
                 stale,
                 beforeApplied,
                 applied,
+                agentOptions: options(state.agent),
+                outsiderOptions: options(state.outsider),
                 price: priceNow(),
                 request: one("mantle.request.Request", {requestId: applied.requestId}),
                 waiting: one("mantle.request.Request", {requestId: agent.requestId})
@@ -501,6 +505,10 @@ feature(
             r.applied.outcome === "applied"
             r.price === 4
             r.request.statusId === "ReqCompleted"
+            r.agentOptions.kinds.length > 0 && r.agentOptions.addressOptions.length > 0 && r.agentOptions.methodOptions.length > 0
+            r.agentOptions.kinds.every(row => row.oneStep === false)
+            code(r.outsiderOptions) === "RECORD_UNAVAILABLE"
+            r.outsiderOptions.addressOptions == null
         }
     }
 )

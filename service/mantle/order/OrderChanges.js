@@ -941,6 +941,14 @@ function proposals(orderId) {
             : "Order " + so.orderId + " is " + statusText(so.order.statusId) + " and takes no change"
     }
 }
+// get#OrderChangeOptions: what may be proposed for an order (proposals) and what its part's delivery is chosen from, for who may
+// propose one.
+function changeOptions(p) {
+    const so = orderOf(text(p.orderId))
+    const {kinds, reason} = proposals(so.orderId)
+    if (!kinds.length) denied("PERMISSION_DENIED", "You may not propose a change of order " + so.orderId)
+    return Object.assign({kinds, reason}, sales().deliveryOptions(so, p.orderPartSeqId || so.parts[0].orderPartSeqId))
+}
 // propose#OrderChange: a change filed from its order, and with applyNow also approved and applied, all in the one transaction and
 // by the same checks as the three steps. One that cannot go through at once (another approver decides, a conflict with the order as
 // it is) is filed and waits, with the reason; one refused while it is applied is not filed either.
@@ -1647,6 +1655,7 @@ const salesTools = {
 const operations = {
     save,
     propose,
+    changeOptions,
     withdraw,
     get,
     preview,

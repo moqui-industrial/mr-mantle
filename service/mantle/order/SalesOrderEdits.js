@@ -141,9 +141,12 @@ function deleteRefusal(facts, line) {
     if (refused) return refused
     const at = "Line " + line.orderItemSeqId
     if (onShipment(line))
-        return refusal("LINE_ON_SHIPMENT", at + " is on shipment " + line.sources[0].shipmentId + "; close it instead")
+        return refusal(
+            "LINE_ON_SHIPMENT",
+            at + " is on shipment " + line.sources[0].shipmentId + "; cancel what is left of it instead"
+        )
     return facts.recordedLines.has(line.orderItemSeqId)
-        ? refusal("LINE_RECORDED", at + " has reserved stock or is named by another record; close it instead")
+        ? refusal("LINE_RECORDED", at + " has reserved stock or is named by another record; cancel what is left of it instead")
         : null
 }
 function closeRefusal(line) {
@@ -210,6 +213,7 @@ function remainderRefusal(facts, orderDesk) {
     return approved ? partRefusal(facts, approved) : null
 }
 // The order's payments: what is left to pay for, and whether one may be changed or authorized.
+// What the order still needs beyond its live payments, below zero when they come to more.
 const remainingOf = facts => toDecimal(facts.order.grandTotal ?? 0).subtract(orderFacts.paymentTotals(facts.payments).live)
 function addPaymentRefusal(facts) {
     const refused = orderRefusal(facts)
@@ -838,6 +842,7 @@ const operations = {
     editOptions
 }
 ;({
+    remainingOf,
     // why an action is not open now, for the order record (OrderRecords.js)
     refusals: {
         order: orderRefusal,
