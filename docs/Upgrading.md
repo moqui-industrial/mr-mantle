@@ -417,3 +417,14 @@ waits for an administrator.
 `mantle.order.StoreOperationsServices.get#StoreRequest`, which Commerce's case page shows, answers the messages exchanged with
 the customer, no internal note or message of the case; its entries have no `note` any more.
 `add#StoreRequestNote` still writes an internal note, which Customer Service reads.
+
+## A separation closes the account (December 2026)
+
+A People separation closes the person's account on its date, unless HR unticks it: the account is disabled, and its sessions,
+keys, app passwords, SSH keys and phones end. `EmploymentChange` has a new field, `closeAccount`, which the table check
+adds; a caller of `mantle.humanres.PeopleServices.apply#EmploymentChange` who does not give it closes the account, so
+send `N` to keep it open. Load the seed data for the step's new state, `UlstScheduled`
+(`data/10-seed/PartyAndIdentity.xml`). For a later date the job `apply_EmploymentDueAssignments` finishes it: keep it
+running. Separations made before the upgrade, those waiting for approval too, end the group memberships only, as they did;
+disable such an account in Admin. A person hired again after their account closed needs it restored by an identity operator:
+the hire's account request waits for that and says so.

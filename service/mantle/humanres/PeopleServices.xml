@@ -526,7 +526,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="define" noun="EmploymentChangeTerms" type="interface">
         <description>An employment change: the employment, what changes (changeKind: transfer, manager, leave, return,
             separation, or pay, P23), from when, the new terms (a term not passed is kept, an empty one cleared), a leave's return
-            date, a separation's termination reason and type (People's lookups), a pay change's salary (amount, currency, pay
+            date, a separation's termination reason and type (People's lookups) and whether the person's account closes on its
+            date (closeAccount: yes unless N), a pay change's salary (amount, currency, pay
             frequency and an optional pay grade), and why.</description>
         <in-parameters>
             <parameter name="partyRelationshipId" required="true"/>
@@ -539,6 +540,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="returnDate"/>
             <parameter name="terminationReasonEnumId"/>
             <parameter name="terminationTypeEnumId"/>
+            <parameter name="closeAccount"><description>A separation's: Y (the default) closes the person's account on the date,
+                N ends its group memberships only</description></parameter>
             <parameter name="salaryAmount"/>
             <parameter name="salaryCurrencyUomId"/>
             <parameter name="salaryPeriodTypeId"/>
@@ -817,13 +820,15 @@ along with this software (see the LICENSE.md file). If not, see
             employment with no assignment in effect is left as it is. P7 (F134): each employer with a separation, transfer,
             manager change or reorganization applied for a date now come and not yet routed from it (EmploymentChange
             reroutedDate) routes its waiting People decisions again, each employer in its own transaction, so a leaver's
-            decisions move on the date.</description>
+            decisions move on the date. And each account that closes with a separation whose date has come (party/Lifecycle.js
+            closeDueAccounts) is disabled, with its sessions, keys, app passwords, SSH keys and phones revoked.</description>
         <in-parameters>
             <parameter name="partyRelationshipIds" type="List"><description>Only these employments</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="applied" type="Integer"/>
             <parameter name="rerouted" type="Integer"><description>Employers whose waiting People decisions were routed again</description></parameter>
+            <parameter name="accountsClosed" type="Integer"><description>Accounts closed for a separation whose date has come</description></parameter>
             <parameter name="failed" type="Integer"/>
             <parameter name="failedList" type="List"/>
         </out-parameters>
@@ -831,6 +836,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/humanres/Employment.js').execute('applyDueAssignments', context)"/>
             <set field="applied" from="out.applied"/>
             <set field="rerouted" from="out.rerouted"/>
+            <set field="accountsClosed" from="out.accountsClosed"/>
             <set field="failed" from="out.failed"/>
             <set field="failedList" from="out.failedList"/>
         </actions>

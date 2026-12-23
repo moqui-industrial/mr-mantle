@@ -470,7 +470,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="ownerApp" type="text-short"/>
         <field name="title" type="text-medium"/>
         <field name="resourceKind" type="text-short"/>
-        <field name="resourceId" type="text-medium"/>
+        <field name="resourceId" type="text-medium"><description>A participant step's resource; a provisioning's grants step's
+            bundles; an endDate step's earlier end date of the account (epoch millis), which a withdrawal gives back.</description></field>
         <field name="resourceName" type="text-medium"/>
         <field name="actionService" type="text-medium"><description>A participant step's service (the owner's pause or
             transfer).</description></field>
@@ -478,7 +479,7 @@ along with this software (see the LICENSE.md file). If not, see
             transfer service's parameters.</description></field>
         <field name="toUserId" type="id"><description>The new owner a transfer went to.</description></field>
         <field name="statusId" type="id" enable-audit-log="true"><description>UlstDone, UlstFailed, UlstWaiting (for a new
-            owner) or UlstSkipped.</description></field>
+            owner, or an identity operator), UlstSkipped or UlstScheduled (run on the operation's date).</description></field>
         <field name="attemptCount" type="number-integer"/>
         <field name="reasonCode" type="text-short"/>
         <field name="reason" type="text-long"/>

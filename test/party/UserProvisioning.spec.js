@@ -1,7 +1,8 @@
 // People's entry into the account lifecycle (mantle.party.IdentityServices request#Provisioning and request#AccessEnd; mr-boss
 // design-admin §4.1 Provisioning from People, impl-people P7): one operation per key, its steps waiting for an identity operator
 // when the HR officer who hired could not run them, and the operator's retry sending the invitation; an access end for one
-// employer keeping the account's access for the other, and the last employer's ending its memberships.
+// employer keeping the account's access for the other, and the last employer's ending its memberships; the account closed with a
+// separation that says so, now or on its date, given back by a withdrawal and restored for a person hired again.
 // Standalone: spec-local organizations, people, groups, a registered bundle and accounts; the calls run with authorization on, as
 // the services' own checks and the identity scope read it. Run: ./moq test mr-mantle --spec UserProvisioning
 const S = "mantle.party.IdentityServices."
@@ -11,8 +12,16 @@ const since = "2001-01-01T00:00:00Z"
 const day = 86400000
 const state = {}
 
-function as(username, service, parameters = {}) {
+// confirmed: the user has just said who they are (reauthenticate#User), as ending another account's sessions and keys needs
+function as(username, service, parameters = {}, confirmed = false) {
     ec.user.internalLoginUser(username)
+    if (confirmed)
+        ec.service
+            .sync()
+            .name("org.moqui.sso.RecentAuthServices.reauthenticate#User")
+            .parameters({password: "Lantern-quartz-41!"})
+            .disableAuthz()
+            .call()
     ec.artifactExecution.enableAuthz()
     ec.message.pushErrors()
     try {
@@ -390,6 +399,182 @@ feature("an operator's access end of a person whose access only a wider administ
         out.told === 1
         out.done.join("|") === "|true"
         out.open === 0
+    }
+})
+
+// ===== the account closed with a separation (EmploymentChange closeAccount) =====
+// a person of A who left at the date, with an account, a membership, an app password and an SSH key
+function leaver(key, effectiveDate, closeAccount) {
+    const who = person(key, [state.orgA], "uprov." + key.toLowerCase())
+    member(prefix + "_STAFF", who.userId)
+    call("create#moqui.security.UserAppPassword", {
+        appPasswordId: prefix + "_APP_" + key,
+        userId: who.userId,
+        name: "Phone mail",
+        passwordHash: "uprov-" + key,
+        createdDate: ec.user.nowTimestamp
+    })
+    call("create#moqui.security.UserSshKey", {
+        sshKeyId: prefix + "_SSH_" + key,
+        userId: who.userId,
+        fingerprint: "SHA256:uprov" + key,
+        publicKey: "ssh-ed25519 AAAA uprov",
+        fromDate: ec.user.nowTimestamp
+    })
+    who.employmentId = rows("mantle.party.PartyRelationship", {
+        relationshipTypeEnumId: "PrtEmployee",
+        fromPartyId: who.partyId,
+        toPartyId: state.orgA
+    })[0].partyRelationshipId
+    call("update#mantle.party.PartyRelationship", {partyRelationshipId: who.employmentId, thruDate: effectiveDate})
+    who.changeId = change(who.partyId, state.orgA, "EckSeparation", state.hr.userId, {effectiveDate, closeAccount})
+    return who
+}
+// what is left of the account: open or closed, its keys and its open memberships
+function accountOf(who, key) {
+    const account = one("moqui.security.UserAccount", {userId: who.userId})
+    return [
+        account.disabled === "Y" ? "disabled" : "enabled",
+        one("moqui.security.UserAppPassword", {appPasswordId: prefix + "_APP_" + key}).revokedDate == null ? "app" : "",
+        one("moqui.security.UserSshKey", {sshKeyId: prefix + "_SSH_" + key}).thruDate == null ? "ssh" : "",
+        rows("moqui.security.UserGroupMember", {userId: who.userId}).filter(row => row.thruDate == null).length
+    ].join(" ")
+}
+const runDueJob = () =>
+    ec.service.sync().name(P + "apply#DueAssignments").parameters({partyRelationshipIds: ["_NA_"]}).disableAuthz().call()
+
+feature("a separation closes the account when it says so: at once for an identity operator, by one for an HR officer; without it the account stays open with no access", {
+    when() {
+        const out = {}
+        const now = ec.user.nowTimestamp
+        const closes = leaver("Closes", now, "Y")
+        const closed = as(state.operator.username, S + "request#AccessEnd", {employmentChangeId: closes.changeId}, true)
+        out.closed = [closed.error, closed.statusId, steps(closed.operationId), accountOf(closes, "Closes")]
+
+        const open = leaver("Open", now, "N")
+        const ended = as(state.operator.username, S + "request#AccessEnd", {employmentChangeId: open.changeId}, true)
+        out.open = [ended.error, steps(ended.operationId), accountOf(open, "Open")]
+
+        const asked = leaver("Asked", now, "Y")
+        const waiting = as(state.hr.username, S + "request#AccessEnd", {employmentChangeId: asked.changeId})
+        out.asked = [waiting.error, waiting.statusId, steps(waiting.operationId), accountOf(asked, "Asked")]
+        for (const step of rows("mantle.party.UserLifecycleOperationStep", {userLifecycleOperationId: waiting.operationId}))
+            if (step.statusId === "UlstWaiting")
+                as(
+                    state.operator.username,
+                    S + "retry#LifecycleStep",
+                    {operationId: waiting.operationId, stepSeqId: step.stepSeqId},
+                    true
+                )
+        out.done = [steps(waiting.operationId), accountOf(asked, "Asked")]
+        return out
+    },
+    then(out) {
+        out.closed.join("|") ===
+            "|UlopCompleted|endRelationships:Done,revokeAccess:Done,disableAccount:Done,endMemberships:Done|disabled   0"
+        out.open.join("|") === "|endRelationships:Done,revokeSessions:Done,endMemberships:Done|enabled app ssh 0"
+        out.asked.join("|") ===
+            "|UlopAttention|endRelationships:Done,revokeAccess:Waiting(operator),disableAccount:Waiting(operator),endMemberships:Waiting(operator)|enabled app ssh 1"
+        out.done.join("|") ===
+            "endRelationships:Done,revokeAccess:Done,disableAccount:Done,endMemberships:Done|disabled   0"
+    }
+})
+
+feature("a separation set for a later date ends sign-in on it, and the daily job closes the account; a withdrawal gives the account back, and a person hired by another organization keeps theirs", {
+    when() {
+        const out = {}
+        const now = ec.user.timestampMillis(ec.user.nowTimestamp)
+        const date = now + day
+        const endOf = who => {
+            const value = one("moqui.security.UserAccount", {userId: who.userId}).terminateDate
+            return value == null ? null : ec.user.timestampMillis(value)
+        }
+        const later = leaver("Later", date, "Y")
+        const request = as(state.operator.username, S + "request#AccessEnd", {employmentChangeId: later.changeId})
+        out.asked = [request.error, request.statusId, steps(request.operationId), accountOf(later, "Later")]
+        out.endDate = endOf(later) === date
+
+        // an end date the account had before the separation is its end date again
+        const stays = leaver("Remains", date, "Y")
+        call("update#moqui.security.UserAccount", {userId: stays.userId, terminateDate: now + 30 * day})
+        const withdrawn = as(state.operator.username, S + "request#AccessEnd", {employmentChangeId: stays.changeId})
+        const between = endOf(stays)
+        const lifecycle = ec.resource.script("component://mr-mantle/service/mantle/party/Lifecycle.js")
+        ec.transaction.runUseOrBegin(null, "Error withdrawing the separation", () =>
+            lifecycle.withdrawAccessEnd(stays.changeId, "Staying")
+        )
+        out.withdrawn = [withdrawn.error, between === date, endOf(stays) === now + 30 * day]
+
+        const moves = leaver("Moves", date, "Y")
+        const moving = as(state.operator.username, S + "request#AccessEnd", {employmentChangeId: moves.changeId})
+        call("mantle.humanres.EmploymentServices.create#Employment", {
+            fromPartyId: moves.partyId,
+            toPartyId: state.orgB,
+            fromDate: date
+        })
+
+        runDueJob()
+        out.before = steps(request.operationId)
+        ec.user.setEffectiveTime(date + 3600000)
+        try {
+            runDueJob()
+            out.after = [
+                steps(request.operationId),
+                one("mantle.party.UserLifecycleOperation", {userLifecycleOperationId: request.operationId}).statusId,
+                accountOf(later, "Later").split(" ").slice(0, 3).join(" ")
+            ]
+            out.moves = [steps(moving.operationId), accountOf(moves, "Moves").split(" ").slice(0, 3).join(" ")]
+            out.stays = accountOf(stays, "Remains").split(" ").slice(0, 3).join(" ")
+        } finally {
+            ec.user.setEffectiveTime(null)
+        }
+        return out
+    },
+    then(out) {
+        out.asked.join("|") ===
+            "|UlopScheduled|endRelationships:Done,endDate:Done,endMemberships:Done,revokeAccess:Scheduled,disableAccount:Scheduled|enabled app ssh 0"
+        out.endDate === true
+        out.withdrawn.join("|") === "|true|true"
+        out.before === "endRelationships:Done,endDate:Done,endMemberships:Done,revokeAccess:Scheduled,disableAccount:Scheduled"
+        out.after.join("|") ===
+            "endRelationships:Done,endDate:Done,endMemberships:Done,revokeAccess:Done,disableAccount:Done|UlopCompleted|disabled  "
+        out.moves.join("|") ===
+            "endRelationships:Done,endDate:Done,endMemberships:Done,revokeAccess:Skipped,disableAccount:Skipped|enabled app ssh"
+        out.stays === "enabled app ssh"
+    }
+})
+
+feature("a person hired again whose account closed: the provisioning waits for an identity operator, who restores it", {
+    when() {
+        const out = {}
+        const who = leaver("Again", ec.user.nowTimestamp, "Y")
+        as(state.operator.username, S + "request#AccessEnd", {employmentChangeId: who.changeId}, true)
+        call("mantle.humanres.EmploymentServices.create#Employment", {
+            fromPartyId: who.partyId,
+            toPartyId: state.orgA,
+            fromDate: ec.user.nowTimestamp
+        })
+        const hire = change(who.partyId, state.orgA, "EckHire", state.hr.userId, {accessRequested: "Y"})
+        const provisioned = as(state.hr.username, S + "request#Provisioning", {
+            employmentChangeId: hire,
+            bundleGroupIdList: [prefix + "_STAFF"]
+        })
+        const invite = rows("mantle.party.UserLifecycleOperationStep", {
+            userLifecycleOperationId: provisioned.operationId,
+            stepKind: "invite"
+        })[0]
+        out.waits = [provisioned.error, invite.statusId, invite.reasonCode, invite.reason.includes("restore it")]
+        const restored = as(state.operator.username, S + "start#Lifecycle", {userId: who.userId, kind: "restore", reason: "Back"})
+        const retried = as(state.operator.username, S + "retry#LifecycleStep", {
+            operationId: provisioned.operationId,
+            stepSeqId: invite.stepSeqId
+        })
+        out.back = [restored.error, restored.applied, retried.error, retried.applied]
+        return out
+    },
+    then(out) {
+        out.waits.join("|") === "|UlstWaiting|OPERATOR_REQUIRED|true"
+        out.back.join("|") === "|true||true"
     }
 })
 

@@ -412,7 +412,12 @@ feature(
             const before = terms(employment, dee.partyId)
             const eveBefore = terms(eve.partyRelationshipId, eve.partyId)
             const separation = applied(employment, {changeKind: "separation", effectiveDate: dayText(8), reason: "Leaving"})
-            out.separation = [separation.error, separation.applied]
+            // it closes her account unless HR says otherwise
+            out.separation = [
+                separation.error,
+                separation.applied,
+                one("mantle.humanres.employment.EmploymentChange", {employmentChangeId: separation.employmentChangeId}).closeAccount
+            ]
             const runs = () =>
                 rows("mantle.humanres.checklist.EmploymentChecklist", {employmentChangeId: separation.employmentChangeId})
             const waitFor = read => {
@@ -499,7 +504,7 @@ feature(
         },
         then(out) {
             out.hires.join("|") === "|"
-            out.separation.join("|") === "|true"
+            out.separation.join("|") === "|true|Y"
             out.assignees === "Exit talk=true,Return Sched laptop=true"
             out.scheduled === true
             out.accessEnd.join("|") === "|UlopAttention"
