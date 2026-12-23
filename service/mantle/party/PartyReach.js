@@ -128,8 +128,9 @@ function visibleParties(partyIdList, includeDisabled) {
 }
 
 // The parties (ids, rows with a partyId or documents of the search index) but for the people who are only applicants and whom
-// the user may not find: a person known to the instance by a job application alone is found by its recruiters and panel
-// (Recruiting.js hiddenApplicants). Every find, look-up and read of the party directory by a user asks it; work with no user is the system's.
+// the user may not find: a person known to the instance by a job application alone (no relationship, no account and no other
+// role) is found by its recruiters and panel (Recruiting.js hiddenApplicants). Every find, look-up and read of the party
+// directory by a user asks it; work with no user is the system's.
 function withoutApplicants(parties) {
     const list = Array.from(parties || [])
     if (!list.length || !ec.user.userId) return list

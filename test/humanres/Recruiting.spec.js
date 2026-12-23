@@ -365,6 +365,44 @@ feature(
     }
 )
 
+// a customer who ordered by phone or as a guest: a person with the Customer role and an address, no relationship and no account
+feature("a customer who applies for a job is still found by everyone who looks up people, and their contact details changed", {
+    when() {
+        const partyId = prefix + "_CUSTOMER"
+        const emailAddress = "faye.spec@example.test"
+        call("create#mantle.party.Party", {partyId, partyTypeEnumId: "PtyPerson"})
+        call("create#mantle.party.Person", {partyId, firstName: "Faye", lastName: "Customerspec"})
+        call("create#mantle.party.PartyRole", {partyId, roleTypeId: "Customer"})
+        call("mantle.party.ContactServices.create#EmailAddress", {partyId, emailAddress, contactMechPurposeId: "EmailPrimary"})
+        const applied = run(state.recruiter.userId, R + "create#Application", {
+            jobOpeningId: state.openingId,
+            firstName: "Faye",
+            lastName: "Customerspec",
+            emailAddress
+        })
+        const script = path => ec.resource.script("component://mr-mantle/service/mantle/" + path)
+        return Object.assign(
+            {partyId, applied},
+            as(state.ana.userId, () => {
+                const service = (name, parameters) =>
+                    ec.service.sync().name("mantle.party.PartyServices." + name).parameters(parameters).call()
+                return {
+                    found: Array.from(service("find#Party", {lastName: "Customerspec", pageNoLimit: true}).partyIdList || []),
+                    looked: Array.from(service("search#Person", {term: "Customerspec"}).outList || []).map(row => row.value),
+                    directory: script("party/PartyReach.js").withoutApplicants([partyId])
+                }
+            })
+        )
+    },
+    then(r) {
+        r.applied.error == ""
+        r.applied.applicantPartyId == r.partyId
+        r.found == [r.partyId]
+        r.looked == [r.partyId]
+        r.directory == [r.partyId]
+    }
+})
+
 feature("an interview's panel each answer their own scorecard once and read no one else's, nor another opening's candidates", {
     when() {
         const scheduled = run(state.recruiter.userId, R + "schedule#Interview", {

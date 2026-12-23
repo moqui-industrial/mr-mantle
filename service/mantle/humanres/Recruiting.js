@@ -1820,9 +1820,9 @@ function transferOpening(p) {
 // Of the parties given, the applicants the caller may not find (People acceptance, PeopleReviewWalk: universal search showed an
 // applicant's name to every user, as its party documents show every person no organization owns; Mantle's party find, the
 // look-ups and the party reads ask it through PartyReach.js withoutApplicants): a person who is only an
-// applicant (the applying party of an application, with no relationship and no account of their own) is a recruiting record, found
-// by a recruiter of one of their applications' employers or a panel member of one of them alone. A person related otherwise (an
-// employee, a contact, a hire) is found as that.
+// applicant (the applying party of an application, with no relationship, no account of their own and no role but Applicant) is a
+// recruiting record, found by a recruiter of one of their applications' employers or a panel member of one of them alone. A
+// person known otherwise (an employee, a contact, a hire, a customer who ordered by phone or as a guest) is found as that.
 function hiddenApplicants(partyIds) {
     const ids = [
         ...new Set(
@@ -1846,6 +1846,9 @@ function hiddenApplicants(partyIds) {
             const found = find(entityName).condition(field, "in", applicants).selectField(field).distinct(true).list()
             for (const row of Array.from(found)) known.add(row[field])
         }
+        const roles = find("mantle.party.PartyRole").condition("partyId", "in", applicants)
+        for (const row of Array.from(roles.condition("roleTypeId", "not-in", ["Applicant", "_NA_"]).selectField("partyId").distinct(true).list()))
+            known.add(row.partyId)
         const only = applicants.filter(partyId => !known.has(partyId))
         if (!only.length) return []
         const userScope = people.scopeOf()
