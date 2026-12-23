@@ -34,8 +34,8 @@ along with this software (see the LICENSE.md file). If not, see
         only a payment never authorized or declined is sent.</text></step>
     <step id="tyy7y"><text>Find the payment processor by the payment method, then by the payment itself, then by the
         store.</text></step>
-    <step id="t8blh"><text>Note that the request goes out before it does, so an answer lost with a failure is known to
-        be missing. If the same request was sent before, answer with its first result; if an earlier answer was lost, ask the
+    <step id="t8blh"><text>Note that the request goes out before it does, and the answer when it comes, whatever fails
+        after it. If the same request was sent before, answer with its first result; if an earlier answer was lost, ask the
         processor what became of it before anything new is sent, or a person records it where the processor cannot be asked. Until
         then the payment keeps the amount and the method it was sent with.</text></step>
     <step id="t52d7"><text>When the payments cover the order, let it be approved (ApproveOrder); when one is

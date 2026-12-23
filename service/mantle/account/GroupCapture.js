@@ -155,6 +155,7 @@ function captureGroup({orderId, orderPartSeqId, paymentId, invoiceId, amount}) {
     if (expired || payment.statusId === "PmntPromised" || (!auth && !payment.paymentRefNum)) {
         const renewed = send(payment, config, "authorize", multi ? remaining : charge, auth?.paymentGatewayResponseId || "initial")
         if (renewed?.resultSuccess !== "Y" || !renewed.referenceNum) return hold()
+        payment = reload(paymentId)
         payment.set("paymentRefNum", renewed.referenceNum).set("paymentAuthCode", renewed.approvalCode || null)
             .set("statusId", "PmntAuthorized").update()
     }

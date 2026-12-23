@@ -90,7 +90,7 @@ function stateOf(payment) {
     if (payment.statusId === "PmntDeclined") return "declined"
     if (["PmntCancelled", "PmntVoid"].includes(payment.statusId)) return "cancelled"
     // an answer lost and not looked up yet: the provider may have charged it
-    if (gatewaySends().unknown(payment.paymentId)) return "unknown"
+    if (gatewaySends().unrecorded(payment.paymentId)) return "unknown"
     const auth = latestAuthorization(payment.paymentId)
     if (auth && auth.resultError === "Y") return "failed"
     return "pending"

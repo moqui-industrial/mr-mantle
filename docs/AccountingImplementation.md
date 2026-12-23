@@ -147,9 +147,10 @@ gateway as those services do and the actions the user may review. `preview#Payme
 `create#RefundPayment` and `refund#SinglePayment` for it. An accepted capture delivers and posts; an accepted refund is
 delivered and applied to its original (`apply#RefundPayment`); a declined one is `PmntDeclined`; a pending one stays
 promised until `lookup#PaymentGatewayDetails` (over `get#SinglePaymentGatewayDetails`) finds the gateway's answer.
-An authorization is recorded before it is sent (`GatewaySends.js`, `PaymentGatewaySend`); one whose answer was lost blocks every
-later operation, and a change of the payment's amount or method, until the lookup settles it or, at a gateway with none,
-`record#PaymentGatewayOutcome` records by hand what the gateway did.
+An authorization is recorded before it is sent (`GatewaySends.js`, `PaymentGatewaySend`), and so is the gateway's answer, so a
+caller that fails afterwards loses neither: the next operation or lookup of the payment takes the answer. One whose answer is not
+known blocks every later operation, and a change of the payment's amount or method, until the lookup settles it or, at a gateway
+with none, `record#PaymentGatewayOutcome` records by hand what the gateway did.
 `find#PaymentGatewayTransactions` and `find#PaymentGatewayProviders` search the responses. Real gateways (Braintree,
 PayTrace, Authorize.Net) implement the same interfaces. Only a payment shared by a group of orders is captured in parts,
 each shipment's invoice on its own, where its gateway allows several captures. One that allows a single capture is charged

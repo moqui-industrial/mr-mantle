@@ -510,9 +510,10 @@ along with this software (see the LICENSE.md file). If not, see
 
     <entity entity-name="PaymentGatewaySend" package="mantle.account.method" cache="never">
         <description>A payment sent to its gateway whose answer is not recorded (GatewaySends.js): stored in a transaction of its
-            own just before the send and deleted with the answer, so a row that stays is a send whose answer was lost with its
-            transaction. The payment's next gateway operation or lookup turns it into a PaymentGatewayResponse with resultUnknown
-            Y. No foreign keys: the transaction that sends holds the payment's row, and may have made the payment.</description>
+            own just before the send and deleted with the answer, so a row that stays is a send whose transaction did not end
+            well. The payment's next gateway operation or lookup turns it into a PaymentGatewayResponse, with the answer when the
+            gateway gave one, else with resultUnknown Y. No foreign keys: the transaction that sends holds the payment's row, and
+            may have made the payment.</description>
         <field name="paymentGatewaySendId" type="id" is-pk="true"/>
         <field name="paymentGatewayConfigId" type="id"/>
         <field name="paymentOperationEnumId" type="id"/>
@@ -525,6 +526,16 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="idempotencyKey" type="text-short"><description>The key the gateway was given for the operation, which a
             lookup finds it by (PaymentGatewayResponse.idempotencyKey).</description></field>
         <field name="sentDate" type="date-time"/>
+        <field name="answeredDate" type="date-time"><description>When the gateway answered; the fields after it are the answer's,
+            as on PaymentGatewayResponse, stored in a transaction of their own. Empty: the answer is not known.</description></field>
+        <field name="referenceNum" type="text-short"/>
+        <field name="approvalCode" type="text-short"/>
+        <field name="resultSuccess" type="text-indicator"/>
+        <field name="resultDeclined" type="text-indicator"/>
+        <field name="resultError" type="text-indicator"/>
+        <field name="resultNsf" type="text-indicator"/>
+        <field name="resultBadExpire" type="text-indicator"/>
+        <field name="resultBadCardNumber" type="text-indicator"/>
         <relationship type="one-nofk" related="mantle.account.payment.Payment"/>
         <relationship type="one-nofk" related="mantle.account.method.PaymentGatewayConfig"/>
         <index name="PMT_GTWR_SEND_PMT"><index-field name="paymentId"/></index>

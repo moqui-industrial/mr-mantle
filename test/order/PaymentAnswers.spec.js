@@ -131,7 +131,9 @@ feature("an answer lost with the change that sent it: the payment stays as it wa
             found: now(paymentId),
             reference: paymentOf(paymentId).paymentRefNum,
             left: sends(paymentId).length,
-            history: answers(paymentId).map(row => row.paymentOperationEnumId + (row.outcomeResolvedDate ? " told" : "")),
+            history: answers(paymentId)
+                .map(row => row.paymentOperationEnumId + (row.outcomeResolvedDate ? " told" : ""))
+                .sort(),
             alertAfter: alertOf(order, state.sales)
         }
     },

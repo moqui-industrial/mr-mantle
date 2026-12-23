@@ -105,7 +105,7 @@ const pending = row => ["PmntPromised", "PmntAuthorized"].includes(row.statusId)
 // A gateway answer of the payment that was lost and not looked up yet: the gateway may have charged it, so it is pending
 // and looked up, never cancelled or tried again.
 const unknownOpen = paymentId =>
-    ec.resource.script("component://mr-mantle/service/mantle/account/GatewaySends.js").unknown(paymentId)
+    ec.resource.script("component://mr-mantle/service/mantle/account/GatewaySends.js").unrecorded(paymentId)
 const redirectOf = paymentId =>
     Array.from(find(R, {paymentId}).orderBy("-transactionDate").limit(10).list()).find(row => row.redirectUrl)?.redirectUrl || null
 function attemptView(payment, organizationPartyId = null) {

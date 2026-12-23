@@ -258,7 +258,8 @@ function authorizeRefusal(facts, payment) {
         return refusal("ORDER_NOT_PLACED", "The payments of a draft are authorized when it is placed")
     if (!payment.paymentMethodId && !payment.finAccountId)
         return refusal("PAYMENT_METHOD_REQUIRED", "Payment " + payment.paymentId + " has no payment method to authorize")
-    const notAnswered = unansweredRefusal(payment)
+    // an approval that is not recorded yet is what authorizing it answers
+    const notAnswered = gatewaySends().approved(payment.paymentId) ? null : unansweredRefusal(payment)
     if (notAnswered) return notAnswered
     // one declined on the customer's payment page is closed (authorize#OrderPayments)
     if (
@@ -677,7 +678,7 @@ function authorizePayment(p) {
             "GATEWAY_OUTCOME_UNKNOWN",
             "The change was not saved while payment " +
                 payment.paymentId +
-                " was with its gateway, so the answer is not known; look at the payment's gateway details before you try again"
+                " was with its gateway; look at the payment's gateway details before you try again"
         )
     }
 }
