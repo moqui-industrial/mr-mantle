@@ -446,6 +446,9 @@ A person's or a REST client's own call of these older services needs a permissio
   period's organization.
 - Marble's request pages change the lines of an organization's purchase request by `store#` and `delete#PurchaseRequestItem`, and
   its parties by the same rule: its requester or a holder of `PURCHASE_ORDER_EDIT`, until it is approved. A buyer still chooses an
-  approved line's supplier, and an approved request's assignee may change until it is closed.
+  approved line's supplier, and an approved request's assignee may change until it is closed. `RequestServices.update#Request` (those
+  pages, REST) changes such a request's currency, facility and project by the same rule, keeps its type while it has lines
+  (`REQUEST_TYPE_FIXED`), and cancels an approved one as `cancel#PurchaseRequest` does, with its demand and budget released; give
+  the reason as `changeReason`.
 - `EquipmentServices.create#AssetMaintenance` and `update#AssetMaintenance` (new, in place of the entity's own update):
   `MAINTENANCE_RESOURCE_EDIT`, and an asset of the user's maintenance scope.

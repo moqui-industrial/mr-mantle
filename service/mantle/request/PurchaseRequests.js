@@ -136,6 +136,36 @@ function requirePeople({requestId, roleTypeId, newPartyId}) {
     if (editableStatuses.includes(status) || (roleTypeId === "Assignee" && !closedStatuses.includes(status))) return
     denied("REQUEST_CLOSED", "Purchase request " + pr.requestId + " is " + requestText(status) + "; its parties are fixed")
 }
+// A change by update#Request of what a purchase request asked its approval for: by its requester or a buyer, and no more once it
+// is approved, as its lines; it stays a purchase request while it has lines (as an RFQ keeps its type). fields: those given.
+const askedFields = {currencyUomId: "currency", facilityId: "facility", rootWorkEffortId: "project"}
+function requireFields(requestId, fields) {
+    if (!lib.personCall() || !governs(requestId)) return
+    const pr = purchaseRequest(requestId)
+    const changed = name => fields[name] != null && String(fields[name]) !== String(pr.request[name] ?? "")
+    const type = !!fields.requestTypeEnumId && changed("requestTypeEnumId")
+    const names = Object.keys(askedFields).filter(changed)
+    if (!type && !names.length) return
+    requireEdit(pr)
+    if (type && itemsOf(pr.requestId).length)
+        denied("REQUEST_TYPE_FIXED", "Purchase request " + pr.requestId + " has lines, so it stays a purchase request")
+    if (!editableStatuses.includes(pr.request.statusId))
+        denied(
+            "REQUEST_CLOSED",
+            "Purchase request " +
+                pr.requestId +
+                " is " +
+                requestText(pr.request.statusId) +
+                "; its " +
+                (type ? "type" : names.map(name => askedFields[name]).join(", ")) +
+                " is fixed"
+        )
+}
+// Whether cancelling a request (its stored row) lets go of demand and budget, which its approval made: cancel's alone.
+const cancelReleases = request =>
+    request?.requestTypeEnumId === purchaseType &&
+    !!request.organizationPartyId &&
+    ![...editableStatuses, ...closedStatuses].includes(request.statusId)
 function requireRead(pr) {
     if (!pr.own && !readPermissions.some(permission => access.has(permission)))
         denied("PERMISSION_DENIED", "Purchase request " + pr.requestId + " is its people's, or " + readPermissions.join(" or "))
@@ -1468,6 +1498,8 @@ const operations = {create, storeItem, removeItem, submit, decide, cancel, compl
     purchaseRequest,
     governs,
     requirePeople,
+    requireFields,
+    cancelReleases,
     // Maintenance's get#PurchaseRequestWork reads a request under this rule (impl-maintenance P10 review)
     requireRead,
     convertOrderCommitments,

@@ -648,7 +648,24 @@ feature("the general request services file, name, submit and cancel a purchase r
         const approved = update(state.approver, {statusId: "ReqInProgress"})
         const approvedStatus = statusOf(requestId)
         const cancelled = update(state.requester, {statusId: "ReqCancelled"})
-        return {filed, filedStatuses, named, started, row, approved, approvedStatus, cancelled, status: statusOf(requestId)}
+        // an approved request with its demand: its currency stays, its name may change, and its cancel lets the demand go
+        const heldId = submittedRequest("Held supplies", [[supplierA, 2, 25]])
+        approve(heldId)
+        const requirementId = rows("mantle.request.requirement.RequirementRequestItem", {requestId: heldId})[0].requirementId
+        const change = fields => ask(state.requester, "update#Request", Object.assign({requestId: heldId}, fields))
+        const held = {
+            currency: change({currencyUomId: "EUR"}),
+            renamed: change({requestName: "Held supplies, spring"}),
+            row: one(REQUEST, {requestId: heldId}),
+            cancelled: change({statusId: "ReqCancelled", changeReason: "Not needed this spring"}),
+            status: null
+        }
+        Object.assign(held, {
+            status: statusOf(heldId),
+            requirement: one("mantle.request.requirement.Requirement", {requirementId}),
+            commitments: rows("mantle.other.budget.BudgetCommitment", {recordId: heldId})
+        })
+        return {filed, filedStatuses, named, started, row, approved, approvedStatus, cancelled, status: statusOf(requestId), held}
     },
     then(r) {
         r.filed[0] == ""
@@ -664,6 +681,11 @@ feature("the general request services file, name, submit and cancel a purchase r
         r.approvedStatus == "ReqInProgress"
         r.cancelled == ""
         r.status == "ReqCancelled"
+        r.held.currency.includes("REQUEST_CLOSED")
+        r.held.renamed == "" && r.held.row.requestName == "Held supplies, spring" && r.held.row.currencyUomId != "EUR"
+        r.held.cancelled == "" && r.held.status == "ReqCancelled"
+        r.held.requirement.statusId == "RqmtStRejected"
+        r.held.commitments.length > 0 && r.held.commitments.every(row => row.statusId == "BcReleased")
     }
 })
 
