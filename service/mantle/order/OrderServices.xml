@@ -3966,22 +3966,27 @@ General Order Placement and eCommerce Usage
             <parameter name="orderItem" type="EntityValue"/>
             <parameter name="orderId"/>
             <parameter name="orderItemSeqId"/>
+            <parameter name="productId"><description>With quantityUomId, in place of the item: for fields that are not a found
+                record, which a screen cannot give as orderItem.</description></parameter>
+            <parameter name="quantityUomId"/>
         </in-parameters>
         <out-parameters>
             <parameter name="stockFactor" type="BigDecimal"/>
             <parameter name="converted" type="Boolean"/>
         </out-parameters>
         <actions>
-            <if condition="orderItem == null"><entity-find-one entity-name="mantle.order.OrderItem" value-field="orderItem"/></if>
+            <if condition="orderItem == null &amp;&amp; !productId">
+                <entity-find-one entity-name="mantle.order.OrderItem" value-field="orderItem"/></if>
+            <if condition="orderItem != null">
+                <set field="productId" from="orderItem.productId"/><set field="quantityUomId" from="orderItem.quantityUomId"/></if>
             <set field="stockFactor" from="toDecimal(1)"/>
             <set field="converted" from="false"/>
-            <if condition="!orderItem?.productId || !orderItem.quantityUomId"><return/></if>
-            <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true">
-                <field-map field-name="productId" from="orderItem.productId"/></entity-find-one>
-            <if condition="!product?.amountUomId || product.amountUomId == orderItem.quantityUomId"><return/></if>
+            <if condition="!productId || !quantityUomId"><return/></if>
+            <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true"/>
+            <if condition="!product?.amountUomId || product.amountUomId == quantityUomId"><return/></if>
             <!-- the conversion in effect, not convert#Uom, which fails when there is none; a linear one only -->
             <service-call name="org.moqui.impl.BasicServices.get#UomConversionFactor" out-map="found" disable-authz="true"
-                    in-map="{uomId:orderItem.quantityUomId, toUomId:product.amountUomId}"/>
+                    in-map="{uomId:quantityUomId, toUomId:product.amountUomId}"/>
             <if condition="!found.factor || found.factor.compare(0) &lt;= 0 || (found.offset &amp;&amp; !found.offset.isZero())"><return/></if>
             <set field="stockFactor" from="found.reverse ? toDecimal(1).divide(toDecimal(found.factor), 12, 'HALF_UP') : toDecimal(found.factor)"/>
             <set field="converted" from="true"/>

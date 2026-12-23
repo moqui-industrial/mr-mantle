@@ -25,7 +25,7 @@ function factorOf(orderItem) {
         .useCache(true).disableAuthz().one()
     if (!product?.amountUomId || product.amountUomId === orderItem.quantityUomId) return null
     const found = ec.service.sync().name("mantle.order.OrderServices.get#OrderItemStockFactor")
-        .parameters({orderItem}).disableAuthz().call()
+        .parameters({productId: orderItem.productId, quantityUomId: orderItem.quantityUomId}).disableAuthz().call()
     return found?.converted ? dec(found.stockFactor) : null
 }
 // the currency's smallest amount, at the digits its money is rounded to (an amount that is zero or whole has fewer)
