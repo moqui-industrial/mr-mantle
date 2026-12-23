@@ -1105,9 +1105,10 @@ function requirePersonUpdate(payment, p) {
     const changed = name => {
         const given = p[name],
             stored = payment[name]
-        if (given == null) return false
+        // a null given takes the payment off its invoice, as an empty one does
+        if (given == null && !(name === "forInvoiceId" && given === null && name in p)) return false
         if (numberFields.includes(name) && stored != null && String(given) !== "") return !toDecimal(given).eq(toDecimal(stored))
-        return String(given) !== String(stored ?? "")
+        return String(given ?? "") !== String(stored ?? "")
     }
     const finance = requirePersonEdit(payment)
     // a system administrator keeps Mantle's legacy update of a payment's parties, status and amount (the ported flows, REST);
@@ -1124,7 +1125,10 @@ function requirePersonUpdate(payment, p) {
             .paymentGatewayHidden(p.paymentGatewayConfigId)
         if (hidden) denied("RECORD_UNAVAILABLE", "This payment gateway is not available")
     }
-    if (changed("forInvoiceId") && p.forInvoiceId) lib.invoice({invoiceId: p.forInvoiceId})
+    if (changed("forInvoiceId")) {
+        ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceSettlement.js").requireReleasable(payment)
+        if (p.forInvoiceId) lib.invoice({invoiceId: p.forInvoiceId})
+    }
     if (changed("orderId") && p.orderId) orderNotes().inScope(p.orderId)
     if (!admin && changed("statusId"))
         denied("STATUS_FLOW", "Payment " + payment.paymentId + "'s status changes through change#PaymentState, not an update")
@@ -1157,8 +1161,9 @@ function requirePersonUpdate(payment, p) {
 //   (requireMethods: the paying method and financial account of a payer, the receiving method of the payee, and a payment
 //   to a party that is not internal the payee's current bank account, so a person's refund names no card;
 //   PAYMENT_METHOD_UNAVAILABLE).
-// Such a payment moves on by the reviewed services, not by an update: a payment draft by change#PaymentState, a bill by a
-// payment run or preview#Settlement and apply#Settlement, a refund by preview#PaymentRefund and refund#ReviewedPayment.
+// Such a payment moves on by the reviewed services, not by an update: a payment draft by change#PaymentState, then applied by
+// preview#Settlement and apply#Settlement or apply#InvoicePayment; one made for a bill (forInvoiceId) is taken off it first
+// (update#Payment); bills together by a payment run; a refund by preview#PaymentRefund and refund#ReviewedPayment.
 // A system administrator keeps the legacy status and any organization (accounting administrator access any organization);
 // the methods are checked for anyone. p: fromPartyId, toPartyId, statusId (none for the methods alone), the methods, and
 // received: a payment recorded on the payee's side (a deposit's bank line, create#TransPayment), whose payer's staff the
