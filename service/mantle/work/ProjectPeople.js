@@ -64,4 +64,36 @@ function mayPutOn(partyId, userPartyId, organizationPartyId) {
     const bases = own.length || !organizationPartyId ? own : [organizationPartyId]
     return !theirs.length || !bases.length || theirs.some(one => bases.some(other => sameGroup(one, other)))
 }
-;({organizationsOf, managesWeek, mayPutOn})
+/* of the persons given (those who keep time, or hold a skill or a role), the ones a look-up of people for projects offers the
+ * user: one who works for an organization when the user may put them on a project (mayPutOn; organizationPartyId: the project's);
+ * one who works for none (a contractor), unless the open projects they are on are other organizations' alone and the user sees
+ * none of them. Every one for an administrator of all projects, in a call with no user and with authorization off, so it is
+ * asked before its caller turns authorization off. */
+function offered(partyIds, organizationPartyId) {
+    const people = Array.from(partyIds || [], String)
+    if (!people.length || !ec.user.userId || ec.artifactExecution.authzDisabled()) return people
+    const info = ec.service.sync().name("mantle.work.ProjectServices.get#VisibleProjectInfo").call() || {}
+    if (info.allProjects) return people
+    const self = ec.user.userAccount?.partyId || null
+    const employed = new Set(people.filter(id => organizationsOf(id).length))
+    const none = people.filter(id => !employed.has(id))
+    const visible = new Set(Array.from(info.visibleProjectIds || []))
+    const own = new Set(Array.from(info.orgIds || []))
+    const theirs = new Set()
+    const reached = new Set()
+    if (none.length)
+        for (const row of ec.entity
+            .find("mantle.work.effort.WorkEffortAndParty")
+            .condition("partyId", "in", none)
+            .condition("workEffortTypeEnumId", "WetProject")
+            .condition("statusId", "not-in", ["WeClosed", "WeCancelled"])
+            .conditionDate("fromDate", "thruDate", null)
+            .disableAuthz()
+            .list()) {
+            theirs.add(row.partyId)
+            if (visible.has(row.workEffortId) || (row.organizationPartyId && own.has(row.organizationPartyId))) reached.add(row.partyId)
+        }
+    const contractors = new Set(none.filter(id => reached.has(id) || !theirs.has(id)))
+    return people.filter(id => id === self || contractors.has(id) || (employed.has(id) && mayPutOn(id, self, organizationPartyId)))
+}
+;({organizationsOf, managesWeek, mayPutOn, offered})

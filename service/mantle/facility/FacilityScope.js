@@ -98,6 +98,14 @@ function facilityOrganization(facility) {
 function ownsFacility(userScope, facility) {
     return owns(userScope, facilityOrganization(facility))
 }
+// Whether a look-up names a facility to the user: one of their organizations, one no organization owns, and a supplier's or a
+// customer's, which trading needs; not another internal organization's. Any for one of every organization, with authorization
+// off and in a call with no user.
+function named(facilityId) {
+    if (!ec.user.userId || ec.artifactExecution.authzDisabled() || scope().allOrganizations) return true
+    const {filterFacilityIds, thirdPartyFacilityIds} = ec.user.context
+    return [filterFacilityIds, thirdPartyFacilityIds].some(ids => Array.from(ids || []).includes(facilityId))
+}
 // The organization a new record is for when none is named, from any app's scope ({activeOrganizationPartyId,
 // organizationPartyIds: null for every organization, partyId: the user's when absent}): the active one, else the scope's only
 // one, else the only one of the scope the user works for themselves (a current PrtAgent or PrtEmployee relationship; with every
@@ -126,4 +134,4 @@ function defaultOrganization(userScope) {
     )
     return own.length === 1 ? own[0] : null
 }
-;({scope, requestScope, owns, facilityOrganization, setupFacilityFilters, facilityIdsFor, ownsFacility, defaultOrganization})
+;({scope, requestScope, owns, facilityOrganization, setupFacilityFilters, facilityIdsFor, ownsFacility, named, defaultOrganization})
