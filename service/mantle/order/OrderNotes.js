@@ -64,6 +64,13 @@ function requirePersonStock(orderId, orderPartSeqId = null) {
     const parts = inScope(orderId, text(orderPartSeqId))
     if (!WAREHOUSE.some(lib.access.has)) orderBatch().requireEdit(orderId, parts)
 }
+// A part packed and shipped at once (ship#OrderPart, REST): both steps' permissions
+function requirePersonShipPart(orderId, orderPartSeqId) {
+    if (!lib.personCall()) return
+    inScope(orderId, text(orderPartSeqId))
+    for (const permission of ["SHIPMENT_PACK", "SHIPMENT_SHIP"])
+        if (!lib.access.has(permission)) denied("PERMISSION_DENIED", permission + " is required")
+}
 // An order's file, as its notes: added by anyone who works for the order's organization, changed by who added it or by the
 // edit permission. A changed one is found by its own id, with its order.
 function requirePersonFile(orderId, orderContentId = null) {
@@ -122,6 +129,11 @@ function deleteNote(p) {
     return {}
 }
 
+// A part's parties (who is billed among them) are terms of an approved order; who looks after it is not
+function requireRoleChange(orderId, roleTypeId) {
+    const approved = approvedOrders()
+    if (!approved.ASSIGNMENT_ROLES.includes(roleTypeId)) approved.requireChange(orderId)
+}
 // Another party of an order part in a role (a contact, a ship-to, an agent): an existing party and role type, once.
 function addPartParty(p) {
     if (blank(p.orderPartSeqId)) denied("ORDER_PART_REQUIRED", "Choose the order part")
@@ -134,6 +146,7 @@ function addPartParty(p) {
     if (!roleTypeId || !one("mantle.party.RoleType", {roleTypeId})) denied("ROLE_INVALID", "Choose a role")
     const key = {orderId: p.orderId, orderPartSeqId: p.orderPartSeqId, partyId, roleTypeId}
     if (one(PART_PARTY, key)) return {alreadyAdded: true}
+    requireRoleChange(p.orderId, roleTypeId)
     call("create#" + PART_PARTY, key)
     return {alreadyAdded: false}
 }
@@ -143,6 +156,7 @@ function removePartParty(p) {
     const key = {orderId: p.orderId, orderPartSeqId: p.orderPartSeqId, partyId: text(p.partyId), roleTypeId: text(p.roleTypeId)}
     if (!key.partyId || !key.roleTypeId || !one(PART_PARTY, key))
         denied("PARTY_ROLE_UNAVAILABLE", "The party is not in that role on the order part")
+    requireRoleChange(p.orderId, key.roleTypeId)
     call("delete#" + PART_PARTY, key)
     return {}
 }
@@ -350,9 +364,10 @@ function requirePartChange(orderId, orderPartSeqId, changes) {
     // the total is of the part's lines (update#OrderPartTotal)
     if (!blank(changes.partTotal) && !toDecimal(changes.partTotal).eq(part.partTotal ?? 0))
         denied("TOTAL_COMPUTED", "The total of order part " + orderId + ":" + orderPartSeqId + " is computed from its lines")
-    // an approved order's parties and terms wait for its revision; its ship-to has its own check below
-    if (given.some(name => changed(name) && !SHIP_TO.includes(name) && !NOT_TERMS.includes(name)))
-        approvedOrders().requireChange(orderId)
+    // an approved order's parties and terms wait for its revision; its ship-to has its own check below, and how a sales part
+    // is handled is no term
+    const notTerms = [...SHIP_TO, ...NOT_TERMS, ...(purchaseOrders().isPurchasePart(part) ? [] : approvedOrders().HANDLING)]
+    if (given.some(name => changed(name) && !notTerms.includes(name))) approvedOrders().requireChange(orderId)
     const next = Object.assign({}, part, {
         vendorPartyId: changed("vendorPartyId") ? text(changes.vendorPartyId) : part.vendorPartyId,
         customerPartyId: changed("customerPartyId") ? text(changes.customerPartyId) : part.customerPartyId
@@ -416,6 +431,7 @@ const entry = {createNote, updateNote, deleteNote, addPartParty, removePartParty
     requirePersonEdit,
     requirePersonPart,
     requirePersonStock,
+    requirePersonShipPart,
     requirePersonFile,
     coversParty,
     coversAddress,

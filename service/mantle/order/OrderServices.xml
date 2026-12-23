@@ -51,7 +51,8 @@ General Order Placement and eCommerce Usage
             <auto-parameters entity-name="mantle.order.OrderPart" include="nonpk"/>
 
             <parameter name="statusId" default-value="OrderOpen">
-                <description>The initial statusId for both header and part.</description></parameter>
+                <description>The initial statusId for both header and part; always OrderOpen when a person
+                    calls: the order's actions change it.</description></parameter>
             <parameter name="entryDate" type="Timestamp" default="ec.user.nowTimestamp"/>
             <parameter name="visitId" default="ec.user.visitId"/>
             <parameter name="enteredByPartyId" default="ec.user.userAccount?.partyId"/>
@@ -64,6 +65,9 @@ General Order Placement and eCommerce Usage
             <parameter name="orderPartSeqId" required="true"/>
         </out-parameters>
         <actions>
+            <!-- a person's order starts open, its total is of its lines (update#OrderPartTotal), as create#OrderPart's -->
+            <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()">
+                <set field="statusId" value="OrderOpen"/><set field="partTotal" from="null"/></if>
             <if condition="productStoreId">
                 <!-- Get some unspecified values from the ProductStore -->
                 <entity-find-one entity-name="mantle.product.store.ProductStore" value-field="productStore"/>
@@ -734,7 +738,8 @@ General Order Placement and eCommerce Usage
         </in-parameters>
         <actions>
             <!-- a person's call: the order's organization and the edit permission of its direction, or their own cart (OrderNotes.js) -->
-            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonEdit(orderId, orderPartSeqId)</script>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonEdit(orderId, orderPartSeqId)
+                ec.resource.script('component://mr-mantle/service/mantle/order/ApprovedOrders.js').requireChange(orderId)</script>
             <entity-find-one entity-name="mantle.order.OrderPart" value-field="orderPart" for-update="true"/>
 
             <entity-find entity-name="moqui.basic.EnumGroupMember" list="productItemTypeEgms" cache="true">
@@ -1930,7 +1935,9 @@ General Order Placement and eCommerce Usage
     <service verb="add" noun="OrderPartParty" allow-remote="false">
         <description>Another party of an order part in a role (OrderPartParty): an existing party (PARTY_UNAVAILABLE) and role
             type (ROLE_INVALID); one already in that role is answered alreadyAdded. The order's organization, as
-            create#OrderNote, and the edit permission of the part's direction (PERMISSION_DENIED).</description>
+            create#OrderNote, and the edit permission of the part's direction (PERMISSION_DENIED). On an
+            approved order whose organization has its orders approved only a SalesRepresentative or SalesTeam changes
+            (ORDER_APPROVED).</description>
         <in-parameters>
             <parameter name="orderId" required="true"/>
             <parameter name="orderPartSeqId" required="true"/>
@@ -2516,6 +2523,8 @@ General Order Placement and eCommerce Usage
         <actions>
             <!-- a person's call: the order's organization and the edit permission of its direction, or their own cart (OrderNotes.js) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonEdit(orderId)</script>
+            <if condition="cancelQuantity != null &amp;&amp; toDecimal(cancelQuantity).compare(0) &lt; 0"><return error="true"
+                    message="The quantity to cancel of Order Item ${orderId}:${orderItemSeqId} cannot be below zero"/></if>
             <if condition="orderItem == null"><entity-find-one entity-name="mantle.order.OrderItem" value-field="orderItem"/></if>
             <if condition="orderItem == null"><return error="true" message="Order Item ${orderId}:${orderItemSeqId} not found"/></if>
 
@@ -2814,6 +2823,10 @@ General Order Placement and eCommerce Usage
             <parameter name="quantityCancelled" type="BigDecimal"/>
         </out-parameters>
         <actions>
+            <!-- a person's call: the order's organization and the edit permission of its direction, or their own cart (OrderNotes.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonEdit(orderId)</script>
+            <if condition="cancelQuantity != null &amp;&amp; toDecimal(cancelQuantity).compare(0) &lt; 0"><return error="true"
+                    message="The quantity to cancel of Order Item ${orderId}:${orderItemSeqId} cannot be below zero"/></if>
             <if condition="orderItem == null"><entity-find-one entity-name="mantle.order.OrderItem" value-field="orderItem"/></if>
             <if condition="orderItem == null"><return error="true" message="Order Item ${orderId}:${orderItemSeqId} not found"/></if>
 
@@ -3436,6 +3449,10 @@ General Order Placement and eCommerce Usage
                             .filter(name => !referenceFields.includes(name))
                             .every(name => same(stored[name], originalValue[name]))
                     }
+                    // nor is how a sales part is handled, where its organization has its orders approved (ApprovedOrders.js)
+                    if (hasOriginal && !statusOnly && !referenceOnly)
+                        referenceOnly = ec.resource.script('component://mr-mantle/service/mantle/order/ApprovedOrders.js')
+                            .handlingOnly(orderId, orderPartSeqId, originalValue)
                 ]]></script>
                 <service-call name="mantle.order.OrderServices.increment#OrderRevision"
                         in-map="{orderId:orderId, revisionKind:(issuedOnly ? 'issued' : (statusOnly ? 'status' : (referenceOnly ? 'reference' : null)))}"/>
@@ -3649,7 +3666,8 @@ General Order Placement and eCommerce Usage
             <parameter name="orderId"/>
             <parameter name="revisionKind"><description>Empty or commercial: counts. content, note, status, assignment (a
                 part's SalesRepresentative or SalesTeam row) or reference (the customer's reference, OrderPart.otherPartyOrderId, or
-                the new-customer mark alone; impl-sales P10): not counted where the order counts commercial changes only. item: counted only there. issued (the issued purchase
+                the new-customer mark alone; impl-sales P10; and how a sales part is handled, where its organization has its orders
+                approved): not counted where the order counts commercial changes only. item: counted only there. issued (the issued purchase
                 order's PDF and its Approved to Sent): never counted on an order with a purchase part, else as status.</description></parameter>
         </in-parameters>
         <actions>
