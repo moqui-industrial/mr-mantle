@@ -1,6 +1,7 @@
 // How a work item closes, whatever writes its status (service/mantle/work/WorkClosing.js; design-projects.md §5 Closing): not
 // completed over an open sub-item or blocker, not cancelled over an open sub-item, each named only to those who may see it; its
-// duplicates completed once it is committed, each on its own by the rules of its own. New spec, no Groovy original.
+// duplicates completed once it is committed, each on its own by the rules of its own; and one notice a user for all that a
+// transaction changed, and nothing of another one (WorkNotices.js). New spec, no Groovy original.
 // Run: ./moq test mr-mantle --spec WorkItemClosing
 const effectiveTime = Date.UTC(2026, 10, 2, 15, 0, 0)
 const dayMillis = 86400000
@@ -19,6 +20,7 @@ spec({
         state.wendy = call("mantle.party.PartyServices.create#Person", { firstName: "Wendy", lastName: "Closing" }).partyId
         const { userId } = call("mantle.party.PartyServices.create#PartyUserAccount", { partyId: state.wendy, emailAddress: "pwc.wendy@example.com", username: "pwc.wendy",
             newPassword: "moqui1!!", newPasswordVerify: "moqui1!!" })
+        state.wendyUserId = userId
         grants.workItemScreen("PWC_SCREEN")
         grants.services("PWC_SCREEN", [`${TASK}.set#TaskStatus`, "mantle.party.CommunicationServices.get#RecordTimeline"])
         for (const id of [userId, "EX_JOHN_DOE"]) call("create#moqui.security.UserGroupMember", { userGroupId: "PWC_SCREEN", fromDate: "0", userId: id })
@@ -53,7 +55,21 @@ feature("a work item is not completed over open sub-items or blockers nor cancel
         for (const blocker of ["PWC-3", "PCZ-1"]) link("PWC-1", blocker, "WeatDependsOn")
         for (const duplicate of ["PWC-4", "PWC-5", "PWC-7"]) link(duplicate, "PWC-1", "WeatDuplicates")
         for (const duplicate of ["PWC-9", "PCZ-2"]) link(duplicate, "PWC-8", "WeatDuplicates")
-        call("mantle.work.WorkEffortServices.add#WorkEffortParty", { workEffortId: "PWC-8", partyId: "EX_JOHN_DOE", roleTypeId: "Programmer", statusId: "WeptAssigned" })
+        const programmer = (workEffortId) => call("mantle.work.WorkEffortServices.add#WorkEffortParty", { workEffortId, partyId: "EX_JOHN_DOE",
+            roleTypeId: "Programmer", statusId: "WeptAssigned" })
+        programmer("PWC-8")
+        // one save of a field, a link and a person
+        ec.transaction.runUseOrBegin(null, "Not saved", () => {
+            link("PWC-8", "PWC-9", "WeatRelatesTo")
+            programmer("PWC-9")
+            call("update#mantle.work.effort.WorkEffort", { workEffortId: "PWC-9", priority: 3 })
+        })
+        // an action that makes an item and then changes it, each in a transaction of its own, as an import does
+        let fresh = null
+        ec.resource.script("component://mr-mantle/service/mantle/work/WorkNotices.js").together(() => {
+            fresh = task("PWC", "New", { assignToPartyId: state.wendy })
+            call("update#mantle.work.effort.WorkEffort", { workEffortId: fresh, priority: 3 })
+        })
         call(`${TASK}.set#TaskRecurrence`, { workEffortId: "PWC-7", rrule: "FREQ=WEEKLY" })
         const set = (workEffortId, statusId, more) => errorOf(`${TASK}.set#TaskStatus`, Object.assign({ workEffortId, statusId }, more || {}))
         login("pwc.wendy", "moqui1!!")
@@ -85,12 +101,21 @@ feature("a work item is not completed over open sub-items or blockers nor cancel
         const mirrored = call("mantle.work.GitServices.complete#TaskFromCommit", { workEffortId: "PWC-8", commitId: "def456" })
         assert(ec.factory.waitWorkerPoolEmpty(50), "The notices were not sent")
         login("john.doe")
-        const notices = Array.from(ec.entity.find("moqui.security.user.NotificationMessage").condition("topic", "WorkItemChanged").list(),
-            (row) => ({ title: row.titleText, ...JSON.parse(row.messageJson) })).filter((row) => [row, ...(row.itemList || [])].some((item) => item.workEffortId === "PWC-8"))
+        const sent = Array.from(ec.entity.find("moqui.security.user.NotificationMessage").condition("topic", "WorkItemChanged").list(),
+            (row) => ({ title: row.titleText, ...JSON.parse(row.messageJson) }))
+        const notices = sent.filter((row) => [row, ...(row.itemList || [])].some((item) => item.workEffortId === "PWC-8"))
+        // the notice of one save, asked for again now that the others are committed
+        const toldOf = (entityName, conditions, key) => {
+            const pkPrimaryValue = ec.entity.find(entityName).condition(conditions).one()[key]
+            const row = Array.from(ec.entity.find("moqui.entity.EntityAuditLog").condition({ changedEntityName: entityName, pkPrimaryValue, changeOperation: "create" }).list())[0]
+            return Array.from(call(`${TASK}.notify#WorkItemChanged`, { transactionIds: [row.changedInTransactionId], fromDate: row.changedDate }).notifiedUserIds)
+        }
+        const later = { link: toldOf("mantle.work.effort.WorkEffortAssoc", { workEffortId: "PCZ-2", toWorkEffortId: "PWC-8" }, "workEffortAssocId"),
+            person: toldOf("mantle.work.effort.WorkEffortParty", { workEffortId: "PWC-8", partyId: "EX_JOHN_DOE", roleTypeId: "Programmer" }, "workEffortPartyId") }
         return { complete, cancel, direct, byCommit, order, before, inOrder, completed, told, history, shipment, same: we("PWC-4"), bigger: we("PWC-5"),
-            weekly: we("PWC-7"), mirrored, notices, twins: ["PWC-9", "PCZ-2"].map((id) => we(id).statusId) }
+            weekly: we("PWC-7"), mirrored, notices, later, ofNew: sent.filter((row) => JSON.stringify(row).includes(fresh)), twins: ["PWC-9", "PCZ-2"].map((id) => we(id).statusId) }
     },
-    then({ complete, cancel, direct, byCommit, order, before, inOrder, completed, told, history, shipment, same, bigger, weekly, mirrored, notices, twins }) {
+    then({ complete, cancel, direct, byCommit, order, before, inOrder, completed, told, history, shipment, same, bigger, weekly, mirrored, notices, later, ofNew, twins }) {
         complete.includes("open sub-items: PWC-2 Part; blocked by: PWC-3 Before, 1 you may not see")
         !complete.includes("PCZ")
         cancel.includes("open sub-items: PWC-2 Part")
@@ -114,12 +139,15 @@ feature("a work item is not completed over open sub-items or blockers nor cancel
         told.includes("PWC-7 Same, every week, a duplicate of PWC-1, stays open: it repeats")
         mirrored.completed == true
         twins == ["WeComplete", "WeInPlanning"]
-        // its assignee, who has both ends of the link, was told of it once, and of the person John added, but not of the link to a
-        // project she does not see
-        notices.length == 3
+        // its assignee, who has both ends of the link, was told of it once, of the person John added, and once of the save of three
+        // changes; not of the link to a project she does not see, whatever else is committed when that is asked
+        notices.length == 4
+        later == { link: [], person: [state.wendyUserId] }
         notices.filter((row) => row.authorName === "John Doe" && row.itemCount === 1).map((row) => row.changeList.map((change) => change.text).join()) == ["Added John Doe"]
-        notices.filter((row) => row.itemCount === 2).map((row) => row.itemList.map((item) => item.summary).sort()) == [["Duplicated by: Added PWC-9 Mirrored too", "Duplicates: Added PWC-8 Mirrored"]]
+        notices.filter((row) => row.itemCount === 2).map((row) => row.itemList.map((item) => item.summary).sort()).sort() == [["Duplicated by: Added PWC-9 Mirrored too", "Duplicates: Added PWC-8 Mirrored"],
+            ["Priority: 5 → 3; Relates to: Added PWC-8 Mirrored; Programmer: Added John Doe", "Relates to: Added PWC-9 Mirrored too"]]
         notices.find((row) => row.authorName == null).title.startsWith("PWC-8 Mirrored changed: Status")
+        ofNew == []
         shipment == null
     },
 })

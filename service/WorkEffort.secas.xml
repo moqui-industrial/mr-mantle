@@ -46,7 +46,7 @@ along with this software (see the LICENSE.md file). If not, see
                 in-map="{workEffortId:workEffortId, partyId:partyId}"/></actions>
     </seca>
 
-    <!-- The changes of a work item, told once a save when it is committed (WorkNotices.js): each write of the log's rows about it
+    <!-- The changes of work items, told once a transaction when it is committed (WorkNotices.js): each write of the log's rows
          comes here by its first row. -->
     <seca id="WorkItemChangedNotify" service="create#moqui.entity.EntityAuditLog" when="post-service">
         <condition><expression>auditHistorySeqId != null &amp;&amp; auditHistorySeqId == changeId &amp;&amp;
@@ -55,7 +55,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><script><![CDATA[
             try {
                 ec.resource.script('component://mr-mantle/service/mantle/work/WorkNotices.js').changed({auditHistorySeqId,
-                    changedEntityName, pkPrimaryValue, changeOperation, changedByUserId})
+                    changedEntityName, pkPrimaryValue, changeOperation, changedDate, changedInTransactionId})
             } catch (error) {
                 ec.logger.error(`The change ${changeId} of ${changedEntityName} ${pkPrimaryValue} is told to no one: ${error}`)
             }

@@ -438,17 +438,21 @@ feature("a work item's history: each save is one entry with who, when, old and n
         task("PWHZ", "Secret work")
         call("create#mantle.work.effort.WorkEffortCategory", { workEffortCategoryId: "PWH_LBL", categoryTypeEnumId: "WcatLabel", description: "Frontend" })
         const at = (seconds) => ec.user.setEffectiveTime(effectiveTime + seconds * 1000)
-        // one save: fields, an assignee, a label and a link to the hidden item
-        at(10)
-        call(`${TASK}.update#Task`, { workEffortId: "PWH-1", workEffortName: "Second name", description: "One\nTwo is List<String> changed\nThree", priority: 5,
-            purposeEnumId: "WepFix", estimatedCompletionDate: effectiveTime + 5 * dayMillis })
-        call("mantle.work.WorkEffortServices.add#WorkEffortParty", { workEffortId: "PWH-1", partyId: parties.Wendy, roleTypeId: "Assignee", statusId: "WeptAssigned" })
-        call(`${TASK}.add#TaskLabel`, { workEffortId: "PWH-1", workEffortCategoryId: "PWH_LBL" })
-        call(`${TASK}.add#TaskDependency`, { workEffortId: "PWH-1", toWorkEffortId: "PWHZ-1" })
+        // one save that ends after the next two began: fields, an assignee, a label and a link to the hidden item
+        ec.transaction.runUseOrBegin(null, "Not saved", () => {
+            at(10)
+            call(`${TASK}.update#Task`, { workEffortId: "PWH-1", workEffortName: "Second name", description: "One\nTwo is List<String> changed\nThree", priority: 5,
+                purposeEnumId: "WepFix", estimatedCompletionDate: effectiveTime + 5 * dayMillis })
+            at(25)
+            call("mantle.work.WorkEffortServices.add#WorkEffortParty", { workEffortId: "PWH-1", partyId: parties.Wendy, roleTypeId: "Assignee", statusId: "WeptAssigned" })
+            call(`${TASK}.add#TaskLabel`, { workEffortId: "PWH-1", workEffortCategoryId: "PWH_LBL" })
+            call(`${TASK}.add#TaskDependency`, { workEffortId: "PWH-1", toWorkEffortId: "PWHZ-1" })
+        })
         const tag = errorOf(`${TASK}.update#Task`, { workEffortId: "PWH-1", workEffortName: "A <b>name</b>" })
-        // another: the first parent; then the link alone goes
+        // two at one time: the first parent, and a priority; then the link alone goes
         at(20)
         call(`${TASK}.move#Task`, { workEffortId: "PWH-1", parentWorkEffortId: "PWH-2" })
+        call("update#mantle.work.effort.WorkEffort", { workEffortId: "PWH-1", priority: 6 })
         at(30)
         const link = ec.entity.find("mantle.work.effort.WorkEffortAssoc").condition("workEffortId", "PWH-1").condition("toWorkEffortId", "PWHZ-1").one()
         call("update#mantle.work.effort.WorkEffortAssoc", { workEffortAssocId: link.workEffortAssocId, thruDate: effectiveTime + 30000 })
@@ -479,29 +483,40 @@ feature("a work item's history: each save is one entry with who, when, old and n
         ec.artifactExecution.enableAuthz()
         const wendy = read()
         login("john.doe")
+        ec.artifactExecution.disableAuthz()
+        // more changes than one read of the log takes, between the first and the last row of the long save
+        ec.transaction.runUseOrBegin(null, "Not saved", () => {
+            for (let i = 0; i < 100; i++) ec.entity.makeValue("moqui.entity.EntityAuditLog").setAll({ changedEntityName: "mantle.work.effort.WorkEffort",
+                changedFieldName: "priority", pkPrimaryValue: "PWH-1", oldValueText: "7", newValueText: "8", changeOperation: "update",
+                changedDate: new Date(effectiveTime + 22000), changedByUserId: ec.user.userId }).setSequencedIdPrimary().create()
+        })
+        const cut = Array.from(ec.resource.script("component://mr-mantle/service/mantle/work/WorkHistory.js").entries("PWH-1", null, 1))
         ec.user.setEffectiveTime(effectiveTime)
         const userId = ec.user.userId
-        return { tag, john, outside, wendy, userId, paged: Array.from(first.entryList).concat(rest).map((entry) => entry.entryKey) }
+        return { tag, john, outside, wendy, userId, paged: Array.from(first.entryList).concat(rest).map((entry) => [entry.entryKey, entry.title]),
+            cut: cut.map((entry) => entry.changeList.map((change) => change.label).join()) }
     },
-    then({ tag, john, outside, wendy, userId, paged }) {
-        john.map((entry) => entry.title) == ["Blocked by", "Under", "Title, Description, Type, Due, Assignee, Label, Blocked by", "Status"]
-        john[2].authorUserId == userId
-        Number(john[2].date) == effectiveTime + 10000
-        john[2].changeList[0].oldText == "First name"
-        john[2].changeList[0].newText == "Second name"
-        john[2].changeList[1].diffStats.insertions == 1
-        john[2].changeList[1].diffHtml.includes("List&lt;String&gt; changed")
+    then({ tag, john, outside, wendy, userId, paged, cut }) {
+        john.map((entry) => entry.title) == ["Blocked by", "Priority", "Under", "Title, Description, Type, Due, Assignee, Label, Blocked by", "Status"]
+        john[3].authorUserId == userId
+        Number(john[3].date) == effectiveTime + 10000
+        john[3].changeList[0].oldText == "First name"
+        john[3].changeList[0].newText == "Second name"
+        john[3].changeList[1].diffStats.insertions == 1
+        john[3].changeList[1].diffHtml.includes("List&lt;String&gt; changed")
         tag.includes("HTML not allowed")
-        john[2].changeList[6].newText == "PWHZ-1 Secret work"
-        john[2].changeList[4].newText == "Wendy Items"
-        john[2].changeList[4].oldText == null
-        john[2].changeList[5].newText == "Frontend"
+        john[3].changeList[6].newText == "PWHZ-1 Secret work"
+        john[3].changeList[4].newText == "Wendy Items"
+        john[3].changeList[4].oldText == null
+        john[3].changeList[5].newText == "Frontend"
         john[0].changeList[0].oldText == "PWHZ-1 Secret work"
-        john[1].newValueDescription == "PWH-2 Parent"
-        paged == john.map((entry) => entry.entryKey)
-        outside.map((entry) => entry.title) == ["Title, Description, Type, Due, Assignee, Label", "Status"]
+        john[2].newValueDescription == "PWH-2 Parent"
+        // a save is whole on the page of its first change, and on no page before
+        paged == john.map((entry) => [entry.entryKey, entry.title])
+        cut == ["Blocked by"]
+        outside.map((entry) => entry.title) == ["Priority", "Title, Description, Type, Due, Assignee, Label", "Status"]
         // Wendy, who is not in the hidden project, reads the same saves without it
-        wendy.map((entry) => entry.title) == ["Under", "Title, Description, Type, Due, Assignee, Label", "Status"]
+        wendy.map((entry) => entry.title) == ["Priority", "Under", "Title, Description, Type, Due, Assignee, Label", "Status"]
         !JSON.stringify(wendy).includes("PWHZ")
         !JSON.stringify(wendy).includes("Secret")
     },

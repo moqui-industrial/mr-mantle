@@ -62,7 +62,7 @@
     <!-- the changes one save made to a work item the user follows, is assigned to or reported (mantle.work.TaskServices.
         notify#WorkItemChanged): workEffortId, workEffortName, rootWorkEffortId, projectName, authorUserId, authorName (none for a
         change with no user), itemCount (1), changeList (each {fieldName, label, text}) and summary, of the changes the user may
-        see, the task as the record; and of the items of a bulk action or an import (notify#WorkItemsChanged): itemCount, itemList
+        see, the task as the record; and of several items that a save, a bulk action or an import changed: itemCount, itemList
         (the first of them, each {workEffortId, workEffortName, summary}), the first one's id and name, and summary; in the Updates
         inbox. The app that shows work items sets the link (IronStone Projects: BossSetupData02Projects.xml). -->
     <moqui.security.user.NotificationTopic topic="WorkItemChanged" inboxEnumId="NinUpdates" description="Work Item Changed" typeString="info"

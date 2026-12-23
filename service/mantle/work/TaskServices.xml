@@ -1562,33 +1562,25 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkClosing.js')
             .completeDuplicates(workEffortId, resolutionEnumId)</script></actions>
     </service>
-    <service verb="notify" noun="WorkItemChanged" authenticate="anonymous-all" allow-remote="false">
-        <description>Tells of the changes one save made to a work item (WorkNotices.js), on the topic WorkItemChanged: its
-            followers whose RecordFollower row has changes on, its assignees and its reporter unless they follow it with changes
-            off, and the topic's subscribers to every notice; not who made the change, nor one it assigns (notify#TaskAssigned
-            tells them), nor a client contact. Each gets the item with the changes they may see, and one who may not open it
-            nothing. auditHistorySeqId is the save's first row of the audit log. The WorkItemChangedNotify rule of
-            WorkEffort.secas.xml has it run once the save is committed. A failed notice is logged.</description>
+    <service verb="notify" noun="WorkItemChanged" authenticate="anonymous-all" allow-remote="false" transaction-timeout="600">
+        <description>Tells of the changes that one save, or each of a bulk action or an import (WorkNotices.js together), made to
+            work items, on the topic WorkItemChanged: an item's followers whose RecordFollower row has changes on, its assignees
+            and its reporter unless they follow it with changes off, and the topic's subscribers to every notice; not who made
+            the change, nor one it assigns (notify#TaskAssigned tells them), nor a client contact. Each gets one notice, with
+            the changes they may see of the item, or with the number of the items and the first of them; one who may not open an
+            item is told nothing of it. The WorkItemChangedNotify rule of WorkEffort.secas.xml has it run once the save is
+            committed. A failed notice is logged.</description>
         <in-parameters>
-            <parameter name="workEffortId" required="true"/>
-            <parameter name="auditHistorySeqId" required="true"/>
+            <parameter name="transactionIds" type="List" required="true"><description>The changedInTransactionId of the audit log's
+                rows of each save</description></parameter>
+            <parameter name="fromDate" type="Timestamp" required="true"><description>The time of the first of these rows, or one
+                before it: the log is read from it on</description></parameter>
             <parameter name="accessScreenLocation"><description>The screens the change was made in, comma separated: a reader who
                 holds none of the apps that open work items (mantle.record.RecordLinkScreen) is asked under them</description></parameter>
         </in-parameters>
         <out-parameters><parameter name="notifiedUserIds" type="List"/></out-parameters>
         <actions><script>notifiedUserIds = ec.resource.script('component://mr-mantle/service/mantle/work/WorkNotices.js')
-            .send({changes: [{workEffortId, auditHistorySeqId}], accessScreenLocation})</script></actions>
-    </service>
-    <service verb="notify" noun="WorkItemsChanged" authenticate="anonymous-all" allow-remote="false" transaction-timeout="600">
-        <description>As notify#WorkItemChanged of the items a bulk action or an import changed (WorkNotices.js together), or
-            the two a link is between: one notice a user, with the number of the items they are told of and the first of them.</description>
-        <in-parameters>
-            <parameter name="changes" type="List" required="true"><description>Each {workEffortId, auditHistorySeqId}</description></parameter>
-            <parameter name="accessScreenLocation"/>
-        </in-parameters>
-        <out-parameters><parameter name="notifiedUserIds" type="List"/></out-parameters>
-        <actions><script>notifiedUserIds = ec.resource.script('component://mr-mantle/service/mantle/work/WorkNotices.js')
-            .send({changes: Array.from(changes), accessScreenLocation})</script></actions>
+            .send({transactionIds: Array.from(transactionIds), fromDate, accessScreenLocation})</script></actions>
     </service>
 
     <service verb="set" noun="TaskDefaults">

@@ -4,14 +4,14 @@
 // WorkItemHistory rule of Work.eecas.xml, and not by the entity: a production schedule, a calendar or a shipment writes the
 // same fields of its own work efforts in bulk. A text is kept to its first 4000 characters, as the entity's own rows are.
 //
-// The changes one save made are one entry. The log does not say which save a row is of, so the rows of one user in one
-// session that follow each other without a pause of two seconds are taken for one.
+// The changes one save made are one entry: a user's rows of one transaction (changedInTransactionId), however long it took. The
+// transaction's id is not given to a reader.
 //
 // An entry is made for the current user: a link, parent, project or plan item the user may not open in an app of their own is
 // left out of it (WorkItems.js openable), and a change with nothing left to show is no part of the history.
 //
 // Not inert: what the user may see is asked for each call.
-const {find, one, toMillis, blank, enumText, statusText} = ec.resource.script(
+const {find, one, unique, toMillis, blank, enumText, statusText} = ec.resource.script(
     "component://framework/service/org/moqui/ScriptLib.js"
 )
 const {WORK, itemOf, openable} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkItems.js")
@@ -21,7 +21,6 @@ const ASSOC = WORK + "Assoc"
 const PARTY = WORK + "Party"
 const LABEL = WORK + "CategoryAppl"
 const L = text => ec.l10n.localize(text)
-const SAVE_GAP = 2000
 const TEXT_LIMIT = 4000
 
 // The fields of a work item in the order an entry has them: [label, kind of value]
@@ -90,6 +89,12 @@ const LINKS = {
     WeatSprint: [null, ["sprint", "Sprint"]],
     WeatComponent: [null, ["component", "Component"]]
 }
+// the fields that are read of each entity's rows; a label's are all
+const READ = {
+    [WORK]: Object.keys(FIELDS),
+    [ASSOC]: ["fromDate", "thruDate", "lagDays"],
+    [PARTY]: ["partyId", "thruDate", "statusId"]
+}
 // what an item has several of: its links but the plan items, its people and its labels
 const ROW_LISTS = new RegExp(
     "^(party:.*|label|" +
@@ -145,88 +150,121 @@ function record(workEffortId, before, after) {
 
 // ===== reading =====
 
-// The rows of the log about the item, each with what it is about: {row, at, field} for a field of the item, or {row, at, link,
-// party or label}. The newest take rows of each kind up to a time; horizon is the time below which a kind has more.
-function readRows(workEffortId, upTo, take) {
-    const found = []
-    let horizon = null
-    const read = (query, about) => {
-        if (upTo != null) query.condition("changedDate", "less", new Date(upTo))
-        const rows = Array.from(query.orderBy("-changedDate,-auditHistorySeqId").limit(take).list())
-        for (const row of rows) {
-            const item = about(row)
-            if (item) found.push({row, at: toMillis(row.changedDate), ...item})
-        }
-        if (rows.length === take) horizon = Math.max(horizon ?? 0, toMillis(rows[rows.length - 1].changedDate))
-    }
-    read(
-        find(AUDIT, {changedEntityName: WORK, pkPrimaryValue: workEffortId}).condition(
-            "changedFieldName",
-            "in",
-            Object.keys(FIELDS)
-        ),
-        row => ({field: row.changedFieldName})
-    )
+// What a link is to one of its items: the kind of it and the item at the other end; null for a kind the history has not.
+function linkOf(link, workEffortId) {
+    const inward = link.toWorkEffortId === workEffortId
+    const kind = LINKS[link.workEffortAssocTypeEnumId]?.[inward ? 1 : 0]
+    return kind ? {kind, otherId: inward ? link.workEffortId : link.toWorkEffortId} : null
+}
+// The kinds of rows of the log about the item: a find of each, and what a row of it is about: a field of the item, or a link,
+// party or label.
+function kindsOf(workEffortId) {
     const links = new Map()
     for (const side of ["workEffortId", "toWorkEffortId"])
-        for (const link of find(ASSOC, {[side]: workEffortId})
+        for (const row of find(ASSOC, {[side]: workEffortId})
             .condition("workEffortAssocTypeEnumId", "in", Object.keys(LINKS))
             .list()) {
-            const inward = side === "toWorkEffortId"
-            const kind = LINKS[link.workEffortAssocTypeEnumId][inward ? 1 : 0]
-            if (kind) links.set(link.workEffortAssocId, {kind, otherId: inward ? link.workEffortId : link.toWorkEffortId, link})
+            const link = linkOf(row, workEffortId)
+            if (link) links.set(row.workEffortAssocId, link)
         }
-    if (links.size)
-        read(
-            find(AUDIT, {changedEntityName: ASSOC})
-                .condition("pkPrimaryValue", "in", Array.from(links.keys()))
-                .condition("changedFieldName", "in", ["fromDate", "thruDate", "lagDays"]),
-            row => ({link: links.get(row.pkPrimaryValue)})
-        )
     const parties = new Map(Array.from(find(PARTY, {workEffortId}).list(), row => [row.workEffortPartyId, row]))
-    if (parties.size)
-        read(
-            find(AUDIT, {changedEntityName: PARTY})
-                .condition("pkPrimaryValue", "in", Array.from(parties.keys()))
-                .condition("changedFieldName", "in", ["partyId", "thruDate", "statusId"]),
-            row => ({party: parties.get(row.pkPrimaryValue)})
-        )
-    read(find(AUDIT, {changedEntityName: LABEL, pkPrimaryValue: workEffortId}), row => ({label: row.pkSecondaryValue}))
+    const rowsOf = (entityName, ids) =>
+        find(AUDIT, {changedEntityName: entityName})
+            .condition("pkPrimaryValue", "in", ids)
+            .condition("changedFieldName", "in", READ[entityName])
+    return [
+        {query: () => rowsOf(WORK, [workEffortId]), about: row => ({field: row.changedFieldName})},
+        links.size && {query: () => rowsOf(ASSOC, Array.from(links.keys())), about: row => ({link: links.get(row.pkPrimaryValue)})},
+        parties.size && {
+            query: () => rowsOf(PARTY, Array.from(parties.keys())),
+            about: row => ({party: parties.get(row.pkPrimaryValue)})
+        },
+        {
+            query: () => find(AUDIT, {changedEntityName: LABEL, pkPrimaryValue: workEffortId}),
+            about: row => ({label: row.pkSecondaryValue})
+        }
+    ].filter(Boolean)
+}
+const itemOfRow = (row, about) => ({row, at: toMillis(row.changedDate), ...about})
+// The rows of the kinds before a time, each with what it is about: the newest take of each kind. horizon is the time at and
+// below which a kind has more.
+function readRows(kinds, end, take) {
+    const found = []
+    let horizon = null
+    for (const {query, about} of kinds) {
+        const select = query().orderBy("-changedDate,-auditHistorySeqId").limit(take)
+        if (end != null) select.condition("changedDate", "less", new Date(end))
+        const rows = Array.from(select.list())
+        found.push(...rows.map(row => itemOfRow(row, about(row))))
+        if (rows.length === take) horizon = Math.max(horizon ?? 0, toMillis(rows[rows.length - 1].changedDate))
+    }
     return {found, horizon}
+}
+// The rows found with the others of their transactions, which are later or older than what was read.
+function wholeSaves(kinds, found) {
+    const ids = unique(found.map(({row}) => row.changedInTransactionId))
+    if (!ids.length) return found
+    const named = kinds.flatMap(({query, about}) =>
+        Array.from(query().condition("changedInTransactionId", "in", ids).list(), row => itemOfRow(row, about(row)))
+    )
+    return named.concat(found.filter(({row}) => blank(row.changedInTransactionId)))
+}
+// What the transactions changed, from a time on that is not after their first row: each work effort's rows, oldest first.
+function changedIn(transactionIds, from) {
+    const rows = Array.from(
+        find(AUDIT)
+            .condition("changedInTransactionId", "in", transactionIds)
+            .condition("changedDate", "greater-equals", new Date(toMillis(from)))
+            .condition("changedEntityName", "in", [WORK, ASSOC, PARTY, LABEL])
+            .list()
+    )
+        .filter(row => !READ[row.changedEntityName] || READ[row.changedEntityName].includes(row.changedFieldName))
+        .map(row => itemOfRow(row))
+        .sort(byTime)
+    const byId = (entityName, key) => {
+        const ids = unique(rows.map(({row}) => (row.changedEntityName === entityName ? row.pkPrimaryValue : null)))
+        return new Map(ids.length ? Array.from(find(entityName).condition(key, "in", ids).list(), row => [row[key], row]) : [])
+    }
+    const links = byId(ASSOC, "workEffortAssocId")
+    const parties = byId(PARTY, "workEffortPartyId")
+    const items = new Map()
+    const put = (workEffortId, item, about) => {
+        if (!items.has(workEffortId)) items.set(workEffortId, [])
+        items.get(workEffortId).push({...item, ...about})
+    }
+    for (const item of rows) {
+        const {changedEntityName, changedFieldName, pkPrimaryValue, pkSecondaryValue} = item.row
+        const link = changedEntityName === ASSOC ? links.get(pkPrimaryValue) : null
+        const party = changedEntityName === PARTY ? parties.get(pkPrimaryValue) : null
+        if (changedEntityName === WORK) put(pkPrimaryValue, item, {field: changedFieldName})
+        else if (changedEntityName === LABEL) put(pkPrimaryValue, item, {label: pkSecondaryValue})
+        else if (party) put(party.workEffortId, item, {party})
+        else if (link)
+            for (const workEffortId of unique([link.workEffortId, link.toWorkEffortId])) {
+                const about = linkOf(link, workEffortId)
+                if (about) put(workEffortId, item, {link: about})
+            }
+    }
+    return items
 }
 const byTime = (left, right) =>
     left.at - right.at ||
     String(left.row.auditHistorySeqId).length - String(right.row.auditHistorySeqId).length ||
     String(left.row.auditHistorySeqId).localeCompare(String(right.row.auditHistorySeqId))
-// The rows as saves, oldest first: {items, first (its first row), at (its time)}. A field changed again within the time of one
-// save was changed by the next one: they part where the longest pause between the two changes is, never within one write
-// (the rows of a changeId).
+// The rows as saves, oldest first: {items, first (its first row), at (its time)}. A row that names no transaction, as one that a
+// data load brought, is with the rows of its write (changeId).
 function savesOf(found) {
-    const saves = []
-    const open = new Map()
-    const keyOf = ({row}) => [row.changedEntityName, row.pkPrimaryValue, row.pkSecondaryValue, row.changedFieldName].join("|")
-    const start = (who, items) => {
-        const save = {items, first: items[0].row, at: items[0].at}
-        saves.push(save)
-        open.set(who, save)
-    }
+    const saves = new Map()
     for (const item of found.sort(byTime)) {
-        const who = (item.row.changedByUserId || "") + "|" + (item.row.changedInVisitId || "")
-        const items = open.get(who)?.items
-        if (!items || item.at - items[items.length - 1].at > SAVE_GAP) {
-            start(who, [item])
-            continue
-        }
-        const before = items.findLastIndex(other => keyOf(other) === keyOf(item))
-        items.push(item)
-        if (before < 0) continue
-        const pause = i => (items[i].row.changeId === items[i - 1].row.changeId ? -1 : items[i].at - items[i - 1].at)
-        let at = before + 1
-        for (let i = at + 1; i < items.length; i++) if (pause(i) >= pause(at)) at = i
-        start(who, items.splice(at))
+        const {changedInTransactionId, changeId, auditHistorySeqId, changedByUserId} = item.row
+        const key = (changedInTransactionId || changeId || auditHistorySeqId) + "|" + (changedByUserId || "")
+        if (saves.has(key)) saves.get(key).items.push(item)
+        else saves.set(key, {items: [item], first: item.row, at: item.at})
     }
-    return saves.sort((left, right) => byTime(left.items[0], right.items[0]))
+    return Array.from(saves.values())
 }
+// Whether the item was made in the save.
+const madeIn = items => items.some(({row, field}) => field && row.changeOperation === "create")
 
 // ===== an entry, for the current user =====
 
@@ -314,7 +352,7 @@ function fieldChange(field, items, read) {
     }
 }
 // The rows of the people, links or labels of a save as one change a kind: who or what was taken off and put on.
-function rowChanges(items, read, made) {
+function rowChanges(items, read) {
     const kinds = new Map()
     const kindOf = (fieldName, label) => {
         if (!kinds.has(fieldName)) kinds.set(fieldName, {fieldName, label, off: new Map(), on: new Map()})
@@ -327,7 +365,6 @@ function rowChanges(items, read, made) {
     }
     for (const {row, link, party, label} of items) {
         const isNew = row.changeOperation === "create"
-        if (isNew && made) continue
         const ends = row.changedFieldName === "thruDate" && !isNew
         if (link) {
             const text = read.work(link.otherId)
@@ -368,23 +405,15 @@ function rowChanges(items, read, made) {
 }
 // What a save changed, as the current user may read it. What the item was made with is no change of it, but its status.
 function changesOf(save, read = reader()) {
-    const own = save.items.filter(item => item.field)
-    const made = own.some(item => item.row.changeOperation === "create")
+    const made = madeIn(save.items)
     const list = []
-    for (const field of Object.keys(FIELDS)) {
-        const items = own.filter(
-            item =>
-                item.field === field &&
-                (field === "statusId" || (item.row.changeOperation !== "create" && !(made && item.row.oldValueText == null)))
-        )
+    for (const field of made ? ["statusId"] : Object.keys(FIELDS)) {
+        const items = save.items.filter(item => item.field === field)
         const change = items.length ? fieldChange(field, items, read) : null
         if (change) list.push(change)
     }
-    const rows = rowChanges(
-        save.items.filter(item => !item.field),
-        read,
-        made
-    )
+    const others = made ? [] : save.items.filter(item => !item.field)
+    const rows = rowChanges(others, read)
     return list.concat(rows).map(change => ({...change, text: wordsOf(change)}))
 }
 // A change in words, without its label: Old → New; Set to New; Added Ann; Removed Ben; Changed (+3 −1).
@@ -397,20 +426,19 @@ function wordsOf(change) {
     return oldText + " → " + (newText ?? "–")
 }
 // The item's history before a time, newest first: at least limit entries when it has them. An entry's date and key are those
-// of its first row, so a page that ends inside a save starts the next one after it.
+// of its first row, and it is whole on the page of that date.
 function entries(workEffortId, before, limit) {
     const end = before == null ? null : toMillis(before)
-    const upTo = end == null ? null : end + 5 * SAVE_GAP
     const read = reader()
+    const kinds = kindsOf(workEffortId)
     for (let take = Math.max(limit, 25) * 4; ; take *= 4) {
-        const {found, horizon} = readRows(workEffortId, upTo, take)
-        read.ask(workIds(found))
-        const saves = savesOf(found)
+        const {found, horizon} = readRows(kinds, end, take)
+        const items = end == null && horizon == null ? found : wholeSaves(kinds, found)
+        read.ask(workIds(items))
         const list = []
-        for (const save of saves.reverse()) {
-            if (end != null && save.at >= end) continue
-            // its older rows may be past what was read
-            if (horizon != null && save.at <= horizon + SAVE_GAP) break
+        for (const save of savesOf(items).reverse()) {
+            // one that was not read may be newer
+            if (horizon != null && save.at <= horizon) break
             const changeList = changesOf(save, read)
             if (!changeList.length) continue
             list.push({
@@ -426,4 +454,4 @@ function entries(workEffortId, before, limit) {
     }
 }
 
-;({record, entries, readRows, savesOf, changesOf, reader, AUDIT, ASSOC, PARTY, LABEL, SAVE_GAP})
+;({record, entries, changedIn, madeIn, changesOf, reader, AUDIT, ASSOC, PARTY})

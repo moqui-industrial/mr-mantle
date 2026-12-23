@@ -1,27 +1,29 @@
-// The notices of a work item's changes, on the topic WorkItemChanged: one for a save, to the item's followers, its assignees and
-// its reporter, but the one who made it; and one for the two items of a link, and for all the items of a bulk action or an
-// import (together), with their number and the first of them. Each user is asked for as themselves (RecordReaders.js): one who
-// may not open the item is told nothing, and the notice names only what its reader may see (WorkHistory.js), so readers who see
-// different things get different notices.
+// The notices of the changes of work items, on the topic WorkItemChanged: one a user for all that a transaction changed, to an
+// item's followers, its assignees and its reporter, but the one who made the change; and one for all the transactions of a bulk
+// action or an import (together). One of several items has their number and the first of them. Each user is asked for as
+// themselves (RecordReaders.js): one who may not open the item is told nothing, and the notice names only what its reader may
+// see (WorkHistory.js), so readers who see different things get different notices.
 //
 // They are asked for in the apps that open work items (RecordLinkScreen), and one who has none of these in the app the change was
 // made in, which may show more than its user may know: there only the staff on the item are told, and no other item is named.
 //
-// changed runs in the rule of the audit log's rows (WorkEffort.secas.xml) and registers one notify#WorkItemChanged for an item
-// in a transaction, which send does once it is committed. An item being made, and hours left alone (logged time moves them),
-// tell no one. A change with no user (a mirror's commit) has no author.
+// changed runs in the rule of the audit log's rows (WorkEffort.secas.xml) and registers one notify#WorkItemChanged for the
+// transaction, which send does once it is committed: it reads what the transaction wrote by the id its rows share, so no change
+// of another one is in its notice. An item being made, and hours left alone (logged time moves them), tell no one. A change with
+// no user (a mirror's commit), or of several, has no author.
 //
 // Not inert: it registers work and reads as other users.
-const {find, one, blank, unique} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {find, one, unique, toMillis} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const {WORK, itemOf, itemsOf, visibleProjects, accessOf, mayName, employed, nameOf} = ec.resource.script(
     "component://mr-mantle/service/mantle/work/WorkItems.js"
 )
-const {AUDIT, ASSOC, PARTY, readRows, savesOf, changesOf, reader} = ec.resource.script(
+const {AUDIT, ASSOC, PARTY, changedIn, madeIn, changesOf, reader} = ec.resource.script(
     "component://mr-mantle/service/mantle/work/WorkHistory.js"
 )
 const readers = ec.resource.script("component://mr-mantle/service/mantle/record/RecordReaders.js")
 const TOPIC = "WorkItemChanged"
 const TOGETHER = TOPIC + "|together"
+const REGISTERED = "registered"
 const SUMMARY = 200
 const FIRST_ITEMS = 5
 
@@ -33,34 +35,42 @@ function itemIds(row) {
     const link = one(ASSOC, {workEffortAssocId: row.pkPrimaryValue})
     return link ? [link.workEffortId, link.toWorkEffortId] : []
 }
-// Whether the audit row was written in the transaction in place: another one does not see it yet.
-const inPlace = auditHistorySeqId =>
-    !ec.transaction.runRequireNew(null, "A change's audit row was not read", () => find(AUDIT, {auditHistorySeqId}).count()) &&
-    find(AUDIT, {auditHistorySeqId}).count() > 0
-const notify = (name, parameters) =>
+// The first time of the transactions, each {transactionId, from (the time of its first row)}.
+const firstOf = changes => new Date(changes.reduce((first, change) => Math.min(first, change.from), Infinity))
+// Registers the notice of the transactions.
+const notify = changes =>
     ec.service
         .special()
-        .name("mantle.work.TaskServices." + name)
-        .parameters({...parameters, accessScreenLocation: readers.stackScreens().join(",")})
+        .name("mantle.work.TaskServices.notify#WorkItemChanged")
+        .parameters({
+            transactionIds: changes.map(change => change.transactionId),
+            fromDate: firstOf(changes),
+            accessScreenLocation: readers.stackScreens().join(",")
+        })
         .registerOnCommit()
-// The first audit row of a write: its item is told of when the transaction commits, or the items at both ends of a link, in one
-// notice to one who is on both.
+// The first audit row of a write: when it is about a work item, its transaction is told of once it commits. Every write of the
+// transaction comes here, so the first of them has its time.
 function changed(row) {
-    const changes = []
+    const {changedInTransactionId: transactionId, changedDate} = row.changedInTransactionId
+        ? row
+        : one(AUDIT, {auditHistorySeqId: row.auditHistorySeqId})
+    const shared = ec.context.sharedMap
+    const key = TOPIC + "|" + transactionId
+    if (shared[key] === REGISTERED) return
+    const from = shared[key] ?? toMillis(changedDate)
+    shared[key] = from
     for (const workEffortId of unique(itemIds(row))) {
-        const key = TOPIC + "|" + workEffortId + "|" + (row.changedByUserId || "")
-        const first = ec.context.sharedMap[key]
-        if (first && inPlace(first)) continue
-        ec.context.sharedMap[key] = row.auditHistorySeqId
+        const itemKey = key + "|" + workEffortId
+        if (shared[itemKey]) continue
+        shared[itemKey] = true
         const made = row.changedEntityName === WORK && row.changeOperation === "create"
-        const change = {workEffortId, auditHistorySeqId: row.auditHistorySeqId}
-        if (ec.context.sharedMap[TOGETHER]) {
-            if (made || itemOf(workEffortId))
-                ec.context.sharedMap[TOGETHER] = ec.context.sharedMap[TOGETHER].concat([{...change, made}])
-        } else if (!made && itemOf(workEffortId)) changes.push(change)
+        // together tells no one of an item it made, in whatever transaction it changes it
+        if (made ? !shared[TOGETHER] : !itemOf(workEffortId)) continue
+        if (shared[TOGETHER]) shared[TOGETHER] = shared[TOGETHER].concat([{transactionId, from}])
+        else notify([{transactionId, from}])
+        shared[key] = REGISTERED
+        return
     }
-    if (changes.length > 1) notify("notify#WorkItemsChanged", {changes})
-    else if (changes.length) notify("notify#WorkItemChanged", changes[0])
 }
 // A new link or person of a work item. Its audit rows are written before the row itself, so changed() finds no item by them;
 // they are read here once the row is there.
@@ -71,18 +81,23 @@ function added(entityName, row) {
     const first = rows.find(audit => audit.auditHistorySeqId === audit.changeId)
     if (first) changed(first)
 }
-// Registers the one notice of the changes. Those committed already, each in a transaction of its own, are told of now, so
-// also when the caller fails after them; the others when the transaction in place commits.
+// Registers the one notice of the transactions. Those committed already, each on its own, are told of now, so also when the
+// caller fails after them; the one in place when it commits.
 function notifyTogether(changes) {
+    const ids = changes.map(change => change.transactionId)
     const committed = ec.transaction.runRequireNew(null, "The changes of work items were not told of", () => {
-        const seqIds = changes.map(change => change.auditHistorySeqId)
-        const rows = find(AUDIT).condition("auditHistorySeqId", "in", seqIds).selectField("auditHistorySeqId").list()
-        const seen = new Set(Array.from(rows, row => row.auditHistorySeqId))
-        if (seen.size) notify("notify#WorkItemsChanged", {changes: changes.filter(change => seen.has(change.auditHistorySeqId))})
+        const rows = find(AUDIT)
+            .condition("changedInTransactionId", "in", ids)
+            .condition("changedDate", "greater-equals", firstOf(changes))
+            .selectField("changedInTransactionId")
+            .distinct(true)
+            .list()
+        const seen = new Set(Array.from(rows, row => row.changedInTransactionId))
+        if (seen.size) notify(changes.filter(change => seen.has(change.transactionId)))
         return seen
     })
-    const pending = changes.filter(change => !committed.has(change.auditHistorySeqId))
-    if (pending.length) notify("notify#WorkItemsChanged", {changes: pending})
+    const pending = changes.filter(change => !committed.has(change.transactionId))
+    if (pending.length && ec.transaction.isTransactionInPlace()) notify(pending)
 }
 // Runs body, a change of several items, whether in a transaction or each in its own: what it changes is told in one notice a
 // user.
@@ -92,41 +107,25 @@ function together(body) {
     try {
         return body()
     } finally {
-        const all = Array.from(ec.context.sharedMap[TOGETHER])
+        const changes = Array.from(ec.context.sharedMap[TOGETHER])
         ec.context.sharedMap[TOGETHER] = null
-        const made = new Set(all.filter(change => change.made).map(change => change.workEffortId))
-        const changes = all.filter(change => !made.has(change.workEffortId))
         if (changes.length) notifyTogether(changes)
     }
 }
 
 // ===== after the commit =====
 
-// The rows of the save from its first row on.
-function saveFrom(workEffortId, auditHistorySeqId) {
-    const {found} = readRows(workEffortId, null, 200)
-    for (const save of savesOf(found)) {
-        const at = save.items.findIndex(item => item.row.auditHistorySeqId === auditHistorySeqId)
-        if (at >= 0) return {...save, items: save.items.slice(at)}
-    }
-    return null
-}
-// The saves of each item by its first rows, as one: {item, save}.
-function savedItems(changes) {
-    const items = itemsOf(changes.map(change => change.workEffortId))
-    const saved = new Map()
-    for (const {workEffortId, auditHistorySeqId} of changes) {
-        const item = items.get(String(workEffortId))
-        const save = item ? saveFrom(item.workEffortId, auditHistorySeqId) : null
-        if (!save || save.items.some(({row, field}) => field && row.changeOperation === "create")) continue
-        const before = saved.get(item.workEffortId)
-        saved.set(item.workEffortId, {item, save: before ? {...before.save, items: before.save.items.concat(save.items)} : save})
-    }
-    return Array.from(saved.values())
+// The work items the transactions changed, each with its rows as one save: {item, save}. One they made is left out.
+function savedItems(transactionIds, fromDate) {
+    const changed = changedIn(transactionIds, fromDate)
+    const items = itemsOf(Array.from(changed.keys()).filter(id => !madeIn(changed.get(id))))
+    return Array.from(changed.keys())
+        .filter(id => items.has(id))
+        .map(id => ({item: items.get(id), save: {items: changed.get(id)}}))
 }
 // Who is told: a follower as their row says; the assignees and the reporter unless their row says no; and the topic's
-// subscribers to every notice. Not who made the change, nor who it assigns, whom WorkItemAssigned tells.
-function audience(item, save, userId) {
+// subscribers to every notice. Not who made the change, nor whom it assigns, whom WorkItemAssigned tells.
+function audience(item, save, authorUserIds) {
     const now = ec.user.nowTimestamp
     const people = Array.from(
         find(PARTY, {workEffortId: item.workEffortId})
@@ -150,7 +149,7 @@ function audience(item, save, userId) {
         if (row.notifyChanges === "Y") told.add(row.userId)
         else told.delete(row.userId)
     for (const account of accounts) if (assigned.includes(account.partyId)) told.delete(account.userId)
-    told.delete(userId)
+    for (const userId of authorUserIds) told.delete(userId)
     return told.size
         ? Array.from(
               ec.service
@@ -198,14 +197,15 @@ function messageOf(told, authorUserId) {
         recordId: first.workEffortId
     }
 }
-// Tells of the changes, each {workEffortId, auditHistorySeqId} (the first audit row of a save): one notice a user.
-function send({changes, accessScreenLocation}) {
-    const saved = savedItems(changes)
+// Tells of what the transactions changed, none of them before a time: one notice a user.
+function send({transactionIds, fromDate, accessScreenLocation}) {
+    const saved = savedItems(transactionIds, fromDate)
     if (!saved.length) return []
-    const authorUserId = saved[0].save.first.changedByUserId
+    const authorUserIds = unique(saved.flatMap(({save}) => save.items.map(({row}) => row.changedByUserId)))
+    const authorUserId = authorUserIds.length === 1 ? authorUserIds[0] : null
     const itemsFor = new Map()
     for (const entry of saved)
-        for (const userId of audience(entry.item, entry.save, authorUserId)) {
+        for (const userId of audience(entry.item, entry.save, authorUserIds)) {
             if (!itemsFor.has(userId)) itemsFor.set(userId, [])
             itemsFor.get(userId).push(entry)
         }
@@ -214,7 +214,7 @@ function send({changes, accessScreenLocation}) {
     readers.eachReader(
         Array.from(itemsFor.keys()),
         listed.concat([readers.screenList(accessScreenLocation)]),
-        changes.length === 1 ? "work item " + saved[0].item.workEffortId : saved.length + " changed work items",
+        saved.length === 1 ? "work item " + saved[0].item.workEffortId : saved.length + " changed work items",
         (account, screens) => {
             const app = {listed: listed.includes(screens)}
             if (app.listed ? !readers.limited() : !employed()) return
