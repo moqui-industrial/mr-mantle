@@ -1819,8 +1819,10 @@ along with this software (see the LICENSE.md file). If not, see
             get#PayRateAccess: a person with a PrtEmployee relationship on the entry's date or now): for one without PAYROLL_VIEW
             its vendorHourRate and vendorAmount are null and vendorRateShown false; a contractor's are TIME_ENTRY_RATE's. totals (withTotals, over
             every match, not the page): hours, billableHours, nonBillableHours, entryCount, byPerson, byWorkType and byItem (hours
-            of each, with an item's estimate), and with rates clientAmount and vendorAmount, the money of the whole match
-            (employees' time in it too, as a project's cost is).
+            of each, with an item's estimate), and with rates clientAmount and vendorAmount, the money of the whole match. Where the
+            match holds time whose vendor rate is hidden from the user (above), vendorAmount is there for a whole project alone
+            (rootWorkEffortId and nothing else narrowing the find, for one who sees all of its time), as the project's cost has it; else it is null and
+            vendorAmountHidden true, since the cost of a few people's hours tells their pay.
         </description>
         <in-parameters>
             <parameter name="partyId"/>
@@ -1888,6 +1890,7 @@ along with this software (see the LICENSE.md file). If not, see
                 }
                 seesAll = isAdmin
                 const seen = []
+                let managedIds = []
                 if (!seesAll) {
                     if (!me) { pageIndex = 0; pageSize = size; pageMaxIndex = 0; pageRangeLow = 0; pageRangeHigh = 0; return }
                     seen.push(cf.makeCondition('partyId', 'equals', me))
@@ -1895,6 +1898,7 @@ along with this software (see the LICENSE.md file). If not, see
                     // a holder of PROJECT_MANAGE manages the projects it sees (ProjectServices.get#ProjectAccess)
                     const managed = Array.from(new Set(Array.from(vis.managedProjectIds || [])
                             .concat(ec.user.hasPermission('PROJECT_MANAGE') ? Array.from(vis.visibleProjectIds || []) : [])))
+                    managedIds = managed
                     if (managed.length) {
                         seen.push(cf.makeCondition('rootWorkEffortId', 'in', managed))
                         seen.push(cf.makeCondition('workEffortId', 'in', managed))
@@ -2047,7 +2051,7 @@ along with this software (see the LICENSE.md file). If not, see
                 // ===== the totals over every match
                 if (withTotals) {
                     let all = findOf().selectField('timeEntryId').selectField('partyId').selectField('hours').selectField('rateTypeEnumId').selectField('workTypeEnumId')
-                            .selectField('workEffortId').selectField('workEffortName').selectField('estimatedWorkTime')
+                            .selectField('workEffortId').selectField('workEffortName').selectField('estimatedWorkTime').selectField('fromDate').selectField('thruDate')
                     if (ratesShown) all = all.selectField('clientHourRate').selectField('vendorHourRate').selectField('rateAmountId').selectField('vendorRateAmountId')
                     const rows = Array.from(all.limit(20000).list())
                     const sum = {hours: 0, billableHours: 0, nonBillableHours: 0, entryCount: rows.length, clientAmount: ratesShown ? 0 : null, vendorAmount: ratesShown ? 0 : null}
@@ -2074,11 +2078,19 @@ along with this software (see the LICENSE.md file). If not, see
                             if (vendorRate != null) sum.vendorAmount += round(hours * vendorRate)
                         }
                     }
+                    const wholeProject = !!rootWorkEffortId && (seesAll || managedIds.includes(rootWorkEffortId)) && !noWorkItem && !timeEntryIds?.length && ![partyId, workEffortId, clientPartyId, workTypeEnumId,
+                            facilityId, emplPositionClassId, rateTypeEnumId, hasModifiedRates, billable, clientInvoiced, workerInvoiced, sheetStatus, fromDate,
+                            thruDate, text].some((value) => value != null && value !== '')
+                    const paid = ratesShown && !wholeProject ? rows.filter((row) => row.vendorHourRate != null || row.vendorRateAmountId) : []
+                    const vendorAmountHidden = paid.length > 0 && Array.from(ec.service.sync().name('mantle.humanres.EmploymentServices.get#PayRateAccess')
+                            .parameters({entryList: paid.map((row) => ({key: row.timeEntryId, partyId: row.partyId, date: row.fromDate ?? row.thruDate}))})
+                            .call()?.hiddenKeys || []).length > 0
+                    if (vendorAmountHidden) sum.vendorAmount = null
                     const sorted = (map) => Object.values(map).map((entry) => Object.assign(entry, {hours: round(entry.hours)},
                             entry.billableHours != null ? {billableHours: round(entry.billableHours)} : {})).sort((a, b) => b.hours - a.hours)
                     totals = {hours: round(sum.hours), billableHours: round(sum.billableHours), nonBillableHours: round(sum.nonBillableHours), entryCount: sum.entryCount,
                         clientAmount: sum.clientAmount == null ? null : round(sum.clientAmount), vendorAmount: sum.vendorAmount == null ? null : round(sum.vendorAmount),
-                        byPerson: sorted(byPerson), byWorkType: sorted(byType), byItem: sorted(byItem).slice(0, 50), truncated: rows.length >= 20000}
+                        vendorAmountHidden: vendorAmountHidden, byPerson: sorted(byPerson), byWorkType: sorted(byType), byItem: sorted(byItem).slice(0, 50), truncated: rows.length >= 20000}
                 }
             } finally { if (!wasDisabled) ec.artifactExecution.enableAuthz() }
         ]]></script></actions>

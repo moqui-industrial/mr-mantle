@@ -1222,3 +1222,49 @@ feature("a task or an event made for a request joins one its maker sees", {
         theirs == 0
     }
 })
+
+feature("the staffing candidates are the people of the user's organizations and projects, and contractors on no other's alone", {
+    when() {
+        const contractor = (firstName, workEffortId) => {
+            const {partyId} = call("mantle.party.PartyServices.create#Person", {firstName, lastName: "Contractor"})
+            if (workEffortId) call("create#mantle.work.effort.WorkEffortParty", {workEffortId, partyId, roleTypeId: "Programmer", fromDate: 0})
+            else call("create#mantle.humanres.ability.PartySkill", {partyId, skillTypeEnumId: "WtaSkill", skillLevel: 3})
+            return partyId
+        }
+        call("create#moqui.basic.Enumeration", {enumId: "WtaSkill", enumTypeId: "SkillType", description: "Task access skill"})
+        call("mantle.work.ProjectServices.create#Project", {
+            workEffortId: "WTATWO",
+            workEffortName: "The other organization's project",
+            visibilityEnumId: "WevWorkGroup",
+            ownerPartyId: "WTA_ORG2",
+            statusId: "WeInProgress",
+            assignToPartyId: parties.Olga,
+            assignRoleTypeId: "Worker"
+        })
+        const people = {
+            mia: parties.Mia,
+            olga: parties.Olga,
+            ours: contractor("Cody", "WTAWG"),
+            theirs: contractor("Tara", "WTATWO"),
+            free: contractor("Fred")
+        }
+        const day = days => ec.l10n.format(new Date(effectiveTime + days * dayMillis), "yyyy-MM-dd")
+        const offers = first => {
+            const list = as(`wta.${first.toLowerCase()}`, () =>
+                call("mantle.work.ResourceServices.find#StaffingCandidates", {
+                    fromDate: day(7),
+                    thruDate: day(20),
+                    hoursPerWeek: 4,
+                    skillTypeEnumId: "WtaSkill",
+                    limit: 200
+                })
+            ).candidateList
+            return Object.keys(people).filter(key => list.some(one => one.partyId === people[key]))
+        }
+        return {nate: offers("Nate"), olga: offers("Olga")}
+    },
+    then({nate, olga}) {
+        nate == ["mia", "ours", "free"]
+        olga == ["olga", "theirs", "free"]
+    }
+})

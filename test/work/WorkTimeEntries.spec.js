@@ -580,6 +580,26 @@ feature(
     }
 )
 
+feature("the cost of a narrowed find is left out where an employee's pay is in it; a contractor's and a whole project's stay", {
+    when() {
+        const cost = (user, parameters) =>
+            as(user, () => call(`${TIME}.find#TimeEntries`, Object.assign({rootWorkEffortId: "TEM", withRates: true, withTotals: true}, parameters)).totals, PASSWORD)
+        return {
+            employee: cost("tem.rates", {partyId: made.employee}),
+            contractor: cost("tem.rates", {partyId: made.contractor}),
+            project: cost("tem.rates", {}),
+            payroll: cost("tem.payroll", {partyId: made.employee})
+        }
+    },
+    then({employee, contractor, project, payroll}) {
+        employee.vendorAmount == null && employee.vendorAmountHidden == true
+        employee.hours == 2 && employee.clientAmount == 220
+        contractor.vendorAmount == 65 && contractor.vendorAmountHidden == false
+        project.vendorAmount > 155 && project.vendorAmountHidden == false
+        payroll.vendorAmount == 90 && payroll.vendorAmountHidden == false
+    }
+})
+
 // an employee's pay stays hidden after the employment ends: the worker rate of an entry from when the person was an employee
 feature(
     "an ex-employee's past entry keeps its worker rate hidden from TIME_ENTRY_RATE alone, and refuses one set; a contractor's is shown",
