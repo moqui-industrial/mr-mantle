@@ -17,7 +17,8 @@ const tooMany = count => refused(count > MAX_ROWS, "An import file may have at m
 // the rows of a CSV: its records without the header and the blank ones, or more than the limit when the reader stopped
 const tooManyRecords = (records, filled) => tooMany(records.length >= MAX_RECORDS ? MAX_RECORDS : filled.length - 1)
 // a vCard's cards, a calendar's events; the lines of a CSV without a header
-const tooManyOf = (text, kind) => tooMany((String(text).match(new RegExp("^BEGIN:" + kind + "\\b", "gim")) || []).length)
+const BEGINS = {VCARD: /^BEGIN:VCARD\b/gim, VEVENT: /^BEGIN:VEVENT\b/gim}
+const tooManyOf = (text, kind) => tooMany((String(text).match(BEGINS[kind]) || []).length)
 const tooManyLines = text => tooMany((String(text).match(/^.*\S.*$/gm) || []).length)
 
 ;({MAX_BYTES, MAX_ROWS, MAX_RECORDS, tooLarge, tooManyRecords, tooManyOf, tooManyLines})
