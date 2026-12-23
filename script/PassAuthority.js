@@ -436,7 +436,7 @@ function run(p) {
             'client:' +
             clientId +
             ':' +
-            String(p.visitorAddress || '').slice(0, 64)
+            account().clientNetwork(String(p.visitorAddress || '').slice(0, 64))
     let delegation = null
     if (p.delegation) {
         // A credential is only good from the deployment it was issued to.

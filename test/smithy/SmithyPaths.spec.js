@@ -246,6 +246,7 @@ feature("the history, a commit, a compare of two refs and the refs are the repos
             log: read("findCommits", {refPath: "main", limit: "1"}),
             path: read("findCommits", {refPath: "main/src/main.js"}),
             commit: read("getCommit", {commitId: ids.second.slice(0, 10)}),
+            whole: read("getCommit", {commitId: ids.second, allDiffs: "true"}),
             compare: compare({withDiffs: "true"}),
             merged: compare({checkMergeable: "true"}).mergeable,
             // a side is a branch, a tag or a commit id: no expression, and no ref with a path after it
@@ -260,7 +261,7 @@ feature("the history, a commit, a compare of two refs and the refs are the repos
             unknown: read("getCommit", {commitId: "0123456789"})
         }
     },
-    then({log, path, commit, compare, merged, sides, branches, names, repository, unknown}) {
+    then({log, path, commit, whole, compare, merged, sides, branches, names, repository, unknown}) {
         log.commitList.map(c => c.summary) == ["Add a helper"]
         log.hasMore == true
         // no address is returned, and none is matched to an account
@@ -271,6 +272,12 @@ feature("the history, a commit, a compare of two refs and the refs are the repos
         commit.fileList.map(f => f.status + " " + f.path) == ["added src/help.js"]
         commit.fileDiffList.length == 1
         commit.truncated == false
+        // the same change with every diff the host gives, for one text of it
+        whole.fileDiffList.map(d => d.path) == ["src/help.js"]
+        whole.fileDiffList[0].unifiedDiff == commit.fileDiffList[0].unifiedDiff
+        whole.fileDiffList[0].html == null
+        [whole.insertions, whole.deletions] == [commit.insertions, commit.deletions]
+        JSON.stringify(whole.fileList) == JSON.stringify(commit.fileList)
         // a check is what it says, with no word of whose account set it
         commit.statusList.map(s => [s.context, s.state, s.description, s.targetUrl]) == [["build", "success", "Built", "https://ci.example.test/1"]]
         commit.statusList[0].createdDate != null

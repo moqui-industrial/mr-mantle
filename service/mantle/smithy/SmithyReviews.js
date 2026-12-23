@@ -36,6 +36,8 @@ kit => {
     /* What a page's call hands to ensure() through the execution context (the host's opened event carries the merge
        request's id alone): the text of the first post as typed and its format. */
     const TEXT_KEY = "mantle.smithy.mergeRequestText"
+    // the batches (of 200) one page of a group's pending or requested reviews reads, at most
+    const MAX_SCAN_BATCHES = 10
     const cf = () => ec.entity.conditionFactory
     const cond = (field, operator, value) => cf().makeCondition(field, operator, value)
     const all = conditions => cf().makeCondition(conditions, "and")
@@ -82,6 +84,13 @@ kit => {
     }
     /* A read of the git host that may have nothing to say (a commit no ref reaches now): its answer, or {}. */
     const soft = (name, parameters) => hosted(GIT + name, parameters).out
+    /* A comparison for a visitor takes one of the few the host makes for visitors at once (get#GitCompare forVisitor). */
+    const forVisitor = () => (core.actor().userId ? {} : {forVisitor: true})
+    /* Whether the host refused a comparison because all of those are taken. */
+    const busy = problem => /^GitBusy: /.test(text(problem))
+    const refuseBusy = problem => {
+        if (busy(problem)) fail("Tarpit", "rateLimited: Other comparisons are being made for visitors; try again in a moment, or sign in")
+    }
     const forumOps = () => ec.resource.script("component://mr-mantle/service/mantle/forum/Forum.js")
     /* An account by its profile, when the caller is shown that profile. */
     function profileView(siteId, partyId) {
@@ -303,69 +312,83 @@ kit => {
        them; anyone else those that are not hidden (a held first post hides one) and their own. */
     function listCondition(r, a) {
         const ofRepository = cond("repositoryId", "equals", r.repo.repositoryId)
-        if (r.rank >= RANK.SmrOwner || r.access.staff) return ofRepository
-        const shown = cond("hiddenDate", "equals", null)
-        return all([ofRepository, a.userId ? any([shown, cond("authorUserId", "equals", a.userId)]) : shown])
+        return seesHidden(r) ? ofRepository : all([ofRepository, notHidden(a)])
     }
-    /* Read only candidate keys in bounded batches. A group can contain many repositories without
-       requests. Check the current actor before counting or advancing the visible page offset. */
+    const seesHidden = r => r.rank >= RANK.SmrOwner || !!r.access.staff
+    function notHidden(a) {
+        const shown = cond("hiddenDate", "equals", null)
+        return a.userId ? any([shown, cond("authorUserId", "equals", a.userId)]) : shown
+    }
+    /* The merge requests of a group's repositories that the caller may view: the repositories with one that passes the
+       filters are found first (a group can hold many with none), and the counts and the page are of those rows alone. The
+       pending and requested states are decided for each row, in at most MAX_SCAN_BATCHES batches for one page: past them
+       the page ends where the scan stopped, and its cursor goes on from there. */
     function groupReviews(p, actor, base, wanted, pg) {
         const prefix = core.group(p.groupId, p.siteId).group.groupPath + "/"
-        const counts = {open: 0, merged: 0, closed: 0}
-        const byRepository = new Map(), found = []
-        let visible = 0
-        const batch = 200
-        for (let offset = 0; ; offset += batch) {
-            const candidates = Array.from(base().condition("repositoryPath", "like", prefix + "%")
-                .selectField("mergeRequestId,repositoryId,repositoryPath,statusId,authorUserId,hiddenDate,createdDate,mergeRequestNum,headCommitId" +
+        const byRepository = new Map()
+        const everything = [], shownOnly = []
+        for (const {repositoryId} of Array.from(base().condition("repositoryPath", "like", prefix + "%")
+            .selectField("repositoryId").distinct(true).list())) {
+            const repo = one(M + "SmithyRepository", {repositoryId})
+            // a literal underscore in a group name is a wildcard in LIKE
+            if (!repo || repo.siteId !== p.siteId || !repo.repositoryPath.startsWith(prefix) || repo.mergeRequestsEnabled === "N") continue
+            const access = core.repositoryRights(repo, actor)
+            const git = access.canView ? one(GIT_REPOSITORY, {repositoryId}) : null
+            if (!git) continue
+            const r = {...access, git}
+            byRepository.set(repositoryId, r)
+            ;(seesHidden(r) ? everything : shownOnly).push(repositoryId)
+        }
+        if (!byRepository.size) return {found: [], counts: {open: 0, merged: 0, closed: 0}, byRepository, nextCursor: null}
+        const visible = any([
+            ...(everything.length ? [cond("repositoryId", "in", everything)] : []),
+            ...(shownOnly.length ? [all([cond("repositoryId", "in", shownOnly), notHidden(actor)])] : [])
+        ])
+        const query = () => base().condition(visible)
+        const counts = {
+            open: query().condition("statusId", "in", OPEN).count(),
+            merged: query().condition("statusId", "equals", "GmrMerged").count(),
+            closed: query().condition("statusId", "equals", "GmrClosed").count()
+        }
+        const decided = ["pending", "requested"].includes(p.state)
+        const batch = decided ? 200 : pg.limit + 1
+        const found = []
+        let nextCursor = null
+        scanning: for (let batches = 0, from = pg.offset; ; from += batch) {
+            if (batches++ >= MAX_SCAN_BATCHES) {
+                nextCursor = pg.next(from)
+                break
+            }
+            let rowsOf = query()
+            if (wanted) rowsOf = rowsOf.condition("statusId", "in", wanted)
+            const candidates = Array.from(rowsOf
+                .selectField("mergeRequestId,repositoryId,statusId,createdDate,mergeRequestNum,headCommitId" +
                     (p.state === "requested" ? ",reviewStatusId,reviewedCommitId" : ""))
-                .orderBy("-createdDate,-mergeRequestNum,-mergeRequestId").offset(offset).limit(batch).list())
-            const rights = new Map(), checks = new Map()
-            for (const mr of candidates) {
-                // A literal underscore in a group name is a wildcard in LIKE.
-                if (!mr.repositoryPath.startsWith(prefix)) continue
+                .orderBy("-createdDate,-mergeRequestNum,-mergeRequestId").offset(from).limit(batch).list())
+            const checks = new Map()
+            for (const [index, mr] of candidates.entries()) {
                 const id = mr.repositoryId
-                if (!rights.has(id)) {
-                    const repo = one(M + "SmithyRepository", {repositoryId: id})
-                    let r = null
-                    if (repo && repo.siteId === p.siteId && repo.repositoryPath.startsWith(prefix) && repo.mergeRequestsEnabled !== "N") {
-                        const access = core.repositoryRights(repo, actor)
-                        if (access.canView) {
-                            const git = one(GIT_REPOSITORY, {repositoryId: id})
-                            if (git) r = {...access, git}
-                        }
-                    }
-                    rights.set(id, r)
-                }
-                const r = rights.get(id)
-                if (!r || (mr.hiddenDate && r.rank < RANK.SmrOwner && !r.access.staff &&
-                        !(actor.userId && actor.userId === mr.authorUserId))) continue
-                if (OPEN.includes(mr.statusId)) counts.open++
-                else if (mr.statusId === "GmrMerged") counts.merged++
-                else if (mr.statusId === "GmrClosed") counts.closed++
-                if (wanted && !wanted.includes(mr.statusId)) continue
                 if (p.state === "requested" && mr.reviewStatusId !== "GmrrRequested" &&
                     !(mr.reviewStatusId === "GmrrApproved" && mr.reviewedCommitId && mr.reviewedCommitId !== mr.headCommitId)) continue
                 if (p.state === "pending") {
                     if (!checks.has(id)) {
-                        const heads = candidates.filter(row => row.repositoryId === id && row.statusId === "GmrOpen" && row.headCommitId)
-                            .map(row => row.headCommitId)
+                        const heads = candidates.filter(row => row.repositoryId === id && row.headCommitId).map(row => row.headCommitId)
                         checks.set(id, heads.length ? soft("get#GitCommitStatuses", {
                             repositoryId: id, commitIdList: [...new Set(heads)], includeHidden: true
                         }).stateByCommit || {} : {})
                     }
                     if (checks.get(id)[mr.headCommitId] !== "pending") continue
                 }
-                if (visible++ < pg.offset || found.length > pg.limit) continue
-                const full = one(GMR, {mergeRequestId: mr.mergeRequestId})
-                if (full && full.repositoryId === id) {
-                    byRepository.set(id, r)
-                    found.push(full)
+                if (found.length === pg.limit) {
+                    nextCursor = pg.next(from + index)
+                    break scanning
                 }
+                const full = one(GMR, {mergeRequestId: mr.mergeRequestId})
+                if (full) found.push(full)
             }
             if (candidates.length < batch) break
         }
-        return {found, counts, byRepository}
+        return {found, counts, byRepository, nextCursor}
     }
     methods.findMergeRequests = p => {
         const a = core.actor()
@@ -406,9 +429,9 @@ kit => {
             for (const filter of filters) query = query.condition(filter)
             return query
         }
-        let found, counts, byRepository
+        let found, counts, byRepository, nextCursor
         if (p.groupId) {
-            ;({found, counts, byRepository} = groupReviews(p, a, base, statuses[state], pg))
+            ;({found, counts, byRepository, nextCursor} = groupReviews(p, a, base, statuses[state], pg))
         } else {
             byRepository = new Map([[repository.repo.repositoryId, repository]])
             counts = {
@@ -419,6 +442,7 @@ kit => {
             let query = base()
             if (statuses[state]) query = query.condition("statusId", "in", statuses[state])
             found = Array.from(query.orderBy("-createdDate,-mergeRequestNum,-mergeRequestId").offset(pg.offset).limit(pg.limit + 1).list())
+            nextCursor = found.length > pg.limit ? pg.next(pg.offset + pg.limit) : null
         }
         const shown = found.slice(0, pg.limit)
         // the combined check state of each head, one call a repository
@@ -453,7 +477,7 @@ kit => {
                 url: apps.pageUrl(r.repo.siteId, "smithy", "/" + r.repo.repositoryPath + "/-/merge-requests/" + view.mergeRequestNum)
             })
         }
-        return {mergeRequestList, counts, nextCursor: found.length > pg.limit ? pg.next(pg.offset + pg.limit) : null}
+        return {mergeRequestList, counts, nextCursor}
     }
     /* The line threads of a merge request as the caller reads them, of both shapes (§9.1): a post of the record topic with
        an anchor, whose replies are the posts that answer it, each read as a post is (a held one by its author and the
@@ -527,13 +551,15 @@ kit => {
         return out
     }
     /* What a merge request changes, as the host compares it (a hidden one's head is read for those who see it). */
-    function diffOf(mr, withDiffs, path, part) {
+    function diffOf(mr, withDiffs, path, part, visitor) {
         const {out, problem} = hosted(REVIEW + "get#MergeRequestDiff", {
             mergeRequestId: mr.mergeRequestId,
             withDiffs,
             // no more than the page shows: one file's diff (or a part of it), or a page's bounded, as hunks
-            ...(withDiffs ? kit.diffAsk(path || null, part) : {})
+            ...(withDiffs ? kit.diffAsk(path || null, part) : {}),
+            ...(visitor || {})
         })
+        refuseBusy(problem)
         if (problem != null) missing()
         return out
     }
@@ -565,7 +591,7 @@ kit => {
             }
         }
         const withDiffs = flag(p.withDiffs)
-        const diff = diffOf(mr, withDiffs, p.path, kit.lineWindow(p))
+        const diff = diffOf(mr, withDiffs, p.path, kit.lineWindow(p), forVisitor())
         const files = Array.from(diff.fileList || [])
         if (p.path && !files.some(file => file.path === p.path)) missing()
         const diffs = kit.boundedDiffs(withDiffs ? files : [], p.path || null)
@@ -1760,6 +1786,9 @@ kit => {
         heldRequest,
         hosted,
         soft,
+        forVisitor,
+        busy,
+        refuseBusy,
         ensure,
         handleEvent,
         syncHidden,

@@ -849,6 +849,7 @@ function setCheckoutAddresses(p) {
     const replay = replayOf(checkout.storeCheckoutId, "setCheckoutAddresses", p, request)
     if (replay?.answer) return replay.answer
     checkRevision(cart, p.expectedRevision, true)
+    deliveryCalls()
     const policy = policyOf(checkout)
     const partyId = checkout.customerPartyId
     let shippingId
@@ -859,18 +860,27 @@ function setCheckoutAddresses(p) {
     } else if (text(p.contactMechId)) {
         shippingId = ownAddress(checkout, p.contactMechId)
     } else {
-        const fields = addressFields(p, "", policy)
-        shippingId = call(
-            "mantle.party.ContactServices.create#PostalAddress",
-            Object.assign({}, fields, {
-                toName: fields.toName || checkout.contactName || null,
-                address2: fields.address2 || null,
-                stateProvinceGeoId: fields.stateProvinceGeoId || null,
-                partyId,
-                contactMechPurposeId: "PostalShippingDest"
-            })
-        ).contactMechId
-        suggestion = suggestionOf(shop, checkout, shippingId)
+        const typed = addressFields(p, "", policy)
+        const fields = Object.assign(typed, {toName: typed.toName || checkout.contactName || ""})
+        const held = addressText(checkout.shippingContactMechId)
+        if (held && Object.entries(fields).every(([name, value]) => held[name] === value)) {
+            // the address the checkout already holds, sent again (a change of the billing address): the carrier's answer to it
+            // is kept with it
+            shippingId = checkout.shippingContactMechId
+            suggestion = checkout.addressSuggestionId
+        } else {
+            shippingId = call(
+                "mantle.party.ContactServices.create#PostalAddress",
+                Object.assign({}, fields, {
+                    toName: fields.toName || null,
+                    address2: fields.address2 || null,
+                    stateProvinceGeoId: fields.stateProvinceGeoId || null,
+                    partyId,
+                    contactMechPurposeId: "PostalShippingDest"
+                })
+            ).contactMechId
+            suggestion = suggestionOf(shop, checkout, shippingId)
+        }
     }
     lockForWrite(reached, true)
     call("mantle.order.OrderServices.set#OrderBillingShippingInfo", {
@@ -910,6 +920,7 @@ function getDeliveryOptions(p) {
     const {checkout, cart, shop} = reached
     if (!physical(cart.row.orderId)) return {needed: false, options: [], revision: String(carts().revisionOf(cart.order))}
     if (!checkout.shippingContactMechId) invalid("shippingAddress", "Enter the delivery address first")
+    deliveryCalls()
     const quotes = deliveryQuotes(shop, cart.order, cart.part)
     return {
         needed: true,
@@ -954,6 +965,14 @@ function selectDelivery(p) {
     checkRevision(cart, p.expectedRevision, true)
     if (!physical(cart.row.orderId)) invalid("shipmentMethodEnumId", "Nothing in your cart is delivered")
     if (!checkout.shippingContactMechId) invalid("shippingAddress", "Enter the delivery address first")
+    // the choice the checkout already holds, for this address and cart: nothing to ask (a submit asks for its rate again)
+    if (
+        quoteCurrent(checkout, cart.order) &&
+        checkout.carrierPartyId === request.carrierPartyId &&
+        checkout.shipmentMethodEnumId === request.shipmentMethodEnumId
+    )
+        return remember(replay, checkout, view(reached))
+    deliveryCalls()
     const quote = deliveryQuotes(shop, cart.order, cart.part).find(
         option => option.carrierPartyId === request.carrierPartyId && option.shipmentMethodEnumId === request.shipmentMethodEnumId
     )
@@ -1033,6 +1052,7 @@ function submitCheckout(p) {
     subscriptions().submitCheck(checkout, p)
     const missing = missingOf(shop, checkout, cart.order, cart.part)
     if (missing.length) invalid(missing[0], "Complete your " + missing[0] + " first")
+    deliveryCalls()
     // the delivery re-quoted outside the freeze's lock (a carrier may be asked)
     const quote = physical(cart.row.orderId)
         ? deliveryQuotes(shop, cart.order, cart.part).find(
@@ -1483,6 +1503,15 @@ function paymentCalls() {
     const most = confLimit("shop-payment-calls")
     if (most === Infinity) return
     externalAccess().throttle("shop-payment", most, "Wait a few minutes before checking your payment again")
+}
+
+// The steps that ask the store's carriers or tax service, counted against the requester before the first is asked, for a
+// guest and an account alike: mantle@shop-delivery-calls in ten minutes. A repeat answered from its first result, and a
+// choice that still holds, ask nothing and are not counted.
+function deliveryCalls() {
+    const most = confLimit("shop-delivery-calls")
+    if (most === Infinity) return
+    externalAccess().throttle("shop-delivery", most, "Wait a few minutes before changing your delivery again")
 }
 
 // ===== the attempt's refresh =====

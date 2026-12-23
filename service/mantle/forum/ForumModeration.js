@@ -34,6 +34,7 @@
         category,
         topic,
         postVisible,
+        isAuthor,
         trustLevel,
         json,
         page,
@@ -98,7 +99,7 @@
             })
             if (!postVisible(st, event, a)) missing()
             if (!p.reason) invalid('A reason is required')
-            if (event.fromPartyId === me())
+            if (isAuthor(event))
                 invalid('Edit or delete your own post instead of reporting it')
             one(S + 'PublicSite', { siteId: p.siteId }, true)
             const r = review(
@@ -444,17 +445,27 @@
             )
             return { noteId }
         })
-    methods.claimReview = (p) => {
+    /* A review item to claim or decide, locked after its site's row: the caller's right is asked first, on a read without
+       a lock, and again on the row as it is once locked. */
+    function reviewForDecision(p) {
         requireUser()
         site(p.siteId)
+        const read = (lock) => {
+            const r = one(
+                F + 'ForumReviewItem',
+                { forumReviewItemId: p.reviewId, siteId: p.siteId },
+                lock,
+            )
+            if (!r) missing()
+            core.reviewStaff(p.siteId, r)
+            return r
+        }
+        read(false)
         one(S + 'PublicSite', { siteId: p.siteId }, true)
-        const r = one(
-            F + 'ForumReviewItem',
-            { forumReviewItemId: p.reviewId, siteId: p.siteId },
-            true,
-        )
-        if (!r) missing()
-        core.reviewStaff(p.siteId, r)
+        return read(true)
+    }
+    methods.claimReview = (p) => {
+        const r = reviewForDecision(p)
         revision(r, p.expectedRevision)
         if (!['FriPending', 'FriClaimed'].includes(r.statusId))
             fail('Conflict', 'Review has ended')
@@ -473,16 +484,7 @@
         return { revision: Number(r.revision) }
     }
     methods.decideReview = (p) => {
-        requireUser()
-        site(p.siteId)
-        one(S + 'PublicSite', { siteId: p.siteId }, true)
-        const r = one(
-            F + 'ForumReviewItem',
-            { forumReviewItemId: p.reviewId, siteId: p.siteId },
-            true,
-        )
-        if (!r) missing()
-        core.reviewStaff(p.siteId, r)
+        const r = reviewForDecision(p)
         revision(r, p.expectedRevision)
         if (!['FriPending', 'FriClaimed'].includes(r.statusId))
             fail('Conflict', 'Review has ended')
@@ -1828,7 +1830,7 @@
             const event = one(E + 'CommunicationEvent', {
                 communicationEventId: r.targetRecordId,
             })
-            if (!event || event.fromPartyId !== me()) missing()
+            if (!isAuthor(event)) missing()
             if (r.statusId !== 'FriRejected')
                 fail('Conflict', 'Only a rejected decision can be appealed')
             if (!p.reason || p.reason.length > 2000)
