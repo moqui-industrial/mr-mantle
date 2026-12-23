@@ -56,12 +56,11 @@ function requireEdit(orderId, parts) {
             denied("PERMISSION_DENIED", permissions.join(" or ") + " is required to change order " + orderId)
     }
 }
-// The open hold reasons of a part: its own, and the order's own (no part) only when the order has that one part, whose they
-// are then; of the whole order, every one.
-function openHolds(orderId, orderPartSeqId, singlePart) {
+// The open hold reasons of a part: its own, and with ordersOwn the order's own (no part); of the whole order, every one.
+function openHolds(orderId, orderPartSeqId, ordersOwn) {
     return rows(HOLD, {orderId}).filter(
         row =>
-            !row.releasedDate && (!orderPartSeqId || row.orderPartSeqId === orderPartSeqId || (!row.orderPartSeqId && singlePart))
+            !row.releasedDate && (!orderPartSeqId || row.orderPartSeqId === orderPartSeqId || (!row.orderPartSeqId && ordersOwn))
     )
 }
 // The hold types a user places (hold#Order checks each one's permission): a Credit hold is the credit policy's and a Payment
@@ -118,9 +117,10 @@ const operations = {
         from: ["OrderOpen", "OrderProposed", "OrderBeingChanged", "OrderHold"],
         edit: true,
         run: (ctx, p) => {
-            const {orderId, orderPartSeqId, order, whole, purchase, singlePart} = ctx
-            // a held part placed past its reasons would leave them open on a placed order: release it instead
-            if (openHolds(orderId, orderPartSeqId, singlePart).length)
+            const {orderId, orderPartSeqId, order, whole, purchase} = ctx
+            // a held part placed past its reasons, its own or the whole order's, would leave them open on a placed order: release
+            // it instead
+            if (openHolds(orderId, orderPartSeqId, true).length)
                 denied("ORDER_HOLD_OPEN", "Order " + orderId + " is on hold; release its hold instead")
             if (whole && order.statusId === "OrderOpen" && order.orderPurposeEnumId === "OrpSalesOrder") {
                 call(SALES_ORDERS + "place#SalesOrder", {
@@ -163,6 +163,7 @@ const operations = {
         run: ({orderId, orderPartSeqId, singlePart}, p) => {
             const comment = text(p.releaseComment)
             if (!comment) denied("COMMENT_REQUIRED", "Give the reason for the release")
+            // the order's own hold is let go for a part only when it is the order's one part, whose it is then
             const open = openHolds(orderId, orderPartSeqId, singlePart)
             if (!open.length) denied("NOTHING_HELD", "no hold is open on it")
             const releasable = open.filter(row => batchReleases.includes(row.holdTypeEnumId))
