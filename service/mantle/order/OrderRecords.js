@@ -7,9 +7,9 @@
 //   read of Sales), Commerce's StoreOperations.js storeOrder, Customer Service's CustomerService.js recordOf. A record a user may not
 //   see is orderFound false, as a missing one.
 // - What is shown is the audience's (salesAudience, commerceAudience, Customer Service's Orders.js orderAudience): amounts, invoice
-//   amounts, payments, credit facts, contacts, links and the trail (who changed what and why, and the earlier prices) as that app's
-//   own read allows them, and never a cost or a margin. An amount not shown is "Withheld", never zero. Who may change the order also
-//   sees its payments, as they add and change them.
+//   amounts, payments, credit facts, contacts, links and the trail (who changed what and why, where a line's price came from, its list
+//   and calculated prices and its earlier ones) as that app's own read allows them, and never a cost or a margin. An amount not
+//   shown is "Withheld", never zero. Who may change the order also sees its payments, as they add and change them.
 // - can: {shown, allowed, reason}. shown is whether the user holds what the action needs, so a page leaves the others out; reason is
 //   the refusal its service would give now (SalesOrderEdits.js refusals), for a disabled button. The service decides again.
 // - The order's rows are read once each (OrderFacts.js) and names in one query for all the lines, so an order of some hundred lines
@@ -191,8 +191,9 @@ function namesOf(facts, audience) {
 const facilityName = (names, facilityId) => (facilityId ? names.facilities.get(facilityId)?.facilityName || facilityId : "")
 
 // ===== lines =====
-// A line's price as its dialog explains it: the list and calculated prices, where the price came from, and its changes.
-function priceOf(item, names, currencyUomId, trail) {
+// A line's price as its dialog explains it: the list and calculated prices, where the price came from, and its changes. All of it is
+// the trail's: a reader without it has the line's unit price and amount.
+function priceOf(item, names, currencyUomId) {
     const list = names.priceLists.get(item.productPriceListId)
     const source = quotes().sourceTexts[item.priceSource]
     return {
@@ -201,9 +202,9 @@ function priceOf(item, names, currencyUomId, trail) {
         priceSource: item.priceSource || null,
         priceSourceText: source ? L(source) : "",
         priceListName: list?.listName || item.productPriceListId || "",
-        priceReason: (trail && item.priceOverrideReason) || "",
+        priceReason: item.priceOverrideReason || "",
         priceByName: names.users.get(item.priceOverrideUserId) || "",
-        priceDateText: trail ? dateText(item.priceOverrideDate) : "",
+        priceDateText: dateText(item.priceOverrideDate),
         priceHistory: (names.priceChanges.get(item.orderItemSeqId) || []).map(row => ({
             dateText: dateText(row.changedDate),
             fromText: moneyText(row.oldValueText, currencyUomId),
@@ -234,7 +235,7 @@ function lineRow(facts, line, names, audience, children, rights) {
         shipped.set(row.shipmentId, toDecimal(shipped.get(row.shipmentId) ?? 0).add(row.quantity ?? 0))
     const {part, partRefused} = rights
     const partCan = refused => can(rights.editor, partRefused || refused)
-    return Object.assign(audience.amounts ? priceOf(item, names, currencyUomId, audience.trail) : noPrice(), {
+    return Object.assign(audience.trail && audience.amounts ? priceOf(item, names, currencyUomId) : noPrice(), {
         orderItemSeqId: item.orderItemSeqId,
         orderPartSeqId: item.orderPartSeqId,
         kind: itemKinds.kindOf(item),

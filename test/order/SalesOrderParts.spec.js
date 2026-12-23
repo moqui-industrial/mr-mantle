@@ -245,6 +245,7 @@ feature("the order record has every part with its lines, totals, holds, payments
         r.sales.totals.productText === ec.l10n.formatCurrency(r.totals.productTotal, "USD")
         // the line's price with its source and its change, and its stock
         r.sales.parts[0].lines[0].priceSourceText === "Entered price"
+        r.sales.parts[0].lines[0].calculatedText.includes("7.00")
         r.sales.parts[0].lines[0].priceReason === "Agreed on the phone"
         r.sales.parts[0].lines[0].priceHistory[0].fromText.includes("5.00")
         r.sales.parts[0].lines[0].reservedText === "4"

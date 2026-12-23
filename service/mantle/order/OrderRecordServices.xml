@@ -16,10 +16,12 @@ along with this software (see the LICENSE.md file). If not, see
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
     <service verb="define" noun="OrderRecord" type="interface">
         <description>What an app's order record answers (OrderRecords.js), orderFound alone for an order the user may not see or that
-            does not exist. An amount the app does not show the user is "Withheld"; who changed a price or placed a hold, the reasons
-            and the earlier prices (priceReason, priceByName, priceDateText, priceHistory, placedByName, and the history's price
-            rows, reason and userName) are empty where the app does not show them, as in Commerce. Each action of can is {shown,
-            allowed, reason}: shown when the user holds what it needs, reason why its service would refuse it now.</description>
+            does not exist. An amount the app does not show the user is "Withheld"; who changed a price or placed a hold, the reasons,
+            where a line's price came from, its list and calculated prices and its earlier ones (priceSource, priceSourceText,
+            priceListName, listText, calculatedText, priceReason, priceByName, priceDateText, priceHistory, placedByName, and the
+            history's price rows, reason and userName) are empty where the app does not show them, as in Commerce. Each action of
+            can is {shown, allowed, reason}: shown when the user holds what it needs, reason why its service would refuse it
+            now.</description>
         <in-parameters><parameter name="orderId" required="true"/></in-parameters>
         <out-parameters>
             <parameter name="orderFound" type="Boolean"/>
