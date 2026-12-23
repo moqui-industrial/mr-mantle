@@ -218,6 +218,7 @@ function totalsOf(items, currencyUomId) {
 
 // ===== payments =====
 const voidPaymentStatuses = ["PmntCancelled", "PmntVoid", "PmntDeclined"]
+const waitingPaymentStatuses = ["PmntPromised", "PmntProposed"]
 // What the gateway made of a payment's authorizations: "approved" once it approved one, whatever became of it since; "refused" when
 // it declined or refused them; "" when it did neither, as for a payment never sent or one that failed on the way. answers are the
 // payment's gateway responses, read unless given.
@@ -230,15 +231,34 @@ function authorizationResult(
     const refusals = ["resultDeclined", "resultNsf", "resultBadExpire", "resultBadCardNumber"]
     return payment.statusId === "PmntDeclined" || sent.some(row => refusals.some(name => row[name] === "Y")) ? "refused" : ""
 }
-// What the order's live payments come to: captured, authorized, promised (or proposed) and all of them.
+// What the order's live payments come to: captured, authorized, promised (or proposed) and all of them. A refund is none of them.
 function paymentTotals(payments) {
-    const live = payments.filter(row => !voidPaymentStatuses.includes(row.statusId))
+    const live = payments.filter(row => !voidPaymentStatuses.includes(row.statusId) && !row.refundForPaymentId)
     const sum = statuses =>
         live.filter(row => statuses.includes(row.statusId)).reduce((total, row) => total.add(row.amount ?? 0), toDecimal(0))
     const captured = sum(["PmntDelivered", "PmntConfirmed"])
     const authorized = sum(["PmntAuthorized"])
-    const promised = sum(["PmntPromised", "PmntProposed"])
+    const promised = sum(waitingPaymentStatuses)
     return {captured, authorized, promised, live: captured.add(authorized).add(promised)}
+}
+// Whether the live payments of an order (its displayPayments) come to more than its total once the one given is sent: a declined
+// one counts again then.
+function exceedsOrder(order, payments, paymentId) {
+    const payment = payments.find(row => row.paymentId === paymentId)
+    const others = paymentTotals(payments.filter(row => row !== payment)).live
+    return others.add(payment?.amount ?? 0).compare(order.grandTotal ?? 0) > 0
+}
+// The one payment of a part whose amount follows the part's total, and that amount: its only proposed or promised one, else its only
+// declined one, which may be sent again. It is for what the part's other live payments leave of the total; a declined one they leave
+// nothing keeps its amount. Null when no one payment follows.
+function followingPayment(orderId, orderPartSeqId, partTotal) {
+    const payments = rows("mantle.account.payment.Payment", {orderId, orderPartSeqId}).filter(row => !row.refundForPaymentId)
+    const waiting = payments.filter(row => waitingPaymentStatuses.includes(row.statusId))
+    const [payment, another] = waiting.length ? waiting : payments.filter(row => row.statusId === "PmntDeclined")
+    if (!payment || another) return null
+    const left = toDecimal(partTotal).subtract(paymentTotals(payments.filter(row => row !== payment)).live)
+    if (left.compare(0) > 0) return {paymentId: payment.paymentId, amount: left}
+    return waiting.length ? {paymentId: payment.paymentId, amount: toDecimal(0)} : null
 }
 // The order's payment state, computed (never a guessed order status): held when a Payment hold is open; paid when its invoices
 // (reads.invoices: those billing it, of its seller) are all paid or its captured payments (reads.payments) cover the total;
@@ -390,6 +410,8 @@ function shipToOf(part) {
     lineTotal,
     totalsOf,
     paymentTotals,
+    exceedsOrder,
+    followingPayment,
     paymentState,
     invoicedState,
     voidPaymentStatuses,

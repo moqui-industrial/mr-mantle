@@ -103,9 +103,13 @@ feature("payments: within the order's total, by its payer's method, authorized o
         const options = run(state.desk, S + "get#SalesOrderEditOptions", {orderId})
         // expired at the gateway: promised again, and the page says so
         find("mantle.account.payment.Payment", {paymentId}).updateAll({statusId: "PmntPromised"})
-        const {alerts} = run(state.sales, "mantle.order.OrderRecordServices.get#OrderRecord", {orderId})
+        const alertsNow = () => run(state.sales, "mantle.order.OrderRecordServices.get#OrderRecord", {orderId}).alerts
+        const alerts = alertsNow()
+        find("mantle.account.payment.Payment", {paymentId}).updateAll({amount: 13})
+        const overTotalAlerts = alertsNow().filter(alert => alert.key.startsWith("payment"))
         return {
             lapsed: alerts.filter(alert => alert.paymentId === paymentId).map(alert => [alert.key, alert.action]),
+            overAlerts: overTotalAlerts.map(alert => [alert.key, alert.action]),
             foreign,
             over,
             added,
@@ -166,6 +170,11 @@ feature("payments: within the order's total, by its payer's method, authorized o
         r.replayed.outcome === "authorized"
         r.sent === 1
         r.lapsed == [["paymentLapsed", "authorize"]]
+        r.overAlerts ==
+            [
+                ["paymentLapsed", null],
+                ["paymentDifference", "changePayment"]
+            ]
         r.count === 3
         r.options.paymentMethodOptions.length === 1
         r.options.paymentMethodOptions[0].label.endsWith("1111")

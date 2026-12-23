@@ -1704,6 +1704,8 @@ along with this software (see the LICENSE.md file). If not, see
 
     <!-- hemp: mr-mantle:process/TakeCardPayment -->
     <service verb="authorize" noun="OrderPayments">
+        <description>Authorize the payments of a store's order that wait for it. One that would take the order's live payments over
+            its total is not sent, and the log says so; the order record's alert says by how much.</description>
         <in-parameters>
             <parameter name="orderId" required="true"/>
             <parameter name="cardSecurityCodeByPaymentId" type="Map"/>
@@ -1771,6 +1773,12 @@ along with this software (see the LICENSE.md file). If not, see
                 </if>
                 <if condition="!payment.paymentMethodId &amp;&amp; !payment.finAccountId">
                     <log message="Not authorizing payment ${payment.paymentId} with no paymentMethodId or finAccountId"/>
+                    <continue/>
+                </if>
+                <!-- the payments as they are now: one sent before this one in the loop counts -->
+                <if condition="ec.resource.script('component://mr-mantle/service/mantle/order/OrderFacts.js').exceedsOrder(orderHeader,
+                        ec.resource.script('component://mr-mantle/service/mantle/order/OrderGroups.js').displayPayments(orderId), payment.paymentId)">
+                    <log level="warn" message="Not authorizing payment ${payment.paymentId}: with it the payments of order ${orderId} come to more than its total ${orderHeader.grandTotal}"/>
                     <continue/>
                 </if>
 

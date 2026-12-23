@@ -573,14 +573,21 @@ function alertsOf(facts, record, audience) {
         const under = compared.compare(total) < 0
         const difference = under ? total.subtract(compared) : compared.subtract(total)
         const differenceText = amount(difference)
+        // none that waits is authorized while the payments come to more than the total
+        const waiting = under ? null : record.payments.find(row => row.statusId === "PmntPromised")
         const text = under
             ? compared === secured
                 ? L("Less is authorized than the order's total")
                 : L("The payments come to less than the order's total")
-            : L("The payments come to more than the order's total")
-        add("paymentDifference", under ? "warning" : "info", [text, differenceText].filter(Boolean).join(": "), {
+            : waiting
+              ? L("The payments come to more than the order's total; lower one not authorized yet")
+              : L("The payments come to more than the order's total")
+        add("paymentDifference", under || waiting ? "warning" : "info", [text, differenceText].filter(Boolean).join(": "), {
+            ...(waiting ? {paymentId: waiting.paymentId} : {}),
             action: !under
-                ? null
+                ? waiting?.can.change.allowed
+                    ? "changePayment"
+                    : null
                 : record.can.addPayment.allowed
                   ? "addPayment"
                   : record.payments.some(payment => payment.can.authorize.allowed)

@@ -1,7 +1,8 @@
 // Accounting's typed payment-attempt coordinator (AC-02, X9; mr-pass impl-shop P5, F13, F15, F32): each worker selects its
 // own purpose, so Billing's job, result and refresh never touch a Shop checkout attempt and Shop's reconciliation never
 // touches an invoice attempt; authorize#OrderPayments skips a promised payment whose attempt is unresolved and a declined
-// one whose attempt is settled, and authorizes one with none as before, and after a hold only one never sent; a hosted page's
+// one whose attempt is settled, and authorizes one with none as before, after a hold only one never sent, and none that takes the
+// payments over the order's total, which a part's one payment follows (update#OrderPartTotal); a hosted page's
 // pending payment with no reference is looked up, and one with neither still has nothing to look up; the Payment hold is placed by the reconciliation (and a failed capture of a Shop payment after
 // placement) and released only with PAYMENT_HOLD_RELEASE, a failed capture of any other payment holding nothing.
 // Standalone: spec-local organization, customer, store, gateways, orders and payments. Run:
@@ -43,13 +44,24 @@ function refusal(name, parameters, asUser) {
         login("john.doe")
     }
 }
-function order() {
-    return sys("mantle.order.OrderServices.create#Order", {
+const O = "mantle.order.OrderServices."
+// an order of one line of the amount
+function order(unitAmount) {
+    const {orderId} = sys(O + "create#Order", {
         productStoreId: ids.store,
         currencyUomId: "USD",
         vendorPartyId: ids.org,
         customerPartyId: ids.customer
-    }).orderId
+    })
+    sys(O + "create#OrderItem", {
+        orderId,
+        orderPartSeqId: "01",
+        itemTypeEnumId: "ItemShipping",
+        itemDescription: "Freight",
+        quantity: 1,
+        unitAmount
+    })
+    return orderId
 }
 function payment(fields) {
     return make(
@@ -187,7 +199,7 @@ feature("each worker selects its purpose: Billing never refreshes a Shop attempt
 
 feature("authorize#OrderPayments skips a promised payment with an unresolved attempt; one with none is authorized as before", {
     when() {
-        const orderId = order()
+        const orderId = order(60)
         const held = payment({orderId, orderPartSeqId: "01", paymentMethodId: state.methodId})
         attempt(held, "PapShopCheckout", {orderId})
         const plain = payment({orderId, orderPartSeqId: "01", paymentMethodId: state.methodId})
@@ -235,16 +247,7 @@ feature(
                 paymentGatewayConfigId: refusing,
                 fromDate: ec.user.nowTimestamp
             }).paymentMethodId
-            const orderId = order()
-            const O = "mantle.order.OrderServices."
-            sys(O + "create#OrderItem", {
-                orderId,
-                orderPartSeqId: "01",
-                itemTypeEnumId: "ItemShipping",
-                itemDescription: "Freight",
-                quantity: 1,
-                unitAmount: 1000
-            })
+            const orderId = order(1000)
             const paid = (fields = {}) =>
                 payment(Object.assign({orderId, orderPartSeqId: "01", paymentMethodId: state.methodId}, fields))
             const answered = (paymentId, values) =>
@@ -301,6 +304,49 @@ feature(
         }
     }
 )
+
+feature("a part's one payment not sent yet is for what the others leave of its total, and none is sent that takes them over it", {
+    when() {
+        const orderId = order(30)
+        const paid = fields => payment(Object.assign({orderId, orderPartSeqId: "01", paymentMethodId: state.methodId}, fields))
+        const now = paymentId => {
+            const {statusId, amount} = one("mantle.account.payment.Payment", {paymentId})
+            return statusId + " " + Number(String(amount))
+        }
+        const statusTo = (paymentId, statusId) =>
+            ec.entity.find("mantle.account.payment.Payment").condition({paymentId}).disableAuthz().updateAll({statusId})
+        const first = paid({amount: 25})
+        sys(O + "place#Order", {orderId})
+        const hold = () => sys(O + "hold#Order", {orderId, holdTypeEnumId: "OhtManual", holdComment: "Spec"}).orderHoldReasonId
+        const release = orderHoldReasonId => sys(O + "release#OrderHold", {orderHoldReasonId, releaseComment: "Spec"})
+        const held = hold()
+        const second = paid({amount: 5})
+        // a refund on its way is no payment of the part
+        paid({amount: 3, refundForPaymentId: first, fromPartyId: ids.org, toPartyId: ids.customer, paymentMethodId: null})
+        // the total changed to the amount: what the second payment is then
+        const priced = unitAmount => {
+            sys("update#mantle.order.OrderItem", {orderId, orderItemSeqId: "01", unitAmount})
+            return now(second)
+        }
+        const followed = [priced(50), priced(20), priced(50)]
+        // one of the whole order takes them over the total: neither is sent
+        const extra = paid({orderPartSeqId: null, amount: 10})
+        release(held)
+        const over = [first, second, extra].map(now)
+        statusTo(extra, "PmntCancelled")
+        release(hold())
+        const within = [first, second].map(now)
+        // one declined follows the total too, and keeps its amount when the others leave nothing
+        statusTo(second, "PmntDeclined")
+        return {followed, over, within, declined: [priced(45), priced(25)]}
+    },
+    then({followed, over, within, declined}) {
+        followed == ["PmntPromised 25", "PmntPromised 0", "PmntPromised 25"]
+        over == ["PmntAuthorized 25", "PmntPromised 25", "PmntPromised 10"]
+        within == ["PmntAuthorized 25", "PmntAuthorized 25"]
+        declined == ["PmntDeclined 20", "PmntDeclined 20"]
+    }
+})
 
 feature("a hosted page's pending payment with no reference is looked up; one with neither has nothing to look up", {
     when() {

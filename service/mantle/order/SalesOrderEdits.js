@@ -259,8 +259,7 @@ function authorizeRefusal(facts, payment) {
             "Payment " + payment.paymentId + " was made on the customer's payment page; add a new one"
         )
     // the payments authorized, taken or promised never come to more than the total: a declined one counts again once it is sent
-    const others = orderFacts.paymentTotals(facts.payments.filter(row => row.paymentId !== payment.paymentId)).live
-    if (others.add(payment.amount ?? 0).compare(facts.order.grandTotal ?? 0) > 0)
+    if (orderFacts.exceedsOrder(facts.order, facts.payments, payment.paymentId))
         return refusal(
             "PAYMENT_EXCEEDS_ORDER",
             "With payment " + payment.paymentId + " the payments of order " + facts.orderId + " come to more than its total"
