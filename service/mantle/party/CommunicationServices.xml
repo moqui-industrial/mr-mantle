@@ -4211,20 +4211,20 @@ along with this software (see the LICENSE.md file). If not, see
 
     <service verb="check" noun="RecordNoteAccess" allow-remote="false">
         <description>
-            Whether the current user may change (action update) or delete (action delete) a note on a record's timeline: a
-            Comment communication event (a note, a comment or a reply to one, not cancelled; a Message or an email once sent
+            Whether the current user may answer (action view), change (action update) or delete (action delete) a note on a
+            record's timeline: a Comment communication event (a note, a comment or a reply to one, not cancelled; a Message or an email once sent
             stays as it is) on a record the user may see (get#RecordLinkInfo with checkRecord: the entity filters and the
             per-user rules of IronStone R5 and R28). The note is on the record through the record's own join or a
             CommunicationEventRecord, of the note or of the root of its thread; for a party the note is from or to it or has
             a CommunicationEventParty row of it. Its author (the from party is the user's party) changes it; its author or a
-            user in the ADMIN group deletes it, and not while it has replies. An error otherwise; a note that is not on the
-            record is not found.
+            user in the ADMIN group deletes it, and not while it has replies. Action view asks only that it is on the record and
+            the user may read it, and takes a Message too. An error otherwise; a note that is not on the record is not found.
         </description>
         <in-parameters>
             <parameter name="recordEntityName" required="true"/>
             <parameter name="recordId" required="true"/>
             <parameter name="communicationEventId" required="true"/>
-            <parameter name="action" default-value="update"><description>update or delete</description></parameter>
+            <parameter name="action" default-value="update"><description>view, update or delete</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="recordEntityName"><description>The full entity name</description></parameter>
@@ -4238,7 +4238,7 @@ along with this software (see the LICENSE.md file). If not, see
             isAuthor = false
             isAdmin = false
             ownJoin = null
-            if (action !== 'update' && action !== 'delete') { ec.message.addError(`Note action ${action} is not update or delete`); return }
+            if (!['view', 'update', 'delete'].includes(action)) { ec.message.addError(`Note action ${action} is not view, update or delete`); return }
             const info = ec.service.sync().name('mantle.party.CommunicationServices.get#RecordLinkInfo')
                     .parameters({recordEntityName: recordEntityName, recordId: recordId}).call()
             if (ec.message.hasError()) return
@@ -4270,8 +4270,10 @@ along with this software (see the LICENSE.md file). If not, see
             }
             const notes = ec.resource.script('component://mr-mantle/service/mantle/record/RecordNotes.js')
             // another organization's internal note on a shared record (Big-Reviews1 2.6) is not found, by any reader
-            if (!on || !notes.exclusive(value, recordEntityName, recordId) || !notes.writerReadable(value)) { notFound(); return }
-            if (value.communicationEventTypeId !== 'Comment') {
+            // a note is changed only on the one record it is on, and a party shows only a note on no other (RecordNotes.js partyOnly)
+            const alone = action === 'view' && !info.isParty || notes.exclusive(value, recordEntityName, recordId)
+            if (!on || !alone || !notes.writerReadable(value)) { notFound(); return }
+            if (action !== 'view' && value.communicationEventTypeId !== 'Comment') {
                 ec.message.addError(action === 'update' ? 'Only a note or a comment can be changed: a message once sent stays as it is'
                         : 'Only a note or a comment can be deleted: take a message off the record instead')
                 return
@@ -4403,7 +4405,7 @@ along with this software (see the LICENSE.md file). If not, see
             CommunicationEventParty, CommunicationEventPurpose and CommunicationEventProduct rows, and its
             CommunicationEventContent rows with their files under the event's content folder (a file that cannot be
             deleted is logged; its row is gone). An event with replies is not deleted. For the callers that checked who may
-            delete it (delete#RecordNote, mantle.request.RequestServices.delete#RequestComment).
+            delete it (delete#RecordNote, mantle.request.RequestServices.delete#RequestComment, mantle.work.TaskServices.delete#TaskComment).
         </description>
         <in-parameters><parameter name="communicationEventId" required="true"/></in-parameters>
         <out-parameters><parameter name="deletedFileCount" type="Integer"/></out-parameters>
