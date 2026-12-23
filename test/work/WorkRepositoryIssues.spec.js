@@ -155,6 +155,27 @@ feature("through the REST a member who is no admin lists and files; a client con
     }
 })
 
+feature("one who writes to a repository files in each of its linked projects, by a grant that holds new work to the projects they are on", {
+    when() {
+        const grants = ec.resource.script("component://mr-mantle/test/ServiceGrants.js")
+        call("mantle.work.ProjectServices.create#Project", {workEffortId: "RIQB", workEffortName: "Second issues project"})
+        call(`${GIT}.add#ProjectRepository`, {workEffortId: "RIQB", repositoryId})
+        call("create#moqui.security.UserGroup", {userGroupId: "RIQ_FILERS", description: "Issue filers"})
+        call("create#moqui.security.UserGroupMember", {userGroupId: "RIQ_FILERS", userId: member.userId, fromDate: 0})
+        grants.services("RIQ_FILERS", [`${GIT}.create#RepositoryIssue`], ["MANTLE_USER_ORG", "MANTLE_PROJECT_STAFF"])
+        try {
+            return grants.granted("riq.member", () => call(`${GIT}.create#RepositoryIssue`, {repositoryId, workEffortName: "Filed in the second",
+                rootWorkEffortId: "RIQB"}), "moqui1!!")
+        } finally {
+            login("john.doe")
+        }
+    },
+    then(made) {
+        made.rootWorkEffortId == "RIQB"
+        ec.entity.find("mantle.work.effort.WorkEffort").condition("workEffortId", made.workEffortId).one().workEffortName == "Filed in the second"
+    }
+})
+
 feature("a repository Smithy keeps lists the issues its rules show, by number, never a confidential one", {
     when() {
         const open = lib.file("RIQ_AUTHOR", SITE, ids.repositoryId, "Totals are wrong")

@@ -677,7 +677,8 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireEventCreate(context)"><return/></if>
             <set field="seqName" value="Project_${rootWorkEffortId}"/>
-            <service-call name="create#mantle.work.effort.WorkEffort" in-map="context" out-map="context"/>
+            <set field="workEffortId" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').create(context)?.workEffortId"/>
+            <if condition="ec.message.hasError()"><return/></if>
             <if condition="assignToPartyId">
                 <service-call name="create#mantle.work.effort.WorkEffortParty" in-map="{workEffortId:workEffortId, partyId:assignToPartyId,
                         roleTypeId:assignRoleTypeId, fromDate:ec.user.nowTimestamp, statusId:assignStatusId}"/>

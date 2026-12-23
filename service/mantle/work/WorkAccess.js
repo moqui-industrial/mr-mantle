@@ -281,6 +281,39 @@ function requireCreate(p) {
         return true
     return refuse("A task of no project is made by its owner or assignee, or by one who manages projects")
 }
+/* Runs a service's call of create#Task or create#Event for the one work effort it makes for its user by a rule of its own, which it
+ * has checked: a video call of a work order by the technician on it, an issue by one who may write to a repository linked to the
+ * project. The filters of the user's grant hold new work to their own organizations, projects and maintenance work, which this
+ * need not be of, so create writes that row past them, as the user still. fields name the row, its kind among them. */
+const MAKING = "WorkEffortMaking"
+function making(fields, action) {
+    const context = ec.context.sharedMap
+    const before = context[MAKING]
+    context[MAKING] = JSON.stringify(fields)
+    try {
+        return action()
+    } finally {
+        context[MAKING] = before
+    }
+}
+/* The row create#Task, create#SimpleTask and create#Event make, within the user's filters but for the one named by making, once,
+ * and a person's task of no project, which requireCreate has answered for by what the row does not say (its assignee, its
+ * owner's organization, its parent); maintenance work and production runs stay within them. */
+function create(parameters) {
+    const service = ec.service.sync().name("create#mantle.work.effort.WorkEffort").parameters(parameters)
+    const context = ec.context.sharedMap
+    const fields = Object.entries(JSON.parse(context[MAKING] || "{}"))
+    if (fields.length && fields.every(([key, value]) => value && parameters[key] === value)) {
+        context[MAKING] = null
+        return service.disableAuthz().call()
+    }
+    const own =
+        parameters.workEffortTypeEnumId === "WetTask" &&
+        !parameters.rootWorkEffortId &&
+        !["WepMaintenance", "WepProductionRun"].includes(parameters.purposeEnumId) &&
+        entityLib.personCall()
+    return own ? service.disableAuthz().call() : service.call()
+}
 /* true when the user may add the party (p: add#WorkEffortParty's parameters); else an error is added and false is answered */
 function requirePartyAdd(p) {
     if (!p.workEffortId || systemCall()) return true
@@ -583,6 +616,8 @@ function requireCopy(workEffortId, p) {
     requireRepository,
     requireMoney,
     requireCreate,
+    making,
+    create,
     requirePartyAdd,
     requireParty,
     requireProjectParty,

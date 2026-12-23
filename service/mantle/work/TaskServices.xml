@@ -370,7 +370,9 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="seqName" value="Project_${rootWorkEffortId}"/>
                 <set field="workEffortId" value="${rootWorkEffortId}-${ec.entity.sequencedIdPrimary(seqName, null, 1)}"/>
             </if>
-            <service-call name="create#mantle.work.effort.WorkEffort" out-map="context" in-map="Object.assign({}, context, {workEffortTypeEnumId:'WetTask'})"/>
+            <set field="workEffortId" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js')
+                    .create(Object.assign({}, context, {workEffortTypeEnumId:'WetTask'}))?.workEffortId"/>
+            <if condition="ec.message.hasError()"><return/></if>
             <if condition="assignToPartyId">
                 <service-call name="create#mantle.work.effort.WorkEffortParty" in-map="{workEffortId:workEffortId, partyId:assignToPartyId,
                         roleTypeId:assignRoleTypeId, fromDate:ec.user.nowTimestamp, statusId:assignStatusId}"/>
@@ -418,7 +420,9 @@ along with this software (see the LICENSE.md file). If not, see
                 <if condition="parentTask?.workEffortTypeEnumId != 'WetTask'">
                     <return error="true" message="PARENT_NOT_TASK: ${parentWorkEffortId} is not a task, so no task goes under it"/></if>
             </if>
-            <service-call name="create#mantle.work.effort.WorkEffort" out-map="context" in-map="Object.assign({}, context, {workEffortTypeEnumId:'WetTask'})"/>
+            <set field="workEffortId" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js')
+                    .create(Object.assign({}, context, {workEffortTypeEnumId:'WetTask'}))?.workEffortId"/>
+            <if condition="ec.message.hasError()"><return/></if>
             <if condition="assignToPartyId">
                 <service-call name="create#mantle.work.effort.WorkEffortParty" in-map="{workEffortId:workEffortId, partyId:assignToPartyId,
                         roleTypeId:assignRoleTypeId, fromDate:ec.user.nowTimestamp, statusId:assignStatusId}"/>
