@@ -761,12 +761,18 @@ const accountsOf = partyId => rows("moqui.security.UserAccount", {partyId})
 // Whether a grant is a contact's: the account is the contact's own, or has one of the contact's email addresses, as the
 // invitation went to one and the account a person makes on a public site is a party of its own.
 function grantOf(contactPartyId) {
-    const emails = new Set()
-    for (const row of rows("mantle.party.contact.PartyContactMech", {partyId: contactPartyId})) {
-        const mech = one("mantle.party.contact.ContactMech", {contactMechId: row.contactMechId})
-        if (mech?.contactMechTypeEnumId === "CmtEmailAddress" && addressText(mech.infoString)) emails.add(addressText(mech.infoString))
-    }
+    const emails = emailsOf([contactPartyId])
     return row => row.partyId === contactPartyId || accountsOf(row.partyId).some(account => emails.has(addressText(account.emailAddress)))
+}
+// The email addresses of parties, past ones too unless current.
+function emailsOf(partyIds, current = false) {
+    if (!partyIds.length) return new Set()
+    const query = ec.entity
+        .find("mantle.party.contact.PartyContactMechInfo")
+        .condition("partyId", "in", partyIds)
+        .condition("contactMechTypeEnumId", "CmtEmailAddress")
+    if (current) query.conditionDate("fromDate", "thruDate", ec.user.nowTimestamp)
+    return new Set(Array.from(query.disableAuthz().list(), row => addressText(row.infoString)).filter(Boolean))
 }
 // The people who reach the records of an outside party (outsidePartyId) by a grant in effect, or with contactPartyId that one
 // contact of it, on the apps and in the organizations the caller may invite to; the others are left out.
@@ -850,17 +856,22 @@ function endContact(p) {
 // The types of a person's relationship to a customer or supplier they are a contact of.
 const contactTypes = ["PrtContact", "PrtEmployee", "PrtRepresentative"]
 // A person's relationship to an outside party ended (or gets its end): the grants of that person there end with it, unless
-// another of these relationships to the party goes on. A person's own party, and one with no such relationship, are untouched.
+// another of these relationships to the party goes on. A person's own party, and one with no such relationship, are untouched, as
+// is a grant matched by an email address that another contact who stays has too (a shared mailbox): it is ended by who may invite.
 function endRelated(p) {
     if (!p.partyId || !p.outsidePartyId || !p.thruDate) return
     const until = lib.ms(p.thruDate)
-    const current = rows(G, {outsidePartyId: p.outsidePartyId}).filter(row => !row.thruDate || lib.ms(row.thruDate) > until)
-    if (!current.length) return
-    const goesOn = rows("mantle.party.PartyRelationship", {fromPartyId: p.partyId, toPartyId: p.outsidePartyId}).some(
-        row => contactTypes.includes(row.relationshipTypeEnumId) && (!row.thruDate || lib.ms(row.thruDate) > until)
-    )
-    if (goesOn) return
-    for (const row of current.filter(grantOf(p.partyId))) endGrant(row, p.thruDate)
+    const ending = rows(G, {outsidePartyId: p.outsidePartyId})
+        .filter(row => !row.thruDate || lib.ms(row.thruDate) > until)
+        .filter(grantOf(p.partyId))
+    if (!ending.length) return
+    const staying = rows("mantle.party.PartyRelationship", {toPartyId: p.outsidePartyId})
+        .filter(row => contactTypes.includes(row.relationshipTypeEnumId) && (!row.thruDate || lib.ms(row.thruDate) > until))
+        .map(row => row.fromPartyId)
+    if (staying.includes(p.partyId)) return
+    const shared = emailsOf([...new Set(staying)], true)
+    const others = row => staying.includes(row.partyId) || accountsOf(row.partyId).some(account => shared.has(addressText(account.emailAddress)))
+    for (const row of ending) if (row.partyId === p.partyId || !others(row)) endGrant(row, p.thruDate)
 }
 ;({
     records,

@@ -906,7 +906,7 @@ feature("token lookups count before the lookup: past the limit even a good token
     }
 })
 
-feature("an inviter lists a customer's contacts and ends one's access with the links that contact made; the others keep theirs, and a contact relationship that ends takes its access along", {
+feature("an inviter lists a customer's contacts and ends one's access with the links that contact made; the others keep theirs, and a contact relationship that ends takes its access along, but for a mailbox another contact shares", {
     when() {
         const c = settlement().call
         const emailOf = name => name + "@leaving.example"
@@ -968,22 +968,24 @@ feature("an inviter lists a customer's contacts and ends one's access with the l
         const links = [madeByLeaver, madeByStayer, madeByOrganization].map(active)
         const stays = opens(stayer)
         // the customer's own record of the third contact, a person of the same email address
-        login("john.doe")
-        ec.artifactExecution.disableAuthz()
-        c("create#mantle.party.Party", {partyId: "ACCT_PORTAL_MOVER_CRM", partyTypeEnumId: "PtyPerson"})
-        const contactMechId = c("create#mantle.party.contact.ContactMech", {contactMechTypeEnumId: "CmtEmailAddress", infoString: emailOf("mover")}).contactMechId
-        c("create#mantle.party.contact.PartyContactMech", {
-            partyId: "ACCT_PORTAL_MOVER_CRM",
-            contactMechId,
-            contactMechPurposeId: "EmailPrimary",
-            fromDate: 0
-        })
-        const relationship = {fromPartyId: "ACCT_PORTAL_MOVER_CRM", toPartyId: f.customer, relationshipTypeEnumId: "PrtContact", fromDate: 0}
-        const {partyRelationshipId} = c("create#mantle.party.PartyRelationship", relationship)
+        const recorded = (partyId, name) => {
+            login("john.doe")
+            ec.artifactExecution.disableAuthz()
+            c("create#mantle.party.Party", {partyId, partyTypeEnumId: "PtyPerson"})
+            const contactMechId = c("create#mantle.party.contact.ContactMech", {contactMechTypeEnumId: "CmtEmailAddress", infoString: emailOf(name)}).contactMechId
+            c("create#mantle.party.contact.PartyContactMech", {partyId, contactMechId, contactMechPurposeId: "EmailPrimary", fromDate: 0})
+            const relationship = {fromPartyId: partyId, toPartyId: f.customer, relationshipTypeEnumId: "PrtContact", fromDate: 0}
+            return c("create#mantle.party.PartyRelationship", relationship).partyRelationshipId
+        }
+        const moverRelationship = recorded("ACCT_PORTAL_MOVER_CRM", "mover")
+        // two recorded contacts of the one mailbox the second contact signs in with
+        const mailboxRelationship = recorded("ACCT_PORTAL_BOX_A", "stayer")
+        recorded("ACCT_PORTAL_BOX_B", "stayer")
         const whileContact = opens(mover)
         login("john.doe")
         ec.artifactExecution.disableAuthz()
-        c("update#mantle.party.PartyRelationship", {partyRelationshipId, thruDate: ec.user.nowTimestamp})
+        for (const partyRelationshipId of [moverRelationship, mailboxRelationship])
+            c("update#mantle.party.PartyRelationship", {partyRelationshipId, thruDate: ec.user.nowTimestamp})
         const afterRelationship = listed(f.users.ar).map(row => row.partyId)
         return {leaver, stayer, mover, forAr, forAp, apRefused, afterEnd, links, stays, whileContact, afterRelationship, still: opens(stayer)}
     },
