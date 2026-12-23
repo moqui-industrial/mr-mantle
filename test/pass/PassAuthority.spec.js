@@ -327,6 +327,83 @@ feature("a registered client's sign-in has a code sent to a factor it was offere
         changed.result.updateSuccessful == true
     }
 })
+// A lost second factor's recovery over the authority (mr-moqui docs/security/Factor-Recovery.md): the frontend passes on what
+// its visitor sent, and the authority says the site and the page that the mails link to.
+feature("a registered client's visitor recovers a lost factor: the link is the site's own page, and the new factor gives the delegation", {
+    when() {
+        const userId = "PASPEC_LOST", PASSWORD = "Harbour-quartz-62!", capture = ec.factory.getTool("MailCapture")
+        const mailFrom = address => sys(() => {
+            const template = ec.entity.find("moqui.basic.email.EmailTemplate").condition("emailTemplateId", "FACTOR_RECOVERY_LINK").one()
+            const was = template.fromAddress
+            template.set("fromAddress", address)
+            template.update()
+            return was
+        })
+        const templateFrom = mailFrom("sign-in@example.test")
+        login("john.doe")
+        sys(() => {
+            // its owner gives the site a host and an account app
+            call("create#mantle.public.PublicSiteParty", {siteId: SITE, partyId: ec.user.userAccount.partyId, statusId: "PspActive",
+                roleEnumId: "PsroOwner", revision: 1})
+            call("mantle.public.SiteServices.store#Mounts", {input: {siteId: SITE, expectedRevision: 1,
+                mounts: [{app: "forum", pathPrefix: "/forum"}, {app: "account", pathPrefix: "/my"}],
+                hosts: [{hostname: "paspec.example.test", canonical: true}]}})
+            call("create#moqui.security.UserAccount", {userId, username: "paspec.lost", emailAddress: "paspec.lost@example.test", disabled: "N",
+                currentPassword: ec.user.hashPassword(PASSWORD), passwordHashType: "argon2", passwordBase64: "N"})
+            call("create#moqui.security.UserAuthcFactor", {factorId: "PASPEC_LOST_1", userId, factorTypeEnumId: "UafTotp",
+                factorOption: ec.user.totpSecret(), needsValidation: "N", fromDate: Date.now() - 60000})
+        })
+        const action = (name, input) =>
+            handle({operation: "account." + name, input, clientId: CLIENT, clientVerified: true, visitorAddress: "203.0.113.15"})
+        const recover = (step, input) => action("factorrecovery", {action: step, ...input})
+        const row = () => sys(() => ec.entity.find("moqui.security.FactorRecovery").condition({userId}).one())
+        logout()
+        ec.web.renewSession()
+        capture.enable()
+        try {
+            const mailed = () => {
+                ec.factory.waitWorkerPoolEmpty(50)
+                return Array.from(capture.getMessages()).filter(mail => Array.from(mail.toList).includes("paspec.lost@example.test"))
+            }
+            const nobody = recover("request", {}), none = mailed().length
+            action("session", {username: "paspec.lost", password: PASSWORD})
+            const named = [{siteId: OTHER_SITE}, {pageUrl: "https://elsewhere.example.test/FactorRecovery"}].map(input => recover("request", input))
+            const asked = recover("request", {})
+            const link = String(mailed()[0]?.bodyText || mailed()[0]?.body).match(/https?:[^\s"<]*FactorRecovery\?start=([\w-]+)/) || []
+            const started = recover("start", {token: link[1]})
+            // the wait is the framework's spec's: the code as the job mails it
+            sys(() => {
+                const waiting = row()
+                waiting.setAll({statusId: "FrecReady", codeHash: ec.user.hashPassword("4171520963827710"), expireDate: Date.now() + 3600000})
+                waiting.update()
+            })
+            const used = recover("use", {code: "4171 5209 6382 7710"})
+            const enrolment = recover("enrolment", {})
+            const code = ec.resource.script("component://framework/test/Authenticator.js").code(enrolment.result.qrSecret)
+            const done = recover("confirm", {code})
+            return {nobody, none, named, asked, link: link[0], site: row().siteId, started, used, enrolment, done}
+        } finally {
+            capture.reset()
+            mailFrom(templateFrom)
+            logout()
+        }
+    },
+    then({nobody, none, named, asked, link, site, started, used, enrolment, done}) {
+        nobody.result == {requested: true}
+        none == 0
+        named.every(out => out.error.status == 422)
+        asked.result == nobody.result
+        link.startsWith("https://paspec.example.test/my/FactorRecovery?start=")
+        site == SITE
+        started.result.started == true
+        used.result.opened == true
+        used.result.credential == null
+        enrolment.result.open == true
+        enrolment.result.qrIssuer == SITE
+        done.result.authenticated == true
+        done.result.credential.length == 64
+    }
+})
 // OWASP ASVS 5.0.0 7.5.2 (mr-pass docs/ASVS-Matrix.md): the account's web session here and its sign-ins at a remote frontend are
 // listed by a key, one or all the others end at once, and only within five minutes of the caller's own sign-in; the page is
 // mr-pass Account/Sessions, over the same two operations in either mode.

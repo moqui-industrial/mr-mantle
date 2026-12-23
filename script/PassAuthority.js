@@ -188,7 +188,19 @@ const ACCOUNT_ACTIONS = {
     recovery: 'request',
     logout: 'end',
     security: 'manage',
+    factorrecovery: 'manage',
 }
+/* The input of manage#FactorRecovery for a visitor's: the site, and the address of its own page for the mails to link to,
+   are the authority's to say, over whatever the visitor sent. */
+const factorRecoveryInput = (raw, siteId) => ({
+    ...raw,
+    siteId,
+    pageUrl: ec.resource
+        .script('component://mr-mantle/service/mantle/public/PublicApps.js')
+        .pageUrl(siteId, 'account', '/FactorRecovery'),
+    issuer:
+        ec.entity.find('mantle.public.PublicSite').condition('siteId', siteId).disableAuthz().one()?.name || null,
+})
 const ACCOUNT_FIELDS = [
     'username',
     'password',
@@ -568,15 +580,17 @@ function accountAction(action, p, raw, siteId, registered, delegation) {
               ? 'Recovery'
               : action === 'security'
                 ? 'Account'
-                : action === 'code'
-                  ? 'SessionCode'
-                  : 'Session'
+                : action === 'factorrecovery'
+                  ? 'FactorRecovery'
+                  : action === 'code'
+                    ? 'SessionCode'
+                    : 'Session'
         let result = callService(
             'org.moqui.public.AccountServices.' +
                 ACCOUNT_ACTIONS[action] +
                 '#' +
                 noun,
-            raw,
+            action === 'factorrecovery' ? factorRecoveryInput(raw, siteId) : raw,
         )
         if (result.authenticated && p.clientId)
             result = {
@@ -600,6 +614,7 @@ function accountAction(action, p, raw, siteId, registered, delegation) {
     internal,
     REASONS,
     ACCOUNT_ACTIONS,
+    factorRecoveryInput,
     SSO_ACTIONS,
     // Shop P4: the list PassApi.js and PASS's Transport.js keep equal
     TOKEN_WRITES,

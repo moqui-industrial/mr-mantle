@@ -1,7 +1,8 @@
 // Organization-scoped staff identity (service/mantle/party/IdentityServices.xml; mr-boss impl-admin P4, design-admin §4.1):
 // an identity operator of one internal organization finds its staff and not another organization's only staff; an
 // account-wide change of an identity shared with an organization the operator does not administer is refused without
-// ADMIN_IDENTITY_GLOBAL, while a reset request is sent; a reset mails reset#Password and sets no password; an organization
+// ADMIN_IDENTITY_GLOBAL, while a reset request is sent, and a second factor is recovered (mr-moqui
+// docs/security/Factor-Recovery.md) and never ended; a reset mails reset#Password and sets no password; an organization
 // membership is dated and ended, never deleted; and a staff account comes with its organization relationship and the grant
 // proposal's registered bundles, an unregistered group refused with nothing written. Scope is the organization entity filters
 // of the authorization (impl-admin §4, the P4 follow-up): the operators call under the services' ALL_USERS grant
@@ -273,10 +274,11 @@ feature(
 )
 
 feature(
-    "the shared identity's account-wide change is refused without ADMIN_IDENTITY_GLOBAL; a reset request is sent and sets no password",
+    "the shared identity's account-wide change is refused without ADMIN_IDENTITY_GLOBAL; a reset request is sent and sets no password; a second factor is recovered and not ended",
     {
         when() {
             const before = rows("moqui.security.UserAccount", {userId: users.Both})[0]
+            const proof = {userId: users.Both, verifyMethodEnumId: "FvmPhoneCall", verifyNote: "Called their extension"}
             const operator = as("sid.operator", () => {
                 const revision = result(S + "get#Account", {userId: users.Both}).account.revision
                 return {
@@ -285,28 +287,48 @@ feature(
                         expectedRevision: revision,
                         emailAddress: "taken@example.com"
                     }),
-                    factor: result(S + "reset#Authentication", {userId: users.Both, resetKind: "factor", factorId: "SID_FACTOR"}),
+                    recovery: result(S + "request#FactorRecovery", proof),
                     lock: result(S + "reset#Authentication", {userId: users.Both, resetKind: "lock"}),
                     password: result(S + "reset#Authentication", {userId: users.Both, resetKind: "password", reason: "Forgot it"})
                 }
             })
             const after = rows("moqui.security.UserAccount", {userId: users.Both})[0]
-            const global = as("sid.global", () =>
-                result(S + "reset#Authentication", {userId: users.Both, resetKind: "factor", factorId: "SID_FACTOR"})
-            )
+            const global = as("sid.global", () => {
+                const reset = result(S + "reset#Authentication", {userId: users.Both, resetKind: "factor"})
+                const asked = result(S + "request#FactorRecovery", proof)
+                const found = result(S + "get#Account", {userId: users.Both})
+                return {reset, asked, found}
+            })
+            const id = {userId: users.Both, factorRecoveryId: global.asked.factorRecoveryId}
+            const others = as("sid.operator", () => [
+                result(S + "reveal#FactorRecoveryCode", id),
+                result(S + "cancel#FactorRecovery", id),
+                // named with a user of the operator's own organization, it is still the other's
+                result(S + "cancel#FactorRecovery", {...id, userId: users.One})
+            ])
+            const shown = as("sid.global", () => result(S + "reveal#FactorRecoveryCode", id))
+            const cancelled = as("sid.global", () => result(S + "cancel#FactorRecovery", id))
             const factor = rows("moqui.security.UserAuthcFactor", {factorId: "SID_FACTOR"})[0]
-            return {before, operator, after, global, factor}
+            return {before, operator, after, global, others, shown, cancelled, factor}
         },
-        then({before, operator, after, global, factor}) {
+        then({before, operator, after, global, others, shown, cancelled, factor}) {
             operator.account.applied == false && operator.account.reasonCode == "IDENTITY_GLOBAL"
-            operator.factor.applied == false && operator.factor.reasonCode == "IDENTITY_GLOBAL"
+            operator.recovery.applied == false && operator.recovery.reasonCode == "IDENTITY_GLOBAL"
             operator.lock.reasonCode == "IDENTITY_GLOBAL"
             after.emailAddress == before.emailAddress
             // reset#Password: a reset password for the user to change, the current password kept
             operator.password.applied == true
             after.resetPassword != null && after.currentPassword == before.currentPassword
-            global.applied == true
-            factor.thruDate != null
+            global.reset.applied == false && global.reset.reasonCode == "FACTOR_RECOVERY"
+            global.asked.applied == true
+            global.found.recoveryList.length == 1 && global.found.recoveryList[0].canReveal == true
+            global.found.canRecoverFactor == false
+            !JSON.stringify(global.found).includes("codeHash")
+            others.slice(0, 2).every(out => out.applied == false && out.reasonCode == "IDENTITY_GLOBAL")
+            others[2].error.includes("RECORD_UNAVAILABLE")
+            shown.applied == true && shown.recoveryCode.length == 19
+            cancelled.applied == true
+            factor.thruDate == null
         }
     }
 )

@@ -352,6 +352,8 @@ function getAccount(p) {
     const global = ec.user.hasPermission(GLOBAL)
     const held = manage ? heldBeyondRefusal(found) : null
     const state = accountState(account)
+    const recovery = callAuthorized("org.moqui.impl.FactorRecoveryServices.find#Recoveries", {userId: account.userId})
+    const canChangeAccount = manage && (!found.shared || global) && !held
     return {
         account: {
             userId: account.userId,
@@ -382,7 +384,12 @@ function getAccount(p) {
         singleUseCodeCount: credentials.singleUseCodeCount || 0,
         credentialList: credentials.credentialList || [],
         canManage: manage,
-        canChangeAccount: manage && (!found.shared || global) && !held,
+        canChangeAccount,
+        // the recoveries of a lost second factor, and what the caller may do to each
+        recoveryList: Array.from(recovery.recoveryList || []).map(row =>
+            Object.assign({}, lib.map(row), canChangeAccount ? {} : {canApprove: false, canReveal: false, canCancel: false})
+        ),
+        canRecoverFactor: canChangeAccount && !!recovery.canRequest,
         accountChangeReason:
             manage && found.shared && !global
                 ? "This identity also works for an organization you do not administer: account-wide changes need " + GLOBAL
@@ -710,12 +717,11 @@ function storeAccount(p) {
 // ===== reset#Authentication =====
 // A sign-in reset of the identity (design §4 UserDetail Authentication): resetKind password sends the change-only reset
 // password reset#Password mails (the current password stays valid and no password is set; the user acts on it), allowed for
-// any identity in scope; factor ends one factor (invalidate#UserAuthcFactorEntry) and lock releases a tarpit lock (the
-// account's failed-login lock and its artifact velocity locks, not a permanent disable), each account-wide, so a shared
-// identity needs ADMIN_IDENTITY_GLOBAL, and a factor's end is checked against the administration path.
-// A reset changes no audit-logged field of the account (a mailed reset password, an ended factor, a released lock that was
-// not a disable), so each is a row of the audit log on the account: who, the session, the reason; never a password or a factor's
-// secret (mr-boss impl-admin P17).
+// any identity in scope; lock releases a tarpit lock (the account's failed-login lock and its artifact velocity locks, not a
+// permanent disable), account-wide, so a shared identity needs ADMIN_IDENTITY_GLOBAL. No kind ends a second factor: a lost
+// one is recovered (recoverFactor below; ASVS v5.0.0-6.4.4), as ending it would leave the account with its password alone.
+// A reset changes no audit-logged field of the account (a mailed reset password, a released lock that was not a disable), so
+// each is a row of the audit log on the account: who, the session, the reason; never a password (mr-boss impl-admin P17).
 function resetEvidence(account, fieldName, summary, reason) {
     ec.resource
         .script("component://framework/service/org/moqui/admin/ConfigurationLib.js")
@@ -742,27 +748,8 @@ function resetAuthentication(p) {
     }
     const wide = accountWideRefusal(found) || heldBeyondRefusal(found)
     if (wide) return wide
-    if (kind === "factor") {
-        const factorId = text(p.factorId)
-        const factor = factorId ? one("moqui.security.UserAuthcFactor", {factorId}) : null
-        if (!factor || factor.userId !== account.userId) denied("RECORD_UNAVAILABLE", "The factor is not available")
-        const path = ec.resource
-            .script("component://framework/service/org/moqui/admin/Identity.js")
-            .administrationPath({endedFactorIds: [factorId]})
-        if (!path.allowed) return refused(path.reasonCode, path.reason)
-        callAuthorized("org.moqui.impl.UserServices.invalidate#UserAuthcFactorEntry", {factorId, userId: account.userId})
-        ec.logger.info(
-            "Factor " + factorId + " of " + account.username + " reset by " + ec.user.username + (reason ? ": " + reason : "")
-        )
-        resetEvidence(account, "factorReset", "Factor " + factorId + " ended", reason)
-        return {
-            applied: true,
-            reasonCode: null,
-            reason: null,
-            resetKind: kind,
-            message: "The factor was ended; the user enrols a new one at their next sign-in"
-        }
-    }
+    if (kind === "factor")
+        return refused("FACTOR_RECOVERY", "A second factor is not ended for another user: recover a lost one (request#FactorRecovery)")
     if (kind === "lock") {
         if (account.disabled === "Y" && !account.disabledDateTime)
             return refused("ACCOUNT_DISABLED", "The account is disabled, not locked: it is restored through its lifecycle")
@@ -811,6 +798,29 @@ function resetAuthentication(p) {
     throw new Error("Unknown reset " + kind)
 }
 
+// ===== request#FactorRecovery, approve#FactorRecovery, reveal#FactorRecoveryCode, cancel#FactorRecovery =====
+// The recovery of a lost second factor (mr-moqui docs/security/Factor-Recovery.md) for an identity in scope: the framework's
+// FactorRecoveryServices has the rules (who verified the person and how, the second administrator of an account with sealed
+// access, the recent sign-in, the code shown once, the notices); here only what it cannot know, the caller's organizations. It
+// is account-wide, so a shared identity needs ADMIN_IDENTITY_GLOBAL.
+const recoverySteps = {request: "request#StaffRecovery", approve: "approve#StaffRecovery", reveal: "reveal#StaffCode", cancel: "cancel#Recovery"}
+function recoverFactor(p) {
+    requirePermission(MANAGE)
+    const factorRecoveryId = text(p.factorRecoveryId)
+    const recovery = factorRecoveryId ? one("moqui.security.FactorRecovery", {factorRecoveryId}) : null
+    if (p.step !== "request" && (!recovery || recovery.userId !== text(p.userId)))
+        denied("RECORD_UNAVAILABLE", "The recovery is not available")
+    const found = identity(p.userId)
+    const wide = accountWideRefusal(found)
+    if (wide) return wide
+    return callAuthorized("org.moqui.impl.FactorRecoveryServices." + recoverySteps[p.step], {
+        userId: found.account.userId,
+        factorRecoveryId,
+        verifyMethodEnumId: p.verifyMethodEnumId,
+        verifyNote: p.verifyNote
+    })
+}
+
 const operations = {
     findUsers,
     getAccount,
@@ -818,7 +828,8 @@ const operations = {
     storeOrganizationMembership,
     createStaffAccount,
     storeAccount,
-    resetAuthentication
+    resetAuthentication,
+    recoverFactor
 }
 ;({
     // for another package (invitations, the lifecycle): the organizations administered, an identity as the caller may
