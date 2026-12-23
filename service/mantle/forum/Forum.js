@@ -5543,8 +5543,29 @@ function fromProblem(headers, mailbox, sender, authenticated, headersCut) {
         return 'The Sender field names another address than From'
     return null
 }
-const messageIds = (text) =>
-    String(text || '').match(/<[^<>\s]+@[^<>\s]+>/g) || []
+/* Whether a message to a route's list names it: one of its addresses (each route of the list is one, a disabled one too)
+   in To or Cc, in any case and with any plus tag. */
+function namesList(route, headers, fields) {
+    const own = new Set(
+        rows(F + 'ForumMailRoute', { siteId: route.siteId, contactListId: route.contactListId }, 200).map((r) =>
+            String(r.address).toLowerCase(),
+        ),
+    )
+    return [
+        ...headerValues(headers, 'to'),
+        ...headerValues(headers, 'cc'),
+        ...(fields.toList || []),
+        ...(fields.ccList || []),
+    ].some((value) =>
+        String(value || '')
+            .toLowerCase()
+            .split(/[\s<>()[\],;:"']+/)
+            .some((word) => {
+                const at = word.indexOf('@')
+                return at > 0 && own.has(word.slice(0, at).split('+')[0] + word.slice(at))
+            }),
+    )
+}
 /* Conservative reply text: drop quoted lines, the attribution before them and anything after a signature marker. */
 function replyText(text) {
     const out = []
@@ -5779,6 +5800,13 @@ function processInbound(ctx) {
     // and the threads it answers are not read, so a report never becomes a reply in a public conversation.
     const reportRoute = core.isReport(route)
     if (reportRoute) tag = null
+    // A list's message is posted when it was sent to the list: the list's address in To or Cc, or a reply address its
+    // member was given (checked below). Any other, such as a Bcc, waits for a moderator.
+    const unaddressed =
+        !reportRoute &&
+        !tag &&
+        String(ec.factory.getConfValue('mantle@forum-inbound-addressed-only')) !== 'false' &&
+        !namesList(route, headers, fields)
     // The sender must be a verified account address, and the trusted gateway must have authenticated the domain.
     const account = Array.from(
         find('moqui.security.UserAccount', {})
@@ -5805,6 +5833,7 @@ function processInbound(ctx) {
                       subject: subject.slice(0, 250) || 'Message by email',
                       html: textHtml(body),
                       messageId,
+                      unaddressed,
                   })
                 : null
         return {
@@ -5946,6 +5975,9 @@ function processInbound(ctx) {
             one(F + 'ForumPostState', { communicationEventId: answered }),
             one(E + 'CommunicationEvent', { communicationEventId: answered }),
         )
+    const notNamed = "The list's address is not in To or Cc"
+    // a post for the Owners alone is in no queue, so it cannot wait in one
+    if (unaddressed && ownersOnly) return record('held', notNamed)
     const files = parts.filter((b) => b.filename && b.contentBytes).slice(0, 10)
     try {
         // Its own transaction: a refusal rolls back every write of the attempt, and this receipt still records it.
@@ -5962,7 +5994,9 @@ function processInbound(ctx) {
                     contactListId: root ? null : route.contactListId,
                     title,
                     body: textHtml(body),
-                    ...(spam ? { mailVerdict } : {}),
+                    ...(spam || unaddressed
+                        ? { mailVerdict: { ...mailVerdict, unaddressed } }
+                        : {}),
                     files: files.map((b) => ({
                         filename: b.filename,
                         contentType: String(b.contentType || '')
@@ -5979,7 +6013,12 @@ function processInbound(ctx) {
             .call().result
         const result = record(
             out.state === 'pending' ? 'pending' : 'posted',
-            out.held ? 'Some attachments were held for scanning' : null,
+            [
+                unaddressed ? notNamed : null,
+                out.held ? 'Some attachments were held for scanning' : null,
+            ]
+                .filter(Boolean)
+                .join('; ') || null,
             out.postId,
         )
         // what the gateway marked as spam is never answered
@@ -6053,7 +6092,9 @@ function postInbound(p) {
             body: p.body,
             attachmentIds,
             ...(p.ownersOnly === true ? { ownersOnly: true } : {}),
-            ...(p.mailVerdict?.spam ? { mailVerdict: p.mailVerdict } : {}),
+            ...(p.mailVerdict?.spam || p.mailVerdict?.unaddressed
+                ? { mailVerdict: p.mailVerdict }
+                : {}),
             operationId: p.operationId,
         })
         return { postId: out.postId, state: out.state, held }
@@ -6238,6 +6279,7 @@ function storedContext(email) {
             from: email.fromAddress,
             subject: email.subject,
             toList: String(email.toAddresses || '').split(','),
+            ccList: String(email.ccAddresses || '').split(','),
         },
         bodyPartList: [
             {

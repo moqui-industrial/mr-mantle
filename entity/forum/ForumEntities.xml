@@ -314,6 +314,7 @@ along with this software (see the LICENSE.md file). If not, see
       <moqui.basic.Enumeration enumId="FrrFirstPost" enumTypeId="ForumReviewReason" enumCode="first-post" sequenceNum="6" description="First post"/>
       <moqui.basic.Enumeration enumId="FrrMailVerdict" enumTypeId="ForumReviewReason" enumCode="mail-verdict" sequenceNum="7" description="Marked as spam by mail"/>
       <moqui.basic.Enumeration enumId="FrrMailHeld" enumTypeId="ForumReviewReason" enumCode="mail-held" sequenceNum="8" description="Mail from an unknown address"/>
+      <moqui.basic.Enumeration enumId="FrrMailUnaddressed" enumTypeId="ForumReviewReason" enumCode="mail-unaddressed" sequenceNum="9" description="Mail that does not name the list in To or Cc"/>
       <moqui.basic.EnumerationType enumTypeId="ForumTrustLevel" description="Forum trust level"/>
       <moqui.basic.Enumeration enumId="FtlNew" enumTypeId="ForumTrustLevel" enumCode="new" sequenceNum="1" description="New"/>
       <moqui.basic.Enumeration enumId="FtlBasic" enumTypeId="ForumTrustLevel" enumCode="basic" sequenceNum="2" description="Basic"/>
@@ -908,6 +909,8 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="subject" type="text-medium"/>
     <field name="body" type="text-very-long"><description>The message's new text as cleaned HTML; removed when dropped</description></field>
     <field name="messageId" type="text-medium"/>
+    <field name="notAddressed" type="text-indicator"><description>Y: no address of the list was in its To or Cc, so once
+      its sender claims it the post waits for a moderator</description></field>
     <field name="tokenHash" type="text-medium"/>
     <field name="forumReviewItemId" type="id"/>
     <field name="statusId" type="id"><description>held, claimed (posted or filed as resultId) or dropped</description></field>

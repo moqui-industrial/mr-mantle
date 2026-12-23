@@ -9,7 +9,8 @@
 // verified, its sender's address kept no longer than its time; only the trusted gateway's Authentication-Results
 // authenticate a sender (RFC 8601: quoted strings, comments, the first result of a method); and mail the gateway marked as
 // spam is held for review, read only in the forum's own inbound account; a reply by a member's reply address or by
-// In-Reply-To to a notice it was mailed is a post in that topic.
+// In-Reply-To to a notice it was mailed is a post in that topic; and a message that does not name the list in To or Cc
+// waits for a moderator, by a setting that is on by default.
 // Spec-local site, category and accounts; the fixture is test/forum/fixtures/list.mbox. Regression suite: these are rules.
 // Run: ./moq test mr-mantle --spec MailingLists
 const lib = ec.resource.script("component://mr-mantle/test/smithy/SmithySpecLib.js")
@@ -789,6 +790,65 @@ feature("a reply to a list's message, by its reply address or by In-Reply-To, is
         viaToken.fromPartyId == "MLS_MEMBER"
         viaReference.rootCommEventId == root
         viaReference.communicationEventId != root
+    }
+})
+
+feature("a message to a list is posted when its To or Cc names an address of the list; any other waits for a moderator", {
+    when() {
+        const to = "dev@" + LISTS
+        // another address of the same list
+        lib.make("mantle.forum.ForumMailRoute", {
+            forumMailRouteId: "MLS_DEV_OLD",
+            siteId: SITE,
+            address: "developers@" + LISTS,
+            contactListId: ids.list,
+            disabled: "N",
+            revision: 1,
+            createdDate: ec.user.nowTimestamp
+        })
+        const sent = (username, marker, shown) => {
+            const from = username.toLowerCase() + "@smithy.test"
+            lib.settled(SITE, username)
+            return lib.run("mantle.forum.DeliveryServices.process#Inbound", {
+                emailMessageId: null,
+                headers: {
+                    "delivered-to": to,
+                    "message-id": "<" + marker + "@mls.test>",
+                    "authentication-results": "gw.example.test; dmarc=pass header.from=smithy.test",
+                    from,
+                    ...shown
+                },
+                fields: {from, subject: marker, toList: [shown.to]},
+                bodyPartList: [{contentType: "text/plain; charset=utf-8", contentText: marker}]
+            }).result
+        }
+        const elsewhere = {to: "Pat <pat@elsewhere.test>"}
+        const named = [
+            sent("MLS_MEMBER", "MLS-NAMED-CASE", {to: "Developers <Dev@" + LISTS.toUpperCase() + ">"}),
+            sent("MLS_MEMBER", "MLS-NAMED-CC", {...elsewhere, cc: "Sam <sam@elsewhere.test>,\r\n Developers <dev@" + LISTS + ">"}),
+            sent("MLS_MEMBER", "MLS-NAMED-ALIAS", {to: "developers@" + LISTS})
+        ]
+        const bcc = sent("MLS_MEMBER", "MLS-UNNAMED-BCC", elsewhere)
+        const owner = sent("MLS_OWNER", "MLS-UNNAMED-OWNER", elsewhere)
+        const setting = withConf("mantle@forum-inbound-addressed-only", "false", () => sent("MLS_MEMBER", "MLS-UNNAMED-OFF", elsewhere))
+        const queue = lib.op("MLS_OWNER", SITE, "findReviews", {contactListId: ids.list}).reviewList
+        const waiting = posts(ids.list).find(post => /MLS-UNNAMED-BCC/.test(post.body))
+        return {
+            named: named.map(result => result.result),
+            bcc,
+            owner: owner.result,
+            setting: setting.result,
+            family: queue.find(review => review.targetId === waiting.communicationEventId)?.reasonFamily
+        }
+    },
+    then({named, bcc, owner, setting, family}) {
+        named == ["posted", "posted", "posted"]
+        bcc.result == "pending"
+        bcc.reason == "The list's address is not in To or Cc"
+        family == "mail-unaddressed"
+        // whoever its sender is
+        owner == "pending"
+        setting == "posted"
     }
 })
 

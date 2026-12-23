@@ -1146,7 +1146,7 @@
         (!!route.contactListId && one(F + "ForumCategory", {contactListId: route.contactListId})?.modeEnumId === "FcmList")
     /* Keeps a message for its sender to claim, files its review item and answers the sender, once a day an address:
        {heldId, notice}; null when the sender has as many waiting as one may, or the address took its day's count. m: siteId, route, sender, senderName,
-       subject, html, messageId. */
+       subject, html, messageId, unaddressed (the message does not name the list). */
     function hold(m) {
         const {siteId, route} = m
         const waiting = find(HELD, {senderAddress: m.sender, statusId: "FhmHeld"}).count()
@@ -1198,6 +1198,7 @@
             subject: m.subject,
             body: m.html,
             messageId: String(m.messageId || "").slice(0, 250),
+            notAddressed: m.unaddressed ? "Y" : "N",
             tokenHash: hash(token),
             forumReviewItemId: reviewId,
             statusId: "FhmHeld",
@@ -1258,6 +1259,7 @@
             contactListId: held.targetRecordId,
             title: String(held.subject || "").replace(/^((re|fwd?|aw):\s*)+/i, "") || "Message by email",
             body: held.body,
+            ...(held.notAddressed === "Y" ? {mailVerdict: {unaddressed: true}} : {}),
             operationId: ("held-" + held.forumHeldMailId).slice(0, 60)
         })
         settle(held, "claimed", out.postId, "Posted by its sender")

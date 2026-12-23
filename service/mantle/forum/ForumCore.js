@@ -63,7 +63,7 @@ const VOCABULARY = {
     reviewStatus: ['Fri', 'pending claimed approved rejected dismissed'],
     reviewReason: [
         'Frr',
-        'flag rule appeal classifier account first-post mail-verdict mail-held',
+        'flag rule appeal classifier account first-post mail-verdict mail-held mail-unaddressed',
     ],
     trustLevel: ['Ftl', 'new basic member regular'],
     sanctionType: ['Fst', 'silence suspend'],
@@ -1941,8 +1941,9 @@ function confirmedParty(partyId) {
    canModerate (the caller moderates the scope: limits and holds do not apply), isPrivate (no first-post hold; rules only
    block or censor, never hold or flag),
    confirmed (true: the caller has checked the address),
-   slowIntervalSeconds and rootCommEventId (a reply in a topic in slow mode), mailVerdict ({spam, reason}), edit (a new
-   revision of a post that is there: no interval, limit or first-post hold).
+   slowIntervalSeconds and rootCommEventId (a reply in a topic in slow mode), mailVerdict ({spam, reason,
+   unaddressed: a message to a list that does not name it, held whoever wrote it}), edit (a new revision of a post that
+   is there: no interval, limit or first-post hold).
    Answers decision ('allow' | 'hold' | 'refuse'), reasonFamily (a hold's), refusal ({kind, reason, message}), body and
    title after censor rules, flag (a review item is due on an allowed post) and memberState (the locked row). */
 function gate(g) {
@@ -2165,16 +2166,20 @@ function gate(g) {
                 pol.firstContributionCount,
         ruleHold = !g.isPrivate && approve && !mod,
         // a private post is held for spam too, with no review item (publishPost, SEC-PFS-83)
-        spam = !!g.mailVerdict?.spam && !mod
-    if (firstPost || ruleHold || spam)
+        spam = !!g.mailVerdict?.spam && !mod,
+        // a moderator's too: that they wrote it does not say they sent it to this list
+        unaddressed = !!g.mailVerdict?.unaddressed
+    if (firstPost || ruleHold || spam || unaddressed)
         return {
             decision: 'hold',
             // what mail the gateway marked as spam is held as that, whatever else would hold it
             reasonFamily: spam
                 ? 'mail-verdict'
-                : firstPost
-                  ? 'first-post'
-                  : 'rule',
+                : unaddressed
+                  ? 'mail-unaddressed'
+                  : firstPost
+                    ? 'first-post'
+                    : 'rule',
             body,
             title,
             flag: false,

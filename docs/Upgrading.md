@@ -4,6 +4,21 @@ The table check adds new tables and columns on start, but never changes a primar
 `docs/Run-Deploy.md`, Upgrading). A Mantle entity whose key changed needs its table rebuilt once on a database made
 before the change. A new database needs nothing.
 
+## Mail to a list that does not name it waits for a moderator (December 2026)
+
+A message to a mailing list whose To and Cc name no address of the list is held for the list's moderators, with a new
+review reason, `FrrMailUnaddressed` (`entity/forum/ForumEntities.xml`), and `ForumHeldMail` has a new field,
+`notAddressed`, which the table check adds. On a site that takes list mail load the seed data once, or such a message fails
+and stays to be retried (Mail settings):
+
+```
+moqui load types=seed
+```
+
+Save each other address a list is written to (an old one, an alias the gateway forwards) as an address of the list. To
+post such mail as before, set `mantle@forum-inbound-addressed-only` to `false` (mr-pass `docs/Deployment.md`, Mailing
+lists).
+
 ## The sales invoice document carries payrollOrigin: reindex it (Big-Reviews1 D-1, December 2026)
 
 The `MantleSalesInvoice` data document (`data/15-seed-initial/SalesDocumentsAndReports.xml`) has a new field,
