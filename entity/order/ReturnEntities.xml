@@ -301,6 +301,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="quantity" type="number-decimal"><description>What was credited, in the order line's unit, as
             OrderItemBilling.quantity is</description></field>
         <field name="amount" type="currency-amount"/>
+        <field name="partAmount" type="currency-amount"><description>What this part of the order line came to when it was
+            credited, without a discount, charge or tax under it, as OrderItemBilling.partAmount is, also where the credit's
+            line has them in its amount; empty in the same cases</description></field>
         <relationship type="one" title="Organization" related="mantle.party.Party">
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" related="mantle.order.return.ReturnItem"/>

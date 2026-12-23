@@ -464,6 +464,12 @@ along with this software (see the LICENSE.md file). If not, see
             order line's unit, also when it bills a shipment, whose quantities are in the product's stock unit. The parts of a
             line add up to the line: a third of a box is 0.333333, 0.333334 and 0.333333.</description></field>
         <field name="amount" type="currency-precise"/>
+        <!-- hemp: mr-mantle:data-statement/Invoice#doj11 -->
+        <field name="partAmount" type="currency-amount"><description>What this part of the order line came to when it was
+            billed, without a discount, charge or tax under it: what the next part of the line is counted from, whatever a
+            person changes on the invoice. Only of a line whose unit is not the product's stock unit. Empty for any other
+            line, for a link made by hand and for one with nothing billed any more: the part is then quantity times amount,
+            rounded.</description></field>
         <relationship type="one" related="mantle.order.OrderItem" short-alias="orderItem">
             <key-map field-name="orderId"/><key-map field-name="orderItemSeqId"/></relationship>
         <relationship type="one" related="mantle.account.invoice.InvoiceItem" short-alias="invoiceItem">

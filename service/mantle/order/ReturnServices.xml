@@ -938,7 +938,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <!-- a settlement links the receipt and the original invoice line; Mantle's own responses leave them -->
                     <service-call name="create#mantle.order.return.ReturnItemBilling" in-map="Object.assign({returnId:returnId,
                             returnItemSeqId:returnItem.returnItemSeqId, invoiceId:returnInvoiceId,
-                            invoiceItemSeqId:retInvItemOut.invoiceItemSeqId, quantity:itemBill.share,
+                            invoiceItemSeqId:retInvItemOut.invoiceItemSeqId, quantity:itemBill.share, partAmount:itemBill.partAmount,
                             amount:settlement ? itemBill.price : itemAmount},
                             settlement ? Object.assign({assetReceiptId:settlement.receipts?.[returnItem.returnItemSeqId],
                                 originalInvoiceId:itemBill.originalInvoiceId,

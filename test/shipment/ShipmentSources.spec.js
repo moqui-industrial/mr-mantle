@@ -112,12 +112,12 @@ feature("two issuances of one order line split the sources once and retain their
     }
 })
 // An order of a product stocked by the piece and sold in another unit, with its stock received.
-function soldIn(quantityUomId, quantity, unitAmount, pieces) {
-    call("mantle.product.AssetServices.receive#Asset", {productId: "SHS_PIECE", quantity: pieces, facilityId,
+function soldIn(quantityUomId, quantity, unitAmount, pieces, {productId = "SHS_PIECE"} = {}) {
+    call("mantle.product.AssetServices.receive#Asset", {productId, quantity: pieces, facilityId,
         ownerPartyId: seller, assetTypeEnumId: "AstTpInventory", receivedDate: ec.user.nowTimestamp})
     const {orderId, orderPartSeqId} = call(order + "create#Order", {vendorPartyId: seller, customerPartyId: "JoeDist", facilityId})
     const key = {orderId, orderPartSeqId}
-    call(order + "create#OrderItem", {...key, productId: "SHS_PIECE", quantity, quantityUomId, unitAmount})
+    call(order + "create#OrderItem", {...key, productId, quantity, quantityUomId, unitAmount})
     call(order + "set#OrderBillingShippingInfo", {...key, shippingPostalContactMechId: "JoeDistAddr",
         carrierPartyId: "_NA_", shipmentMethodEnumId: "ShMthGround"})
     call(order + "place#Order", {orderId})
@@ -236,6 +236,8 @@ feature("a box of three shipped a piece at a time is billed at the price of one 
         // a shipping charge and its discount are billed whole, with the first part
         call("create#mantle.order.OrderItem", {...box, itemTypeEnumId: "ItemShipping", quantity: 1, unitAmount: 6})
         call("create#mantle.order.OrderItem", {...box, parentItemSeqId: "04", itemTypeEnumId: "ItemDiscount", quantity: 1, unitAmount: -1.5})
+        // two cents for three parts
+        call("create#mantle.order.OrderItem", {...box, parentItemSeqId: "01", itemTypeEnumId: "ItemMiscCharge", quantity: 1, unitAmount: 0.02})
         const left = [0, 1, 2].map(() => {
             bill(ship(box, 1))
             const show = "mantle.order.OrderInfoServices."
@@ -261,11 +263,29 @@ feature("a box of three shipped a piece at a time is billed at the price of one 
         sum("01").eq(1)
         sum("02").eq(1)
         boxTotals.length == 3
-        boxTotals.reduce((all, row) => all.add(row), toDecimal(0)).eq(14.5)
+        boxTotals.reduce((all, row) => all.add(row), toDecimal(0)).eq(14.52)
         freight.map(row => toDecimal(row.quantity).multiply(row.amount).toNumber()).sort() == [-1.5, 6]
         again == [10, -1, 1]
         prepaid.length == 1 && toDecimal(prepaid[0].quantity).eq(2)
         toDecimal(prepaidTotals[0]).eq(20)
+    }
+})
+feature("what a person takes off an invoice, or puts on it, is not billed or taken back by the next one", {
+    when() {
+        // of its own, so that a box is of one lot, on one invoice line
+        call("create#mantle.product.Product", {productId: "SHS_LOT", productTypeEnumId: "PtAsset", assetTypeEnumId: "AstTpInventory", amountUomId: "OTH_ea"})
+        const boxOf = key => Object.values(bill(ship(key, 4)).invoiceIdByOrderPartIdMap)[0]
+        return {changed: [[2, 4.5], [2, 5.75], [3, 3], [3, 7]].map(([boxes, amount]) => {
+            const key = soldIn("SHS_bx4", boxes, 5, boxes * 4, {productId: "SHS_LOT"})
+            const made = [boxOf(key)]
+            const {invoiceId, invoiceItemSeqId} = billed(key.orderId)[0]
+            call("update#mantle.account.invoice.InvoiceItem", {invoiceId, invoiceItemSeqId, amount})
+            while (made.length < boxes) made.push(boxOf(key))
+            return made.map(id => toDecimal(rows("mantle.account.invoice.Invoice", {invoiceId: id})[0].invoiceTotal).toNumber())
+        })}
+    },
+    then({changed}) {
+        changed == [[4.5, 5], [5.75, 5], [3, 5, 5], [7, 5, 5]]
     }
 })
 feature("a line of ten partly shipped and then invoiced whole is billed with all of its discount and charges, and only once", {
@@ -299,12 +319,13 @@ feature("two parts of a box invoiced at the same moment come to the price of the
         const box = soldIn("SHS_bx3", 1, 10, 3)
         const [first, ...others] = [ship(box, 1), ship(box, 1), ship(box, 1)]
         bill(first)
+        // the login commits before the work: in one transaction with it, the second would wait there for all of the first
         const made = parallel(2, (threadNum, args) => {
-            ec.user.loginUser("john.doe", "moqui")
+            login("john.doe")
             ec.artifactExecution.disableAuthz()
-            ec.service.sync().name(args.service).parameters({shipmentId: args.others[threadNum], applyPayments: false}).call()
+            call(args.service, {shipmentId: args.others[threadNum], applyPayments: false})
             return ec.message.getErrorsString() || ""
-        }, {service: invoices + "create#SalesShipmentInvoices", others}, {timeout: 30})
+        }, {service: invoices + "create#SalesShipmentInvoices", others}, {timeout: 30, transaction: false})
         return {made, total: total(box.orderId), count: totals(box.orderId).length}
     },
     then({made, total, count}) {
@@ -340,9 +361,12 @@ feature("the parts of a line sold by weight, by an amount for each or by a thirt
             const none = units.due(moved, stands, toDecimal(part)).stock
             return [stands.quantity, money, none].map(value => value.toNumber()).join(" ")
         })
-        return {billed}
+        // a bill of 0.334 of a box at 10.00 for a third of it, and one of a box for its three pieces
+        const part = (quantity, before, share) => lineUnits.amountOf({quantity, amount: 10}, before, share, "USD").toNumber()
+        return {billed, parts: [part(0.334, 0, 0.333333), part(1, 0, 0.333333), part(1, 0.333333, 0.333334), part(1, 0.666667, 0.333333)]}
     },
-    then({billed}) {
+    then({billed, parts}) {
+        parts == [3.34, 3.33, 3.34, 3.33]
         // the third is in the stock unit: each part is rounded on its own
         billed == ["2.5 19.98 0", "2.5 19.98 0", "7.5 59.94 0", "1 10 0"]
     }

@@ -176,9 +176,9 @@ feature("an invoice of two pairs is applied to the order and to the shipment of 
         for (const verb of ["place", "approve"]) call("mantle.order.OrderServices." + verb + "#Order", { orderId: order.orderId })
         const ship = call("mantle.shipment.ShipmentServices.create#OrderPartShipment", { orderId: order.orderId, orderPartSeqId: order.partSeqId, createPackage: true })
         call("mantle.shipment.ShipmentServices.pack#ShipmentProduct", { productId: "IOA_PIECE", quantity: 4, shipmentId: ship.shipmentId, shipmentPackageSeqId: ship.shipmentPackageSeqId })
-        const manual = () => {
+        const manual = (quantity = 2, amount = 8) => {
             const id = newInvoice()
-            call("mantle.account.InvoiceServices.create#InvoiceItem", { invoiceId: id, itemTypeEnumId: "ItemProduct", productId: "IOA_PIECE", quantity: 2, quantityUomId: "IOA_pr", amount: 8 })
+            call("mantle.account.InvoiceServices.create#InvoiceItem", { invoiceId: id, itemTypeEnumId: "ItemProduct", productId: "IOA_PIECE", quantity, quantityUomId: "IOA_pr", amount })
             return id
         }
         const source = () => ec.entity.find("mantle.shipment.ShipmentItemSource").condition("shipmentId", ship.shipmentId).one()
@@ -191,10 +191,19 @@ feature("an invoice of two pairs is applied to the order and to the shipment of 
         call("create#mantle.shipment.ShipmentItemSource", { shipmentId: ship.shipmentId, productId: "IOA_PIECE", quantity: 4 })
         call("mantle.account.InvoiceServices.apply#InvoiceToShipment", { invoiceId: second, shipmentId: ship.shipmentId })
         const applied = ec.entity.find("mantle.shipment.ShipmentItemSource").condition("shipmentId", ship.shipmentId).condition("invoiceId", second).count()
-        return { list: billings(first), ofOrder, issued, applied }
+        // an invoice of 2.15 pairs has more than an order of two
+        const other = placeOrder(2, "IOA_PIECE", "IOA_pr"), more = manual(2.15, 5)
+        ec.message.clearAll()
+        call("mantle.account.InvoiceServices.apply#InvoiceToOrder", { invoiceId: more, orderId: other.orderId })
+        const said = ec.message.getMessagesString()
+        ec.message.clearAll()
+        call("mantle.account.InvoiceServices.cancel#Invoice", { invoiceId: more })
+        return { list: billings(first), ofOrder, issued, applied, said, cancelled: billings(more)[0] }
     },
-    then({ list, ofOrder, issued, applied }) {
-        list.length == 1 && n(list[0].quantity) == 2
+    then({ list, ofOrder, issued, applied, said, cancelled }) {
+        said.includes("partially applied")
+        n(cancelled.quantity) == 0 && cancelled.partAmount == null
+        list.length == 1 && n(list[0].quantity) == 2 && n(list[0].partAmount) == 16
         ofOrder && issued
         applied == 1
     },

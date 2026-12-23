@@ -292,12 +292,22 @@ items) is in the product's stock unit, and an asset's cost is for one stock unit
 from one to the other with the factor of `OrderServices.get#OrderItemStockFactor`: two boxes of four are shipped as eight
 pieces and billed as two. A billed quantity keeps six decimals. A part of a line is counted from the line's start: its
 quantity is what is billed with it less what stands billed before it, and its money is what all of that comes to, rounded
-half up, less what the standing invoices came to. So the parts of a line add up to the line, also after one of them is
+half up, less what the parts before it came to. So the parts of a line add up to the line, also after one of them is
 cancelled and billed again. A box of three at 10.00 shipped by the piece is billed 3.33, 3.34 and 3.33; where the part's
 quantity does not come to that amount, the invoice line has the nearest one that does (0.334) and the billing link the
-part's own (0.333334). `create#SalesShipmentInvoices` and `create#EntireOrderPartInvoice` lock such a line's `OrderItem`
-while they bill it, so two invoices of it made at the same moment are made one after the other. A line in the product's own
-unit, or in a unit with no conversion to it, is billed as moved, with no lock.
+part's own (0.333334).
+
+What a part came to is kept on its billing link (`OrderItemBilling.partAmount`, `ReturnItemBilling.partAmount`), without the
+discounts, charges and tax under the line. The next part is counted from it and not from the invoice, so what a person takes
+off an invoice, or puts on it, is not billed or taken back by the next one. Whatever makes a link of such a line gives it:
+the invoices of a shipment, of an order and of a project's milestone, `apply#InvoiceItemToOrder`, a supplier bill's match and
+the credits of a return. It is empty for a line in the product's own unit, for a link made by hand, whose part is its
+quantity times its amount, rounded, and for one that is cancelled or unapplied. A match that is unapplied gives a link the
+quantity and the `partAmount` it had before.
+
+`create#SalesShipmentInvoices` and `create#EntireOrderPartInvoice` lock such a line's `OrderItem` while they bill it, so two
+invoices of it made at the same moment are made one after the other. A line in the product's own unit, or in a unit with no
+conversion to it, is billed as moved, with no lock.
 
 A discount, charge or tax under a line that does not have the line's quantity is billed with each part as a share of its
 total, in a quantity of 1. What is left of it is therefore counted in money, not in quantity, by the last shipment and by an

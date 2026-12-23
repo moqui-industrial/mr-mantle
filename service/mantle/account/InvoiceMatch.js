@@ -803,9 +803,20 @@ function evaluate(p) {
 function placeMatchHold(scope, comment) {
     return lib.placeHold(scope, "IhrMatchException", comment, {existingOk: true})
 }
-// A billing link for an allocation: the existing link of this bill line to the source is updated (its quantity before
-// kept), else one is created.
-function writeLink(scope, line, source) {
+// What each allocation of the bill's lines comes to, for the billing link of an order line that is converted (LineUnits.js):
+// the parts of a bill line come to its money. Null for any other.
+function partAmounts(scope, sources, lineOf) {
+    const allocated = {}
+    return sources.map(source => {
+        const line = lineOf(source),
+            before = allocated[line.invoiceItemSeqId] || zero()
+        allocated[line.invoiceItemSeqId] = before.add(source.quantity)
+        return source.converted ? lineUnits.amountOf(line, before, source.quantity, scope.currencyUomId) : null
+    })
+}
+// A billing link for an allocation: the existing link of this bill line to the source is updated (its quantity and
+// partAmount before kept), else one is created. A link at another price than the bill line keeps its own.
+function writeLink(scope, line, source, partAmount) {
     const key = {
         invoiceId: scope.invoiceId,
         invoiceItemSeqId: line.invoiceItemSeqId,
@@ -815,10 +826,17 @@ function writeLink(scope, line, source) {
     let link = Array.from(find(OIB, key).forUpdate(true).list()).find(
         row => (row.assetReceiptId || null) === (source.assetReceiptId || null)
     )
-    let previousQuantity = null
+    let previousQuantity = null,
+        previousPartAmount = null
     if (link) {
         previousQuantity = link.quantity ?? 0
-        call("update#" + OIB, {orderItemBillingId: link.orderItemBillingId, quantity: source.quantity})
+        previousPartAmount = link.partAmount
+        const own = dec(previousQuantity).eq(source.quantity) ? link.partAmount : null
+        call("update#" + OIB, {
+            orderItemBillingId: link.orderItemBillingId,
+            quantity: source.quantity,
+            partAmount: dec(link.amount).eq(dec(line.amount)) ? partAmount : own
+        })
     } else
         link = call(
             "create#" + OIB,
@@ -826,10 +844,11 @@ function writeLink(scope, line, source) {
                 assetReceiptId: source.assetReceiptId,
                 shipmentId: source.shipmentId,
                 quantity: source.quantity,
-                amount: line.amount
+                amount: line.amount,
+                partAmount
             })
         )
-    return {orderItemBillingId: link.orderItemBillingId, previousQuantity}
+    return {orderItemBillingId: link.orderItemBillingId, previousQuantity, previousPartAmount}
 }
 // The billing links with a quantity of a receipt.
 function receiptLinks(assetReceiptId) {
@@ -988,14 +1007,17 @@ function apply(p) {
     let seq = 0
     const nextSeq = () => String(++seq).padStart(5, "0")
     // the links first, then the receipts they cover, then the lines
-    const written = evaluated.sources.map(source => writeLink(scope, lines[source.invoiceItemSeqId], source))
+    const amounts = partAmounts(scope, evaluated.sources, source => lines[source.invoiceItemSeqId])
+    const written = evaluated.sources.map((source, index) =>
+        writeLink(scope, lines[source.invoiceItemSeqId], source, amounts[index])
+    )
     // a link of a matched line that the match leaves out is set to zero, kept on a line so unapply restores it
     const matchedKeys = new Set(evaluated.sources.map(row => row.key))
     const zeroed = []
     for (const link of Array.from(find(OIB, {invoiceId: scope.invoiceId}).condition("quantity", "greater", 0).list())) {
         if (!evaluated.sources.some(row => row.invoiceItemSeqId === link.invoiceItemSeqId)) continue
         if (matchedKeys.has(sourceKey(link))) continue
-        call("update#" + OIB, {orderItemBillingId: link.orderItemBillingId, quantity: 0})
+        call("update#" + OIB, {orderItemBillingId: link.orderItemBillingId, quantity: 0, partAmount: null})
         zeroed.push(link)
     }
     const covered = {}
@@ -1029,6 +1051,7 @@ function apply(p) {
             quantity: 0,
             orderItemBillingId: link.orderItemBillingId,
             previousQuantity: link.quantity,
+            previousPartAmount: link.partAmount,
             receiptLinked: "N"
         })
     // the bill lines' own exceptions (no source, unmatched quantity)
@@ -1072,13 +1095,17 @@ function apply(p) {
 }
 const lineExceptionCodes = ["MeNoSource", "MeQuantityVariance"]
 // Reverse a match's billing links: a link it created goes to zero (as Mantle's unapply#InvoiceItemFromOrder does), one it
-// updated or zeroed gets its quantity back; then each receipt it touched names a bill still linked to it, or none, and
-// one that is covered again by a restored link names this bill.
+// updated or zeroed gets its quantity and partAmount back; then each receipt it touched names a bill still linked to it, or
+// none, and one that is covered again by a restored link names this bill.
 function reverseLinks(invoiceId, lines) {
     const receipts = {}
     for (const line of lines) {
         if (line.orderItemBillingId)
-            call("update#" + OIB, {orderItemBillingId: line.orderItemBillingId, quantity: line.previousQuantity ?? 0})
+            call("update#" + OIB, {
+                orderItemBillingId: line.orderItemBillingId,
+                quantity: line.previousQuantity ?? 0,
+                partAmount: line.previousPartAmount
+            })
         if (line.assetReceiptId && line.orderItemBillingId) {
             const restored = dec(line.previousQuantity).compare(0) > 0
             if (!receipts[line.assetReceiptId] || restored) receipts[line.assetReceiptId] = restored ? line : null
@@ -1377,6 +1404,7 @@ function lineEvidence(scope, line) {
                           ).assetReceiptId
                         : null),
                 quantity: dec(row.quantity),
+                partAmount: row.partAmount,
                 orderItemBillingId: row.orderItemBillingId
             })),
             unexplained: quantity.subtract(linked)
@@ -1407,6 +1435,7 @@ function lineEvidence(scope, line) {
                 orderItemSeqId: receipt.orderItemSeqId,
                 assetReceiptId: receipt.assetReceiptId,
                 shipmentId: receipt.shipmentId,
+                converted: units.converted,
                 quantity: take
             })
             remaining = remaining.subtract(take)
@@ -1532,10 +1561,15 @@ function applyLegacyBill(p) {
                 exceptionText: row.text
             })
         if (row.result !== "link") continue
-        for (const link of row.links) {
+        const amounts = partAmounts(scope, row.links, () => line)
+        for (const [index, link] of row.links.entries()) {
             const written = link.orderItemBillingId
-                ? {orderItemBillingId: link.orderItemBillingId, previousQuantity: link.quantity}
-                : writeLink(scope, line, link)
+                ? {
+                    orderItemBillingId: link.orderItemBillingId,
+                    previousQuantity: link.quantity,
+                    previousPartAmount: link.partAmount
+                }
+                : writeLink(scope, line, link, amounts[index])
             const receiptLinked = link.assetReceiptId
                 ? coverReceipt(link.assetReceiptId, scope.invoiceId, line.invoiceItemSeqId)
                 : "N"
@@ -1555,6 +1589,7 @@ function applyLegacyBill(p) {
                 invoiceMatchPolicyId,
                 orderItemBillingId: written.orderItemBillingId,
                 previousQuantity: written.previousQuantity,
+                previousPartAmount: written.previousPartAmount,
                 receiptLinked
             })
         }

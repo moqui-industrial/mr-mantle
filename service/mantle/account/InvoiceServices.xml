@@ -1220,7 +1220,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <!-- now create OrderItemBilling with shipmentId if available -->
                     <service-call name="create#mantle.order.OrderItemBilling"
                             in-map="Object.assign({}, oibBaseMap, {invoiceId:invoiceId, invoiceItemSeqId:orderItem.orderItemSeqId,
-                                amount:bill.price, quantity:bill.share, shipmentId:curShipmentId})"/>
+                                amount:bill.price, quantity:bill.share, partAmount:bill.partAmount, shipmentId:curShipmentId})"/>
                 </if>
             </iterate>
 
@@ -1390,7 +1390,7 @@ along with this software (see the LICENSE.md file). If not, see
                                     in-map="{orderId:orderItem.orderId, orderItemSeqId:orderItem.orderItemSeqId,
                                         invoiceId:invoiceId, invoiceItemSeqId:iiOut.invoiceItemSeqId,
                                         assetIssuanceId:assetIssuance.assetIssuanceId, shipmentId:shipmentId,
-                                        amount:orderItem.unitAmount, quantity:bill.share}"/>
+                                        amount:orderItem.unitAmount, quantity:bill.share, partAmount:bill.partAmount}"/>
 
                             <!-- set invoiceId and invoiceItemSeqId on AssetIssuance -->
                             <set field="assetIssuance.invoiceId" from="invoiceId"/>
@@ -1461,7 +1461,7 @@ along with this software (see the LICENSE.md file). If not, see
                                     in-map="{orderId:orderItem.orderId, orderItemSeqId:orderItem.orderItemSeqId,
                                         invoiceId:invoiceId, invoiceItemSeqId:iiOut.invoiceItemSeqId,
                                         assetReceiptId:assetReceipt.assetReceiptId, shipmentId:shipmentId,
-                                        amount:orderItem.unitAmount, quantity:bill.share}"/>
+                                        amount:orderItem.unitAmount, quantity:bill.share, partAmount:bill.partAmount}"/>
                             <!-- set invoiceId and invoiceItemSeqId on AssetReceipt -->
                             <set field="assetReceipt.invoiceId" from="invoiceId"/>
                             <set field="assetReceipt.invoiceItemSeqId" from="iiOut.invoiceItemSeqId"/>
@@ -1509,7 +1509,8 @@ along with this software (see the LICENSE.md file). If not, see
                         <service-call name="create#mantle.order.OrderItemBilling"
                                 in-map="{orderId:orderItem.orderId, orderItemSeqId:orderItem.orderItemSeqId,
                                     invoiceId:invoiceId, invoiceItemSeqId:mainIiOut.invoiceItemSeqId,
-                                    shipmentId:shipmentId, amount:orderItem.unitAmount, quantity:bill.share}"/>
+                                    shipmentId:shipmentId, amount:orderItem.unitAmount, quantity:bill.share,
+                                    partAmount:bill.partAmount}"/>
                         <!-- update ShipmentItemSource -->
                         <if condition="shipmentItemSource.invoiceItemSeqId"><then>
                             <!-- will have to split the ShipmentItemSource -->
@@ -1555,18 +1556,19 @@ along with this software (see the LICENSE.md file). If not, see
                         <set field="childQty" from="toDecimal(childOrderItem.quantity != null ? childOrderItem.quantity : 1).multiply(toDecimal(childOrderItem.selectedAmount ?? 0).isZero() ? 1 : childOrderItem.selectedAmount)"/>
                         <set field="childQuantityNotBilled" from="childQty.subtract(childBilledQuantity)"/>
                         <set field="childTotal" from="ec.l10n.roundCurrency(childQty.multiply(childOrderItem.unitAmount ?? 0), orderHeader?.currencyUomId || null)"/>
-                        <set field="childTotalNotBilled" from="childTotal.subtract(childBilledTotal)"/>
+                        <!-- a charge for each of a converted line is billed in parts as the line is (LineUnits.js) -->
+                        <set field="childStanding" from="childQty.compare(orderItemQty) != 0 ? null :
+                                units.standing(units.converted ? childOrderItem.billings : null, orderHeader?.currencyUomId)"/>
+                        <set field="childTotalNotBilled" from="childTotal.subtract(childStanding?.money ?? childBilledTotal)"/>
 
                         <!-- only need to if total not billed != 0.0 (total can be positive or negative because unitAmount can be negative) -->
                         <if condition="!childTotalNotBilled.isZero()">
                             <!-- if child qty == parent qty then handle by quantity, otherwise prorate by total -->
                             <set field="childQtyToBill" from="toDecimal(0)"/>
                             <set field="childAmountToBill" from="toDecimal(0)"/>
-                            <set field="childShare" from="null"/>
-                            <if condition="childQty.compare(orderItemQty) == 0"><then>
-                                <set field="childBill" from="billing.whole(units.standing(units.converted ? childOrderItem.billings : null,
-                                        orderHeader?.currencyUomId), childOrderItem.unitAmount, orderHeader?.currencyUomId)"/>
-                                <set field="childShare" from="childBill.share"/>
+                            <set field="childBill" from="null"/>
+                            <if condition="childStanding"><then>
+                                <set field="childBill" from="billing.whole(childStanding, childOrderItem.unitAmount, orderHeader?.currencyUomId)"/>
                                 <set field="childQtyToBill" from="childBill.quantity"/>
                                 <set field="childAmountToBill" from="childBill.amount"/>
                             </then><else>
@@ -1589,7 +1591,8 @@ along with this software (see the LICENSE.md file). If not, see
                             <service-call name="create#mantle.order.OrderItemBilling"
                                     in-map="{orderId:childOrderItem.orderId, orderItemSeqId:childOrderItem.orderItemSeqId,
                                         invoiceId:invoiceId, invoiceItemSeqId:childIiOut.invoiceItemSeqId,
-                                        shipmentId:shipmentId, amount:childAmountToBill, quantity:childShare ?? childQtyToBill}"/>
+                                        shipmentId:shipmentId, amount:childBill ? childOrderItem.unitAmount : childAmountToBill,
+                                        quantity:childBill?.share ?? childQtyToBill, partAmount:childBill?.partAmount}"/>
                         </if>
                     </iterate>
                 </if>
@@ -2033,8 +2036,9 @@ along with this software (see the LICENSE.md file). If not, see
                         percentage: share.percent}).call()
                     const lineTotal = toDecimal(share.lineTotal)
                     const quantity = lineTotal.isZero() ? toDecimal(0) : toDecimal(item?.quantity ?? 1).multiply(share.amount).divide(lineTotal).setScale(6, 'HALF_UP')
+                    const converted = ec.resource.script('component://mr-mantle/service/mantle/order/LineUnits.js').of(item).converted
                     ec.service.sync().name('create#mantle.order.OrderItemBilling').parameters({orderId: share.orderId, orderItemSeqId: share.orderItemSeqId, invoiceId: invoiceId,
-                        invoiceItemSeqId: seqId, quantity: quantity, amount: item?.unitAmount ?? share.amount}).call()
+                        invoiceItemSeqId: seqId, quantity: quantity, amount: item?.unitAmount ?? share.amount, partAmount: converted ? share.amount : null}).call()
                     if (ec.message.hasError()) return
                     invoiceItemCreatedCount++
                     amount = amount.add(share.amount)
@@ -2607,12 +2611,14 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="invoiceId"/></entity-find>
             <iterate list="oibList" entry="oib">
                 <set field="oib.quantity" from="toDecimal(0)"/>
+                <set field="oib.partAmount" from="null"/>
                 <entity-update value-field="oib"/>
             </iterate>
             <entity-find entity-name="mantle.order.return.ReturnItemBilling" list="ribList">
                 <econdition field-name="invoiceId"/></entity-find>
             <iterate list="ribList" entry="rib">
                 <set field="rib.quantity" from="toDecimal(0)"/>
+                <set field="rib.partAmount" from="null"/>
                 <entity-update value-field="rib"/>
             </iterate>
             <entity-find entity-name="mantle.work.effort.WorkEffortBilling" list="webList">
@@ -2975,6 +2981,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <!-- finally create OrderItemBilling -->
                 <service-call name="create#mantle.order.OrderItemBilling" in-map="{orderId:orderId, orderItemSeqId:orderItem.orderItemSeqId,
                         invoiceId:invoiceId, invoiceItemSeqId:invoiceItemSeqId, quantity:quantityToBill, amount:invoiceItem.amount,
+                        partAmount:units.converted ? lineUnits.amountOf(invoiceItem, invoiceQtyOrig.subtract(invoiceQtyRemaining),
+                            quantityToBill, invoice.currencyUomId) : null,
                         shipmentId:curShipmentId, assetReceiptId:curAssetReceiptId, assetIssuanceId:curAssetIssuanceId}"/>
                 <set field="invoiceQtyRemaining" from="invoiceQtyRemaining.subtract(quantityToBill)"/>
                 <!-- the quantity of a part of a line may be rounded to its money (LineUnits.js) -->
@@ -3001,6 +3009,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="orderItemBilling?.invoiceId != invoiceId"><return error="true" message="Invoice ID did not match, not unapplying"/></if>
 
             <set field="orderItemBilling.quantity" from="toDecimal(0)"/>
+            <set field="orderItemBilling.partAmount" from="null"/>
             <entity-update value-field="orderItemBilling"/>
         </actions>
     </service>

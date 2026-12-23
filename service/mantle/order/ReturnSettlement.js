@@ -351,12 +351,18 @@ function originalsOf(units, billings, credits, currencyUomId) {
     }
     const named = row => originals.some(line => names(row, line))
     for (const row of [...credits.filter(named), ...credits.filter(row => !named(row))]) {
-        let left = dec(row.quantity)
+        let left = dec(row.quantity),
+            money = row.partAmount
         for (const line of [...originals.filter(own => names(row, own)), ...originals.filter(other => !names(row, other))]) {
             const taken = min(left, line.quantity.subtract(sum(line.credits, "quantity")))
             if (taken.compare(0) <= 0) continue
-            line.credits.push(taken.eq(dec(row.quantity)) ? row : {quantity: taken, amount: row.amount})
+            // the last of it is what is left of its money
+            const partAmount = money == null || taken.eq(left)
+                ? money
+                : ec.l10n.roundCurrency(taken.multiply(dec(row.amount)), currencyUomId)
+            line.credits.push({quantity: taken, amount: row.amount, partAmount})
             left = left.subtract(taken)
+            money = money == null ? null : dec(money).subtract(partAmount)
         }
     }
     return originals.map(({invoiceId, invoiceItemSeqId, quantity, price, rounding, credits: own}) =>
@@ -1099,6 +1105,7 @@ function supplierCredits(out, planned, billingFields, result) {
                         assetReceiptId: line.assetReceiptId,
                         quantity: part.share,
                         amount: part.price,
+                        partAmount: part.partAmount,
                         originalInvoiceId: part.originalInvoiceId,
                         originalInvoiceItemSeqId: part.originalInvoiceItemSeqId
                     },
