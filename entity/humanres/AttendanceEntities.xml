@@ -33,6 +33,7 @@ along with this software (see the LICENSE.md file). If not, see
     PIN (follow-up 4); every refusal at a device is a KioskAttempt, which slows the device's next
     proofs and, in a burst, tells the employer's HR (KioskDeviceNotice, at most hourly); attempts are kept 90 days. Written only by
     KioskIdentity.js and Attendance.js's kiosk punch. -->
+    <!-- hemp: mr-mantle:data-statement/WorkedTime#dbd2n -->
     <entity entity-name="AttendancePunch" package="mantle.humanres.attendance" cache="never">
         <description>A raw attendance event of an employment: in or out at an instant (punchDate), the zone it was read in and its
             local time as the source gave it, its source (AttendanceSource: the person's own clock, a device file, the kiosk), the
@@ -48,6 +49,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="punchDate" type="date-time"/>
         <field name="timeZone" type="text-short"><description>The IANA zone the time was read in</description></field>
         <field name="localTimeText" type="text-short"><description>The local time as the source gave it</description></field>
+        <!-- hemp: mr-mantle:data-statement/WorkedTime#dbd2n -->
         <field name="sourceEnumId" type="id"><description>AttendanceSource</description></field>
         <field name="sourceSystem" type="text-medium"><description>The device or system that recorded it (a file's source)</description></field>
         <field name="externalKey" type="text-medium"><description>The source's own identity of the event, when it has one</description></field>
@@ -94,6 +96,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/WorkedTime#dbd2n -->
     <entity entity-name="AttendanceDay" package="mantle.humanres.attendance" cache="never">
         <description>An employment's day of attendance, one a day (attendanceDay in the zone of the employment's working schedule,
             else the recorder's, timeZone): what its punches say, refreshed as they come (the first in, the last out, how many, the
@@ -110,6 +113,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="lastOutDate" type="date-time"/>
         <field name="punchCount" type="number-integer"/>
         <field name="punchedMinutes" type="number-integer"><description>The minutes between the day's paired punches</description></field>
+        <!-- hemp: mr-mantle:data-statement/WorkedTime#dbd2n -->
         <field name="workedMinutes" type="number-integer"><description>The day's minutes: the approved correction's, else the
             punches'</description></field>
         <field name="flagsText" type="text-medium"><description>What the punches lack, comma separated: MISSING_OUT, MISSING_IN, REPEATED</description></field>
@@ -139,6 +143,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/WorkedTime#dxkgf -->
     <entity entity-name="AttendanceCorrection" package="mantle.humanres.attendance" cache="never">
         <description>A correction of an employment's day: the intervals worked that day (AttendanceCorrectionInterval), their
             minutes, the reason, who asked and when, and its state (AttendanceCorrectionStatus: waiting for approval, approved,
@@ -153,6 +158,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="attendanceDay" type="date"/>
         <field name="statusId" type="id"><description>AttendanceCorrectionStatus</description></field>
         <field name="workedMinutes" type="number-integer"/>
+        <!-- hemp: mr-mantle:data-statement/WorkedTime#dxkgf -->
         <field name="reason" type="text-medium"/>
         <field name="requestedByUserId" type="id"/>
         <field name="requestedDate" type="date-time"/>
@@ -183,6 +189,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/WorkedTime#dxkgf -->
     <entity entity-name="AttendanceCorrectionInterval" package="mantle.humanres.attendance" cache="never">
         <description>An interval worked on a corrected day, fromDate to thruDate (an interval may end the next day: an overnight
             shift counts on the day it starts).</description>

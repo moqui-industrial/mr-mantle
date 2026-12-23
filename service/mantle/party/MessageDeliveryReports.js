@@ -22,6 +22,7 @@
  *   five tries), and the rest go on.
  * Internal: the intake runs as the system; nothing here is remote.
  */
+// hemp: mr-mantle:process/DeliverMessage
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const suppressions = ec.resource.script("component://mr-mantle/service/mantle/party/MessageSuppressions.js")
 const {find, one, call, ms} = lib

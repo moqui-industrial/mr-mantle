@@ -23,6 +23,7 @@
       <script>result = ec.resource.script("component://mr-mantle/service/mantle/forum/Forum.js").execute("createSite", input)</script>
     </actions>
   </service>
+  <!-- hemp: mr-mantle:process/PublishSitePages -->
   <service verb="update" noun="Site" authenticate="anonymous-all" allow-remote="false">
     <in-parameters>
       <parameter name="input" type="Map"/>
@@ -45,6 +46,7 @@
       <script>result = ec.resource.script("component://mr-mantle/service/mantle/forum/Forum.js").execute("getMembership", input)</script>
     </actions>
   </service>
+  <!-- hemp: mr-mantle:process/JoinSite -->
   <service verb="join" noun="Site" authenticate="anonymous-all" allow-remote="false">
     <in-parameters>
       <parameter name="input" type="Map"/>
@@ -67,6 +69,7 @@
       <script>result = ec.resource.script("component://mr-mantle/service/mantle/forum/Forum.js").execute("leaveSite", input)</script>
     </actions>
   </service>
+  <!-- hemp: mr-mantle:process/JoinSite -->
   <service verb="set" noun="Membership" authenticate="anonymous-all" allow-remote="false">
     <in-parameters>
       <parameter name="input" type="Map"/>
@@ -78,6 +81,7 @@
       <script>result = ec.resource.script("component://mr-mantle/service/mantle/forum/Forum.js").execute("setMembership", input)</script>
     </actions>
   </service>
+  <!-- hemp: mr-mantle:process/JoinSite -->
   <service verb="set" noun="SiteRole" authenticate="anonymous-all" allow-remote="false">
     <in-parameters>
       <parameter name="input" type="Map"/>
@@ -122,6 +126,7 @@
       <script>result = ec.resource.script("component://mr-mantle/service/mantle/forum/Forum.js").execute("getProfile", input)</script>
     </actions>
   </service>
+  <!-- hemp: mr-mantle:process/PublishSitePages -->
   <service verb="get" noun="SitePage" authenticate="anonymous-all" allow-remote="false">
     <description>A site's public page. The Forum's guidelines and about pages by their role, as before (Forum.js); Commerce's
       pages (impl-commerce P4, SitePages.js) by sitePageId, by a policy role (delivery, returns, privacy, terms) or by
@@ -142,6 +147,7 @@
       ]]></script>
     </actions>
   </service>
+  <!-- hemp: mr-mantle:process/PublishSitePages -->
   <service verb="check" noun="Readiness" authenticate="anonymous-all" allow-remote="false">
     <in-parameters>
       <parameter name="input" type="Map"/>
@@ -153,6 +159,7 @@
       <script>result = ec.resource.script("component://mr-mantle/service/mantle/forum/Forum.js").execute("checkReadiness", input)</script>
     </actions>
   </service>
+  <!-- hemp: mr-mantle:process/PublishSitePages -->
   <service verb="store" noun="Mounts" authenticate="anonymous-all" allow-remote="false">
     <in-parameters>
       <parameter name="input" type="Map"/>
@@ -164,6 +171,7 @@
       <script>result = ec.resource.script("component://mr-mantle/service/mantle/forum/Forum.js").execute("storeMounts", input)</script>
     </actions>
   </service>
+  <!-- hemp: mr-mantle:process/JoinSite -->
   <service verb="update" noun="MembershipPolicy" authenticate="anonymous-all" allow-remote="false">
     <in-parameters>
       <parameter name="input" type="Map"/>
@@ -175,6 +183,7 @@
       <script>result = ec.resource.script("component://mr-mantle/service/mantle/forum/Forum.js").execute("updateMembershipPolicy", input)</script>
     </actions>
   </service>
+  <!-- hemp: mr-mantle:process/JoinSite -->
   <service verb="create" noun="Invitation" authenticate="anonymous-all" allow-remote="false">
     <in-parameters>
       <parameter name="input" type="Map"/>
@@ -197,6 +206,7 @@
       <script>result = ec.resource.script("component://mr-mantle/service/mantle/forum/Forum.js").execute("inspectInvitation", input)</script>
     </actions>
   </service>
+  <!-- hemp: mr-mantle:process/JoinSite -->
   <service verb="redeem" noun="Invitation" authenticate="anonymous-all" allow-remote="false">
     <in-parameters>
       <parameter name="input" type="Map"/>
@@ -230,6 +240,7 @@
       <script>result = ec.resource.script("component://mr-mantle/service/mantle/forum/Forum.js").execute("getSiteInfo", input || {})</script>
     </actions>
   </service>
+  <!-- hemp: mr-mantle:process/PublishSitePages -->
   <service verb="publish" noun="SitePage" authenticate="anonymous-all" allow-remote="false">
     <in-parameters>
       <parameter name="input" type="Map"/>
@@ -243,6 +254,7 @@
       <script>result=ec.resource.script(input?.sitePageId ? 'component://mr-mantle/service/mantle/public/SitePages.js' : 'component://mr-mantle/service/mantle/forum/Forum.js').execute('publishSitePage',input || {})</script>
     </actions>
   </service>
+  <!-- hemp: mr-mantle:process/GrantSubscription -->
   <service verb="set" noun="AccessGrant" authenticate="anonymous-all" allow-remote="false">
     <in-parameters>
       <parameter name="input" type="Map"/>
@@ -276,6 +288,7 @@
       <script>result=ec.resource.script('component://mr-mantle/service/mantle/forum/Forum.js').execute('findAccessGrants',input || {})</script>
     </actions>
   </service>
+  <!-- hemp: mr-mantle:process/GrantSubscription -->
   <service verb="store" noun="SubscriptionBinding" authenticate="anonymous-all" allow-remote="false">
     <in-parameters>
       <parameter name="input" type="Map"/>
@@ -327,6 +340,7 @@
       <script>result = ec.resource.script("component://mr-mantle/service/mantle/public/SitePages.js").execute("getSiteNavigation", input || {})</script>
     </actions>
   </service>
+  <!-- hemp: mr-mantle:process/PublishSitePages -->
   <service verb="resolve" noun="SiteRedirect" authenticate="anonymous-all" allow-remote="false">
     <description>A published site's live redirect of a path (input.path): its destination's url now, permanent and the
       status (301 or 302); NotFound when there is none, or its destination is not public now.</description>

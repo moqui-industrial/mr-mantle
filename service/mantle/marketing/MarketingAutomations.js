@@ -51,6 +51,7 @@
 //   participant's name and whole address for an audience reader only (masked otherwise); stop#Enrollment for a dispatcher or an
 //   audience editor.
 // Refusals carry reason codes (EntityLib.js denied).
+// hemp: mr-mantle:process/RunAutomation
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
 const marketingAccess = ec.resource.script("component://mr-mantle/service/mantle/marketing/MarketingAccess.js")

@@ -171,6 +171,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/PublishPayRules -->
     <service verb="store" noun="Component" allow-remote="false">
         <description>A new pay component of an employer in scope (componentCode, a name a formula may use, unique in the employer;
             componentName; componentKindEnumId: earning, deduction, employer contribution or statistical), or a component's new name,
@@ -233,6 +234,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/PublishPayRules -->
     <service verb="store" noun="ComponentExample" allow-remote="false">
         <description>A named example of a component's draft term (payrollComponentTermId, else the draft): added, changed
             (payrollComponentExampleId) or removed (remove), at the component's revision. inputValues gives each name the formula
@@ -262,6 +264,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/PublishPayRules -->
     <service verb="preview" noun="Component" allow-remote="false">
         <description>A component's term (payrollComponentTermId, else the draft, else the one in effect) computed for each of its
             examples beside the amount expected (actual amount, whether it matches, the explanation: the formula with the values
@@ -293,6 +296,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/PublishPayRules -->
     <service verb="publish" noun="Component" allow-remote="false">
         <description>A component's draft term asked to be published from its date (or fromDate, which the term then takes), with a
             reason, at the revision read: checked as it would be published, then a People approval of kind PakPayrollConfig asked
@@ -331,6 +335,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/PublishPayRules -->
     <service verb="decide" noun="Publication" allow-remote="false">
         <description>A decision of the waiting request to publish a component's draft term (payrollComponentId, else
             payrollComponentTermId's) or a structure's draft lines (payrollStructureId), by an approver of its step who reads the
@@ -455,6 +460,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/PublishPayRules -->
     <service verb="store" noun="Structure" allow-remote="false">
         <description>A new pay structure of an employer in scope (structureName, currencyUomId: required, never assumed,
             payBasisEnumId), a copy of one (copyFromStructureId: a new structure of the same employer with the source's current lines
@@ -522,6 +528,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/PublishPayRules -->
     <service verb="preview" noun="Structure" allow-remote="false">
         <description>A sample gross to net of a structure on asOfDate, its draft lines and its components' draft terms included so
             it is seen before it is published: each component computed in dependency order from the sample inputValues, the
@@ -564,6 +571,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/PublishPayRules -->
     <service verb="publish" noun="Structure" allow-remote="false">
         <description>A structure's draft lines asked to be published, each from its own date or the publishing date (fromDate,
             now when empty), with a reason, at the revision read: checked as they would be published, then a People approval of
@@ -645,6 +653,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/PublishPayRules -->
     <service verb="store" noun="Group" allow-remote="false">
         <description>A new pay group of an employer in scope, or a group's changes (or its end) at the revision read, its policy
             fields audited with the reason. Nothing is assumed: currencyUomId, timePeriodTypeId (a Payroll month, semi-month,
@@ -740,6 +749,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="revision" from="out.revision"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/PublishPayRules -->
     <service verb="prepare" noun="Periods" allow-remote="false">
         <description>A pay group's next periodCount periods (1 to 24), after the last prepared one or from its first period's
             start: each Mantle's TimePeriod of the employer and the group's frequency (create#TimePeriod: made once, shared by the
@@ -814,6 +824,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/PublishPayRules -->
     <service verb="assign" noun="PayStructure" allow-remote="false">
         <description>Employments put on a pay structure and a pay group from fromDate (today when empty) through thruDate (open when
             empty): those named (partyRelationshipIds, or one partyRelationshipId; at most 500), each in its own transaction under

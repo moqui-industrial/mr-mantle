@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Hold and release an order" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/ManageOrders#a2pb2"/>
+    <link type="designs" ref="story/ManageOrders#acpj5"/>
+    <link type="designs" ref="story/ManageOrders#asmd1"/>
+    <link type="implements" artifact="service:mantle.order.OrderServices.hold#Order"/>
+    <link type="implements" artifact="service:mantle.order.OrderServices.release#OrderHold"/>
+    <trigger>Something must be settled before an order goes on: credit, a change, a purchase, a payment, or what a
+        person says.</trigger>
+    <step id="tgkw6"><text>Record the reason, who gave it, and the status the order comes back to.</text></step>
+    <step id="tcytu"><text>Set the order on hold. Its reservations stay, and no new shipment is made for
+        it.</text></step>
+    <step id="tsem2"><text>End a reason when it is settled, with a comment.</text></step>
+    <step id="ta1ph"><text>Bring the order back to where it was when no other reason is open.</text></step>
+</process-outline>

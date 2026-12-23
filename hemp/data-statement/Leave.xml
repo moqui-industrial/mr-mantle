@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<data-concept title="What is recorded of leave" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <statement id="d506n">
+        <text>A leave policy is of one organization for one kind of leave, paid or not, in hours or days.</text>
+        <link type="designs" ref="story/TakeLeave#am980"/>
+        <link type="implements" artifact="entity:mantle.humanres.leave.LeavePolicy"/>
+        <link type="implements" artifact="field:mantle.humanres.leave.LeavePolicy.leaveTypeEnumId"/>
+        <link type="implements" artifact="field:mantle.humanres.leave.LeavePolicy.isPaid"/>
+        <link type="implements" artifact="field:mantle.humanres.leave.LeavePolicy.unitEnumId"/>
+    </statement>
+    <statement id="decus">
+        <text>Its rules say how much is earned after how many months of service, up to what balance, and what may be
+            carried into the next year.</text>
+        <link type="designs" ref="story/TakeLeave#am980"/>
+        <link type="designs" ref="story/BusinessByTheClock#aneqp"/>
+        <link type="implements" artifact="entity:mantle.humanres.leave.LeaveAccrualRule"/>
+        <link type="implements" artifact="field:mantle.humanres.leave.LeaveAccrualRule.serviceMonthsFrom"/>
+        <link type="implements" artifact="field:mantle.humanres.leave.LeaveAccrualRule.capAmount"/>
+        <link type="implements" artifact="field:mantle.humanres.leave.LeaveAccrualRule.carryLimit"/>
+    </statement>
+    <statement id="dx2sa">
+        <text>The balance is the sum of what was earned, granted, taken, given back and expired; none of these is
+            changed later.</text>
+        <link type="designs" ref="story/TakeLeave#a09go"/>
+        <link type="designs" ref="story/TakeLeave#acu12"/>
+        <link type="implements" artifact="entity:mantle.humanres.leave.LeaveLedgerEntry"/>
+        <link type="implements" artifact="field:mantle.humanres.leave.LeaveLedgerEntry.entryTypeEnumId"/>
+        <link type="implements" artifact="field:mantle.humanres.leave.LeaveLedgerEntry.amount"/>
+    </statement>
+    <statement id="dqrqc">
+        <text>A request is for one or more stretches of days or parts of a day, and keeps what it takes from the
+            balance.</text>
+        <link type="designs" ref="story/TakeLeave#abdqu"/>
+        <link type="implements" artifact="entity:mantle.humanres.leave.LeaveRequest"/>
+        <link type="implements" artifact="entity:mantle.humanres.leave.LeaveRequestSegment"/>
+        <link type="implements" artifact="field:mantle.humanres.leave.LeaveRequest.chargedAmount"/>
+    </statement>
+    <statement id="duzrn">
+        <text>Days can be kept free of leave for an organization or a department.</text>
+        <link type="designs" ref="story/TakeLeave#atxax"/>
+        <link type="implements" artifact="entity:mantle.humanres.leave.LeaveBlockedInterval"/>
+        <link type="implements" artifact="field:mantle.humanres.leave.LeaveBlockedInterval.departmentPartyId"/>
+    </statement>
+</data-concept>

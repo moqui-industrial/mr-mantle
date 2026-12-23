@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Approve an order" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>Without a person where nothing stands against it, otherwise by one.</description>
+    <link type="designs" ref="story/ManageOrders#aqxjt"/>
+    <link type="designs" ref="story/ManageOrders#asi4k"/>
+    <link type="designs" ref="story/ManageOrders#a5hay"/>
+    <link type="designs" ref="story/ManageOrders#asmd1"/>
+    <link type="implements" artifact="service:mantle.order.OrderServices.autoApprove#Order"/>
+    <link type="implements" artifact="service:mantle.order.OrderServices.autoApprove#OrdersDelayed"/>
+    <link type="implements" artifact="service:mantle.order.OrderServices.approve#Order"/>
+    <link type="implements" artifact="service:mantle.order.OrderInfoServices.check#OrderPreApprove"/>
+    <link type="implements" artifact="seca:component://mr-mantle/service/SalesApproval.secas.xml#OrderPreApproveSales"/>
+    <link type="implements" artifact="seca:component://mr-mantle/service/Purchase.secas.xml#OrderPreApprovePurchase"/>
+    <link type="implements" artifact="seca:component://mr-mantle/service/Edi.secas.xml#EdiOrderDecidedRecordAck"/>
+    <link type="implements" artifact="service:mantle.order.SalesOrderServices.approve#SalesOrder"/>
+    <trigger>An order was placed, its delay has passed, or a clerk approves it.</trigger>
+    <step id="t1975"><text>Without a person, approve only a placed order that was not approved before, is paid or
+        authorized for in full, and whose seller does not want every order approved by someone.</text></step>
+    <step id="thjey"><text>Look for what speaks against it: payment, currency, a new customer, an address that is
+        missing or not validated, names that differ, an open hold, prices beyond what was allowed, the store's own
+        checks.</text></step>
+    <step id="teonk"><text>With any warning leave the order placed, for a person to decide.</text></step>
+    <step id="tvhv0"><text>Let a person approve it if they may approve orders of that direction and no hold is
+        open.</text></step>
+    <step id="t7bdg"><text>Where the seller's rules ask for it, have each of them decided by a sales manager who did
+        not enter the order.</text></step>
+    <step id="t8c1h"><text>Check the customer's credit; put a part that goes beyond it on hold and approve the
+        others.</text></step>
+    <step id="t78jr"><text>On approval, reserve stock where that was to wait, order what a supplier ships directly,
+        mail the customer where the store does so, and tell of an order with a high priority.</text></step>
+    <step id="t33qx"><text>Record the acknowledgment of an order that came as an electronic document, once it is
+        approved, rejected or cancelled.</text></step>
+</process-outline>

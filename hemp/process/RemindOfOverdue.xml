@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Customers are reminded of overdue invoices" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/CollectPayments#ad1vf"/>
+    <link type="designs" ref="story/CollectPayments#aiqy1"/>
+    <link type="designs" ref="story/CollectPayments#ak2qu"/>
+    <link type="designs" ref="story/BusinessByTheClock#acmc4"/>
+    <link type="designs" ref="story/CollectPayments#aykx8"/>
+    <link type="implements" artifact="service:mantle.account.CollectionServices.preview#Dunning"/>
+    <link type="implements" artifact="service:mantle.account.CollectionServices.send#Dunning"/>
+    <link type="implements" artifact="service:mantle.account.CollectionServices.store#Promise"/>
+    <link type="implements" artifact="service:mantle.account.CollectionServices.record#Activity"/>
+    <link type="code" file="service/mantle/account/Collections.js"/>
+    <trigger>Receivables Clerk prepares reminders as of a day.</trigger>
+    <step id="tn5yy"><text>Take the overdue invoices of the organization by customer and currency.</text></step>
+    <step id="tw7gb"><text>Choose the highest reminder level whose days the oldest overdue invoice has
+        reached.</text></step>
+    <step id="tdiry"><text>Leave out invoices that are disputed, unless the level includes them, and customers whose
+        unapplied payments cover what is overdue, who promised to pay and have not broken it, or who got the same level
+        a short time ago.</text></step>
+    <step id="tqebh"><text>Keep the reminders and what was left out, with the reason, for the person to look
+        at.</text></step>
+    <step id="tjhcv"><text>When the person sends them, check each customer again and send one message with what is
+        overdue; a message of which it is not known whether it left is not sent again by itself.</text></step>
+    <step id="t9rjq"><text>A promise is kept when the customer paid the amount promised by its day, for whichever
+        invoices, and broken when not.</text></step>
+</process-outline>

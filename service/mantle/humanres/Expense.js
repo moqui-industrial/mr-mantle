@@ -26,6 +26,7 @@
 // waiting read and decide it. Finance applies advances with PAYMENT_EDIT in the organization and reserves a claim with its own
 // permission; a payroll editor reserves one for payroll (P27). Missing and unauthorized records are refused alike
 // (RECORD_UNAVAILABLE).
+// hemp: mr-mantle:process/SettleExpenseClaim
 const people = ec.resource.script("component://mr-mantle/service/mantle/humanres/People.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {find, one, oneWith, rows, denied, call, dateText} = lib

@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Publish a form and take its answers" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/GatherResponses#acqdl"/>
+    <link type="designs" ref="story/GatherResponses#azk32"/>
+    <link type="designs" ref="story/GatherResponses#anfl5"/>
+    <link type="designs" ref="story/GatherResponses#ahd6l"/>
+    <link type="designs" ref="story/GatherResponses#al6v1"/>
+    <link type="designs" ref="story/GatherResponses#alis1"/>
+    <link type="designs" ref="story/GatherResponses#amcec"/>
+    <link type="designs" ref="story/GatherResponses#aog3m"/>
+    <link type="implements" artifact="service:mantle.party.FormDefinitionServices.publish#Form"/>
+    <link type="implements" artifact="service:mantle.party.FormPublicationServices.store#Publication"/>
+    <link type="implements" artifact="service:mantle.party.FormPublicationServices.accept#Submission"/>
+    <link type="implements" artifact="service:mantle.party.FormPublicationServices.guard#FormResponse"/>
+    <link type="implements" artifact="service:mantle.marketing.MarketingFormServices.publish#Publication"/>
+    <link type="implements" artifact="service:mantle.marketing.MarketingFormServices.create#Invitations"/>
+    <link type="implements" artifact="service:mantle.marketing.MarketingFormServices.store#LeadRule"/>
+    <link type="implements" artifact="service:mantle.marketing.MarketingFormServices.capture#FormSubmission"/>
+    <link type="implements" artifact="service:mantle.marketing.MarketingFormServices.hand#LeadCapture"/>
+    <link type="implements" artifact="service:mantle.marketing.MarketingFormServices.run#LeadCaptures"/>
+    <link type="implements" artifact="service:mantle.marketing.MarketingPortalServices.submit#Form"/>
+    <link type="implements" artifact="eeca:component://mr-mantle/entity/FormPublication.eecas.xml#InvitedFormResponseImmutable"/>
+    <link type="implements" artifact="eeca:component://mr-mantle/entity/FormPublication.eecas.xml#InvitedFormResponseAnswerImmutable"/>
+    <trigger>A marketer publishes a form, and someone answers it.</trigger>
+    <step id="tzdxn"><text>Start changed questions at a date, so that an earlier answer keeps the questions it was
+        given to.</text></step>
+    <step id="tgc30"><text>Open the form to anyone, to accounts or to those invited, while its time runs.</text></step>
+    <step id="tlux8"><text>Check each answer against the form as it is now: its kind, whether it must be answered,
+        and whether it was to be asked at all.</text></step>
+    <step id="taosg"><text>Keep one answer for an invitation, and one for a request that arrives twice.</text></step>
+    <step id="ty99x"><text>Never change the answer to an invitation.</text></step>
+    <step id="ttr5z"><text>If a lead rule was in effect and its condition is met, hand the name and contact given to
+        sales as an inquiry, once.</text></step>
+    <step id="tnkcn"><text>If that fails, keep the reason and try again.</text></step>
+</process-outline>

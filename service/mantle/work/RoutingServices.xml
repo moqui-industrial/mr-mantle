@@ -119,6 +119,7 @@
             <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/work/Routings.js').execute('validate',context))</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ReleaseMethod -->
     <service verb="release" noun="RoutingDraft" transaction="cache" allow-remote="false">
         <implements service="mantle.work.RoutingServices.define#RoutingParameters"/>
         <actions>
@@ -358,6 +359,7 @@
             <set field="expectedRevision" from="result.expectedRevision"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ReleaseMethod -->
     <service verb="request" noun="RoutingRelease" allow-remote="false">
         <description>A method engineer (METHOD_EDIT in the routing's organization) asks for the routing's draft to be
             released: its checks run first, and a draft that fails them is answered with its findings and not sent. A draft

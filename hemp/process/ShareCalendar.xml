@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Calendars are shared, published and followed" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/PlanWork#aff6t"/>
+    <link type="designs" ref="story/PlanWork#aam47"/>
+    <link type="implements" artifact="service:mantle.work.CalendarServices.share#Calendar"/>
+    <link type="implements" artifact="service:mantle.work.CalendarServices.unshare#Calendar"/>
+    <link type="implements" artifact="service:mantle.work.CalendarServices.open#PublishedCalendar"/>
+    <link type="implements" artifact="service:mantle.work.CalendarServices.get#PublishedCalendarEvents"/>
+    <link type="implements" artifact="service:mantle.work.CalendarServices.subscribe#Calendar"/>
+    <link type="implements" artifact="service:mantle.work.CalendarServices.fetch#CalendarSubscriptions"/>
+    <link type="implements" artifact="service:mantle.work.CalendarServices.import#Calendar"/>
+    <link type="implements" artifact="service:mantle.work.CalendarServices.export#Calendar"/>
+    <trigger>Someone shares a calendar, or follows one from elsewhere.</trigger>
+    <step id="tpk85"><text>Open it to a user, a group or an organization, to see only when someone is busy, to read,
+        to edit or to manage.</text></step>
+    <step id="to4wy"><text>Or make a link anyone can read it by, with a password if wanted.</text></step>
+    <step id="tlmep"><text>Never take away the last one who manages an organization's calendar.</text></step>
+    <step id="tu1ez"><text>Read a calendar from elsewhere again and again at its address, and keep its events as
+        they are there; nobody changes them here.</text></step>
+    <step id="tqk6a"><text>If a calendar cannot be read, keep the reason with it and go on with the
+        others.</text></step>
+</process-outline>

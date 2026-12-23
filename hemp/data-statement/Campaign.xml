@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<data-concept title="Campaign" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <statement id="dkek1">
+        <text>Campaign belongs to one organization, has a time and a budget, and can be part of another campaign.</text>
+        <link type="designs" ref="story/RunCampaigns#an98h"/>
+        <link type="implements" artifact="entity:mantle.marketing.campaign.MarketingCampaign"/>
+    </statement>
+    <statement id="dc3ss">
+        <text>Campaign has parties in roles, such as its manager.</text>
+        <link type="designs" ref="story/RunCampaigns#an98h"/>
+        <link type="implements" artifact="entity:mantle.marketing.campaign.MarketingCampaignParty"/>
+    </statement>
+    <statement id="dj70s">
+        <text>Campaign has costs, each from an invoice item, a ledger entry or recorded by hand.</text>
+        <link type="designs" ref="story/RunCampaigns#agve3"/>
+        <link type="implements" artifact="entity:mantle.marketing.campaign.CampaignCost"/>
+    </statement>
+    <statement id="drlyt">
+        <text>Campaign has sends: one message, by one channel, about one list's topic to an audience at a time.</text>
+        <link type="designs" ref="story/RunCampaigns#aene5"/>
+        <link type="designs" ref="story/RunCampaigns#aet5b"/>
+        <link type="implements" artifact="entity:mantle.marketing.campaign.CampaignSend"/>
+        <link type="implements" artifact="entity:mantle.marketing.campaign.CampaignSendAudience"/>
+    </statement>
+    <statement id="dmq6v">
+        <text>Prepared send keeps the text as it was then, and how many people it may and may not go to.</text>
+        <link type="designs" ref="story/RunCampaigns#a5hqh"/>
+        <link type="implements" artifact="entity:mantle.marketing.campaign.CampaignSendPreparation"/>
+    </statement>
+    <statement id="dm1zw">
+        <text>Send has one recipient for each person it goes to, with what became of it.</text>
+        <link type="designs" ref="story/RunCampaigns#aet5b"/>
+        <link type="designs" ref="story/RunCampaigns#a7uoq"/>
+        <link type="implements" artifact="entity:mantle.marketing.campaign.CampaignRecipient"/>
+    </statement>
+    <statement id="d0ip7">
+        <text>Send can have an experiment with versions of its text, a sample, a time to watch and a winner.</text>
+        <link type="designs" ref="story/RunCampaigns#apcpk"/>
+        <link type="implements" artifact="entity:mantle.marketing.campaign.CampaignExperiment"/>
+        <link type="implements" artifact="entity:mantle.marketing.campaign.CampaignExperimentVariant"/>
+    </statement>
+    <statement id="d5k24">
+        <text>Organization has one marketing policy at a time, with how many messages a person may get, how large an
+            audience may be and whether people may approve their own work.</text>
+        <link type="designs" ref="story/RunCampaigns#aiobc"/>
+        <link type="implements" artifact="entity:mantle.marketing.campaign.MarketingPolicy"/>
+    </statement>
+</data-concept>

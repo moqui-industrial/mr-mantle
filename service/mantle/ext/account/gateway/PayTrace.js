@@ -24,6 +24,7 @@
 // Enhanced (level 2/3) data is a separate outcome after a capture or sale: its own PgoLevel3Data response, never the
 // charge's, sent again by send#EnhancedData. Card data, tokens and credentials are never recorded or logged; the request
 // and answer bodies are not logged at all.
+// hemp: mr-mantle:interface/PayTrace
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const G = ec.resource.script("component://mr-mantle/service/mantle/ext/account/gateway/GatewayLib.js")
 const {one, rows, find, call} = lib

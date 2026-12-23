@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Approve and issue a quote" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/QuotePrices#aw1hv"/>
+    <link type="designs" ref="story/QuotePrices#a1gmc"/>
+    <link type="designs" ref="story/QuotePrices#agw4g"/>
+    <link type="designs" ref="story/QuotePrices#a6onj"/>
+    <link type="designs" ref="story/QuotePrices#a25gx"/>
+    <link type="designs" ref="story/QuotePrices#a353a"/>
+    <link type="designs" ref="story/QuotePrices#alme6"/>
+    <link type="implements" artifact="service:mantle.order.SalesQuoteServices.create#Quote"/>
+    <link type="implements" artifact="service:mantle.order.SalesQuoteServices.store#QuoteLine"/>
+    <link type="implements" artifact="service:mantle.order.SalesApprovalServices.preview#Quote"/>
+    <link type="implements" artifact="service:mantle.order.SalesApprovalServices.request#QuoteApproval"/>
+    <link type="implements" artifact="service:mantle.order.SalesApprovalServices.decide#Quote"/>
+    <link type="implements" artifact="service:mantle.order.SalesQuoteServices.propose#Quote"/>
+    <link type="implements" artifact="service:mantle.order.SalesQuoteIssueServices.send#Quote"/>
+    <link type="implements" artifact="service:mantle.order.SalesQuoteIssueServices.revise#Quote"/>
+    <link type="implements" artifact="service:mantle.order.SalesQuoteIssueServices.withdraw#Quote"/>
+    <link type="implements" artifact="service:mantle.order.SalesQuoteIssueServices.send#QuoteReminders"/>
+    <link type="implements" artifact="service:mantle.order.SalesApprovalServices.store#SalesPolicy"/>
+    <link type="implements" artifact="service:mantle.order.SalesApprovalServices.store#SalesApprovalPolicy"/>
+    <link type="implements" artifact="seca:component://mr-mantle/service/SalesApproval.secas.xml#OrderRevisionSalesApproval"/>
+    <link type="code" file="service/mantle/order/SalesQuoteIssues.js"/>
+    <trigger>A sales representative drafts a quote for a customer.</trigger>
+    <step id="tzcus"><text>Price each line at the seller's price for this customer. Where another price is entered,
+        keep the calculated one, the reason and who entered it.</text></step>
+    <step id="toa81"><text>Compare the quote with the organization's rules: its amount, the discount, the margin
+        over cost, lines given for free.</text></step>
+    <step id="to92g"><text>Have each rule it meets decided by an approver at this revision, and not by its author
+        unless the rule allows it.</text></step>
+    <step id="temx3"><text>When a price, quantity or term changes, end the approvals given and those asked
+        for.</text></step>
+    <step id="tuvmo"><text>Propose it only with lines, prices, products that may be sold, a date until which it
+        holds, current tax and every approval.</text></step>
+    <step id="t9ali"><text>Issue quotes only for an organization that turned that on.</text></step>
+    <step id="t1i8h"><text>Keep the document of this revision as issued, and send it from the owner's own mail
+        account or as the organization, once to each recipient.</text></step>
+    <step id="tc6fz"><text>End the issue when the quote is revised, withdrawn or answered.</text></step>
+    <step id="trf20"><text>Where the organization set a number of days, remind each recipient once.</text></step>
+</process-outline>

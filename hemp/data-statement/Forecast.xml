@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<data-concept title="Target and forecast" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <statement id="dbupz">
+        <text>Forecast is of one person, team or organization, for one period in one currency.</text>
+        <link type="designs" ref="story/WinCustomers#a2li2"/>
+        <link type="implements" artifact="entity:mantle.sales.forecast.SalesForecast"/>
+    </statement>
+    <statement id="dzo5j">
+        <text>Forecast holds the target and what it is measured by: opportunities won, orders placed or invoices
+            finalized.</text>
+        <link type="designs" ref="story/WinCustomers#agt6f"/>
+        <link type="implements" artifact="field:mantle.sales.forecast.SalesForecast.quotaAmount"/>
+        <link type="implements" artifact="field:mantle.sales.forecast.SalesForecast.basisEnumId"/>
+    </statement>
+    <statement id="dc1ur">
+        <text>Forecast holds the amount that is expected and the best case, with who said so and when.</text>
+        <link type="designs" ref="story/WinCustomers#a2li2"/>
+        <link type="implements" artifact="field:mantle.sales.forecast.SalesForecast.forecastAmount"/>
+        <link type="implements" artifact="field:mantle.sales.forecast.SalesForecast.bestCaseAmount"/>
+    </statement>
+    <statement id="djr0t">
+        <text>Forecast can be below another one, as a person's is below the team's.</text>
+        <link type="designs" ref="story/WinCustomers#ac6cz"/>
+        <link type="implements" artifact="field:mantle.sales.forecast.SalesForecast.parentSalesForecastId"/>
+    </statement>
+    <statement id="d9we7">
+        <text>Forecast can be split by product or category.</text>
+        <link type="designs" ref="story/WinCustomers#a2li2"/>
+        <link type="implements" artifact="entity:mantle.sales.forecast.SalesForecastDetail"/>
+    </statement>
+</data-concept>

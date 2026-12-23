@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Approve and send a purchase order" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/BuyProducts#at2n4"/>
+    <link type="designs" ref="story/BuyProducts#a4h2n"/>
+    <link type="designs" ref="story/BuyProducts#aou9d"/>
+    <link type="designs" ref="story/BuyProducts#a7mgt"/>
+    <link type="designs" ref="story/BuyProducts#a5p66"/>
+    <link type="designs" ref="story/BuyProducts#aldh6"/>
+    <link type="implements" artifact="service:mantle.order.PurchaseServices.place#PurchaseOrder"/>
+    <link type="implements" artifact="service:mantle.order.PurchaseServices.check#PurchaseApprovalRequired"/>
+    <link type="implements" artifact="service:mantle.order.PurchaseServices.decide#PurchaseApproval"/>
+    <link type="implements" artifact="service:mantle.order.OrderServices.send#PurchaseOrder"/>
+    <link type="implements" artifact="service:mantle.order.PurchaseRevisionServices.record#Acknowledgement"/>
+    <link type="implements" artifact="service:mantle.order.SupplierPortalServices.acknowledge#PurchaseOrder"/>
+    <link type="implements" artifact="service:mantle.order.PurchaseRevisionServices.send#PurchaseReminder"/>
+    <link type="implements" artifact="service:mantle.order.PurchaseReceiptServices.notify#LateReceipts"/>
+    <link type="implements" artifact="seca:component://mr-mantle/service/Purchase.secas.xml#OrderRevisionPurchaseApproval"/>
+    <trigger>Buyer places a purchase order.</trigger>
+    <step id="t3ycr"><text>Find the approvals its amount, category and facility ask for, where the organization uses
+        them.</text></step>
+    <step id="t2ap4"><text>Have each step decided by someone other than the buyer; a refusal rejects the order with
+        its reason.</text></step>
+    <step id="tpdis"><text>Reserve the budget with the last approval, and approve the order.</text></step>
+    <step id="tweh2"><text>When its commercial terms change afterwards, have it approved again.</text></step>
+    <step id="tvbg4"><text>Keep a PDF of this revision and mail it to the supplier's addresses, each of them
+        once.</text></step>
+    <step id="ta6qa"><text>Record the supplier's confirmation or what it wants different.</text></step>
+    <step id="twgxr"><text>On request, remind the supplier to confirm. Each night tell buyers which deliveries are
+        late.</text></step>
+</process-outline>

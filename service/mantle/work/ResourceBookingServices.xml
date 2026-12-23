@@ -22,6 +22,7 @@ along with this software (see the LICENSE.md file). If not, see
     decide#ResourceBooking and decide#ResourceBookings, and the ResourceBooking topic's approve and refuse services. -->
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
+    <!-- hemp: mr-mantle:process/ResourceOutage -->
     <service verb="record" noun="ResourceUnavailability" allow-remote="false">
         <description>Planned blocks (unavailabilityKindEnumId RukPlanned, impl-maintenance P15): a block of the resource from fromDate
             (now when empty, a future one allowed) to thruDate (required, END_REQUIRED; at most a year, INTERVAL_INVALID), with its
@@ -172,6 +173,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="affectedBookingCount" from="answer.affectedBookingCount || 0"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ResourceOutage -->
     <service verb="end" noun="ResourceUnavailability" allow-remote="false">
         <description>The restoration of a resource, the only end of an actual outage (design §6 RestoreResource, §7.1): a
             maintenance supervisor's or resource administrator's (MAINTENANCE_SUPERVISE or MAINTENANCE_RESOURCE_EDIT,
@@ -433,6 +435,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.context.putAll(answer)</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/InviteToMeeting -->
     <service verb="decide" noun="ResourceBooking" allow-remote="false">
         <description>A requested booking approved or denied (design BookingDecision, §7.1 approval; the first path that decides one,
             F15): by a current BookingApprover of the resource (NOT_APPROVER) holding RESOURCE_BOOKING_APPROVE (PERMISSION_DENIED), with

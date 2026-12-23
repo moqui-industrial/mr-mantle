@@ -18,6 +18,7 @@ along with this software (see the LICENSE.md file). If not, see
     app target and check#AccessCapability first (Portal.js). The record's internal fields never leave here. -->
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
+    <!-- hemp: mr-mantle:process/PayInvoiceOnline -->
     <service verb="issue" noun="InvoiceAccess" authenticate="anonymous-all" allow-remote="false">
         <description>A pay link for an invoice: the Billing app's InvoicePay page taking a new token (InvoicePay scope, 120 days).
             From a page (siteId) for a signed-in contact of the invoice's customer; from send#Invoice for a user with
@@ -51,6 +52,7 @@ along with this software (see the LICENSE.md file). If not, see
                 .execute('accountCard', input)"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/PayInvoiceOnline -->
     <service verb="get" noun="Invoice" authenticate="anonymous-all" allow-remote="false">
         <description>An issued invoice for its pay link's token or a signed-in contact: number, dates, lines, total, paid and
             due, an attempt still pending, and whether it can be paid here. An expired, revoked or foreign token, or an
@@ -62,6 +64,7 @@ along with this software (see the LICENSE.md file). If not, see
                 .execute('getInvoice', input)"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/PayInvoiceOnline -->
     <service verb="start" noun="InvoicePayment" authenticate="anonymous-all" allow-remote="false">
         <description>Pay what is due through the organization's invoice payment gateway
             (AccountingPolicy.invoicePayGatewayConfigId): a card payment for the invoice (forInvoiceId) authorized
@@ -74,6 +77,7 @@ along with this software (see the LICENSE.md file). If not, see
                 .execute('startInvoicePayment', input)"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/PayInvoiceOnline -->
     <service verb="get" noun="PaymentResult" authenticate="anonymous-all" allow-remote="false">
         <description>An attempt's outcome, looked up at the gateway while pending (get#SinglePaymentGatewayDetails) and captured
             when authorized; what the payer's browser brings back from the gateway is never read. The link's token, the
@@ -87,6 +91,7 @@ along with this software (see the LICENSE.md file). If not, see
                 .execute('getPaymentResult', input)"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/TakeInBill -->
     <service verb="submit" noun="SupplierBill" authenticate="anonymous-all" allow-remote="false">
         <description>A supplier's bill for a purchase order, for the order's BillUpload token or a signed-in contact of its
             supplier: the file is staged and scanned (pass@media-root, pass@scanner-service), then the incoming draft is made
@@ -143,6 +148,7 @@ along with this software (see the LICENSE.md file). If not, see
                 .execute('refreshPayment', input)"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/PayInvoiceOnline -->
     <service verb="resolve" noun="PortalPayments" authenticate="anonymous-all" allow-remote="false">
         <description>The resolve_PortalPayments job: each portal payment still promised or authorized is asked of its
             gateway in its own transaction (and captured when authorized, cancelled when there is nothing to ask);

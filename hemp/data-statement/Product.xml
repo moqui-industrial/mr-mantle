@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<data-concept title="Product" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <statement id="d7kim">
+        <text>Product has a type that says whether it is stocked, digital, a service, a kit or a base for
+            variants.</text>
+        <link type="designs" ref="story/ManageProducts#allpi"/>
+        <link type="implements" artifact="entity:mantle.product.Product"/>
+        <link type="implements" artifact="field:mantle.product.Product.productTypeEnumId"/>
+    </statement>
+    <statement id="d4037">
+        <text>Product is a draft, active, discontinued or obsolete.</text>
+        <link type="designs" ref="story/ManageProducts#a9opv"/>
+        <link type="designs" ref="story/ManageProducts#abdh8"/>
+        <link type="designs" ref="story/ManageProducts#ago1y"/>
+        <link type="implements" artifact="field:mantle.product.Product.statusId"/>
+    </statement>
+    <statement id="d4lpb">
+        <text>Product has one unit its stock and its quantities are counted in.</text>
+        <link type="designs" ref="story/ManageProducts#allpi"/>
+        <link type="implements" artifact="field:mantle.product.Product.amountUomId"/>
+    </statement>
+    <statement id="dylm5">
+        <text>Product can have several numbers, each of a type: a barcode, a manufacturer's number, a number of one
+            store.</text>
+        <link type="designs" ref="story/ManageProducts#a2tty"/>
+        <link type="implements" artifact="entity:mantle.product.ProductIdentification"/>
+        <link type="implements" artifact="field:mantle.product.ProductIdentification.idValue"/>
+    </statement>
+    <statement id="dfsdx">
+        <text>Product has its weight, its size and how many are in a box, each in a unit.</text>
+        <link type="designs" ref="story/ManageProducts#acdum"/>
+        <link type="implements" artifact="entity:mantle.product.ProductUomDimension"/>
+    </statement>
+    <statement id="dpouv">
+        <text>Product can be in many Categories, each for a time, and a Category can be part of other ones.</text>
+        <link type="designs" ref="story/ManageProducts#aswcq"/>
+        <link type="implements" artifact="entity:mantle.product.category.ProductCategoryMember"/>
+        <link type="implements" artifact="entity:mantle.product.category.ProductCategoryRollup"/>
+    </statement>
+    <statement id="d6d04">
+        <text>Product can be linked to another as its variant, substitute, spare part, accessory or component of a
+            kit, for a time.</text>
+        <link type="designs" ref="story/ManageProducts#az2f2"/>
+        <link type="designs" ref="story/ManageProducts#a2j0e"/>
+        <link type="designs" ref="story/ManageProducts#a01yd"/>
+        <link type="implements" artifact="entity:mantle.product.ProductAssoc"/>
+        <link type="implements" artifact="field:mantle.product.ProductAssoc.productAssocTypeEnumId"/>
+    </statement>
+    <statement id="dozkr">
+        <text>Product can have Features, such as a size or a color, to choose from or to tell a variant apart; two
+            of them can exclude or require each other.</text>
+        <link type="designs" ref="story/ManageProducts#aenen"/>
+        <link type="designs" ref="story/ManageProducts#a01yd"/>
+        <link type="implements" artifact="entity:mantle.product.feature.ProductFeature"/>
+        <link type="implements" artifact="entity:mantle.product.feature.ProductFeatureAppl"/>
+        <link type="implements" artifact="entity:mantle.product.feature.ProductFeatureIactn"/>
+    </statement>
+    <statement id="d2za5">
+        <text>Product has descriptions, pictures and documents, each of a type and in a language.</text>
+        <link type="designs" ref="story/ManageProducts#a0l1x"/>
+        <link type="implements" artifact="entity:mantle.product.ProductContent"/>
+    </statement>
+</data-concept>

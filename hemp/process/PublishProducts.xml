@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Publish products and reviews in a store" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/RunStore#amso3"/>
+    <link type="designs" ref="story/RunStore#au89t"/>
+    <link type="designs" ref="story/RunStore#algsa"/>
+    <link type="designs" ref="story/ShopOnline#a4rr2"/>
+    <link type="designs" ref="story/ShopOnline#a21r5"/>
+    <link type="designs" ref="story/ShopOnline#abm0q"/>
+    <link type="implements" artifact="service:mantle.product.StoreMerchandisingServices.preview#Publication"/>
+    <link type="implements" artifact="service:mantle.product.StoreMerchandisingServices.publish#StoreProduct"/>
+    <link type="implements" artifact="service:mantle.product.StoreMerchandisingServices.moderate#Review"/>
+    <link type="implements" artifact="service:mantle.product.StoreMerchandisingServices.reply#Review"/>
+    <link type="implements" artifact="service:mantle.product.StoreMerchandisingServices.queue#ReviewRequests"/>
+    <link type="implements" artifact="service:mantle.product.StoreAdminServices.check#StoreReadiness"/>
+    <link type="implements" artifact="service:mantle.product.ShopCatalogServices.submit#Review"/>
+    <link type="implements" artifact="seca:component://mr-mantle/service/StoreReviews.secas.xml#ShipmentDeliveredRequestReviews"/>
+    <link type="implements" artifact="seca:component://mr-mantle/service/StoreReviews.secas.xml#DownloadFirstRequestReview"/>
+    <link type="code" file="service/mantle/product/StoreMerchandising.js"/>
+    <link type="code" file="service/mantle/product/ShopCatalog.js"/>
+    <trigger>A store manager publishes a product or withdraws it.</trigger>
+    <step id="tar88"><text>Say for each product whether it can be done and what is missing, such as a price or a
+        text.</text></step>
+    <step id="tvhq8"><text>Publish it from a date on, with a reason. A product with variants publishes them all,
+        except the ones left out.</text></step>
+    <step id="t7ayq"><text>Show a product only while it is published, may be sold and is in a category the store
+        shows.</text></step>
+    <step id="txe1e"><text>When a line of an order was delivered or downloaded, ask for a review, if the customer
+        agreed to get that.</text></step>
+    <step id="t6xes"><text>Take a review only from a customer who got the product.</text></step>
+    <step id="t52ep"><text>Show a review and the store's answer to it only after it was approved.</text></step>
+</process-outline>

@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="A round of reviews is held" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/DevelopPeople#a6f8q"/>
+    <link type="designs" ref="story/DevelopPeople#aqotv"/>
+    <link type="designs" ref="story/DevelopPeople#az8l5"/>
+    <link type="designs" ref="story/DevelopPeople#a0teo"/>
+    <link type="designs" ref="story/DevelopPeople#akj6l"/>
+    <link type="designs" ref="story/DevelopPeople#aotj7"/>
+    <link type="designs" ref="story/BusinessByTheClock#a4ejc"/>
+    <link type="implements" artifact="service:mantle.humanres.ReviewServices.start#Cycle"/>
+    <link type="implements" artifact="service:mantle.humanres.ReviewServices.store#Assessment"/>
+    <link type="implements" artifact="service:mantle.humanres.ReviewServices.submit#Feedback"/>
+    <link type="implements" artifact="service:mantle.humanres.ReviewServices.change#ReviewState"/>
+    <link type="code" file="service/mantle/humanres/Reviews.js"/>
+    <trigger>Human Resources Manager starts a round of reviews.</trigger>
+    <step id="tldlb"><text>Make a review for each employee of the organization or department who has none in it,
+        with their manager as the reviewer; those without a manager are named and left out.</text></step>
+    <step id="tzv1e"><text>Ask the employee for a self assessment if the template has one, and the manager for
+        theirs.</text></step>
+    <step id="tof6g"><text>Ask colleagues the manager names, if the template allows it; each answers once.</text></step>
+    <step id="tpdgs"><text>When all answers are in, the manager finalizes the review, and if the template asks for
+        it someone else than the manager approves it.</text></step>
+    <step id="tpnyb"><text>Only after its release does the employee read the review, and feedback only if the
+        template says so.</text></step>
+    <step id="ty9yz"><text>The employee confirms that they read it, with a comment.</text></step>
+</process-outline>

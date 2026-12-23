@@ -14,6 +14,7 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <secas xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-eca.xsd">
     <!-- Order Notifications -->
+    <!-- hemp: mr-mantle:process/PlaceOrder -->
     <seca id="OrderPlacedSendEmail" service="update#mantle.order.OrderHeader" when="tx-commit">
         <condition><expression>statusChanged &amp;&amp; statusId == 'OrderPlaced'</expression></condition>
         <actions><service-call name="mantle.order.OrderInfoServices.send#OrderStoreEmail"
@@ -24,6 +25,7 @@ along with this software (see the LICENSE.md file). If not, see
         never fails the place (store#PlacedOrderConfirmation logs it). Not async: an async call runs as the placing user and
         updates their UserAccount when it ends, which deadlocks against a caller still holding that row (a data load placing
         many orders), until the statement timeout. -->
+    <!-- hemp: mr-mantle:process/PlaceOrder -->
     <seca id="OrderPlacedStoreConfirmation" service="update#mantle.order.OrderHeader" when="tx-commit">
         <condition><expression>statusChanged &amp;&amp; statusId == 'OrderPlaced'</expression></condition>
         <actions><service-call name="mantle.order.OrderConfirmationServices.store#PlacedOrderConfirmation" disable-authz="true"
@@ -47,6 +49,7 @@ along with this software (see the LICENSE.md file). If not, see
     </seca>
 
     <!-- Order Auto-Approve (has various constraints checked by service) -->
+    <!-- hemp: mr-mantle:process/PlaceOrder -->
     <seca id="OrderPlacedAutoApprove" service="update#mantle.order.OrderHeader" when="post-service" run-on-error="false">
         <condition><expression>statusChanged &amp;&amp; statusId == 'OrderPlaced'</expression></condition>
         <actions>
@@ -60,6 +63,7 @@ along with this software (see the LICENSE.md file). If not, see
     </seca>
 
     <!-- Check Order Part Completed after WorkEffort statusId update -->
+    <!-- hemp: mr-mantle:process/CompleteOrder -->
     <seca id="OrderItemWorkEffortCheckComplete" service="update#mantle.work.effort.WorkEffort" when="post-service">
         <condition><expression>statusChanged &amp;&amp; ['WeComplete', 'WeClosed', 'WeCancelled'].includes(statusId)</expression></condition>
         <actions>
@@ -83,6 +87,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <!-- Return processing on approval. With the organization's AccountingPolicy.returnSettlementRequired (D11) it
         only creates the return shipment: responses come from settle#Return. A supplier return has no responses to process. -->
+    <!-- hemp: mr-mantle:process/AuthorizeReturn -->
     <seca id="ReturnApprovedProcess" service="update#mantle.order.return.ReturnHeader" when="post-service">
         <condition><expression>statusChanged &amp;&amp; statusId == 'ReturnApproved'</expression></condition>
         <actions>
@@ -98,6 +103,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <!-- Receive ReturnItems when Return Shipment Delivered (statusId=ShipDelivered, shipmentTypeEnumId=ShpTpSalesReturn);
         for an organization with returnSettlementRequired, its received quantities only (sync#ReturnShipmentReceipts) -->
+    <!-- hemp: mr-mantle:process/SettleReturn -->
     <seca id="ShipmentDeliveredReturnReceive" service="update#mantle.shipment.Shipment" when="post-service">
         <condition><expression>statusChanged &amp;&amp; statusId == 'ShipDelivered'</expression></condition>
         <actions>
@@ -114,6 +120,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- On ReturnHeader Received process#ReturnItemResponses, all responses not yet processed;
         consolidates responses as possible (especially for check refunds, replacement orders); not with
         returnSettlementRequired, where settle#Return responds -->
+    <!-- hemp: mr-mantle:process/SettleReturn -->
     <seca id="ReturnReceivedProcess" service="update#mantle.order.return.ReturnHeader" when="post-service">
         <condition><expression>statusChanged &amp;&amp; statusId == 'ReturnReceived'</expression></condition>
         <actions>

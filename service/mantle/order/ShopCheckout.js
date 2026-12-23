@@ -45,6 +45,7 @@
  *   what was shown and keeps the card, which renews off-session.
  * Reads and writes are the authority's own (authorization disabled), after these checks.
  */
+// hemp: mr-mantle:process/CheckOut
 const ownership = ec.resource.script("component://mr-mantle/service/mantle/product/StoreOwnership.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const carts = () => ec.resource.script("component://mr-mantle/service/mantle/order/ShopCart.js")

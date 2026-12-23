@@ -1,4 +1,5 @@
 // Finance billing of approved project time and worker expenses, by project and worker, at the billing rates.
+// hemp: mr-mantle:process/BillApprovedTime
 const lib = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceWorkflowLib.js")
 const {find, one, call, denied, display} = lib
 function project(p) {

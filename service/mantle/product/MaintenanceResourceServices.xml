@@ -145,6 +145,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="created" from="saved.created"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/PreventiveMaintenance -->
     <service verb="record" noun="MaintenanceMeter" allow-remote="false">
         <description>A meter reading of one piece of the user's equipment, the one meter writer (design §5.1, impl-maintenance
             F19, F70): MAINTENANCE_RESOURCE_EDIT, or MAINTENANCE_EXECUTE with the work (workEffortId, the step it was taken in)

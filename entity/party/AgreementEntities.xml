@@ -17,8 +17,10 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ========================================================= -->
     <!-- mantle.party.agreement -->
     <!-- ========================================================= -->
+    <!-- hemp: mr-mantle:data-statement/Agreement#dgf5r mr-mantle:data-statement/Supplier#dccen -->
     <entity entity-name="Agreement" package="mantle.party.agreement" short-alias="agreements">
         <field name="agreementId" type="id" is-pk="true"/>
+        <!-- hemp: mr-mantle:data-statement/Agreement#d0uq2 -->
         <field name="agreementTypeEnumId" type="id"/>
         <field name="statusId" type="id" enable-audit-log="true"/>
         <field name="organizationPartyId" type="id"/>
@@ -119,6 +121,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </extend-entity>
 
+    <!-- hemp: mr-mantle:data-statement/Agreement#d0489 -->
     <entity entity-name="AgreementParty" package="mantle.party.agreement">
         <field name="agreementId" type="id" is-pk="true"/>
         <field name="partyId" type="id" is-pk="true"/>
@@ -128,6 +131,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.party.RoleType" short-alias="roleType"/>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Agreement#d724b -->
     <entity entity-name="AgreementTerm" package="mantle.party.agreement">
         <field name="agreementTermId" type="id" is-pk="true"/>
         <field name="agreementId" type="id"/>
@@ -146,6 +150,7 @@ along with this software (see the LICENSE.md file). If not, see
         <!-- see the mantle.account.invoice.SettlementTerm entity for TermType enums -->
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Agreement#d9ja8 mr-mantle:data-statement/Supplier#dccen -->
     <entity entity-name="AgreementItem" package="mantle.party.agreement">
         <description>For price lists associated with an AgreementItem use the ProducePrice entity.</description>
         <field name="agreementId" type="id" is-pk="true"/>
@@ -231,6 +236,7 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
     -->
 
+    <!-- hemp: mr-mantle:data-statement/Supplier#dccen -->
     <entity entity-name="AgreementRelease" package="mantle.party.agreement" cache="never">
         <description>One release of a purchase agreement's item to a purchase order line, a fact of its own (impl-purchasing
             §2): the order and line, the quantity and value released at the agreement's price, and the agreement's revision

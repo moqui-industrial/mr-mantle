@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Keep what a customer may still spend" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>A gift card, a store credit, a deposit: a financial account whose balance the customer
+        spends.</description>
+    <link type="designs" ref="story/ManageCash#a5yeg"/>
+    <link type="implements" artifact="service:mantle.account.FinancialAccountServices.record#FinancialAccountMovement"/>
+    <link type="implements" artifact="service:mantle.account.FinancialAccountServices.deposit#FinancialAccount"/>
+    <link type="implements" artifact="service:mantle.account.FinancialAccountServices.withdraw#FinancialAccount"/>
+    <link type="implements" artifact="service:mantle.account.FinancialAccountServices.adjust#FinancialAccount"/>
+    <link type="implements" artifact="service:mantle.account.FinancialAccountServices.authorize#FinancialAccount"/>
+    <link type="implements" artifact="service:mantle.account.FinancialAccountServices.reverse#FinancialAccountTrans"/>
+    <link type="implements" artifact="service:mantle.account.FinancialAccountServices.checkCreate#InvoiceItemTrans"/>
+    <link type="implements" artifact="service:mantle.account.FinancialAccountServices.checkCreate#PaymentTrans"/>
+    <link type="implements" artifact="seca:component://mr-mantle/service/AccountingFinancial.secas.xml#InvoiceCreateFinAccountTx"/>
+    <link type="implements" artifact="seca:component://mr-mantle/service/AccountingFinancial.secas.xml#InvoiceCancelReverseFinAccountTx"/>
+    <link type="implements" artifact="seca:component://mr-mantle/service/AccountingFinancial.secas.xml#PaymentCreateFinAccountTx"/>
+    <trigger>An invoice or a payment names a financial account, or someone records a deposit, a withdrawal or an
+        adjustment.</trigger>
+    <step id="tgqbp"><text>Let only someone who may change payments of the organization record a movement by
+        hand.</text></step>
+    <step id="trx5o"><text>When an invoice is finalized, put what it sells to the account into it.</text></step>
+    <step id="tf6k6"><text>When the customer pays from the account, authorize the amount, then take it out when the
+        payment is captured.</text></step>
+    <step id="ttxnf"><text>Refuse a withdrawal by hand that is more than the balance.</text></step>
+    <step id="tkn1q"><text>When the invoice or payment is cancelled, reverse the movement.</text></step>
+    <step id="te6yy"><text>Keep the balance and what is still available after each movement and
+        authorization.</text></step>
+</process-outline>

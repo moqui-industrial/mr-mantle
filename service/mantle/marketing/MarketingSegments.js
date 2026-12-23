@@ -23,6 +23,7 @@
 //   Sales' sources read Sales' records under the caller's own Sales scope only (Mantle's SalesAccess.js opportunityOf, accountOf),
 //   in the segment's organization: a Marketing user without a Sales read has no Sales criterion. A missing value never matches,
 //   whatever the operator, so a negation never reaches a party whose value is unknown.
+// hemp: mr-mantle:process/FindAudience
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const marketingAccess = ec.resource.script("component://mr-mantle/service/mantle/marketing/MarketingAccess.js")
 const {find, one, rows, denied, call} = lib

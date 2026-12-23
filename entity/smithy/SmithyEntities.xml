@@ -64,6 +64,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/PublicRepository#deng2 -->
     <entity entity-name="SmithyGroup" package="mantle.smithy">
         <description>A group of repositories and subgroups, to four levels. A subgroup inherits the settings fields it
             leaves empty from the nearest group above.</description>
@@ -141,6 +142,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="SMITHY_GROUP_CATEGORY"><index-field name="contactListId"/></index>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/PublicRepository#deng2 -->
     <entity entity-name="SmithyGroupParty" package="mantle.smithy">
         <description>A party's role on a group: one row for a party and a group. A change of role updates it, and the
             audit log keeps the history.</description>
@@ -162,6 +164,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="SMITHY_GROUP_PARTY_SITE"><index-field name="siteId"/><index-field name="partyId"/></index>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/PublicRepository#dvybg -->
     <entity entity-name="SmithyRepository" package="mantle.smithy">
         <description>What Smithy keeps of a hosted repository: its group or personal namespace, its slug and path, its
             visibility and what it has turned on. Its description, default branch, archive date and size are the
@@ -248,6 +251,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="SMITHY_REPO_PARTY"><index-field name="siteId"/><index-field name="partyId"/></index>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/PublicRepository#drdv6 -->
     <entity entity-name="SmithyIssue" package="mantle.smithy">
         <description>An issue: a task of the repository's (or its group's) project with a number in the repository, its
             confidential mark and its conversation, a ForumTopic of kind record. The number comes from
@@ -302,6 +306,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="SMITHY_MILESTONE_WORK"><index-field name="workEffortId"/></index>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/PublicRepository#di96f -->
     <entity entity-name="SmithyMergeRequest" package="mantle.smithy">
         <description>What Smithy keeps beside a merge request of the git host (moqui.resource.GitMergeRequest, which has its
             number, branches, reviewers and merge): the site, the conversation (a ForumTopic of kind record whose first
@@ -343,6 +348,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="SMITHY_MR_REPO"><index-field name="siteId"/><index-field name="repositoryId"/></index>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/PublicRepository#d2gvm -->
     <entity entity-name="SmithyAgreementSignature" package="mantle.smithy">
         <description>A cache of the contributor agreement check (design-smithy §9.4, step 3): a signature line of a list of
             the agreement file at a branch, with the commit that added it and that commit's author when it is an account.
@@ -441,6 +447,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="SMITHY_REDIRECT_PARTY"><index-field name="siteId"/><index-field name="partyId"/></index>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/PublicRepository#d1gw5 -->
     <entity entity-name="SmithyReleaseAsset" package="mantle.smithy">
         <description>A file of a release (design-smithy §13.3): one a pipeline uploaded for the release's tag (a run's
             artifact, copied so the run's retention does not remove it) or one a Maintainer attached, or a container image's
@@ -494,6 +501,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="SMITHY_REDIRECT_OLD"><index-field name="siteId"/><index-field name="oldPath"/></index>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/PublicRepository#dofba -->
     <entity entity-name="SmithyImportRun" package="mantle.smithy">
         <description>An import of a GitHub repository's labels, milestones, issues and pull requests into a repository of a
             group (design-smithy §11 Import, §18.2, DG8; SmithyImport.js): a checkpointed run that a step at a time
@@ -531,6 +539,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="SMITHY_IMPORT_REPO"><index-field name="repositoryId"/><index-field name="statusId"/></index>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/PublicRepository#dofba -->
     <entity entity-name="SmithyImportMap" package="mantle.smithy">
         <description>What an import made of a source item, one row an item of a repository: a run that meets an item with a
             row Done or Skipped makes nothing of it again. sourceType: user, label, milestone, issue, pull, comment,

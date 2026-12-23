@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Build and publish a product feed" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/RunStore#aua3o"/>
+    <link type="implements" artifact="service:mantle.product.StoreChannelServices.store#StoreFeed"/>
+    <link type="implements" artifact="service:mantle.product.StoreChannelServices.build#StoreFeed"/>
+    <link type="implements" artifact="service:mantle.product.StoreChannelServices.publish#StoreFeed"/>
+    <link type="implements" artifact="service:mantle.product.StoreChannelServices.run#StoreFeeds"/>
+    <link type="implements" artifact="service:mantle.product.StoreChannelServices.get#ShopFeed"/>
+    <link type="code" file="service/mantle/product/StoreFeeds.js"/>
+    <trigger>A store manager builds a feed, or its hour or day has come.</trigger>
+    <step id="t87w0"><text>Take only what the store shows to the public, in the store's language and
+        currency.</text></step>
+    <step id="tjql8"><text>Leave out the products that cannot be listed, and keep each with the reason.</text></step>
+    <step id="tnaya"><text>If the site cannot be read, keep the failed build and leave the feed as it was.</text></step>
+    <step id="tx07m"><text>Publish a complete build. One made on a schedule is published by itself if it has no
+        errors.</text></step>
+    <step id="t0gds"><text>Serve the published build only while every product in it is still public.</text></step>
+</process-outline>

@@ -31,6 +31,7 @@
 // - an approver of a place waiting reads that enrollment and the session.
 // No one assesses or marks the attendance of their own enrollment (SELF_APPROVAL). Missing and unauthorized records are refused
 // alike (RECORD_UNAVAILABLE).
+// hemp: mr-mantle:process/CompleteTraining
 const people = ec.resource.script("component://mr-mantle/service/mantle/humanres/People.js")
 const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
 const approvals = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/Approvals.js")

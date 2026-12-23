@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-story title="Production Manager sets how products are made"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>The components of a product, the operations that make it and the work centers they are done
+        at.</description>
+    <activity id="atetu" actors="ProductionManager">
+        <action>sets up work centers with their calendar, their capacity and their rates</action>
+    </activity>
+    <activity id="a9p79" actors="ProductionManager">
+        <condition>If another work center can do the same work</condition>
+        <action>records it as an alternate</action>
+    </activity>
+    <activity id="a78kc" actors="ProductionManager">
+        <action>describes common operations with their times, skills and equipment</action>
+    </activity>
+    <activity id="at0kb" actors="ProductionManager">
+        <action>writes the instructions for an operation</action>
+    </activity>
+    <break/>
+    <activity id="an10m" actors="ProductionPlanner ProductionManager">
+        <action>list the components of a product, with the quantity and the scrap to expect</action>
+    </activity>
+    <activity id="aq85z" actors="ProductionManager">
+        <condition>If other products come out too</condition>
+        <action>records them with their share of the cost</action>
+    </activity>
+    <activity id="az1b0" actors="ProductionPlanner ProductionManager">
+        <action>put the operations in order and assign them to work centers</action>
+    </activity>
+    <activity id="a4lyq" actors="ProductionManager">
+        <action>checks that the method is complete and nothing contains itself</action>
+    </activity>
+    <activity id="azr2r" actors="ProductionPlanner">
+        <condition>When the method is complete</condition>
+        <action>asks for its release</action>
+    </activity>
+    <activity id="a6216" actors="ProductionManager">
+        <condition>If someone else wrote it</condition>
+        <action>releases the method from a date</action>
+    </activity>
+    <activity id="a1tt7" actors="ProductionManager">
+        <condition>If the product is made in another way from a date</condition>
+        <action>drafts the change beside the method in use, and compares the two</action>
+    </activity>
+    <activity id="ax1qn" actors="ProductionManager">
+        <action>sets how much may be made beyond the target, how much loss needs an approval and what may start
+            short</action>
+    </activity>
+</process-story>

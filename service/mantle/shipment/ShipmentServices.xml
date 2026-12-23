@@ -26,6 +26,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ========== Shipment Create and Modify Services ========== -->
     <!-- ========================================================= -->
 
+    <!-- hemp: mr-mantle:interface/ShipmentRest -->
     <service verb="create" noun="Shipment">
         <in-parameters>
             <auto-parameters entity-name="mantle.shipment.Shipment"/>
@@ -1264,6 +1265,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <return type="warning" message="Could not find product on shipment ${shipmentId} with scanned ID ${scanInput}"/></if>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:interface/ShipmentRest -->
     <service verb="pack" noun="ShipmentProduct">
         <description>Packs a quantity of a product into the shipment's package, across the product's item sources with something
             left to pack; what is more than is left comes back as quantityRemaining (a scan packs its rest as assembly
@@ -1853,6 +1855,7 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="mantle.shipment.ShipmentServices.deliver#Shipment" out-map="context" in-map="{shipmentId:shipmentId}"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:interface/ShipmentRest -->
     <service verb="receive" noun="ShipmentProduct">
         <in-parameters>
             <parameter name="shipmentId" required="true"/>
@@ -2230,6 +2233,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ========== Status Update Services ========== -->
     <!-- ============================================ -->
 
+    <!-- hemp: mr-mantle:process/PackShipment -->
     <service verb="pack" noun="Shipment" transaction="cache">
         <in-parameters>
             <parameter name="shipmentId" required="true"/>
@@ -2280,6 +2284,7 @@ along with this software (see the LICENSE.md file). If not, see
             </iterate>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:interface/ShipmentRest mr-mantle:process/ShipShipment -->
     <service verb="ship" noun="Shipment">
         <in-parameters>
             <parameter name="shipmentId" required="true"/>

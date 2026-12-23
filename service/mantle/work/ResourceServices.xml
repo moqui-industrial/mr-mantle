@@ -384,6 +384,7 @@ weekHours = {}
 
     <!-- ========== Changes ========== -->
 
+    <!-- hemp: mr-mantle:process/PlanProject -->
     <service verb="create" noun="Allocation">
         <description>An allocation of a person (partyId) or a placeholder (no partyId: roleTypeId or skillTypeEnumId to staff) on a
             project or a work item of it (workEffortId), from fromDate to thruDate (days), at hoursPerWeek (above 0, at most 168) or
@@ -637,6 +638,7 @@ weekHours = {}
         ]]></script></actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/PlanProject -->
     <service verb="approve" noun="Allocation">
         <description>Allocates a requested allocation (an approver, never the one who asked unless a rule of the organization allows
             it: the decision of its approval, kind WakAllocation); its requester and person get AllocationDecision, and its approval

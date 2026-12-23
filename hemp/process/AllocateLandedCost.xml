@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Freight and duty are spread over the goods" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/AccountForAssets#arskq"/>
+    <link type="implements" artifact="service:mantle.ledger.AssetBookServices.preview#LandedCost"/>
+    <link type="implements" artifact="service:mantle.ledger.AssetBookServices.post#LandedCost"/>
+    <link type="code" file="service/mantle/ledger/AssetCosts.js"/>
+    <trigger>Accountant chooses an item of a posted bill for freight, duty or the like, and the receipts it was
+        for.</trigger>
+    <step id="tnlnx"><text>Divide the amount over the receipts by quantity, value, weight or volume.</text></step>
+    <step id="tqa56"><text>Divide each share into what is still in stock and what was issued.</text></step>
+    <step id="t1pjq"><text>Raise the cost of the stock on hand by its part.</text></step>
+    <step id="tpu6c"><text>Post the part of what was sold to cost of goods sold, and of what production used to its
+        variance.</text></step>
+    <step id="tmmxg"><text>An item of a bill is spread once.</text></step>
+</process-outline>

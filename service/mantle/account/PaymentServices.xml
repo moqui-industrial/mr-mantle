@@ -988,6 +988,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ========== Payment Application Services ========== -->
     <!-- ================================================== -->
 
+    <!-- hemp: mr-mantle:process/SettleOpenItems -->
     <service verb="apply" noun="InvoicePayment">
         <description>Apply a delivered or confirmed payment to an issued invoice of the opposite parties, for at most the
             invoice's unpaid and the payment's unapplied total, and mark the invoice paid when nothing is left unpaid. Locks
@@ -1164,6 +1165,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/InvoiceShipment -->
     <service verb="apply" noun="OrderPaymentsToInvoice">
         <in-parameters>
             <parameter name="orderId" required="true"/>
@@ -1253,6 +1255,7 @@ along with this software (see the LICENSE.md file). If not, see
                         appliedDate:appliedDate, accountingDate:accountingDate}"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/CreditInvoice -->
     <service verb="apply" noun="InvoiceToInvoice">
         <description>Apply an issued invoice, usually a credit memo, to an opposite issued invoice of the same parties, for at
             most the unpaid total of either, and mark each paid when nothing is left unpaid. Locks the organization and both
@@ -1699,6 +1702,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ========== High-level Payment Processing Services ========== -->
     <!-- ============================================================ -->
 
+    <!-- hemp: mr-mantle:process/TakeCardPayment -->
     <service verb="authorize" noun="OrderPayments">
         <in-parameters>
             <parameter name="orderId" required="true"/>
@@ -1834,6 +1838,7 @@ along with this software (see the LICENSE.md file). If not, see
                         paymentGatewayConfigId:paymentGatewayConfigId}"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/TakeCardPayment -->
     <service verb="authorize" noun="SinglePayment">
         <in-parameters>
             <parameter name="paymentGatewayConfigId"><description>A payment gateway config is required, but may be
@@ -2073,6 +2078,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/TakeCardPayment -->
     <service verb="capture" noun="SinglePayment">
         <description>Capture a payment's authorization at its gateway, authorized first when it is not, then deliver it. Before
             the gateway is asked it refuses what would refuse the payment after the charge: the approval of the bill it is for,
@@ -2310,6 +2316,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/TakeCardPayment -->
     <service verb="release" noun="SinglePayment">
         <in-parameters>
             <parameter name="paymentId" required="true"/>
@@ -2419,6 +2426,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/TakeCardPayment -->
     <service verb="refund" noun="SinglePayment">
         <in-parameters>
             <parameter name="paymentId" required="true"/>
@@ -2640,6 +2648,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/TakeCardPayment -->
     <service verb="get" noun="SinglePaymentGatewayDetails">
         <description>
             Get the latest transaction details for a Payment from the gateway.
@@ -3114,6 +3123,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="asOfDate" type="Timestamp"/>
         </in-parameters>
     </service>
+    <!-- hemp: mr-mantle:process/SettleOpenItems -->
     <service verb="find" noun="OpenItems" allow-remote="false">
         <description>Find a counterparty's open invoices, credits, receipts and payment targets in one currency, with their
             current balances, a page at a time for each kind, and the selected records by key. Needs the side's view
@@ -3266,6 +3276,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="results" type="Map"/>
         </out-parameters>
     </service>
+    <!-- hemp: mr-mantle:process/SettleOpenItems -->
     <service verb="preview" noun="Settlement" allow-remote="false">
         <description>Review a settlement: allocations of receipts and credits to invoices or of payments to opposite
             payments, and discounts or write-offs on an explicit account (allocation item types ItemPromptDiscount and
@@ -3428,6 +3439,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="alreadyApplied" type="Boolean"/>
         </out-parameters>
     </service>
+    <!-- hemp: mr-mantle:process/SettleOpenItems -->
     <service verb="apply" noun="Settlement" transaction="cache" allow-remote="false">
         <description>Confirm the user's own retained settlement review once: recheck it against current balances, postings
             and policy, then apply each allocation through apply#InvoicePayment, apply#PaymentToPayment or
@@ -5381,6 +5393,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="results" type="Map"><description>What create#InternalTransfer returned</description></parameter>
         </out-parameters>
     </service>
+    <!-- hemp: mr-mantle:process/MoveMoney -->
     <service verb="preview" noun="InternalTransfer" allow-remote="false">
         <description>Review an internal transfer (get#InternalTransferPlan), retained for thirty minutes for its user to
             confirm with create#InternalTransfer; changes no financial record.</description>
@@ -5446,6 +5459,7 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/MoveMoney -->
     <service verb="create" noun="InternalTransfer" allow-remote="false">
         <description>Confirm a retained internal transfer review: plan it again (get#InternalTransferPlan), create the
             PtInternalTransfer payment delivered through mantle.account.PaymentServices.create#Payment, whose PaymentGlPost

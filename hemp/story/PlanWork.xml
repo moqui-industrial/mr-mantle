@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-story title="Employee plans their own days, tasks and meetings with others"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <activity id="auhv8" actors="Employee">
+        <condition>In the morning</condition>
+        <action>looks through what the day holds</action>
+    </activity>
+    <activity id="a2pkk" actors="Employee">
+        <condition>If something can wait</condition>
+        <action>puts it off to another day</action>
+    </activity>
+    <activity id="a54in" actors="Employee">
+        <action>notes down a task with the day it is due</action>
+    </activity>
+    <activity id="agmaa" actors="Employee">
+        <condition>If someone else is to do it</condition>
+        <action>asks them to</action>
+    </activity>
+    <activity id="adxyi" actors="Employee">
+        <condition>If another team is to do it</condition>
+        <action>asks them with a request</action>
+    </activity>
+    <activity id="a6npx" actors="Employee">
+        <condition>If a task comes back every week or month</condition>
+        <action>sets when it is due again</action>
+    </activity>
+    <activity id="abkl1" actors="Employee">
+        <condition>When a task is done</condition>
+        <action>completes it</action>
+    </activity>
+    <break/>
+    <activity id="axz4k" actors="Employee">
+        <action>sets up a meeting and invites others</action>
+    </activity>
+    <activity id="a5r0j" actors="Employee">
+        <condition>If the meeting needs a room or equipment</condition>
+        <action>books it</action>
+    </activity>
+    <activity id="adagy" actors="Employee">
+        <condition>When invited</condition>
+        <action>accepts or declines</action>
+    </activity>
+    <activity id="a3shg" actors="Employee">
+        <condition>If something comes up</condition>
+        <action>moves the meeting or calls it off, and those invited hear of it</action>
+    </activity>
+    <activity id="aff6t" actors="Employee">
+        <action>shares a calendar with others, or follows theirs</action>
+    </activity>
+    <activity id="aam47" actors="Employee">
+        <condition>If people without an account need it</condition>
+        <action>publishes a calendar by a link</action>
+    </activity>
+</process-story>

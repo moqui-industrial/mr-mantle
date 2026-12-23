@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Spending is held against a budget" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/PlanBudgets#a9uj6"/>
+    <link type="designs" ref="story/PlanBudgets#amzjg"/>
+    <link type="designs" ref="story/PlanBudgets#acnm4"/>
+    <link type="designs" ref="story/PlanBudgets#a4ct7"/>
+    <link type="implements" artifact="service:mantle.other.BudgetServices.store#Policy"/>
+    <link type="implements" artifact="service:mantle.other.BudgetServices.reserve#Commitment"/>
+    <link type="implements" artifact="service:mantle.other.BudgetServices.convert#Commitment"/>
+    <link type="implements" artifact="service:mantle.other.BudgetServices.release#Commitment"/>
+    <link type="implements" artifact="service:mantle.other.BudgetServices.reverse#InvoiceActuals"/>
+    <link type="implements" artifact="service:mantle.other.BudgetReportServices.run#BudgetVariance"/>
+    <link type="code" file="service/mantle/other/Budgets.js"/>
+    <trigger>A purchase request or a purchase order is approved.</trigger>
+    <step id="tcjxb"><text>Take the policy in effect for the budget, the account and the stage; without one spending
+        is counted but never warned about or stopped.</text></step>
+    <step id="twe5v"><text>Find the approved budget and its amount for the account and the day, by month or quarter
+        if it is divided.</text></step>
+    <step id="thgi1"><text>Add what was posted, what is reserved and the new amount.</text></step>
+    <step id="tc7la"><text>If this passes the threshold of the policy, warn or stop; a stop is recorded, those who
+        may override it are told, and only they pass it with a reason.</text></step>
+    <step id="ti2w4"><text>Hold the amount for the request or the order; what was held for a request passes on to
+        the order made from it.</text></step>
+    <step id="tx88k"><text>When the bill is approved, its items take the place of what the order held.</text></step>
+    <step id="tfvfp"><text>When the order is closed or cancelled, release what is left; when the approval of a bill
+        is undone, the order holds its amount again.</text></step>
+    <step id="tt8ry"><text>On request, show for each account what was budgeted, committed and spent.</text></step>
+</process-outline>

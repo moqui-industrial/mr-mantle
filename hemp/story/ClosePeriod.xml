@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-story title="Accountant and Controller close a period and report on it"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <activity id="ayldf" actors="Accountant">
+        <condition>When the period ends</condition>
+        <action>goes through what is still open in it: entries not posted, invoices and bills not finished, bank
+            lines not reconciled</action>
+    </activity>
+    <activity id="ad1zy" actors="Accountant">
+        <condition>If a cost belongs to the period but its bill has not come</condition>
+        <action>records the cost, to be taken back when the bill is there</action>
+    </activity>
+    <activity id="agxj2" actors="Accountant">
+        <condition>At the end of a month, if the cost of project work is posted</condition>
+        <action>posts what approved time on projects cost</action>
+    </activity>
+    <activity id="agwx2" actors="Controller">
+        <condition>If only some may still change the past</condition>
+        <action>locks posting up to a day, with exceptions for them</action>
+    </activity>
+    <break/>
+    <activity id="ay1uv" actors="Controller">
+        <action>reads the income statement, balance sheet and cash flow, and asks about what stands out</action>
+    </activity>
+    <activity id="ak9zw" actors="Controller">
+        <condition>When nothing holds it up any more</condition>
+        <action>closes the period</action>
+    </activity>
+    <activity id="aauvx" actors="Controller">
+        <condition>At the end of the fiscal year</condition>
+        <action>closes the year, and moves its income and expenses to net income</action>
+    </activity>
+    <activity id="aq64v" actors="Controller Executive">
+        <action>go through the results and what they mean</action>
+    </activity>
+    <break/>
+    <activity id="aons8" actors="Controller">
+        <condition>If something was missed that cannot wait for the next period</condition>
+        <action>opens the period again with the reason, and closes it once more</action>
+    </activity>
+</process-story>

@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-story title="Store Manager sets up and runs an online store"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>What is sold and its prices are told in Manage products and Price products. What customers do in
+        the store is told in Shop online.</description>
+    <activity id="assg5" actors="StoreManager">
+        <action>creates the store, or copies one, for an organization with its currency and warehouses</action>
+    </activity>
+    <activity id="ab03o" actors="StoreManager">
+        <action>sets who can order, to where, and which terms they accept</action>
+    </activity>
+    <activity id="al8dk" actors="StoreManager">
+        <action>sets what is checked before an order is approved</action>
+    </activity>
+    <activity id="a1rzq" actors="StoreManager">
+        <action>sets how orders are delivered and what that costs</action>
+    </activity>
+    <activity id="allgj" actors="StoreManager">
+        <action>sets how customers can pay and how tax is worked out</action>
+    </activity>
+    <activity id="amso3" actors="StoreManager">
+        <action>chooses which products the store shows and sells, and in which categories</action>
+    </activity>
+    <activity id="ajgx7" actors="StoreManager">
+        <action>sets promotions and gives out promotion codes</action>
+    </activity>
+    <activity id="au89t" actors="StoreManager">
+        <condition>Before the store opens</condition>
+        <action>goes through what is still missing</action>
+    </activity>
+    <break/>
+    <activity id="algsa" actors="StoreManager">
+        <condition>When customers have reviewed products</condition>
+        <action>publishes, refuses or answers their reviews</action>
+    </activity>
+    <activity id="a0qt1" actors="StoreManager">
+        <condition>If customers leave their carts</condition>
+        <action>decides whether and when they are reminded</action>
+    </activity>
+    <activity id="axgl4" actors="StoreManager">
+        <condition>If a paid order could not be placed</condition>
+        <action>places it again or pays the customer back</action>
+    </activity>
+    <activity id="aua3o" actors="StoreManager">
+        <condition>If products are also shown elsewhere</condition>
+        <action>publishes a feed of the store's products</action>
+    </activity>
+    <activity id="a264j" actors="StoreManager">
+        <condition>If orders also come from other sales channels</condition>
+        <action>connects the channel or imports its orders</action>
+    </activity>
+    <activity id="aap42" actors="StoreManager">
+        <condition>If an order of a channel cannot be taken</condition>
+        <action>corrects the cause and tries it again</action>
+    </activity>
+    <activity id="akubj" actors="StoreManager">
+        <action>sets which messages customers get from the store</action>
+    </activity>
+    <activity id="a3jtf" actors="StoreManager">
+        <action>records who works for the store</action>
+    </activity>
+</process-story>

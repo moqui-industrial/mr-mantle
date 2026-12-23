@@ -17,6 +17,7 @@
 //     comes last) of the products whose first default location it is.
 // Reads need a signed-in user with the facility in their scope; the putaway itself is the guarded
 // WarehouseTaskServices.putaway#Stock (STOCK_MOVE), which calls plan and check here.
+// hemp: mr-mantle:process/PutAwayStock
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
 const {find, one, rows, denied, call, ms, dateText} = lib

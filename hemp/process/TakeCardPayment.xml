@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="A card payment is authorized, captured and applied" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>The rules around every payment processor. What is sent to each of them is told by its
+        interface.</description>
+    <link type="designs" ref="story/CollectPayments#ar93c"/>
+    <link type="designs" ref="story/CollectPayments#a1xas"/>
+    <link type="designs" ref="story/CollectPayments#afnoq"/>
+    <link type="designs" ref="story/CollectPayments#awm19"/>
+    <link type="implements" artifact="service:mantle.account.PaymentServices.authorize#OrderPayments"/>
+    <link type="implements" artifact="service:mantle.account.PaymentServices.authorize#SinglePayment"/>
+    <link type="implements" artifact="service:mantle.account.PaymentServices.capture#SinglePayment"/>
+    <link type="implements" artifact="service:mantle.account.PaymentServices.release#SinglePayment"/>
+    <link type="implements" artifact="service:mantle.account.PaymentServices.refund#SinglePayment"/>
+    <link type="implements" artifact="service:mantle.account.PaymentServices.get#SinglePaymentGatewayDetails"/>
+    <link type="implements" artifact="seca:component://mr-mantle/service/AccountingPayment.secas.xml#OrderPlacedAuthorizePayments"/>
+    <trigger>An order of a store is placed.</trigger>
+    <step id="tx1n2"><text>Authorize each of the order's payments that has a payment method or a financial account
+        and is not authorized yet; an order without a store is left to people.</text></step>
+    <step id="tyy7y"><text>Find the payment processor by the payment method, then by the payment itself, then by the
+        store.</text></step>
+    <step id="t8blh"><text>If the same request was sent before, answer with its first result; if an earlier answer
+        was lost, ask the processor what became of it before anything new is sent.</text></step>
+    <step id="t52d7"><text>When the payments cover the order, let it be approved (ApproveOrder); when one is
+        declined, say why and leave the order placed.</text></step>
+    <step id="tnil8"><text>When the order is invoiced, first check that the payment could be applied and posted,
+        then capture it; the payment becomes Delivered and is posted.</text></step>
+    <step id="t0cjh"><text>Apply it to the invoice, at most what is unpaid of the invoice and unapplied of the
+        payment; an invoice with nothing left to pay becomes Payment Received.</text></step>
+    <step id="t7ijc"><text>An authorized payment that is not needed is released at the processor when someone asks
+        for it; one that several sellers' orders share is released when the last of them is closed and does not need
+        it.</text></step>
+    <step id="tyfke"><text>Refund at most what is left of the payment after its other refunds.</text></step>
+</process-outline>

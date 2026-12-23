@@ -26,6 +26,7 @@
 // source, referral, contact, notes or other files, the application's record (its notes and files host is the recruiters'),
 // another reviewer's scorecard nor another opening's candidates. Missing and unauthorized records are refused alike
 // (RECORD_UNAVAILABLE).
+// hemp: mr-mantle:process/TakeApplications
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const people = ec.resource.script("component://mr-mantle/service/mantle/humanres/People.js")
 const forms = () => ec.resource.script("component://mr-mantle/service/mantle/party/FormDefinitions.js")

@@ -1236,6 +1236,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <!-- Invoices based on Shipment -->
+    <!-- hemp: mr-mantle:process/InvoiceShipment -->
     <service verb="create" noun="SalesShipmentInvoices">
         <!-- transaction=cache note: called by SECA and combined with other service that don't support tx cache so can't -->
         <in-parameters>
@@ -1704,6 +1705,7 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/TakeInBill -->
     <service verb="create" noun="PurchaseShipmentInvoices">
         <in-parameters>
             <parameter name="shipmentId" required="true"/>
@@ -1797,6 +1799,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/BillApprovedTime -->
     <service verb="create" noun="ProjectInvoiceItems">
         <in-parameters>
             <parameter name="invoiceId"><description>If specified add item(s) to this Invoice. If empty an Invoice will be created.</description></parameter>
@@ -2400,6 +2403,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/CreditInvoice -->
     <service verb="create" noun="InvoiceCreditMemo">
         <description>Create a Credit Memo type Invoice for the specified Invoice with reverse parties, item for amount specified, etc.
 
@@ -3615,6 +3619,7 @@ along with this software (see the LICENSE.md file). If not, see
         INVOICE_APPROVE), the organization the user works in, the period and locks of the invoice date. The checks are in
         InvoiceWorkflow.js; the services above keep their own behavior for other callers. -->
 
+    <!-- hemp: mr-mantle:process/IssueInvoice -->
     <service verb="change" noun="InvoiceState" transaction="cache" allow-remote="false">
         <description>The guarded invoice status change over Mantle's status flow: finalize or approve (lines, a total that is
             not negative, a linked credit within its original, the single currency and approval preferences, and the posting
@@ -4301,6 +4306,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="incomplete" from="found.incomplete"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/IssueInvoice -->
     <service verb="send" noun="Invoice" allow-remote="false">
         <description>Send a customer invoice by email, as send#InvoiceStoreEmail does for a store's: a draft is finalized
             first (change#InvoiceState); its print (get#InvoiceOutput) is frozen as an immutable PDF RecordContent, with
@@ -4615,6 +4621,7 @@ along with this software (see the LICENSE.md file). If not, see
             </parameter>
         </in-parameters>
     </service>
+    <!-- hemp: mr-mantle:process/BillApprovedTime -->
     <service verb="find" noun="ApprovedTimeBilling" allow-remote="false">
         <description>The organization's approved, billable and unbilled project time and worker expenses by project and
             worker, with its amount at the billing rate and why a row cannot be invoiced (a missing rate, an expense in
@@ -4646,6 +4653,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="recordsPageRangeHigh" from="found.recordsPageRangeHigh"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/BillApprovedTime -->
     <service verb="create" noun="InvoiceFromApprovedTime" allow-remote="false">
         <description>Bill a project's approved time and expenses once, through create#ProjectInvoiceItems, onto a new draft or
             a draft (invoiceId) for the same parties in the organization's currency: the timesheets, entries and expenses
@@ -4725,6 +4733,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="recordsPageRangeHigh" from="found.recordsPageRangeHigh"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/TakeInBill -->
     <service verb="import" noun="Bill" allow-remote="false">
         <description>Take a supplier's bill into an organization: a draft bill (InvoiceIncoming, create#Invoice) with the
             supplier's reference, one line for the amount when given, and the file as its content. Keyed by organization,
@@ -4773,6 +4782,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="readMessage" from="imported.readMessage || null"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/TakeInBill -->
     <service verb="read" noun="Bill" allow-remote="false">
         <description>What a supplier's bill file says, proposed by a model and saved nowhere (Payables.js readBill;
             Big-Reviews1 B-3): the supplier's reference, the bill's date (yyyy-MM-dd), its total and its currency, each
@@ -4808,6 +4818,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="message" from="reader.message"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/InvoiceShipment mr-mantle:process/TakeInBill -->
     <service verb="create" noun="InvoiceFromSource" allow-remote="false">
         <description>The bill of a purchase order part, or the invoice of a sales order part: on the ordered basis the
             order's unbilled lines (create#EntireOrderPartInvoice), on the received basis, for a purchase, the accepted
@@ -4862,6 +4873,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="invoiceIdList" from="created.invoiceIdList"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ApproveBill -->
     <service verb="request" noun="PayableApproval" allow-remote="false">
         <description>Send a reviewed bill for approval: an incoming bill with lines is received (change#InvoiceState) and
             the BillApproval notification goes to the organization's users who may approve it (INVOICE_APPROVE). Refuses a receivable, a bill that is not
@@ -4898,6 +4910,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="notificationMessageId" from="notified.notificationMessageId"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ApproveBill -->
     <service verb="approve" noun="Payable" transaction="cache" allow-remote="false">
         <description>Approve a bill: its posting day when given (accountingDate, a draft's book day in an open period),
             then change#InvoiceState's approval, which posts it and stamps the approver (self-approved when the approver
@@ -4949,6 +4962,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="lastUpdatedStamp" from="approved.lastUpdatedStamp"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ApproveBill -->
     <service verb="hold" noun="Invoice" allow-remote="false">
         <description>Place a hold on a bill (InvoiceHold): while it is open the bill is not approved and no payment or credit
             is applied to it. Refuses a receivable, a cancelled or paid bill, a reason that is not an InvoiceHoldReason and a
@@ -5017,6 +5031,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="notificationMessageId" from="notified.notificationMessageId"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ApproveBill -->
     <service verb="release" noun="InvoiceHold" allow-remote="false">
         <description>Release an open hold, recording who released it, when and why, and mark its BillHoldRelease
             notifications read. When the last hold of an approved bill is released, the payments for it left unapplied
@@ -5088,6 +5103,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <!-- The sales invoice between pack and ship (D3, behind SalesPolicy.salesInvoiceFinalizedAtShip): the pack
         SECA leaves it in process, the ship SECA finalizes it, and a package reopened before ship takes its lines off. -->
+    <!-- hemp: mr-mantle:process/InvoiceShipment -->
     <service verb="finalize" noun="ShipmentInvoices" allow-remote="false">
         <description>Finalize the shipment's sales invoices still in process, as create#SalesShipmentInvoices does at pack
             without the flag, dated the ship day (invoice date, book day and due date): each moves to InvoiceFinalized
@@ -5290,6 +5306,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <!-- ========== Payment terms: the due schedule (PaymentTerms.js) ========== -->
+    <!-- hemp: mr-mantle:process/IssueInvoice -->
     <service verb="store" noun="InvoiceDueSchedule" allow-remote="false">
         <description>Write an issued invoice's due schedule from its term's lines in effect on the invoice date, once: the
             InvoiceIssuedDueSchedule SECA calls it when an invoice is finalized or a bill approved. Nothing for a credit

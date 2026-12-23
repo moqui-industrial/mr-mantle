@@ -14,6 +14,7 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <entities xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-entity-definition.xsd">
+  <!-- hemp: mr-mantle:data-statement/Forum#d3kqd -->
   <entity entity-name="ForumCategory" package="mantle.forum">
     <field name="contactListId" type="id" is-pk="true"/>
     <field name="siteId" type="id"/>
@@ -21,6 +22,7 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="sequenceNum" type="number-integer"/>
     <field name="slug" type="text-medium"/>
     <field name="statusId" type="id"/>
+    <!-- hemp: mr-mantle:data-statement/Forum#dam08 -->
     <field name="visibilityEnumId" type="id"/>
     <field name="modeEnumId" type="id"><description>discussion, qa, or list: a mailing list, whose mail carries the category's
       own List-Id, List-Post and List-Archive, by its address (a ForumMailRoute of the category)</description></field>
@@ -349,6 +351,7 @@ along with this software (see the LICENSE.md file). If not, see
     </seed-data>
   </entity>
 
+  <!-- hemp: mr-mantle:data-statement/Forum#dky7v -->
   <entity entity-name="ForumTopic" package="mantle.forum">
     <field name="rootCommEventId" type="id" is-pk="true"/>
     <field name="siteId" type="id"/>
@@ -358,6 +361,7 @@ along with this software (see the LICENSE.md file). If not, see
       topic list, search, feed or digest.</description></field>
     <field name="revision" type="number-integer"/>
     <field name="nextOrdinal" type="number-integer"/>
+    <!-- hemp: mr-mantle:data-statement/Forum#dbc90 -->
     <field name="acceptedAnswerId" type="id"/>
     <field name="pinned" type="text-indicator"/>
     <field name="unlisted" type="text-indicator"/>
@@ -390,6 +394,7 @@ along with this software (see the LICENSE.md file). If not, see
     </index>
   </entity>
 
+  <!-- hemp: mr-mantle:data-statement/Forum#dcdu3 -->
   <entity entity-name="ForumPostState" package="mantle.forum">
     <field name="communicationEventId" type="id" is-pk="true"/>
     <field name="rootCommEventId" type="id"/>
@@ -421,6 +426,7 @@ along with this software (see the LICENSE.md file). If not, see
         <key-map field-name="deletedByPartyId" related="partyId"/></relationship>
   </entity>
 
+  <!-- hemp: mr-mantle:data-statement/Forum#dcdu3 -->
   <entity entity-name="ForumPostRevision" package="mantle.forum">
     <field name="communicationEventId" type="id" is-pk="true"/>
     <field name="revision" type="number-integer" is-pk="true"/>
@@ -471,6 +477,7 @@ along with this software (see the LICENSE.md file). If not, see
     category to site, an empty group inheriting (DeliveryWorker.js effective; defaults Normal and Notifications); saving or clearing
     one group never touches the other, and a row with both empty inherits both. A stop of the site's forum mail is the member's
     PartyConsent (PcpForumNotice, the site) and a block of an address is a MessageSuppression, never a field here. -->
+  <!-- hemp: mr-mantle:data-statement/Forum#dna61 -->
   <entity entity-name="ForumPreference" package="mantle.forum">
     <field name="siteId" type="id" is-pk="true"/>
     <field name="partyId" type="id" is-pk="true"/>
@@ -572,6 +579,7 @@ along with this software (see the LICENSE.md file). If not, see
     <relationship type="one-nofk" related="mantle.forum.ForumDraft"/>
   </entity>
 
+  <!-- hemp: mr-mantle:data-statement/Moderation#dv88m -->
   <entity entity-name="ForumReviewItem" package="mantle.forum">
     <field name="forumReviewItemId" type="id" is-pk="true"/>
     <field name="siteId" type="id"/>
@@ -587,6 +595,7 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="claimExpireDate" type="date-time"/>
     <field name="createdDate" type="date-time"/>
     <field name="decisionReason" type="text-long"/>
+    <!-- hemp: mr-mantle:data-statement/Moderation#dm6yx -->
     <field name="linkedReviewId" type="id"/>
     <field name="detail" type="text-long"/>
     <relationship type="one" related="mantle.public.PublicSite"/>
@@ -617,6 +626,7 @@ along with this software (see the LICENSE.md file). If not, see
         <key-map field-name="linkedReviewId" related="forumReviewItemId"/></relationship>
   </entity>
 
+  <!-- hemp: mr-mantle:data-statement/Moderation#dmlgc -->
   <entity entity-name="ForumReviewReport" package="mantle.forum">
     <field name="forumReviewItemId" type="id" is-pk="true"/>
     <field name="reporterPartyId" type="id" is-pk="true"/>
@@ -642,6 +652,7 @@ along with this software (see the LICENSE.md file). If not, see
     </index>
   </entity>
 
+  <!-- hemp: mr-mantle:data-statement/Moderation#d89jb -->
   <entity entity-name="ForumModerationAction" package="mantle.forum">
     <field name="forumModerationActionId" type="id" is-pk="true"/>
     <field name="siteId" type="id"/>
@@ -668,6 +679,7 @@ along with this software (see the LICENSE.md file). If not, see
     </index>
   </entity>
 
+  <!-- hemp: mr-mantle:data-statement/Moderation#d8khn -->
   <entity entity-name="ForumMemberState" package="mantle.forum">
     <field name="siteId" type="id" is-pk="true"/>
     <field name="partyId" type="id" is-pk="true"/>
@@ -696,6 +708,7 @@ along with this software (see the LICENSE.md file). If not, see
     </relationship>
   </entity>
 
+  <!-- hemp: mr-mantle:data-statement/Moderation#du4pb -->
   <entity entity-name="ForumSanction" package="mantle.forum">
     <field name="forumSanctionId" type="id" is-pk="true"/>
     <field name="revision" type="number-integer"/>
@@ -724,6 +737,7 @@ along with this software (see the LICENSE.md file). If not, see
         <key-map field-name="staffPartyId" related="partyId"/></relationship>
   </entity>
 
+  <!-- hemp: mr-mantle:data-statement/Moderation#dm3na -->
   <entity entity-name="ForumPolicy" package="mantle.forum">
     <field name="siteId" type="id" is-pk="true"/>
     <field name="policyRevision" type="number-integer" is-pk="true"/>
@@ -866,6 +880,7 @@ along with this software (see the LICENSE.md file). If not, see
     </relationship>
   </entity>
 
+  <!-- hemp: mr-mantle:data-statement/Forum#d2zcq -->
   <entity entity-name="ForumMailRoute" package="mantle.forum">
     <field name="forumMailRouteId" type="id" is-pk="true"/>
     <field name="siteId" type="id"/>
@@ -891,6 +906,7 @@ along with this software (see the LICENSE.md file). If not, see
     </index>
   </entity>
 
+  <!-- hemp: mr-mantle:data-statement/Forum#dsvuw -->
   <entity entity-name="ForumHeldMail" package="mantle.forum">
     <description>A message that came by mail from an address that is no account's (Dogfood D17): never posted as it is.
       It waits, with a ForumReviewItem of the family mail-held (targetRecordEntityName this entity) in the queue of the scope's moderators,
@@ -1000,6 +1016,7 @@ along with this software (see the LICENSE.md file). If not, see
         <key-map field-name="lastOutboxId" related="forumOutboxId"/></relationship>
   </entity>
 
+  <!-- hemp: mr-mantle:data-statement/Forum#dky7v -->
   <entity entity-name="ForumParticipant" package="mantle.forum">
     <field name="rootCommEventId" type="id" is-pk="true"/>
     <field name="partyId" type="id" is-pk="true"/>
@@ -1038,6 +1055,7 @@ along with this software (see the LICENSE.md file). If not, see
     </relationship>
   </entity>
 
+  <!-- hemp: mr-mantle:data-statement/Moderation#ds156 -->
   <entity entity-name="ForumRule" package="mantle.forum">
     <field name="forumRuleId" type="id" is-pk="true"/>
     <field name="siteId" type="id"/>
@@ -1164,6 +1182,7 @@ along with this software (see the LICENSE.md file). If not, see
     <relationship type="one-nofk" related="mantle.forum.ForumExport"/>
   </entity>
 
+  <!-- hemp: mr-mantle:data-statement/Moderation#dm3na -->
   <entity entity-name="ForumRetentionPolicy" package="mantle.forum">
     <description>Days to keep each class of forum operational data; 0 keeps it. Retention runs only when started by a site
       owner, after a preview; nothing prunes automatically.</description>
@@ -1327,6 +1346,7 @@ along with this software (see the LICENSE.md file). If not, see
     <index name="FORUM_TAG_ALIAS_NAME" unique="true"><index-field name="siteId"/><index-field name="normalizedName"/></index>
   </entity>
 
+  <!-- hemp: mr-mantle:data-statement/Forum#dk5lx -->
   <entity entity-name="ForumReaction" package="mantle.forum">
     <field name="communicationEventId" type="id" is-pk="true"/>
     <field name="partyId" type="id" is-pk="true"/>
@@ -1339,6 +1359,7 @@ along with this software (see the LICENSE.md file). If not, see
         <key-map field-name="rootCommEventId" related="communicationEventId"/></relationship>
   </entity>
 
+  <!-- hemp: mr-mantle:data-statement/Forum#dk5lx -->
   <entity entity-name="ForumBookmark" package="mantle.forum">
     <field name="forumBookmarkId" type="id" is-pk="true"/>
     <field name="siteId" type="id"/>
@@ -1370,6 +1391,7 @@ along with this software (see the LICENSE.md file). If not, see
     </index>
   </entity>
 
+  <!-- hemp: mr-mantle:data-statement/Forum#dk5lx -->
   <entity entity-name="ForumPoll" package="mantle.forum">
     <field name="forumPollId" type="id" is-pk="true"/>
     <field name="siteId" type="id"/>
@@ -1404,6 +1426,7 @@ along with this software (see the LICENSE.md file). If not, see
     <relationship type="one" related="mantle.forum.ForumPoll"/>
   </entity>
 
+  <!-- hemp: mr-mantle:data-statement/Forum#dk5lx -->
   <entity entity-name="ForumPollVote" package="mantle.forum">
     <field name="forumPollId" type="id" is-pk="true"/>
     <field name="partyId" type="id" is-pk="true"/>

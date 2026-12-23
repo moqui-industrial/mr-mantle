@@ -126,6 +126,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="invoiceId" from="ec.resource.script('component://mr-mantle/service/mantle/humanres/Expense.js').execute('storeClaim', context).invoiceId"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/SettleExpenseClaim -->
     <service verb="store" noun="ClaimItem" allow-remote="false">
         <description>A line of a draft (or returned) claim added (no invoiceItemSeqId), changed or removed (remove) by the claimant or
             a holder of PEOPLE_EXPENSE_MANAGE: the expense type (an ItemExpense-family type, EXPENSE_TYPE_INVALID), the description (DESCRIPTION_REQUIRED),
@@ -281,6 +282,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/SettleExpenseClaim -->
     <service verb="submit" noun="Claim" allow-remote="false">
         <description>A draft (or returned) claim sent for business approval by the claimant or a holder of PEOPLE_EXPENSE_MANAGE: it has lines
             (LINES_REQUIRED), none waiting for review (LINES_TO_REVIEW), each with an amount (AMOUNT_INVALID); its invoice is received
@@ -301,6 +303,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.context.putAll(out)</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/SettleExpenseClaim -->
     <service verb="decide" noun="Claim" allow-remote="false">
         <description>An expense claim decided, under its lock. approve: the step waiting, through PeopleApprovalServices.record#Decision
             at the claim's revision (recordRevision from a notice); the last approval is its business approval, which leaves the invoice
@@ -416,6 +419,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="offer" from="ec.resource.script('component://mr-mantle/service/mantle/humanres/Expense.js').execute('offerClaim', context).offer"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/SettleExpenseClaim -->
     <service verb="reserve" noun="ClaimSettlement" allow-remote="false">
         <description>An approved claim taken by its settlement route, or released by it (design §9: one route, the original invoice
             settled once). EcrPayroll: a payroll editor of the employer (PAYROLL_VIEW and PAYROLL_EDIT; PERMISSION_DENIED, another
@@ -507,6 +511,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.context.putAll(out)</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/SettleExpenseClaim -->
     <service verb="decide" noun="Advance" allow-remote="false">
         <description>An advance decided, under its lock: approve or refuse (with a reason) the step waiting, through
             PeopleApprovalServices.record#Decision at the advance's revision; the last approval makes it a payable (approval to advance is
@@ -565,6 +570,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="repeated" from="out.repeated"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/SettleExpenseClaim -->
     <service verb="apply" noun="Advance" allow-remote="false">
         <description>Finance applies a paid advance to the employee's claim at the same employer (PAYMENT_EDIT in the organization;
             CLAIM_INVALID for another's): the claim's invoice approved for payment (CLAIM_NOT_FINANCE_APPROVED), in the advance's

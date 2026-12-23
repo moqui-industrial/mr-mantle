@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Work out and approve a standard cost" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/PriceProducts#ackea"/>
+    <link type="designs" ref="story/PriceProducts#aaij9"/>
+    <link type="implements" artifact="service:mantle.product.CostServices.preview#ProductCostRollup"/>
+    <link type="implements" artifact="service:mantle.product.CostServices.save#ProductCostRollup"/>
+    <link type="implements" artifact="service:mantle.product.CostServices.approve#ProductStandardCost"/>
+    <link type="code" file="service/mantle/product/Costs.js"/>
+    <trigger>Product Manager asks what a product costs on a date.</trigger>
+    <step id="tupl9"><text>Take the released method of the date; without one, value the product as bought.</text></step>
+    <step id="t86g7"><text>Add up the components with their scrap, each at the cost basis chosen; a component with a
+        standard cost of its own counts at that cost.</text></step>
+    <step id="t17w1"><text>Add labor and machine time of the operations at the rates of their work centers, and
+        overhead by rate or as a percentage.</text></step>
+    <step id="tu1mt"><text>Take off the share of the by-products.</text></step>
+    <step id="t4l82"><text>Name what could not be valued; an estimate with findings is incomplete and has no
+        total.</text></step>
+    <step id="tndib"><text>Refuse an incomplete estimate, one whose inputs changed since, and approval by someone
+        who wrote it unless the organization allows that.</text></step>
+    <step id="tspie"><text>End the standard cost in effect on the start date of the new one, and keep the approved
+        estimate as a PDF.</text></step>
+</process-outline>

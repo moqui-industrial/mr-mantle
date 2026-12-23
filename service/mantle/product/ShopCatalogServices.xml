@@ -168,6 +168,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>result = ec.resource.script("component://mr-mantle/service/mantle/product/StoreReviews.js").execute("getReviews", input)</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/PublishProducts -->
     <service verb="submit" noun="Review" authenticate="anonymous-all" allow-remote="false">
         <description>submitProductReview: a signed-in account's review (its email verified; Shop P6's claim first) of a product
             public in the store, proven by its own delivered order line of it, found here (PURCHASE_REQUIRED without one);

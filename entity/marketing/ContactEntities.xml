@@ -21,6 +21,7 @@ along with this software (see the LICENSE.md file). If not, see
         subscribe from a published page (PASS Subscribe, P7), apart from the legacy isPublic flag; confirmation required asks a pending
         request to be confirmed by the recipient (double opt-in) before it is accepted; the purpose is the consent purpose a membership
         records; the evidence text is the wording the offer shows, which a request's evidence repeats. -->
+    <!-- hemp: mr-mantle:data-statement/ContactList#drzim -->
     <entity entity-name="ContactListPolicy" package="mantle.marketing.contact" cache="never">
         <field name="contactListPolicyId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.marketing.contact.ContactListPolicy')"/>
         <field name="contactListId" type="id" not-null="true" create-only="true" audit-identity="true"/>
@@ -75,6 +76,7 @@ along with this software (see the LICENSE.md file). If not, see
         it came from), and the outcome: pending until the recipient confirms (the membership CLPT_PENDING), accepted by the audited
         evidence path (CLPT_ACCEPTED with a list consent grant), or refused by its reason (withdrawn, suppressed, no address). A request
         never clears a withdrawal or a suppression. P7 adds the public request's site, token digest and request key. -->
+    <!-- hemp: mr-mantle:data-statement/ContactList#dx5qp -->
     <entity entity-name="SubscriptionRequest" package="mantle.marketing.contact" cache="never">
         <field name="subscriptionRequestId" type="id" is-pk="true"/>
         <field name="contactListId" type="id"/>
@@ -138,6 +140,7 @@ along with this software (see the LICENSE.md file). If not, see
         confirmation), who staged and applied it, its state and counts, and an expiry after which the staged file is removed
         (purge#AudienceImports) and the outcomes kept. A list supplies no evidence. importKey is the user's, the list's and the file's
         hash, so the same file staged again before it is applied answers the same import. -->
+    <!-- hemp: mr-mantle:data-statement/ContactList#dfo78 -->
     <entity entity-name="AudienceImport" package="mantle.marketing.contact" cache="never">
         <field name="audienceImportId" type="id" is-pk="true"/>
         <field name="contactListId" type="id"/>
@@ -209,6 +212,7 @@ along with this software (see the LICENSE.md file). If not, see
         existing (already a member or pending), refused (WITHDRAWN, CONSENT_WITHDRAWN and the like, decided when applied), skipped (an
         empty row, an address earlier in the file, a row the preview excluded) or failed (an error, retried by retry). Never the raw
         address: the staged file holds it until it is purged. -->
+    <!-- hemp: mr-mantle:data-statement/ContactList#dfo78 -->
     <entity entity-name="AudienceImportItem" package="mantle.marketing.contact" cache="never">
         <field name="audienceImportId" type="id" is-pk="true"/>
         <field name="rowNumber" type="number-integer" is-pk="true"/>
@@ -253,6 +257,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ========================================================= -->
     <!-- mantle.marketing.contact -->
     <!-- ========================================================= -->
+    <!-- hemp: mr-mantle:data-statement/ContactList#dgcn9 -->
     <entity entity-name="ContactList" package="mantle.marketing.contact">
         <field name="contactListId" type="id" is-pk="true"/>
         <field name="contactListTypeEnumId" type="id"/>
@@ -345,6 +350,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="CNTLSTCST_MSG_ID" unique="true"><index-field name="messageId"/></index>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/ContactList#d4g88 -->
     <entity entity-name="ContactListParty" package="mantle.marketing.contact" cache="never">
         <field name="contactListPartyId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.marketing.contact.ContactListParty')"/>
         <field name="contactListId" type="id" not-null="true" create-only="true" audit-identity="true"/>

@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<data-concept title="Notes, messages and files of a record" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>The same for every kind of record, such as an order, a request or an opportunity.</description>
+    <statement id="dwfm6">
+        <text>Communication event is a message, a call, a meeting or a note, from one party to others at a time.</text>
+        <link type="designs" ref="story/ManageParties#acm9x"/>
+        <link type="designs" ref="story/WinCustomers#ajchb"/>
+        <link type="designs" ref="story/HandleRequests#aargd"/>
+        <link type="implements" artifact="entity:mantle.party.communication.CommunicationEvent"/>
+        <link type="implements" artifact="entity:mantle.party.communication.CommunicationEventParty"/>
+    </statement>
+    <statement id="dusdv">
+        <text>Communication event can answer another one, and belongs to the thread of the first.</text>
+        <link type="designs" ref="story/HandleRequests#aargd"/>
+        <link type="designs" ref="story/DiscussInForum#alsfo"/>
+        <link type="implements" artifact="field:mantle.party.communication.CommunicationEvent.parentCommEventId"/>
+        <link type="implements" artifact="field:mantle.party.communication.CommunicationEvent.rootCommEventId"/>
+    </statement>
+    <statement id="dhjr1">
+        <text>Communication event can be about one or more records.</text>
+        <link type="designs" ref="story/ManageParties#acm9x"/>
+        <link type="implements" artifact="entity:mantle.party.communication.CommunicationEventRecord"/>
+    </statement>
+    <statement id="d6o6i">
+        <text>Communication event says whether people outside the organization may read it.</text>
+        <link type="designs" ref="story/ManageParties#acm9x"/>
+        <link type="designs" ref="story/HandleRequests#aargd"/>
+        <link type="implements" artifact="field:mantle.party.communication.CommunicationEvent.audienceEnumId"/>
+    </statement>
+    <statement id="dj7m5">
+        <text>Record can have files, each of a kind, with its date and who added it.</text>
+        <link type="designs" ref="story/ManageParties#acm9x"/>
+        <link type="implements" artifact="entity:mantle.record.RecordContent"/>
+    </statement>
+    <statement id="d3358">
+        <text>Record can have tags of the organization.</text>
+        <link type="designs" ref="story/HandleRequests#a5vof"/>
+        <link type="implements" artifact="entity:mantle.record.RecordTag"/>
+        <link type="implements" artifact="entity:mantle.record.RecordTagDefinition"/>
+    </statement>
+    <statement id="d38bw">
+        <text>User can follow a record, and chooses what to hear of it.</text>
+        <link type="designs" ref="story/ManageParties#acm9x"/>
+        <link type="implements" artifact="entity:mantle.record.RecordFollower"/>
+    </statement>
+</data-concept>

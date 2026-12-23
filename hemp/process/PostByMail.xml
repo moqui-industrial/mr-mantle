@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Post by mail" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/DiscussInForum#a1pbl"/>
+    <link type="designs" ref="story/DiscussInForum#abist"/>
+    <link type="designs" ref="story/HostCode#agfu4"/>
+    <link type="implements" artifact="service:mantle.forum.DeliveryServices.process#Inbound"/>
+    <link type="implements" artifact="service:mantle.forum.DeliveryServices.process#JunkInbound"/>
+    <link type="implements" artifact="service:mantle.forum.DeliveryServices.post#Inbound"/>
+    <link type="implements" artifact="service:mantle.forum.DeliveryServices.claim#HeldMail"/>
+    <link type="implements" artifact="service:mantle.forum.DeliveryServices.expire#HeldMail"/>
+    <link type="implements" artifact="service:mantle.forum.DeliveryServices.invite#ListMembers"/>
+    <link type="implements" artifact="service:mantle.smithy.SmithyIssueServices.file#MailReport"/>
+    <link type="implements" artifact="eeca:component://mr-mantle/entity/ForumInbound.eecas.xml#ForumJunkInbound"/>
+    <link type="code" file="service/mantle/forum/Forum.js"/>
+    <link type="code" file="service/mantle/forum/ForumLists.js"/>
+    <trigger>A mail arrives at an address of the forum.</trigger>
+    <step id="t1jf3"><text>Take a message once, and leave out automatic answers, delivery reports and the forum's
+        own mail.</text></step>
+    <step id="trxa3"><text>Post only for a member whose confirmed address it comes from, and only if the mail server
+        vouches for that address.</text></step>
+    <step id="tdg1r"><text>Hold a message to a list from an address that belongs to no account, and answer with a
+        link by which the sender claims it. Drop it after 30 days.</text></step>
+    <step id="tjozv"><text>Find the topic by the reply address or by the message it answers; else start a new one in
+        the category of the address.</text></step>
+    <step id="tx334"><text>File what is sent to a security address as a confidential issue, never as a
+        post.</text></step>
+    <step id="tns0g"><text>Let it through the same rules as a post written on the site. Hold what was marked as
+        spam.</text></step>
+    <step id="twru7"><text>Tell the member if it was refused or waits for a review.</text></step>
+</process-outline>

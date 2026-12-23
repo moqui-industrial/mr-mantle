@@ -8,11 +8,13 @@
       it, and the list messages held for it (claim#VerifiedAddress).
     Each runs after the commit of the write, in a transaction of its own, and never fails it. -->
 <eecas xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-entity-eca.xsd">
+    <!-- hemp: mr-mantle:process/PostByMail -->
     <eeca id="ForumJunkInbound" entity="moqui.basic.email.EmailMessage" on-create="true" run-on-error="false">
         <condition><expression>statusId == 'ES_RECEIVED' &amp;&amp; emailFolderId != null &amp;&amp; emailFolderId != ''</expression></condition>
         <actions><service-call name="mantle.forum.DeliveryServices.handle#StoredEmail"
                 in-map="{emailMessageId:emailMessageId, emailFolderId:emailFolderId}"/></actions>
     </eeca>
+    <!-- hemp: mr-mantle:process/ImportForum -->
     <eeca id="ForumVerifiedAddress" entity="moqui.security.public.VerifiedAddress" on-create="true" on-update="true" run-on-error="false">
         <condition><expression>verifiedDate != null &amp;&amp; userId</expression></condition>
         <actions><service-call name="mantle.forum.ImportServices.handle#VerifiedAddress" in-map="{userId:userId}"/></actions>

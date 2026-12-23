@@ -18,6 +18,7 @@ along with this software (see the LICENSE.md file). If not, see
     (PeopleServices.start#Checklists: each template in its own transaction, a failure logged by its employment and never undoing
     the change; a retry answers what was made). The rules run as the caller, on a service worker, once the transaction commits. -->
 <secas xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-eca.xsd">
+    <!-- hemp: mr-mantle:process/HireEmployee -->
     <seca id="PeopleHireChecklists" service="mantle.humanres.PeopleServices.hire#Employee" when="tx-commit">
         <condition><expression>employmentChangeId &amp;&amp; !repeated</expression></condition>
         <actions><service-call name="mantle.humanres.PeopleServices.start#Checklists" in-map="{employmentChangeId:employmentChangeId}"/></actions>

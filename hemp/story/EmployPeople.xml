@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-story title="Human Resources Manager looks after employment from the first day to the last"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <activity id="apuoa" actors="HumanResourcesManager">
+        <action>arranges the departments, their positions and who leads them</action>
+    </activity>
+    <activity id="a4c14" actors="HumanResourcesManager">
+        <condition>When someone is employed</condition>
+        <action>records their employment, with their position, manager, pay and first day</action>
+    </activity>
+    <activity id="a15t5" actors="HumanResourcesManager">
+        <action>sets the hours they work and the holidays they have</action>
+    </activity>
+    <activity id="aopxv" actors="HumanResourcesManager">
+        <action>sets what is to be done when someone starts, moves or leaves, and by whom</action>
+    </activity>
+    <activity id="a2eso" actors="HumanResourcesManager Employee Manager">
+        <condition>When someone starts, moves or leaves</condition>
+        <action>do what the checklist for it says, each their part</action>
+    </activity>
+    <activity id="aj4wt" actors="framework:Administrator">
+        <condition>When someone starts, moves or leaves</condition>
+        <action>gives them an account with the access their work needs, or ends it</action>
+    </activity>
+    <activity id="ac2dg" actors="Employee">
+        <condition>If their address or phone changes, or whom to call in an emergency</condition>
+        <action>keeps it up to date</action>
+    </activity>
+    <break/>
+    <activity id="aei48" actors="HumanResourcesManager">
+        <condition>If the position or manager of an employee is to change</condition>
+        <action>records the change from a day on, for approval</action>
+    </activity>
+    <activity id="aso8f" actors="PayrollManager">
+        <condition>If the pay of an employee is to change</condition>
+        <action>records the new pay for approval</action>
+    </activity>
+    <activity id="ah1xr" actors="Manager">
+        <action>approves the change, or refuses it with a reason</action>
+    </activity>
+    <activity id="a31yr" actors="HumanResourcesManager">
+        <condition>When a change is approved</condition>
+        <action>gives the employee a letter about it</action>
+    </activity>
+    <activity id="a8leu" actors="HumanResourcesManager">
+        <condition>If an employee stops working for a longer time</condition>
+        <action>records the leave of absence and the return</action>
+    </activity>
+    <break/>
+    <activity id="au4nn" actors="HumanResourcesManager">
+        <condition>When an employee leaves</condition>
+        <action>records the last day and the reason</action>
+    </activity>
+    <activity id="aopdj" actors="Employee">
+        <condition>Before the last day</condition>
+        <action>gives back what belongs to the organization</action>
+    </activity>
+    <activity id="akoze" actors="Employee">
+        <action>answers questions about why they leave</action>
+    </activity>
+</process-story>

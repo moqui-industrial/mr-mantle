@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-story title="Employee and Manager review how the employee does and what they learn"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <activity id="ag62y" actors="Employee Manager">
+        <condition>At the start of the year</condition>
+        <action>agree on goals</action>
+    </activity>
+    <activity id="aozo9" actors="HumanResourcesManager Manager">
+        <action>record how well an employee masters a skill</action>
+    </activity>
+    <activity id="a9r9j" actors="Manager">
+        <condition>During the year</condition>
+        <action>keeps notes of what went well and what did not</action>
+    </activity>
+    <break/>
+    <activity id="a6f8q" actors="HumanResourcesManager">
+        <condition>When reviews are due</condition>
+        <action>starts a round of reviews for those employed</action>
+    </activity>
+    <activity id="aqotv" actors="Employee">
+        <action>writes how they see their own work</action>
+    </activity>
+    <activity id="az8l5" actors="Manager">
+        <condition>If others know the work better</condition>
+        <action>asks them what they think, and gets their answers</action>
+    </activity>
+    <activity id="a0teo" actors="Manager">
+        <action>writes the review of the employee</action>
+    </activity>
+    <activity id="akj6l" actors="Manager">
+        <condition>When the review is final</condition>
+        <action>goes through it with the employee</action>
+    </activity>
+    <activity id="aotj7" actors="Employee">
+        <action>confirms that they have read it, with what they want to add</action>
+    </activity>
+    <break/>
+    <activity id="apqex" actors="Employee">
+        <action>records what they know and which certificates they have</action>
+    </activity>
+    <activity id="ahiv9" actors="HumanResourcesManager">
+        <action>checks the certificates</action>
+    </activity>
+    <activity id="a3sfi" actors="HumanResourcesManager">
+        <action>sets up courses, and the days they are given</action>
+    </activity>
+    <activity id="adr0c" actors="Employee">
+        <condition>If a course would help</condition>
+        <action>asks for a place in it</action>
+    </activity>
+    <activity id="afmnd" actors="HumanResourcesManager">
+        <condition>After the course</condition>
+        <action>records who attended and who passed</action>
+    </activity>
+    <activity id="axvn9" actors="Employee">
+        <condition>Before a certificate runs out</condition>
+        <action>renews it</action>
+    </activity>
+</process-story>

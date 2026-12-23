@@ -14,6 +14,7 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
 
+    <!-- hemp: mr-mantle:interface/ProductRest -->
     <service verb="store" noun="ProductPrice" allow-remote="false">
         <in-parameters>
             <auto-parameters entity-name="mantle.product.ProductPrice" include="all"/>
@@ -172,6 +173,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/PriceResolver.js').execute('byType',context))</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:interface/ProductRest mr-mantle:process/ProductPriceChoice -->
     <service verb="get" noun="ProductPrice" authenticate="anonymous-view">
         <description>Use ProductPrice records plus modifier services to determine the price to charge or pay for a Product. A
             row or price list naming an agreement applies only for the agreement named (agreementId, and its item when the row names
@@ -239,6 +241,7 @@ along with this software (see the LICENSE.md file). If not, see
             ]]></script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ProductPriceChoice -->
     <service verb="get" noun="OrderProductPrice">
         <description>In addition to productId and quantity recommended use is to specify orderId and orderPartSeqId which are used
                 to determine priceUomId, pricePurposeEnumId, productStoreId, vendorPartyId, and customerPartyId</description>
@@ -471,6 +474,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/ProductPriceChoice -->
     <service verb="modify" noun="ProductPriceList" allow-remote="false">
         <implements service="mantle.product.PriceServices.modify#ProductPrice"/>
         <actions>

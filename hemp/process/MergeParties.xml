@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Find and merge duplicate parties" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/ManageParties#aw6rl"/>
+    <link type="designs" ref="story/ManageParties#ai8w5"/>
+    <link type="designs" ref="story/ManageParties#a3pd4"/>
+    <link type="designs" ref="story/ManageParties#awlyy"/>
+    <link type="implements" artifact="service:mantle.party.DuplicateServices.find#PartyDuplicateMatches"/>
+    <link type="implements" artifact="service:mantle.party.DuplicateServices.find#PartyDuplicates"/>
+    <link type="implements" artifact="service:mantle.party.DuplicateServices.mark#PartyNotDuplicate"/>
+    <link type="implements" artifact="service:mantle.party.DuplicateServices.check#PartyMerge"/>
+    <link type="implements" artifact="service:mantle.party.DuplicateServices.merge#Parties"/>
+    <link type="code" file="service/mantle/party/PartyMerge.js"/>
+    <trigger>Someone looks for the duplicates of a party, or merges two.</trigger>
+    <step id="t2hx4"><text>Find the parties with the same identification, the same email address, the same name and
+        birthday, the same phone number or address with the same first or organization name, or a similar
+        name.</text></step>
+    <step id="tkh3k"><text>Leave out personal contacts, disabled parties and those marked as not the same.</text></step>
+    <step id="tgdtp"><text>Let a contact administrator merge, the owner of a personal contact, or a sales manager
+        for an account of their organization. Only the first and the last of these may say that two parties are not the
+        same.</text></step>
+    <step id="ti2ki"><text>Refuse two parties of different kinds or of different owner organizations.</text></step>
+    <step id="tycn9"><text>Refuse while the party to be merged is in a running automation, has a live event
+        registration or waits as a recipient of a send.</text></step>
+    <step id="te6px"><text>Move its contact information, roles, relationships, documents and history to the party
+        that is kept.</text></step>
+    <step id="tftu8"><text>Where the two differ on consent, let the withdrawal win.</text></step>
+    <step id="t8f8k"><text>Disable the merged party and note on it which party it became.</text></step>
+</process-outline>

@@ -3,6 +3,7 @@
 // app mount's target on a published site) and checks the capability or the signed-in contact (ExternalAccess.check);
 // it answers allow-listed projections, never Party, internal notes, costs or other parties' records. A refusal a page
 // shows is a PASS error kind (NotFound, Unprocessable, Conflict, Unavailable, AuthenticationRequired).
+// hemp: mr-mantle:process/PayInvoiceOnline
 const lib = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceWorkflowLib.js")
 const access = ec.resource.script("component://mr-mantle/service/mantle/party/ExternalAccess.js")
 const apps = ec.resource.script("component://mr-mantle/service/mantle/public/PublicApps.js")

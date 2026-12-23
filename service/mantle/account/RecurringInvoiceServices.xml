@@ -74,6 +74,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.context.putAll(previewed)</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/MakeRecurringInvoices -->
     <service verb="generate" noun="Invoices" allow-remote="false">
         <description>Make a schedule's period now (its next period by default) as a draft invoice, in its own transaction
             (generate#Occurrence). A period already made answers its invoice (alreadyGenerated), so a retry makes one draft.
@@ -136,6 +137,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.resource.script(module).execute('recordFailure', context)</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/MakeRecurringInvoices -->
     <service verb="run" noun="Schedules" authenticate="false" allow-remote="false" transaction="ignore">
         <description>The generate_RecurringInvoices job: each active schedule's periods due through today (at most 12 a
             schedule), each in its own transaction; a failure is recorded on its period and the others go on.</description>

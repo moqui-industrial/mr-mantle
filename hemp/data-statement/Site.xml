@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<data-concept title="Public site" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <statement id="d94tg">
+        <text>Site has a name, a language, one or more host names, and whether people may join it.</text>
+        <link type="designs" ref="story/PublishSite#aho2i"/>
+        <link type="designs" ref="story/PublishSite#aobx6"/>
+        <link type="implements" artifact="entity:mantle.public.PublicSite"/>
+        <link type="implements" artifact="entity:mantle.public.PublicSiteHost"/>
+    </statement>
+    <statement id="dc305">
+        <text>Site shows applications, each at a path of its own; some serve one store or organization.</text>
+        <link type="designs" ref="story/PublishSite#aho2i"/>
+        <link type="implements" artifact="entity:mantle.public.PublicSiteApp"/>
+    </statement>
+    <statement id="d2hbk">
+        <text>Site has members, each a member, a moderator or an owner.</text>
+        <link type="designs" ref="story/PublishSite#afb3r"/>
+        <link type="designs" ref="story/DiscussInForum#a1uiu"/>
+        <link type="implements" artifact="entity:mantle.public.PublicSiteParty"/>
+    </statement>
+    <statement id="d6egp">
+        <text>Member has a profile in each site, with the name others see.</text>
+        <link type="designs" ref="story/DiscussInForum#a6o65"/>
+        <link type="implements" artifact="entity:mantle.public.PublicSiteProfile"/>
+    </statement>
+    <statement id="du4sp">
+        <text>Invitation is for one address, for a time and used once.</text>
+        <link type="designs" ref="story/PublishSite#apl19"/>
+        <link type="implements" artifact="entity:mantle.public.PublicSiteInvitation"/>
+    </statement>
+    <statement id="d5cwt">
+        <text>Page of a site is a page of a wiki in one published version, at a path and for a time.</text>
+        <link type="designs" ref="story/PublishSite#ayque"/>
+        <link type="designs" ref="story/PublishSite#azxsc"/>
+        <link type="implements" artifact="entity:mantle.public.PublicSitePage"/>
+    </statement>
+    <statement id="dwdxh">
+        <text>Menu has a draft and published versions, each for a time.</text>
+        <link type="designs" ref="story/PublishSite#ahhvc"/>
+        <link type="implements" artifact="entity:mantle.public.PublicSiteNavigation"/>
+        <link type="implements" artifact="entity:mantle.public.PublicSiteNavigationVersion"/>
+    </statement>
+    <statement id="dd9sg">
+        <text>Redirect leads an old address to a page, for good or for now.</text>
+        <link type="designs" ref="story/PublishSite#axwa8"/>
+        <link type="implements" artifact="entity:mantle.public.PublicSiteRedirect"/>
+    </statement>
+    <statement id="d32x0">
+        <text>Theme gives a store its looks; each release of it is kept unchanged, and a site shows one of them.</text>
+        <link type="designs" ref="story/PublishSite#aebp1"/>
+        <link type="designs" ref="story/PublishSite#aez94"/>
+        <link type="implements" artifact="entity:mantle.public.PublicTheme"/>
+        <link type="implements" artifact="entity:mantle.public.PublicThemeRelease"/>
+        <link type="implements" artifact="entity:mantle.public.PublicThemeBinding"/>
+    </statement>
+    <statement id="dylun">
+        <text>Access grant lets one member see a site, a category or an article, by hand or by a subscription, for a
+            time.</text>
+        <link type="designs" ref="story/PublishSite#alf1v"/>
+        <link type="implements" artifact="entity:mantle.public.PublicAccessGrant"/>
+        <link type="implements" artifact="entity:mantle.public.PublicSubscriptionBinding"/>
+    </statement>
+</data-concept>

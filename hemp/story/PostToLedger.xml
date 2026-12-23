@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-story title="Accountant keeps the general ledger"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>Most transactions follow from the work of others: an invoice, a payment, a receipt of goods.
+        Accountant looks after these and records the rest.</description>
+    <activity id="at94c" actors="Accountant">
+        <action>reviews what was posted, and follows an amount back to the invoice, payment or receipt it came
+            from</action>
+    </activity>
+    <activity id="adwyr" actors="Accountant">
+        <condition>If something could not be posted</condition>
+        <action>puts right what kept it from posting and posts it</action>
+    </activity>
+    <activity id="ar854" actors="Accountant">
+        <action>reads what was posted to an account and how its balance came about</action>
+    </activity>
+    <activity id="amhj1" actors="Accountant">
+        <condition>If organizations of the group deal with each other</condition>
+        <action>sees that the books of both say the same</action>
+    </activity>
+    <break/>
+    <activity id="aobnm" actors="Accountant">
+        <condition>If something happened that no document holds</condition>
+        <action>records an entry with its accounts, amounts and reason</action>
+    </activity>
+    <activity id="asg5x" actors="Accountant">
+        <action>keeps the papers that prove the entry with it</action>
+    </activity>
+    <activity id="aus40" actors="Accountant">
+        <condition>If the same entry is made again and again</condition>
+        <action>makes it from a template</action>
+    </activity>
+    <activity id="a79sy" actors="Accountant">
+        <condition>If many entries belong together</condition>
+        <action>checks and posts them in one batch</action>
+    </activity>
+    <activity id="af4co" actors="Accountant">
+        <condition>When debits and credits are equal</condition>
+        <action>posts the entry into an open period</action>
+    </activity>
+    <break/>
+    <activity id="ao5oe" actors="Accountant">
+        <condition>If a posted entry is wrong</condition>
+        <action>reverses it with an entry of its own, and records the right one</action>
+    </activity>
+</process-story>

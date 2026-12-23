@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Join a community" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/DiscussInForum#a1uiu"/>
+    <link type="designs" ref="story/PublishSite#aobx6"/>
+    <link type="designs" ref="story/PublishSite#afb3r"/>
+    <link type="designs" ref="story/PublishSite#apl19"/>
+    <link type="implements" artifact="service:mantle.public.SiteServices.join#Site"/>
+    <link type="implements" artifact="service:mantle.public.SiteServices.update#MembershipPolicy"/>
+    <link type="implements" artifact="service:mantle.public.SiteServices.create#Invitation"/>
+    <link type="implements" artifact="service:mantle.public.SiteServices.redeem#Invitation"/>
+    <link type="implements" artifact="service:mantle.public.SiteServices.set#Membership"/>
+    <link type="implements" artifact="service:mantle.public.SiteServices.set#SiteRole"/>
+    <link type="implements" artifact="service:mantle.party.ExternalAccessServices.invite#Contact"/>
+    <link type="code" file="service/mantle/forum/Forum.js"/>
+    <trigger>Someone with an account joins a site, or uses an invitation.</trigger>
+    <step id="t0097"><text>Ask for a confirmed address.</text></step>
+    <step id="txamt"><text>Let them in if the site is open to anyone, if they have access they paid for or were
+        given, or by an invitation to this address.</text></step>
+    <step id="t4eei"><text>If the site approves its members, have them wait for a moderator, unless they were
+        invited.</text></step>
+    <step id="tbv74"><text>Leave a member out whom the site's staff suspended or removed; no invitation changes
+        that.</text></step>
+    <step id="tlbbe"><text>With an invitation for a customer or supplier, make them a contact of that
+        organization.</text></step>
+    <step id="tmtp7"><text>Never let a site lose its last owner.</text></step>
+</process-outline>

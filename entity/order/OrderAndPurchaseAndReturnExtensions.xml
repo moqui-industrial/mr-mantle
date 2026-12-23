@@ -195,6 +195,7 @@ along with this software (see the LICENSE.md file). If not, see
     without Sales' fields runs as before. clone#Order never copies the recurrence. Written by update#OrderRecur and
     mantle.order.SalesRecurrenceServices (SalesRecurrence.js). The recurrence was on OrderHeader until the data model review moved it to
     an extension (plans/archive/Data-Model-Review.md K5, 12 #2), so the worker's stamps no longer change the audited order row (D4). -->
+    <!-- hemp: mr-mantle:data-statement/OrderChange#d8ro5 -->
     <entity entity-name="OrderRecurrence" package="mantle.order" cache="never">
         <description>A recurring base's recurrence, an extension of its order (K5). It has no organization of its own (an order
             is filtered by its seller or buyer): outside Mantle's order services it is read only through

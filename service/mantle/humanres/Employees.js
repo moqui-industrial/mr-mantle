@@ -16,6 +16,7 @@
 //   bank fields are reviewed payroll setup (P23) and are neither read nor written here.
 // Pay, review, case and leave data is never part of any answer. Missing and unauthorized people are refused alike
 // (RECORD_UNAVAILABLE, from partyAccess).
+// hemp: mr-mantle:process/HireEmployee
 const people = ec.resource.script("component://mr-mantle/service/mantle/humanres/People.js")
 // P6: the dated assignments of a hire and an employment change (the employment history's)
 const employmentChanges = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/Employment.js")

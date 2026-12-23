@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<data-concept title="Public repository" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <statement id="deng2">
+        <text>Group holds repositories and other groups, and has members in roles.</text>
+        <link type="designs" ref="story/HostCode#a5hku"/>
+        <link type="designs" ref="story/HostCode#a2y1k"/>
+        <link type="implements" artifact="entity:mantle.smithy.SmithyGroup"/>
+        <link type="implements" artifact="entity:mantle.smithy.SmithyGroupParty"/>
+    </statement>
+    <statement id="dvybg">
+        <text>Repository belongs to a group or to one member, can be seen by no more people than its group, and has
+            a project for its work.</text>
+        <link type="designs" ref="story/HostCode#ac8wm"/>
+        <link type="implements" artifact="entity:mantle.smithy.SmithyRepository"/>
+    </statement>
+    <statement id="drdv6">
+        <text>Issue is a task of that project with a number in the repository and a conversation; it can be
+            confidential.</text>
+        <link type="designs" ref="story/HostCode#a8qvw"/>
+        <link type="designs" ref="story/HostCode#agfu4"/>
+        <link type="designs" ref="story/HostCode#ai9w5"/>
+        <link type="implements" artifact="entity:mantle.smithy.SmithyIssue"/>
+    </statement>
+    <statement id="di96f">
+        <text>Merge request has a conversation, and whether everyone who wrote it signed the agreement.</text>
+        <link type="designs" ref="story/HostCode#a4cnb"/>
+        <link type="designs" ref="story/HostCode#a79yi"/>
+        <link type="designs" ref="story/HostCode#ad3j8"/>
+        <link type="implements" artifact="entity:mantle.smithy.SmithyMergeRequest"/>
+    </statement>
+    <statement id="d2gvm">
+        <text>Signature is a line in the agreement file of the repository, added by a commit of the one who
+            signs.</text>
+        <link type="designs" ref="story/HostCode#ad3j8"/>
+        <link type="implements" artifact="entity:mantle.smithy.SmithyAgreementSignature"/>
+    </statement>
+    <statement id="d1gw5">
+        <text>Release is a release of the project linked to a tag, with files.</text>
+        <link type="designs" ref="story/HostCode#aymlw"/>
+        <link type="implements" artifact="entity:mantle.smithy.SmithyReleaseAsset"/>
+    </statement>
+    <statement id="dofba">
+        <text>Import keeps how far it came, and for each item of the source what was made of it.</text>
+        <link type="designs" ref="story/HostCode#ac8wm"/>
+        <link type="designs" ref="story/HostCode#agtnr"/>
+        <link type="implements" artifact="entity:mantle.smithy.SmithyImportRun"/>
+        <link type="implements" artifact="entity:mantle.smithy.SmithyImportMap"/>
+    </statement>
+</data-concept>

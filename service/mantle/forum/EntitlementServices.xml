@@ -4,18 +4,21 @@
      SubscriptionResource; the subscription lifecycle (order approval, expire#SubscriptionAccess) calls them. They write
      source-bound PublicAccessGrant rows and never add a UserGroup or a site role. Internal only: no public route. -->
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
+  <!-- hemp: mr-mantle:process/GrantSubscription -->
   <service verb="init" noun="ForumAccess" authenticate="false" allow-remote="false">
     <implements service="mantle.product.SubscriptionServices.init#SubscriptionResource"/>
     <actions>
       <script>ec.resource.script('component://mr-mantle/service/mantle/forum/Forum.js').applySubscription('init', subscriptionId)</script>
     </actions>
   </service>
+  <!-- hemp: mr-mantle:process/GrantSubscription -->
   <service verb="renew" noun="ForumAccess" authenticate="false" allow-remote="false">
     <implements service="mantle.product.SubscriptionServices.renew#SubscriptionResourceAccess"/>
     <actions>
       <script>ec.resource.script('component://mr-mantle/service/mantle/forum/Forum.js').applySubscription('renew', subscriptionId)</script>
     </actions>
   </service>
+  <!-- hemp: mr-mantle:process/GrantSubscription -->
   <service verb="revoke" noun="ForumAccess" authenticate="false" allow-remote="false">
     <implements service="mantle.product.SubscriptionServices.revoke#SubscriptionResourceAccess"/>
     <actions>

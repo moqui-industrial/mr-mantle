@@ -23,6 +23,7 @@ along with this software (see the LICENSE.md file). If not, see
     model's (mantle.approval, kind OakOrderChange on the Request, with OrderChangeApprovalFact), and who filed or re-saved it are
     its ApprovalContributor rows. An applied change is the Request completed with its PDF stored as the order's OrderContent
     (OctOrderChangeApplied). Written only through OrderChangeRecords.js. -->
+    <!-- hemp: mr-mantle:data-statement/OrderChange#djm7l -->
     <entity entity-name="OrderChangeRequest" package="mantle.order" cache="never">
         <field name="requestId" type="id" is-pk="true"/>
         <field name="orderId" type="id" not-null="true" enable-audit-log="true"><description>The sales order it changes</description></field>
@@ -32,8 +33,10 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="orderChangeKindEnumId" type="id" enable-audit-log="true"><description>What it changes (OrderChangeKind).
             Cancel and substitute are applied by OrderChangeServices; the commercial kinds are filed and routed to the order's
             owner, who applies them under SALES_ORDER_CHANGE</description></field>
+        <!-- hemp: mr-mantle:data-statement/OrderChange#djm7l -->
         <field name="expectedOrderRevision" type="number-integer" enable-audit-log="true"><description>The order's revision
             (OrderHeader.orderRevision) the proposal was made against; apply refuses another (STALE_ORDER)</description></field>
+        <!-- hemp: mr-mantle:data-statement/OrderChange#d3cw5 -->
         <field name="customerConsentRef" type="text-medium" enable-audit-log="true"><description>The customer's consent (a
             message, a call, a reference), required for a substitute</description></field>
         <field name="cancellationReason" type="text-medium" enable-audit-log="true"/>
@@ -57,6 +60,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="caseRequestId" related="requestId"/></relationship>
         <relationship type="many" related="mantle.order.OrderChangeRequestItem" short-alias="items"/>
     </entity>
+    <!-- hemp: mr-mantle:data-statement/OrderChange#djm7l -->
     <entity entity-name="OrderChangeRequestItem" package="mantle.order" cache="never">
         <field name="requestId" type="id" is-pk="true"/>
         <field name="requestItemSeqId" type="id" is-pk="true"/>
@@ -64,6 +68,7 @@ along with this software (see the LICENSE.md file). If not, see
             RequestItemOrder names (OrderChangeAction)</description></field>
         <field name="proposedUnitAmount" type="currency-precise" enable-audit-log="true"><description>The proposed unit price (a
             price change), in the request's currency</description></field>
+        <!-- hemp: mr-mantle:data-statement/OrderChange#d3cw5 -->
         <field name="pickExceptionId" type="id"><description>A substitute line: the short pick it answers</description></field>
         <relationship type="one" related="mantle.order.OrderChangeRequest"/>
         <relationship type="one" related="mantle.request.RequestItem" short-alias="requestItem"/>

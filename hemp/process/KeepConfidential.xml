@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Handle a confidential case" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/HandleRequests#abtmr"/>
+    <link type="implements" artifact="service:mantle.request.PeopleCaseServices.create#PeopleCase"/>
+    <link type="implements" artifact="service:mantle.request.PeopleCaseServices.change#PeopleCase"/>
+    <link type="implements" artifact="service:mantle.request.PeopleCaseServices.assign#PeopleCaseHandler"/>
+    <link type="implements" artifact="service:mantle.request.PeopleCaseServices.add#PeopleCaseTask"/>
+    <link type="implements" artifact="service:mantle.request.PeopleCaseServices.notify#PeopleCaseUpdate"/>
+    <trigger>An employee files a confidential case with their employer.</trigger>
+    <step id="t318f"><text>Give it to those the employer named for this, never to the employee themselves. If nobody
+        is named, refuse it.</text></step>
+    <step id="tib02"><text>Show it to the employee who filed it and to its handlers, to nobody else.</text></step>
+    <step id="txup0"><text>Tell them of changes without saying what it is about.</text></step>
+    <step id="tjlkj"><text>If someone else must do something, give them a task that says nothing of the
+        case.</text></step>
+</process-outline>

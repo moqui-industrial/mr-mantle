@@ -17,6 +17,7 @@
         <out-parameters><parameter name="result" type="Map"/></out-parameters>
         <actions><script>result = ec.resource.script("component://mr-mantle/service/mantle/smithy/Smithy.js").execute("getIssue", input)</script></actions>
     </service>
+    <!-- hemp: mr-mantle:process/FileIssue -->
     <service verb="create" noun="Issue" authenticate="anonymous-all" allow-remote="false">
         <description>File an issue, confidential or not, by an account with a confirmed address that may view the repository: a task of the repository's project, its number under the lock of the repository's row, and its conversation with the text as the first post (Markdown unless sourceFormat is html). The title and the text pass the post gate: its refusals, or state pending for a held first post. labelIds, assigneeHandles and milestoneId are a Reporter's (accessDenied). Refused in an archived repository (repositoryArchived). The same operationId answers the first result.</description>
         <in-parameters><parameter name="input" type="Map"/></in-parameters>
@@ -53,6 +54,7 @@
         <out-parameters><parameter name="result" type="Map"/></out-parameters>
         <actions><script>result = ec.resource.script("component://mr-mantle/service/mantle/smithy/Smithy.js").execute("setIssueMilestone", input)</script></actions>
     </service>
+    <!-- hemp: mr-mantle:process/FileIssue -->
     <service verb="set" noun="IssueConfidential" authenticate="anonymous-all" allow-remote="false">
         <description>By an Owner: mark a public issue confidential, or make a confidential one public, as it is (its task becomes public; a staff post stays staff) or with asNewIssue as a new issue with a title and a text the Owner writes, which pass the gate, while this one stays confidential.</description>
         <in-parameters><parameter name="input" type="Map"/></in-parameters>
@@ -97,12 +99,14 @@
     </service>
 
     <!-- Not operations: called by rules (service/Smithy.secas.xml) and by mantle.work. -->
+    <!-- hemp: mr-mantle:process/FileIssue -->
     <service verb="ensure" noun="Issue" authenticate="anonymous-all" allow-remote="false">
         <description>A task made public in Projects becomes an issue (design-smithy §8.1): a WevGeneral task with no SmithyIssue, of a project that is a SmithyRepository's with issues on or a SmithyGroup's with an issue repository, gets a number in that repository and its conversation, with its description as the first post through the gate as the caller. Never a task of a project that is only linked to a repository; called on a task's create and on a save of its visibility, so tasks that were public before issues were on get none until saved again. A refusal leaves the task without an issue and is logged.</description>
         <in-parameters><parameter name="workEffortId" required="true"/></in-parameters>
         <out-parameters><parameter name="issueNumber" type="Integer"/><parameter name="repositoryId"/></out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script("component://mr-mantle/service/mantle/smithy/Smithy.js").ensureIssue({workEffortId}))</script></actions>
     </service>
+    <!-- hemp: mr-mantle:process/FileIssue -->
     <service verb="note" noun="TaskStatus" authenticate="anonymous-all" allow-remote="false">
         <description>The status of a task changed, in Smithy, in Projects or by a commit: when it is an issue's and the change closes or reopens it, its conversation gets the line (a post of kind event).</description>
         <in-parameters><parameter name="workEffortId" required="true"/><parameter name="oldStatusId"/></in-parameters>
@@ -195,6 +199,7 @@
     </service>
 
     <!-- DG6 (design-smithy §15.7): a topic made an issue, and the report address -->
+    <!-- hemp: mr-mantle:process/FileIssue -->
     <service verb="convert" noun="TopicToIssue" authenticate="anonymous-all" allow-remote="false">
         <description>A topic of the forum of a repository or of its group becomes an issue of the repository, by a Reporter who may read the topic: the issue's text quotes the selected posts (postIds), its title is the given one or the topic's, and both pass the post gate as the caller's. The topic stays and is linked to the issue (PublicDiscussionLink, source type issue). Out: issueNumber. Refused: Not Found for a topic the caller may not read; Unprocessable for a record's conversation, a topic of another forum and a post that is not visible; the gate's refusals.</description>
         <in-parameters><parameter name="input" type="Map"/></in-parameters>
@@ -213,6 +218,7 @@
         <out-parameters><parameter name="result" type="Map"/></out-parameters>
         <actions><script>result = ec.resource.script("component://mr-mantle/service/mantle/smithy/Smithy.js").execute("claimHeldReport", input)</script></actions>
     </service>
+    <!-- hemp: mr-mantle:process/PostByMail -->
     <service verb="file" noun="MailReport" authenticate="false" allow-remote="false">
         <description>Not an operation: called by the forum's mail in (process#Inbound) for a message to a report address from a confirmed account address, in a transaction of its own. Files a confidential issue as that account; the gateway's spam verdict holds it for review (the gate's mail-verdict).</description>
         <in-parameters>

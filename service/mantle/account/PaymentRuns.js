@@ -2,6 +2,7 @@
 // approved as a whole, then pays each supplier in its own transaction with one payment, and writes the bank file of its
 // payments through Mantle's NACHA and Positive Pay services. Holds, balances, bank details and the approved selection
 // are read again under lock when a supplier is paid.
+// hemp: mr-mantle:process/RunPayments
 const lib = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceWorkflowLib.js")
 const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
 const {find, one, rows, call, probe, denied, has} = lib

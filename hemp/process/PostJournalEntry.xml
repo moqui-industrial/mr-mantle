@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Accountant posts and reverses an entry" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/PostToLedger#aobnm"/>
+    <link type="designs" ref="story/PostToLedger#aus40"/>
+    <link type="designs" ref="story/PostToLedger#a79sy"/>
+    <link type="designs" ref="story/PostToLedger#af4co"/>
+    <link type="designs" ref="story/PostToLedger#ao5oe"/>
+    <link type="designs" ref="story/ClosePeriod#ad1zy"/>
+    <link type="implements" artifact="service:mantle.ledger.JournalServices.store#DraftEntry"/>
+    <link type="implements" artifact="service:mantle.ledger.JournalServices.create#FromTemplate"/>
+    <link type="implements" artifact="service:mantle.ledger.JournalServices.preview#Entry"/>
+    <link type="implements" artifact="service:mantle.ledger.JournalServices.post#Entry"/>
+    <link type="implements" artifact="service:mantle.ledger.JournalServices.post#Batch"/>
+    <link type="implements" artifact="service:mantle.ledger.JournalServices.reverse#Entry"/>
+    <link type="implements" artifact="service:mantle.ledger.LedgerServices.post#ReverseAcctgTrans"/>
+    <link type="code" file="service/mantle/ledger/Journals.js"/>
+    <trigger>Accountant records something that no document holds.</trigger>
+    <step id="tqdec"><text>Keep the entry as a draft, or make it from a template in effect on its date with the
+        amounts given.</text></step>
+    <step id="t1d6c"><text>Check it as posting would and keep the review for ten minutes.</text></step>
+    <step id="t06yv"><text>Post it if nothing changed since the review; the same request sent again gives the same
+        result.</text></step>
+    <step id="tyr5y"><text>Post the entries of a batch one by one, name those that fail and go on; the batch is
+        posted when all are.</text></step>
+    <step id="t0vop"><text>Make a new entry with debits and credits exchanged on a date and with a reason, post it,
+        and link the two; the first stays as it was.</text></step>
+    <step id="te8ey"><text>An entry is reversed once, and the entries that closed a period are not reversed: the
+        period is opened again instead.</text></step>
+</process-outline>

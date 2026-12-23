@@ -31,6 +31,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="result" from="ec.resource.script('component://mr-mantle/service/mantle/marketing/MarketingPortal.js').execute('getPublication', input)"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/JoinList -->
     <service verb="request" noun="Subscription" authenticate="anonymous-all" allow-remote="false">
         <description>requestSubscription: emailAddress, displayName (optional), contactListIds (each offered on this site, at most
             ten), consent (the box ticked) and operationId (PASS's request key). The address's directory party or a new person is
@@ -56,6 +57,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="result" from="ec.resource.script('component://mr-mantle/service/mantle/marketing/MarketingPortal.js').execute('getSubscriptionRequest', input)"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/JoinList -->
     <service verb="verify" noun="Subscription" authenticate="anonymous-all" allow-remote="false">
         <description>verifySubscription (a POST, a bearer write): the request's topics accepted for its address (the person's own
             confirmation, source the email link), each still offered, under the request's lock; once: a replay answers the first
@@ -81,6 +83,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="result" from="ec.resource.script('component://mr-mantle/service/mantle/marketing/MarketingPortal.js').execute('getForm', input)"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/AnswerForm -->
     <service verb="submit" noun="Form" authenticate="anonymous-all" allow-remote="false">
         <description>submitMarketingForm (a POST; anonymous for a public publication, a bearer write with an invitation's token):
             publicationId or token, values (a map, or its JSON text), operationId (PASS's request key), subscribe and subscriptionEmail

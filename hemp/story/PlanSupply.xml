@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-story title="Production Planner plans what is bought, made and moved"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>What is short, by when, and how it is best covered (entity/request,
+        mantle.request.requirement).</description>
+    <activity id="a1kyc" actors="ProductionPlanner">
+        <action>sets the least and the most to keep of each product in each warehouse</action>
+    </activity>
+    <activity id="a33ka" actors="ProductionPlanner">
+        <action>compares the levels with what was used and how long suppliers take, and corrects them</action>
+    </activity>
+    <activity id="aiigv" actors="ProductionPlanner">
+        <action>works out what is short from open orders, production, stock and what is on its way</action>
+    </activity>
+    <activity id="a24ue" actors="ProductionPlanner">
+        <condition>If plans are made at set times</condition>
+        <action>sets when the plan runs, and for which warehouses</action>
+    </activity>
+    <break/>
+    <activity id="a6lfj" actors="ProductionPlanner">
+        <action>reviews what is suggested to buy, to make or to move from another warehouse</action>
+    </activity>
+    <activity id="a8cmx" actors="ProductionPlanner">
+        <condition>If nothing can cover a shortage</condition>
+        <action>finds a supplier or a method for the product</action>
+    </activity>
+    <activity id="awhzz" actors="ProductionPlanner">
+        <condition>When a suggestion is right</condition>
+        <action>turns it into a purchase request, or a draft purchase order or production order</action>
+    </activity>
+    <activity id="av3oq" actors="ProductionPlanner">
+        <condition>If supply is late</condition>
+        <action>finds which orders wait for it</action>
+    </activity>
+</process-story>

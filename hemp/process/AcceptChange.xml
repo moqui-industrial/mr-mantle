@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Accept a change to public code" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/HostCode#a4cnb"/>
+    <link type="designs" ref="story/HostCode#ad3j8"/>
+    <link type="designs" ref="story/HostCode#a79yi"/>
+    <link type="designs" ref="story/HostCode#a6ngs"/>
+    <link type="designs" ref="story/HostCode#af336"/>
+    <link type="implements" artifact="service:mantle.smithy.SmithyReviewServices.fork#Repository"/>
+    <link type="implements" artifact="service:mantle.smithy.SmithyReviewServices.create#MergeRequest"/>
+    <link type="implements" artifact="service:mantle.smithy.SmithyReviewServices.submit#Review"/>
+    <link type="implements" artifact="service:mantle.smithy.SmithyReviewServices.merge#MergeRequest"/>
+    <link type="implements" artifact="service:mantle.smithy.SmithyAgreementServices.compute#Agreement"/>
+    <link type="implements" artifact="service:mantle.smithy.SmithyAgreementServices.sign#Agreement"/>
+    <link type="implements" artifact="service:mantle.smithy.SmithyAgreementServices.check#Write"/>
+    <link type="implements" artifact="service:mantle.smithy.SmithyPipelineServices.check#Run"/>
+    <link type="implements" artifact="service:mantle.smithy.SmithyPipelineServices.approve#Run"/>
+    <link type="implements" artifact="service:mantle.smithy.SmithyGitServices.check#Push"/>
+    <link type="implements" artifact="seca:component://mr-mantle/service/Smithy.secas.xml#SmithyMergeRequestEvent"/>
+    <link type="code" file="service/mantle/smithy/SmithyAgreements.js"/>
+    <link type="code" file="service/mantle/smithy/SmithyPipelines.js"/>
+    <trigger>A member proposes a change from a branch, or from a copy of the repository.</trigger>
+    <step id="t5pdi"><text>Let its text through the same rules as a post, and hide the proposal while it is
+        held.</text></step>
+    <step id="tatpe"><text>If the repository asks for an agreement, check that everyone who wrote a commit has
+        signed it, by a commit of their own.</text></step>
+    <step id="ty836"><text>Hold a pipeline for a change from outside until a maintainer allows it, by default until
+        the author has had a change merged. It gets no secrets.</text></step>
+    <step id="t93l4"><text>Let anyone who sees it comment, and only developers of the repository approve it; nobody
+        approves their own.</text></step>
+    <step id="t0qvy"><text>Merge it for a maintainer, or for a developer where the branch is not protected, when it
+        was not changed since they looked, and has its checks, approvals and signatures.</text></step>
+    <step id="tq9av"><text>Where the agreement is asked for, refuse unsigned commits to a guarded branch by any
+        other way too.</text></step>
+</process-outline>

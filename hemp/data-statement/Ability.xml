@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<data-concept title="What someone can do, and how they do" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <statement id="df201">
+        <text>A person has skills at a level, by their own word or by someone's judgement.</text>
+        <link type="designs" ref="story/DevelopPeople#apqex"/>
+        <link type="implements" artifact="entity:mantle.humanres.ability.PartySkill"/>
+        <link type="implements" artifact="entity:mantle.humanres.ability.PartySkillEvaluation"/>
+        <link type="implements" artifact="field:mantle.humanres.ability.PartySkill.skillLevel"/>
+    </statement>
+    <statement id="dhfr2">
+        <text>A qualification has who gave it and until when it is valid, and counts once it is verified; a renewed
+            one is a new one.</text>
+        <link type="designs" ref="story/DevelopPeople#ahiv9"/>
+        <link type="designs" ref="story/DevelopPeople#axvn9"/>
+        <link type="implements" artifact="entity:mantle.humanres.ability.PartyQualification"/>
+        <link type="implements" artifact="field:mantle.humanres.ability.PartyQualification.verificationStatusId"/>
+        <link type="implements" artifact="field:mantle.humanres.ability.PartyQualification.renewsQualificationId"/>
+    </statement>
+    <statement id="di99y">
+        <text>A course is given on certain days, and each participant's place, attendance and result are kept.</text>
+        <link type="designs" ref="story/DevelopPeople#a3sfi"/>
+        <link type="designs" ref="story/DevelopPeople#adr0c"/>
+        <link type="designs" ref="story/DevelopPeople#afmnd"/>
+        <link type="implements" artifact="entity:mantle.humanres.ability.TrainingClass"/>
+        <link type="implements" artifact="entity:mantle.humanres.ability.TrainingSession"/>
+        <link type="implements" artifact="entity:mantle.humanres.ability.PersonTraining"/>
+        <link type="implements" artifact="entity:mantle.humanres.ability.PersonTrainingResult"/>
+    </statement>
+    <statement id="du1ta">
+        <text>A review is of one employee by their manager in a round, with an answer of its own from the employee,
+            the manager and each colleague asked.</text>
+        <link type="designs" ref="story/DevelopPeople#a0teo"/>
+        <link type="designs" ref="story/DevelopPeople#a6f8q"/>
+        <link type="designs" ref="story/DevelopPeople#az8l5"/>
+        <link type="implements" artifact="entity:mantle.humanres.ability.ReviewCycle"/>
+        <link type="implements" artifact="entity:mantle.humanres.ability.PerformanceReview"/>
+        <link type="implements" artifact="entity:mantle.humanres.ability.PerformanceReviewStep"/>
+        <link type="implements" artifact="field:mantle.humanres.ability.PerformanceReview.managerPartyId"/>
+    </statement>
+    <statement id="d8krv">
+        <text>The manager's notes are private.</text>
+        <link type="designs" ref="story/DevelopPeople#a9r9j"/>
+        <link type="implements" artifact="entity:mantle.humanres.ability.PerformanceNote"/>
+        <link type="implements" artifact="field:mantle.humanres.ability.PerformanceNote.authorPartyId"/>
+    </statement>
+    <statement id="d15dg">
+        <text>A goal says what is to be reached and how it is measured.</text>
+        <link type="designs" ref="story/DevelopPeople#ag62y"/>
+        <link type="implements" artifact="entity:mantle.humanres.ability.PersonGoal"/>
+        <link type="implements" artifact="field:mantle.humanres.ability.PersonGoal.measureText"/>
+        <link type="implements" artifact="field:mantle.humanres.ability.PersonGoal.targetValue"/>
+    </statement>
+</data-concept>

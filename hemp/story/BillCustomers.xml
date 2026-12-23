@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-story title="Receivables Clerk invoices customers"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>An invoice comes from what was done: a shipment, approved time, a milestone, or a day agreed
+        on.</description>
+    <activity id="a2zt2" actors="ReceivablesClerk">
+        <condition>When products of an order were packed or shipped</condition>
+        <action>invoices the customer for the quantity that goes out</action>
+    </activity>
+    <activity id="ajso4" actors="ReceivablesClerk">
+        <condition>If an order is billed before it ships, or nothing of it ships</condition>
+        <action>invoices the customer for what was ordered</action>
+    </activity>
+    <activity id="auro8" actors="ReceivablesClerk ProjectManager">
+        <condition>When time and expenses of a project were approved</condition>
+        <action>invoice the customer for them, each entry once</action>
+    </activity>
+    <activity id="amjy9" actors="ReceivablesClerk ProjectManager">
+        <condition>When a milestone of a project is reached</condition>
+        <action>invoice the customer for the share agreed on for it</action>
+    </activity>
+    <activity id="ay2ue" actors="ReceivablesClerk">
+        <condition>If a customer owes the same again and again</condition>
+        <action>sets when the next invoices are made and for how long</action>
+    </activity>
+    <activity id="ahd1b" actors="ReceivablesClerk">
+        <condition>If a customer owes something no order or project holds</condition>
+        <action>records an invoice for it</action>
+    </activity>
+    <break/>
+    <activity id="ayvvr" actors="ReceivablesClerk">
+        <condition>Before an invoice goes out</condition>
+        <action>checks its lines, its tax and the day it is due</action>
+    </activity>
+    <activity id="abci4" actors="ReceivablesClerk">
+        <condition>When the invoice is right</condition>
+        <action>finalizes it, and it counts in the books from its date</action>
+    </activity>
+    <activity id="a3omt" actors="ReceivablesClerk">
+        <action>sends the invoice to the customer, with the papers that explain it</action>
+    </activity>
+    <activity id="axkcr" actors="Customer">
+        <action>reads the invoice and what is left to pay on it</action>
+    </activity>
+    <break/>
+    <activity id="ao3y7" actors="ReceivablesClerk">
+        <condition>If an invoice that is not posted should not have been made</condition>
+        <action>cancels it with a reason</action>
+    </activity>
+    <activity id="aff4z" actors="ReceivablesClerk">
+        <condition>If a posted invoice is wrong</condition>
+        <action>credits the customer for the part that is wrong, or for all of it</action>
+    </activity>
+</process-story>

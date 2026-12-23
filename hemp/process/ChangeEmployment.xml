@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="The terms of an employment change from a day on" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/EmployPeople#aei48"/>
+    <link type="designs" ref="story/EmployPeople#ah1xr"/>
+    <link type="designs" ref="story/EmployPeople#a31yr"/>
+    <link type="designs" ref="story/EmployPeople#a8leu"/>
+    <link type="designs" ref="story/EmployPeople#au4nn"/>
+    <link type="designs" ref="story/EmployPeople#aopdj"/>
+    <link type="designs" ref="story/BusinessByTheClock#ah43b"/>
+    <link type="designs" ref="story/EmployPeople#aso8f"/>
+    <link type="implements" artifact="service:mantle.humanres.PeopleServices.apply#EmploymentChange"/>
+    <link type="implements" artifact="service:mantle.humanres.PeopleServices.decide#EmploymentChange"/>
+    <link type="implements" artifact="service:mantle.humanres.PeopleServices.start#EquipmentReturn"/>
+    <link type="implements" artifact="service:mantle.humanres.PeopleServices.issue#EmploymentLetter"/>
+    <link type="implements" artifact="service:mantle.humanres.PeopleServices.apply#DueAssignments"/>
+    <link type="code" file="service/mantle/humanres/Employment.js"/>
+    <trigger>Someone records a change for an employee.</trigger>
+    <step id="temnz"><text>A transfer, the end of the employment and a change of pay wait for an approval, of pay by
+        someone who approves payroll, else by the person's manager; a new manager and a leave of absence with its return
+        do not.</text></step>
+    <step id="t8f9q"><text>At the approval check that neither the change nor the employment is different from what
+        was asked.</text></step>
+    <step id="tpd9e"><text>End the assignment in effect on the day and start the next, with its department, position
+        and manager.</text></step>
+    <step id="t00fc"><text>At the end of the employment also record the reason and start the return of
+        equipment.</text></step>
+    <step id="t9gst"><text>Start the checklists for the change.</text></step>
+    <step id="t7xkg"><text>Make one letter for the change, without its reason, if asked.</text></step>
+    <step id="tu0n6"><text>A change dated later moves the position and the waiting approvals when its day has
+        come.</text></step>
+</process-outline>

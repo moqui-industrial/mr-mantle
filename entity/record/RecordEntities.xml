@@ -14,6 +14,7 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <entities xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-entity-definition.xsd">
+    <!-- hemp: mr-mantle:data-statement/RecordHistory#d38bw -->
     <entity entity-name="RecordFollower" package="mantle.record" cache="never">
         <description>A user following a record (its full entity name and single primary key value), and which kinds of
             activity on it notify the user: messages, notes, activities and changes. Unfollowing deletes the row.</description>
@@ -82,6 +83,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="contentEnumTypeId" related="enumTypeId"/></relationship>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/RecordHistory#dj7m5 -->
     <entity entity-name="RecordContent" package="mantle.record" cache="never">
         <description>A working attachment to a registered record. The owning service protects a version separately when
             an action relies on it. Removing or restoring a working copy never releases retained evidence.</description>

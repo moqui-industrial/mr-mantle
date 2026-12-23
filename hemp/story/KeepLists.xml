@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-story title="Marketer keeps lists of those who want to hear from the organization"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>Lists for news and offers. The mailing lists of a community are told in Discuss in the
+        forum.</description>
+    <activity id="az64u" actors="Marketer">
+        <action>creates a list, says what it is for and whether anyone may sign up</action>
+    </activity>
+    <activity id="aboxp" actors="Subscriber">
+        <action>signs up for a list</action>
+    </activity>
+    <activity id="aly3k" actors="Subscriber">
+        <condition>Before the subscription begins</condition>
+        <action>confirms it by the link that was mailed to them</action>
+    </activity>
+    <activity id="a5iq2" actors="Marketer">
+        <condition>If someone asks what was recorded about them</condition>
+        <action>gives them the history of their consent</action>
+    </activity>
+    <activity id="az6q2" actors="Marketer">
+        <condition>If someone agreed in another way</condition>
+        <action>adds them, with what they agreed to, when and how</action>
+    </activity>
+    <activity id="aunlp" actors="Marketer">
+        <condition>If a list comes from elsewhere</condition>
+        <action>imports it from a file with the evidence of consent, after a look at what is accepted and what is
+            refused</action>
+    </activity>
+    <activity id="azobp" actors="Marketer">
+        <action>groups people by what is known of them, such as where they are or what they bought</action>
+    </activity>
+    <break/>
+    <activity id="aspzt" actors="Subscriber">
+        <action>chooses which messages to get</action>
+    </activity>
+    <activity id="addnu" actors="Subscriber">
+        <condition>When they no longer want to hear from the organization</condition>
+        <action>ends their subscription</action>
+    </activity>
+    <activity id="a5cs7" actors="Subscriber">
+        <condition>If they get text messages</condition>
+        <action>answers with STOP and gets no more</action>
+    </activity>
+    <activity id="aa5v1" actors="Marketer">
+        <condition>If someone asks in person to hear no more</condition>
+        <action>ends their subscription for them</action>
+    </activity>
+    <activity id="axjbu" actors="Marketer">
+        <condition>If an address must not be written to</condition>
+        <action>blocks it</action>
+    </activity>
+    <activity id="alt98" actors="Marketer">
+        <condition>If it is not known whether a message arrived</condition>
+        <action>looks into it, and says whether it did</action>
+    </activity>
+    <activity id="a41wp" actors="Marketer">
+        <condition>If two lists serve the same purpose</condition>
+        <action>merges them</action>
+    </activity>
+    <activity id="az1fu" actors="Marketer">
+        <condition>When a list is no longer used</condition>
+        <action>archives it</action>
+    </activity>
+</process-story>

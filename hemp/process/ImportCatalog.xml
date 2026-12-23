@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Bring in a catalog from a file" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>Products, prices, identifiers and the other kinds of the catalog; each kind names its columns and
+        what checks and stores a row.</description>
+    <link type="designs" ref="story/ManageProducts#aed4s"/>
+    <link type="implements" artifact="service:mantle.product.ProductImportServices.stage#CatalogImport"/>
+    <link type="implements" artifact="service:mantle.product.ProductImportServices.configure#CatalogImport"/>
+    <link type="implements" artifact="service:mantle.product.ProductImportServices.validate#CatalogImport"/>
+    <link type="implements" artifact="service:mantle.product.ProductImportServices.apply#CatalogImport"/>
+    <link type="code" file="service/mantle/product/CatalogImport.js"/>
+    <trigger>Someone brings in a file of one kind of catalog record.</trigger>
+    <step id="tbp5i"><text>Keep the rows of the file for the person who brought it in; nobody else opens it but an
+        administrator.</text></step>
+    <step id="tim11"><text>Take the columns and formats they choose, and whether records are only created, only
+        updated, or both.</text></step>
+    <step id="toymz"><text>Check each row as it would be stored, and name what is wrong with it; the same record
+        twice in the file is refused.</text></step>
+    <step id="tz8ty"><text>Refuse to store when the columns or formats changed since the check.</text></step>
+    <step id="t7j2h"><text>Store the rows chosen, each on its own; one that fails keeps its reason and the others go
+        on.</text></step>
+    <step id="tqzjx"><text>Leave out what was stored before when the import is run again.</text></step>
+</process-outline>

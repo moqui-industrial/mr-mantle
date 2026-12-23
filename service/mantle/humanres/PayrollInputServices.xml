@@ -77,6 +77,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="canPrepare" from="found.canPrepare"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/CalculatePayRun -->
     <service verb="prepare" noun="Inputs" allow-remote="false">
         <description>A pay group's period prepared (or previewed, which writes nothing and needs only PAYROLL_VIEW): for each
             employment of it (or of partyRelationshipIds), in its own transaction under its lock, an approved input made once per
@@ -208,6 +209,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="canEdit" from="found.canEdit"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/CalculatePayRun -->
     <service verb="decide" noun="Adjustment" allow-remote="false">
         <description>A decision of the waiting request of an adjustment (payrollInputId: any input of it), by an approver of its
             step who reads payroll (PAYROLL_VIEW; with no rule the employer's payroll approvers, PAYROLL_APPROVE): approve, or

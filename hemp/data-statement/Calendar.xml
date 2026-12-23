@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<data-concept title="What is planned on a calendar" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <statement id="djx75">
+        <text>A meeting is a work effort with a start and an end, those invited and what each of them answered.</text>
+        <link type="designs" ref="story/PlanWork#axz4k"/>
+        <link type="designs" ref="story/PlanWork#adagy"/>
+        <link type="implements" artifact="field:mantle.work.effort.WorkEffort.estimatedStartDate"/>
+        <link type="implements" artifact="field:mantle.work.effort.WorkEffortParty.statusId"/>
+    </statement>
+    <statement id="dtmp5">
+        <text>It can be on one or more calendars, each of which belongs to a person or an organization.</text>
+        <link type="designs" ref="story/PlanWork#axz4k"/>
+        <link type="implements" artifact="entity:mantle.work.calendar.Calendar"/>
+        <link type="implements" artifact="entity:mantle.work.calendar.CalendarWorkEffort"/>
+        <link type="implements" artifact="field:mantle.work.calendar.Calendar.ownerPartyId"/>
+    </statement>
+    <statement id="do3i7">
+        <text>A calendar is shared with people or groups, to look at or to change.</text>
+        <link type="designs" ref="story/PlanWork#aff6t"/>
+        <link type="implements" artifact="entity:mantle.work.calendar.CalendarShare"/>
+        <link type="implements" artifact="field:mantle.work.calendar.CalendarShare.permissionEnumId"/>
+    </statement>
+    <statement id="dtk5h">
+        <text>A calendar kept elsewhere is followed by its address and read again from time to time.</text>
+        <link type="designs" ref="story/PlanWork#aff6t"/>
+        <link type="implements" artifact="entity:mantle.work.calendar.CalendarSubscription"/>
+        <link type="implements" artifact="field:mantle.work.calendar.CalendarSubscription.refreshMinutes"/>
+    </statement>
+    <statement id="d18g5">
+        <text>A meeting or task that comes back has one rule; a day that differs is kept on its own.</text>
+        <link type="designs" ref="story/PlanWork#a6npx"/>
+        <link type="designs" ref="story/PlanWork#a3shg"/>
+        <link type="implements" artifact="entity:mantle.work.effort.WorkEffortRecurrence"/>
+        <link type="implements" artifact="entity:mantle.work.effort.WorkEffortRecurrenceInstance"/>
+        <link type="implements" artifact="field:mantle.work.effort.WorkEffortRecurrence.rrule"/>
+    </statement>
+    <statement id="dmxwn">
+        <text>A person sets for a meeting or task how long before they want to be reminded.</text>
+        <link type="designs" ref="story/BusinessByTheClock#aiaaz"/>
+        <link type="implements" artifact="entity:mantle.work.effort.WorkEffortReminder"/>
+        <link type="implements" artifact="field:mantle.work.effort.WorkEffortReminder.offsetMinutes"/>
+    </statement>
+    <statement id="dj3m0">
+        <text>What someone puts off is hidden from their day until then, and stays as it is for others.</text>
+        <link type="designs" ref="story/PlanWork#a2pkk"/>
+        <link type="designs" ref="story/PlanWork#auhv8"/>
+        <link type="implements" artifact="field:mantle.work.effort.WorkEffortParty.snoozedThruDate"/>
+    </statement>
+    <statement id="d68pv">
+        <text>A room or piece of equipment is part of a meeting with the state of its booking.</text>
+        <link type="designs" ref="story/PlanWork#a5r0j"/>
+        <link type="implements" artifact="entity:mantle.work.effort.WorkEffortFacility"/>
+        <link type="implements" artifact="entity:mantle.work.effort.WorkEffortAssetAssign"/>
+        <link type="implements" artifact="field:mantle.work.effort.WorkEffortFacility.statusId"/>
+    </statement>
+</data-concept>

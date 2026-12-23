@@ -48,15 +48,21 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ========================================================= -->
     <!-- mantle.sales.opportunity -->
     <!-- ========================================================= -->
+    <!-- hemp: mr-mantle:data-statement/Opportunity#donki -->
     <entity entity-name="SalesOpportunity" package="mantle.sales.opportunity">
         <field name="salesOpportunityId" type="id" is-pk="true"/>
+        <!-- hemp: mr-mantle:data-statement/Opportunity#donki -->
         <field name="typeEnumId" type="id" enable-audit-log="true"/>
+        <!-- hemp: mr-mantle:data-statement/Opportunity#do8ev -->
         <field name="accountPartyId" type="id" enable-audit-log="true"/>
         <field name="opportunityName" type="text-medium"/>
         <field name="description" type="text-very-long"/>
         <field name="nextStep" type="text-long"/>
+        <!-- hemp: mr-mantle:data-statement/Opportunity#dhpvf -->
         <field name="estimatedAmount" type="currency-amount" enable-audit-log="true"/>
+        <!-- hemp: mr-mantle:data-statement/Opportunity#dhpvf -->
         <field name="estimatedProbability" type="number-decimal" enable-audit-log="true"/>
+        <!-- hemp: mr-mantle:data-statement/Opportunity#dhpvf -->
         <field name="estimatedCloseDate" type="date-time" enable-audit-log="true"/>
         <field name="currencyUomId" type="id"/>
         <field name="marketingCampaignId" type="id"/>
@@ -78,6 +84,7 @@ along with this software (see the LICENSE.md file). If not, see
             mantle.sales.OpportunityServices (SalesOpportunities.js). -->
         <field name="salesPipelineId" type="id" enable-audit-log="true"/>
         <field name="probabilityModeEnumId" type="id" enable-audit-log="true"/>
+        <!-- hemp: mr-mantle:data-statement/Opportunity#daqgq -->
         <field name="lostReasonEnumId" type="id" enable-audit-log="true"/>
         <field name="recurringAmount" type="currency-amount" enable-audit-log="true"/>
         <field name="recurringPlanEnumId" type="id" enable-audit-log="true"/>
@@ -135,6 +142,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </extend-entity>
 
+    <!-- hemp: mr-mantle:data-statement/Opportunity#dgkt8 -->
     <entity entity-name="SalesOpportunityParty" package="mantle.sales.opportunity">
         <field name="salesOpportunityPartyId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.sales.opportunity.SalesOpportunityParty')"/>
         <field name="salesOpportunityId" type="id" not-null="true" create-only="true" audit-identity="true"/>
@@ -156,6 +164,7 @@ along with this software (see the LICENSE.md file). If not, see
         shared pipeline, offered to every organization (the seeded default, data/15-seed-initial/MarketingAndSales.xml), changed only by a reader of
         every organization; isDefault Y is its organization's default (one in effect at a time). An optional team narrows it
         to that team's opportunities. Dated: a pipeline is ended, never deleted (OpportunityServices store#Pipeline). -->
+    <!-- hemp: mr-mantle:data-statement/Opportunity#dbwns -->
     <entity entity-name="SalesPipeline" package="mantle.sales.opportunity">
         <field name="salesPipelineId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id"/>
@@ -171,6 +180,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="teamPartyId"/></relationship>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Opportunity#dbwns -->
     <entity entity-name="SalesOpportunityStage" package="mantle.sales.opportunity">
         <field name="opportunityStageId" type="id" is-pk="true"/>
         <field name="description" type="text-medium"/>
@@ -216,6 +226,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.order.OrderHeader"/>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Opportunity#dvv3o -->
     <entity entity-name="SalesOpportunityCompetitor" package="mantle.sales.opportunity">
         <field name="salesOpportunityId" type="id" is-pk="true"/>
         <field name="competitorPartyId" type="id" is-pk="true"/>
@@ -243,6 +254,7 @@ along with this software (see the LICENSE.md file). If not, see
         a chat message, a voicemail) makes one intake; a repeated operationKey answers the first. outcomeEnumId says whether it
         made its lead (SlioCreated) or joined an open lead of the same organization with the same submitted email (SlioDuplicate:
         a review item, never a merge). Written only by OpportunityServices (SalesIntake.js). -->
+    <!-- hemp: mr-mantle:data-statement/Opportunity#ddouh -->
     <entity entity-name="SalesLeadIntake" package="mantle.sales.opportunity" cache="never">
         <field name="salesLeadIntakeId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id"/>
@@ -312,6 +324,7 @@ along with this software (see the LICENSE.md file). If not, see
     it saw (SalesApprovalFact). Each published row is changed by a dated successor, never edited in place; their key fields are
     audit-logged. mantle.order.SalesApprovalServices over
     service/mantle/order/SalesApprovals.js reads and writes them. -->
+    <!-- hemp: mr-mantle:data-statement/Quote#djbv6 -->
     <entity entity-name="SalesPolicy" package="mantle.sales.policy" cache="never">
         <description>An organization's Sales defaults from a date (design §9 SalesDefaults): the default team of a new quote, the
             quote validity in days, the templates of the quote, the storeless confirmation and the reminder, the customer's response
@@ -383,6 +396,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="SAL_POL_ORG"><index-field name="organizationPartyId"/><index-field name="fromDate"/></index>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Quote#du0v8 -->
     <entity entity-name="SalesPolicyThreshold" package="mantle.sales.policy" cache="never">
         <description>A high-value acceptance threshold of a SalesPolicy in one currency (design §9, §10; the user's call of Nov 11):
             above it a bearer link cannot accept on its own and acceptance needs PASS sign-in as an invited contact (impl-sales P13
@@ -403,6 +417,7 @@ along with this software (see the LICENSE.md file). If not, see
         rule of an organization the order meets is required, in any order (sequenceNum 1, parallel). A change ends the row in
         effect and starts the next (store#SalesApprovalPolicy). With no quote rule in effect, a manual price on a quote needs an
         approver other than its author: the kind's default step (design §9 "until configured"). -->
+    <!-- hemp: mr-mantle:data-statement/Quote#dfxxl -->
     <entity entity-name="SalesApprovalRule" package="mantle.sales.policy" cache="never">
         <description>A Sales approval rule's type and inputs (an extension of mantle.approval.ApprovalPolicy): an amount at or
             above the rule's fromAmount in its currency, a line discounted at or beyond a percent of its calculated price, a line
@@ -465,6 +480,7 @@ along with this software (see the LICENSE.md file). If not, see
     revise, a withdrawal or a decline ends it. A response is the customer's acceptance or decline of one issue, with its evidence and
     operation key; one issue has at most one response. Resending an issue is a delivery (the ledger's or the rep's own mail), not
     another issue. mantle.order.SalesQuoteIssueServices over service/mantle/order/SalesQuoteIssues.js reads and writes them. -->
+    <!-- hemp: mr-mantle:data-statement/Quote#dv6ur -->
     <entity entity-name="SalesQuoteIssue" package="mantle.sales.quote" cache="never">
         <description>One issue of a quote (design §17 SAL-QUOTE): the order and the commercial revision it offers, the seller and
             customer, when and by whom it was issued, the validity it carries, the PDF stored at that revision (orderContentId and
@@ -517,6 +533,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Quote#dnfgl -->
     <entity entity-name="SalesQuoteResponse" package="mantle.sales.quote" cache="never">
         <description>The customer's response to one issue (design §5 Record acceptance and Record decline, §17): accepted or
             declined (SalesQuoteResponseType), when the customer responded and when and by whom it was recorded (staff, or later

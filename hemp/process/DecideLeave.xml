@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Leave is asked for, decided and counted" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/TakeLeave#abdqu"/>
+    <link type="designs" ref="story/TakeLeave#a75xa"/>
+    <link type="designs" ref="story/TakeLeave#aoqfv"/>
+    <link type="designs" ref="story/TakeLeave#aty0i"/>
+    <link type="designs" ref="story/TakeLeave#atxax"/>
+    <link type="designs" ref="story/TakeLeave#a09go"/>
+    <link type="implements" artifact="service:mantle.humanres.LeaveServices.preview#Request"/>
+    <link type="implements" artifact="service:mantle.humanres.LeaveServices.submit#Request"/>
+    <link type="implements" artifact="service:mantle.humanres.LeaveServices.decide#Request"/>
+    <link type="code" file="service/mantle/humanres/Leave.js"/>
+    <trigger>Employee asks for leave.</trigger>
+    <step id="t3zlb"><text>Count the hours or days the person would have worked, without holidays.</text></step>
+    <step id="tlhgv"><text>Refuse it if the balance would fall below what the policy allows, another request is for
+        the same days, or the days are kept free of leave; where the block leaves it to the approver, only point it
+        out.</text></step>
+    <step id="t69gc"><text>Hold the amount while the request waits for the manager.</text></step>
+    <step id="t0x5u"><text>At the approval count and check again, take the amount from the balance once and mark the
+        person as out of office on those days.</text></step>
+    <step id="t2ijv"><text>A request that waits is taken back at once; leave that was approved is cancelled after an
+        approval, or by Human Resources Manager, and the amount is given back.</text></step>
+</process-outline>

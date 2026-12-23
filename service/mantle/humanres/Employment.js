@@ -34,6 +34,7 @@
 // supersedes both. Its salary is read only by a payroll reader of the employer and the approver of its step; HR without
 // PAYROLL_VIEW does not see a pay change. A hire from an accepted offer records the offer's approved pay as the first salary
 // (hireEmployee). Other pay is never read or written here.
+// hemp: mr-mantle:process/ChangeEmployment
 const people = ec.resource.script("component://mr-mantle/service/mantle/humanres/People.js")
 const positions = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/Positions.js")
 const approvals = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/Approvals.js")

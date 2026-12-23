@@ -104,6 +104,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="revision" from="stored.revision"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/CompleteTraining -->
     <service verb="verify" noun="Qualification" allow-remote="false">
         <description>A waiting qualification verified (decision verify) or rejected (reject), or a verified one revoked (revoke),
             at the revision read; the state is audit-logged with the reason. A verifier is an HR editor of an employer of the
@@ -355,6 +356,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <!-- ===== expiry reminders (the daily ServiceJob send_QualificationExpiryReminders, 15-seed-initial/People.xml) ===== -->
+    <!-- hemp: mr-mantle:process/CompleteTraining -->
     <service verb="send" noun="ExpiryReminders" allow-remote="false" authenticate="anonymous-all" transaction-timeout="1800">
         <description>Each verified qualification expiring within thirty days and not renewed by a later verified one, whose person
             was not yet reminded of that expiry, reminded once (the QualificationExpiring topic, to the person's own accounts: its
@@ -519,6 +521,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>for (const key of Object.keys(found)) ec.context.put(key, found[key])</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/CompleteTraining -->
     <service verb="enroll" noun="Training" allow-remote="false">
         <description>A place in a session: asked for by the person for themselves (PEOPLE_SELF_SERVICE and a current employment at the
             session's employer; partyId empty or their own), waiting for a People approval of kind PakTraining
@@ -547,6 +550,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>for (const key of Object.keys(found)) ec.context.put(key, found[key])</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/CompleteTraining -->
     <service verb="decide" noun="Enrollment" allow-remote="false">
         <description>A place waiting decided, under its lock: approve or refuse (with a reason) the step waiting through
             PeopleApprovalServices.record#Decision at the place's revision; the last approval enrolls the person (an attendee of the
@@ -611,6 +615,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="repeated" from="out.repeated"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/CompleteTraining -->
     <service verb="mark" noun="TrainingAttendance" allow-remote="false">
         <description>A person enrolled marked attended (attended true, with attendedHours: more than 0 and at most the session's length;
             the length when empty) or absent, by the session's trainer or a development editor of its employer, once the session has
@@ -634,6 +639,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>for (const key of Object.keys(found)) ec.context.put(key, found[key])</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/CompleteTraining -->
     <service verb="complete" noun="Training" allow-remote="false">
         <description>An assessment of a person enrolled who attended, by the session's trainer or a development editor of its employer
             (never one's own): outcome pass or fail, a score of 0 to 100, evidence, and the session's assessment form answered

@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Receive a purchase into stock" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/ReceiveShipments#achmk"/>
+    <link type="designs" ref="story/ReceiveShipments#azyi2"/>
+    <link type="designs" ref="story/ReceiveShipments#ag9g5"/>
+    <link type="designs" ref="story/ReceiveShipments#az1bj"/>
+    <link type="designs" ref="story/ReceiveShipments#aoanf"/>
+    <link type="designs" ref="story/ReceiveShipments#aenzt"/>
+    <link type="designs" ref="story/ReceiveShipments#aq0b6"/>
+    <link type="designs" ref="story/SetUpFacilities#ax2d7"/>
+    <link type="implements" artifact="service:mantle.shipment.WarehouseTaskServices.receive#AdHocStock"/>
+    <link type="implements" artifact="service:mantle.shipment.WarehouseTaskServices.ensure#PurchaseReceipt"/>
+    <link type="implements" artifact="service:mantle.shipment.WarehouseTaskServices.receive#ShipmentStock"/>
+    <link type="implements" artifact="service:mantle.shipment.WarehouseTaskServices.close#ReceiptRemainder"/>
+    <link type="implements" artifact="service:mantle.product.AssetServices.receive#Asset"/>
+    <link type="implements" artifact="service:mantle.order.PurchasePegServices.reserve#ReceiptPeg"/>
+    <link type="implements" artifact="seca:component://mr-mantle/service/AccountingInvoice.secas.xml#ShipmentIncomingDeliveredCreateInvoices"/>
+    <trigger>Products of a purchase order arrive.</trigger>
+    <step id="tfewd"><text>Use the open receipt of the order part, or create one. Stock without an order is taken in
+        with a reason.</text></step>
+    <step id="thdnz"><text>Convert the quantity to the stock unit. Refuse more than was ordered and the tolerance
+        allows; what is rejected does not become stock.</text></step>
+    <step id="t6vlc"><text>Ask for the lot, expiration date or serial numbers the product is tracked by.</text></step>
+    <step id="th1ge"><text>Put the stock straight to its location, to the receiving location, or into quarantine
+        with an inspection, as the facility is set up.</text></step>
+    <step id="tne4u"><text>Create the asset with its cost and its receipt, and post its value.</text></step>
+    <step id="tii33"><text>Give it to the reservations that wait; on request, reserve it for the customer's order it
+        was bought for instead.</text></step>
+    <step id="t47ak"><text>Keep what is missing open, or close it with a reason. The receipt is delivered when
+        nothing is open.</text></step>
+    <step id="tzk31"><text>Create the supplier's invoice from the receipt, unless the organization waits for the
+        supplier's own.</text></step>
+</process-outline>

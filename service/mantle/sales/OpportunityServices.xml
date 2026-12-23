@@ -405,6 +405,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="salesOpportunityId" from="ec.resource.script('component://mr-mantle/service/mantle/sales/SalesOpportunities.js').execute('updateOpportunity', context).salesOpportunityId"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/QualifyLead -->
     <service verb="move" noun="Opportunity" allow-remote="false">
         <description>An open deal to a current stage of its pipeline, or of another pipeline the organization uses (salesPipelineId),
             STAGE_INVALID otherwise: the stage's default probability copied in Stage mode only (a Manual value kept), the stage's
@@ -431,6 +432,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="stageText" from="found.stageText"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/QualifyLead -->
     <service verb="close" noun="Opportunity" allow-remote="false">
         <description>An open deal's outcome (statusId SalesOppWon or SalesOppLost, STATUS_INVALID): Lost needs a current lost reason
             (REASON_REQUIRED, REASON_INVALID), a lead's disqualification; the close date (now by default) and the actor, the note in
@@ -453,6 +455,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="statusId" from="found.statusId"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/QualifyLead -->
     <service verb="reopen" noun="Opportunity" allow-remote="false">
         <description>A closed deal open again (an open one RECORD_OPEN) with the reason (REASON_REQUIRED), audit-logged beside the
             close it undoes, and optionally a current stage of its pipeline and a new expected close: the outcome, lost reason and
@@ -474,6 +477,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="statusId" from="found.statusId"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/QualifyLead -->
     <service verb="qualify" noun="Lead" allow-remote="false">
         <description>An open lead promoted, atomically, as the same record (salesOpportunityId kept): its account (one given, of
             the organization or shared, another organization's RECORD_UNAVAILABLE; or a new prospect accountName through
@@ -515,6 +519,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="alreadyApplied" from="!!found.alreadyApplied"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/QualifyLead -->
     <service verb="store" noun="OpportunityParty" allow-remote="false">
         <description>A deal's people, dated and never deleted (roleTypeId: SalesRepresentative, the one current primary owner, the
             previous one ended; SalesTeam, its one current team; Contact, several; ROLE_INVALID otherwise): a party added from now
@@ -537,6 +542,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="salesOpportunityPartyId" from="answer.salesOpportunityPartyId"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/QualifyLead -->
     <service verb="store" noun="Competitor" allow-remote="false">
         <description>A competitor on a deal (an organization the caller may see, not internal: COMPETITOR_INVALID), its position (a
             SalesCompetitorPosition), strengths and weaknesses; remove takes it off. Names the deal's revision read, which the competitor
@@ -657,6 +663,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <!-- ===== P5: lead intake (design §3 Leads, §9 LeadSources UtmSourceMap, §11 LeadIntakeForms, CX-MAIL-INTAKE; SalesIntake.js) ===== -->
+    <!-- hemp: mr-mantle:process/TakeLead -->
     <service verb="store" noun="LeadIntake" allow-remote="false">
         <description>An inquiry as a lead (design §3 Leads, X16), from a validated source: a mail rule (create#LeadFromEmail), a Comms
             action on a mail or chat message or a voicemail, a staff entry, or Marketing's lead rules (impl-marketing P13). Writes a
@@ -717,6 +724,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="alreadyApplied" from="!!found.alreadyApplied"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/TakeLead -->
     <service verb="create" noun="LeadFromEmail" authenticate="anonymous-all" allow-remote="false">
         <description>The createLead action of the mail client's rules (EmailRuleAction ErActCreateLead, CX-MAIL-INTAKE): a received
             message to a sales team's plus-tag address (sales+leads@..., the team's SalesIntakePlusTag), or to the team the action's
@@ -825,6 +833,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="communicationEventId" from="ec.resource.script('component://mr-mantle/service/mantle/sales/SalesIntake.js').execute('logOpportunityCall', context).communicationEventId"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/TakeLead -->
     <service verb="purge" noun="LeadIntakes" allow-remote="false">
         <description>The purge of design §3 Leads (X15): the submitted name, organization, email and phone of each unverified
             intake received more than retentionDays ago (when not given, its organization's SalesPolicy intakeRetentionDays, 30

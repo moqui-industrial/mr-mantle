@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-story title="Marketer holds events and Attendee comes to them"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>Courses, open days, conferences, webinars. Meetings of colleagues are told in Plan work.</description>
+    <activity id="a83pk" actors="Marketer">
+        <action>plans the event, with its time and its place or video call</action>
+    </activity>
+    <activity id="a4nhs" actors="Marketer">
+        <action>sets the kinds of tickets, their prices, how many there are and what a cancellation costs</action>
+    </activity>
+    <activity id="aazmu" actors="Marketer">
+        <action>opens the registration</action>
+    </activity>
+    <activity id="aa6ao" actors="Attendee">
+        <action>takes places for themselves and others, and answers what the organizer asks</action>
+    </activity>
+    <activity id="akh3w" actors="Attendee">
+        <condition>If the ticket has a price</condition>
+        <action>pays for the places</action>
+    </activity>
+    <activity id="a6s2t" actors="Attendee">
+        <condition>If all places are taken</condition>
+        <action>goes on the waiting list, and takes a place when one is offered</action>
+    </activity>
+    <activity id="aj3ox" actors="Attendee">
+        <condition>If they cannot come</condition>
+        <action>cancels, and gets back what the terms say</action>
+    </activity>
+    <activity id="a6f1e" actors="Marketer">
+        <condition>If someone registers or cancels by phone or in person</condition>
+        <action>does it for them</action>
+    </activity>
+    <activity id="aghbj" actors="Marketer">
+        <condition>If someone else comes in an attendee's place</condition>
+        <action>gives them the place, and the old ticket no longer counts</action>
+    </activity>
+    <activity id="asp3s" actors="Marketer">
+        <condition>If the event cannot take place</condition>
+        <action>cancels it, tells the attendees and pays them back</action>
+    </activity>
+    <activity id="a8ccu" actors="Marketer">
+        <condition>If a payment comes after the places were given away</condition>
+        <action>decides whether it is confirmed or paid back</action>
+    </activity>
+    <break/>
+    <activity id="anz9y" actors="Marketer">
+        <action>sets when attendees are reminded and what they hear after the event</action>
+    </activity>
+    <activity id="abifr" actors="Employee Attendee">
+        <condition>When the attendee arrives</condition>
+        <action>check the ticket at the entrance</action>
+    </activity>
+    <activity id="alswx" actors="Marketer">
+        <condition>If a place was not confirmed</condition>
+        <action>lets the attendee in and says why</action>
+    </activity>
+    <activity id="an9k9" actors="Marketer">
+        <condition>If someone who came was missed</condition>
+        <action>records that they were there</action>
+    </activity>
+    <activity id="aqeak" actors="Marketer SalesRepresentative" detail="story/WinCustomers">
+        <condition>After the event</condition>
+        <action>turn attendees with a need into leads</action>
+    </activity>
+</process-story>

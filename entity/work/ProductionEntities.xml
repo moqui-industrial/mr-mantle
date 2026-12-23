@@ -18,10 +18,12 @@ along with this software (see the LICENSE.md file). If not, see
     work effort's own fields (plans/archive/Data-Model-Review2.md step 3). RunRecords.js reads them with the work effort, through the view
     WorkEffortAndProduction, and writes them. A run the legacy services made has no ProductionRun row until a production
     service writes one of its fields. -->
+    <!-- hemp: mr-mantle:data-statement/ProductionOrder#d97zh -->
     <entity entity-name="ProductionRun" package="mantle.work.production" cache="never">
         <field name="workEffortId" type="id" is-pk="true"/>
         <field name="revision" type="number-integer" enable-audit-log="true"><description>Goes up by one with each change of
             the run; a command names the one it was made from</description></field>
+        <!-- hemp: mr-mantle:data-statement/ProductionOrder#d97zh -->
         <field name="methodDate" type="date-time" enable-audit-log="true"><description>The date its lines were read as of
             (its BOM, routing and the standards of both)</description></field>
         <field name="releaseDate" type="date-time" enable-audit-log="true"/>
@@ -87,6 +89,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="Routing" related="mantle.work.effort.WorkEffort" short-alias="routing">
             <key-map field-name="routingWorkEffortId" related="workEffortId"/></relationship>
     </entity>
+    <!-- hemp: mr-mantle:data-statement/ProductionOrder#dorwo -->
     <entity entity-name="ProductionOperation" package="mantle.work.production" cache="never">
         <description>An operation child of a released run: the routing operation it was made from, its place and work center,
             its schedule revision, what its completion reported and a supervisor's start override.</description>
@@ -270,6 +273,7 @@ along with this software (see the LICENSE.md file). If not, see
         ledgerStatusId says where it is in the GL: posted by its stock movement's hook (acctgTransId), not posted by it,
         awaiting the cost close, or posted at the close (closeAcctgTransId); the events not yet in the GL are those awaiting
         the close. afterClose marks an event recorded once the run was closed (an adjustment). -->
+    <!-- hemp: mr-mantle:data-statement/ProductionOrder#d5ide -->
     <entity entity-name="ProductionCostEvent" package="mantle.work.production" cache="never">
         <field name="productionCostEventId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id"/>
@@ -402,6 +406,7 @@ along with this software (see the LICENSE.md file). If not, see
     reason-coded stop of a work center, with its optional equipment, run and operation, and its correction chain. Written
     only by mantle.work.ProductionServices.store#ProductionDowntime and request#ProductionMaintenance
     (ProductionDowntime.js). -->
+    <!-- hemp: mr-mantle:data-statement/ProductionOrder#dined -->
     <entity entity-name="ProductionDowntime" package="mantle.work.production" cache="never">
         <description>A stop of a work center (facilityId) of an organization, from fromDate to thruDate (open while empty):
             no material, no operator, waiting for quality, a changeover or an equipment fault are reasons on the same interval
@@ -483,6 +488,7 @@ along with this software (see the LICENSE.md file). If not, see
         the stock unit (stockQuantity in the product's amountUomId), and its operation: the routing operation at create,
         the run's operation child from release. Written by create#ProductionOrder, frozen by release#ProductionOrder
         (frozenDate); key fields audit-logged. -->
+    <!-- hemp: mr-mantle:data-statement/ProductionOrder#df9so -->
     <entity entity-name="ProductionRunLine" package="mantle.work.production" cache="never">
         <field name="organizationPartyId" type="id" create-only="true"/>
         <field name="productionRunLineId" type="id" is-pk="true"/>
@@ -503,6 +509,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="bomPath" type="text-medium"/>
         <field name="routingOperationWorkEffortId" type="id" enable-audit-log="true"/>
         <field name="operationWorkEffortId" type="id" enable-audit-log="true"/>
+        <!-- hemp: mr-mantle:data-statement/ProductionOrder#df9so -->
         <field name="frozenDate" type="date-time" enable-audit-log="true"/>
         <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
         <relationship type="one" title="ProductionRunLineRole" related="moqui.basic.Enumeration" short-alias="lineRole">
@@ -538,6 +545,7 @@ along with this software (see the LICENSE.md file). If not, see
     M4 and M6; impl-manufacturing P4). Both follow the shared effective-date rule (impl-drawers-commons §4): a change ends
     the row in effect and starts the next, with its fields audit-logged, so a run reads its policy as of its release time
     and an event its reason as of its date. ProductionPolicy.js reads and writes them. -->
+    <!-- hemp: mr-mantle:data-statement/ProductionOrder#dgmn7 -->
     <entity entity-name="ProductionPolicy" package="mantle.work.production" cache="never">
         <description>Dated production policy of an organization (facilityId empty, its default) or of one of its facilities
             (a plant's override). An empty field inherits: a facility's row from the facility above it, then the
@@ -856,12 +864,14 @@ along with this software (see the LICENSE.md file). If not, see
         (PlsPending) and has no effect until approved (PlsApproved; PlsRefused): its approval is the one model's (an Approval
         of kind WakProductionLoss on the loss, plans/archive/Data-Model-Review.md M5), which holds who asked, who decided, when and
         why. Free stock outside a run is scrapped in Warehouse (scrap#Asset). -->
+    <!-- hemp: mr-mantle:data-statement/ProductionOrder#d6j3d -->
     <entity entity-name="ProductionLoss" package="mantle.work.production" cache="never">
         <field name="productionLossId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id"/>
         <field name="workEffortId" type="id"/>
         <field name="operationWorkEffortId" type="id"/>
         <field name="productionRunLineId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/ProductionOrder#d6j3d -->
         <field name="lossTypeEnumId" type="id"/>
         <field name="productId" type="id"/>
         <field name="assetId" type="id"/>
@@ -1102,6 +1112,7 @@ along with this software (see the LICENSE.md file). If not, see
         of a Facility and its dated rates (Products P8), capacities and alternates (Manufacturing P3). Facility.capacity stays
         the facility's people capacity; production throughput is WorkCenterCapacity. Written through
         mantle.work.RoutingServices.store#WorkCenter, store#WorkCenterRate and mantle.work.WorkCenterServices. -->
+    <!-- hemp: mr-mantle:data-statement/ProductionMethod#dtabl -->
     <entity entity-name="WorkCenter" package="mantle.work.production">
         <description>Production extension of a Facility: the plant it belongs to, its calendar (work hours and holidays),
             efficiency, OEE target and scheduling policy. Its capacity is WorkCenterCapacity rows, never Facility.capacity.</description>
@@ -1130,6 +1141,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/ProductionMethod#dtabl -->
     <entity entity-name="WorkCenterRate" package="mantle.work.production">
         <description>An approved hourly cost policy is a dated row; money is independently guarded and audit-logged.</description>
         <field name="workCenterRateId" type="id" is-pk="true"/>
@@ -1158,6 +1170,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/ProductionMethod#dtabl -->
     <entity entity-name="WorkCenterCapacity" package="mantle.work.production" cache="never">
         <description>A dated capacity of a work center, for one product, a product type or every product (both empty): a
             quantity per duration (WccbRate: quantity in quantityUomId per perDuration of durationUomId) or a number of
@@ -1196,6 +1209,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/ProductionMethod#dtabl -->
     <entity entity-name="WorkCenterAlternate" package="mantle.work.production" cache="never">
         <description>A dated alternate of a work center: another work center of the same organization that may take its
             operations, for one product or every product, in sequence order, with the capability or qualification it

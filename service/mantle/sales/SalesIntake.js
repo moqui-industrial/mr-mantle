@@ -14,6 +14,7 @@
 // - The caller: a user needs SALES_OPPORTUNITY_EDIT and the organization in their scope, and assigns as create#Opportunity does; a
 //   system caller (no user, or authorization disabled: the mail rule, Marketing's capture job) vouches for its own source and names
 //   a current team of the organization as the queue.
+// hemp: mr-mantle:process/TakeLead
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const salesAccess = ec.resource.script("component://mr-mantle/service/mantle/sales/SalesAccess.js")
 const settings = ec.resource.script("component://mr-mantle/service/mantle/sales/SalesSettings.js")

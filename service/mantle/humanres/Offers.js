@@ -21,6 +21,7 @@
 // - an offer grants no access: the hire from it asks for no account but as HR chooses on the hire; its approved pay becomes the
 //   employment's first salary (Employment.js hireEmployee; P23 review, the user's call of Nov 12, 2026).
 // Missing and unauthorized records are refused alike (RECORD_UNAVAILABLE).
+// hemp: mr-mantle:process/HireEmployee
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const people = ec.resource.script("component://mr-mantle/service/mantle/humanres/People.js")
 const approvals = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/Approvals.js")

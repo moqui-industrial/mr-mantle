@@ -19,6 +19,7 @@ along with this software (see the LICENSE.md file). If not, see
     a new row, its key fields audit-logged), source-linked inspections that read their template's items as of their
     creation, readings, the dispositions that move held stock (a posting each, with its own identity) and the inspection's
     files. Written only through mantle.product.QualityServices; the seed data is in data/10-seed/InventoryAndQuality.xml. -->
+    <!-- hemp: mr-mantle:data-statement/Inspection#dfgoa -->
     <entity entity-name="InspectionTemplate" package="mantle.product.quality">
         <description>Reusable checks of an organization: the context they apply to (receipt, return, outgoing, production),
             the applicability (a product, a category, a facility; none for any), the sample policy and the state (draft,
@@ -57,6 +58,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="INSP_TMPL_ORG"><index-field name="organizationPartyId"/><index-field name="statusId"/></index>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Inspection#dfgoa -->
     <entity entity-name="InspectionTemplateItem" package="mantle.product.quality">
         <description>A characteristic of a template, effective-dated (the shared rule, impl-drawers-commons §4): a draft
             item has no fromDate; publishing stamps it; a change to a published item ends it (thruDate) and starts a new row
@@ -90,6 +92,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="INSP_TMPL_ITEM_TMPL"><index-field name="inspectionTemplateId"/></index>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Inspection#dyrvn -->
     <entity entity-name="QualityInspection" package="mantle.product.quality">
         <description>One inspection of a source (a receipt, a return item, an outgoing shipment, a production run, or a stock
             asset): its product, lot and the asset held for it, the quantity and sample, its template and the time it reads
@@ -101,6 +104,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="organizationPartyId" type="id"/>
         <field name="facilityId" type="id"/>
         <field name="statusId" type="id" enable-audit-log="true"/>
+        <!-- hemp: mr-mantle:data-statement/Inspection#dyrvn -->
         <field name="inspectionContextEnumId" type="id"/>
         <field name="sourceTypeEnumId" type="id"/>
         <field name="shipmentId" type="id"/>
@@ -126,12 +130,15 @@ along with this software (see the LICENSE.md file). If not, see
             OrderItemWorkEffort, or given): Release reserves it to this order item first.</description></field>
         <field name="demandOrderItemSeqId" type="id"/>
         <field name="resultEnumId" type="id" enable-audit-log="true"/>
+        <!-- hemp: mr-mantle:data-statement/Inspection#drfzg -->
         <field name="quantityAccepted" type="number-decimal" enable-audit-log="true"/>
+        <!-- hemp: mr-mantle:data-statement/Inspection#drfzg -->
         <field name="quantityRejected" type="number-decimal" enable-audit-log="true"/>
         <field name="resultReason" type="text-long" enable-audit-log="true"/>
         <field name="submittedDate" type="date-time"/>
         <field name="submittedByUserId" type="id"/>
         <field name="verifiedDate" type="date-time"/>
+        <!-- hemp: mr-mantle:data-statement/Inspection#drfzg -->
         <field name="verifiedByUserId" type="id"/>
         <field name="verificationComments" type="text-long" enable-audit-log="true"/>
         <field name="createdDate" type="date-time"/>
@@ -182,6 +189,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="QUAL_INSP_ASSET"><index-field name="assetId"/></index>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Inspection#da1dn -->
     <entity entity-name="InspectionReading" package="mantle.product.quality">
         <description>The evidence of one characteristic (a template item in effect at the inspection's creation) on one
             sample: a measured value with its pass computed from the item's limits, a pass or fail, or a text. Saved while the
@@ -206,6 +214,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="INSP_READING_INSP"><index-field name="qualityInspectionId"/></index>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Inspection#dan0v -->
     <entity entity-name="QualityInspectionDisposition" package="mantle.product.quality">
         <description>A disposition of part of an inspection's quantity: a posting with an identity of its own (the shared
             rule keeps such facts as records): the decision (InspectionDisposition), the quantity, the stock it took and the

@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-story title="Moderator keeps the community in order"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <activity id="awojp" actors="SiteOwner">
+        <action>sets up categories, and who may read and write in each</action>
+    </activity>
+    <activity id="akxxz" actors="SiteOwner">
+        <action>sets what new members may do, which words hold a post back, and when reports hide it</action>
+    </activity>
+    <break/>
+    <activity id="azvni" actors="Member">
+        <condition>If a post breaks the rules</condition>
+        <action>reports it</action>
+    </activity>
+    <activity id="ane7m" actors="Moderator">
+        <condition>When a post is held or reported</condition>
+        <action>approves it or refuses it, with a reason</action>
+    </activity>
+    <activity id="awmge" actors="Member">
+        <condition>If their post was refused</condition>
+        <action>asks for another look</action>
+    </activity>
+    <activity id="a9w0p" actors="Moderator">
+        <action>closes, moves, splits, merges and pins topics</action>
+    </activity>
+    <activity id="ann4s" actors="Moderator">
+        <condition>If a member keeps breaking the rules</condition>
+        <action>silences or suspends them, for a time or for good</action>
+    </activity>
+    <activity id="atx15" actors="Moderator">
+        <condition>If new members need an approval</condition>
+        <action>admits or refuses them</action>
+    </activity>
+    <activity id="ag0tb" actors="SiteOwner">
+        <action>gives a member more or less trust than they have earned</action>
+    </activity>
+    <activity id="aeiim" actors="SiteOwner">
+        <condition>If a report about a private conversation needs its context</condition>
+        <action>agrees that a moderator may read it</action>
+    </activity>
+    <break/>
+    <activity id="aquq7" actors="Moderator CustomerServiceRepresentative">
+        <condition>If a topic needs customer service</condition>
+        <action>make it a case and answer in the topic</action>
+    </activity>
+    <activity id="a9nhf" actors="SiteOwner">
+        <condition>If the community comes from another forum</condition>
+        <action>checks what was imported before it is opened</action>
+    </activity>
+    <activity id="a0y34" actors="SiteOwner">
+        <action>keeps the tags, and merges those that mean the same</action>
+    </activity>
+    <activity id="apbgt" actors="Moderator">
+        <condition>If a topic is about a product or an article</condition>
+        <action>links them, so that it is found from there</action>
+    </activity>
+    <activity id="aprxs" actors="SiteOwner">
+        <action>sets how long what was deleted is kept</action>
+    </activity>
+    <activity id="ajtir" actors="SiteOwner">
+        <condition>When a member asks to have their data erased</condition>
+        <action>approves it or refuses it</action>
+    </activity>
+</process-story>

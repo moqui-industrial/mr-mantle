@@ -21,6 +21,7 @@
 // operationFound for a lost one. Authorize.Net has no idempotency key: the idempotency key's first 20 characters go in
 // refId and order.invoiceNumber, and a lookup finds the transaction by them. Card data, tokens and credentials are never
 // recorded or logged; the request bodies are not logged at all.
+// hemp: mr-mantle:interface/AuthorizeNet
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const G = ec.resource.script("component://mr-mantle/service/mantle/ext/account/gateway/GatewayLib.js")
 const {one, rows, find, call, ms} = lib

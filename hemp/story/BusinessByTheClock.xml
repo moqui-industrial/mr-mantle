@@ -1,0 +1,185 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-story title="Employee, Manager and Accountant find done or do what is due" kind="time-flow"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>The rhythm of a business on Mantle: what happens by itself at a set time, and what people do then.
+        What happens by itself is told by who finds it done. When each of it runs is set by the
+        organization.</description>
+    <period name="Every few minutes">
+        <activity id="aiaaz" actors="Employee" detail="story/PlanWork">
+            <condition>Before a meeting starts, or when a task is due</condition>
+            <action>gets a reminder</action>
+        </activity>
+        <activity id="am36h" actors="Employee Marketer">
+            <action>find the messages they wrote sent</action>
+        </activity>
+        <activity id="a60jy" actors="SiteOwner" detail="story/PublishSite">
+            <condition>When the time set for a page has come</condition>
+            <action>finds it on the site</action>
+        </activity>
+        <activity id="az32b" actors="Attendee" detail="story/HoldEvents">
+            <condition>If a place at an event becomes free</condition>
+            <action>gets it offered</action>
+        </activity>
+        <activity id="anu15" actors="ReceivablesClerk">
+            <condition>If a customer's online payment was left unfinished</condition>
+            <action>finds out what became of it</action>
+        </activity>
+        <activity id="a8o6m" actors="ServiceManager" detail="story/HandleRequests">
+            <condition>When a request waits for too long</condition>
+            <action>gets a warning</action>
+        </activity>
+        <activity id="aqua0" actors="PayablesClerk" detail="story/PayBills">
+            <condition>If something was received after its bill was matched</condition>
+            <action>finds the bill compared once more</action>
+        </activity>
+        <activity id="a84mr" actors="OrderClerk" detail="story/ManageOrders">
+            <condition>When the store's time for changes is over</condition>
+            <action>finds new orders approved</action>
+        </activity>
+        <activity id="a2gyl" actors="ProductionPlanner Buyer" detail="story/PlanSupply">
+            <condition>When a supply plan is due</condition>
+            <action>find it worked out anew</action>
+        </activity>
+    </period>
+    <period name="Every hour">
+        <activity id="arjbo" actors="Subscriber" detail="story/SellSubscriptions">
+            <condition>When a subscription is due again</condition>
+            <action>gets it renewed and pays for it</action>
+        </activity>
+        <activity id="acz6v" actors="Employee">
+            <condition>On the day and hour set for it, if last week's timesheet is missing</condition>
+            <action>gets a reminder</action>
+        </activity>
+        <activity id="art3o" actors="CustomerServiceRepresentative" detail="story/HandleRequests">
+            <condition>When a request was resolved some days ago</condition>
+            <action>finds it closed</action>
+        </activity>
+    </period>
+    <period name="Every day">
+        <activity id="ah43b" actors="HumanResourcesManager" detail="story/EmployPeople">
+            <condition>When the day of a change has come</condition>
+            <action>finds employees in their new position</action>
+        </activity>
+        <activity id="aneqp" actors="Employee" detail="story/TakeLeave">
+            <action>finds the leave they earned added to the balance</action>
+        </activity>
+        <activity id="axrp1" actors="Employee" detail="story/DevelopPeople">
+            <condition>Thirty days before a certificate runs out</condition>
+            <action>gets a reminder</action>
+        </activity>
+        <activity id="ae76w" actors="Customer" detail="story/PlaceOrder">
+            <condition>If they order the same again and again</condition>
+            <action>gets the next order placed</action>
+        </activity>
+        <activity id="a528r" actors="ReceivablesClerk" detail="story/BillCustomers">
+            <condition>When a recurring invoice is due</condition>
+            <action>finds a draft of it to check</action>
+        </activity>
+        <activity id="aeyiq" actors="Stocker" detail="story/KeepStock">
+            <condition>When stock is due to be counted</condition>
+            <action>hears what to count</action>
+        </activity>
+        <activity id="atyk3" actors="Buyer" detail="story/ReceiveShipments">
+            <condition>When a delivery is late</condition>
+            <action>hears about it</action>
+        </activity>
+        <activity id="a0m31" actors="SalesManager Buyer">
+            <condition>When an agreement runs out</condition>
+            <action>find its prices no longer used</action>
+        </activity>
+        <activity id="a2yx0" actors="Customer" detail="story/QuotePrices">
+            <condition>If a quote was not answered</condition>
+            <action>gets a reminder</action>
+        </activity>
+        <activity id="auisu" actors="MaintenanceManager" detail="story/MaintainAssets">
+            <condition>When equipment is due for maintenance, if planning by itself is switched on</condition>
+            <action>finds the work planned</action>
+        </activity>
+        <activity id="a9n8p" actors="Accountant">
+            <condition>If the organization deals in other currencies and has the daily rates switched on</condition>
+            <action>finds the day's exchange rates to accept</action>
+        </activity>
+        <activity id="aavpt" actors="Employee" detail="story/PlanWork">
+            <condition>In the morning</condition>
+            <action>looks through what the day holds</action>
+        </activity>
+        <activity id="a4ni9" actors="Cashier" detail="story/ManageCash">
+            <action>takes in what the bank reports and matches it</action>
+        </activity>
+    </period>
+    <period name="Every week">
+        <activity id="a9i0m" actors="Employee Manager" detail="story/RecordAttendance">
+            <condition>At its end</condition>
+            <action>send and approve timesheets</action>
+        </activity>
+        <activity id="ap2l9" actors="PayablesClerk" detail="story/PayBills">
+            <action>pays the bills that are due</action>
+        </activity>
+        <activity id="acmc4" actors="ReceivablesClerk Customer" detail="story/CollectPayments">
+            <condition>At its start</condition>
+            <action>remind and are reminded of overdue invoices</action>
+        </activity>
+    </period>
+    <period name="Every month">
+        <activity id="aftuc" actors="PayrollManager" detail="story/PayEmployees">
+            <condition>On payday</condition>
+            <action>pays the employees</action>
+        </activity>
+        <activity id="a6yrz" actors="Cashier" detail="story/ManageCash">
+            <action>agrees the bank's statement with the records</action>
+        </activity>
+        <activity id="aljr5" actors="Accountant" detail="story/AccountForAssets">
+            <action>posts what assets lost in value</action>
+        </activity>
+        <activity id="agcvc" actors="Accountant" detail="story/AccountForAssets">
+            <action>compares the value of the stock with the ledger</action>
+        </activity>
+        <activity id="a53a3" actors="Accountant Controller" detail="story/ClosePeriod">
+            <condition>In the first days of the next month</condition>
+            <action>close the month and read its statements</action>
+        </activity>
+        <activity id="aw9c7" actors="Manager" detail="story/PlanBudgets">
+            <action>compares what was spent with the budget</action>
+        </activity>
+    </period>
+    <period name="Every quarter">
+        <activity id="azhyp" actors="Accountant" detail="story/HandleTaxes">
+            <action>reports the sales tax</action>
+        </activity>
+        <activity id="adlhb" actors="Controller Manager" detail="story/PlanBudgets">
+            <action>see whether the budget still fits</action>
+        </activity>
+    </period>
+    <period name="Every year">
+        <activity id="a0t2f" actors="Controller" detail="story/ClosePeriod">
+            <action>closes the year</action>
+        </activity>
+        <activity id="ajw8b" actors="PayrollManager" detail="story/PayEmployees">
+            <action>gives each employee a statement of wages and taxes</action>
+        </activity>
+        <activity id="ac7ja" actors="Accountant" detail="story/HandleTaxes">
+            <action>works out what was paid to suppliers for the tax authority</action>
+        </activity>
+        <activity id="a4ejc" actors="Employee Manager" detail="story/DevelopPeople">
+            <action>review the year's work and agree on new goals</action>
+        </activity>
+        <activity id="abe2r" actors="Controller Manager" detail="story/PlanBudgets">
+            <condition>Before the new year</condition>
+            <action>plan the budget</action>
+        </activity>
+    </period>
+</process-story>

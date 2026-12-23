@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-story title="Maintenance Manager plans the upkeep of equipment and buildings"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>What is maintained, how and how often (mantle.product.maintenance). The work itself is told in
+        Maintain assets.</description>
+    <activity id="alrgy" actors="MaintenanceManager">
+        <action>records equipment with its model, its place and who is responsible for it</action>
+    </activity>
+    <activity id="a7p46" actors="MaintenanceManager">
+        <condition>If equipment must be registered or licensed</condition>
+        <action>records the number and its dates</action>
+    </activity>
+    <activity id="agng4" actors="MaintenanceManager">
+        <action>describes how maintenance is done, step by step, and has it approved</action>
+    </activity>
+    <activity id="ax5zg" actors="MaintenanceManager">
+        <action>plans maintenance by the calendar or by how much the equipment is used</action>
+    </activity>
+    <break/>
+    <activity id="aplr3" actors="MaintenanceManager MaintenanceTechnician">
+        <action>record the reading of a meter</action>
+    </activity>
+    <activity id="ajc9h" actors="MaintenanceManager MaintenanceTechnician">
+        <condition>If equipment cannot be used</condition>
+        <action>record since when, and when it is back in use</action>
+    </activity>
+    <activity id="akjst" actors="MaintenanceManager">
+        <condition>When maintenance is due</condition>
+        <action>creates the work order for it</action>
+    </activity>
+    <activity id="ateu1" actors="MaintenanceManager">
+        <condition>If due dates were missed</condition>
+        <action>makes up for them with one work order or skips to the next, and says why</action>
+    </activity>
+</process-story>

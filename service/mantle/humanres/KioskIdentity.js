@@ -33,6 +33,7 @@
 // Who: an HR editor of the employer (PEOPLE_HR_VIEW and PEOPLE_HR_EDIT) issues, revokes, resets and reads a badge's state; only its
 // issuer prints it; the worker (PEOPLE_SELF_SERVICE) sets their own badge's PIN; a device's display account with the record#KioskPunch grant
 // proves a worker. Missing and unauthorized records are refused alike (RECORD_UNAVAILABLE).
+// hemp: mr-mantle:process/RecordPunches
 const people = ec.resource.script("component://mr-mantle/service/mantle/humanres/People.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {find, one, oneWith, denied, call} = lib

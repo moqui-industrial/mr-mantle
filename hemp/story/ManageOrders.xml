@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-story title="Order Clerk sees orders through to their end"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>What happens between an order placed and an order completed: approval, holds, shortages and
+        changes.</description>
+    <activity id="aqxjt" actors="OrderClerk">
+        <condition>When an order is placed</condition>
+        <action>reviews what could keep it from being fulfilled, such as its payment or its address</action>
+    </activity>
+    <activity id="abniy" actors="OrderClerk">
+        <action>records what was said and agreed on about the order, for colleagues or for the customer too</action>
+    </activity>
+    <activity id="asi4k" actors="OrderClerk">
+        <condition>When nothing stands against it</condition>
+        <action>approves the order</action>
+    </activity>
+    <activity id="a5hay" actors="SalesManager">
+        <condition>If prices or terms go beyond what was allowed</condition>
+        <action>decides whether the order may go on</action>
+    </activity>
+    <activity id="a2pb2" actors="OrderClerk">
+        <condition>If something must be settled first</condition>
+        <action>holds the order with a reason, and keeps its stock reserved</action>
+    </activity>
+    <activity id="asmd1" actors="Controller" detail="story/CollectPayments">
+        <condition>If the order is on hold because the customer owes too much</condition>
+        <action>lets it go on or leaves it on hold</action>
+    </activity>
+    <activity id="acpj5" actors="OrderClerk">
+        <condition>When the reason for the hold is settled</condition>
+        <action>releases the order</action>
+    </activity>
+    <break/>
+    <activity id="ageeo" actors="OrderClerk Customer">
+        <condition>If a product is short</condition>
+        <action>agree to wait, to take a substitute or to leave it out</action>
+    </activity>
+    <activity id="aeii5" actors="OrderClerk">
+        <condition>If certain stock is meant for the order</condition>
+        <action>reserves it by hand</action>
+    </activity>
+    <activity id="agsr3" actors="OrderClerk">
+        <condition>If a supplier can ship the product to the customer</condition>
+        <action>has it ordered from that supplier</action>
+    </activity>
+    <activity id="atc51" actors="Customer OrderClerk">
+        <condition>If the customer wants something else</condition>
+        <action>agree on the change and what it costs</action>
+    </activity>
+    <activity id="aebx5" actors="SalesManager">
+        <condition>Before a change is made</condition>
+        <action>approves or refuses the change</action>
+    </activity>
+    <activity id="a476p" actors="Customer">
+        <condition>If the order is no longer wanted</condition>
+        <action>asks to cancel what was not shipped yet</action>
+    </activity>
+    <activity id="a0c8p" actors="OrderClerk">
+        <condition>When it is not packed yet</condition>
+        <action>cancels it</action>
+    </activity>
+    <break/>
+    <activity id="al05s" actors="OrderClerk">
+        <condition>When everything was shipped or cancelled</condition>
+        <action>sees the order completed</action>
+    </activity>
+</process-story>

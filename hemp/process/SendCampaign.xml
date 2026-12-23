@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Prepare a send and release it" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/RunCampaigns#a5hqh"/>
+    <link type="designs" ref="story/RunCampaigns#aene5"/>
+    <link type="designs" ref="story/RunCampaigns#aet5b"/>
+    <link type="designs" ref="story/RunCampaigns#apcpk"/>
+    <link type="designs" ref="story/RunCampaigns#aja0f"/>
+    <link type="implements" artifact="service:mantle.marketing.CampaignSendServices.prepare#Send"/>
+    <link type="implements" artifact="service:mantle.marketing.CampaignSendServices.release#Send"/>
+    <link type="implements" artifact="service:mantle.marketing.CampaignSendServices.run#DueSends"/>
+    <link type="implements" artifact="service:mantle.marketing.CampaignSendServices.dispatch#Send"/>
+    <link type="implements" artifact="service:mantle.marketing.CampaignSendServices.handOff#Recipient"/>
+    <link type="implements" artifact="service:mantle.marketing.CampaignSendServices.build#CampaignDelivery"/>
+    <link type="implements" artifact="service:mantle.marketing.CampaignSendServices.pause#Send"/>
+    <link type="implements" artifact="service:mantle.marketing.CampaignSendServices.store#Experiment"/>
+    <link type="implements" artifact="service:mantle.marketing.CampaignSendServices.choose#ExperimentWinner"/>
+    <link type="implements" artifact="service:mantle.marketing.CampaignSendServices.release#ExperimentWinner"/>
+    <link type="code" file="service/mantle/marketing/MarketingDispatch.js"/>
+    <link type="code" file="service/mantle/marketing/MarketingExperiments.js"/>
+    <trigger>A marketer has written a send and prepares it.</trigger>
+    <step id="th95w"><text>Evaluate the audience, and keep the text as it is now and a recipient for each person who
+        may be written to.</text></step>
+    <step id="t7s59"><text>Release it only with an approval of this revision, below the organization's limit of
+        recipients, and by someone other than its author and approver, unless the organization is set up as a team of
+        one.</text></step>
+    <step id="t9587"><text>Send it now, or when its time comes.</text></step>
+    <step id="twt1x"><text>Take the recipients in pages, so that a stop or a failure in between leaves the rest for
+        the next run.</text></step>
+    <step id="t7qms"><text>Check each recipient again: still on the list, consent, blocked addresses, and how many
+        messages they got lately. Skip those who fail, with the reason.</text></step>
+    <step id="t0o1u"><text>Hand each message over for delivery once, with an unsubscribe link of its own.</text></step>
+    <step id="t3zzs"><text>In an experiment, send two versions to a sample and wait out the time set for watching
+        it.</text></step>
+    <step id="tk5wc"><text>A person then chooses the better version and says why, and the rest of the audience gets
+        that one.</text></step>
+</process-outline>

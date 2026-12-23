@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<data-concept title="What an employment records" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <statement id="dvv12">
+        <text>A person can be employed by more than one organization of the group, and again after they left; each
+            is an employment of its own, from its first to its last day.</text>
+        <link type="designs" ref="story/EmployPeople#a4c14"/>
+        <link type="designs" ref="story/EmployPeople#au4nn"/>
+        <link type="implements" artifact="entity:mantle.humanres.employment.Employment"/>
+        <link type="implements" artifact="entity:mantle.party.PartyRelationship"/>
+    </statement>
+    <statement id="d6yqx">
+        <text>An assignment says from when until when someone works in which department and position, for which
+            manager, at which place and hours.</text>
+        <link type="designs" ref="story/EmployPeople#a4c14"/>
+        <link type="designs" ref="story/EmployPeople#aei48"/>
+        <link type="designs" ref="story/EmployPeople#a15t5"/>
+        <link type="implements" artifact="entity:mantle.humanres.employment.EmploymentAssignment"/>
+        <link type="implements" artifact="field:mantle.humanres.employment.EmploymentAssignment.departmentPartyId"/>
+        <link type="implements" artifact="field:mantle.humanres.employment.EmploymentAssignment.managerPartyId"/>
+        <link type="implements" artifact="field:mantle.humanres.employment.EmploymentAssignment.workingScheduleId"/>
+    </statement>
+    <statement id="dek8j">
+        <text>Each hire, transfer, change of pay, leave of absence and end is a change with its day, its reason and
+            who asked for it.</text>
+        <link type="designs" ref="story/EmployPeople#aei48"/>
+        <link type="designs" ref="story/EmployPeople#a8leu"/>
+        <link type="implements" artifact="entity:mantle.humanres.employment.EmploymentChange"/>
+        <link type="implements" artifact="field:mantle.humanres.employment.EmploymentChange.changeKindEnumId"/>
+        <link type="implements" artifact="field:mantle.humanres.employment.EmploymentChange.effectiveDate"/>
+    </statement>
+    <statement id="d7we8">
+        <text>A salary holds from a day on, for a year, a month or another period.</text>
+        <link type="designs" ref="story/EmployPeople#a4c14"/>
+        <link type="designs" ref="story/PayEmployees#ao14t"/>
+        <link type="implements" artifact="entity:mantle.humanres.employment.EmploymentSalary"/>
+        <link type="implements" artifact="field:mantle.humanres.employment.EmploymentSalary.amount"/>
+        <link type="implements" artifact="field:mantle.humanres.employment.EmploymentSalary.timePeriodTypeId"/>
+    </statement>
+    <statement id="dotwq">
+        <text>A letter about a change is kept as it was given.</text>
+        <link type="designs" ref="story/EmployPeople#a31yr"/>
+        <link type="implements" artifact="entity:mantle.humanres.employment.EmploymentLetter"/>
+        <link type="implements" artifact="field:mantle.humanres.employment.EmploymentLetter.contentLocation"/>
+    </statement>
+    <statement id="dybz0">
+        <text>A checklist for those who start, move or leave is a set of tasks made from a template, each for
+            someone and with a day.</text>
+        <link type="designs" ref="story/EmployPeople#a2eso"/>
+        <link type="designs" ref="story/EmployPeople#aopdj"/>
+        <link type="implements" artifact="entity:mantle.humanres.checklist.ChecklistTemplate"/>
+        <link type="implements" artifact="entity:mantle.humanres.checklist.EmploymentChecklist"/>
+        <link type="implements" artifact="field:mantle.humanres.checklist.ChecklistTemplate.lifecycleKindEnumId"/>
+    </statement>
+</data-concept>

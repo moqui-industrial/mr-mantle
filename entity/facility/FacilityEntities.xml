@@ -17,12 +17,15 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ========================================================= -->
     <!-- mantle.facility -->
     <!-- ========================================================= -->
+    <!-- hemp: mr-mantle:data-statement/Facility#dvq28 -->
     <entity entity-name="Facility" package="mantle.facility" short-alias="facilities">
         <field name="facilityId" type="id" is-pk="true"/>
         <field name="pseudoId" type="text-short" default="facilityId"/>
         <field name="facilityTypeEnumId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/Facility#dvq28 -->
         <field name="parentFacilityId" type="id"/>
         <field name="statusId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/Facility#dvq28 -->
         <field name="ownerPartyId" type="id" enable-audit-log="update"/>
         <field name="facilityName" type="text-medium"/>
         <field name="facilitySize" type="number-decimal"/>
@@ -136,6 +139,7 @@ along with this software (see the LICENSE.md file). If not, see
         </master>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Shipment#dy9bd -->
     <entity entity-name="FacilityBoxType" package="mantle.facility" cache="true">
         <field name="facilityId" type="id" is-pk="true"/>
         <field name="shipmentBoxTypeId" type="id" is-pk="true"/>
@@ -171,6 +175,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Facility#dq44i -->
     <entity entity-name="FacilityCertification" package="mantle.facility" cache="never">
         <field name="facilityCertificationId" type="id" is-pk="true"/>
         <field name="facilityId" type="id"/>
@@ -295,9 +300,11 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.party.RoleType" short-alias="role"/>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Facility#dvaxh -->
     <entity entity-name="FacilityLocation" package="mantle.facility">
         <field name="facilityId" type="id" is-pk="true"/>
         <field name="locationSeqId" type="id" is-pk="true"/>
+        <!-- hemp: mr-mantle:data-statement/Facility#dj6nf -->
         <field name="locationTypeEnumId" type="id"/>
         <field name="description" type="text-medium"/>
         <field name="areaId" type="id"/>
@@ -308,8 +315,10 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="geoPointId" type="id" enable-audit-log="true"/>
         <field name="capacity" type="number-decimal"/>
         <field name="capacityUomId" type="id"/>
+        <!-- hemp: mr-mantle:data-statement/Facility#dj6nf -->
         <field name="sequenceNum" type="number-integer">
             <description>For pick, etc sort by this then by area, aisle, section, level, position</description></field>
+        <!-- hemp: mr-mantle:data-statement/Facility#dvaxh -->
         <field name="thruDate" type="date-time" enable-audit-log="true">
             <description>When the location closed: mantle.facility.FacilityServices.close#FacilityLocation sets it once nothing
                 is stored or open there, reopen#FacilityLocation clears it. A closed location is left out of location choices
@@ -345,6 +354,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="autoStatusId"/></relationship>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Facility#d3gpq -->
     <entity entity-name="FacilityParty" package="mantle.facility" cache="never">
         <description>One period per assignment. Different parties or roles can hold simultaneous assignments.</description>
         <field name="facilityPartyId" type="id" is-pk="true"
@@ -384,12 +394,15 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Facility#dtfbr -->
     <entity entity-name="ProductFacility" package="mantle.facility" cache="never">
         <field name="productId" type="id" is-pk="true"/>
         <field name="facilityId" type="id" is-pk="true"/>
+        <!-- hemp: mr-mantle:data-statement/Facility#dtfbr -->
         <field name="minimumStock" enable-audit-log="true" type="number-decimal"/>
         <field name="reorderQuantity" enable-audit-log="true" type="number-decimal"/>
         <field name="daysToShip" enable-audit-log="true" type="number-integer"/>
+        <!-- hemp: mr-mantle:data-statement/Facility#dtfbr -->
         <field name="maximumStock" type="number-decimal" enable-audit-log="true"/>
         <field name="reorderMethodEnumId" type="id" enable-audit-log="true"/>
         <field name="abcClassEnumId" type="id" enable-audit-log="true"/>
@@ -402,6 +415,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="abcClassEnumId" related="enumId"/></relationship>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Facility#d4uz7 -->
     <entity entity-name="ProductFacilityLocation" package="mantle.facility" cache="never">
         <field name="productId" type="id" is-pk="true"/>
         <field name="facilityId" type="id" is-pk="true"/>
@@ -414,6 +428,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="facilityId"/><key-map field-name="locationSeqId"/></relationship>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/StockCount#doiss -->
     <entity entity-name="CountSchedule" package="mantle.facility" cache="never">
         <description>When locations or products come due for counting (design-warehouse StockPolicies CountSchedule): one
             dated row of the warehouse policy per rule. Its scope is an organization and, optionally, a facility and either
@@ -430,6 +445,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="productCategoryId" type="id" enable-audit-log="true"/>
         <field name="abcClassEnumId" type="id" enable-audit-log="true"/>
         <field name="scheduleKindEnumId" type="id" enable-audit-log="true"/>
+        <!-- hemp: mr-mantle:data-statement/StockCount#doiss -->
         <field name="frequencyDays" type="number-integer" enable-audit-log="true"/>
         <field name="annualMonth" type="number-integer" enable-audit-log="true"/>
         <field name="annualDay" type="number-integer" enable-audit-log="true"/>
@@ -466,6 +482,7 @@ along with this software (see the LICENSE.md file). If not, see
 <!-- Putaway (design-warehouse §17 WH-PUTAWAY; impl-warehouse P9): the putaway rules mantle.facility.PutawayServices
     resolves destinations by, and the storage type of a product and of a location (StorageType, data/10-seed/InventoryAndQuality.xml). A
     product's ProductFacilityLocation stays its default location; a rule adds destinations for the stock it applies to. -->
+    <!-- hemp: mr-mantle:data-statement/Facility#diq09 -->
     <entity entity-name="PutawayRule" package="mantle.facility" cache="never">
         <description>Where stock of a facility is put away (design-warehouse PutawayRules RuleList): one dated row per rule.
             It applies to stock at a source location or of a source location type (receiving, staging; a receipt counts as
@@ -521,6 +538,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="PUTAWAY_RULE_FAC"><index-field name="facilityId"/><index-field name="thruDate"/></index>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Facility#dquun -->
     <entity entity-name="WarehousePolicy" package="mantle.facility" cache="never">
         <description>Dated Warehouse policy by organization and optional facility and product scope: an empty one is for every
             facility or product.
@@ -544,6 +562,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="nearExpiryDays" type="number-integer" enable-audit-log="true"/>
         <field name="minimumRemainingShelfLifeDays" type="number-integer" enable-audit-log="true"/>
         <!-- operation policy (store#OperationPolicy) -->
+        <!-- hemp: mr-mantle:data-statement/Facility#dquun -->
         <field name="receiptSteps" type="number-integer" enable-audit-log="true">
             <description>1 receive to the putaway destination, 2 to a receiving location then putaway, 3 to quarantine then
                 inspection and putaway</description></field>
@@ -566,6 +585,7 @@ along with this software (see the LICENSE.md file). If not, see
                 received with no cost (AtrNoAcquireCost).</description></field>
         <!-- reservation policy (store#ReservationPolicy) -->
         <field name="reservationOrderEnumId" type="id" enable-audit-log="true"/>
+        <!-- hemp: mr-mantle:data-statement/Facility#dquun -->
         <field name="reservationAutoEnumId" type="id" enable-audit-log="true"/>
         <field name="changeReason" type="text-long" enable-audit-log="true"/>
         <field name="createdByUserId" type="id" create-only="true"/>

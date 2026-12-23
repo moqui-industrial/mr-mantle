@@ -3,6 +3,7 @@
 // to the organization's base currency (convert), and post#PaymentApplication converts an application at its documents'
 // rates and books the realized difference (convertApplication). store#Rate and store#Currency are inline XML Actions in
 // CurrencyServices.xml.
+// hemp: mr-mantle:process/PostTransaction
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/AccountingPolicy.js")
 const {find, one, rows, map, ms, call, denied} = lib
 const T = "mantle.ledger.transaction.AcctgTrans",

@@ -23,6 +23,7 @@
 //   or a second acceptance answering the first.
 // - Each verb checks SALES_QUOTE_EDIT on a quote the caller sees (SalesAccess.js requireQuote), and send also SALES_QUOTE_SEND;
 //   every write names the revision read (or the issue) and carries an operation key where a retry must answer the first result.
+// hemp: mr-mantle:process/IssueQuote
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const salesAccess = ec.resource.script("component://mr-mantle/service/mantle/sales/SalesAccess.js")
 const {find, one, rows, denied, call, ms} = lib

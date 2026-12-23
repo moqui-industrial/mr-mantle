@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<data-concept title="Inspection" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <statement id="dfgoa">
+        <text>Inspection Template is for a product, a category or any product, and has what is read, with the
+            limits.</text>
+        <link type="designs" ref="story/AssureQuality#acblp"/>
+        <link type="implements" artifact="entity:mantle.product.quality.InspectionTemplate"/>
+        <link type="implements" artifact="entity:mantle.product.quality.InspectionTemplateItem"/>
+    </statement>
+    <statement id="dyrvn">
+        <text>Inspection is of a quantity of a product, from a receipt, a return or a production order.</text>
+        <link type="designs" ref="story/AssureQuality#af9vj"/>
+        <link type="designs" ref="story/AssureQuality#a48ne"/>
+        <link type="implements" artifact="entity:mantle.product.quality.QualityInspection"/>
+        <link type="implements" artifact="field:mantle.product.quality.QualityInspection.inspectionContextEnumId"/>
+    </statement>
+    <statement id="da1dn">
+        <text>Inspection has a reading for each sample and each item of its template.</text>
+        <link type="designs" ref="story/AssureQuality#akiin"/>
+        <link type="implements" artifact="entity:mantle.product.quality.InspectionReading"/>
+    </statement>
+    <statement id="drfzg">
+        <text>Inspection has how many were accepted and rejected, who recorded it and who verified it.</text>
+        <link type="designs" ref="story/AssureQuality#aksxb"/>
+        <link type="designs" ref="story/AssureQuality#arrgx"/>
+        <link type="implements" artifact="field:mantle.product.quality.QualityInspection.quantityAccepted"/>
+        <link type="implements" artifact="field:mantle.product.quality.QualityInspection.quantityRejected"/>
+        <link type="implements" artifact="field:mantle.product.quality.QualityInspection.verifiedByUserId"/>
+    </statement>
+    <statement id="dan0v">
+        <text>Inspected quantity is divided into dispositions: released, repaired, returned, scrapped or used as it
+            is.</text>
+        <link type="designs" ref="story/AssureQuality#ayvt1"/>
+        <link type="designs" ref="story/AssureQuality#aebwh"/>
+        <link type="implements" artifact="entity:mantle.product.quality.QualityInspectionDisposition"/>
+    </statement>
+</data-concept>

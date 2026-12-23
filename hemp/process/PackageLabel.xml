@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Buy and follow a package's label" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>A carrier that does not answer may still have sold the label, so what is asked for is recorded
+        before it is asked.</description>
+    <link type="designs" ref="story/FulfillOrder#afp7k"/>
+    <link type="designs" ref="story/FulfillOrder#aooo8"/>
+    <link type="implements" artifact="service:mantle.shipment.WarehouseTaskServices.get#ShipmentRates"/>
+    <link type="implements" artifact="service:mantle.shipment.WarehouseTaskServices.request#PackageLabels"/>
+    <link type="implements" artifact="service:mantle.shipment.WarehouseTaskServices.finish#PendingLabelRequests"/>
+    <link type="implements" artifact="service:mantle.shipment.WarehouseTaskServices.refund#PackageLabels"/>
+    <link type="implements" artifact="service:mantle.shipment.WarehouseTaskServices.track#PackageLabels"/>
+    <link type="implements" artifact="service:mantle.shipment.WarehouseTaskServices.record#PackageDelivery"/>
+    <link type="implements" artifact="seca:component://mr-mantle/service/Shipment.secas.xml#ShipmentPackageDeliveredCheckShipment"/>
+    <trigger>Shipment Clerk asks for the labels of a packed shipment.</trigger>
+    <step id="toihp"><text>Ask the gateway what each shipping method costs.</text></step>
+    <step id="t1mm9"><text>Record a request for each package before the gateway is called.</text></step>
+    <step id="t09uu"><text>Buy the label of each package on its own; a package that fails does not stop the
+        others.</text></step>
+    <step id="tzxu6"><text>When no answer comes, ask the gateway whether the label exists before another is
+        bought.</text></step>
+    <step id="t6rhy"><text>Give a label back only before the shipment left.</text></step>
+    <step id="to9op"><text>Take over the state of each package from the carrier, or from what a person
+        records.</text></step>
+    <step id="t3ahk"><text>Set the shipment as delivered when all of its packages are.</text></step>
+</process-outline>

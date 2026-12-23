@@ -1,4 +1,5 @@
 // Routing templates are drafts. Each release stamps its operation standards and predecessor links.
+// hemp: mr-mantle:process/ReleaseMethod
 const policy = () => ec.resource.script("component://mr-mantle/service/mantle/product/MethodPolicy.js")
 const {STANDARD, PREDECESSOR, releases, decisionAt, forRouting} = ec.resource.script(
     "component://mr-mantle/service/mantle/work/RoutingStandards.js"

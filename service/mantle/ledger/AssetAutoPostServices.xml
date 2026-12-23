@@ -16,6 +16,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <!-- ========== Asset Receipt Posting Services ========== -->
 
+    <!-- hemp: mr-mantle:process/PostFromWork -->
     <service verb="post" noun="AssetReceipt">
         <description>This is for posting Inventory/COGS transaction and runs when assetTypeEnumId == AstTpInventory only.</description>
         <in-parameters><parameter name="assetReceiptId" required="true"/></in-parameters>
@@ -234,6 +235,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <!-- ========== Asset Issuance and Issuance Posting Services ========== -->
 
+    <!-- hemp: mr-mantle:process/PostFromWork -->
     <service verb="post" noun="AssetIssuance">
         <in-parameters><parameter name="assetIssuanceId" required="true"/></in-parameters>
         <out-parameters><parameter name="acctgTransId"/></out-parameters>
@@ -825,6 +827,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <!-- ========== Asset Adjustment Services ========== -->
 
+    <!-- hemp: mr-mantle:process/PostFromWork -->
     <service verb="post" noun="PhysicalInventoryVariance">
         <in-parameters><parameter name="assetDetailId" required="true"/></in-parameters>
         <out-parameters><parameter name="acctgTransId"/></out-parameters>

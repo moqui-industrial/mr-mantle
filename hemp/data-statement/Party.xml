@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<data-concept title="Party" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <statement id="dzl4a">
+        <text>Party is a person or an organization.</text>
+        <link type="designs" ref="story/ManageParties#a9viu"/>
+        <link type="implements" artifact="entity:mantle.party.Party"/>
+        <link type="implements" artifact="entity:mantle.party.Person"/>
+        <link type="implements" artifact="entity:mantle.party.Organization"/>
+    </statement>
+    <statement id="djff4">
+        <text>Party has one or more roles, such as customer, supplier or employee.</text>
+        <link type="designs" ref="story/ManageParties#a9viu"/>
+        <link type="implements" artifact="entity:mantle.party.PartyRole"/>
+        <link type="implements" artifact="entity:mantle.party.RoleType"/>
+    </statement>
+    <statement id="d3k7x">
+        <text>Party is related to another party in a kind of relationship, each side in a role, from one date to
+            another.</text>
+        <link type="designs" ref="story/ManageParties#arzjs"/>
+        <link type="implements" artifact="entity:mantle.party.PartyRelationship"/>
+    </statement>
+    <statement id="dca42">
+        <text>Party can have identifications, each of a type and with who issued it.</text>
+        <link type="designs" ref="story/ManageParties#aae3o"/>
+        <link type="implements" artifact="entity:mantle.party.PartyIdentification"/>
+    </statement>
+    <statement id="d32mu">
+        <text>Party can be in classes, each for a time.</text>
+        <link type="designs" ref="story/ManageParties#aqa28"/>
+        <link type="implements" artifact="entity:mantle.party.PartyClassification"/>
+        <link type="implements" artifact="entity:mantle.party.PartyClassificationAppl"/>
+    </statement>
+    <statement id="d5h2x">
+        <text>Party can be owned by an organization of the group, or be the personal contact of one user.</text>
+        <link type="designs" ref="story/ManageParties#a9viu"/>
+        <link type="implements" artifact="field:mantle.party.Party.ownerPartyId"/>
+        <link type="implements" artifact="field:mantle.party.Party.privateOwnerUserId"/>
+    </statement>
+    <statement id="dwtww">
+        <text>Merged party is disabled and names the party it was merged into.</text>
+        <link type="designs" ref="story/ManageParties#a3pd4"/>
+        <link type="designs" ref="story/ManageParties#ah32n"/>
+        <link type="implements" artifact="field:mantle.party.Party.disabled"/>
+        <link type="implements" artifact="field:mantle.party.Party.mergedToPartyId"/>
+    </statement>
+    <statement id="drbdk">
+        <text>Two parties that were found not to be the same are kept as such a pair.</text>
+        <link type="designs" ref="story/ManageParties#ai8w5"/>
+        <link type="implements" artifact="entity:mantle.party.PartyNotDuplicate"/>
+    </statement>
+</data-concept>

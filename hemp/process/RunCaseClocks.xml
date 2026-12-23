@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Measure how soon a case is answered and settled" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/SetUpService#aq1zp"/>
+    <link type="designs" ref="story/SetUpService#a8y1r"/>
+    <link type="designs" ref="story/SetUpService#au9n8"/>
+    <link type="designs" ref="story/HandleRequests#aargd"/>
+    <link type="implements" artifact="service:mantle.request.SlaServices.start#CaseEpisode"/>
+    <link type="implements" artifact="service:mantle.request.SlaServices.record#CaseEvent"/>
+    <link type="implements" artifact="service:mantle.request.SlaServices.scan#CaseSla"/>
+    <link type="implements" artifact="service:mantle.request.SlaServices.correct#CaseSla"/>
+    <link type="implements" artifact="service:mantle.request.SlaServices.save#Policy"/>
+    <link type="implements" artifact="eeca:component://mr-mantle/entity/Request.eecas.xml#SupportCaseSlaRule"/>
+    <link type="implements" artifact="eeca:component://mr-mantle/entity/Request.eecas.xml#SupportCaseSlaMessage"/>
+    <link type="implements" artifact="eeca:component://mr-mantle/entity/Request.eecas.xml#SupportCaseSlaWork"/>
+    <link type="code" file="service/mantle/request/Sla.js"/>
+    <trigger>A request becomes a case.</trigger>
+    <step id="tci9w"><text>Take the service level that fits best: one for the agreement, then for the customer, the
+        queue, the type of request, and the general one.</text></step>
+    <step id="tsewy"><text>Start two clocks, for the first answer and for the solution, by the priority of the case
+        and in the working hours of the policy.</text></step>
+    <step id="tekdj"><text>Stop the first when a message went out to the customer.</text></step>
+    <step id="t3lcs"><text>Pause them while the case is on hold or waits, as the policy and the workflow say, and go
+        on when the customer replies.</text></step>
+    <step id="tmow5"><text>When a case is reopened, start a new clock for the solution.</text></step>
+    <step id="t6fc3"><text>Tell of a clock about to run out, and of one that did, once each.</text></step>
+    <step id="tsn10"><text>Keep the earlier figure when a manager corrects a due time.</text></step>
+</process-outline>

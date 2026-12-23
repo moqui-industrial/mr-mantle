@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-story title="Members discuss with each other in the community"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <activity id="a1uiu" actors="Visitor">
+        <action>joins the community with a confirmed address, or by an invitation</action>
+    </activity>
+    <activity id="a6o65" actors="Member">
+        <action>chooses the name others see, and says something about themselves</action>
+    </activity>
+    <activity id="apqj6" actors="Visitor Member">
+        <action>read and search the discussions open to them</action>
+    </activity>
+    <activity id="ajg1k" actors="Member">
+        <action>starts a topic in the category it belongs to</action>
+    </activity>
+    <activity id="alsfo" actors="Member Moderator">
+        <action>reply to a topic</action>
+    </activity>
+    <activity id="advio" actors="Member">
+        <condition>When a reply answers their question</condition>
+        <action>marks it as the answer</action>
+    </activity>
+    <activity id="a04pc" actors="Member">
+        <action>reacts to posts, and votes in polls</action>
+    </activity>
+    <activity id="are5a" actors="Member">
+        <condition>If they made a mistake</condition>
+        <action>corrects or deletes their own post</action>
+    </activity>
+    <activity id="auqjm" actors="Member">
+        <action>writes to other members in a private conversation</action>
+    </activity>
+    <break/>
+    <activity id="ate5i" actors="Member">
+        <action>follows topics and categories, and chooses what comes by mail and how often</action>
+    </activity>
+    <activity id="a1pbl" actors="Member">
+        <condition>If they would rather use mail</condition>
+        <action>reads a mailing list and writes to it by mail</action>
+    </activity>
+    <activity id="abist" actors="framework:Correspondent">
+        <condition>If they write to a mailing list without an account</condition>
+        <action>confirms their address, and the message is posted</action>
+    </activity>
+    <activity id="aq184" actors="Member">
+        <action>keeps posts to come back to, and is reminded of them</action>
+    </activity>
+    <activity id="adnav" actors="Member">
+        <action>leaves the community, and has their data exported or erased</action>
+    </activity>
+    <activity id="atomg" actors="Member">
+        <condition>If they do not want to hear from someone</condition>
+        <action>mutes or blocks them</action>
+    </activity>
+</process-story>

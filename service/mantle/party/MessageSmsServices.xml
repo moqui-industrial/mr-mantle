@@ -45,6 +45,7 @@
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/MessageSms.js').execute('queueNotice', context))</script></actions>
     </service>
+    <!-- hemp: mr-mantle:process/LeaveList -->
     <service verb="note" noun="SmsKeyword" allow-remote="false">
         <description>A STOP the framework kept (moqui.call.SmsOptOut optedOut Y, lastKeyword STOP): for each internal organization that
             owns ourNumber, each party holding theirNumber gets a PcpSms withdrawal with it (source PcsSmsReply; once: one already

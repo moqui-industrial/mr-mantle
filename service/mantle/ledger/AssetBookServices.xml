@@ -179,6 +179,7 @@
             <parameter name="accountingDate" type="Date"/>
         </in-parameters>
     </service>
+    <!-- hemp: mr-mantle:process/AllocateLandedCost -->
     <service verb="preview" noun="LandedCost" authz-action="view" allow-remote="false">
         <description>Each receipt line's share of a charge line by the basis, split by the receipt's stock still on hand
             (raising its asset's cost, also an asset a revaluation split it into) and already issued (to cost of goods sold,
@@ -219,6 +220,7 @@
             <set field="inputHash" from="out.inputHash"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/AllocateLandedCost -->
     <service verb="post" noun="LandedCost" allow-remote="false">
         <description>Post a previewed landed cost (ACCOUNTING_GL_POST): one transaction debiting the inventory account of
             each asset holding the receipts' stock with its on-hand share and cost of goods sold or production variance
@@ -278,6 +280,7 @@
 
     <!-- Fixed asset books (impl-accounting P12, design-accounting §10; logic in FixedAssets.js): class defaults, the book
         events of an asset and depreciation as a kind of period run. The organization is the asset's owner. -->
+    <!-- hemp: mr-mantle:process/KeepAssetBook -->
     <service verb="store" noun="Class" allow-remote="false">
         <description>Start a dated version of an organization's book defaults for an asset class (ACCOUNTING_ADMIN): useful
             life, residual percent, book and tax methods and accounts. Given the version it replaces (fixedAssetClassId),
@@ -314,6 +317,7 @@
             <set field="fixedAssetClassId" from="answer.fixedAssetClassId"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/KeepAssetBook -->
     <service verb="capitalize" noun="Asset" allow-remote="false">
         <description>Put a fixed asset in service on the books (ACCOUNTING_GL_POST in its owner organization): its
             class's version in effect on the in-service day fills what is not given (useful life, residual, method,
@@ -355,6 +359,7 @@
             <set field="alreadyApplied" from="answer.alreadyApplied"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/KeepAssetBook -->
     <service verb="adjust" noun="AssetBook" allow-remote="false">
         <description>Change a capitalized asset's book basis from a day forward (ACCOUNTING_GL_POST): a change in cost
             posts against the Unreceived Fixed Asset clearing account, a change in useful life moves its end, a change in
@@ -390,6 +395,7 @@
             <set field="alreadyApplied" from="answer.alreadyApplied"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/KeepAssetBook -->
     <service verb="dispose" noun="Asset" allow-remote="false">
         <description>Scrap or sell a capitalized asset (ACCOUNTING_GL_POST): its cost and accumulated depreciation leave
             the books, a sale's proceeds go to the clearing account its invoice line credits (the asset's Unissued Fixed
@@ -424,6 +430,7 @@
             <set field="alreadyApplied" from="answer.alreadyApplied"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/KeepAssetBook -->
     <service verb="reverse" noun="AssetBookEvent" allow-remote="false">
         <description>Reverse an asset's latest capitalization, adjustment or disposal in force
             (ACCOUNTING_GL_POST): a dated reversal of its posting in an open period, and the asset's book basis and accounts
@@ -602,6 +609,7 @@
             <set field="alreadyApplied" from="answer.alreadyApplied"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/RunPeriodCalculation -->
     <service verb="calculate" noun="DepreciationRun" allow-remote="false">
         <description>The depreciation period run's results (PeriodRunKind PrkDepreciation): the
             organization's fixed assets with a method, in service by the month's end, not disposed by it and not yet
@@ -617,6 +625,7 @@
             <set field="results" from="answer.results"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/RunPeriodCalculation -->
     <service verb="post" noun="DepreciationRun" allow-remote="false">
         <description>Post a previewed depreciation run: each ready result's asset through
             post#AssetPeriodDepreciation in its own transaction, posted or failed with its reason. Called by

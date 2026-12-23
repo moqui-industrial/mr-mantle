@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Work out who may be written to" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/RunCampaigns#a5hqh"/>
+    <link type="designs" ref="story/KeepLists#azobp"/>
+    <link type="implements" artifact="service:mantle.marketing.SegmentServices.evaluate#Segment"/>
+    <link type="implements" artifact="service:mantle.marketing.SegmentServices.preview#Audience"/>
+    <link type="implements" artifact="service:mantle.marketing.SegmentServices.store#SegmentRules"/>
+    <link type="implements" artifact="service:mantle.marketing.SegmentServices.store#SegmentMember"/>
+    <link type="code" file="service/mantle/marketing/MarketingSegments.js"/>
+    <link type="code" file="service/mantle/marketing/MarketingEligibility.js"/>
+    <trigger>A marketer looks at a segment or chooses the audience of a send.</trigger>
+    <step id="ty69o"><text>Take the people the segment's rules match, and those added by hand.</text></step>
+    <step id="tuqcu"><text>Keep only those the segment above matches too.</text></step>
+    <step id="tk7sh"><text>Take out those excluded by hand; that wins over everything else.</text></step>
+    <step id="t0byr"><text>Put each person of the chosen lists and segments in one group: not available, no valid
+        address, blocked, not subscribed or withdrawn, no evidence of consent, the same address as another person, or
+        may be written to.</text></step>
+    <step id="tze9u"><text>Answer the count of each group. Nobody is subscribed by it.</text></step>
+</process-outline>

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Request and source a purchase" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/BuyProducts#a5b27"/>
+    <link type="designs" ref="story/BuyProducts#a4jja"/>
+    <link type="designs" ref="story/BuyProducts#at2n4"/>
+    <link type="implements" artifact="service:mantle.request.PurchaseRequestServices.create#PurchaseRequest"/>
+    <link type="implements" artifact="service:mantle.request.PurchaseRequestServices.submit#PurchaseRequest"/>
+    <link type="implements" artifact="service:mantle.request.PurchaseRequestServices.decide#PurchaseRequestApproval"/>
+    <link type="implements" artifact="service:mantle.request.PurchaseRequestServices.preview#PurchaseSourcing"/>
+    <link type="implements" artifact="service:mantle.request.PurchaseRequestServices.convert#PurchaseSourcing"/>
+    <trigger>An employee needs something the organization must buy.</trigger>
+    <step id="t8ee3"><text>Record the request with a line for each thing that is needed.</text></step>
+    <step id="ttsee"><text>Have it approved, or refused with a reason, by someone other than who asked.</text></step>
+    <step id="t9qtz"><text>On approval, make each line an approved requirement, and reserve its cost where there is
+        a budget for it.</text></step>
+    <step id="t25ua"><text>Create one draft purchase order for each supplier, facility and way of delivery, with its
+        lines linked to the request.</text></step>
+</process-outline>

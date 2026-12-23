@@ -25,6 +25,7 @@
 // - Refusals are PASS error kinds (NotFound, AuthenticationRequired, Unprocessable, Conflict, Tarpit): a forged, expired, revoked
 //   or another customer's link, a changed order ID and an ended offer all answer the same NotFound. Posts count against the
 //   requester's limit; every token lookup does already (ExternalAccess.js).
+// hemp: mr-mantle:process/AnswerQuote
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const issues = ec.resource.script("component://mr-mantle/service/mantle/order/SalesQuoteIssues.js")
 const access = () => ec.resource.script("component://mr-mantle/service/mantle/party/ExternalAccess.js")

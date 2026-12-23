@@ -24,6 +24,7 @@
 // in the topic's organization (PERMISSION_DENIED, RECORD_UNAVAILABLE). Rows name a person and show the whole address only to an
 // audience reader (MARKETING_AUDIENCE_VIEW); anyone else sees counts and rows with the address masked and no name or id. A segment
 // whose filter needs a source the caller cannot read is refused before any count (SOURCE_UNAVAILABLE).
+// hemp: mr-mantle:process/FindAudience
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const marketingAccess = ec.resource.script("component://mr-mantle/service/mantle/marketing/MarketingAccess.js")
 const suppressions = ec.resource.script("component://mr-mantle/service/mantle/party/MessageSuppressions.js")

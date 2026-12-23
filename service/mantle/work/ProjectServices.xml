@@ -14,6 +14,7 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
 
+    <!-- hemp: mr-mantle:process/PlanProject -->
     <service verb="clone" noun="Project">
         <description>Meant for copying projects setup as template for copy then use, but can be used for any project. The copy's
             task numbers (Project_KEY sequence) go on after the highest number copied from the base project, so a template
@@ -87,6 +88,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/PlanProject -->
     <service verb="create" noun="Project">
         <in-parameters>
             <parameter name="workEffortId"><matches regexp="[A-Za-z0-9]{1,8}"
@@ -2169,6 +2171,7 @@ along with this software (see the LICENSE.md file). If not, see
             })
         ]]></script></actions>
     </service>
+    <!-- hemp: mr-mantle:process/RunSprint -->
     <service verb="release" noun="Release">
         <description>Releases a release that is not complete (design-projects.md §4 ReleaseDetail, Release): its items not done
             (not Complete, Closed or Cancelled) move to moveUnfinishedTo, next (the default: the next open release of the
@@ -2536,6 +2539,7 @@ along with this software (see the LICENSE.md file). If not, see
             ec.service.sync().name('update#mantle.work.effort.WorkEffort').parameters(fields).call()
         ]]></script></actions>
     </service>
+    <!-- hemp: mr-mantle:process/RunSprint -->
     <service verb="start" noun="Sprint">
         <description>Begins a planned sprint (In Planning, or Approved): In Progress from now (actualStartDate), with new dates or
             goal when given. Refused while another sprint of the project is in progress, naming it, unless the project allows
@@ -2575,6 +2579,7 @@ along with this software (see the LICENSE.md file). If not, see
                     .condition('workEffortAssocTypeEnumId', 'WeatSprint').conditionDate('fromDate', 'thruDate', null).count()
         ]]></script></actions>
     </service>
+    <!-- hemp: mr-mantle:process/RunSprint -->
     <service verb="complete" noun="Sprint">
         <description>Ends a sprint in progress: Complete from now (actualCompletionDate). Its items that are done (Complete or
             Closed) and cancelled stay in it; the rest are carried over, their membership ending at the completion: to
@@ -3681,6 +3686,7 @@ along with this software (see the LICENSE.md file). If not, see
         ]]></script></actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/PlanProject -->
     <service verb="approve" noun="MilestoneApproval">
         <description>The approver's approval of a milestone's waiting request (approvalId, or the milestone's waiting one by
             workEffortId), by the approver's user or recorded for them by one who manages the project (get#MilestoneApprovalAccess
@@ -4007,6 +4013,7 @@ along with this software (see the LICENSE.md file). If not, see
         ]]></script></actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/PlanProject -->
     <service verb="send" noun="EstimateForApproval">
         <description>Sends a project's estimate for approval (design-projects.md §4 ProjectMoney, §14): its printed estimate (get#ProjectEstimate
             at depth) saved as a file (WectEstimate, an html document under the content root at work/milestoneId/) of the project's

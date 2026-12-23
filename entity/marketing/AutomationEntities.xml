@@ -25,6 +25,7 @@ along with this software (see the LICENSE.md file). If not, see
         approval is bound to (an Approval of kind MakAutomation): a change of the rule, the topic, the sender or the steps raises it, ends
         the approval and returns an automation that is not ended to draft (mantle.marketing.AutomationServices). Activation is apart from
         approval: a dispatcher who is none of its authors nor its approver activates it, at the approval of its current revision. -->
+    <!-- hemp: mr-mantle:data-statement/Automation#d72o5 -->
     <entity entity-name="MarketingAutomation" package="mantle.marketing.automation" cache="never">
         <field name="marketingAutomationId" type="id" is-pk="true"/>
         <field name="marketingCampaignId" type="id"/>
@@ -137,6 +138,7 @@ along with this software (see the LICENSE.md file). If not, see
         the step is stored: a later change of the template never reaches it), Wait (an elapsed duration, or days or business days that
         keep their local time in the rule's zone) or Condition (a segment the participant must match: else the next send step is
         skipped or the enrollment ends). No loop or jump. -->
+    <!-- hemp: mr-mantle:data-statement/Automation#d3mxz -->
     <entity entity-name="MarketingAutomationStep" package="mantle.marketing.automation" cache="never">
         <field name="marketingAutomationStepId" type="id" is-pk="true"/>
         <field name="marketingAutomationId" type="id"/>
@@ -228,6 +230,7 @@ along with this software (see the LICENSE.md file). If not, see
         that admitted them, the definition's effective time it follows, the next step and when it is due (dueNote: why it waits longer,
         quiet hours or the frequency cap), its state (Active, Completed, Stopped) and why it ended. One per automation, person and source
         identity; never two active for the same automation and person. A stopped enrollment is never made active again. -->
+    <!-- hemp: mr-mantle:data-statement/Automation#dhx5k -->
     <entity entity-name="AutomationEnrollment" package="mantle.marketing.automation" cache="never">
         <field name="automationEnrollmentId" type="id" is-pk="true"/>
         <field name="marketingAutomationId" type="id"/>
@@ -278,6 +281,7 @@ along with this software (see the LICENSE.md file). If not, see
         never run twice for one enrollment (a restart after a completed send step finds its row and goes on); its outcome (handed off,
         skipped with its reason, waiting until, a condition met or not), and a send step's recipient of the step's send and its ledger
         delivery. -->
+    <!-- hemp: mr-mantle:data-statement/Automation#dbmnx -->
     <entity entity-name="AutomationStepExecution" package="mantle.marketing.automation" cache="never">
         <field name="automationStepExecutionId" type="id" is-pk="true"/>
         <field name="automationEnrollmentId" type="id"/>

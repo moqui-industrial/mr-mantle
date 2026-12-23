@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Turn suggestions into orders" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/PlanSupply#awhzz"/>
+    <link type="designs" ref="story/PlanSupply#a1kyc"/>
+    <link type="designs" ref="story/PlanSupply#a33ka"/>
+    <link type="implements" artifact="service:mantle.product.SupplyPlanningServices.convert#PlanningSuggestions"/>
+    <link type="implements" artifact="service:mantle.product.SupplyPlanningServices.convert#PlanningSuggestion"/>
+    <link type="implements" artifact="service:mantle.facility.ReorderRuleServices.preview#ReorderLevels"/>
+    <link type="implements" artifact="service:mantle.facility.ReorderRuleServices.apply#ReorderLevels"/>
+    <trigger>A planner has reviewed the suggestions of a plan.</trigger>
+    <step id="tyvqz"><text>Create a draft production order for what is to be made.</text></step>
+    <step id="tg51m"><text>Add what is to be bought to a draft purchase order for each supplier and facility, or to
+        a purchase request where the organization wants one.</text></step>
+    <step id="tose3"><text>Create a draft order for work a supplier does, and a drop shipment for what goes straight
+        to a customer.</text></step>
+    <step id="t3u2j"><text>Link each order line to the requirement it fulfills, so that the next plan counts it as
+        supply.</text></step>
+    <step id="tou40"><text>On request, suggest new levels from the average use, the supplier's lead time and days of
+        safety; they apply when the planner accepts them.</text></step>
+</process-outline>

@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-story title="Receiver takes in a shipment and Stocker puts it away"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>From the dock to the shelf.</description>
+    <activity id="am55b" actors="Receiver">
+        <action>finds out what is to arrive, and from whom</action>
+    </activity>
+    <activity id="atnu4" actors="Receiver">
+        <condition>When the carrier arrives</condition>
+        <action>counts the packages and signs for them</action>
+    </activity>
+    <activity id="achmk" actors="Receiver">
+        <action>compares the products with the order, and records how many arrived</action>
+    </activity>
+    <activity id="azyi2" actors="Receiver">
+        <condition>If products are tracked</condition>
+        <action>records their lots, expiration dates or serial numbers</action>
+    </activity>
+    <activity id="ag9g5" actors="Receiver">
+        <condition>If products are damaged or not what was ordered</condition>
+        <action>rejects them with a reason</action>
+    </activity>
+    <activity id="az1bj" actors="Receiver Buyer">
+        <condition>If more arrived than was ordered</condition>
+        <action>decide whether to keep it</action>
+    </activity>
+    <activity id="aoanf" actors="Receiver">
+        <condition>If less arrived than was ordered</condition>
+        <action>keeps the rest open, or closes it with a reason</action>
+    </activity>
+    <activity id="aenzt" actors="Receiver">
+        <condition>If something arrives without an order</condition>
+        <action>records it as stock with its owner and its cost</action>
+    </activity>
+    <break/>
+    <activity id="aqge6" actors="Receiver">
+        <action>puts a label on each product or container that needs one</action>
+    </activity>
+    <activity id="ayetb" actors="QualityAnalyst" detail="story/AssureQuality">
+        <condition>If the products must be inspected</condition>
+        <action>inspects a sample before they are used</action>
+    </activity>
+    <activity id="a8n7p" actors="Stocker">
+        <action>takes the products to the location they belong in</action>
+    </activity>
+    <activity id="aobjr" actors="Stocker">
+        <condition>If there is no room for them there</condition>
+        <action>puts them in another location and says why</action>
+    </activity>
+    <activity id="aq0b6" actors="Stocker">
+        <condition>If a customer's order waits for the products</condition>
+        <action>sets them aside for that order</action>
+    </activity>
+</process-story>

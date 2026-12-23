@@ -51,6 +51,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.resource.script(runs).execute('create', context)</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/RunPayments -->
     <service verb="select" noun="Bills" allow-remote="false">
         <description>Select the run's bills again: the organization's approved bills open in its currency, due through its
             date or with a discount open on its pay date (from each bill's due schedule), each with its open amount, discount
@@ -96,6 +97,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.resource.script(runs).execute('requestApproval', context)</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/RunPayments -->
     <service verb="approve" noun="Run" allow-remote="false">
         <description>Approve a proposed run as it is: its total and the version of its selection (bank, pay date,
             instrument, each bill's amounts and supplier account), which execution checks; its PaymentRunApproval
@@ -117,6 +119,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.resource.script(runs).execute('approve', context)</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/RunPayments -->
     <service verb="void" noun="RunApproval" allow-remote="false">
         <description>A supplier's bank details changed (the PaymentRunBankChangeVoid SECA on update#BankAccount, keyed on the
             supplier because Mantle moves a changed outside party's bank account to a new payment method): each open run
@@ -142,6 +145,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.resource.script(runs).execute('cancel', context)</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/RunPayments -->
     <service verb="execute" noun="Run" allow-remote="false">
         <description>Execute an approved run once under its operation key: each supplier is paid in its own transaction
             with one payment (pay#RunSupplier, the run locked, its bills' holds, status, balances, discounts and bank account
@@ -207,6 +211,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.resource.script(runs).execute('applyPayment', context)</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/RunPayments -->
     <service verb="generate" noun="RunFile" allow-remote="false">
         <description>The executed run's bank file: the one written before, else a new one of the run's payments only, NACHA
             (generate#NachaFile) for ACH, which delivers them, or Positive Pay (generate#PositivePayFile) for checks when the
@@ -263,6 +268,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.resource.script(runs).execute('importReturn', context)</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/RunPayments -->
     <service verb="mark" noun="RunPaymentReturned" allow-remote="false">
         <description>A run payment the bank declined after delivery (the RunPaymentReturned SECA, whatever imported the
             return): its bills show Returned with the bank's reason and the run's discount credits on them are cancelled;

@@ -487,6 +487,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="canEditGl" from="out.canEditGl"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ClosePeriodBooks -->
     <service verb="check" noun="ValuationClose" allow-remote="false">
         <description>The valuation rows of the period close checklist (CloseServices.define#CloseCheck): the period's
             receipts without a cost basis (no acquire cost, or posted at zero), and for each organization of the close

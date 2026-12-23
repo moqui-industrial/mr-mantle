@@ -43,6 +43,7 @@
 //   site for an occurrence still to come (mantle.work EventRegistrations.js publicView: the title, description, dates in the offer's
 //   zone, where or online, ticket prices and advisory availability, terms); a draft, closed, past or another site's offer, or a
 //   cancelled event, the same NotFound. Read only; no attendee, room, budget, campaign or call link is in the answer.
+// hemp: mr-mantle:process/JoinList
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const audiences = () => ec.resource.script("component://mr-mantle/service/mantle/marketing/MarketingAudiences.js").audience
 const apps = () => ec.resource.script("component://mr-mantle/service/mantle/public/PublicApps.js")

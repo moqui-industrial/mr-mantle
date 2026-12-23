@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<data-concept title="Requirement" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <statement id="d07e1">
+        <text>Requirement is a quantity of a product, or work, that is needed at a facility by a date.</text>
+        <link type="designs" ref="story/PlanSupply#aiigv"/>
+        <link type="designs" ref="story/BuyProducts#a5b27"/>
+        <link type="implements" artifact="entity:mantle.request.requirement.Requirement"/>
+        <link type="implements" artifact="field:mantle.request.requirement.Requirement.requiredByDate"/>
+    </statement>
+    <statement id="d8tnc">
+        <text>Requirement is covered by purchase order lines, production orders and purchase requests, each for a
+            quantity.</text>
+        <link type="designs" ref="story/PlanSupply#awhzz"/>
+        <link type="designs" ref="story/PlanSupply#av3oq"/>
+        <link type="implements" artifact="entity:mantle.request.requirement.RequirementSupply"/>
+        <link type="implements" artifact="entity:mantle.request.requirement.RequirementOrderItem"/>
+    </statement>
+    <statement id="dm66m">
+        <text>Planning Run is one calculation for a set of facilities; for each facility one run is current.</text>
+        <link type="designs" ref="story/PlanSupply#aiigv"/>
+        <link type="designs" ref="story/PlanSupply#a24ue"/>
+        <link type="implements" artifact="entity:mantle.request.requirement.PlanningRun"/>
+        <link type="implements" artifact="entity:mantle.request.requirement.PlanSchedule"/>
+    </statement>
+    <statement id="dyo7p">
+        <text>Planning Suggestion proposes to make, buy or transfer a quantity by a date, or says why nothing can be
+            proposed.</text>
+        <link type="designs" ref="story/PlanSupply#a6lfj"/>
+        <link type="designs" ref="story/PlanSupply#a8cmx"/>
+        <link type="implements" artifact="entity:mantle.request.requirement.PlanningSuggestion"/>
+        <link type="implements" artifact="field:mantle.request.requirement.PlanningSuggestion.methodEnumId"/>
+        <link type="implements" artifact="field:mantle.request.requirement.PlanningSuggestion.exceptionCode"/>
+    </statement>
+    <statement id="dnms1">
+        <text>Request for stock has the quantities allocated to it, each by a transfer or by a move within the
+            facility.</text>
+        <link type="designs" ref="story/KeepStock#awnlg"/>
+        <link type="designs" ref="story/KeepStock#amtpf"/>
+        <link type="implements" artifact="entity:mantle.request.InventoryRequestAllocation"/>
+    </statement>
+</data-concept>

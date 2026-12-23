@@ -102,6 +102,7 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
     </service>
 
+    <!-- hemp: mr-mantle:process/ImportContacts -->
     <service verb="parse" noun="ContactFile">
         <description>The import's first step: the file's kind, the preset found (or given), its columns each with the target
             field it maps to and sample values, the first rows, and the row count.</description>
@@ -138,6 +139,7 @@ along with this software (see the LICENSE.md file). If not, see
         ]]></script></actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/ImportContacts -->
     <service verb="match" noun="Contact">
         <description>
             The existing party a contact matches, among those the user may see (the entity filters, not disabled, and a
@@ -207,6 +209,7 @@ along with this software (see the LICENSE.md file). If not, see
         ]]></script></actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/ImportContacts -->
     <service verb="preview" noun="Contacts">
         <description>
             What import#Contacts would do with each row, without writing: action create, update or skip (by the duplicate
@@ -279,6 +282,7 @@ along with this software (see the LICENSE.md file). If not, see
         ]]></script></actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/ImportContacts -->
     <service verb="import" noun="Contacts" transaction-timeout="3600">
         <description>
             Imports the rows of a contact file as personal contacts (asPersonal, the default: seen only by the user, into

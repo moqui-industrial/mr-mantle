@@ -169,6 +169,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.resource.script('component://mr-mantle/service/mantle/request/CaseFeedback.js').execute('queueInvitation', context)</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/CloseCase -->
     <service verb="create" noun="Invitation" authenticate="anonymous-all" allow-remote="false">
         <description>Internal: a resolved case's feedback invitation under its organization's policy now (its types and queues,
             once per case or per resolution episode by invitationKey), for the case's customer at the reporter's email (a
@@ -188,6 +189,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="reason" from="out.reason"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/CloseCase -->
     <service verb="send" noun="Invitations" authenticate="anonymous-all" allow-remote="false" transaction-timeout="1800">
         <description>The send_CaseFeedbackInvitations job: a bounded batch (limit, 100) of the scheduled invitations due and the
             reminders due, oldest first (of invitationIds when given), each in its own transaction (send#Invitation), a failing
@@ -268,6 +270,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="result" from="ec.resource.script('component://mr-mantle/service/mantle/request/CaseFeedback.js').execute('getInvitation', input)"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/CloseCase -->
     <service verb="submit" noun="CaseFeedback" authenticate="anonymous-all" allow-remote="false">
         <description>submitCaseFeedback (a bearer link's write, TOKEN_WRITES): the customer's answer to the invitation the token
             opens, throttled per requester (Tarpit), checked on the server against the form as of now (its show and require
@@ -291,6 +294,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <!-- ===== the follow-up ===== -->
+    <!-- hemp: mr-mantle:process/CloseCase -->
     <service verb="record" noun="FeedbackFollowUp" allow-remote="false">
         <description>A low score's follow-up: its assignee (a member of the follow-up team; only a manager assigns someone else),
             due date, action, a note added with its time and author, and its state (open, acknowledged, done). A service manager

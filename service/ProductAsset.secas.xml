@@ -13,6 +13,7 @@ along with this software (see the LICENSE.md file). If not, see
 <http://creativecommons.org/publicdomain/zero/1.0/>.
 -->
 <secas xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-eca.xsd">
+    <!-- hemp: mr-mantle:process/ReserveStock -->
     <seca id="AssetStatusAvailableReservations" service="update#mantle.product.asset.Asset" when="post-service">
         <condition><expression>statusChanged &amp;&amp; statusId == 'AstAvailable'</expression></condition>
         <actions><service-call name="mantle.product.AssetServices.reserve#IncreasedAsset" in-map="context"/></actions>
@@ -22,10 +23,12 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><service-call name="mantle.product.AssetServices.check#AssetReservations" in-map="context"/></actions>
     </seca>
 
+    <!-- hemp: mr-mantle:process/ReserveStock -->
     <seca id="OrderPlacedReserveAssets" service="update#mantle.order.OrderHeader" when="post-service">
         <condition><expression>statusChanged &amp;&amp; statusId == 'OrderPlaced'</expression></condition>
         <actions><service-call name="mantle.product.AssetServices.reserve#AssetsForOrder" in-map="context"/></actions>
     </seca>
+    <!-- hemp: mr-mantle:process/ReserveStock -->
     <seca id="OrderApprovedReserveAssets" service="update#mantle.order.OrderHeader" when="post-service">
         <condition><expression>statusChanged &amp;&amp; statusId == 'OrderApproved'</expression></condition>
         <actions><service-call name="mantle.product.AssetServices.reserve#AssetsForOrder" in-map="context"/></actions>
@@ -34,6 +37,7 @@ along with this software (see the LICENSE.md file). If not, see
     <seca id="OrderItemCreateCheckReserve" service="create#mantle.order.OrderItem" when="post-service">
         <actions><service-call name="mantle.product.AssetServices.checkReserve#AssetForOrderItem" in-map="context"/></actions>
     </seca>
+    <!-- hemp: mr-mantle:process/ReserveStock -->
     <seca id="OrderItemUpdateCheckReserve" service="update#mantle.order.OrderItem" when="post-service">
         <actions><service-call name="mantle.product.AssetServices.checkReserve#AssetForOrderItem" in-map="context"/></actions>
     </seca>

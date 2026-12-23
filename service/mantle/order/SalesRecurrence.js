@@ -28,6 +28,7 @@
 //   beside the storeless Subscription rows of native orders, with the order, the base and the agreement each came from and whether
 //   it is billed; a Sales reader's. add#SubscriptionFollowUp schedules a Commons task on the customer. Lifecycle actions stay with
 //   Commerce (COMMERCE_SUBSCRIPTION_MANAGE) and Accounting.
+// hemp: mr-mantle:process/RecurringOrder
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const salesAccess = ec.resource.script("component://mr-mantle/service/mantle/sales/SalesAccess.js")
 const prices = () => ec.resource.script("component://mr-mantle/service/mantle/product/PriceResolver.js")

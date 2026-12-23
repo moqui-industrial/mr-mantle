@@ -32,6 +32,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="facilityId"/>
         </in-parameters>
     </service>
+    <!-- hemp: mr-mantle:process/PlanSupply -->
     <service verb="run" noun="SupplyPlan" transaction="cache" allow-remote="false">
         <description>Calculate the supply plan of an organization's facility set. A facility is in one current run: those this
             run plans it takes over from the runs they were in, whichever made them, whose unconverted suggestions for them
@@ -143,6 +144,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="buyRoute" from="out.buyRoute"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/PlanSupply -->
     <service verb="store" noun="PlanSchedule" allow-remote="false">
         <description>A plan schedule of an organization (D20): a new one, or with planScheduleId a change of one: the
             facilities it plans, every how many hours, the next run, the horizon (the production policy's when empty),
@@ -195,6 +197,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="organizationPartyId" from="out.organizationPartyId"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/PlanSupply -->
     <service verb="run" noun="ScheduledSupplyPlans" allow-remote="false">
         <description>The run_ScheduledSupplyPlans job: each active plan schedule that is due runs run#SupplyPlan as the user who
             last saved it (with that user's permissions), in its own transaction, and moves its next run on by its interval;
@@ -209,6 +212,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="results" from="out.results"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ConvertSuggestions -->
     <service verb="convert" noun="PlanningSuggestions" allow-remote="false">
         <description>Convert selected suggestions of a plan into supply, each suggestion a group in its own transaction with
             the operation key operationKey/suggestion, so one that fails is named with its reason and the others go on, and
@@ -284,6 +288,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="failedCount" from="out.failedCount"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ConvertSuggestions -->
     <service verb="convert" noun="PlanningSuggestion" transaction="cache" allow-remote="false">
         <description>One group of convert#PlanningSuggestions: one suggestion, under its requirement's lock, with its own
             operation key; its checks and refusals are convert#PlanningSuggestions'.</description>

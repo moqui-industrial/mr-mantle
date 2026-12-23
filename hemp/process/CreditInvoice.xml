@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="A credit memo corrects an invoice" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/BillCustomers#aff4z"/>
+    <link type="implements" artifact="service:mantle.account.InvoiceServices.create#InvoiceCreditMemo"/>
+    <link type="implements" artifact="service:mantle.account.PaymentServices.apply#InvoiceToInvoice"/>
+    <link type="code" file="service/mantle/account/InvoiceWorkflow.js"/>
+    <trigger>A person credits an issued invoice.</trigger>
+    <step id="tj5ho"><text>Refuse an amount that, with the credits made before, is more than the total of the
+        original.</text></step>
+    <step id="t3glw"><text>Divide the amount over the items of the original in proportion to their totals, the last
+        one taking the rounding.</text></step>
+    <step id="tcurt"><text>Give each part the account its original item was posted to.</text></step>
+    <step id="tawej"><text>Make the credit memo as a draft that names its original.</text></step>
+    <step id="t0r8r"><text>To finalize it, have someone approve it who neither wrote nor changed it, unless it is
+        from a return or small enough for the organization's tolerance.</text></step>
+    <step id="t237n"><text>Apply the credit to the original, or to another open invoice of the same
+        parties.</text></step>
+</process-outline>

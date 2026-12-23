@@ -65,6 +65,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="defaultRecipientPartyIds" from="found.defaultRecipientPartyIds || []"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/IssueQuote -->
     <service verb="send" noun="Quote" allow-remote="false">
         <description>Issue and send a proposed quote (design §5 QuoteSend): only where the seller's salesCommercialRevisionOnly is
             on (COMMERCIAL_REVISION_OFF, F9), at the revision named (REVISION_REQUIRED, REVISION_CHANGED), with a validity in the
@@ -185,6 +186,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="attachments" from="built.attachments || null"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/IssueQuote -->
     <service verb="send" noun="QuoteReminders" allow-remote="false" operation="sales.quote.reminders">
         <description>The send_SalesQuoteReminders job (daily; off by default, design §13.2 "reminder policy is off initially", as no
             organization sets reminder days): for each
@@ -197,6 +199,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="queuedCount" from="ec.resource.script('component://mr-mantle/service/mantle/order/SalesQuoteIssues.js').execute('sendReminders', context).queuedCount"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/AnswerQuote -->
     <service verb="respond" noun="Quote" allow-remote="false">
         <description>The customer's acceptance or decline of an issue, recorded by staff (design §5 Record acceptance, Record
             decline; responseType accept or decline): under the order's lock, the issue (issueId, else the latest) current: not
@@ -239,6 +242,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="alreadyApplied" from="!!out.alreadyApplied"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/IssueQuote -->
     <service verb="withdraw" noun="Quote" allow-remote="false">
         <description>The seller withdraws a proposed quote (design §5, X3): cancelled through Cancel Quote and its issue ended with
             the reason (REASON_REQUIRED). Needs SALES_QUOTE_EDIT on a quote the caller sees; refuses one not proposed
@@ -260,6 +264,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="endedCount" from="out.endedCount"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/IssueQuote -->
     <service verb="revise" noun="Quote" allow-remote="false">
         <description>A deliberate revision of a proposed quote (design §5): Proposed to Being changed (Begin Changes) with a
             commercial revision counted, so its approvals and its issue end and it is proposed and sent again; the issued PDF stays

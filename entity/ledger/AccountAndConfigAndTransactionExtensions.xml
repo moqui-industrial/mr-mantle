@@ -15,6 +15,7 @@ along with this software (see the LICENSE.md file). If not, see
 <entities xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-entity-definition.xsd">
     <extend-entity entity-name="GlAccountOrganization" package="mantle.ledger.account">
+        <!-- hemp: mr-mantle:data-statement/GlAccount#dyg6f -->
         <field name="fromDate" type="date-time" enable-audit-log="update"/>
         <field name="thruDate" type="date-time" enable-audit-log="update"/>
         <field name="facilityRequired" type="text-indicator" enable-audit-log="update"/>
@@ -43,7 +44,9 @@ along with this software (see the LICENSE.md file). If not, see
     </extend-entity>
 
     <extend-entity entity-name="AcctgTransEntry" package="mantle.ledger.transaction">
+        <!-- hemp: mr-mantle:data-statement/LedgerTransaction#d8rxw -->
         <field name="facilityId" type="id" enable-audit-log="update"/>
+        <!-- hemp: mr-mantle:data-statement/LedgerTransaction#d8rxw -->
         <field name="costCenterId" type="id" enable-audit-log="update"/>
         <relationship type="one" title="CostCenter" related="mantle.party.Party">
             <key-map field-name="costCenterId" related="partyId"/></relationship>
@@ -56,6 +59,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="templateVersion" type="number-integer"/>
         <field name="description" type="text-medium" enable-audit-log="update"/>
         <field name="postingFailureCode" type="text-short" enable-audit-log="update"/>
+        <!-- hemp: mr-mantle:data-statement/LedgerTransaction#dlziy -->
         <field name="postingFailureMessage" type="text-long" enable-audit-log="update"/>
         <field name="changeReason" type="text-medium" enable-audit-log="update"/>
         <relationship type="one" related="mantle.ledger.transaction.AcctgTransTemplate"/>
@@ -64,6 +68,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- Base-currency posting (AC-19): the rate a posting applied, with its date and source. The rate is a number-rate
         (NUMERIC(28,12)), since number-decimal keeps 6 places (a JPY to USD rate needs more). -->
     <extend-entity entity-name="AcctgTrans" package="mantle.ledger.transaction">
+        <!-- hemp: mr-mantle:data-statement/LedgerTransaction#dmb5p -->
         <field name="exchangeRate" type="number-rate" enable-audit-log="update">
             <description>One unit of originalCurrencyUomId in amountUomId (the base currency), at 12 places; set by
                 post#AcctgTrans when it converts a transaction from its document's currency.</description></field>

@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Change an approved sales order" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>A change is proposed, decided and applied as a whole, and the customer can be shown what it
+        means.</description>
+    <link type="designs" ref="story/ManageOrders#atc51"/>
+    <link type="designs" ref="story/ManageOrders#aebx5"/>
+    <link type="designs" ref="story/ManageOrders#ageeo"/>
+    <link type="designs" ref="story/ManageOrders#a476p"/>
+    <link type="designs" ref="story/ManageOrders#a0c8p"/>
+    <link type="implements" artifact="service:mantle.order.OrderChangeServices.save#OrderChange"/>
+    <link type="implements" artifact="service:mantle.order.OrderChangeServices.preview#OrderChange"/>
+    <link type="implements" artifact="service:mantle.order.OrderChangeServices.decide#OrderChange"/>
+    <link type="implements" artifact="service:mantle.order.OrderChangeServices.apply#OrderChange"/>
+    <link type="implements" artifact="service:mantle.order.OrderChangeServices.request#CustomerCancel"/>
+    <trigger>A customer asks to cancel, or a clerk records what is to change: quantity, price, date, address,
+        shipping method or a substitute product.</trigger>
+    <step id="t0s1i"><text>Keep the change with the revision of the order it was made for; a substitute needs the
+        customer's consent.</text></step>
+    <step id="tsuzs"><text>Work out the new prices, tax and total.</text></step>
+    <step id="tjpl2"><text>Have someone else approve it; the approval holds for some days. A customer's own
+        cancellation of an order not approved yet is applied at once where the organization allows that.</text></step>
+    <step id="tls5y"><text>Refuse when the order, its stock, its shipments or its invoices changed since the
+        proposal.</text></step>
+    <step id="t8ukj"><text>Hold the order while the change is applied.</text></step>
+    <step id="thbe0"><text>Change the items, cancel or reserve stock to match, and keep a PDF of the
+        change.</text></step>
+    <step id="tjz6d"><text>Send the customer the confirmation of the change.</text></step>
+</process-outline>

@@ -54,6 +54,7 @@ along with this software (see the LICENSE.md file). If not, see
             }
         ]]></script></actions>
     </service>
+    <!-- hemp: mr-mantle:process/OpenCase -->
     <service verb="ensure" noun="CaseProfile" authenticate="anonymous-all" allow-remote="false">
         <description>Makes a request a support case when the case rule says it is one (SupportCases.js route): submitted, a
             Customer party of an organization with a current ServicePolicy that serves it, and in one of its service queues
@@ -134,6 +135,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="transitionList" from="out.transitionList"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/OpenCase -->
     <service verb="notify" noun="CaseCustomerReply" authenticate="anonymous-all" allow-remote="false">
         <description>Internal, for the SupportCaseCustomerReply rule of entity/Request.eecas.xml: a message filed on a case
             from its customer, contact or a contact of the customer organization tells the case's assignee on the topic
@@ -157,6 +159,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <!-- ===== the case (SUPPORT_CASE_EDIT) ===== -->
+    <!-- hemp: mr-mantle:process/OpenCase -->
     <service verb="create" noun="Case" transaction="cache">
         <description>A case for a customer the organization serves, atomically (design NewCase SubmitCase): the Request
             (create#Request, Submitted, in a service queue of the organization: the one given, else the type's default, else
@@ -218,6 +221,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="revision" from="out.revision"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/CloseCase -->
     <service verb="transition" noun="Case">
         <description>A case's status by its workflow (CaseTransition rows of the profile's workflow, else the default):
             resolve (Completed or Cancelled) with a resolution when the move needs one (RESOLUTION_REQUIRED), hold, cancel or
@@ -477,6 +481,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <!-- ===== P5: assignment (CS-ASSIGNMENT; Assignment.js) ===== -->
+    <!-- hemp: mr-mantle:process/OpenCase -->
     <service verb="assign" noun="Case" authenticate="anonymous-all" allow-remote="false">
         <description>Runs the case's queue's assignment rules (design AssignmentRules): the first rule whose conditions hold
             picks an eligible agent of its team by its distribution (round robin, fewest open cases; manual leaves the case),
@@ -942,6 +947,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="communicationEventId" from="channels.execute('logCall', context).communicationEventId"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/OpenCase -->
     <service verb="review" noun="HeldRequest">
         <description>A request held for review in a service queue (mail or the public form from staff, another party or an
             unknown sender; F62): accept makes it a case for the customer given, else its sender, who takes the Customer
@@ -991,6 +997,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="preview" from="relations.execute('previewMerge', context).preview"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/CloseCase -->
     <service verb="merge" noun="Cases">
         <description>Merges cases into the case kept (design MergeCases MergeConfirm), atomically: every case locked, each
             source's relation (CrtMerge) with the reason and its items; its messages referenced on the kept case with their
@@ -1046,6 +1053,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="preview" from="relations.execute('previewSplit', context).preview"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/CloseCase -->
     <service verb="split" noun="Case">
         <description>A new case from some of a case's evidence (design SplitCase SplitNewCase), atomically: the source's
             customer, contact and organization, the subject (NAME_REQUIRED), type, queue (one of the organization's:
@@ -1110,6 +1118,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="caseRelationId" from="out.caseRelationId"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/CloseCase -->
     <service verb="make" noun="FollowUpCase" authenticate="anonymous-all" allow-remote="false">
         <description>Internal, after the commit of a customer's reply on a closed or cancelled case (or one past its reopen
             window; Sla.js recordMessage, CaseRelations.js replyArrived): the follow-up case with the reply on it, once per
@@ -1137,6 +1146,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="lineage" from="relations.execute('lineage', context)"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/CloseCase -->
     <service verb="close" noun="ResolvedCases" authenticate="anonymous-all" allow-remote="false">
         <description>Auto-close (the close_ResolvedCases ServiceJob; design ServiceDefaults, CS-JOBS): for each organization
             whose ServicePolicy in effect has an auto-close delay (autoCloseDays), a bounded batch (limit, 200) of its cases
@@ -1206,6 +1216,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="result" from="ec.resource.script('component://mr-mantle/service/mantle/request/SupportPortal.js').execute('getCaseIntake', input)"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/OpenCase -->
     <service verb="create" noun="CustomerCase" authenticate="anonymous-all" allow-remote="false">
         <description>createCustomerCase (TOKEN_WRITES for a queue's form token): a case in one of the mount's queues and types for a customer the account acts for, its priority, assignment and service level the queue's, its template values checked for the customer audience (validate#TemplateValues' rule: an internal field refused), the order and article linked, a file staged, scanned and kept as RequestContent of the customer-shared type; through a queue's token create#IntakeRequest's public form with its limits, the answer reading no case. Nothing internal is accepted. The same operationId answers the first result.</description>
         <in-parameters><parameter name="input" type="Map"/></in-parameters>
@@ -1222,6 +1233,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="result" from="ec.resource.script('component://mr-mantle/service/mantle/request/SupportPortal.js').execute('getCustomerCase', input)"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/OpenCase -->
     <service verb="reply" noun="CustomerCase" authenticate="anonymous-all" allow-remote="false">
         <description>replyCustomerCase (TOKEN_WRITES for a CaseView link): the customer's message filed on the case as a web message from the customer's side, which the case rules record (the assignee told, the clocks, a reopen within the window or a follow-up case), with a file while the case is open. The same operationId answers the first result.</description>
         <in-parameters><parameter name="input" type="Map"/></in-parameters>
@@ -1230,6 +1242,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="result" from="ec.resource.script('component://mr-mantle/service/mantle/request/SupportPortal.js').execute('replyCustomerCase', input)"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/CloseCase -->
     <service verb="request" noun="CaseReopen" authenticate="anonymous-all" allow-remote="false">
         <description>requestCaseReopen: a resolved case within its reopen window reopened by the customer's message with the reason (P8's reply rule); after the window or once closed, refused with the advice to open a new request.</description>
         <in-parameters><parameter name="input" type="Map"/></in-parameters>
@@ -1238,6 +1251,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="result" from="ec.resource.script('component://mr-mantle/service/mantle/request/SupportPortal.js').execute('requestCaseReopen', input)"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/CloseCase -->
     <service verb="cancel" noun="CustomerCase" authenticate="anonymous-all" allow-remote="false">
         <description>cancelCustomerCase: an open case withdrawn by its customer at the revision shown (Conflict otherwise), by its workflow's move to Cancelled resolved as RrWithdrawn, the reason on the case as the customer's message.</description>
         <in-parameters><parameter name="input" type="Map"/></in-parameters>
@@ -1254,6 +1268,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="result" from="ec.resource.script('component://mr-mantle/service/mantle/request/SupportPortal.js').execute('getCaseFile', input)"/>
         </actions>
     </service>
+    <!-- hemp: mr-pass:process/OpenMailedLink -->
     <service verb="send" noun="OrderChangeCode" authenticate="anonymous-all" allow-remote="false">
         <description>sendOrderChangeCode (TOKEN_WRITES for a guest's order link, SEC-PSS-23): the link (its OrderView) asks for the code its cancel, return and case need, mailed to the order's address through the delivery ledger (MdsrcOrderChangeCode) and lasting 15 minutes, used once, ended at its fifth wrong try; counted against the requester (5 in ten minutes) and the order (5 an hour). The answer names no address.</description>
         <in-parameters><parameter name="input" type="Map"/></in-parameters>

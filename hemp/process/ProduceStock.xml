@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Record production" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/MakeProducts#axy6b"/>
+    <link type="designs" ref="story/MakeProducts#au3uy"/>
+    <link type="designs" ref="story/MakeProducts#ab4bj"/>
+    <link type="designs" ref="story/MakeProducts#ak9cv"/>
+    <link type="designs" ref="story/MakeProducts#abg8l"/>
+    <link type="designs" ref="story/MakeProducts#alshp"/>
+    <link type="designs" ref="story/MakeProducts#adu0s"/>
+    <link type="designs" ref="story/MakeProducts#a7qk1"/>
+    <link type="implements" artifact="service:mantle.work.ProductionServices.issue#ProductionMaterial"/>
+    <link type="implements" artifact="service:mantle.work.ProductionServices.backflush#ProductionMaterials"/>
+    <link type="implements" artifact="service:mantle.work.ProductionServices.start#ProductionOperation"/>
+    <link type="implements" artifact="service:mantle.work.ProductionServices.complete#ProductionOperation"/>
+    <link type="implements" artifact="service:mantle.work.ProductionServices.record#ProductionLoss"/>
+    <link type="implements" artifact="service:mantle.work.ProductionServices.approve#ProductionException"/>
+    <link type="implements" artifact="service:mantle.work.ProductionServices.store#ProductionDowntime"/>
+    <link type="implements" artifact="service:mantle.work.ProductionServices.receive#ProductionOutput"/>
+    <link type="implements" artifact="service:mantle.work.ProductionServices.review#ProductionCosts"/>
+    <trigger>A released production order is worked on.</trigger>
+    <step id="t87vx"><text>Issue components to the order, one by one or all at once by the method, never more than
+        the line and its tolerance allow.</text></step>
+    <step id="tprxg"><text>Start an operation only when those before it, its material, its equipment, its
+        inspections and the worker's skills are in order.</text></step>
+    <step id="t4yip"><text>Take the good, scrapped and reworked quantities of an operation, and the time spent on
+        it.</text></step>
+    <step id="tkela"><text>Record a stop of a work center with its reason; one above the reason's limit waits for a
+        supervisor, and a fault marks the equipment as unavailable.</text></step>
+    <step id="tajdk"><text>Leave a loss above the limit of its reason, or a quantity beyond the target, to a
+        supervisor.</text></step>
+    <step id="ta8y0"><text>Receive the output into stock at its standard cost, or at what was spent so far; into
+        quarantine when it is inspected.</text></step>
+    <step id="t8cfm"><text>Complete the order when target, good, held and lost quantities agree and every inspection
+        passed.</text></step>
+    <step id="tkuib"><text>Keep a cost event for each issue and receipt, and put the order up for posting.</text></step>
+</process-outline>

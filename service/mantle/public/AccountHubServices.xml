@@ -28,6 +28,7 @@
             <script>result = ec.resource.script("component://mr-mantle/service/mantle/public/AccountHub.js").execute("getEmailPreferences", input)</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/LeaveList -->
     <service verb="store" noun="EmailPreferences" authenticate="anonymous-all" allow-remote="false">
         <description>storeEmailPreferences: by a list link's token, the lists chosen or all marketing email (apply#UnsubscribePreferences); for the signed-in account, lists unsubscribed and the store topics turned on or off (store#PartyConsent, purpose PcpCartReminder or PcpReviewRequest on the store's topic list; on needs the account's email verified); by a receipt's confirm code with choices.confirm, the checkout's pending optional emails granted. Answers the preferences after.</description>
         <in-parameters>
@@ -40,6 +41,7 @@
             <script>result = ec.resource.script("component://mr-mantle/service/mantle/public/AccountHub.js").execute("storeEmailPreferences", input)</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/LeaveList -->
     <service verb="apply" noun="OneClickUnsubscribe" authenticate="anonymous-all" allow-remote="false">
         <description>applyOneClickUnsubscribe: RFC 8058's one-click POST to a list link: the token's list unsubscribed.</description>
         <in-parameters>

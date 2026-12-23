@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<system-interface title="Shipping gateway (Shippo)" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>Rates, labels and tracking of many carriers through one service. docs/Shippo.md. Another gateway is
+        a set of services of the same shape, named by its configuration.</description>
+    <link type="designs" ref="story/FulfillOrder#afp7k"/>
+    <link type="designs" ref="story/FulfillOrder#aooo8"/>
+    <link type="designs" ref="story/ReturnProducts#aq8y7"/>
+    <link type="designs" ref="story/SetUpFacilities#a06wm"/>
+    <link type="implements" artifact="service:mantle.ext.shipment.ShippoServices.get#ShippingRatesBulk"/>
+    <link type="implements" artifact="service:mantle.ext.shipment.ShippoServices.get#ShippingRate"/>
+    <link type="implements" artifact="service:mantle.ext.shipment.ShippoServices.request#ShippingLabels"/>
+    <link type="implements" artifact="service:mantle.ext.shipment.ShippoServices.find#ShippingLabels"/>
+    <link type="implements" artifact="service:mantle.ext.shipment.ShippoServices.refund#ShippingLabels"/>
+    <link type="implements" artifact="service:mantle.ext.shipment.ShippoServices.track#ShippingLabels"/>
+    <link type="implements" artifact="service:mantle.ext.shipment.ShippoServices.validate#ShippingPostalAddress"/>
+    <link type="code" file="service/mantle/ext/shipment/Shippo.js"/>
+    <format>JSON of Shippo's REST API, version 2018-02-08. A label comes as a file, PDF by default.</format>
+    <transport>HTTPS to api.goshippo.com with the account's token.</transport>
+    <field id="f6z6k" label="Service level">
+        <link type="maps" artifact="field:mantle.shipment.carrier.CarrierShipmentMethod.gatewayServiceCode"/>
+    </field>
+    <field id="f6uwx" label="Carrier account">
+        <link type="maps" artifact="field:mantle.shipment.carrier.ShippingGatewayCarrier.gatewayAccountId"/>
+    </field>
+    <field id="f47ed" label="Box and weight">
+        <description>each package is a shipment of its own at Shippo</description>
+        <link type="maps" artifact="field:mantle.shipment.ShipmentPackage.weight"/>
+    </field>
+    <field id="f8jt3" label="Label">
+        <link type="maps" artifact="field:mantle.shipment.ShipmentPackageRouteSeg.labelImage"/>
+    </field>
+    <field id="f47vw" label="Tracking number">
+        <link type="maps" artifact="field:mantle.shipment.ShipmentPackageRouteSeg.trackingCode"/>
+    </field>
+    <field id="f1up3" label="Charge">
+        <link type="maps" artifact="field:mantle.shipment.ShipmentPackageRouteSeg.actualAmount"/>
+    </field>
+</system-interface>

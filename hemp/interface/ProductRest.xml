@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<system-interface title="Products" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>Products with their numbers, categories, features, variants and prices.</description>
+    <link type="designs" ref="story/ManageProducts#allpi"/>
+    <link type="designs" ref="story/ManageProducts#a2tty"/>
+    <link type="designs" ref="story/ManageProducts#aswcq"/>
+    <link type="designs" ref="story/ManageProducts#a01yd"/>
+    <link type="designs" ref="story/PriceProducts#amh4g"/>
+    <link type="implements" artifact="rest:/mantle/products"/>
+    <link type="implements" artifact="service:mantle.product.ProductServices.store#ProductIdentifier"/>
+    <link type="implements" artifact="service:mantle.product.ProductServices.create#VariantProducts"/>
+    <link type="implements" artifact="service:mantle.product.PriceServices.get#ProductPrice"/>
+    <link type="implements" artifact="service:mantle.product.PriceServices.store#ProductPrice"/>
+    <format>JSON</format>
+    <transport>REST over HTTPS at /rest/s1/mantle/products, with a sign-in or a key.</transport>
+    <field id="f2mu8" label="Product">
+        <link type="maps" artifact="field:mantle.product.Product.productId"/>
+    </field>
+    <field id="fh5k6" label="Name">
+        <link type="maps" artifact="field:mantle.product.Product.productName"/>
+    </field>
+    <field id="fnhmq" label="Number">
+        <link type="maps" artifact="field:mantle.product.ProductIdentification.idValue"/>
+    </field>
+    <field id="fu0yc" label="Price">
+        <link type="maps" artifact="field:mantle.product.ProductPrice.price"/>
+    </field>
+</system-interface>

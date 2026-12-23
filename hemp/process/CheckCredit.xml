@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="An order is held for credit" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/CollectPayments#ait01"/>
+    <link type="designs" ref="story/CollectPayments#amr73"/>
+    <link type="implements" artifact="service:mantle.account.CreditServices.evaluate#OrderCredit"/>
+    <link type="implements" artifact="service:mantle.account.CreditServices.release#CreditHold"/>
+    <link type="implements" artifact="service:mantle.account.CreditServices.store#Policy"/>
+    <link type="implements" artifact="seca:component://mr-mantle/service/AccountingCredit.secas.xml#OrderPreApproveCredit"/>
+    <link type="code" file="service/mantle/account/Credit.js"/>
+    <trigger>A sales order is about to be approved.</trigger>
+    <step id="tmaib"><text>For each part sold to a customer outside the group take the customer's credit policy, or
+        else the organization's; without one the part passes.</text></step>
+    <step id="ty88n"><text>Add up the customer's unpaid invoices and open orders that are not invoiced, less
+        unapplied payments and payments authorized on open orders.</text></step>
+    <step id="ts3gv"><text>The part does not pass if this is over the limit, an invoice is overdue for longer than
+        allowed, or the order is in another currency than the limit.</text></step>
+    <step id="thbrg"><text>Warn, or put the part on hold and tell those who may release it, as the policy
+        says.</text></step>
+    <step id="tgus9"><text>Someone who may, and did not record the order, releases the hold with a reason and, if
+        they want, until a day; the order goes back to where it was and is approved if nothing else holds
+        it.</text></step>
+</process-outline>

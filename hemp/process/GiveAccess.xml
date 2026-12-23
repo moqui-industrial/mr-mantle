@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Staff get an account and lose it" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>Contacts of customers and suppliers are told in Join a community.</description>
+    <link type="designs" ref="story/EmployPeople#aj4wt"/>
+    <link type="implements" artifact="service:mantle.party.IdentityServices.invite#User"/>
+    <link type="implements" artifact="service:mantle.party.IdentityServices.accept#Invitation"/>
+    <link type="implements" artifact="service:mantle.party.IdentityServices.resend#Invitation"/>
+    <link type="implements" artifact="service:mantle.party.IdentityServices.revoke#Invitation"/>
+    <link type="implements" artifact="service:mantle.party.IdentityServices.store#OrganizationMembership"/>
+    <link type="implements" artifact="service:mantle.party.IdentityServices.preview#Lifecycle"/>
+    <link type="implements" artifact="service:mantle.party.IdentityServices.start#Lifecycle"/>
+    <link type="implements" artifact="service:mantle.party.IdentityServices.retry#LifecycleStep"/>
+    <link type="implements" artifact="service:mantle.party.IdentityServices.request#Provisioning"/>
+    <link type="implements" artifact="service:mantle.party.IdentityServices.request#AccessEnd"/>
+    <trigger>Someone is hired, moves, or leaves the organization.</trigger>
+    <step id="twkw6"><text>Mail an invitation that names the organization and the access proposed; its link works
+        for one person and a limited time.</text></step>
+    <step id="tfdup"><text>Have the invited person accept it with their own account, or with a new one and their own
+        password.</text></step>
+    <step id="tj4xo"><text>Before access ends, show what will end: memberships, keys, open sessions.</text></step>
+    <step id="ttui4"><text>End the access for the organization, or disable the account for good, at once or on a day
+        to come.</text></step>
+    <step id="tw4ws"><text>Hand what the person looks after to someone else where that is asked.</text></step>
+    <step id="tkkik"><text>If a step fails, keep it to be run again; the others are done.</text></step>
+</process-outline>

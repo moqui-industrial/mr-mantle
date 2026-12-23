@@ -32,6 +32,7 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="mantle.ext.account.BaiServices.import#BaiVersion2" in-map="context"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:interface/BankStatements -->
     <service verb="consume" noun="Bai2SystemMessage">
         <implements service="org.moqui.impl.SystemMessageServices.consume#SystemMessage"/>
         <actions>
@@ -57,6 +58,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:interface/BankStatements -->
     <service verb="import" noun="BaiVersion2">
         <description>Import the lines of a BAI2 statement into the bank account. A line already imported (by its
             identity: the source-row key, since BAI2 has no transaction id) is skipped, so a file imported again adds

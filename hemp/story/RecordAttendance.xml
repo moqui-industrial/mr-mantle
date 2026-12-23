@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-story title="Employee and Manager record and approve the time worked"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>Some are paid by when they come and go, others by the time they record on their work. An
+        organization uses either, or both for different people.</description>
+    <activity id="a89ov" actors="Manager">
+        <condition>If people work in shifts</condition>
+        <action>plans who works when, and tells them</action>
+    </activity>
+    <activity id="agm6m" actors="HumanResourcesManager">
+        <condition>If not everyone clocks in</condition>
+        <action>decides who does</action>
+    </activity>
+    <activity id="abqux" actors="HumanResourcesManager">
+        <condition>If people clock in at a shared device</condition>
+        <action>gives each of them a badge</action>
+    </activity>
+    <activity id="a8zjm" actors="Employee">
+        <action>records when they come and when they go, on their own device or at a shared one</action>
+    </activity>
+    <activity id="a6dwz" actors="HumanResourcesManager">
+        <condition>If a time clock keeps its own records</condition>
+        <action>takes them over</action>
+    </activity>
+    <activity id="a42ih" actors="Employee">
+        <condition>If they forgot to record it</condition>
+        <action>asks for a correction with the hours they worked</action>
+    </activity>
+    <activity id="az26j" actors="Manager">
+        <action>approves the correction, or refuses it with a reason</action>
+    </activity>
+    <break/>
+    <activity id="agtoe" actors="Employee">
+        <action>records time on projects and tasks, or lets a timer run while working</action>
+    </activity>
+    <activity id="ak7qy" actors="Employee">
+        <condition>At the end of the week</condition>
+        <action>sends the week's timesheet for approval</action>
+    </activity>
+    <activity id="asnpr" actors="Manager">
+        <condition>If a timesheet is missing</condition>
+        <action>reminds the employee</action>
+    </activity>
+    <activity id="a6tk3" actors="Manager">
+        <action>approves the time that others worked</action>
+    </activity>
+    <activity id="avlzn" actors="Manager">
+        <condition>If something is wrong with a timesheet</condition>
+        <action>returns it with what is to be changed</action>
+    </activity>
+</process-story>

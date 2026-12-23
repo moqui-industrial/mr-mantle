@@ -22,6 +22,7 @@ along with this software (see the LICENSE.md file). If not, see
     people are RequestParty rows: the employee who filed it (Reporter) and the case handlers (Assignee), who hold PEOPLE_CASE_HANDLE;
     nobody else reads it, the employee's manager, HR and the instance administrator included. Written and read only through
     mantle.request.RequestServices' case services (PeopleCases.js). -->
+    <!-- hemp: mr-mantle:data-statement/Request#d755d -->
     <entity entity-name="PeopleCase" package="mantle.request" cache="never">
         <description>A confidential case's own facts, beside its Request (requestTypeEnumId RqtHrCase): the employer and the
             employment it was filed under, what the employee wrote (subject, details, the day it happened, how they want to be
@@ -56,6 +57,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ========================================================= -->
     <!-- mantle.request -->
     <!-- ========================================================= -->
+    <!-- hemp: mr-mantle:data-statement/Quote#dfnj4 mr-mantle:data-statement/Request#dj5vq -->
     <entity entity-name="Request" package="mantle.request" cache="never" sequence-bank-size="10" status-flow-field="statusFlowId">
         <field name="organizationPartyId" type="id" enable-audit-log="true"/>
         <field name="statusFlowId" type="id" create-only="true"><description>The StatusFlow whose transitions a change of
@@ -172,6 +174,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/ServiceSetup#da796 -->
     <entity entity-name="RequestCategory" package="mantle.request">
         <field name="requestCategoryId" type="id" is-pk="true"/>
         <field name="parentCategoryId" type="id"/>
@@ -185,6 +188,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="responsiblePartyId"/></relationship>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Request#d63i5 -->
     <entity entity-name="RequestCommEvent" package="mantle.request" cache="never">
         <field name="requestId" type="id" is-pk="true"/>
         <field name="communicationEventId" type="id" is-pk="true"/>
@@ -192,6 +196,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.party.communication.CommunicationEvent" short-alias="communicationEvent"/>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Request#d63i5 -->
     <entity entity-name="RequestEmailMessage" package="mantle.request" cache="never">
         <field name="requestId" type="id" is-pk="true"/>
         <field name="emailMessageId" type="id" is-pk="true"/>
@@ -216,6 +221,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </extend-entity>
 
+    <!-- hemp: mr-mantle:data-statement/Quote#dfnj4 -->
     <entity entity-name="RequestItem" package="mantle.request" cache="never">
         <field name="requestId" type="id" is-pk="true"/>
         <field name="requestItemSeqId" type="id" is-pk="true"/>
@@ -248,6 +254,7 @@ along with this software (see the LICENSE.md file). If not, see
         </relationship>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Quote#dfnj4 -->
     <entity entity-name="RequestItemOrder" package="mantle.request" cache="never">
         <field name="requestItemOrderId" type="id" is-pk="true"/>
         <field name="requestId" type="id"/>
@@ -265,6 +272,7 @@ along with this software (see the LICENSE.md file). If not, see
         </relationship>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Request#dd77i -->
     <entity entity-name="RequestParty" package="mantle.request" cache="never">
         <field name="requestPartyId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.request.RequestParty')"/>
         <field name="requestId" type="id" not-null="true" create-only="true" audit-identity="true"/>
@@ -293,6 +301,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Request#d3v80 -->
     <entity entity-name="RequestWorkEffort" package="mantle.request" cache="never">
         <field name="requestId" type="id" is-pk="true"/>
         <field name="workEffortId" type="id" is-pk="true"/>
@@ -300,6 +309,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Request#d3v80 -->
     <entity entity-name="RequestRecord" package="mantle.request" cache="never">
         <description>A request on any record that has no join of its own, by the record's full entity name and the
             value of its single primary key. The own joins stay: mantle.request.RequestWorkEffort (a work effort) and
@@ -322,6 +332,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.request.Request"/>
     </entity>
 
+    <!-- hemp: mr-mantle:data-statement/Requirement#dnms1 -->
     <entity entity-name="InventoryRequestAllocation" package="mantle.request" cache="never">
         <description>Stock allocated to an internal stock request item (WH-REQUEST): a line of a transfer shipment to the
             request's facility, or a guarded move within it (the asset the quantity moved into). Written by

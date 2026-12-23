@@ -30,6 +30,7 @@
 // (MarketingPageSpace, restrictUpdate, written only here). A page's app is its mount's, never the caller's: a Commerce designer
 // cannot edit a Marketing page nor a Marketing author a Shop's. Themes, policy roles, menus and redirects stay Commerce's: a
 // landing page takes the site's default page template and no policy role.
+// hemp: mr-mantle:process/PublishSitePages
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const stores = ec.resource.script("component://mr-mantle/service/mantle/product/StoreAdmin.js")
 const publicApps = ec.resource.script("component://mr-mantle/service/mantle/public/PublicApps.js")

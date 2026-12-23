@@ -545,6 +545,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <!-- ========== The flow ========== -->
 
+    <!-- hemp: mr-mantle:process/ApproveTimesheet -->
     <service verb="submit" noun="Timesheet">
         <description>Submits a week (In-Process to Completed), only by its person: the timesheet by timesheetId, or the person's
             week of a date (made when it has no entries yet). Refused while the timer runs in that week, and when the policy
@@ -585,6 +586,7 @@ along with this software (see the LICENSE.md file). If not, see
         ]]></script></actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/ApproveTimesheet -->
     <service verb="approve" noun="Timesheet">
         <description>Approves a submitted timesheet (Completed to Approved), for an approver who is not its person (or ADMIN).
             Its approval notices are decided, and the person gets TimesheetApproved.</description>
@@ -614,6 +616,7 @@ along with this software (see the LICENSE.md file). If not, see
         ]]></script></actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/ApproveTimesheet -->
     <service verb="return" noun="Timesheet">
         <description>Returns a submitted timesheet to its person with a reason (Completed to In-Process), for an approver: the
             reason is the timesheet's comments (to 255 characters) and a Chatter note on it in full; its approval notices are
@@ -643,6 +646,7 @@ along with this software (see the LICENSE.md file). If not, see
         ]]></script></actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/ApproveTimesheet -->
     <service verb="reopen" noun="Timesheet">
         <description>Reopens an approved timesheet (Approved to In-Process) for an approver, until any of its entries is invoiced
             or paid by a finalized pay input (refused: "it stays approved"); the reason as for return#Timesheet, and the person
@@ -1318,6 +1322,7 @@ along with this software (see the LICENSE.md file). If not, see
         ]]></script></actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/ApproveTimesheet -->
     <service verb="send" noun="MissingTimeReminders">
         <description>
             Reminds people whose week is not submitted (TimesheetMissing, with weekText, hoursText, expectedText): the week of weekDate,

@@ -57,6 +57,7 @@
             <set field="releases" from="out.releases"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/PublishSitePages -->
     <service verb="validate" noun="Theme" allow-remote="false">
         <description>Validates a theme's draft: the adapter's checks of files, schemas, settings and templates, a template
             for every Shop page kind, the required purchase, cart and checkout components declared and placed, and a bounded
@@ -82,6 +83,7 @@
             <set field="diagnostics" from="out.diagnostics"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/PublishSitePages -->
     <service verb="publish" noun="Theme" allow-remote="false">
         <description>Publishes a theme's current draft to a site's Shop mount: validates it again, refuses a draft changed
             since the given validation digest (VALIDATION_STALE) or one that does not validate (THEME_INVALID), refuses a
@@ -120,6 +122,7 @@
             <set field="alreadyApplied" from="out.alreadyApplied == true"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/PublishSitePages -->
     <service verb="restore" noun="ThemeRelease" allow-remote="false">
         <description>Makes an earlier release of the store's the active theme of a site's Shop mount, through the same gate
             as publish: its files must still match their digests (RELEASE_DAMAGED) and validate on this renderer
@@ -280,6 +283,7 @@
             <set field="pagesPageRangeHigh" from="out.pagesPageRangeHigh"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/PublishSitePages -->
     <service verb="store" noun="SitePage" allow-remote="false">
         <description>A new page of a site's Shop (siteId, title, route, locale, template, policy role, SEO; its text a new page of
             the store's page space, which is made with restrictUpdate when the store has none), a page's binding fields
@@ -433,6 +437,7 @@
             <set field="removed" from="out.removed"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/PublishSitePages -->
     <service verb="publish" noun="SiteNavigation" allow-remote="false">
         <description>A menu's draft published as a version (navigationId; every destination checked again; from now it ends the
             active version, from a later date it waits for the publication job) or its active version withdrawn; or a
@@ -485,6 +490,7 @@
             <set field="alreadyApplied" from="out.alreadyApplied"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/PublishSitePages -->
     <service verb="run" noun="ScheduledSitePublications" authenticate="false" allow-remote="false" transaction-timeout="1800">
         <description>The run_ScheduledSitePublications job: each page, menu version and redirect whose scheduled from date has
             come, revalidated and activated in its own transaction (run#ScheduledSitePublication); a failure is recorded on
@@ -877,6 +883,7 @@
             <set field="diff" from="out.diff"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/PublishSitePages -->
     <service verb="create" noun="ThemePreview" allow-remote="false">
         <description>A preview of a theme's draft on a site's Shop mount (PreviewContext): its page kind and the product, category or page (sitePageId) it shows, for the user and twenty minutes, on the site's preview host. The site must sell the theme's store (THEME_STORE_MISMATCH) and have a preview host (NO_PREVIEW_HOST). Answers the host and the path, which carries the preview's token (kept only as its digest). COMMERCE_THEME_EDIT, COMMERCE_THEME_CODE or COMMERCE_THEME_PUBLISH.</description>
         <in-parameters>

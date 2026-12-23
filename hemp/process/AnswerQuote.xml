@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Take the customer's answer to a quote" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/QuotePrices#ai78n"/>
+    <link type="designs" ref="story/QuotePrices#abz9s"/>
+    <link type="designs" ref="story/QuotePrices#ai66l"/>
+    <link type="implements" artifact="service:mantle.order.SalesQuoteIssueServices.respond#Quote"/>
+    <link type="implements" artifact="service:mantle.order.SalesPortalServices.respond#CustomerQuote"/>
+    <link type="implements" artifact="service:mantle.order.OrderServices.place#Order"/>
+    <link type="code" file="service/mantle/order/SalesPortal.js"/>
+    <trigger>The customer answers, themselves or through the sales representative.</trigger>
+    <step id="tumf3"><text>Take an answer only to the current issue, at its revision and while it holds.</text></step>
+    <step id="t61ju"><text>Above the amount the seller set, ask the customer to sign in: the link they were sent is
+        not enough.</text></step>
+    <step id="t2r20"><text>Record the customer's own order number; ask for it where the organization wants
+        one.</text></step>
+    <step id="t49al"><text>On acceptance, place the order once. If it cannot be placed, keep no answer.</text></step>
+    <step id="tpdnc"><text>On a decline, keep the reason and cancel the quote.</text></step>
+    <step id="ty5dx"><text>Take one answer for an issue; the same acceptance again gets the first result.</text></step>
+</process-outline>

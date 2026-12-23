@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Apply promotions to an order" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/RunStore#ajgx7"/>
+    <link type="designs" ref="story/ShopOnline#a34mf"/>
+    <link type="implements" artifact="service:mantle.product.PromotionServices.apply#OrderPromotions"/>
+    <link type="implements" artifact="service:mantle.product.PromotionServices.add#OrderPromoCode"/>
+    <link type="implements" artifact="service:mantle.product.StorePromotionServices.check#OrderPromotionLimits"/>
+    <link type="implements" artifact="service:mantle.product.StorePromotionServices.store#Promotion"/>
+    <link type="implements" artifact="service:mantle.product.StorePromotionServices.store#PromoCode"/>
+    <trigger>An order of a store changes, or a code is added to it.</trigger>
+    <step id="tgyks"><text>Take out the promotion items made before.</text></step>
+    <step id="t3xqo"><text>Take the store's promotions in effect, in their order.</text></step>
+    <step id="tsyfb"><text>Skip one that needs a code unless a valid code is on the order, given to this customer
+        where it is a personal one.</text></step>
+    <step id="twk9e"><text>Work out how often it may still be used: in this order, by this customer, with this code
+        and in all.</text></step>
+    <step id="this0"><text>Run the service of each promotion that remains; it adds the discount or the free product
+        as items of the order. One that fails does not stop the others.</text></step>
+    <step id="ttk41"><text>When the order is placed, count the uses again under a lock and refuse an order past a
+        limit.</text></step>
+</process-outline>

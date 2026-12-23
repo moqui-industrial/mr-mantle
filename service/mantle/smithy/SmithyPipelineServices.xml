@@ -61,6 +61,7 @@
         <out-parameters><parameter name="result" type="Map"/></out-parameters>
         <actions><script>result = ec.resource.script("component://mr-mantle/service/mantle/smithy/Smithy.js").execute("retryJobRun", input)</script></actions>
     </service>
+    <!-- hemp: mr-mantle:process/AcceptChange -->
     <service verb="approve" noun="Run" authenticate="anonymous-all" allow-remote="false">
         <description>Approve a run that waits (an outside run: a fork's or a pushed-for-review merge request, an account below Developer, a head of an account with no merge request merged here), by a Maintainer, in a repository whose pipelines are on (notAvailable) and with the owner's minutes covering its jobs (quotaExceeded): it starts, still untrusted (no secrets, no cache writes, an outside pool). A held merge request's run is approved only by a Maintainer who reads it. Conflict when it does not wait.</description>
         <in-parameters><parameter name="input" type="Map"/></in-parameters>
@@ -227,6 +228,7 @@
     </service>
 
     <!-- ========== the engine's hooks ========== -->
+    <!-- hemp: mr-mantle:process/AcceptChange -->
     <service verb="check" noun="Run" authenticate="anonymous-all" allow-remote="false">
         <implements service="org.moqui.git.GitCiServices.check#PipelineRun"/>
         <description>Smithy's run check (git-ci run-check-service), asked by the engine before a run is queued, for a

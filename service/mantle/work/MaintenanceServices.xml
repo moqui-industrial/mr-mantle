@@ -221,6 +221,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="revision" from="answer.revision"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/MaintenanceWork -->
     <service verb="schedule" noun="MaintenanceWorkOrder" allow-remote="false">
         <description>The one writer of a work order's assignments (MAINTENANCE_PLAN or _SUPERVISE; open work only): its team (an
             OrgTeam the organization owns, TEAM_UNAVAILABLE; empty removes it), its technicians (assigneePartyIds replaces the
@@ -258,6 +259,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="qualificationWarnings" from="answer.qualificationWarnings"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/MaintenanceWork -->
     <service verb="transition" noun="MaintenanceWorkOrder" allow-remote="false">
         <description>The lifecycle of a work order (design §3), the only path to its status: approve (a supervisor; a planner for
             corrective work or work within the approval threshold, APPROVAL_REQUIRED), start (the assigned technician or a
@@ -454,6 +456,7 @@ along with this software (see the LICENSE.md file). If not, see
         Facility) a RequestRecord, its work order a RequestWorkEffort. A requester (MAINTENANCE_REQUEST, _REQUEST_VIEW_OWN) reports on
         and follows their own, holding no Maintenance read (impl-maintenance F78); a planner or supervisor triages their
         organizations'. ===== -->
+    <!-- hemp: mr-mantle:process/MaintenanceWork -->
     <service verb="report" noun="MaintenanceProblem" allow-remote="false">
         <description>A problem reported on equipment or a facility (MAINTENANCE_REQUEST, PERMISSION_DENIED): a submitted
             RqtMaintenance request filed by the authenticated party (never a supplied reporter), its organization taken
@@ -556,6 +559,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="canTriage" from="!!answer.canTriage"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/MaintenanceWork -->
     <service verb="triage" noun="MaintenanceRequest" allow-remote="false">
         <description>A planner's or supervisor's decision on a maintenance request of their organizations (MAINTENANCE_PLAN or
             _SUPERVISE; another organization's is RECORD_UNAVAILABLE): create (corrective work, source Reported problem, on the
@@ -640,6 +644,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <!-- ===== P10: purchasing and outside service (design §3 PurchaseLinks, CompleteWork, the OrderDetail mount row; MT-10;
         MaintenancePurchases.js). Purchasing owns sourcing, placing, approving, receiving and the money. ===== -->
+    <!-- hemp: mr-mantle:process/MaintenanceWork -->
     <service verb="link" noun="MaintenancePurchase" allow-remote="false">
         <description>A purchase for a work order (MAINTENANCE_PLAN or _SUPERVISE in its organization). Without an order line: a
             purchase request (RqtPurchase) of the work's organization through Purchasing's create#PurchaseRequest and
@@ -733,6 +738,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="evidenceFiles" from="answer.evidenceFiles"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/MaintenanceWork -->
     <service verb="accept" noun="MaintenanceService" allow-remote="false">
         <description>Accept outside service of a work order (CompleteWork's "Accept outside service", also open from the Purchasing
             tab): a service line of the work (LINE_UNLINKED otherwise), by its assigned technician or a supervisor (NOT_ASSIGNED),

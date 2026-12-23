@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<data-concept title="How an organization keeps its books" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <statement id="d07vf">
+        <text>An organization that keeps books has a base currency, a first day of the fiscal year and a way to cost
+            its stock.</text>
+        <link type="designs" ref="story/SetUpAccounting#a4r9w"/>
+        <link type="implements" artifact="entity:mantle.ledger.config.PartyAcctgPreference"/>
+        <link type="implements" artifact="field:mantle.ledger.config.PartyAcctgPreference.baseCurrencyUomId"/>
+        <link type="implements" artifact="field:mantle.ledger.config.PartyAcctgPreference.fiscalYearStartMonth"/>
+        <link type="implements" artifact="field:mantle.ledger.config.PartyAcctgPreference.cogsMethodEnumId"/>
+    </statement>
+    <statement id="dpruh">
+        <text>How strictly it posts, and how it calculates tax and takes payments, is set from a day on; the earlier
+            settings are kept.</text>
+        <link type="designs" ref="story/SetUpAccounting#a4r9w"/>
+        <link type="implements" artifact="entity:mantle.ledger.config.AccountingPolicy"/>
+        <link type="implements" artifact="field:mantle.ledger.config.AccountingPolicy.postingGuardEnabled"/>
+        <link type="implements" artifact="field:mantle.ledger.config.AccountingPolicy.fromDate"/>
+    </statement>
+    <statement id="dyws5">
+        <text>The setup keeps the template it was made from, the opening day and the opening balances, and is
+            activated once.</text>
+        <link type="designs" ref="story/SetUpAccounting#av532"/>
+        <link type="designs" ref="story/SetUpAccounting#acc98"/>
+        <link type="implements" artifact="entity:mantle.ledger.config.AccountingSetupRun"/>
+        <link type="implements" artifact="entity:mantle.ledger.config.AccountingSetupBalance"/>
+        <link type="implements" artifact="field:mantle.ledger.config.AccountingSetupRun.openingDate"/>
+        <link type="implements" artifact="field:mantle.ledger.config.AccountingSetupRun.activatedDate"/>
+    </statement>
+    <statement id="dc912">
+        <text>Fiscal months, quarters and years belong to an organization, follow each other, and are open or
+            closed.</text>
+        <link type="designs" ref="story/ClosePeriod#ak9zw"/>
+        <link type="implements" artifact="entity:mantle.party.time.TimePeriod"/>
+        <link type="implements" artifact="field:mantle.party.time.TimePeriod.isClosed"/>
+        <link type="implements" artifact="field:mantle.party.time.TimePeriod.previousPeriodId"/>
+        <link type="implements" artifact="field:mantle.party.time.TimePeriod.parentPeriodId"/>
+    </statement>
+    <statement id="djcm6">
+        <text>A posting lock stops postings up to a day, for everything or for sales, purchases or tax; exceptions
+            name who may still post, and for how long.</text>
+        <link type="designs" ref="story/ClosePeriod#agwx2"/>
+        <link type="implements" artifact="entity:mantle.ledger.config.AccountingLock"/>
+        <link type="implements" artifact="entity:mantle.ledger.config.AccountingLockException"/>
+        <link type="implements" artifact="field:mantle.ledger.config.AccountingLock.lockThroughDate"/>
+        <link type="implements" artifact="field:mantle.ledger.config.AccountingLock.lockScope"/>
+    </statement>
+    <statement id="dxuiq">
+        <text>Each close of a period keeps who did it, the checklist it passed and, if it was opened again, why.</text>
+        <link type="designs" ref="story/ClosePeriod#ak9zw"/>
+        <link type="designs" ref="story/ClosePeriod#aons8"/>
+        <link type="implements" artifact="entity:mantle.ledger.transaction.AccountingCloseRun"/>
+        <link type="implements" artifact="field:mantle.ledger.transaction.AccountingCloseRun.checklistJson"/>
+        <link type="implements" artifact="field:mantle.ledger.transaction.AccountingCloseRun.reopenReason"/>
+    </statement>
+    <statement id="d8v9v">
+        <text>A rate a bank published is a proposal until someone accepts it.</text>
+        <link type="designs" ref="story/SetUpAccounting#a9iwm"/>
+        <link type="designs" ref="story/BusinessByTheClock#a9n8p"/>
+        <link type="implements" artifact="entity:mantle.ledger.config.CurrencyRateProposal"/>
+        <link type="implements" artifact="field:mantle.ledger.config.CurrencyRateProposal.statusId"/>
+    </statement>
+</data-concept>

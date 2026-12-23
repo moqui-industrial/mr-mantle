@@ -20,6 +20,7 @@ along with this software (see the LICENSE.md file). If not, see
     find#ArticleSuggestions and get#PublishedArticle on its customer-visible surface. -->
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
 
+    <!-- hemp: mr-mantle:process/ShareKnowledge -->
     <service verb="save" noun="ServiceKnowledgeSource">
         <description>A knowledge source of an organization (design KnowledgeSources ServiceKnowledgeSources) from its date: a wiki
             space the user may read (SPACE_UNAVAILABLE), or the part of it under pagePathPrefix; its audience (RecInternal,
@@ -53,6 +54,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="serviceKnowledgeSourceId" from="knowledge.execute('saveSource', context).serviceKnowledgeSourceId"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ShareKnowledge -->
     <service verb="find" noun="ArticleSuggestions">
         <description>The articles of an organization's knowledge sources that a subject matches (text, else the case's
             subject), the requester's language first (localeLanguage, else the case's contact's or customer's user locale), then
@@ -129,6 +131,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="versionName" from="out.versionName"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ShareKnowledge -->
     <service verb="record" noun="ArticleFeedback">
         <description>An agent's report on an article read for a case: helpful or not (HELPFUL_REQUIRED) and a plain-text
             comment (markup dropped), on the version given or the published one, for the organization of the article's source.
@@ -147,6 +150,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="articleFeedbackId" from="knowledge.execute('recordFeedback', context).articleFeedbackId"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ShareKnowledge -->
     <service verb="review" noun="ArticleFeedback">
         <description>The review of article feedback (design ArticleFeedback FeedbackReview): a decision for each feedback given
             (AfdImprove makes one task per article for the assignee given or the source's review team, or links the task
@@ -232,6 +236,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="workEffortId" from="knowledge.execute('suggestEdit', context).workEffortId"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ShareKnowledge -->
     <service verb="create" noun="ArticleFromCase">
         <description>A draft article from a case (design CaseToArticle ArticleDraft) in a draft space of the case's
             organization's knowledge sources: the title and text given, or the text of the outward and customer messages chosen
@@ -281,6 +286,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="result" from="ec.resource.script('component://mr-mantle/service/mantle/request/SupportPortal.js').execute('getCustomerArticle', input)"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ShareKnowledge -->
     <service verb="rate" noun="Article" authenticate="anonymous-all" allow-remote="false">
         <description>rateArticle (TOKEN_WRITES, the view's nonce as its token, refused unless the server signed it for this site and article): helpful or not with an optional plain comment, once per page view (a repeat answers the first), 30 in ten minutes per requester and 500 an hour per site, kept as the customer's ArticleFeedback (AfsCustomer) for the source's organization, which ArticleFeedback reviews.</description>
         <in-parameters><parameter name="input" type="Map"/></in-parameters>

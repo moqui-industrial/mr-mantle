@@ -83,6 +83,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- Tax Calculation Services -->
     <!-- ======================== -->
 
+    <!-- hemp: mr-mantle:process/CalculateSalesTax -->
     <service verb="calculate" noun="OrderSalesTax">
         <description>An order's tax lines through its tax gateway: a store order's through the store's (as before), a storeless
             order's (X1, impl-sales P7) through each part's seller (AccountingPolicy.taxGatewayConfigId, as an invoice's,
@@ -210,6 +211,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="taxed" from="!!ec.resource.script('component://mr-mantle/service/mantle/other/SalesTax.js').execute('orderTaxed', {orderId:orderId, orderPartSeqId:orderPartSeqId || null}).taxed"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/CalculateSalesTax -->
     <service verb="calculate" noun="InvoiceSalesTax">
         <description>Calculate a draft sales invoice's tax lines through its store's tax gateway, else its organization's
             (AccountingPolicy.taxGatewayConfigId): one ItemSalesTax line under each taxed item for each authority, with
@@ -243,6 +245,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- Local Sales Tax Gateway -->
     <!-- ======================= -->
     
+    <!-- hemp: mr-mantle:process/CalculateSalesTax -->
     <service verb="calculate" noun="SalesTaxLocal">
         <description>The local gateway: for each taxable item (a product line not marked non-taxable, a line marked
             taxable, a shipping line whose rate taxes shipping) and each authority whose geo is one of the destination's,
@@ -259,6 +262,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="taxResults" from="calculated.taxResults"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/CalculateSalesTax -->
     <service verb="simulate" noun="SalesTax" allow-remote="false">
         <description>Explain what the organization's tax gateway (its store's, else its own) charges for a sample sale on a
             date: each authority's rate version, base, unrounded and rounded tax, rounding and exemption, or the reason it
@@ -544,6 +548,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- Tax Statement Services -->
     <!-- ====================== -->
 
+    <!-- hemp: mr-mantle:process/ReportSalesTax -->
     <service verb="find" noun="SalesTaxLines" allow-remote="false">
         <description>The tax lines of an authority on the organization's issued sales invoices dated in a period, each with
             its invoice, customer, base, rate and tax, and their totals: those of a statement (taxStatementId), or of an
@@ -570,6 +575,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="taxAmount" from="found.taxAmount"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ReportSalesTax -->
     <service verb="create" noun="SalesTaxStatement" allow-remote="false">
         <description>A sales tax statement of an authority for one of the organization's periods, on the
             LocalSalesTaxReturn form: its taxable sales, tax and line count over find#SalesTaxLines. A later statement
@@ -597,6 +603,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="taxAmount" from="made.taxAmount"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ReportSalesTax -->
     <service verb="run" noun="Vendor1099Statements" allow-remote="false">
         <description>The 1099-MISC data of a year for each vendor registered with the authority and not exempt
             (TaxAuthorityParty) whom the organization paid at least the threshold in the period: amounts by box from
@@ -625,6 +632,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="skipped" from="run.skipped"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ReportSalesTax -->
     <service verb="export" noun="Statement" allow-remote="false">
         <description>A tax statement's data as CSV, with its format version, and who exported it and when: a sales tax
             statement's lines, refused when its invoices changed since it was made (STATEMENT_STALE); a 1099's form

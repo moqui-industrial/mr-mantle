@@ -30,6 +30,7 @@
 //   a tracked recipient's own click or visit); the measure the experiment names decides what is compared; a test message
 //   (test#Send of a variant) is a delivery of its own source and counts nowhere.
 // Refusals carry reason codes (EntityLib.js denied).
+// hemp: mr-mantle:process/SendCampaign
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const marketingAccess = ec.resource.script("component://mr-mantle/service/mantle/marketing/MarketingAccess.js")
 const approvals = ec.resource.script("component://mr-mantle/service/mantle/marketing/MarketingApprovals.js")

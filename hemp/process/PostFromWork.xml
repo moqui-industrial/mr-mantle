@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="What people do is posted to the ledger" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/PostToLedger#at94c"/>
+    <link type="designs" ref="story/PostToLedger#amhj1"/>
+    <link type="implements" artifact="service:mantle.ledger.InvoiceAutoPostServices.post#Invoice"/>
+    <link type="implements" artifact="service:mantle.ledger.PaymentAutoPostServices.post#Payment"/>
+    <link type="implements" artifact="service:mantle.ledger.PaymentAutoPostServices.post#PaymentApplication"/>
+    <link type="implements" artifact="service:mantle.ledger.AssetAutoPostServices.post#AssetReceipt"/>
+    <link type="implements" artifact="service:mantle.ledger.AssetAutoPostServices.post#AssetIssuance"/>
+    <link type="implements" artifact="service:mantle.ledger.AssetAutoPostServices.post#PhysicalInventoryVariance"/>
+    <link type="implements" artifact="service:mantle.ledger.OtherAutoPostServices.post#FinancialAccountTrans"/>
+    <link type="implements" artifact="seca:component://mr-mantle/service/AccountingLedger.secas.xml#InvoiceGlPost"/>
+    <link type="implements" artifact="seca:component://mr-mantle/service/AccountingLedger.secas.xml#PaymentGlPost"/>
+    <link type="implements" artifact="seca:component://mr-mantle/service/AccountingLedger.secas.xml#AssetReceiptGlPost"/>
+    <link type="implements" artifact="seca:component://mr-mantle/service/AccountingLedger.secas.xml#AssetIssuanceGlPost"/>
+    <trigger>An invoice is finalized or approved, a payment delivered or applied, or stock received, issued or
+        counted.</trigger>
+    <step id="twvzp"><text>Post only for organizations that keep books here; if both parties do, post in the books
+        of both.</text></step>
+    <step id="tckvi"><text>Do not post what is posted already.</text></step>
+    <step id="tld11"><text>Find each account by the most specific setting: the item or asset itself, the product,
+        its category, the type, then the default of the organization.</text></step>
+    <step id="tr0b2"><text>Post each item to its account, and the total to receivables or payables.</text></step>
+    <step id="tn4pm"><text>Post the money to the bank account, and what is not applied yet to unapplied payments; an
+        application moves it to receivables or payables.</text></step>
+    <step id="tldlz"><text>Post a receipt to inventory against an account for goods to come, which the bill fills,
+        and an issue to cost of goods sold or, for production, to work in process.</text></step>
+    <step id="tnvqi"><text>If the document goes back to draft or is cancelled, reverse what it posted.</text></step>
+</process-outline>
