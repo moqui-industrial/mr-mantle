@@ -7,6 +7,7 @@ const NAMES = [
     "shop-payment-calls",
     "shop-payment-forms",
     "shop-renewal-resumes",
+    "shop-delivery-calls",
     "marketing-reservations-per-offer",
     "marketing-tickets-per-address",
     "forum-drafts-per-member",

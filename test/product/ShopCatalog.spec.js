@@ -615,7 +615,8 @@ feature("every product and category content type takes a location only in its re
     }
 })
 
-// SEC-PSS-08: a shop search is counted against its requester, 120 in ten minutes; past that it is refused as a rate limit
+// SEC-PSS-08: a shop search, and a product list by text, is counted against its requester, 120 in ten minutes; past that it
+// is refused as a rate limit, and the list without text still answers
 feature("shop searches are counted against the requester (SEC-PSS-08)", {
     when() {
         const requester = ec.resource.script("component://framework/service/org/moqui/public/Account.js").requesterKey()
@@ -631,11 +632,20 @@ feature("shop searches are counted against the requester (SEC-PSS-08)", {
             row.update()
         })
         const past = read("search#Shop", {query: "Catalog"})
+        const listPast = read("find#Products", {query: "Catalog"})
+        const browsed = read("find#Products", {})
         system(() => bucket().deleteAll())
-        return {before, past}
+        const listed = read("find#Products", {query: "Catalog"})
+        const counted = system(() => Number(bucket().one().countValue))
+        system(() => bucket().deleteAll())
+        return {before, past, listPast, browsed, listed, counted}
     },
-    then({before, past}) {
+    then({before, past, listPast, browsed, listed, counted}) {
         !before.error
         past.error.includes("RATE_LIMITED")
+        listPast.error.includes("RATE_LIMITED")
+        browsed.result.products.length > 0
+        listed.result.products.length > 0
+        counted == 1
     }
 })

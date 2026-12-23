@@ -1024,3 +1024,41 @@ feature("a price of three decimals: what the checkout asks is the order's total,
         dec(payment.amount).eq(dec(order.grandTotal))
     }
 })
+
+feature("the delivery steps count against the requester; what the checkout already holds is answered without another question", {
+    when() {
+        const {token, view} = readyCart(ids.mug, 1, {physical: true, email: "steps@shco.example.test"})
+        const send = (revision, address) =>
+            checkout("set#CheckoutAddresses", Object.assign({token, expectedRevision: revision, city: "Springfield", countryGeoId: "USA"}, address))
+        const home = {address1: "1 Checkout Way", postalCode: "62701"}
+        const choose = revision =>
+            checkout("select#Delivery", {token, expectedRevision: revision, carrierPartyId: "_NA_", shipmentMethodEnumId: "ShMthGround"})
+        const first = checkoutRow(token)
+        // the choice it holds, with no more questions allowed: it asks none
+        const chosenAgain = withConf("mantle@shop-delivery-calls", "1", () => choose(view.checkout.revision))
+        // the same address again keeps its record; another makes its own, and its delivery is chosen anew
+        const same = send(chosenAgain.result.checkout.revision, home)
+        const kept = checkoutRow(token)
+        const moved = send(same.result.checkout.revision, {address1: "2 Other Way", postalCode: "62702"})
+        const other = checkoutRow(token)
+        const chosen = choose(moved.result.checkout.revision)
+        const past = withConf("mantle@shop-delivery-calls", "1", () => ({
+            options: checkout("get#DeliveryOptions", {token}),
+            address: send(chosen.result.checkout.revision, home)
+        }))
+        const unlimited = withConf("mantle@shop-delivery-calls", "0", () => checkout("get#DeliveryOptions", {token}))
+        return {view, first, chosenAgain, same, kept, moved, other, chosen, past, unlimited}
+    },
+    then({view, first, chosenAgain, same, kept, moved, other, chosen, past, unlimited}) {
+        chosenAgain.result.checkout.delivery.selected.current == true
+        chosenAgain.result.checkout.totals.total.amount == view.checkout.totals.total.amount
+        !same.error
+        kept.shippingContactMechId == first.shippingContactMechId
+        other.shippingContactMechId != first.shippingContactMechId
+        moved.result.checkout.addresses.shipping.address1 == "2 Other Way"
+        chosen.result.checkout.state == "ready"
+        past.options.error.includes("RATE_LIMITED")
+        past.address.error.includes("RATE_LIMITED")
+        unlimited.result.options.length == 1
+    }
+})
