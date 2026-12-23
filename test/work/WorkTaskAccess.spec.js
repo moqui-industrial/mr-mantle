@@ -1323,8 +1323,8 @@ feature("the staffing candidates are the people of the user's organizations and 
             partyId: people.ours,
             emailAddress: "wta.cody@example.com",
             username: "wta.cody",
-            newPassword: "moqui1!!",
-            newPasswordVerify: "moqui1!!"
+            newPassword: "Lantern-quartz-41!",
+            newPasswordVerify: "Lantern-quartz-41!"
         })
         call("create#moqui.security.UserGroupMember", {userGroupId: "WTA_CALLERS", userId, fromDate: 0})
         call("create#mantle.work.effort.WorkEffortParty", {
