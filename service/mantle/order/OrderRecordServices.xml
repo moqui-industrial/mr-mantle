@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<!-- The one read of a sales order for its page in every app (OrderRecords.js) -->
+<services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
+    <service verb="define" noun="OrderRecord" type="interface">
+        <description>What an app's order record answers (OrderRecords.js), orderFound alone for an order the user may not see or that
+            does not exist. An amount the app does not show the user is "Withheld"; who changed a price or placed a hold, the reasons,
+            where a line's price came from, its list and calculated prices and its earlier ones (priceSource, priceSourceText,
+            priceListName, listText, calculatedText, priceReason, priceByName, priceDateText, priceHistory, placedByName, and the
+            history's price rows, reason and userName) are empty where the app does not show them, as in Commerce. Each action of
+            can is {shown, allowed, reason}: shown when the user holds what it needs, reason why its service would refuse it
+            now.</description>
+        <in-parameters><parameter name="orderId" required="true"/></in-parameters>
+        <out-parameters>
+            <parameter name="orderFound" type="Boolean"/>
+            <parameter name="amountsShown" type="Boolean"/>
+            <parameter name="paymentsShown" type="Boolean"/>
+            <parameter name="invoiceAmountsShown" type="Boolean"/>
+            <parameter name="order" type="Map"/>
+            <parameter name="sales" type="Map"><description>In Sales: salesOpportunityId, opportunityName, acceptedText, approverOnly</description></parameter>
+            <parameter name="store" type="Map"><description>In Commerce: canReorder, notices, checkout</description></parameter>
+            <parameter name="parts" type="List"><description>Each part with its delivery, totals, lines and can</description></parameter>
+            <parameter name="totals" type="Map"/>
+            <parameter name="promoCodes" type="List"/>
+            <parameter name="holds" type="List"/>
+            <parameter name="approval" type="Map"/>
+            <parameter name="payments" type="List"/>
+            <parameter name="shipments" type="List"/>
+            <parameter name="invoices" type="List"/>
+            <parameter name="returns" type="List"/>
+            <parameter name="cases" type="List"/>
+            <parameter name="changes" type="List"/>
+            <parameter name="childOrders" type="List"/>
+            <parameter name="confirmation" type="Map"/>
+            <parameter name="history" type="List"/>
+            <parameter name="alerts" type="List"/>
+            <parameter name="counts" type="Map"/>
+            <parameter name="can" type="Map"><description>By action: shown, allowed and the reason when not</description></parameter>
+        </out-parameters>
+    </service>
+    <service verb="get" noun="OrderRecord" allow-remote="false" read-only="true">
+        <description>A sales order for its page in Sales (as get#SalesOrder lets the caller see it) or in Commerce (as get#StoreOrder
+            does: COMMERCE_VIEW and COMMERCE_ORDER_VIEW, an order of the user's stores), all its parts: the facts, delivery, lines
+            with prices, reservations, shipped, billed and returned quantities, totals by kind, holds, approval, payments with
+            their gateway history, shipments with tracking, invoices, returns, cases, changes, child orders, confirmations, history,
+            alerts, counts and what the user may do now. Customer Service reads the same record through its own service
+            (ironstone.customerservice.OrderServices.get#OrderRecord). No cost or margin.</description>
+        <implements service="mantle.order.OrderRecordServices.define#OrderRecord"/>
+        <in-parameters>
+            <parameter name="appRoot" default-value="Sales"><description>Sales or Commerce: whose access and amounts apply</description></parameter>
+        </in-parameters>
+        <actions>
+            <set field="record" from="ec.resource.script('component://mr-mantle/service/mantle/order/OrderRecords.js').execute('getOrderRecord', context)"/>
+            <script>ec.context.putAll(record)</script>
+        </actions>
+    </service>
+</services>

@@ -42,6 +42,8 @@
                 recipient asked for (R11: the forum's), sent unless the purpose is withdrawn for siteId or everywhere</description></parameter>
             <parameter name="recordEntityName"><description>The record the event is about, with recordId (an invoice)</description></parameter>
             <parameter name="recordId"/>
+            <parameter name="contentDigest"><description>A digest of what the message tells, kept with the delivery for the source to
+                compare</description></parameter>
             <parameter name="inTransaction" type="Boolean" default="false"/>
             <parameter name="sendNow" type="Boolean" default="false"/>
         </in-parameters>

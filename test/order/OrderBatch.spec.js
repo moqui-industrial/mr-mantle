@@ -357,7 +357,7 @@ feature(
 )
 
 feature(
-    "a Credit hold is no person's: the batch and its item refuse it; a part's release leaves the other part's and the Credit reason",
+    "a Credit hold is no person's; a part's release leaves the other holds, and a hold of the whole order keeps a part from its place",
     {
         when() {
             const batch = as(reader, "mantle.order.OrderServices.apply#OrderBatch", {
@@ -395,14 +395,32 @@ feature(
                 orderKeys: [ORDERS.poDraft],
                 operationKey: prefix + "-place-po"
             })
-            return {batch, direct, creditReasons, release, m1: released("M1"), m2: released("M2"), c1: released("C1"), place}
+            const reasons = {m1: released("M1"), m2: released("M2"), c1: released("C1")}
+            // part 02 with no hold of its own left, but one of the whole order
+            ec.entity
+                .find("mantle.order.OrderHoldReason")
+                .condition({orderHoldReasonId: prefix + "_M2"})
+                .updateAll({releasedDate: ec.user.nowTimestamp})
+            call("create#mantle.order.OrderHoldReason", {
+                orderId: ORDERS.two,
+                holdTypeEnumId: "OhtChange",
+                returnStatusId: "OrderApproved",
+                placedDate: ec.user.nowTimestamp
+            })
+            const placePart = as(holder, "mantle.order.OrderServices.apply#OrderBatch", {
+                operation: "place",
+                orderKeys: [ORDERS.two + ":02"],
+                operationKey: prefix + "-place-held-part"
+            })
+            return Object.assign({batch, direct, creditReasons, release, place, placePart}, reasons)
         },
-        then({batch, direct, creditReasons, release, m1, m2, c1, place}) {
+        then({batch, direct, creditReasons, release, m1, m2, c1, place, placePart}) {
             batch.error.includes("HOLD_TYPE_INVALID") && direct.error.includes("HOLD_TYPE_INVALID") && creditReasons == 0
             resultOf(release, ORDERS.two).ok == true && resultOf(release, ORDERS.two).message.includes("Credit")
             m1 && !m2 && !c1
             // a draft purchase order is placed through place#PurchaseOrder, which refuses one with no line
             resultOf(place, ORDERS.poDraft).reasonCode == "ORDER_EMPTY"
+            resultOf(placePart, ORDERS.two).reasonCode == "ORDER_HOLD_OPEN"
         }
     }
 )

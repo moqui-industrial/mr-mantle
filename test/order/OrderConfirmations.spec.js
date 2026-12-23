@@ -222,7 +222,7 @@ spec({
     }
 })
 
-feature("the first resend renders the order as placed, stores it once and sends it to the customer's checked address", {
+feature("the print is the order as placed; the first resend stores the order as it is and sends it to a checked address", {
     when() {
         capture.clear()
         const printed = run(state.agent, S + "get#OrderConfirmationPrint", {orderId: prefix + "_SO"})
@@ -268,7 +268,7 @@ feature("the first resend renders the order as placed, stores it once and sends 
     }
 })
 
-feature("a retry answers the first send; a second resend to a contact is a second message of the same stored content", {
+feature("a retry answers the first send; a second resend is the same content, and one after a change the changed order", {
     when() {
         const retry = run(state.agent, S + "resend#OrderConfirmation", {
             orderId: prefix + "_SO",
@@ -282,13 +282,27 @@ feature("a retry answers the first send; a second resend to a contact is a secon
             operationKey: prefix + "-second"
         })
         const records = rows("mantle.order.OrderEmailMessage", {orderId: prefix + "_SO"})
-        const contents = rows("mantle.order.OrderContent", {
-            orderId: prefix + "_SO",
-            orderContentTypeEnumId: "OctOrderConfirmation"
-        })
-        return {retry, second, records, contents}
+        const stored = () =>
+            rows("mantle.order.OrderContent", {orderId: prefix + "_SO", orderContentTypeEnumId: "OctOrderConfirmation"})
+        const contents = stored()
+        const third = number =>
+            run(state.agent, S + "resend#OrderConfirmation", {
+                orderId: prefix + "_SO",
+                toAddress: "buyer@confirmation-customer.example",
+                operationKey: prefix + "-changed" + number
+            })
+        call("update#mantle.order.OrderItem", {orderId: prefix + "_SO", orderItemSeqId: "01", quantity: 6})
+        const changed = third(1)
+        const {description} = stored().find(row => row.orderContentId === changed.orderContentId) || {}
+        // nothing is left to tell of a cancelled one: what was stored of it goes
+        const statusTo = statusId => find("mantle.order.OrderHeader", {orderId: prefix + "_SO"}).updateAll({statusId})
+        statusTo("OrderCancelled")
+        call("update#mantle.order.OrderItem", {orderId: prefix + "_SO", orderItemSeqId: "01", quantity: 5})
+        const cancelled = third(2)
+        statusTo("OrderPlaced")
+        return {retry, second, records, contents, changed, description, cancelled}
     },
-    then({retry, second, records, contents}) {
+    then({retry, second, records, contents, changed, description, cancelled}) {
         retry.error == ""
         retry.alreadyApplied == true
         second.error == ""
@@ -298,6 +312,11 @@ feature("a retry answers the first send; a second resend to a contact is a secon
         records.length == 2
         records.every(row => row.orderContentId == contents[0].orderContentId)
         contents.length == 1
+        changed.error == ""
+        changed.stored == true
+        description.includes("as changed")
+        cancelled.error == ""
+        cancelled.orderContentId == changed.orderContentId
     }
 })
 
@@ -386,7 +405,7 @@ feature("placement stores the confirmation only for an organization that turned 
 })
 
 feature(
-    "a resend is refused without permission, for another organization's or a missing order, an unchecked recipient, an open order, no account and a store order changed since placement; the print without price read",
+    "a resend is refused without permission, for another organization's or a missing order, an unchecked recipient, an open order and no account; the store of a store order changed since placement; the print without price read",
     {
         when() {
             const resend = (username, orderId, toAddress, key) =>
@@ -399,7 +418,7 @@ feature(
                 invalid: resend(state.agent, prefix + "_SO", "not an address", "invalid"),
                 open: resend(state.agent, prefix + "_SO_OPEN", "orders@confirmation-customer.example", "open"),
                 noAccount: resend(state.noAccount, prefix + "_SO", "orders@confirmation-customer.example", "noaccount"),
-                changed: resend(state.agent, prefix + "_SO_STORE", "orders@confirmation-customer.example", "changed"),
+                changed: code(run(state.agent, S + "store#OrderConfirmation", {orderId: prefix + "_SO_STORE"})),
                 noPriceRead: code(run(state.noAccount, S + "get#OrderConfirmationPrint", {orderId: prefix + "_SO"})),
                 openStored: rows("mantle.order.OrderContent", {orderId: prefix + "_SO_OPEN"}).length
             }

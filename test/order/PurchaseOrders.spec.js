@@ -334,12 +334,21 @@ feature(
         when() {
             const orderId = state.approvedId
             call(O + "update#OrderStatus", {orderId, statusId: "OrderSent"})
+            // a part received in full, which the hold leaves as it is
+            const {orderPartSeqId} = call(O + "create#OrderPart", {orderId, vendorPartyId: supplier, customerPartyId: org})
+            find("mantle.order.OrderPart", {orderId, orderPartSeqId}).updateAll({statusId: "OrderCompleted"})
+            const partStatuses = () =>
+                rows("mantle.order.OrderPart", {orderId})
+                    .map(row => row.orderPartSeqId + row.statusId)
+                    .sort()
+                    .join()
             const held = run(state.buyer, O + "hold#Order", {
                 orderId,
                 holdTypeEnumId: "OhtPurchase",
                 holdComment: "Supplier price check"
             })
             const heldStatus = statusOf(orderId)
+            const heldParts = partStatuses()
             const buyerRelease = run(state.buyer, O + "release#OrderHold", {
                 orderHoldReasonId: held.orderHoldReasonId,
                 releaseComment: "Done"
@@ -361,6 +370,9 @@ feature(
                 run(who, O + "release#OrderHold", {orderHoldReasonId: change.orderHoldReasonId, releaseComment: "Agreed"})
             const changeRefused = releaseChange(state.buyer)
             const changeReleased = releaseChange(state.approver)
+            const parts = partStatuses()
+            // the features after this one send the order, which has one part
+            find("mantle.order.OrderPart", {orderId, orderPartSeqId}).deleteAll()
             return {
                 change,
                 changeRefused,
@@ -371,10 +383,15 @@ feature(
                 released,
                 status: statusOf(orderId),
                 other: one("mantle.order.OrderHoldReason", {orderHoldReasonId: otherHold}),
-                manual
+                manual,
+                heldParts,
+                parts
             }
         },
-        then({held, heldStatus, buyerRelease, released, status, other, manual, change, changeRefused, changeReleased}) {
+        then(r) {
+            const {held, heldStatus, buyerRelease, released, status, other, manual, change, changeRefused, changeReleased} = r
+            r.heldParts == "01OrderHold,02OrderCompleted"
+            r.parts == "01OrderApproved,02OrderCompleted"
             change.error == "" && changeRefused.error.includes("ORDER_CHANGE_HOLD_RELEASE")
             changeReleased.error == "" && changeReleased.statusId == "OrderApproved"
             held.error == ""
@@ -591,6 +608,8 @@ feature("cancel refuses without a reason and cancels with one; clone makes a new
     when() {
         const orderId = state.draftId
         const noReason = run(state.buyer, P + "cancel#PurchaseOrder", {orderId})
+        const totalOf = id => String(one(ORDER, {orderId: id}).grandTotal)
+        const ordered = totalOf(orderId)
         // 4 of the line's 9 cancelled: the copy asks for the 5 left, with nothing of its own cancelled
         call(O + "cancel#OrderItem", {
             orderId,
@@ -599,15 +618,27 @@ feature("cancel refuses without a reason and cancels with one; clone makes a new
         })
         const cloned = run(state.buyer, P + "clone#PurchaseOrder", {orderId})
         const cancelled = run(state.buyer, P + "cancel#PurchaseOrder", {orderId, reason: "Not needed"})
+        // a copy of the cancelled order has the quantities it was ordered with, the 4 cancelled before it too
+        const again = run(state.buyer, P + "clone#PurchaseOrder", {orderId})
+        const placed = run(state.buyer, P + "place#PurchaseOrder", {orderId: again.orderId})
         return {
             noReason,
             cloned,
             cancelled,
+            again,
+            placed,
+            totals: [ordered, totalOf(orderId), totalOf(again.orderId)],
+            quantities: [orderId, again.orderId].map(id =>
+                rows("mantle.order.OrderItem", {orderId: id}).map(row => [
+                    Number(String(row.quantity)),
+                    Number(String(row.quantityCancelled ?? 0))
+                ])
+            ),
             clonedStatus: statusOf(cloned.orderId),
             clonedLines: rows("mantle.order.OrderItem", {orderId: cloned.orderId})
         }
     },
-    then({noReason, cloned, cancelled, clonedStatus, clonedLines}) {
+    then({noReason, cloned, cancelled, again, placed, totals, quantities, clonedStatus, clonedLines}) {
         noReason.error.includes("REASON_REQUIRED")
         cloned.error == ""
         clonedStatus == "OrderOpen"
@@ -616,6 +647,9 @@ feature("cancel refuses without a reason and cancels with one; clone makes a new
         clonedLines[0].quantityCancelled == null
         cancelled.error == ""
         cancelled.statusId == "OrderCancelled"
+        again.error == "" && placed.error == ""
+        Number(totals[0]) > 0 && Number(totals[1]) == 0 && Number(totals[2]) == Number(totals[0])
+        quantities[0][0][0] == 0 && quantities[1] == [[quantities[0][0][1], 0]]
     }
 })
 
