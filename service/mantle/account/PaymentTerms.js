@@ -77,12 +77,13 @@ const sameLines = (current, requested) =>
         lineFields.every(field => toDecimal(row[field] ?? 0).eq(toDecimal(requested[index][field] ?? 0)))
     )
 // Whether an organization of a list uses a term: as its accounting or purchasing default, on its lines, invoices, orders,
-// suppliers, projects or recurring invoices.
+// agreements, suppliers, projects or recurring invoices.
 const termUses = [
     ["mantle.ledger.config.PartyAcctgPreference", "organizationPartyId"],
     ["mantle.order.purchase.PurchasePolicy", "organizationPartyId"],
     ["mantle.work.effort.ProjectPolicy", "organizationPartyId"],
     ["mantle.party.supplier.SupplierProfile", "organizationPartyId"],
+    ["mantle.party.agreement.AgreementAndTerm", "organizationPartyId"],
     ["mantle.account.invoice.InvoiceSchedule", "organizationPartyId"],
     [L, "organizationPartyId"],
     ["mantle.account.invoice.InvoiceAndOrganization", "organizationPartyId"],
