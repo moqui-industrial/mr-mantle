@@ -3757,6 +3757,10 @@ along with this software (see the LICENSE.md file). If not, see
             attachments and audienceEnumId for a message or a Comment note; workEffortId and purposeEnumId for an activity;
             auditHistorySeqId, fieldName, oldValue, newValue, oldValueDescription and newValueDescription (status
             descriptions) and changeReason for a change; contentKey, contentLocation and contentTypeEnumId for a file;
+            a work item's change is one save (WorkHistory.js): changeList has each of its changes, {fieldName, label, oldValue,
+            newValue, oldText, newText (as the user reads them; null for none), text (the change in words)}, and for the
+            description diffHtml, diffStats and clipped (longer than the log keeps) in place of oldText and newText; title is the labels, body a line for each, and fieldName
+            to newValueDescription are set when it changed one thing;
             for a chat message (kind chat, source moqui.chat.ChatEvent: the room's messages of the main timeline, not
             removed, edits applied) chatRoomId, eventSeq, roomName (also the title), authorName, bodyText (the body is the
             message's HTML), edited, threadReplyCount, chatAttachments and records (as get#Timeline has them), and url,
@@ -3949,8 +3953,23 @@ along with this software (see the LICENSE.md file). If not, see
                 plannedActivities.sort((left, right) => dueOf(left) - dueOf(right))
             })
 
-            // changes: the entity audit log of the record's enable-audit-log fields
+            // changes: the entity audit log of the record's enable-audit-log fields; a work item's by the save that made them
+            // (WorkHistory.js), but for a client contact, who reads its status alone
             if (wants('change')) runSource('auditLog', () => {
+                if (!clientMode && recordEntityName === 'mantle.work.effort.WorkEffort'
+                        && ec.resource.script('component://mr-mantle/service/mantle/work/WorkItems.js').itemOf(recordId)) {
+                    const history = ec.resource.script('component://mr-mantle/service/mantle/work/WorkHistory.js')
+                    for (const save of history.entries(recordId, before, fetch)) {
+                        const only = save.changeList.length === 1 ? save.changeList[0] : {}
+                        entries.push({kind: 'change', date: save.date, entryKey: `save:${save.auditHistorySeqId}`, authorPartyId: null,
+                            authorUserId: save.authorUserId, title: save.changeList.map((change) => change.label).join(', '), body: save.text,
+                            contentType: 'text/plain', statusId: null, source: 'moqui.entity.EntityAuditLog',
+                            auditHistorySeqId: save.auditHistorySeqId, changeList: save.changeList, fieldName: only.fieldName ?? null,
+                            oldValue: only.oldValue ?? null, newValue: only.newValue ?? null, oldValueDescription: only.oldText ?? null,
+                            newValueDescription: only.newText ?? null, changeReason: save.changeReason})
+                    }
+                    return
+                }
                 let find = ec.entity.find('moqui.entity.EntityAuditLog').condition('changedEntityName', recordEntityName)
                         .condition('pkPrimaryValue', recordId).condition(cf.makeCondition('pkSecondaryValue', 'is-null', null))
                         .orderBy('-changedDate').limit(fetch).disableAuthz()
@@ -4642,90 +4661,26 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="visibleUserIds" type="List"/></out-parameters>
         <actions><script><![CDATA[
-            visibleUserIds = []
-            const wanted = Array.from(new Set(Array.from(userIds || []).map((id) => String(id)).filter((id) => id)))
-            if (!wanted.length) return
-            const stacked = Array.from(ec.artifactExecution.getStackArray() || []).filter((frame) => frame.typeEnumId === 'AT_XML_SCREEN')
-                    .map((frame) => String(frame.name))
+            const readers = ec.resource.script('component://mr-mantle/service/mantle/record/RecordReaders.js')
+            const stacked = readers.stackScreens()
             // the kept screens only for a caller with none (the filing after a send): never in place of the caller's own
-            const given = stacked.length ? [] : String(accessScreenLocation || '').split(',').map((location) => location.trim())
-                    .filter((location) => location)
-            const screens = Array.from(new Set(stacked.length ? stacked : given))
-            if (!screens.length) return
-            const accounts = Array.from(ec.entity.find('moqui.security.UserAccount').condition('userId', 'in', wanted)
-                    .selectField('userId,username').disableAuthz().list())
+            const screens = Array.from(new Set(stacked.length ? stacked : readers.screenList(accessScreenLocation)))
             // an internal note that is its writer's organization's: each user must find the note too
             const event = communicationEventId ? ec.entity.find('mantle.party.communication.CommunicationEvent')
                     .condition('communicationEventId', communicationEventId).disableAuthz().one() : null
             const noteEventId = event && event.noteWriterOrganizationPartyId && event.communicationEventTypeId === 'Comment'
                     && !ec.resource.script('component://mr-mantle/service/mantle/record/RecordNotes.js').external(event)
                     ? communicationEventId : null
-            // the first screen the signed-in user's groups allow for all actions, by their rows decided as the framework decides
-            // them (authz.rs decide, Q16: an always-allow over a deny over an allow), and only one the framework counts for the
-            // user (isPermittedOwn: not a group they turned off for agents)
-            const heldScreen = () => {
-                const groupIds = Array.from(ec.user.getUserGroupIdSet() || [])
-                if (!groupIds.length) return null
-                const rows = Array.from(ec.entity.find('moqui.security.ArtifactAuthzCheckView').condition('userGroupId', 'in', groupIds)
-                        .condition('artifactTypeEnumId', 'AT_XML_SCREEN').condition('authzActionEnumId', 'in', ['AUTHZA_ALL', 'AUTHZA_VIEW'])
-                        .disableAuthz().list())
-                // a pattern that does not compile: a deny of it applies (fails closed), another is skipped
-                const names = (row, location) => {
-                    if (row.nameIsPattern !== 'Y') return row.artifactName === location
-                    try { return new RegExp(`^(?:${row.artifactName})$`).test(location) } catch (err) { return row.authzTypeEnumId === 'AUTHZT_DENY' }
-                }
-                const typed = (location, authzTypeEnumId, all) => rows.some((row) => names(row, location)
-                        && row.authzTypeEnumId === authzTypeEnumId && (!all || row.authzActionEnumId === 'AUTHZA_ALL'))
-                // a deny of any of the screens (an app root around an allowed inner screen) that no always-allow of that screen
-                // overrides leaves none: fails closed
-                if (screens.some((location) => typed(location, 'AUTHZT_DENY') && !typed(location, 'AUTHZT_ALWAYS'))) return null
-                return screens.find((location) => (typed(location, 'AUTHZT_ALWAYS', true) || typed(location, 'AUTHZT_ALLOW', true))
-                        && !!ec.artifactExecution.isPermittedOwn(location, 'AT_XML_SCREEN', 'AUTHZA_VIEW')) || null
-            }
-            // whether the user opens the record under that screen: any failure, a refusal of the screen included, is no
-            const opens = (account) => {
-                if (ec.user.internalLoginUser(account.username) !== true || ec.user.userId !== account.userId) return false
-                const location = heldScreen()
-                if (!location) return false
-                // An internal login does not render a screen's pre-actions. Populate this recipient's organization filter
-                // before the first entity lookup, exactly as their app does when they open the record.
-                ec.service.sync().name('mantle.party.PartyServices.setup#UserOrganizationInfo').call()
-                if (ec.message.hasError()) return false
-                let visible = false
-                try {
-                    ec.artifactExecution.runAsUser(location, () => {
-                        const info = ec.service.sync().name('mantle.party.CommunicationServices.get#RecordLinkInfo')
-                                .parameters({recordEntityName: recordEntityName, recordId: recordId, checkOnly: true}).call()
-                        visible = !ec.message.hasError() && info?.recordVisible === true
-                        if (visible && noteEventId) visible = ec.entity.find('mantle.party.communication.CommunicationEvent')
-                                .condition('communicationEventId', noteEventId).count() > 0
-                    })
-                } catch (err) {
-                    ec.logger.warn(`Whether user ${account.userId} may open ${recordEntityName} ${recordId} under ${location} was not found: ${err}`)
-                    return false
-                }
-                return visible
-            }
             const visible = []
-            try {
-                ec.artifactExecution.runAsSystem(() => {
-                    for (const account of accounts) {
-                        try {
-                            if (opens(account)) visible.push(account.userId)
-                        } catch (err) {
-                            ec.logger.warn(`Whether user ${account.userId} may open ${recordEntityName} ${recordId} was not found: ${err}`)
-                        } finally {
-                            // a refused sign-in or check is not the caller's error
-                            ec.message.clearErrors()
-                        }
-                    }
-                    if (ec.user.userId) ec.user.logoutLocal()
-                })
-            } catch (err) {
-                ec.logger.error(`Who may open ${recordEntityName} ${recordId} was not found, so no one is told of it: ${err}`)
-                return
-            }
-            visibleUserIds = visible
+            const asked = readers.eachReader(userIds, screens, `${recordEntityName} ${recordId}`, (account) => {
+                const info = ec.service.sync().name('mantle.party.CommunicationServices.get#RecordLinkInfo')
+                        .parameters({recordEntityName: recordEntityName, recordId: recordId, checkOnly: true}).call()
+                if (ec.message.hasError() || info?.recordVisible !== true) return
+                if (noteEventId && !ec.entity.find('mantle.party.communication.CommunicationEvent')
+                        .condition('communicationEventId', noteEventId).count()) return
+                visible.push(account.userId)
+            })
+            visibleUserIds = asked ? visible : []
         ]]></script></actions>
     </service>
     <service verb="send" noun="RecordNotices">
@@ -4815,7 +4770,8 @@ along with this software (see the LICENSE.md file). If not, see
         <description>
             The user (by default the current one) follows a record. kinds (a list or comma-separated: messages, notes,
             activities, changes) sets which notify, the others off; without it a new follower gets messages, notes and
-            activities, and an existing one keeps its kinds. Following again updates the kinds.
+            activities, and a work item's its changes too (WorkNotices.js), and an existing one keeps its kinds. Following again
+            updates the kinds.
         </description>
         <in-parameters>
             <parameter name="recordEntityName" required="true"/>
@@ -4855,8 +4811,10 @@ along with this software (see the LICENSE.md file). If not, see
                 if (flags) ec.service.sync().name('update#mantle.record.RecordFollower').parameters(Object.assign({}, keys, flags)).call()
             } else {
                 fromDate = ec.user.nowTimestamp
+                const isItem = info.recordEntityName === 'mantle.work.effort.WorkEffort' &&
+                        !!ec.resource.script('component://mr-mantle/service/mantle/work/WorkItems.js').itemOf(recordId)
                 ec.service.sync().name('create#mantle.record.RecordFollower').parameters(Object.assign({fromDate: fromDate},
-                        flags || {notifyMessages: 'Y', notifyNotes: 'Y', notifyActivities: 'Y', notifyChanges: 'N'}, keys)).call()
+                        flags || {notifyMessages: 'Y', notifyNotes: 'Y', notifyActivities: 'Y', notifyChanges: isItem ? 'Y' : 'N'}, keys)).call()
             }
         ]]></script></actions>
     </service>

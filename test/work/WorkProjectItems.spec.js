@@ -10,6 +10,7 @@ const dayMillis = 86400000
 const TASK = "mantle.work.TaskServices"
 const PROJECT = "mantle.work.ProjectServices"
 const parties = {}
+const grants = ec.resource.script("component://mr-mantle/test/ServiceGrants.js")
 
 spec({
     stepwise: true,
@@ -399,5 +400,72 @@ feature("a party assigned to a task of a project is told on WorkItemAssigned, no
         toWendy[0].titleText.includes("For Wendy")
         toWendy[0].recordId == toWendy[0].recordId
         toMe.length == 0
+    },
+})
+
+feature("a work item's history: each save is one entry with who, when, old and new, and an item its reader may not see is not in it", {
+    when() {
+        call(`${PROJECT}.create#Project`, { workEffortId: "PWH", workEffortName: "History project", visibilityEnumId: "WevWorkGroup" })
+        call(`${PROJECT}.create#Project`, { workEffortId: "PWHZ", workEffortName: "Hidden project", visibilityEnumId: "WevWorkGroup" })
+        call("mantle.work.WorkEffortServices.add#WorkEffortParty", { workEffortId: "PWH", partyId: parties.Wendy, roleTypeId: "Programmer", statusId: "WeptAssigned" })
+        task("PWH", "First name", { description: "One\nTwo\nThree", priority: 5, assignToPartyId: "EX_JOHN_DOE" })
+        task("PWH", "Parent")
+        task("PWHZ", "Secret work")
+        call("create#mantle.work.effort.WorkEffortCategory", { workEffortCategoryId: "PWH_LBL", categoryTypeEnumId: "WcatLabel", description: "Frontend" })
+        const at = (seconds) => ec.user.setEffectiveTime(effectiveTime + seconds * 1000)
+        // one save: fields, an assignee, a label and a link to the hidden item
+        at(10)
+        call(`${TASK}.update#Task`, { workEffortId: "PWH-1", workEffortName: "Second name", description: "One\nTwo changed\nThree", priority: 5,
+            purposeEnumId: "WepFix", estimatedCompletionDate: effectiveTime + 5 * dayMillis })
+        call("mantle.work.WorkEffortServices.add#WorkEffortParty", { workEffortId: "PWH-1", partyId: parties.Wendy, roleTypeId: "Assignee", statusId: "WeptAssigned" })
+        call(`${TASK}.add#TaskLabel`, { workEffortId: "PWH-1", workEffortCategoryId: "PWH_LBL" })
+        call(`${TASK}.add#TaskDependency`, { workEffortId: "PWH-1", toWorkEffortId: "PWHZ-1" })
+        // another: the first parent; then the link alone goes
+        at(20)
+        call(`${TASK}.move#Task`, { workEffortId: "PWH-1", parentWorkEffortId: "PWH-2" })
+        at(30)
+        const link = ec.entity.find("mantle.work.effort.WorkEffortAssoc").condition("workEffortId", "PWH-1").condition("toWorkEffortId", "PWHZ-1").one()
+        call("update#mantle.work.effort.WorkEffortAssoc", { workEffortAssocId: link.workEffortAssocId, thruDate: effectiveTime + 30000 })
+        at(40)
+        // the two readers, authorization on, with the timeline granted as an app grants it
+        call("create#moqui.security.UserGroup", { userGroupId: "PWH_READERS", description: "Readers of a history" })
+        for (const username of ["john.doe", "pwi.wendy"]) call("create#moqui.security.UserGroupMember", { userGroupId: "PWH_READERS", fromDate: "0",
+            userId: ec.entity.find("moqui.security.UserAccount").condition("username", username).one().userId })
+        grants.services("PWH_READERS", ["mantle.party.CommunicationServices.get#RecordTimeline"])
+        login("john.doe")
+        ec.artifactExecution.enableAuthz()
+        const read = (more) => Array.from(call("mantle.party.CommunicationServices.get#RecordTimeline", Object.assign({
+            recordEntityName: "mantle.work.effort.WorkEffort", recordId: "PWH-1", kinds: "changes" }, more || {})).entryList)
+        const john = read()
+        const first = call("mantle.party.CommunicationServices.get#RecordTimeline", { recordEntityName: "mantle.work.effort.WorkEffort",
+            recordId: "PWH-1", kinds: "changes", pageSize: 2 })
+        const rest = read({ beforeDate: first.nextBeforeDate, seenKeys: first.nextSeenKeys, pageSize: 5 })
+        login("pwi.wendy", "moqui1!!")
+        ec.artifactExecution.enableAuthz()
+        const wendy = read()
+        login("john.doe")
+        ec.user.setEffectiveTime(effectiveTime)
+        const userId = ec.user.userId
+        return { john, wendy, userId, paged: Array.from(first.entryList).concat(rest).map((entry) => entry.entryKey) }
+    },
+    then({ john, wendy, userId, paged }) {
+        john.map((entry) => entry.title) == ["Blocked by", "Under", "Title, Description, Type, Due, Assignee, Label, Blocked by", "Status"]
+        john[2].authorUserId == userId
+        Number(john[2].date) == effectiveTime + 10000
+        john[2].changeList[0].oldText == "First name"
+        john[2].changeList[0].newText == "Second name"
+        john[2].changeList[1].diffStats.insertions == 1
+        john[2].changeList[1].diffHtml.includes("changed")
+        john[2].changeList[6].newText == "PWHZ-1 Secret work"
+        john[2].changeList[4].newText == "Wendy Items"
+        john[2].changeList[4].oldText == null
+        john[2].changeList[5].newText == "Frontend"
+        john[0].changeList[0].oldText == "PWHZ-1 Secret work"
+        john[1].newValueDescription == "PWH-2 Parent"
+        paged == john.map((entry) => entry.entryKey)
+        // Wendy, who is not in the hidden project, reads the same saves without it
+        wendy.map((entry) => entry.title) == ["Under", "Title, Description, Type, Due, Assignee, Label", "Status"]
+        !JSON.stringify(wendy).includes("PWHZ")
+        !JSON.stringify(wendy).includes("Secret")
     },
 })

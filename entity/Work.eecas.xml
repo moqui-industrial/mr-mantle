@@ -68,6 +68,17 @@ along with this software (see the LICENSE.md file). If not, see
         <condition><expression>originalValue != null &amp;&amp; statusId != null &amp;&amp; originalValue.statusId != statusId</expression></condition>
         <actions><service-call name="mantle.request.WorkRequirementServices.update#RequirementFromWork" in-map="{workEffortId:workEffortId}"/></actions>
     </eeca>
+    <!-- the history of a work item: the fields its entity does not log are logged here, for work items alone, whatever writes
+        them (WorkHistory.js record) -->
+    <eeca id="WorkItemHistory" entity="mantle.work.effort.WorkEffort" on-update="true"
+            get-entire-entity="true" get-original-value="true">
+        <condition><expression>originalValue != null &amp;&amp; originalValue.workEffortTypeEnumId == 'WetTask'</expression></condition>
+        <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkHistory.js').record(workEffortId, originalValue, {
+                workEffortName, description, purposeEnumId, priority, visibilityEnumId, estimatedStartDate, estimatedCompletionDate,
+                rootWorkEffortId, resolutionEnumId, parentWorkEffortId})</script>
+        </actions>
+    </eeca>
     <!-- A release creates the standards and their dependencies before it stamps the release items. -->
     <eeca id="RoutingOperationStandardRelease" entity="mantle.work.method.RoutingOperationStandard"
             on-create="true" on-update="true" on-delete="true" run-before="true"

@@ -1110,10 +1110,6 @@ along with this software (see the LICENSE.md file). If not, see
             if (oldParentWorkEffortId !== parentId) {
                 ec.service.sync().name('update#mantle.work.effort.WorkEffort').parameters({workEffortId: workEffortId, parentWorkEffortId: parentId}).call()
                 if (ec.message.hasError()) return
-                // the field's audit log (update) leaves out a first value: a move from the top level is logged here
-                if (!oldParentWorkEffortId) ec.service.sync().name('create#moqui.entity.EntityAuditLog').parameters({changedEntityName: 'mantle.work.effort.WorkEffort',
-                    changedFieldName: 'parentWorkEffortId', pkPrimaryValue: workEffortId, newValueText: parentId, changedDate: ec.user.nowTimestamp,
-                    changedByUserId: ec.user.userId || null}).disableAuthz().call()
             }
             sequenceNum = ec.service.sync().name('mantle.work.TaskServices.set#TaskRank').parameters({workEffortId: workEffortId,
                 previousSiblingId: previousSiblingId || null}).call()?.sequenceNum ?? null
@@ -1520,6 +1516,24 @@ along with this software (see the LICENSE.md file). If not, see
                 ec.logger.error(`Work item ${workEffortId} assigned to ${partyId}: notification not sent: ${err && err.message ? err.message : err}`)
             }
         ]]></script></actions>
+    </service>
+
+    <service verb="notify" noun="WorkItemChanged" authenticate="anonymous-all" allow-remote="false">
+        <description>Tells of the changes one save made to a work item (WorkNotices.js), on the topic WorkItemChanged: its
+            followers whose RecordFollower row has changes on, its assignees and its reporter unless they follow it with changes
+            off, and the topic's subscribers to every notice; not who made the change, nor one it assigns (notify#TaskAssigned
+            tells them), nor a client contact. Each gets the item with the changes they may see, and one who may not open it
+            nothing. auditHistorySeqId is the save's first row of the audit log. The WorkItemChangedNotify rule of
+            WorkEffort.secas.xml has it run once the save is committed. A failed notice is logged.</description>
+        <in-parameters>
+            <parameter name="workEffortId" required="true"/>
+            <parameter name="auditHistorySeqId" required="true"/>
+            <parameter name="accessScreenLocation"><description>The screens the change was made in, comma separated: the readers
+                are asked under them when mantle@work-item-screens is empty</description></parameter>
+        </in-parameters>
+        <out-parameters><parameter name="notifiedUserIds" type="List"/></out-parameters>
+        <actions><script>notifiedUserIds = ec.resource.script('component://mr-mantle/service/mantle/work/WorkNotices.js')
+            .send({workEffortId, auditHistorySeqId, accessScreenLocation})</script></actions>
     </service>
 
     <service verb="set" noun="TaskDefaults">

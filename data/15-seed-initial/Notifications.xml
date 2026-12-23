@@ -59,6 +59,13 @@
     <moqui.security.user.NotificationTopic topic="WorkItemAssigned" inboxEnumId="NinNotifications" description="Work Item Assigned to You" typeString="info"
             showAlert="Y" persistOnSend="Y" receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION"
             titleTemplate="${assignedByName} assigned you ${workEffortId}: ${workEffortName} (${projectName})"/>
+    <!-- the changes one save made to a work item the user follows, is assigned to or reported (mantle.work.TaskServices.
+        notify#WorkItemChanged): workEffortId, workEffortName, rootWorkEffortId, projectName, authorUserId, authorName, changeList
+        (each {fieldName, label, text}) and summary, of the changes the user may see, the task as the record; in the Updates
+        inbox. The app that shows work items sets the link (IronStone Projects: BossSetupData02Projects.xml). -->
+    <moqui.security.user.NotificationTopic topic="WorkItemChanged" inboxEnumId="NinUpdates" description="Work Item Changed" typeString="info"
+            showAlert="N" persistOnSend="Y" receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION"
+            titleTemplate="${authorName} changed ${workEffortId} ${workEffortName}: ${summary}"/>
     <!-- a status update posted on a project the user is on (mantle.work.ProjectServices.post#ProjectUpdate): workEffortId,
         workEffortName, healthEnumId, healthLabel, percentComplete, subject, authorName, communicationEventId, the project as
         the record; in the Updates inbox. The app that shows projects sets the link (IronStone Projects: BossSetupData02Projects.xml). -->
