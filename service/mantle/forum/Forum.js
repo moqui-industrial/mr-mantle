@@ -535,30 +535,10 @@ function protectListOwner(contactListId, partyId) {
     )
     if (!replacements) invalid('Assign another active category owner first')
 }
-/* A change to who holds a site's or a category's rights asks a recent sign-in (SEC-PFS-96), as the framework's
-   require#RecentAuth does: a password, a second factor's code or a provider sign-in with its auth_time in the last five
-   minutes, so an account that signs in through a provider acts too and no password is asked or counted as a failed login.
-   It asks check#RecentAuth, as Smithy's git access does: the PASS authority runs an operation with authorization disabled
-   (PassAuthority.js), which require#RecentAuth lets through. Through a remote frontend it is the visitor's own sign-in that
-   its delegation carries (passSignedInAt). Refused with the reason reauthRequired and require#RecentAuth's header. */
-const RECENT_SIGN_IN = 5 * 60000
-function reauthenticate() {
-    const signedInAt = ec.user.context.passSignedInAt
-    const recent =
-        signedInAt != null
-            ? millis(now()) - Number(signedInAt) <= RECENT_SIGN_IN
-            : ec.service
-                  .sync()
-                  .name('org.moqui.sso.RecentAuthServices.check#RecentAuth')
-                  .parameters({ maxAgeSeconds: RECENT_SIGN_IN / 1000 })
-                  .call()?.recent === true
-    if (recent) return
-    ec.web?.response?.setHeader('X-Moqui-Reauth', 'required')
-    fail(
-        'AuthenticationRequired',
-        'reauthRequired: Confirm it is you: sign in again to do this',
-    )
-}
+/* A change to who holds a site's or a category's rights asks a recent sign-in (SEC-PFS-96; RecentSignIn.js), so an account
+   that signs in through a provider acts too and no password is asked or counted as a failed login. */
+const reauthenticate = () =>
+    ec.resource.script('component://mr-mantle/service/mantle/public/RecentSignIn.js').required()
 methods.setMembership = (p) => {
     site(p.siteId, true)
     const m = member(p.siteId, p.targetPartyId)
@@ -2937,7 +2917,11 @@ methods.stageAttachment = (p) => {
         ownerPartyId: partyId,
         forumDraftId: p.draftId,
         location,
-        filename: core.attachmentName(file.name),
+        // a repository's file keeps the name it is committed by
+        filename: core.attachmentName(
+            file.name,
+            repositoryBytes == null ? type : null,
+        ),
         mimeType: type,
         byteSize: Number(file.size),
         statusId: 'FasPending',
@@ -3982,7 +3966,7 @@ methods.getFeed = (p) => {
         encodeURIComponent(slugify(t.title))
     if (p.format === 'sitemap')
         return {
-            contentType: 'application/xml',
+            contentType: 'application/xml;charset=UTF-8',
             body:
                 '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
                 topics
@@ -3992,7 +3976,7 @@ methods.getFeed = (p) => {
         }
     if (p.format === 'atom')
         return {
-            contentType: 'application/atom+xml',
+            contentType: 'application/atom+xml;charset=UTF-8',
             body:
                 '<?xml version="1.0" encoding="UTF-8"?><feed xmlns="http://www.w3.org/2005/Atom"><id>' +
                 escape(base) +
@@ -4018,7 +4002,7 @@ methods.getFeed = (p) => {
                 '</feed>',
         }
     return {
-        contentType: 'application/rss+xml',
+        contentType: 'application/rss+xml;charset=UTF-8',
         body:
             '<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>' +
             escape(scopeName || s.name) +

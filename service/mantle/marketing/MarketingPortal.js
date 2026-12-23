@@ -974,7 +974,7 @@ function reach(p, scope = "RegistrationView") {
     } else if (!blank(p.reference) && !blank(p.key)) {
         throttleLookup()
         const row = one(RESERVATION, {eventReservationId: text(p.reference)})
-        if (!row || !row.returnKeyHash || row.returnKeyHash !== ec.user.singleUseCodeHash(String(p.key))) unavailable()
+        if (!row || !System.secretEquals(ec.user.singleUseCodeHash(String(p.key)), row.returnKeyHash)) unavailable()
         // the return reads while the payment is pending or for a day after it settled, as Billing's does (SEC-PSS-94)
         const attempt = row.paymentId ? one("mantle.account.payment.PortalPaymentAttempt", {paymentId: row.paymentId}) : null
         if (attempt?.settledDate && nowMs() - Number(ms(attempt.settledDate)) > DAY) unavailable()

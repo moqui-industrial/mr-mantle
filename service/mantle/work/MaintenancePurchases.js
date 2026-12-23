@@ -162,9 +162,7 @@ function lineRow(key, prices, canAccept) {
     const header = one(HEADER, {orderId: key.orderId})
     const part = partOf(key.orderId, key.orderItemSeqId)
     if (!item || !header || !part) return null
-    const ordered = deadOrderStatuses.includes(header.statusId)
-        ? dec(0)
-        : dec(item.quantity).subtract(dec(item.quantityCancelled))
+    const ordered = deadOrderStatuses.includes(header.statusId) ? dec(0) : dec(item.quantity)
     const accepted = acceptedOf(item.orderId, item.orderItemSeqId)
     const service = isServiceLine(item)
     const open = !deadOrderStatuses.includes(header.statusId)
@@ -551,7 +549,7 @@ function getOrder(p) {
                 statusText: statusText(work.root.statusId)
             }))
         linkedCount += works.length
-        const ordered = dec(item.quantity).subtract(dec(item.quantityCancelled))
+        const ordered = dec(item.quantity)
         const row = {
             orderItemSeqId: item.orderItemSeqId,
             description: item.itemDescription || productName(item.productId),

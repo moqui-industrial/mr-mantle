@@ -231,7 +231,7 @@ const enhancedResponses = paymentId =>
             .list()
     )
 // An order of a widget line (3 at 10.00, a 3.00 discount and 2.16 tax), a service line (1 hour at 5.00), shipping 7.50,
-// an order discount of 2.00, VAT (not in totals) and a cancelled line: 39.66 in all.
+// an order discount of 2.00, VAT (not in totals), one more of the first line cancelled and a cancelled line: 39.66 in all.
 function makeOrder() {
     const orderId = call("create#mantle.order.OrderHeader", {
         statusId: "OrderPlaced",
@@ -248,7 +248,7 @@ function makeOrder() {
     })
     const item = (orderItemSeqId, fields) =>
         call("create#mantle.order.OrderItem", Object.assign({orderId, orderItemSeqId, orderPartSeqId: "01"}, fields))
-    item("01", {itemTypeEnumId: "ItemProduct", productId, quantity: 3, unitAmount: 10})
+    item("01", {itemTypeEnumId: "ItemProduct", productId, quantity: 3, quantityCancelled: 1, unitAmount: 10})
     item("02", {itemTypeEnumId: "ItemDiscount", parentItemSeqId: "01", quantity: 1, unitAmount: -3})
     item("03", {itemTypeEnumId: "ItemSalesTax", parentItemSeqId: "01", quantity: 1, unitAmount: 2.16})
     item("04", {
@@ -261,7 +261,7 @@ function makeOrder() {
     item("05", {itemTypeEnumId: "ItemShipping", itemDescription: "Ground", quantity: 1, unitAmount: 7.5})
     item("06", {itemTypeEnumId: "ItemDiscount", itemDescription: "Order discount", quantity: 1, unitAmount: -2})
     item("07", {itemTypeEnumId: "ItemVatTax", quantity: 1, unitAmount: 1})
-    item("08", {itemTypeEnumId: "ItemProduct", productId, quantity: 2, quantityCancelled: 2, unitAmount: 10})
+    item("08", {itemTypeEnumId: "ItemProduct", productId, quantity: 0, quantityCancelled: 2, unitAmount: 10})
     return orderId
 }
 const enhancedOk = () => ({response_code: 170, response_message: "Enhanced data was successfully added."})

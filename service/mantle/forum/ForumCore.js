@@ -2253,10 +2253,31 @@ const ATTACHMENT_TYPES = [
     'application/pdf',
     'text/plain',
 ]
-const attachmentName = (name) =>
-    String(name || 'attachment')
-        .replace(/[^a-zA-Z0-9._ -]/g, '_')
-        .slice(0, 100)
+// The extensions a text file keeps: text and source code that a double click opens in an editor. Any other (.xml and .js, which a
+// browser runs, .bat, .vbs, .docx) gets .txt.
+const TEXT_NAMES =
+    /\.(?:txt|md|csv|tsv|log|sql|json|ya?ml|toml|ini|conf|patch|diff|css|sh|rs|tsx?|java|py|rb|go|c|h|cpp|hpp|cs|kt|swift)$/i
+const attachmentName = (name, type = null) => {
+    // Windows drops trailing dots and spaces, so they do not hide an extension
+    const kept =
+        String(name || '')
+            .replace(/[^a-zA-Z0-9._ -]/g, '_')
+            .slice(0, 100)
+            .replace(/[. ]+$/, '') || 'attachment'
+    if (!type) return kept
+    // a text file with no extension keeps its name too (Dockerfile)
+    if (
+        type === 'text/plain'
+            ? TEXT_NAMES.test(kept) || !kept.includes('.')
+            : ec.resource.contentTypeOf(kept) === type
+    )
+        return kept
+    // a name that says another type gets its own type's extension: a saved copy opens as what its bytes are
+    const { media } = ec.resource.script(
+        'component://mr-mantle/service/mantle/party/PortalMedia.js',
+    )
+    return kept.slice(0, 95) + '.' + media[type].extension
+}
 function privateTopic(t) {
     const event = one(E + 'CommunicationEvent', {
         communicationEventId: t.rootCommEventId,

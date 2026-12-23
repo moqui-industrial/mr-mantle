@@ -338,7 +338,9 @@ along with this software (see the LICENSE.md file). If not, see
 
         <field name="quantity" type="number-decimal" enable-audit-log="true"/>
         <field name="quantityUomId" type="id"/>
-        <field name="quantityCancelled" type="number-decimal"/>
+        <field name="quantityCancelled" type="number-decimal"><description>What was cancelled of the item, for information.
+            It is already off quantity (cancel#OrderItem lowers the one as it raises the other), so what is still ordered is
+            quantity alone.</description></field>
         <field name="selectedAmount" type="number-decimal"/>
         <field name="priority" type="number-integer"><description>NOTE: this may be deprecated in favor of OrderPart.priority</description></field>
         <field name="requiredByDate" type="date-time" enable-audit-log="update"/>

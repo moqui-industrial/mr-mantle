@@ -12,6 +12,7 @@ You should have received a copy of the CC0 Public Domain Dedication
 along with this software (see the LICENSE.md file). If not, see
 <http://creativecommons.org/publicdomain/zero/1.0/>.
 -->
+<!-- Random orders for a development or test database (v5.0.0-15.2.3): both services refuse on a production instance. -->
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
 
     <service verb="generate" noun="TestOrders" transaction="ignore">
@@ -27,6 +28,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="ifSureSetToTrue" type="Boolean"/>
         </in-parameters>
         <actions>
+            <if condition="ec.factory.getConfValue('instance@purpose') === 'production'">
+                <return error="true" message="Test orders are not made on a production instance"/></if>
             <if condition="!ifSureSetToTrue"><return error="true" message="You didn't say you were sure you want to generate a bunch of orders"/></if>
 
             <!-- store and vendor -->
@@ -88,6 +91,8 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="orderId"/></out-parameters>
         <actions>
+            <if condition="ec.factory.getConfValue('instance@purpose') === 'production'">
+                <return error="true" message="Test orders are not made on a production instance"/></if>
             <script><![CDATA[
                 const shipmentMethodEnumIdList = ['ShMthGround', 'ShMthThirdDay', 'ShMthSecondDay', 'ShMthNextDay']
                 const salesChannelEnumIdList = ['ScWeb', 'ScWebExternal', 'ScEmail', 'ScEdi', 'ScAmazon']

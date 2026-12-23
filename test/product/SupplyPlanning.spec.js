@@ -618,8 +618,10 @@ feature("a reservation's unavailable part and a transfer in transit are each cou
             quantityNotIssued: 10,
             reservedDate: new Date()
         })
-        // 5 ordered, 3 issued at the second warehouse on a transfer to this one and 1 received: 2 in transit
+        // 5 left of the 6 ordered; 3 issued at the second warehouse on a transfer to this one (2 more were put back) and 1
+        // received: 2 in transit
         salesOrder("SPL_SO_TR", "SPL_TR", 5, new Date(state.requiredMs))
+        call("update#mantle.order.OrderItem", {orderId: "SPL_SO_TR", orderItemSeqId: "01", quantityCancelled: 1})
         call("create#mantle.shipment.Shipment", {
             shipmentId: "SPL_TRANSFER",
             shipmentTypeEnumId: "ShpTpTransfer",
@@ -647,6 +649,7 @@ feature("a reservation's unavailable part and a transfer in transit are each cou
             shipmentId: "SPL_TRANSFER",
             shipmentItemSourceId: "SPL_TRANSFER_01",
             quantity: 3,
+            quantityCancelled: 2,
             issuedDate: new Date()
         })
         call("create#mantle.product.receipt.AssetReceipt", {
