@@ -1103,6 +1103,31 @@ function requirePersonEdit(payment) {
     return false
 }
 const unsent = payment => ["PmntProposed", "PmntPromised"].includes(payment.statusId)
+// What the refunds of a payment take of it (except one of them): every one but a cancelled, void or declined one, a pending one too.
+// One with no amount above zero returns nothing, so it takes nothing and makes no room for another.
+function refundTotal(paymentId, exceptPaymentId = null) {
+    const query = find(P, {refundForPaymentId: paymentId})
+        .condition("statusId", "not-in", ["PmntCancelled", "PmntVoid", "PmntDeclined"])
+        .condition("amount", "greater", toDecimal(0))
+    return Array.from(query.list())
+        .filter(row => row.paymentId !== exceptPaymentId)
+        .reduce((total, row) => total.add(row.amount), toDecimal(0))
+}
+// The amount a person gives a payment is not below zero: money the other way is a payment of its own. A refund's changed amount is
+// above zero and within what its original has left.
+function requireAmount(amount) {
+    if (amount != null && String(amount) !== "" && toDecimal(amount).compare(0) < 0)
+        denied("AMOUNT_INVALID", "The amount of a payment cannot be below zero")
+}
+function requireRefundAmount(refund, amount) {
+    const original = one(P, {paymentId: refund.refundForPaymentId})
+    const left = toDecimal(original?.amount ?? 0).subtract(refundTotal(refund.refundForPaymentId, refund.paymentId))
+    if (toDecimal(amount).compare(0) <= 0 || toDecimal(amount).compare(left) > 0)
+        denied(
+            "REFUND_AMOUNT_INVALID",
+            "Refund more than zero and at most what payment " + refund.refundForPaymentId + " has left to refund"
+        )
+}
 const requireFinance = () => denied("PERMISSION_DENIED", "PAYMENT_EDIT is required to change an authorized payment")
 function requirePersonUpdate(payment, p) {
     if (!payment) return
@@ -1115,6 +1140,7 @@ function requirePersonUpdate(payment, p) {
         return String(given ?? "") !== String(stored ?? "")
     }
     const finance = requirePersonEdit(payment)
+    payrollOrigin().requirePayment(payment)
     // a system administrator keeps Mantle's legacy update of a payment's parties, status and amount (the ported flows, REST);
     // its methods are checked for anyone
     const admin = ec.resource.script("component://mr-mantle/service/mantle/product/ProductAccess.js").systemAdmin()
@@ -1144,6 +1170,8 @@ function requirePersonUpdate(payment, p) {
         !unsent(payment)
     )
         denied("PAYMENT_NOT_EDITABLE", "Payment " + payment.paymentId + " is " + payment.statusId + "; its amount stays")
+    requireAmount(p.amount)
+    if (payment.refundForPaymentId && changed("amount")) requireRefundAmount(payment, p.amount)
     if (!finance && !unsent(payment)) requireFinance()
     const internal = partyId => !!partyId && !!one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
     requireMethods(
@@ -1161,6 +1189,7 @@ function requirePersonUpdate(payment, p) {
 // - money that leaves one of the organizations (from an internal organization to another party, one of the organizations
 //   included) starts proposed or promised (STATUS_FLOW), and the user works for the paying organization
 //   (ORGANIZATION_DENIED); a payment received from a party that is not internal may be recorded at any status;
+// - its amount is not below zero (AMOUNT_INVALID);
 // - the methods are checked as an update's against the payers (p.payers, else the from party) and the payee
 //   (requireMethods: the paying method and financial account of a payer, the receiving method of the payee, and a payment
 //   to a party that is not internal the payee's current bank account, so a person's refund names no card;
@@ -1169,10 +1198,11 @@ function requirePersonUpdate(payment, p) {
 // preview#Settlement and apply#Settlement or apply#InvoicePayment; one made for a bill (forInvoiceId) is taken off it first
 // (update#Payment); bills together by a payment run; a refund by preview#PaymentRefund and refund#ReviewedPayment.
 // A system administrator keeps the legacy status and any organization (accounting administrator access any organization);
-// the methods are checked for anyone. p: fromPartyId, toPartyId, statusId (none for the methods alone), the methods, and
-// received: a payment recorded on the payee's side (a deposit's bank line, create#TransPayment), whose payer's staff the
-// user need not be.
+// the amount and the methods are checked for anyone. p: fromPartyId, toPartyId, statusId (none for the methods alone), amount,
+// the methods, and received: a payment recorded on the payee's side (a deposit's bank line, create#TransPayment), whose payer's
+// staff the user need not be.
 function requirePersonPayment(p) {
+    requireAmount(p.amount)
     const internal = partyId => !!partyId && !!one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
     const fromInternal = internal(p.fromPartyId)
     const leaves = fromInternal && p.fromPartyId !== p.toPartyId
@@ -1267,5 +1297,5 @@ function personAuthorize(payment) {
 function personGateway(payment) {
     if (ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js").personCall()) requirePersonEdit(payment)
 }
-;({execute: run, version, supplierBank, requireMethods, requirePersonUpdate, requirePersonPayment, personAuthorize, personGateway,
-    personal, personPayments, personApply, personPost, personVoid, personSend})
+;({execute: run, version, supplierBank, requireMethods, refundTotal, requirePersonUpdate, requirePersonPayment, personAuthorize,
+    personGateway, personal, personPayments, personApply, personPost, personVoid, personSend})

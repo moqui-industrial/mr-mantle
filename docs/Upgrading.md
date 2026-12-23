@@ -417,13 +417,17 @@ its `invoiceItemDetailId`.
 `capture#`, `release#` and `refund#SinglePayment` need `PAYMENT_EDIT` in the payment's organization, or for an order's payment the
 order's edit permission, as `authorize#SinglePayment` does.
 
+The amount a person gives a payment is not below zero (`AMOUNT_INVALID`), in `create#Payment`, `create#InvoicePayment`,
+`create#RefundPayment`, `add#OrderPartPayment` and `update#Payment`. A proposed or promised refund's amount is changed within what its
+original payment has left to refund (`REFUND_AMOUNT_INVALID`), and a refund with no amount above zero does not count against it.
+
 A person's or a REST client's own call of these older services needs a permission too:
 
 - `apply#InvoicePayment`, `apply#PaymentToPayment`, `apply#OrderPaymentsToInvoice`, `unapply#PaymentApplication`,
   `set#PaymentRefundFor`, `assign#BankAccountCheckNumber`, `send#PromisedPayment` and `void#Payment`: `PAYMENT_EDIT` in the
   payment's organization (an order's payment not yet authorized: the order's edit permission). `apply#InvoicePayment` takes the
   edit permission of the invoice's side too, as a settlement does. A posted payment is voided with `ACCOUNTING_POSTED_EDIT` too.
-  A payroll payment or invoice is not available there without `PAYROLL_VIEW`.
+  A payroll payment or invoice is not available there, nor changed by `update#Payment`, without `PAYROLL_VIEW`.
 - `send#PromisedPayment` delivers a receipt; for a payment from the organization it is a system administrator's. Others deliver
   one by `change#PaymentState` and apply it then (`apply#Settlement`, `apply#InvoicePayment`). One made for a bill
   (`forInvoiceId`) is taken off the bill before that, by `update#Payment` with an empty `forInvoiceId` (Marble's Edit Payment,

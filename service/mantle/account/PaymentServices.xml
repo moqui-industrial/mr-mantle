@@ -473,8 +473,8 @@ along with this software (see the LICENSE.md file). If not, see
             created only proposed or promised (STATUS_FLOW) and only by a user who works for it (ORGANIZATION_DENIED); one
             received from a party that is not internal at any status; the paying method and financial account are the from
             party's, the receiving method the to party's, and a payment to a party that is not internal the payee's current
-            bank account, never a card (PAYMENT_METHOD_UNAVAILABLE). Such a payment moves on by the reviewed services: a
-            draft (create#PaymentDraft) by preview#PaymentState and change#PaymentState, a bill's payment by a payment run or
+            bank account, never a card (PAYMENT_METHOD_UNAVAILABLE); its amount is not below zero (AMOUNT_INVALID), here and
+            in the services beside it. Such a payment moves on by the reviewed services: a draft (create#PaymentDraft) by preview#PaymentState and change#PaymentState, a bill's payment by a payment run or
             preview#Settlement and apply#Settlement, a refund by preview#PaymentRefund and refund#ReviewedPayment. A system
             administrator keeps the legacy status.</description>
         <in-parameters>
@@ -501,7 +501,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- a person's call (Marble's createPayment, REST): the payment rule (PaymentRuns.js requirePersonPayment) -->
             <script>if (ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall())
                 ec.resource.script('component://mr-mantle/service/mantle/account/PaymentRuns.js').requirePersonPayment(
-                    {fromPartyId, toPartyId, statusId, paymentMethodId, toPaymentMethodId, finAccountId})</script>
+                    {fromPartyId, toPartyId, statusId, amount, paymentMethodId, toPaymentMethodId, finAccountId})</script>
             <set field="createOperation" from="operationKey ? ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
                     .operation(context, 'PaymentCreate', null, {fromPartyId:fromPartyId, toPartyId:toPartyId, amount:String(amount)}) : null"/>
             <if condition="createOperation?.old"><set field="paymentId" from="createOperation.old.resultRecordId"/>
@@ -675,7 +675,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>if (ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()) {
                 const billed = ec.entity.find('mantle.account.invoice.Invoice').condition('invoiceId', invoiceId).disableAuthz().one()
                 if (billed) ec.resource.script('component://mr-mantle/service/mantle/account/PaymentRuns.js').requirePersonPayment(
-                    {fromPartyId: billed.toPartyId, toPartyId: billed.fromPartyId, statusId, paymentMethodId, toPaymentMethodId, finAccountId})
+                    {fromPartyId: billed.toPartyId, toPartyId: billed.fromPartyId, statusId, amount, paymentMethodId, toPaymentMethodId, finAccountId})
             }</script>
 
             <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="invoice"/>
@@ -734,8 +734,8 @@ along with this software (see the LICENSE.md file). If not, see
             Payment to the Payment it was a refund for. Refuses an amount over what is left of the original after its other
             refunds, pending ones included (all but cancelled, void and declined), and an internal transfer, the organization
             paying itself (REFUND_UNAVAILABLE, as get#PaymentRefundSummary answers it). On a person's call (Marble's
-            createRefundPayment, REST) the payment rule of create#Payment holds, the original's to party paying its from
-            party: a refund from one of the organizations is made only proposed or promised, by a user who works for it, and
+            createRefundPayment, REST) the payment rule of create#Payment holds, the
+            original's to party paying its from party: a refund from one of the organizations is made only proposed or promised, by a user who works for it, and
             its receiving method, when given, is the payee's current bank account, never a card, which refund#SinglePayment
             refunds through its gateway (PaymentRuns.js requirePersonPayment). A person delivers a refund by the reviewed
             refund, preview#PaymentRefund and refund#ReviewedPayment, which make it here; change#PaymentState does not move a
@@ -770,7 +770,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- a person's call: the payment rule, the original's to party paying its from party -->
             <script>if (ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall())
                 ec.resource.script('component://mr-mantle/service/mantle/account/PaymentRuns.js').requirePersonPayment({fromPartyId:
-                    refundForPayment.toPartyId, toPartyId: refundForPayment.fromPartyId, statusId, paymentMethodId, toPaymentMethodId,
+                    refundForPayment.toPartyId, toPartyId: refundForPayment.fromPartyId, statusId, amount, paymentMethodId, toPaymentMethodId,
                     finAccountId})</script>
             <if condition="refundForPayment.paymentTypeEnumId == 'PtInternalTransfer'">
                 <return error="true" message="REFUND_UNAVAILABLE: Payment ${refundForPaymentId} is an internal transfer between the organization's own accounts, which is not refunded"/></if>
@@ -783,12 +783,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="amount == null || toDecimal(amount).isZero()"><return message="Amount is zero, not creating refund payment"/></if>
 
             <!-- the original's other refunds, pending ones included, limit this one -->
-            <entity-find entity-name="mantle.account.payment.Payment" list="otherRefundPaymentList" disable-authz="true">
-                <econdition field-name="refundForPaymentId"/>
-                <econdition field-name="statusId" operator="not-in" value="PmntCancelled,PmntVoid,PmntDeclined"/>
-                <select-field field-name="paymentId,amount"/>
-            </entity-find>
-            <set field="otherRefundTotal" from="Array.from(otherRefundPaymentList).reduce((total, pmt) =&gt; total.add(pmt.amount ?? 0), toDecimal(0))"/>
+            <set field="otherRefundTotal" from="ec.resource.script('component://mr-mantle/service/mantle/account/PaymentRuns.js').refundTotal(refundForPaymentId)"/>
             <set field="refundRemaining" from="toDecimal(refundForPayment.amount ?? 0).subtract(otherRefundTotal)"/>
             <if condition="toDecimal(amount).compare(refundRemaining) &gt; 0">
                 <return error="true" message="Refund amount ${amount} is greater than refundable amount ${refundRemaining} for original payment ${refundForPaymentId} (original amount ${refundForPayment.amount}, other refunds ${otherRefundTotal})"/>
@@ -854,13 +849,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <return error="true" message="To Party ${refundForPayment.toPartyId} on original (refund for) payment ${refundForPaymentId} does not match From Party ${payment.fromPartyId} on refund payment ${paymentId}"/></if>
 
             <!-- check refundable remaining of original payment -->
-            <entity-find entity-name="mantle.account.payment.Payment" list="otherRefundPaymentList" disable-authz="true">
-                <econdition field-name="refundForPaymentId" from="refundForPaymentId"/>
-                <econdition field-name="paymentId" operator="not-equals" from="paymentId"/>
-                <econdition field-name="statusId" operator="not-in" value="PmntCancelled,PmntVoid,PmntDeclined"/>
-                <select-field field-name="paymentId,amount"/>
-            </entity-find>
-            <set field="otherRefundTotal" from="Array.from(otherRefundPaymentList).reduce((total, pmt) =&gt; total.add(pmt.amount ?? 0), toDecimal(0))"/>
+            <set field="otherRefundTotal" from="ec.resource.script('component://mr-mantle/service/mantle/account/PaymentRuns.js').refundTotal(refundForPaymentId, paymentId)"/>
             <set field="refundRemaining" from="toDecimal(refundForPayment.amount ?? 0).subtract(otherRefundTotal)"/>
             <if condition="toDecimal(payment.amount ?? 0).compare(refundRemaining) &gt; 0">
                 <return error="true" message="Refund amount ${payment.amount} is greater than refundable amount ${refundRemaining} for original payment ${refundForPaymentId} (original amount ${refundForPayment.amount}, other refunds ${otherRefundTotal})"/>
@@ -983,7 +972,7 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/>
             <!-- a person's call (Order Detail's and Edit Payment's Update, REST): PAYMENT_EDIT in the payment's organization,
                 or its order's edit permission while it is not authorized; its parties and status stay, its amount
-                changes only while proposed or promised, and its methods only while proposed, promised or authorized, the
+                changes only while proposed or promised, a refund's within what its original has left, and its methods only while proposed, promised or authorized, the
                 paying one of its stored from party, the receiving one of its stored to party (an outgoing payment's the
                 payee's current bank account, which a bank file credits) (PaymentRuns.js requirePersonUpdate; mr-moqui
                 plans/Big-Reviews1.md 2.1) -->
@@ -1662,6 +1651,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="reasonCode"/>
         </out-parameters>
         <actions>
+            <if condition="amount != null &amp;&amp; toDecimal(amount).compare(0) &lt; 0">
+                <return error="true" message="AMOUNT_INVALID: The amount of a gateway operation cannot be below zero"/></if>
             <set field="replay" from="false"/>
             <set field="blocked" from="false"/>
             <entity-find-one entity-name="mantle.account.payment.Payment" value-field="lockedPayment" for-update="true"/>
@@ -2562,13 +2553,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="amount == null || toDecimal(amount).isZero()"><return error="true" message="Refund amount cannot be zero"/></if>
 
             <!-- check prior/other refunds recorded -->
-            <entity-find entity-name="mantle.account.payment.Payment" list="otherRefundPaymentList" disable-authz="true">
-                <econdition field-name="refundForPaymentId" from="paymentId"/>
-                <econdition field-name="paymentId" operator="not-equals" from="refundPaymentId" ignore-if-empty="true"/>
-                <econdition field-name="statusId" operator="not-in" value="PmntCancelled,PmntVoid,PmntDeclined"/>
-                <select-field field-name="paymentId,amount"/>
-            </entity-find>
-            <set field="otherRefundTotal" from="Array.from(otherRefundPaymentList).reduce((total, pmt) =&gt; total.add(pmt.amount ?? 0), toDecimal(0))"/>
+            <set field="otherRefundTotal" from="ec.resource.script('component://mr-mantle/service/mantle/account/PaymentRuns.js').refundTotal(paymentId, refundPaymentId)"/>
             <set field="refundRemaining" from="toDecimal(payment.amount ?? 0).subtract(otherRefundTotal)"/>
             <if condition="toDecimal(amount).compare(refundRemaining) &gt; 0">
                 <return error="true" message="Refund amount ${amount} is greater than refundable amount ${refundRemaining} for payment ${paymentId} (original amount ${payment.amount}, other refunds ${otherRefundTotal})"/>
@@ -4311,6 +4296,7 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find entity-name="mantle.account.payment.Payment" list="refundList" disable-authz="true">
                 <econdition field-name="refundForPaymentId" from="paymentId"/>
                 <econdition field-name="statusId" operator="not-in" value="PmntCancelled,PmntVoid,PmntDeclined"/>
+                <econdition field-name="amount" operator="greater" from="toDecimal(0)"/>
                 <select-field field-name="paymentId,amount,statusId"/>
             </entity-find>
             <set field="completedRefundAmount" from="Array.from(refundList)

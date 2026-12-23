@@ -345,15 +345,13 @@ function refundSources(orderIds, scope) {
             .list()
     ).filter(row => !row.refundForPaymentId && row.paymentTypeEnumId !== "PtRefund")
     return payments.map(payment => {
-        const refunds = Array.from(
-            find(PAY, {refundForPaymentId: payment.paymentId})
-                .condition("statusId", "not-in", ["PmntCancelled", "PmntVoid", "PmntDeclined"])
-                .list()
-        )
+        const refunded = ec.resource
+            .script("component://mr-mantle/service/mantle/account/PaymentRuns.js")
+            .refundTotal(payment.paymentId)
         return {
             paymentId: payment.paymentId,
             gateway: !!payment.paymentGatewayConfigId,
-            refundable: positive(dec(payment.amount).subtract(sum(refunds, "amount")))
+            refundable: positive(dec(payment.amount).subtract(refunded))
         }
     })
 }
