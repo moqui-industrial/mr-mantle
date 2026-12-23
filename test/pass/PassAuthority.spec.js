@@ -247,6 +247,56 @@ feature("an account action runs the account service, and a registered client's s
         frontChannel.error.code == "NotFound"
     }
 })
+// Every kind of factor over the authority, each side with its session: mr-moqui crates/moqui-host/tests/it/edge_pass.rs.
+feature("a registered client's sign-in has a code sent to a factor it was offered, and the code gives the delegation", {
+    when() {
+        const userId = "PASPEC_MAIL", capture = ec.factory.getTool("MailCapture")
+        const mailFrom = address => sys(() => {
+            const template = ec.entity.find("moqui.basic.email.EmailTemplate").condition("emailTemplateId", "SINGLE_USE_CODE").one()
+            const was = template.fromAddress
+            template.set("fromAddress", address)
+            template.update()
+            return was
+        })
+        const templateFrom = mailFrom("sign-in@example.test")
+        sys(() => {
+            call("create#moqui.security.UserAccount", {userId, username: "paspec.mail", disabled: "N",
+                currentPassword: ec.user.hashPassword("Harbour-quartz-62!"), passwordHashType: "argon2", passwordBase64: "N"})
+            call("create#moqui.security.UserAuthcFactor", {factorId: "PASPEC_MAIL_1", userId, factorTypeEnumId: "UafEmail",
+                factorOption: "paspec.mail@example.test", needsValidation: "N", fromDate: Date.now() - 60000})
+        })
+        logout()
+        const action = (name, input) =>
+            handle({operation: "account." + name, input, clientId: CLIENT, clientVerified: true, visitorAddress: "203.0.113.14"})
+        const code = () => action("code", {factorId: "PASPEC_MAIL_1"})
+        capture.enable()
+        try {
+            const nobody = code()
+            const started = action("session", {username: "paspec.mail", password: "Harbour-quartz-62!"})
+            const sent = code(), again = code()
+            ec.factory.waitWorkerPoolEmpty(50)
+            const mails = capture.count(), mail = capture.last()
+            const done = action("challenge", {code: mail?.body.match(/code is: (\d{6})/)?.[1]})
+            return {nobody, started, sent, again, mails, to: Array.from(mail?.toList || []), done}
+        } finally {
+            capture.reset()
+            mailFrom(templateFrom)
+            logout()
+        }
+    },
+    then({nobody, started, sent, again, mails, to, done}) {
+        started.result.authenticated == false
+        started.result.secondFactorRequired == true
+        started.result.sendableFactors == [{factorId: "PASPEC_MAIL_1", factorTypeEnumId: "UafEmail", address: "p•••@example.test"}]
+        sent.result.message == nobody.result.message
+        !JSON.stringify(sent).includes("paspec.mail@")
+        again.error.status == 429
+        mails == 1
+        to == ["paspec.mail@example.test"]
+        done.result.authenticated == true
+        done.result.credential.length == 64
+    }
+})
 // OWASP ASVS 5.0.0 7.5.2 (mr-pass docs/ASVS-Matrix.md): the account's web session here and its sign-ins at a remote frontend are
 // listed by a key, one or all the others end at once, and only within five minutes of the caller's own sign-in; the page is
 // mr-pass Account/Sessions, over the same two operations in either mode.
@@ -636,7 +686,7 @@ feature("registration opens on a published open site and is closed on a closed o
                 operation: "account.registration",
                 clientId: CLIENT,
                 clientVerified: true,
-                input: {emailAddress: "registration.pas@example.test", username: "registration.pas", password: "Pass-spec-1234!"}
+                input: {emailAddress: "registration.pas@example.test", username: "registration.pas", password: "Lagoon-quartz-1234!"}
             })
         const closed = register()
         site({registrationModeEnumId: "PrmOpen"})

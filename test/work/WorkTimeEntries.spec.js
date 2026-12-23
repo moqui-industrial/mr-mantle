@@ -22,7 +22,7 @@ const at = (day, hour, minute) =>
     )
 const made = {}
 // the password of the users the spec makes
-const PASSWORD = "moqui1!!"
+const PASSWORD = "Lantern-quartz-41!"
 
 spec({
     stepwise: true,

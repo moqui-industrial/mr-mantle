@@ -30,7 +30,7 @@ function errorOf(name, params) {
     return null
 }
 const as = (first, run) => {
-    login(users[first], "moqui1!!")
+    login(users[first], "Lantern-quartz-41!")
     try {
         return run()
     } finally {
@@ -55,8 +55,8 @@ feature("a contractor's own expense invoice: empty refused, submitted, then lock
                 partyId: parties[first],
                 emailAddress: `${username}@example.com`,
                 username,
-                newPassword: "moqui1!!",
-                newPasswordVerify: "moqui1!!"
+                newPassword: "Lantern-quartz-41!",
+                newPasswordVerify: "Lantern-quartz-41!"
             })
         }
         const make = () =>
