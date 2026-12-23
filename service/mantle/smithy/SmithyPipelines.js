@@ -521,6 +521,7 @@ kit => {
     }
     methods.findPipelineRuns = p => {
         const r = viewed(p)
+        pipelinesShown(r)
         const a = core.actor()
         if (p.state && !STATE_IDS.includes(p.state)) invalid("state must be one of " + STATE_IDS.join(", "))
         const filters = {
@@ -587,6 +588,7 @@ kit => {
     }
     methods.getPipelineRun = p => {
         const r = viewed(p)
+        pipelinesShown(r)
         const {run, jobList} = runOf(r, p)
         const ended = ENDED.includes(run.statusCode)
         const failedTestCount = jobList.reduce((sum, job) => sum + Number(job.testFailedCount || 0), 0)
@@ -606,6 +608,7 @@ kit => {
     }
     methods.getJobRun = p => {
         const r = viewed(p)
+        pipelinesShown(r)
         const {run, job, out} = jobOf(r, p)
         return {
             run: runView(r, run),
@@ -653,7 +656,7 @@ kit => {
         }
         return bytes
     }
-    /* A repository whose pipelines are off has no runs to show: its runs' logs and uploads are Not Found. */
+    /* A repository whose pipelines are off has no runs to show: its runs' jobs, logs and uploads are Not Found. */
     function pipelinesShown(r) {
         if (r.repo.pipelinesEnabled !== "Y") missing()
     }
