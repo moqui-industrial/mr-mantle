@@ -23,6 +23,7 @@ const salesOrders = ec.resource.script("component://mr-mantle/service/mantle/ord
 const changes = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderChanges.js")
 const orderChangeRules = () => ec.resource.script("component://mr-mantle/service/mantle/order/SalesOrderChanges.js")
 const quotes = () => ec.resource.script("component://mr-mantle/service/mantle/order/SalesQuotes.js")
+const approvedOrders = () => ec.resource.script("component://mr-mantle/service/mantle/order/ApprovedOrders.js")
 const orderNotes = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderNotes.js")
 const paymentRuns = () => ec.resource.script("component://mr-mantle/service/mantle/account/PaymentRuns.js")
 const gatewaySends = () => ec.resource.script("component://mr-mantle/service/mantle/account/GatewaySends.js")
@@ -327,8 +328,8 @@ function lineOf(edit, orderItemSeqId, orderPartSeqId) {
     refuse(linesRefusal(edit.facts, part))
     return {line: edit.facts.lines.get(String(item.orderItemSeqId)), part}
 }
-// The end of an edit. A commercial one moves the revision when its writes did not, and checks the credit of each part placed or
-// processing, or that a hold returns to that, whose total rose.
+// The end of an edit. A commercial one moves the revision when its writes did not, checks the credit of each part placed or
+// processing, or that a hold returns to that, whose total rose, and makes its editor one of those who may not approve the order.
 function finish(edit, commercial, extra) {
     const {orderId} = edit
     let order = one(ORDER, {orderId})
@@ -347,6 +348,7 @@ function finish(edit, commercial, extra) {
                     forEdit: true
                 })
         order = one(ORDER, {orderId})
+        approvedOrders().recordAuthor(order, after.parts)
     }
     return Object.assign({orderId, orderRevision: salesOrders.revisionOf(order), statusId: order.statusId}, extra)
 }

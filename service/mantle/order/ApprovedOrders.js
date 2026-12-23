@@ -55,7 +55,13 @@ function requireChange(orderId) {
             "ORDER_APPROVED",
             "Order " + orderId + " is approved: change it by a revision or an order change, or take it back to Placed first"
         )
-    if (["OrderPlaced", "OrderHold"].includes(order.statusId)) approvals().contribute(ORDER, orderId, {revision: order.orderRevision ?? 1})
+    recordAuthor(order, parts)
+}
+// Who changed an order that waits for its approval, placed or on hold, is one of those who wrote it: its approval does not take them
+// as its approver. For the change here, and for the services that check it themselves (SalesOrderEdits.js).
+function recordAuthor(order, parts) {
+    if (["OrderPlaced", "OrderHold"].includes(order.statusId) && gated(parts))
+        approvals().contribute(ORDER, order.orderId, {revision: order.orderRevision ?? 1})
 }
 // Whether an update of a sales part that waits for an approval, or has it, changed how it is handled only, or the customer's
 // reference: no commercial change, so its approval stands (handle#OrderPartChange; original: the part before the update)
@@ -79,4 +85,4 @@ function purchaseStands(order, organizationPartyId) {
     return !latest || (latest.statusId === "ApvApproved" && latest.recordRevision === String(order.orderRevision ?? 1))
 }
 
-;({ASSIGNMENT_ROLES, HANDLING, gated, requireChange, handlingOnly, purchaseStands})
+;({ASSIGNMENT_ROLES, HANDLING, gated, requireChange, recordAuthor, handlingOnly, purchaseStands})

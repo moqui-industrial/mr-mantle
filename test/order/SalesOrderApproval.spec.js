@@ -342,7 +342,7 @@ feature(
             })
             // no self-approval (Sales P11 review): an approver who owns, entered and placed the order may not decide its rule
             const ownerApprover = system(() =>
-                user("ownerapprover", [f.orgA], ["SALES_VIEW", "SALES_ORDER_EDIT", "SALES_ORDER_APPROVE"])
+                user("ownerapprover", [f.orgA], ["SALES_VIEW", "SALES_TEAM_VIEW", "SALES_ORDER_EDIT", "SALES_ORDER_APPROVE"])
             )
             const own = as(ownerApprover, orders + "create#SalesOrder", {
                 organizationPartyId: f.orgA,
@@ -357,6 +357,31 @@ feature(
             as(ownerApprover, orders + "place#SalesOrder", {orderId: own, orderRevision: revision(own)})
             const self = as(ownerApprover, orders + "approve#SalesOrder", {orderId: own, orderRevision: revision(own)}).refused
             const selfStatus = status(own)
+            // nor one who took a line off an order another person placed: the change is kept with the order, for every rule
+            const changed = placedOrder(f.orgA, f.accounts.a)
+            as(users.seller, orders + "store#SalesOrderLine", {
+                orderId: changed,
+                orderRevision: revision(changed),
+                productId: f.product,
+                quantity: 2,
+                itemDescription: "Spare"
+            })
+            const edited = as(ownerApprover, orders + "delete#SalesOrderLine", {
+                orderId: changed,
+                orderRevision: revision(changed),
+                orderItemSeqId: "02"
+            })
+            const changers = system(() =>
+                Array.from(ec.entity.find("mantle.approval.ApprovalContributor").condition("recordId", changed).list())
+            ).map(row => row.userId)
+            const changer = as(ownerApprover, orders + "approve#SalesOrder", {
+                orderId: changed,
+                orderRevision: revision(changed)
+            }).refused
+            const notChanger = as(users.salesApprover, orders + "approve#SalesOrder", {
+                orderId: changed,
+                orderRevision: revision(changed)
+            })
             // Sales P12 (the user's call of Nov 14): the approver keeps read-only sight of the order they decided once approved, not
             // of the organization's other approved orders (the first feature's, approved with no decision of theirs)
             const decided = as(users.salesApprover, orders + "get#SalesOrder", {orderId: store})
@@ -385,6 +410,10 @@ feature(
                 storeStatus: status(store),
                 self,
                 selfStatus,
+                edited,
+                byOwner: changers.includes(ownerApprover),
+                changer,
+                notChanger,
                 decided,
                 undecided,
                 listed,
@@ -406,6 +435,10 @@ feature(
             storeStatus,
             self,
             selfStatus,
+            edited,
+            byOwner,
+            changer,
+            notChanger,
             decided,
             undecided,
             listed,
@@ -428,6 +461,8 @@ feature(
             second.refused == "" && second.outcome == "approved"
             offWarnings.length == 0 && offStatus == "OrderApproved"
             self.includes("SELF_APPROVAL") && selfStatus == "OrderPlaced"
+            edited.refused == "" && byOwner && changer.includes("SELF_APPROVAL")
+            notChanger.refused == "" && notChanger.outcome == "approved"
             decided.orderFound && decided.order.approverOnly == true && decided.can.cancelRemainder == false
             gatedStatus == "OrderApproved" && undecided.orderFound == false
             listed.includes(store) && !listed.includes(f.gated)
