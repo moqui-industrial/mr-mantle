@@ -1684,7 +1684,8 @@ General Order Placement and eCommerce Usage
             only that part, and one cancelled or completed on hold stays so. stillHeld: another reason is open. Needs the
             permission the reason's type names (enumCode), or for a Manual reason the approver of its part's side
             (SALES_ORDER_APPROVE in a sales scope that covers the seller on a sales part, PURCHASE_ORDER_APPROVE on a purchase
-            part), or for a Change reason a person placed on a purchase part PURCHASE_HOLD_RELEASE (not a purchase revision's,
+            part) or the order desk (SALES_ORDER_EDIT with ORDER_CHANGE_APPLY) on a sales order it may edit, one not approved
+            before the hold, or for a Change reason a person placed on a purchase part PURCHASE_HOLD_RELEASE (not a purchase revision's,
             which its approval or cancel releases); refuses a released reason (HOLD_ALREADY_RELEASED)
             and a release without a comment. The order's organization (impl-sales P11, Customer Service F78, F12): a Manual,
             Change, Purchase or Payment reason is released only by a user who works for the order's organization (HOLD_UNAVAILABLE

@@ -947,6 +947,7 @@ function requireForecast(userScope, salesForecastId) {
     requireOrder,
     // the order desk: only for the verbs that take and change an order and the order record
     deskScope,
+    deskOrderOf,
     editableOrderOf,
     requireEditableOrder,
     requireDeskAccount,

@@ -624,8 +624,8 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="release" noun="SalesOrderHold" allow-remote="false">
         <description>Release a Manual or a Change hold of an order the caller sees in Sales or changes at the order desk with a comment,
-            through release#OrderHold (the
-            type's permission, the order's organization; the order returns where it was once no other hold is open). Another
+            through release#OrderHold (the type's permission, or for a Manual hold of an order not approved yet the order
+            desk's; the order's organization; the order returns where it was once no other hold is open). Another
             type's hold is its owner's (HOLD_TYPE_DENIED); another organization's hold, or one of an order the caller does not see,
             answers as missing (HOLD_UNAVAILABLE).</description>
         <in-parameters>

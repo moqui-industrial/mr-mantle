@@ -8,6 +8,12 @@ const lib = ec.resource.script("component://mr-mantle/test/order/SalesOrderEditF
 const {S, O, since, find, one, rows, n, code, user, run, orderOf, partOf, itemOf, revisionOf, reserved, hold, release} = lib
 const fx = lib.fixtures("SOE")
 const {org, customer, otherCustomer, productA, productB, state, salesOrder, edit} = fx
+// A person's release of a hold, in Sales or at the desk, or with O the one every app's release goes through.
+const releaseAs = (username, orderHoldReasonId, services = S) =>
+    run(username, services + (services === S ? "release#SalesOrderHold" : "release#OrderHold"), {
+        orderHoldReasonId,
+        releaseComment: "Spec"
+    })
 // Two calls at the same moment, each {username, service, parameters} in a transaction of its own: their error texts, "" for none. A
 // third thread holds the order's row until both wait, the second begun once the first does, so who holds what when the row is let
 // go is the same in every run. Each marks its connection by an advisory lock, as other work on the order may wait for the row too.
@@ -193,6 +199,7 @@ feature("a processing order takes edits; an approved one takes none, on hold too
         const approved = refusedAll(directEdits.slice(0, 2))
         const orderHoldReasonId = hold(orderId)
         const held = refusedAll(directEdits)
+        const deskRelease = code(releaseAs(state.desk, orderHoldReasonId))
         const salesRemainder = code(edit("cancel#SalesOrderRemainder", orderId, {}, state.sales))
         const record = run(state.sales, "mantle.order.OrderRecordServices.get#OrderRecord", {orderId})
         const proposed = run(state.agent, "mantle.order.OrderChangeServices.propose#OrderChange", {
@@ -213,6 +220,7 @@ feature("a processing order takes edits; an approved one takes none, on hold too
             processing,
             approved,
             held,
+            deskRelease,
             salesRemainder,
             record,
             proposed,
@@ -226,6 +234,7 @@ feature("a processing order takes edits; an approved one takes none, on hold too
         r.processing.statusId === "OrderProcessing"
         r.approved.every(value => value === "ORDER_APPROVED")
         r.held.every(value => value === "ORDER_APPROVED")
+        r.deskRelease === "PERMISSION_DENIED"
         r.salesRemainder === "ORDER_APPROVED"
         r.record.order.statusId === "OrderHold"
         r.record.can.edit.reason.includes("was approved before its hold; propose a change")
@@ -242,7 +251,7 @@ feature("a processing order takes edits; an approved one takes none, on hold too
     }
 })
 
-feature("an order held before its approval takes edits and goes back to Placed; its remainder is what its lines still ask for", {
+feature("an order held before its approval takes edits and goes back to Placed as the desk releases it; what its remainder is", {
     when() {
         const orderId = salesOrder([[productA, 7, 5]])
         call(O + "cancel#OrderItem", {orderId, orderItemSeqId: "01", cancelQuantity: 4})
@@ -254,7 +263,17 @@ feature("an order held before its approval takes edits and goes back to Placed; 
         const unknownUnit = code(edit("store#SalesOrderLine", orderId, {orderItemSeqId: "01", quantityUomId: "SOE_NONE"}))
         const unit = edit("store#SalesOrderLine", orderId, {orderItemSeqId: "01", quantityUomId: "OTH_A"})
         const item = itemOf(orderId, "01")
-        release(orderHoldReasonId)
+        // the desk releases a Manual hold of an order it may edit, and no other type's; who only sells it or is not its desk does not
+        const others = ["OhtCredit", "OhtPayment"].map(holdTypeEnumId =>
+            releaseAs(state.desk, call("create#mantle.order.OrderHoldReason", {orderId, holdTypeEnumId}).orderHoldReasonId, O)
+        )
+        const refused = others.concat([state.sales, state.outsider, state.agent].map(name => releaseAs(name, orderHoldReasonId)))
+        for (const holdTypeEnumId of ["OhtCredit", "OhtPayment"])
+            find("mantle.order.OrderHoldReason", {orderId, holdTypeEnumId}).deleteAll()
+        const releaser = username =>
+            run(username, "mantle.order.OrderRecordServices.get#OrderRecord", {orderId}).holds[0].releaserText
+        const releaserText = releaser(state.sales)
+        const deskRelease = releaseAs(state.desk, orderHoldReasonId)
         const released = orderOf(orderId).statusId
         hold(orderId)
         const remainder = edit("cancel#SalesOrderRemainder", orderId)
@@ -263,6 +282,9 @@ feature("an order held before its approval takes edits and goes back to Placed; 
             unknownUnit,
             unit,
             item,
+            refused: refused.map(code),
+            releaserText,
+            deskRelease,
             released,
             remainder,
             left: itemOf(orderId, "01"),
@@ -278,6 +300,9 @@ feature("an order held before its approval takes edits and goes back to Placed; 
         n(r.item.quantity) === 3
         n(r.item.unitAmount) === 70
         r.item.priceSource !== "manual"
+        r.refused == ["PERMISSION_DENIED", "PERMISSION_DENIED", "PERMISSION_DENIED", "HOLD_UNAVAILABLE", "HOLD_UNAVAILABLE"]
+        r.releaserText === "An order approver or the order desk releases it"
+        r.deskRelease.error === ""
         r.released === "OrderPlaced"
         r.remainder.error === ""
         r.remainder.cancelledCount === 1

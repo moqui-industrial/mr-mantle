@@ -435,10 +435,23 @@ function partRow(facts, part, names, audience, children, order) {
 }
 
 // ===== holds, approval =====
+// Who releases a hold, for a reader who may not (PurchaseOrders.js releaseAllowed): of the type as they see it.
+function releaserText(facts, holdTypeEnumId) {
+    const approved = refusals.order(facts)?.code === "ORDER_APPROVED"
+    const texts = {
+        OhtManual: approved ? L("An order approver releases it") : L("An order approver or the order desk releases it"),
+        OhtChange: L("The order desk or who applies changes in Sales releases it"),
+        OhtCredit: L("A credit approver in Accounting releases it"),
+        OhtPayment: L("A payment operator in Accounting releases it"),
+        OhtPurchase: L("A buyer releases it")
+    }
+    return texts[holdTypeEnumId] || L("Whoever is responsible for the hold releases it")
+}
 function holdRows(facts, names, audience, so) {
     return orderFacts.openHolds(facts).map(row => {
         const seen = row.holdTypeEnumId !== "OhtCredit" || audience.credit
         const sales = salesOrders.salesHolds.includes(row.holdTypeEnumId)
+        const release = can(!!so && sales && holdRules().releaseAllowed(row))
         return {
             orderHoldReasonId: row.orderHoldReasonId,
             orderPartSeqId: row.orderPartSeqId || null,
@@ -447,7 +460,8 @@ function holdRows(facts, names, audience, so) {
             comment: seen ? row.holdComment || "" : withheld(),
             placedText: dateText(row.placedDate),
             placedByName: names.users.get(row.placedByUserId) || "",
-            can: {release: can(!!so && sales && holdRules().releaseAllowed(row))}
+            releaserText: release.allowed ? "" : releaserText(facts, seen ? row.holdTypeEnumId : null),
+            can: {release}
         }
     })
 }
