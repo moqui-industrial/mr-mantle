@@ -101,6 +101,25 @@ function mantleBeneath() {
 function personCall() {
     return !!ec.user.userId && !mantleBeneath()
 }
+// body() in a scope of a user's login (ec.artifactExecution.runAsLogin): for work on another user's behalf in a person's
+// request or a job, whose own sign-in is not touched. refused() is what it answers when there is no such user or they cannot
+// sign in now (disabled, terminated, a password change owed); an error of body is thrown as it is. Authorization is on there
+// and nothing is inherited from the caller: body turns it off (until the scope ends) where the caller's checks cover it.
+// body is under no service there: a service it calls may begin a system scope (runAsSystem), body itself may not.
+function inLogin(userId, body, refused) {
+    const account = userId ? one("moqui.security.UserAccount", {userId}) : null
+    let signedIn = false
+    if (account)
+        try {
+            return ec.artifactExecution.runAsLogin(account.username, () => {
+                signedIn = true
+                return body()
+            })
+        } catch (error) {
+            if (signedIn || error.moquiErrorKind !== "AuthenticationRequired") throw error
+        }
+    return refused()
+}
 // A refusal a caller tests by its code: the message starts with the code (callers read "CODE: message" from a service's
 // errors) and error.reason holds it. It is marked a refusal (moquiRefusal), not a fault, so a web answer with it is a 4xx
 // a client does not retry (mr-moqui MD5-5), and it has no moquiErrorKind of its own: a catch that maps a refusal without
@@ -497,6 +516,7 @@ function previous(op) {
     hash,
     mantleBeneath,
     personCall,
+    inLogin,
     denied,
     reasonCode,
     check,
