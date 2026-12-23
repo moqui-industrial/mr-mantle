@@ -38,7 +38,7 @@ function errorOf(name, params) {
 }
 // run as one of the spec's users (authz stays disabled, so only the services' own conditions apply)
 function as(first, run) {
-    login(`mb.${first.toLowerCase()}`, "moqui1!!")
+    login(`mb.${first.toLowerCase()}`, "Lantern-quartz-41!")
     try { return run() } finally { login("john.doe") }
 }
 const asCall = (first, name, params) => as(first, () => call(name, params || {}))
@@ -64,7 +64,7 @@ feature("seven users", {
             const username = `mb.${first.toLowerCase()}`
             party[first] = call("mantle.party.PartyServices.create#Person", { firstName: first, lastName: "Mailbox" }).partyId
             call("mantle.party.PartyServices.create#PartyUserAccount", { partyId: party[first], emailAddress: `${username}@example.com`,
-                    username, newPassword: "moqui1!!", newPasswordVerify: "moqui1!!" })
+                    username, newPassword: "Lantern-quartz-41!", newPasswordVerify: "Lantern-quartz-41!" })
             const user = ec.entity.find('moqui.security.UserAccount').condition('username', username).one()
             call('create#moqui.security.UserGroupMember', {userId:user.userId, userGroupId:'MBX_INTERNAL', fromDate:effectiveTime - minute})
         }
@@ -482,7 +482,7 @@ feature('ALL_USERS-only mailbox members and mentions use markers in an unbound m
     when(){
         at(45)
         party.Public=call('mantle.party.PartyServices.create#Person',{firstName:'Public',lastName:'Mailbox'}).partyId
-        call('mantle.party.PartyServices.create#PartyUserAccount',{partyId:party.Public,username:'mb.public',emailAddress:'mb.public@example.test',newPassword:'moqui1!!',newPasswordVerify:'moqui1!!'})
+        call('mantle.party.PartyServices.create#PartyUserAccount',{partyId:party.Public,username:'mb.public',emailAddress:'mb.public@example.test',newPassword:'Lantern-quartz-41!',newPasswordVerify:'Lantern-quartz-41!'})
         const listId=asCall('Olga',`${LISTS}.create#ContactList`,{contactListTypeEnumId:'MAILBOX',contactListName:'Public marker test',isPublic:'Y',memberPartyIdList:[party.Public]}).contactListId
         const postId=post('Olga',{contactListId:listId,subject:'Public recipient state',body:'One marker per topic',mentionPartyIdList:[party.Public]})
         const before=rowCount(postId,party.Public)

@@ -572,6 +572,76 @@ feature("a cancel releases the unsourced demand and its commitment, and names th
     }
 })
 
+feature("the general request services file, name, submit and cancel a purchase request for its requester; its approval is its approvers'", {
+    when() {
+        // the services granted to both, as an app grants them
+        const authz = prefix + "_UPDATE"
+        call("create#moqui.security.ArtifactGroup", {artifactGroupId: authz, description: "Spec request update"})
+        for (const name of ["create#Request", "update#Request"])
+            call("create#moqui.security.ArtifactGroupMember", {
+                artifactGroupId: authz,
+                artifactName: R + name,
+                artifactTypeEnumId: "AT_SERVICE",
+                inheritAuthz: "Y"
+            })
+        for (const userGroupId of [state.requester, state.approver])
+            call("create#moqui.security.ArtifactAuthz", {
+                userGroupId,
+                artifactGroupId: authz,
+                authzTypeEnumId: "AUTHZT_ALWAYS",
+                authzActionEnumId: "AUTHZA_ALL"
+            })
+        const requestId = run(state.requester, R + "create#PurchaseRequest", {organizationPartyId: org, requestName: "Parts"}).requestId
+        const ask = (user, name, fields) => {
+            login(user)
+            ec.artifactExecution.enableAuthz()
+            try {
+                ec.service.sync().name(R + name).parameters(fields).call()
+                return ec.message.hasError() ? ec.message.getErrorsString() : ""
+            } catch (error) {
+                return String(error.message || error)
+            } finally {
+                ec.message.clearErrors()
+                login("john.doe")
+                ec.artifactExecution.disableAuthz()
+            }
+        }
+        const update = (user, fields) => ask(user, "update#Request", Object.assign({requestId}, fields))
+        const file = (user, requestName, statusId) =>
+            ask(user, "create#Request", {requestTypeEnumId: "RqtPurchase", organizationPartyId: org, requestName, statusId})
+        const filed = [
+            file(state.requester, "Toner", "ReqSubmitted"),
+            file(state.requester, "Toner in progress", "ReqInProgress"),
+            file(state.approver, "Paper in progress", "ReqInProgress")
+        ]
+        const filedStatuses = ["Toner", "Toner in progress", "Paper in progress"].map(
+            requestName => one(REQUEST, {requestName, organizationPartyId: org})?.statusId || "none"
+        )
+        const named = update(state.requester, {requestName: "Spare parts", statusId: "ReqSubmitted"})
+        const started = update(state.requester, {statusId: "ReqInProgress"})
+        const row = one(REQUEST, {requestId})
+        const approved = update(state.approver, {statusId: "ReqInProgress"})
+        const approvedStatus = statusOf(requestId)
+        const cancelled = update(state.requester, {statusId: "ReqCancelled"})
+        return {filed, filedStatuses, named, started, row, approved, approvedStatus, cancelled, status: statusOf(requestId)}
+    },
+    then(r) {
+        r.filed[0] == ""
+        r.filed[1].includes("is approved by those who approve requests of its type")
+        r.filed[2] == ""
+        r.filedStatuses == ["ReqSubmitted", "none", "ReqInProgress"]
+        r.named == ""
+        r.started.includes("is approved by those who approve requests of its type")
+        r.row.requestName == "Spare parts"
+        r.row.statusId == "ReqSubmitted"
+        r.row.filedByPartyId == state.requester
+        r.approved == ""
+        r.approvedStatus == "ReqInProgress"
+        r.cancelled == ""
+        r.status == "ReqCancelled"
+    }
+})
+
 feature(
     "a project's work item linked to a purchase request completes and the request stays in progress, while a Purchase-type project request with no organization completes (CX-REQUEST)",
     {

@@ -431,7 +431,7 @@ function personalOf(partyId, hr) {
             partyIdentificationId: row.partyIdentificationId,
             partyIdTypeEnumId: row.partyIdTypeEnumId,
             typeText: types[row.partyIdTypeEnumId] || row.partyIdTypeEnumId,
-            valueText: row.idValue ? "•••• " + String(row.idValue).slice(-4) : "",
+            valueText: lib.masked(row.idValue),
             issuedBy: row.issuedBy || "",
             expireDateText: row.expireDate ? lib.calendarDateText(row.expireDate) : ""
         }))

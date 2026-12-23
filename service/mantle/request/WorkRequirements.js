@@ -11,7 +11,9 @@
 //   PRODUCTION_SUPERVISE, QUALITY_INSPECT or QUALITY_VERIFY, in the user's organizations (FacilityScope.js); met by a production
 //   run of the requirement's organization (Production.js runOf).
 // - a project (rootWorkEffortId): Projects' access (get#ProjectAccess, get#TaskAccess with app projects). Read by those who see
-//   the project; changed by those who work in it (canUpdate); met by a work item of the project the user may change.
+//   the project, but not by its client's contacts, whom a requirement and its work are not shared with; changed by those who
+//   work in it (canUpdate); met by a work item of the project the user may change. A linked work item the reader may not open
+//   (a restricted or confidential one) is only counted (hiddenWorkCount).
 //
 // The requirement's status follows its work (settle): when every linked work effort is done (Complete or Closed; a Cancelled
 // one counts as neither, and at least one must be done) an Approved or Ordered requirement is Fulfilled, and a Fulfilled one
@@ -136,6 +138,7 @@ const kinds = {
         read(rootWorkEffortId) {
             const found = projectAccess(rootWorkEffortId)
             if (!found.canView) unavailable("Project", rootWorkEffortId)
+            if (found.isClient) denied("PERMISSION_DENIED", "A project's requirements are its team's")
             return found.project.organizationPartyId || found.project.ownerPartyId || null
         },
         write(rootWorkEffortId) {
@@ -330,6 +333,24 @@ function defaultTypeOf(kind, work) {
     )
 }
 const workStatus = (kind, statusId) => (kind === "equipment" ? maintenance.workStatusText(statusId) : statusText(statusId))
+// Whether the reader may see a work item of a project, for many of them: the rule of a find of tasks (get#VisibleProjectInfo)
+// decides most, and get#TaskAccess, which reads each one's own parties and shares, the rest.
+function workItemShown() {
+    const info = call("mantle.work.ProjectServices.get#VisibleProjectInfo", {}) || {}
+    const ids = name => new Set(Array.from(info[name] || []).map(String))
+    const projects = ids("visibleProjectIds"),
+        managed = ids("managedProjectIds"),
+        own = ids("restrictedItemIds"),
+        hidden = ids("hiddenItemIds")
+    return ({workEffortId, rootWorkEffortId, visibilityEnumId}) =>
+        !hidden.has(workEffortId) &&
+        (!!info.allProjects ||
+            (projects.has(rootWorkEffortId) &&
+                (!["WevRestricted", "WevConfidential"].includes(visibilityEnumId) ||
+                    managed.has(rootWorkEffortId) ||
+                    own.has(workEffortId))) ||
+            taskAccess(workEffortId).visible === true)
+}
 // The rows of requirements with their links, names and texts, in one read of each kind of record.
 function requirementRows(requirements, kind, forWorkEffortId) {
     const ids = requirements.map(row => row.requirementId)
@@ -338,6 +359,8 @@ function requirementRows(requirements, kind, forWorkEffortId) {
     const works = {}
     if (workIds.length)
         for (const row of find(WORK).condition("workEffortId", "in", workIds).list()) works[row.workEffortId] = row
+    const shown = kind === "project" && workIds.length ? workItemShown() : () => true
+    const hiddenIds = new Set(workIds.filter(id => works[id] && !shown(works[id])))
     const assetIds = requirements.map(row => row.assetId).filter(Boolean)
     const assets = {}
     if (assetIds.length) for (const row of find(ASSET).condition("assetId", "in", assetIds).list()) assets[row.assetId] = row
@@ -346,7 +369,9 @@ function requirementRows(requirements, kind, forWorkEffortId) {
     if (productIds.length)
         for (const row of find(PRODUCT).condition("productId", "in", productIds).list()) products[row.productId] = row
     return requirements.map(requirement => {
-        const own = links.filter(row => row.requirementId === requirement.requirementId)
+        const linked = links.filter(row => row.requirementId === requirement.requirementId)
+        const own = linked.filter(row => !hiddenIds.has(row.workEffortId))
+        const hiddenWorkCount = linked.length - own.length
         const linkRows = own.map(row => {
             const work = works[row.workEffortId]
             return {
@@ -378,8 +403,10 @@ function requirementRows(requirements, kind, forWorkEffortId) {
             productName: product ? product.productName || product.productId : "",
             rootWorkEffortId: requirement.rootWorkEffortId || null,
             linkList: linkRows,
+            hiddenWorkCount,
             workText: linkRows
                 .map(row => row.workEffortName + " (" + row.fulfillmentTypeText + ", " + row.statusText + ")")
+                .concat(hiddenWorkCount ? [hiddenWorkCount + (linkRows.length ? " more" : "") + " not shown to you"] : [])
                 .join("; "),
             doneCount: linkRows.filter(row => row.done).length,
             fulfillmentTypeEnumId: forThis?.fulfillmentTypeEnumId || null,

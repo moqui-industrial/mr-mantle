@@ -51,7 +51,7 @@ function errorOf(name, params) {
 // run as one of the spec's users (authz stays disabled, so only the services' own conditions apply)
 function as(first, run) {
     if (first === "Dan") ec.user.internalLoginUser("ibx.dan")
-    else login(`ibx.${first.toLowerCase()}`, "moqui1!!")
+    else login(`ibx.${first.toLowerCase()}`, "Lantern-quartz-41!")
     try { return run() } finally { login("john.doe") }
 }
 const inbox = (params) => call(`${COMM}.find#InboxThreads`, params || {})
@@ -94,7 +94,7 @@ feature("users, parties with email addresses, personal contacts, mail accounts a
             const username = `ibx.${first.toLowerCase()}`
             party[first] = call("mantle.party.PartyServices.create#Person", { firstName: first, lastName: "Inboxer" }).partyId
             user[first] = call("mantle.party.PartyServices.create#PartyUserAccount", { partyId: party[first], emailAddress: `${username}@ibx.example.com`,
-                    username, newPassword: "moqui1!!", newPasswordVerify: "moqui1!!" }).userId
+                    username, newPassword: "Lantern-quartz-41!", newPasswordVerify: "Lantern-quartz-41!" }).userId
         }
         // staff: a user in a group besides ALL_USERS is internal (mantle.forum.ForumInternalAccount), so a mailbox's
         // posts reach their Inbox; a user in no group is a public account, which takes them as topic markers

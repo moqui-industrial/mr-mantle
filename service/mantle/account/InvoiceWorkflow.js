@@ -48,6 +48,34 @@ function legacyEdit(p) {
     if (p.lastUpdatedStamp != null) lib.revision(one(I, {invoiceId: p.invoiceId}), p.lastUpdatedStamp)
     if (!p.closed && (person || !p.personOnly) && livePosting(p.invoiceId))
         denied("INVOICE_POSTED", "Invoice " + p.invoiceId + " is posted; correct it with a linked credit")
+    // a person's edit of a draft: they are its contributor, as the draft stores' (recordChange)
+    if (person && !p.closed) recordChange(p)
+    return {}
+}
+// create#Invoice as a person calls it: the side's edit permission in an organization the user works in, the books' one.
+function creation(p) {
+    if (!lib.entityLib.personCall()) return {}
+    lib.organization(p.organizationPartyId, p.receivable ? "RECEIVABLE_EDIT" : "PAYABLE_EDIT")
+    return serviceKept(p)
+}
+// What a person's create#Invoice and update#Invoice do not set: the prompt discount's mark (create#InvoiceCreditMemo), the
+// rate of the posting, an opening setup's run and a pay run's origin, which Mantle's services keep and its rules read; and on
+// a change the invoice a credit is of (creditNeedsApprover). A value equal to the stored one passes: a form may send it back.
+const keptFields = [
+    "workflowSourceKey",
+    "exchangeRate",
+    "exchangeRateDate",
+    "exchangeRateSource",
+    "exchangeRateToUomId",
+    "openingSetupRunId",
+    "payrollOrigin"
+]
+function serviceKept(p) {
+    if (!lib.entityLib.personCall()) return {}
+    const stored = p.invoiceId ? one(I, {invoiceId: p.invoiceId}) : null
+    for (const field of stored ? [...keptFields, "creditForInvoiceId"] : keptFields)
+        if (field in p.fields && String(p.fields[field] ?? "") !== String(stored?.[field] ?? ""))
+            denied("FIELD_NOT_EDITABLE", "Accounting keeps " + field + " of an invoice; it is not edited")
     return {}
 }
 // The status asked of an invoice made from an order part or a shipment (create#EntireOrderPartInvoice,
@@ -368,11 +396,13 @@ function approveByPayer(p) {
 // an approver (approve: INVOICE_APPROVE, never its drafter or a changer), unless it is a return's credit (its
 // ReturnItemBilling rows: the return settlement's own rules), a prompt-payment discount PaymentTerms confirmed (its source key,
 // set by create#InvoiceCreditMemo; a line's item type is no proof, the clerk types it) or within the organization's write-off
-// tolerance, the credits it let through for the same invoice before counted.
+// tolerance, the credits it let through for the same invoice before counted. A customer credit that names no invoice clears
+// whichever it is applied to, so the same holds for it, with no tolerance.
 function creditNeedsApprover(scope) {
     const record = scope.record
-    if (!scope.receivable || !record.creditForInvoiceId) return false
+    if (!scope.receivable || !(record.creditForInvoiceId || record.invoiceTypeEnumId === "InvoiceCreditMemo")) return false
     if (find("mantle.order.return.ReturnItemBilling", {invoiceId: record.invoiceId}).count()) return false
+    if (!record.creditForInvoiceId) return true
     if (record.workflowSourceKey === lib.promptDiscountKey(record.creditForInvoiceId)) return false
     return !lib.writeOffTolerated(
         scope.organizationPartyId,
@@ -769,6 +799,16 @@ function creditLines(p) {
     })
     return {creditLineList}
 }
+// apply#InvoiceToInvoice as a person calls it (Edit Invoice, REST): the side's edit permission on both invoices in the user's
+// organization, and for a customer credit issued with no approver the approver's, as applyCredit asks it.
+function application(p) {
+    if (!lib.entityLib.personCall()) return {}
+    for (const invoiceId of [p.invoiceId, p.toInvoiceId]) {
+        const scope = lib.writeInvoice({invoiceId})
+        if (creditNeedsApprover(scope) && !scope.record.approvedByUserId) lib.requirePermission("INVOICE_APPROVE")
+    }
+    return {}
+}
 // Apply a linked credit to its invoice through apply#InvoiceToInvoice, under both invoices' locks: the same parties and
 // currency, both issued, the amount within both balances, and the period of the later document's date open.
 function applyCredit(p) {
@@ -1071,6 +1111,9 @@ function batch(p) {
 const operations = {
     scope,
     legacyEdit,
+    creation,
+    serviceKept,
+    application,
     requestedState,
     adjustment,
     adjustmentChange,

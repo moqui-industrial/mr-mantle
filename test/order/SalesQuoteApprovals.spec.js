@@ -854,3 +854,41 @@ feature(
         }
     }
 )
+
+feature("an order line keeps its calculated price, and an entered one who entered it, whichever service adds the line", {
+    when() {
+        login("john.doe")
+        const O = "mantle.order.OrderServices."
+        const run = (verb, parameters) => system(() => call(O + verb, parameters))
+        const {orderId, orderPartSeqId} = run("create#Order", {
+            vendorPartyId: orgA,
+            customerPartyId: accounts.a,
+            currencyUomId: "USD"
+        })
+        const add = unitAmount =>
+            run("create#OrderItem", {
+                orderId,
+                orderPartSeqId,
+                productId: product,
+                itemTypeEnumId: "ItemProduct",
+                quantity: 1,
+                unitAmount
+            })
+        const itemOf = out => one("mantle.order.OrderItem", {orderId, orderItemSeqId: out.orderItemSeqId})
+        const calculated = itemOf(add(null)),
+            entered = itemOf(add("90"))
+        run("update#OrderItem", {
+            orderId,
+            orderItemSeqId: calculated.orderItemSeqId,
+            itemDescription: "Renamed"
+        })
+        return {calculated, entered, renamed: itemOf(calculated), userId: ec.user.userId}
+    },
+    then({calculated, entered, renamed, userId}) {
+        toDecimal(calculated.unitAmount).toNumber() == 100 && toDecimal(calculated.calculatedUnitAmount).toNumber() == 100
+        !["manual", "free"].includes(calculated.priceSource)
+        renamed.itemDescription == "Renamed" && renamed.priceSource == calculated.priceSource
+        toDecimal(entered.unitAmount).toNumber() == 90 && toDecimal(entered.calculatedUnitAmount).toNumber() == 100
+        entered.priceSource == "manual" && entered.priceOverrideUserId == userId
+    }
+})

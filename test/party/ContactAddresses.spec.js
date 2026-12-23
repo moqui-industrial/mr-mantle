@@ -28,7 +28,7 @@ spec({
 })
 
 function as(username, run) {
-    login(username, "moqui1!!")
+    login(username, "Lantern-quartz-41!")
     try { return run() } finally { login("john.doe") }
 }
 // a party with an email address: a role, an owner, disabled, or an address that is no longer current, as asked
@@ -50,7 +50,7 @@ feature("two internal organizations, three users (two employees of one, one in a
         for (const [first, username, employed] of [["Alice", "cad.alice", true], ["Bob", "cad.bob", true], ["Carol", "cad.carol", false]]) {
             const partyId = call("mantle.party.PartyServices.create#Person", { firstName: first, lastName: "Mailer" }).partyId
             users[first] = call("mantle.party.PartyServices.create#PartyUserAccount", { partyId, emailAddress: `${username}@example.com`, username,
-                    newPassword: "moqui1!!", newPasswordVerify: "moqui1!!" }).userId
+                    newPassword: "Lantern-quartz-41!", newPasswordVerify: "Lantern-quartz-41!" }).userId
             if (employed) call("create#mantle.party.PartyRelationship", { relationshipTypeEnumId: "PrtEmployee", fromPartyId: partyId, fromRoleTypeId: "Employee",
                     toPartyId: orgId, toRoleTypeId: "OrgInternal", fromDate: effectiveTime - dayMillis })
         }

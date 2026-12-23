@@ -132,6 +132,7 @@ spec({
                 acquireCost: 5
             })
         user("agent", ["SUPPORT_CASE_EDIT"])
+        user("editor", ["SUPPORT_CASE_EDIT"])
         user("authorizer", ["RETURN_AUTHORIZE"])
         // a buyer: a supplier return's authorizer, refused a customer return's authorization
         user("buyer", ["SUPPLIER_RETURN_AUTHORIZE"])
@@ -501,7 +502,21 @@ feature("an exception: the reason the policy does not allow, approved through th
         // the return changes after the approval: it no longer holds, and the manager approves it again at its new revision
         svc("update#mantle.order.return.ReturnHeader", {returnId: submitted.returnId, customerReference: "Changed after"})
         const changed = run(users.authorizer, P + "authorize#Return", {operationKey: key(), returnId: submitted.returnId})
+        // who saves a line of the return is an author of it too, and as an approver leaves its exception to another
+        const edited = run(users.editor, P + "save#ReturnItem", {
+            returnId: submitted.returnId,
+            returnItemSeqId: items(submitted.returnId)[0].returnItemSeqId,
+            returnReasonEnumId: "RrsnDidNotWant"
+        })
         const revision = ec.resource.script("component://mr-mantle/service/mantle/order/ReturnPolicies.js").revisionOf(submitted.returnId)
+        const editorApproves = {userGroupId: users.editor, userPermissionId: "RETURN_EXCEPTION_APPROVE"}
+        svc("create#moqui.security.UserGroupPermission", {...editorApproves, fromDate: 0})
+        const byEditor = run(users.editor, P + "approve#ReturnException", {
+            recordEntityName: "mantle.order.return.ReturnHeader",
+            recordId: submitted.returnId,
+            message: {sourceRevision: revision}
+        })
+        ec.entity.find("moqui.security.UserGroupPermission").condition(editorApproves).disableAuthz().deleteAll()
         const approved = run(users.manager, P + "approve#ReturnException", {
             recordEntityName: "mantle.order.return.ReturnHeader",
             recordId: submitted.returnId,
@@ -521,6 +536,8 @@ feature("an exception: the reason the policy does not allow, approved through th
             selfRows,
             asked,
             changed,
+            edited,
+            byEditor,
             approved,
             authorized
         }
@@ -538,6 +555,8 @@ feature("an exception: the reason the policy does not allow, approved through th
         r.asked.exceptionText.length > 0
         code(r.again) == ""
         code(r.changed) == "EXCEPTION_REQUIRED"
+        r.edited.error == ""
+        code(r.byEditor) == "SELF_APPROVAL"
         submitted.outcome == "ExceptionRequired"
         submitted.exceptions.includes("REASON_NOT_ALLOWED")
         submitted.exceptionNotified == 1
@@ -923,3 +942,75 @@ feature(
         }
     }
 )
+
+feature("a returned charge's quantity is raised up to the charge billed", {
+    when() {
+        login("john.doe")
+        const O = "mantle.order.OrderServices."
+        const {orderId, orderPartSeqId} = svc(O + "create#Order", {vendorPartyId: org, customerPartyId: customer, facilityId: facility})
+        svc(O + "add#OrderProductQuantity", {orderId, orderPartSeqId, productId: productA, quantity: 1, unitAmount: 20})
+        const {orderItemSeqId} = svc(O + "create#OrderItem", {
+            orderId,
+            orderPartSeqId,
+            itemTypeEnumId: "ItemMiscCharge",
+            itemDescription: "Handling",
+            quantity: 2,
+            unitAmount: 5
+        })
+        svc(O + "place#Order", {orderId})
+        svc(O + "approve#Order", {orderId})
+        svc("mantle.shipment.ShipmentServices.ship#OrderPart", {orderId, orderPartSeqId})
+        const {returnId} = svc("mantle.order.ReturnServices.create#Return", {
+            vendorPartyId: org,
+            customerPartyId: customer,
+            facilityId: facility
+        })
+        const {returnItemSeqId} = svc("mantle.order.ReturnServices.add#OrderItemToReturn", {
+            returnId,
+            orderId,
+            orderItemSeqId,
+            returnQuantity: 1,
+            returnPrice: 5,
+            returnReasonEnumId: "RrsnDefective",
+            returnResponseEnumId: "RrspCredit"
+        })
+        svc("mantle.order.ReturnServices.update#ReturnItem", {returnId, returnItemSeqId, returnQuantity: 2})
+        const item = one("mantle.order.return.ReturnItem", {returnId, returnItemSeqId})
+        return {quantity: toDecimal(item.returnQuantity).toNumber(), price: toDecimal(item.returnPrice).toNumber()}
+    },
+    then({quantity, price}) {
+        quantity == 2 && price == 5
+    }
+})
+
+feature("a return item's price is the one billed when none is given, or a lower one", {
+    when() {
+        const orderId = sale([
+            [productA, 1, 20],
+            [productB, 1, 10]
+        ])
+        const returnId = svc("mantle.order.ReturnServices.create#Return", {
+            vendorPartyId: org,
+            customerPartyId: customer,
+            facilityId: facility
+        }).returnId
+        for (const [productId, returnPrice] of [
+            [productA, null],
+            [productB, "8"]
+        ])
+            svc("mantle.order.ReturnServices.add#OrderItemToReturn", {
+                returnId,
+                orderId,
+                orderItemSeqId: itemSeq(orderId, productId),
+                returnQuantity: 1,
+                returnPrice,
+                returnReasonEnumId: "RrsnDefective",
+                returnResponseEnumId: "RrspCredit"
+            })
+        return Object.fromEntries(items(returnId).map(row => [row.productId, toDecimal(row.returnPrice).toNumber()]))
+    },
+    then(prices) {
+        prices[productA] == 20
+        prices[productB] == 8
+    }
+})

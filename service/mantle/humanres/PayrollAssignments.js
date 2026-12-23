@@ -1200,7 +1200,7 @@ function paymentMethodsOf(partyId, at) {
         const bank = accounts[row.paymentMethodId]?.bankName || row.description || "Bank account"
         return {
             paymentMethodId: row.paymentMethodId,
-            referenceText: bank + (number ? " •••• " + number.slice(-4) : ""),
+            referenceText: bank + (number ? " " + lib.masked(number) : ""),
             bankName: accounts[row.paymentMethodId]?.bankName || "",
             payroll: row.purposeEnumId === "PmpPayroll",
             purposeText: row.purposeEnumId === "PmpPayroll" ? "Payroll" : "",

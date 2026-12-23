@@ -77,8 +77,8 @@ function person(key, organizations, username = null, relationshipTypeEnumId = "P
               partyId,
               emailAddress: username + "@example.com",
               username,
-              newPassword: "moqui1!!",
-              newPasswordVerify: "moqui1!!"
+              newPassword: "Lantern-quartz-41!",
+              newPasswordVerify: "Lantern-quartz-41!"
           }).userId
         : null
     return {partyId, userId, username}
@@ -344,6 +344,54 @@ feature(
         }
     }
 )
+
+feature("an operator's access end of a person whose access only a wider administrator gives names what stays open, and such an operator is told and ends it", {
+    when() {
+        const out = {}
+        // a bundle that the holders of ADMIN_ACCESS_MANAGE assign, and an operator who holds that permission too
+        group(prefix + "_APPADMIN", [])
+        call("create#moqui.security.CapabilityBundle", {
+            userGroupId: prefix + "_APPADMIN",
+            appName: "Spec",
+            description: "Spec app administrators",
+            delegablePermissionId: "ADMIN_ACCESS_MANAGE"
+        })
+        group(prefix + "_WIDER", ["ADMIN_IDENTITY_VIEW", "ADMIN_IDENTITY_MANAGE", "ADMIN_ACCESS_MANAGE"])
+        const wider = person("Wider", [state.orgA], "uprov.wider", "PrtAgent")
+        member(prefix + "_WIDER", wider.userId)
+        const leaver = person("Leaver", [state.orgA], "uprov.leaver")
+        member(prefix + "_APPADMIN", leaver.userId)
+        const ended = as(state.operator.username, S + "request#AccessEnd", {
+            employmentChangeId: change(leaver.partyId, state.orgA, "EckSeparation", state.operator.userId)
+        })
+        const stepRows = rows("mantle.party.UserLifecycleOperationStep", {userLifecycleOperationId: ended.operationId})
+        const memberships = stepRows.find(step => step.stepKind === "endMemberships")
+        out.first = [ended.error, ended.statusId, steps(ended.operationId)]
+        out.code = memberships.reasonCode
+        out.reason = memberships.reason
+        out.told = rows("moqui.security.user.NotificationMessageUser", {userId: wider.userId}).filter(row => {
+            const message = one("moqui.security.user.NotificationMessage", {notificationMessageId: row.notificationMessageId})
+            return (
+                message?.topic === "IdentityOperatorRequest" && String(message.messageJson || "").includes(ended.operationId)
+            )
+        }).length
+        const done = as(wider.username, S + "retry#LifecycleStep", {
+            operationId: ended.operationId,
+            stepSeqId: memberships.stepSeqId
+        })
+        out.done = [done.error, done.applied]
+        out.open = rows("moqui.security.UserGroupMember", {userId: leaver.userId}).filter(row => row.thruDate == null).length
+        return out
+    },
+    then(out) {
+        out.first.join("|") === "|UlopAttention|endRelationships:Done,revokeSessions:Failed,endMemberships:Failed"
+        out.code === "IDENTITY_PRIVILEGED"
+        out.reason.endsWith("the account keeps its memberships until someone who may act on the account runs this step again")
+        out.told === 1
+        out.done.join("|") === "|true"
+        out.open === 0
+    }
+})
 
 feature("withdrawing a scheduled separation restores only the memberships it shortened, with their original ends", {
     when() {

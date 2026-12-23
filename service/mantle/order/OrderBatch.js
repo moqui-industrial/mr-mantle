@@ -53,7 +53,11 @@ function requireEdit(orderId, parts) {
     for (const part of parts) {
         const permissions = editPermissions(part)
         if (!permissions.some(permission => ec.user.hasPermission(permission)))
-            denied("PERMISSION_DENIED", permissions.join(" or ") + " is required to change order " + orderId)
+            denied(
+                "PERMISSION_DENIED",
+                (permissions.join(" or ") || "The order edit permission of its organization") +
+                    " is required to " + (orderId ? "change order " + orderId : "make this order")
+            )
     }
 }
 // The open hold reasons of a part: its own, and the order's own (no part) only when the order has that one part, whose they
@@ -133,6 +137,7 @@ const operations = {
                 const out = call(PURCHASES + "place#PurchaseOrder", {orderId})
                 return {outcome: "placed", message: out.supplierResult === "Warn" ? plainText(out.supplierMessage) : ""}
             }
+            ec.resource.script("component://mr-mantle/service/mantle/order/Awards.js").requirePlaceable(orderId)
             call(SERVICES + "place#Order", {orderId, orderPartSeqId, requireInventory: false})
             return {outcome: "placed"}
         }

@@ -73,7 +73,7 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="mantle.work.WorkEffortServices.clone#WorkEffort" in-map="context" out-map="context"/>
             <if condition="copyParty &amp;&amp; !ec.message.hasError()"><script><![CDATA[
                 const count = ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').partiesLeftOut(baseWorkEffortId, workEffortId)
-                if (count) ec.message.addMessage(ec.resource.expand('${count} on ${baseWorkEffortId} are not on the copy: one of their own organization puts them on a project',
+                if (count) ec.message.addMessage(ec.resource.expand('${count} on ${baseWorkEffortId} are not on the copy: you may not put them on a project',
                         '', {count, baseWorkEffortId}), 'warning')
             ]]></script></if>
             <!-- the base's own settings come along (not its public form token, mail plus tag, docs space or Estimate milestone, which
@@ -687,13 +687,15 @@ along with this software (see the LICENSE.md file). If not, see
 
     <service verb="store" noun="ProjectSetting">
         <description>Sets a project's own value of a setting (a WorkEffortSettingType); an empty value removes the project's
-            row, so the organization's applies again (get#ProjectSettings).</description>
+            row, so the organization's applies again (get#ProjectSettings). A person sets them on a project they manage; a
+            milestone's are set by its own services.</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="settingTypeEnumId" required="true"/>
             <parameter name="settingValue" allow-html="any"/>
         </in-parameters>
         <actions>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireProject(workEffortId, 'change')"><return/></if>
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
             <if condition="ec.message.hasError()"><return/></if>
             <entity-find-one entity-name="moqui.basic.Enumeration" value-field="settingType" cache="true">
@@ -715,7 +717,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>A project's own lists and the records it uses (ProjectProfile): its modules, the work item and request types
             it offers, its intake mail account, triage assignee and default request type, its documentation space and its Estimate
             milestone. A field not given (or null) is kept; an empty one is cleared, so the organization's applies again where it
-            has one (get#ProjectSettings). A list is a list or comma text. Refused: a project that is not found or closed, and a
+            has one (get#ProjectSettings). A list is a list or comma text. By one who manages the project. Refused: a project that is not found or closed, and a
             party, type, space, account or milestone that is not one (the milestone: one of the project).</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
@@ -729,6 +731,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="estimateMilestoneId"/>
         </in-parameters>
         <actions>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireProject(workEffortId, 'change')"><return/></if>
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="{workEffortId:workEffortId}"/>
             <if condition="ec.message.hasError()"><return/></if>
             <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="workEffort"/>
@@ -1502,13 +1505,13 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <service verb="get" noun="ProjectParties">
+        <description>The people of a project for a drop-down, by a part of a name (term); with no project the search of parties. A
+            project the user does not see answers none (WorkAccess.js seenWork).</description>
         <in-parameters>
             <parameter name="rootWorkEffortId" default="workEffortId"/>
             <parameter name="workEffortId"/>
             <parameter name="term"/>
             <parameter name="roleTypeId"/>
-            <parameter name="searchIndexName" default-value="mantle"/>
-            <parameter name="searchPartyDocType" default-value="MantleParty"/>
             <parameter name="pageIndex" type="Integer" default="0"/>
             <parameter name="pageSize" type="Integer" default="20"/>
             <parameter name="addOptional" type="Boolean" default="true"/>
@@ -1523,6 +1526,7 @@ along with this software (see the LICENSE.md file). If not, see
                 </entity-find>
                 <set field="roleTypeId" from="projectRoleList.map((role) => role.roleTypeId).join(',')"/>
             </if>
+            <if condition="rootWorkEffortId &amp;&amp; !ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').seenWork([rootWorkEffortId]).size"><script>resultList = []</script><return/></if>
             <if condition="rootWorkEffortId"><then>
                 <entity-find entity-name="mantle.work.effort.WorkEffortAndPartyDetail" list="partyList" limit="20">
                     <date-filter/>
@@ -1562,7 +1566,7 @@ along with this software (see the LICENSE.md file). If not, see
                         let queryString = '(' + (term.includes('*') ? term : term.split(' ').map((word) => word + '* ').join('')) + ')'
                         if (roleTypeId) queryString += ' AND roles.roleTypeId:(' + roleTypeId.replace(/,/g, ' OR ') + ')'
                         queryString += ' AND (NOT disabled:Y)'
-                        partySearch = {queryString: queryString, indexName: searchIndexName, documentType: searchPartyDocType}
+                        partySearch = {queryString: queryString, indexName: 'mantle', documentType: 'MantleParty'}
 
                         // the organizations a party find is held to (SearchScope.js) and shared parties (_NA_), as a trusted
                         // filter, so it does not change scores and the user query cannot widen it
@@ -1586,12 +1590,14 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="get" noun="ProjectTeams">
+        <description>The teams of a project for a drop-down; none of a project the user does not see (WorkAccess.js seenWork).</description>
         <in-parameters>
             <parameter name="rootWorkEffortId" default="workEffortId"/>
             <parameter name="workEffortId"/>
         </in-parameters>
         <out-parameters><parameter name="resultList" type="List"><parameter name="result" type="Map"/></parameter></out-parameters>
         <actions>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').seenWork([rootWorkEffortId]).size"><script>resultList = []</script><return/></if>
             <entity-find entity-name="mantle.work.effort.WorkEffortAndPartyDetail" list="weapdList">
                 <date-filter/>
                 <econdition field-name="workEffortId" from="rootWorkEffortId"/>
@@ -1605,31 +1611,37 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="get" noun="ProjectTasks">
+        <description>The open tasks of a project for a drop-down, those the user sees (WorkAccess.js seenWork).</description>
         <in-parameters>
             <parameter name="rootWorkEffortId" default="workEffortId"/>
             <parameter name="workEffortId"/>
         </in-parameters>
         <out-parameters><parameter name="resultList" type="List"><parameter name="result" type="Map"/></parameter></out-parameters>
         <actions>
+            <if condition="!rootWorkEffortId"><script>resultList = []</script><return/></if>
             <entity-find entity-name="mantle.work.effort.WorkEffort" list="taskList">
                 <econdition field-name="rootWorkEffortId"/>
                 <econdition field-name="workEffortTypeEnumId" value="WetTask"/>
                 <econdition field-name="statusId" operator="not-in" value="WeClosed,WeCancelled"/>
                 <order-by field-name="workEffortId"/>
             </entity-find>
+            <set field="seenIds" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').seenWork(Array.from(taskList, (task) =&gt; task.workEffortId))"/>
             <script>
                 resultList = []
-                for (const task of taskList) resultList.push({workEffortId:task.workEffortId, taskLabel:ec.resource.expand('WorkEffortNameTemplate', '', task)})
+                for (const task of taskList) if (seenIds.has(task.workEffortId)) resultList.push({workEffortId:task.workEffortId, taskLabel:ec.resource.expand('WorkEffortNameTemplate', '', task)})
             </script>
         </actions>
     </service>
     <service verb="get" noun="ProjectMilestones">
+        <description>The milestones of a project for a drop-down; none of a project the user does not see (WorkAccess.js
+            seenWork).</description>
         <in-parameters>
             <parameter name="rootWorkEffortId" default="workEffortId"/>
             <parameter name="workEffortId"/>
         </in-parameters>
         <out-parameters><parameter name="resultList" type="List"><parameter name="result" type="Map"/></parameter></out-parameters>
         <actions>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').seenWork([rootWorkEffortId]).size"><script>resultList = []</script><return/></if>
             <entity-find entity-name="mantle.work.effort.WorkEffort" list="milestoneList">
                 <econdition field-name="rootWorkEffortId"/>
                 <econdition field-name="workEffortTypeEnumId" value="WetMilestone"/>
@@ -1897,7 +1909,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <service verb="generate" noun="ReleaseNotes">
         <description>A draft of a release's notes, markdown (design-projects.md §15 Release notes): the release's description,
-            then its done items (Complete or Closed) by type, Features (new features and enhancements), Fixes and Other, each
+            then its done items (Complete or Closed) that the user sees, by type, Features (new features and enhancements), Fixes and Other, each
             with its key and title in key order (openCount: how many are not done yet, which the notes leave out); then its merged
             merge requests (those linked to its items, WorkEffortGitMergeRequest), of the repositories the user may view. The
             notes have no title of their own: title is the version and the date (released, else planned).</description>
@@ -1914,7 +1926,8 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><script><![CDATA[
             notesText = ''; itemCount = 0; openCount = 0; mergeRequestCount = 0
             const release = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', workEffortId).one()
-            if (release == null || release.workEffortTypeEnumId !== 'WetRelease') { ec.message.addError(ec.resource.expand('Release ${workEffortId} not found', '', {workEffortId})); return }
+            const workAccess = ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js')
+            if (release == null || release.workEffortTypeEnumId !== 'WetRelease' || !workAccess.seenWork([workEffortId]).size) { ec.message.addError(ec.resource.expand('Release ${workEffortId} not found', '', {workEffortId})); return }
             const L = (text) => ec.l10n.localize(text)
             const toMillis = (value) => value == null || value === '' ? null : (/^-?\d+$/.test(String(value)) ? Number(String(value)) : Date.parse(String(value)))
             const dayOf = (value) => toMillis(value) == null ? '' : ec.l10n.format(String(toMillis(value)), 'yyyy-MM-dd')
@@ -1927,7 +1940,9 @@ along with this software (see the LICENSE.md file). If not, see
             const assocs = Array.from(ec.entity.find('mantle.work.effort.WorkEffortAssoc').condition('workEffortId', workEffortId)
                     .condition('workEffortAssocTypeEnumId', 'WeatRelease').conditionDate('fromDate', 'thruDate', null).list())
             const ids = Array.from(new Set(assocs.map((assoc) => assoc.toWorkEffortId)))
-            const tasks = ids.length ? Array.from(ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', 'in', ids).list()) : []
+            // a user's draft names the items that user sees
+            const seen = ec.user.userId && !ec.artifactExecution.authzDisabled() ? workAccess.seenByUser(ids) : new Set(ids)
+            const tasks = seen.size ? Array.from(ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', 'in', Array.from(seen)).list()) : []
             const keyOrder = (left, right) => {
                 const split = (id) => { const match = /^(.*?)(\d+)$/.exec(String(id)); return match ? [match[1], Number(match[2])] : [String(id), 0] }
                 const [lp, ln] = split(left.workEffortId); const [rp, rn] = split(right.workEffortId)
@@ -1951,7 +1966,7 @@ along with this software (see the LICENSE.md file). If not, see
             const mergeLines = []
             ec.message.pushErrors()
             try {
-                const links = ids.length ? Array.from(ec.entity.find('mantle.work.effort.WorkEffortGitMergeRequest').condition('workEffortId', 'in', ids).disableAuthz().list()) : []
+                const links = seen.size ? Array.from(ec.entity.find('mantle.work.effort.WorkEffortGitMergeRequest').condition('workEffortId', 'in', Array.from(seen)).disableAuthz().list()) : []
                 const mrIds = Array.from(new Set(links.map((link) => link.mergeRequestId)))
                 const mrs = mrIds.length ? Array.from(ec.entity.find('moqui.resource.GitMergeRequest').condition('mergeRequestId', 'in', mrIds)
                         .condition('statusId', 'GmrMerged').disableAuthz().list()) : []
@@ -1994,6 +2009,7 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions><script><![CDATA[
             notesText = ''
+            if (!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').seenWork([workEffortId]).size) { ec.message.addError(ec.resource.expand('Release ${workEffortId} not found', '', {workEffortId})); return }
             const content = Array.from(ec.entity.find('mantle.work.effort.WorkEffortContent').condition('workEffortId', workEffortId)
                     .condition('contentTypeEnumId', 'WectReleaseNotes').orderBy('-contentDate').list())[0] || null
             if (content != null) {
@@ -2023,6 +2039,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="workEffortContentId"/></out-parameters>
         <actions>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireChange(workEffortId)"><return/></if>
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
             <if condition="ec.message.hasError()"><return/></if>
             <script><![CDATA[
@@ -2077,6 +2094,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="failedList" type="List"/>
         </out-parameters>
         <actions>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireChange(workEffortId)"><return/></if>
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
             <if condition="ec.message.hasError()"><return/></if>
             <script><![CDATA[
@@ -2234,6 +2252,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="publishedList" type="List"/>
         </out-parameters>
         <actions>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireChange(workEffortId)"><return/></if>
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
             <if condition="ec.message.hasError()"><return/></if>
             <script><![CDATA[
@@ -2336,6 +2355,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="wikiSpaceId"/><parameter name="rootPageLocation"/></out-parameters>
         <actions>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireProject(workEffortId, 'change')"><return/></if>
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="{workEffortId:workEffortId}"/>
             <if condition="ec.message.hasError()"><return/></if>
             <script><![CDATA[
@@ -2513,6 +2533,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="workEffortId"/></out-parameters>
         <actions>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireProject(rootWorkEffortId, 'update')"><return/></if>
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
             <if condition="ec.message.hasError()"><return/></if>
             <script><![CDATA[
@@ -2543,6 +2564,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="capacity"/>
         </in-parameters>
         <actions>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireChange(workEffortId)"><return/></if>
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
             <if condition="ec.message.hasError()"><return/></if>
             <script><![CDATA[
@@ -2583,6 +2605,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="itemCount" type="Integer"/></out-parameters>
         <actions>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireChange(workEffortId)"><return/></if>
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
             <if condition="ec.message.hasError()"><return/></if>
             <script><![CDATA[
@@ -2630,6 +2653,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="carriedIds" type="List"/>
         </out-parameters>
         <actions>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireChange(workEffortId)"><return/></if>
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
             <if condition="ec.message.hasError()"><return/></if>
             <script><![CDATA[
@@ -2706,6 +2730,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="communicationEventId"/></out-parameters>
         <actions>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireProject(workEffortId, 'change')"><return/></if>
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="{workEffortId:workEffortId}"/>
             <if condition="ec.message.hasError()"><return/></if>
             <script><![CDATA[

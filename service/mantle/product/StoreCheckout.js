@@ -913,7 +913,7 @@ function getCheckoutSettings(p) {
             local: isLocalGateway(config),
             billingType: row.billingType,
             // the carrier account is the store's, shown masked
-            billingAccountText: row.billingAccount ? "••••" + String(row.billingAccount).slice(-4) : "",
+            billingAccountText: lib.masked(row.billingAccount),
             billingZip: row.billingZip,
             billingCountry: row.billingCountry,
             insurancePercent: row.insurancePercent

@@ -32,7 +32,8 @@ along with this software (see the LICENSE.md file). If not, see
     <step id="tz6fh"><text>Compare each line with the policy: the days since it was shipped or delivered, the reason
         and what the customer wants. It is allowed, looked at by a person, possible as an exception, or not
         allowed.</text></step>
-    <step id="tiesa"><text>Have an exception decided before the return goes on.</text></step>
+    <step id="tiesa"><text>Have an exception decided before the return goes on, by someone who neither asked for it nor
+        entered the return or changed its lines, unless the organization lets them.</text></step>
     <step id="tb05f"><text>Approve the return with the date it is valid until.</text></step>
     <step id="t1hy1"><text>Create the shipment it is expected with.</text></step>
     <step id="tjj01"><text>Send the customer the authorization.</text></step>

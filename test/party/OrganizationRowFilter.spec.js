@@ -24,7 +24,7 @@ spec({
 
 // the filter as a user would get it from the report engine, with their own userId
 function filterAs(username, parameters) {
-    login(username, "moqui1!!")
+    login(username, "Lantern-quartz-41!")
     ec.artifactExecution.disableAuthz()
     try {
         return call(FILTER, Object.assign({userId: ec.user.userId, datasetId: "orf-dataset"}, parameters || {})).filter
@@ -33,7 +33,7 @@ function filterAs(username, parameters) {
     }
 }
 function errorOf(username, parameters) {
-    login(username, "moqui1!!")
+    login(username, "Lantern-quartz-41!")
     ec.artifactExecution.disableAuthz()
     try {
         call(FILTER, parameters)
@@ -77,8 +77,8 @@ feature("two internal organizations, a child of the first, and a user of both an
                 partyId,
                 emailAddress: username + "@example.com",
                 username,
-                newPassword: "moqui1!!",
-                newPasswordVerify: "moqui1!!"
+                newPassword: "Lantern-quartz-41!",
+                newPasswordVerify: "Lantern-quartz-41!"
             }).userId
             for (const toPartyId of orgIds)
                 call("create#mantle.party.PartyRelationship", {
@@ -115,7 +115,7 @@ feature("the user's organizations and the child on the dataset's field, or organ
 
 feature("a queued operation retains its selection, including none, and rejects an inaccessible one", {
     when() {
-        login("orf.both", "moqui1!!")
+        login("orf.both", "Lantern-quartz-41!")
         ec.artifactExecution.disableAuthz()
         const worker = ec.resource.script("component://mr-mantle/service/mantle/party/QueuedContext.js")
         const restore = scope => worker.restore("mantle.party.PartyServices.get#OrganizationRowFilter", {}, null, scope)
@@ -154,11 +154,11 @@ feature("a queued operation retains its selection, including none, and rejects a
 
 feature("the active organization alone when the user has set one", {
     when() {
-        login("orf.both", "moqui1!!")
+        login("orf.both", "Lantern-quartz-41!")
         ec.user.setPreference("ACTIVE_ORGANIZATION", "ORF_B")
         login("john.doe")
         const active = filterAs("orf.both", {rowFilterParameters: {organizationField: "vendorPartyId"}})
-        login("orf.both", "moqui1!!")
+        login("orf.both", "Lantern-quartz-41!")
         ec.user.setPreference("ACTIVE_ORGANIZATION", null)
         login("john.doe")
         return {active}
@@ -201,11 +201,11 @@ feature("a finance administrator's active organization outside their own widens 
             fromDate: past
         })
         call("create#moqui.security.UserGroupMember", {userGroupId: "ORF_FINANCE", userId: users["orf.none"], fromDate: past})
-        login("orf.none", "moqui1!!")
+        login("orf.none", "Lantern-quartz-41!")
         ec.user.setPreference("ACTIVE_ORGANIZATION", "ORF_A")
         login("john.doe")
         const selected = filterAs("orf.none")
-        login("orf.none", "moqui1!!")
+        login("orf.none", "Lantern-quartz-41!")
         ec.user.setPreference("ACTIVE_ORGANIZATION", null)
         login("john.doe")
         return {selected}
@@ -226,14 +226,14 @@ feature("an Accounting root administrator can select another organization withou
             partyId,
             emailAddress: "orf.finance@example.com",
             username: "orf.finance",
-            newPassword: "moqui1!!",
-            newPasswordVerify: "moqui1!!"
+            newPassword: "Lantern-quartz-41!",
+            newPasswordVerify: "Lantern-quartz-41!"
         }).userId
         call("create#mantle.party.PartyRelationship", {relationshipTypeEnumId: "PrtEmployee", fromPartyId: partyId,
             fromRoleTypeId: "Employee", toPartyId: "ORF_A", toRoleTypeId: "OrgInternal", fromDate: past})
         call("create#moqui.security.UserGroupMember", {userGroupId: "ORF_FINANCE", userId, fromDate: past})
         const scopeAs = () => {
-            login("orf.finance", "moqui1!!")
+            login("orf.finance", "Lantern-quartz-41!")
             ec.user.setPreference("ACTIVE_ORGANIZATION", "ORF_B")
             const policy = ec.resource.script("component://mr-mantle/service/mantle/ledger/AccountingPolicy.js")
             const a = policy.access("admin")
@@ -273,7 +273,7 @@ feature("a finance administrator of one organization changes only its own chart 
         const past = Date.now() - dayMillis
         const partyId = call("mantle.party.PartyServices.create#Person", {firstName: "orf.chart", lastName: "RowFilter"}).partyId
         call("mantle.party.PartyServices.create#PartyUserAccount", {partyId, emailAddress: "orf.chart@example.com", username: "orf.chart",
-            newPassword: "moqui1!!", newPasswordVerify: "moqui1!!"})
+            newPassword: "Lantern-quartz-41!", newPasswordVerify: "Lantern-quartz-41!"})
         call("create#mantle.party.PartyRelationship", {relationshipTypeEnumId: "PrtEmployee", fromPartyId: partyId,
             fromRoleTypeId: "Employee", toPartyId: "ORF_A", toRoleTypeId: "OrgInternal", fromDate: past})
         call("create#moqui.security.UserGroup", {userGroupId: "ORF_CHART", description: "Row filter chart"})
@@ -309,7 +309,7 @@ feature("a finance administrator of one organization changes only its own chart 
                 ec.message.popErrors()
             }
         }
-        login("orf.chart", "moqui1!!")
+        login("orf.chart", "Lantern-quartz-41!")
         ec.artifactExecution.disableAuthz()
         const out = {
             shared: attempt("mantle.ledger.AccountServices.store#Account", rename("ORF_ACCT_SHARED", "ORF_A")),
@@ -328,12 +328,12 @@ feature("a finance administrator of one organization changes only its own chart 
         // a finance administrator of both organizations changes the account they share
         const bothParty = call("mantle.party.PartyServices.create#Person", {firstName: "orf.chartboth", lastName: "RowFilter"}).partyId
         const bothUserId = call("mantle.party.PartyServices.create#PartyUserAccount", {partyId: bothParty, emailAddress: "orf.chartboth@example.com",
-            username: "orf.chartboth", newPassword: "moqui1!!", newPasswordVerify: "moqui1!!"}).userId
+            username: "orf.chartboth", newPassword: "Lantern-quartz-41!", newPasswordVerify: "Lantern-quartz-41!"}).userId
         for (const toPartyId of ["ORF_A", "ORF_B"])
             call("create#mantle.party.PartyRelationship", {relationshipTypeEnumId: "PrtEmployee", fromPartyId: bothParty,
                 fromRoleTypeId: "Employee", toPartyId, toRoleTypeId: "OrgInternal", fromDate: past})
         call("create#moqui.security.UserGroupMember", {userGroupId: "ORF_CHART", userId: bothUserId, fromDate: past})
-        login("orf.chartboth", "moqui1!!")
+        login("orf.chartboth", "Lantern-quartz-41!")
         ec.artifactExecution.disableAuthz()
         out.both = attempt("mantle.ledger.AccountServices.store#Account", rename("ORF_ACCT_SHARED", "ORF_A"))
         login("john.doe")

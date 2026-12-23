@@ -213,8 +213,9 @@ function accountWideRefusal(found) {
     return null
 }
 // An account-wide change of an identity holding access the caller could not be given (a privileged group the caller is not
-// in, a sealed permission the caller lacks): refused (a reason), so a delegated operator cannot change an administrator's
-// email or username and mail it a reset, end its factor or release its lock (review R1; the framework's rule, as for Login as).
+// in, a group only the holders of a permission the caller lacks assign, a sealed permission the caller lacks): refused (a
+// reason), so a delegated operator cannot change an administrator's email or username and mail it a reset, end its factor or
+// release its lock (review R1; the framework's rule, as for Login as).
 function heldBeyondRefusal(found) {
     const held = ec.resource.script("component://framework/service/org/moqui/admin/Identity.js").heldBeyond(found.account.userId)
     return held ? refused("IDENTITY_PRIVILEGED", held + ": this account-wide change is refused") : null

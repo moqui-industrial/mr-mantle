@@ -646,7 +646,12 @@ feature("Accounting settles: the 100 claim less a 40 advance and the 1,000 wage 
         const paymentIds = [...new Set(items.filter(item => item.supplierPartyId === state.EMP).map(item => item.invoiceId))].map(
             invoiceId => one("mantle.account.payment.PaymentRunItem", {paymentRunId: made.paymentRunId, invoiceId}).paymentId
         )
+        // the claim's bill, settled with net pay, is not taken back by a finance user who is not shown that payment
+        const takenBack = ["unpay#Invoice", "cancel#Invoice"].map(service =>
+            run(state.financeOnly, "mantle.account.InvoiceServices." + service, {invoiceId: state.claim})
+        )
         return {
+            takenBack,
             mappingsBefore,
             mappingsRemoved,
             migrated,
@@ -670,6 +675,7 @@ feature("Accounting settles: the 100 claim less a 40 advance and the 1,000 wage 
         }
     },
     then({
+        takenBack,
         mappingsBefore,
         mappingsRemoved,
         migrated,
@@ -727,6 +733,8 @@ feature("Accounting settles: the 100 claim less a 40 advance and the 1,000 wage 
         payment.paymentTypeEnumId == "PtPayrollPayment"
         money(payment.amount) == "1060.00"
         payment.toPaymentMethodId == state.payrollAccount
+        takenBack.map(code) == ["PAYMENT_UNAVAILABLE", "PAYMENT_UNAVAILABLE"]
+        takenBack.every(out => out.error.includes("is settled by a payment you are not shown"))
     }
 })
 

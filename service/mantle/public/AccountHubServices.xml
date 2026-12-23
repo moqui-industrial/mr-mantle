@@ -132,7 +132,11 @@
         <description>For the order receipt (send#OrderStoreEmail's PsetOrderPlaced): a Shop order whose checkout has an
             opt-in waiting for confirmation gets a new one-time code (only its digest kept) and the site's email preferences
             link carrying it; any other order, or a site without an Account mount, gets none.</description>
-        <in-parameters><parameter name="orderId" required="true"/></in-parameters>
+        <in-parameters>
+            <parameter name="orderId" required="true"/>
+            <parameter name="toAddress"><description>The address the receipt was asked to go to; no link unless it is the
+                checkout's own</description></parameter>
+        </in-parameters>
         <out-parameters><parameter name="confirmUrl"/></out-parameters>
         <actions>
             <set field="confirmUrl" from="ec.resource.script('component://mr-mantle/service/mantle/public/StoreTopics.js').execute('makeConfirmLink', context).confirmUrl"/>

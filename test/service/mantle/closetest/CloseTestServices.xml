@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<!-- Test runs only (test/MoquiConf.xml): a period close check that loses the close it is asked in, for the AccountingPeriodClose
+    spec. -->
+<services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
+    <service verb="lose" noun="YearClose" allow-remote="false">
+        <description>In a period named "Lost here": the close of its year, which is going on, looks as if an earlier start of this
+            server had it, and the job that ends lost closes runs, as on another member while this server is silent.</description>
+        <in-parameters><parameter name="timePeriodId" required="true"/></in-parameters>
+        <actions><script><![CDATA[
+            const find = entityName => ec.entity.find(entityName).useCache(false).disableAuthz()
+            const period = find('mantle.party.time.TimePeriod').condition({timePeriodId}).one()
+            if (period?.periodName !== 'Lost here') return
+            const run = find('mantle.ledger.transaction.AccountingCloseRun')
+                    .condition({timePeriodId: period.parentPeriodId, statusId: 'CrnRequested'}).one()
+            ec.service.sync().name('update#mantle.ledger.transaction.AccountingCloseRun')
+                    .parameters({accountingCloseRunId: run.accountingCloseRunId, startedDate: 1}).disableAuthz().requireNewTransaction(true).call()
+            ec.service.sync().name('mantle.ledger.CloseServices.end#LostCloses').disableAuthz().call()
+        ]]></script></actions>
+    </service>
+</services>

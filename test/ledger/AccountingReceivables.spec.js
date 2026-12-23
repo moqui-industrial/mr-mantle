@@ -512,11 +512,14 @@ feature("negative customer drafts become positive credits using outgoing revenue
         const negative = helper().draft(f, "-10")
         native("reverse#DraftInvoice", {invoiceId: negative.invoiceId, lastUpdatedStamp: negative.lastUpdatedStamp})
         const normalized = helper().lib.one("mantle.account.invoice.InvoiceAndOrganization", {invoiceId: negative.invoiceId})
+        // a credit of no invoice is issued by an approver
+        login(f.users.approve)
         const status = native("change#InvoiceState", {
             invoiceId: negative.invoiceId,
-            action: "finalize",
+            action: "approve",
             lastUpdatedStamp: normalized.lastUpdatedStamp
         })
+        login(f.users.ar)
         const linked = native("create#InvoiceCreditMemo", {
             originalInvoiceId: invoiceId,
             amount: "5",
