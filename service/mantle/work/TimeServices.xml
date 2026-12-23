@@ -519,7 +519,8 @@ along with this software (see the LICENSE.md file). If not, see
             of TIMESHEET_APPROVE who works for the person's organization), as get#TimerAccess asks of one who stops another's
             timer; one who manages the project of the entry's work item (mantle.work.ProjectServices get#ProjectAccess canManage,
             whose entries find#TimeEntries shows them), when the person works on that project (an active party of the project
-            or the item, not a client contact) or the entry is already on the item (storedOnItem); and, for a change of the rate alone (rateOnly: its rate type or rates, the
+            or, of the user's own group of organizations or none, of the item; not a client contact) or the entry is already on the
+            item (storedOnItem); and, for a change of the rate alone (rateOnly: its rate type or rates, the
             person, item, times, hours, work type, comment and pieces as stored), a holder of TIME_ENTRY_RATE who works for one
             of the person's organizations. Its callers ask it of a person's call only (EntityLib.personCall, asked in the caller's
             own actions): a Mantle service beneath them (stop#Timer, the badge scan, a maintenance or production entry point)
@@ -545,10 +546,12 @@ along with this software (see the LICENSE.md file). If not, see
             // a manager of the entry's project, for a person who works on it or an entry already on it
             const item = workEffortId ? ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', workEffortId).disableAuthz().one() : null
             const projectId = item ? (item.workEffortTypeEnumId === 'WetProject' ? item.workEffortId : item.rootWorkEffortId) : null
-            const onProject = () => storedOnItem || ec.entity.find('mantle.work.effort.WorkEffortParty').condition('partyId', partyId)
-                    .condition('workEffortId', 'in', Array.from(new Set([projectId, item.workEffortId])))
+            const isOn = (workId) => ec.entity.find('mantle.work.effort.WorkEffortParty').condition({partyId: partyId, workEffortId: workId})
                     .condition('roleTypeId', 'not-in', ['Customer', 'CustomerBillTo', 'ClientManager', 'ClientBilling'])
                     .conditionDate('fromDate', 'thruDate', null).disableAuthz().count() > 0
+            // on the item alone (an assignee), a person the manager could put on the project (ProjectPeople.js, WorkAccess.js requireParty)
+            const onProject = () => storedOnItem || isOn(projectId) || (isOn(item.workEffortId) && ec.resource
+                    .script('component://mr-mantle/service/mantle/work/ProjectPeople.js').mayPutOn(partyId, me, item.organizationPartyId))
             if (projectId && onProject() && quiet('mantle.work.ProjectServices.get#ProjectAccess', {workEffortId: projectId, need: 'none'}).canManage) return
             // the rate alone, by one who keeps rates in the person's organization
             if (rateOnly && ec.resource.script('component://mr-mantle/service/mantle/Access.js').managesMoney()) {

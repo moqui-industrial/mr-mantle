@@ -648,6 +648,9 @@ along with this software (see the LICENSE.md file). If not, see
 
     <!-- hemp: mr-mantle:process/InviteToMeeting -->
     <service verb="create" noun="Event">
+        <description>Makes an event, the user its organizer (ownerPartyId) when none is given. Called by a person (not through
+            another Mantle service), an event and no other kind, organized by the user, an organization of theirs or no one, and in
+            a project or under other work only by one who works in it (WorkAccess.js requireEventCreate).</description>
         <in-parameters>
             <auto-parameters entity-name="mantle.work.effort.WorkEffort" include="nonpk"/>
             <parameter name="workEffortTypeEnumId" default-value="WetEvent"/>
@@ -672,6 +675,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="workEffortId"/></out-parameters>
         <actions>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireEventCreate(context)"><return/></if>
             <set field="seqName" value="Project_${rootWorkEffortId}"/>
             <service-call name="create#mantle.work.effort.WorkEffort" in-map="context" out-map="context"/>
             <if condition="assignToPartyId">

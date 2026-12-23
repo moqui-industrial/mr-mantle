@@ -1602,43 +1602,23 @@ function forumUrl(siteId, contactListId) {
         ? null
         : 'https://' + host.hostname + path
 }
-/* work() signed in as an account (by username), then who was signed in is put back: the request's or job's user again,
-   or, when there was none, nobody; so a web request's own user is never signed out. Unauthorized when the account cannot
-   sign in now (no such account, or disabled). The borrowed login ends with logoutLocal, which writes nothing to the
-   account, so the person's own sessions go on (hasLoggedOut is left as it was). The pattern of SitePages.js asAuthor. */
+/* work() signed in as an account (by username), in a scope of that login (EntityLib.js inLogin) with authorization as the
+   caller has it: the request's or job's own sign-in is not touched. Unauthorized when the account cannot sign in now (no
+   such account, or disabled). */
 function asUser(username, work) {
+    const unchecked = ec.artifactExecution.authzDisabled()
     const account = username
         ? one('moqui.security.UserAccount', { username })
         : null
-    const previous = ec.user.username
-    const signedIn =
-        !!account &&
-        ec.user.internalLoginUser(account.username) === true &&
-        ec.user.userId === account.userId
-    try {
-        if (!signedIn) {
-            ec.message.clearErrors()
-            fail('Unauthorized', 'accessDenied: That account cannot sign in now')
-        }
-        return work()
-    } finally {
-        if (signedIn || ec.user.username !== previous) {
-            // who was signed in again; when that account cannot sign in now, nobody (never the borrowed account)
-            if (!previous) ec.user.logoutLocal()
-            else if (previous !== ec.user.username) {
-                // a refused sign-in's message is not the work's
-                ec.message.pushErrors()
-                let back = false
-                try {
-                    back = ec.user.internalLoginUser(previous) === true && ec.user.username === previous
-                } finally {
-                    ec.message.clearErrors()
-                    ec.message.popErrors()
-                }
-                if (!back) ec.user.logoutLocal()
-            }
-        }
-    }
+    return ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').inLogin(
+        account?.userId,
+        () => {
+            // until the scope ends
+            if (unchecked) ec.artifactExecution.disableAuthz()
+            return work()
+        },
+        () => fail('Unauthorized', 'accessDenied: That account cannot sign in now'),
+    )
 }
 /* Takes up to wanted of a party's day's allowance of a counter (a key of TRUST_EFFECTS and of dailyCounts) at its trust
    level in the site, and counts what it took: how many it may have now (0 when the day's allowance is spent). The

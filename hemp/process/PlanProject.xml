@@ -29,6 +29,9 @@ along with this software (see the LICENSE.md file). If not, see
     <link type="implements" artifact="service:mantle.work.TaskServices.add#TaskDependency"/>
     <link type="code" file="service/mantle/work/WorkApprovals.js"/>
     <trigger>Project Manager starts a project.</trigger>
+    <step id="tq4mk"><text>The project belongs to one of the manager's own organizations. Its people are customers,
+        contractors and those of the manager's own group of organizations; another organization's people are put on
+        it by one of their own.</text></step>
     <step id="tzbbi"><text>From a template take its milestones, tasks, members and files, without their
         days.</text></step>
     <step id="tbblq"><text>A task can wait for another, but not in a circle.</text></step>
