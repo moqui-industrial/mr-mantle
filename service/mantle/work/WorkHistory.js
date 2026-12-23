@@ -4,8 +4,8 @@
 // WorkItemHistory rule of Work.eecas.xml, and not by the entity: a production schedule, a calendar or a shipment writes the
 // same fields of its own work efforts in bulk. A text is kept to its first 4000 characters, as the entity's own rows are.
 //
-// The changes one save made are one entry: a user's rows of one transaction (changedInTransactionId), however long it took. The
-// transaction's id is not given to a reader.
+// The changes one save made are one entry: a user's rows of one transaction (changedInTransactionId), however long it took. An
+// entry's transactionId is for the code that asks, which gives it to no reader.
 //
 // An entry is made for the current user: a link, parent, project or plan item the user may not open in an app of their own is
 // left out of it (WorkItems.js openable), and a change with nothing left to show is no part of the history.
@@ -444,6 +444,7 @@ function entries(workEffortId, before, limit) {
             list.push({
                 date: save.first.changedDate,
                 auditHistorySeqId: save.first.auditHistorySeqId,
+                transactionId: save.first.changedInTransactionId || null,
                 authorUserId: save.first.changedByUserId || null,
                 changeReason: save.items.map(item => item.row.changeReason).find(reason => !blank(reason)) || null,
                 changeList,

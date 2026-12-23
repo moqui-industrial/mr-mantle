@@ -3740,8 +3740,9 @@ along with this software (see the LICENSE.md file). If not, see
             the user may not read it or the room is end-to-end encrypted, as the server has no text for it). The open activities come apart in plannedActivities, soonest due first, with the
             assignee.
 
-            kinds limits the entries to messages, notes, activities, changes, files and chat (a list or comma-separated
-            text; empty is all; messages includes chat). Page with pageIndex and pageSize, or by a cursor: beforeDate with seenKeys, which are
+            kinds limits the entries to messages, notes, activities, changes, files, chat and those of the registered sources, such
+            as time and commits (a list or comma-separated text; empty is all; messages includes chat). Page with pageIndex and
+            pageSize, or by a cursor: beforeDate with seenKeys, which are
             nextBeforeDate and nextSeenKeys of the page before, gives the entries before that date and those of that date
             not shown yet, so the pages neither skip nor repeat an entry when entries share a date. beforeDate alone
             gives the entries strictly before it, as before seenKeys (an entry of the same date as the last one shown is
@@ -3765,6 +3766,9 @@ along with this software (see the LICENSE.md file). If not, see
             newValue, oldText, newText (as the user reads them; null for none), text (the change in words)}, and for the
             description diffHtml, diffStats and clipped (longer than the log keeps) in place of oldText and newText; title is the labels, body a line for each, and fieldName
             to newValueDescription are set when it changed one thing;
+            the changes of a work item and the notes that one save wrote have the same group, 1, 2 and so on among the entries of the
+            answer: an entry that is with no other of its save here has none, so nothing tells of one the user may not read, and a
+            page does not end between them (it may be some entries longer, which the next pageIndex has again and the cursor has not);
             for a chat message (kind chat, source moqui.chat.ChatEvent: the room's messages of the main timeline, not
             removed, edits applied) chatRoomId, eventSeq, roomName (also the title), authorName, bodyText (the body is the
             message's HTML), edited, threadReplyCount, chatAttachments and records (as get#Timeline has them), and url,
@@ -3773,7 +3777,8 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="recordEntityName" required="true"/>
             <parameter name="recordId" required="true"/>
-            <parameter name="kinds" type="List"><description>A list or comma-separated: messages, notes, activities, changes, files</description></parameter>
+            <parameter name="kinds" type="List"><description>A list or comma-separated: messages, notes, activities, changes, files, time,
+                commits</description></parameter>
             <parameter name="pageIndex" type="Integer" default="0"/>
             <parameter name="pageSize" type="Integer" default="50"/>
             <parameter name="beforeDate" type="Timestamp"/>
@@ -3819,7 +3824,8 @@ along with this software (see the LICENSE.md file). If not, see
                 return Number.isNaN(number) ? new Date(String(value)).getTime() : number
             }
             const kindNames = {message: 'message', messages: 'message', note: 'note', notes: 'note', activity: 'activity',
-                activities: 'activity', change: 'change', changes: 'change', file: 'file', files: 'file', chat: 'chat'}
+                activities: 'activity', change: 'change', changes: 'change', file: 'file', files: 'file', chat: 'chat', time: 'time',
+                commit: 'commit', commits: 'commit'}
             const kindValues = kinds == null ? [] : (typeof kinds === 'string' ? kinds.split(',') : Array.from(kinds))
             const wanted = new Set(kindValues.map((kind) => kindNames[String(kind).trim()]).filter((kind) => kind))
             // the chat messages are messages too
@@ -3829,7 +3835,9 @@ along with this software (see the LICENSE.md file). If not, see
             const clientMode = !ec.artifactExecution.authzDisabled() && !!ec.user.userId && ec.user.hasPermission('PROJECT_CLIENT')
             const wants = (kind) => wantsAny(kind) && (!clientMode || kind === 'message' || kind === 'change')
             const start = pageIndex * pageSize
-            const need = start + pageSize + 1
+            // a page may be this much longer, to end after a whole group
+            const groupRoom = 10
+            const need = start + pageSize + groupRoom + 1
             const beforeMillis = toMillis(beforeDate)
             // the cursor: with seenKeys the entries of beforeDate not shown yet come too
             const seen = new Set(beforeMillis == null || seenKeys == null ? [] : (typeof seenKeys === 'string' ? seenKeys.split(',')
@@ -3840,6 +3848,8 @@ along with this software (see the LICENSE.md file). If not, see
             const before = beforeMillis == null ? null : new Date(inclusive ? beforeMillis + 1 : beforeMillis)
             const fetch = need + seen.size
             const entries = []
+            // the transaction of an entry that is part of a save, by the entry's key; it is not answered
+            const transactions = new Map()
 
             // one source: a failure (an exception or error messages) is logged and the source left out
             const runSource = (name, run) => {
@@ -3972,7 +3982,9 @@ along with this software (see the LICENSE.md file). If not, see
                     const history = ec.resource.script('component://mr-mantle/service/mantle/work/WorkHistory.js')
                     for (const save of history.entries(recordId, before, fetch)) {
                         const only = save.changeList.length === 1 ? save.changeList[0] : {}
-                        entries.push({kind: 'change', date: save.date, entryKey: `save:${save.auditHistorySeqId}`, authorPartyId: null,
+                        const entryKey = `save:${save.auditHistorySeqId}`
+                        if (save.transactionId) transactions.set(entryKey, save.transactionId)
+                        entries.push({kind: 'change', date: save.date, entryKey: entryKey, authorPartyId: null,
                             authorUserId: save.authorUserId, title: save.changeList.map((change) => change.label).join(', '), body: save.text,
                             contentType: 'text/plain', statusId: null, source: 'moqui.entity.EntityAuditLog',
                             auditHistorySeqId: save.auditHistorySeqId, changeList: save.changeList, fieldName: only.fieldName ?? null,
@@ -4120,13 +4132,45 @@ along with this software (see the LICENSE.md file). If not, see
             })
             after.sort((left, right) => dateOf(right) - dateOf(left)
                     || (left.entryKey < right.entryKey ? 1 : left.entryKey > right.entryKey ? -1 : 0))
-            hasMore = after.length > start + pageSize
-            const page = after.slice(start, start + pageSize)
+            // the groups: a save's changes, and the notes whose audit row names the save's transaction; not a note that was brought
+            // with a date of its own, as by an import
+            const near = after.slice(start, start + pageSize + groupRoom)
+            const notes = new Map(near.filter((entry) => entry.kind === 'note' && entry.communicationEventId)
+                    .map((entry) => [entry.communicationEventId, entry]))
+            if (notes.size && near.some((entry) => transactions.has(entry.entryKey))) runSource('auditLog', () => {
+                for (const row of ec.entity.find('moqui.entity.EntityAuditLog').condition({changedFieldName: 'statusId', changeOperation: 'create',
+                        changedEntityName: 'mantle.party.communication.CommunicationEvent'}).condition('pkPrimaryValue', 'in', Array.from(notes.keys()))
+                        .disableAuthz().list()) {
+                    const entry = notes.get(row.pkPrimaryValue)
+                    if (row.changedInTransactionId && Math.abs(toMillis(row.changedDate) - dateOf(entry)) < 60000)
+                        transactions.set(entry.entryKey, row.changedInTransactionId)
+                }
+            })
+            const groups = new Map()
+            near.forEach((entry, index) => {
+                const transactionId = transactions.get(entry.entryKey)
+                if (!transactionId) return
+                if (!groups.has(transactionId)) groups.set(transactionId, {entries: [], last: 0})
+                groups.get(transactionId).entries.push(entry)
+                groups.get(transactionId).last = index
+            })
+            for (const [transactionId, group] of groups) if (!['change', 'note'].every((kind) => group.entries.some((entry) => entry.kind === kind)))
+                groups.delete(transactionId)
+            let end = pageSize
+            for (let index = 0; index < end && index < near.length; index++)
+                end = Math.max(end, (groups.get(transactions.get(near[index].entryKey))?.last ?? 0) + 1)
+            const page = near.slice(0, end)
+            hasMore = after.length > start + page.length
+            let groupCount = 0
+            for (const entry of page) {
+                const group = groups.get(transactions.get(entry.entryKey))
+                if (group) entry.group = group.number ??= ++groupCount
+            }
             // the next page's cursor: the last entry's date and the keys shown so far of that date
             if (page.length) {
                 const lastMillis = dateOf(page[page.length - 1])
                 nextBeforeDate = new Date(lastMillis)
-                nextSeenKeys = after.slice(0, start + pageSize).filter((entry) => dateOf(entry) === lastMillis)
+                nextSeenKeys = after.slice(0, start + page.length).filter((entry) => dateOf(entry) === lastMillis)
                         .map((entry) => entry.entryKey)
                 if (inclusive && lastMillis === beforeMillis) for (const key of seen) if (!nextSeenKeys.includes(key)) nextSeenKeys.push(key)
             }
