@@ -2287,6 +2287,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="checkRecord" type="Boolean" default="true"/>
             <parameter name="checkOnly" type="Boolean" default="false"><description>Check the record and answer recordVisible
                 instead of adding an error: a record type that is not one or a record the user may not see gives false</description></parameter>
+            <parameter name="recordFile"><description>With checkOnly, a file or folder in the record's folder of the records drive:
+                recordVisible is whether the user may read it too (fileRule)</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="recordEntityName"><description>The full entity name</description></parameter>
@@ -2299,6 +2301,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="contentEntity" type="Map"><description>{entityName, keyField, typeField, dateField}</description></parameter>
             <parameter name="recordVisible" type="Boolean"><description>Whether the user may see the record; null when it was
                 not checked (checkRecord false)</description></parameter>
+            <parameter name="fileRule" type="Boolean"><description>With checkOnly, whether some who see the record do not read
+                all its files, so each is asked for (recordFile): a party's kept slots and its Constitution (PartyContent.js), a
+                payment's check images (PaymentWorkflow.js treasury)</description></parameter>
             <parameter name="notVisibleReason"><description>With checkOnly, why recordVisible is false (for a log, not for the
                 user)</description></parameter>
         </out-parameters>
@@ -3066,9 +3071,16 @@ along with this software (see the LICENSE.md file). If not, see
 
             // strict: a check that fails (an exception, or an error from a service it calls) is not visible, and logged
             let isVisible = false
+            // a file of the record (its content_<id> folder in the records drive) that not everyone who sees the record reads
+            const fileRules = {
+                [PARTY]: () => ec.resource.script('component://mr-mantle/service/mantle/party/PartyContent.js').inFolder(recordId, recordFile),
+                'mantle.account.payment.Payment': () => ec.resource.script('component://mr-mantle/service/mantle/account/PaymentWorkflow.js')
+                        .readsFile(recordId, recordFile)
+            }
+            fileRule = checkOnly && Object.hasOwn(fileRules, recordEntityName)
             ec.message.pushErrors()
             try {
-                isVisible = visible(recordEntityName, recordKeyField, recordId, 0)
+                isVisible = visible(recordEntityName, recordKeyField, recordId, 0) && (!fileRule || !recordFile || fileRules[recordEntityName]())
                 if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
             } catch (err) {
                 ec.logger.error(`Record visibility of ${recordEntityName} ${recordId} for user ${ec.user.userId} not checked, not visible: ` +
@@ -4011,12 +4023,16 @@ along with this software (see the LICENSE.md file). If not, see
                 const files = ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')
                 let find = contentInfo.recordEntityName ? files.find(contentInfo.recordEntityName, recordId) :
                         ec.entity.find(contentInfo.entityName).condition(contentInfo.keyField, recordId)
+                let withheldTypes = []
                 if (contentInfo.recordEntityName === 'mantle.account.payment.Payment') {
                     const payments = ec.resource.script('component://mr-mantle/service/mantle/account/PaymentWorkflow.js')
-                    if (!payments.treasury(payments.paymentScope({paymentId:recordId})))
-                        find = find.condition(cf.makeCondition([cf.makeCondition('contentTypeEnumId','is-null',null),
-                                cf.makeCondition('contentTypeEnumId','not-equals','PctCheckImage')], 'or'))
-                }
+                    if (!payments.treasury(payments.paymentScope({paymentId:recordId}))) withheldTypes = ['PctCheckImage']
+                } else if (contentInfo.recordEntityName === 'mantle.account.method.PaymentMethod' && !ec.resource
+                        .script('component://mr-mantle/service/mantle/party/PartyContentReaders.js').readsSignatures())
+                    withheldTypes = ['PmctSignaturePrimary', 'PmctSignatureSecondary']
+                if (withheldTypes.length)
+                    find = find.condition(cf.makeCondition([cf.makeCondition('contentTypeEnumId','is-null',null),
+                            cf.makeCondition('contentTypeEnumId','not-in',withheldTypes)], 'or'))
                 find = find.orderBy('-' + contentInfo.dateField).limit(fetch)
                 if (before) find = find.condition(cf.makeCondition(contentInfo.dateField, 'less', before))
                 for (const value of find.list()) {

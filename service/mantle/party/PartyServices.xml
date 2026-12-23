@@ -1741,6 +1741,8 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- =========================================== -->
 
     <service verb="get" noun="PartyContentLocation">
+        <description>The newest content of a party of the first type listed that it has. On a person's call a slot they may not
+            read (PartyContent.js mayRead) is passed over, as one the party does not have.</description>
         <in-parameters>
             <parameter name="partyId" required="true"/>
             <parameter name="partyContentTypeEnumIdList" type="List" required="true"/>
@@ -1752,6 +1754,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="contentText"><description>Only populated if getText is true</description></parameter>
         </out-parameters>
         <actions>
+            <set field="slots" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyContent.js')"/>
+            <set field="isPersonCall" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()"/>
             <iterate list="partyContentTypeEnumIdList" entry="partyContentTypeEnumId">
                 <if condition="['PcntInternal','PcntUserDefined'].includes(partyContentTypeEnumId)">
                     <script><![CDATA[
@@ -1765,7 +1769,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <entity-find entity-name="mantle.party.PartyContent" list="partyContentList">
                     <econdition field-name="partyId"/><econdition field-name="partyContentTypeEnumId"/>
                     <order-by field-name="-contentDate"/></entity-find>
-                <if condition="(partyContentList?.length > 0)">
+                <if condition="partyContentList?.length > 0 &amp;&amp; (!isPersonCall || slots.mayRead(partyContentList[0]))">
                     <set field="partyContent" from="partyContentList[0]"/>
                     <break/>
                 </if>

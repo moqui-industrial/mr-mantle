@@ -943,12 +943,15 @@
         IronStone apps' authz records carry this set beside MANTLE_ACTIVE_ORG. It fails closed (allowMissingAlias="N",
         SEC-DAT-11): a find on a view over Party that has no alias of its privateOwnerUserId is refused, so each view over
         Party aliases it (one alias for each Party member). -->
-    <moqui.security.EntityFilterSet entityFilterSetId="MANTLE_PRIVATE_CONTACT" description="Personal contacts and request privacy" allowMissingAlias="N">
+    <moqui.security.EntityFilterSet entityFilterSetId="MANTLE_PRIVATE_CONTACT" description="Personal contacts, and what a request or a party keeps private" allowMissingAlias="N">
         <!-- Keep request confidentiality even without an active organization. A member or project client
              authorization supplies its own Request filter. -->
         <filters entityFilterId="MANTLE_PRIVATE_REQUEST" entityName="mantle.request.Request"
                 filterMap="ec.resource.script('component://mr-mantle/service/mantle/request/RequestScope.js').privacyMap(activeOrgId)"/>
         <filters entityFilterId="MANTLE_PRIVATE_CONTACT_1" entityName="mantle.party.Party"
                 filterMap="({_join: 'or', _list: [{privateOwnerUserId: null}, {privateOwnerUserId: ec.user.userId || null}]})"/>
+        <!-- A party's payment signatures and employment papers, by who reads them -->
+        <filters entityFilterId="MANTLE_PRIVATE_PCNT" entityName="mantle.party.PartyContent"
+                filterMap="ec.resource.script('component://mr-mantle/service/mantle/party/PartyContentReaders.js').filterMap()"/>
     </moqui.security.EntityFilterSet>
 </entity-facade-xml>
