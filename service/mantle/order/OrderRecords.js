@@ -7,8 +7,9 @@
 //   read of Sales), Commerce's StoreOperations.js storeOrder, Customer Service's CustomerService.js recordOf. A record a user may not
 //   see is orderFound false, as a missing one.
 // - What is shown is the audience's (salesAudience, commerceAudience, Customer Service's Orders.js orderAudience): amounts, invoice
-//   amounts, payments, credit facts, contacts and links as that app's own read allows them, and never a cost or a margin. An amount
-//   not shown is "Withheld", never zero. Who may change the order also sees its payments, as they add and change them.
+//   amounts, payments, credit facts, contacts, links and the trail (who changed what and why, and the earlier prices) as that app's
+//   own read allows them, and never a cost or a margin. An amount not shown is "Withheld", never zero. Who may change the order also
+//   sees its payments, as they add and change them.
 // - can: {shown, allowed, reason}. shown is whether the user holds what the action needs, so a page leaves the others out; reason is
 //   the refusal its service would give now (SalesOrderEdits.js refusals), for a disabled button. The service decides again.
 // - The order's rows are read once each (OrderFacts.js) and names in one query for all the lines, so an order of some hundred lines
@@ -141,23 +142,29 @@ function namesOf(facts, audience) {
     const {items, parts, reservations} = facts
     const assets = byId(rowsIn("mantle.product.asset.Asset", "assetId", unique(reservations.map(row => row.assetId))), "assetId")
     const assetRows = Array.from(assets.values())
-    const priceChanges = audience.amounts
-        ? Array.from(
-              find("moqui.entity.EntityAuditLog", {changedEntityName: "mantle.order.OrderItem", changedFieldName: "unitAmount"})
-                  .condition("pkPrimaryValue", facts.orderId)
-                  .orderBy("-changedDate")
-                  .limit(500)
-                  .list()
-          ).filter(row => !blank(row.oldValueText))
+    const priceChanges =
+        audience.trail && audience.amounts
+            ? Array.from(
+                  find("moqui.entity.EntityAuditLog", {
+                      changedEntityName: "mantle.order.OrderItem",
+                      changedFieldName: "unitAmount"
+                  })
+                      .condition("pkPrimaryValue", facts.orderId)
+                      .orderBy("-changedDate")
+                      .limit(500)
+                      .list()
+              ).filter(row => !blank(row.oldValueText))
+            : []
+    const userIds = audience.trail
+        ? unique(
+              items
+                  .map(item => item.priceOverrideUserId)
+                  .concat(
+                      priceChanges.map(row => row.changedByUserId),
+                      facts.holds.map(row => row.placedByUserId)
+                  )
+          )
         : []
-    const userIds = unique(
-        items
-            .map(item => item.priceOverrideUserId)
-            .concat(
-                priceChanges.map(row => row.changedByUserId),
-                facts.holds.map(row => row.placedByUserId)
-            )
-    )
     return {
         products: byId(rowsIn("mantle.product.Product", "productId", unique(items.map(item => item.productId))), "productId"),
         uoms: byId(rowsIn("moqui.basic.Uom", "uomId", unique(items.map(item => item.quantityUomId))), "uomId"),
@@ -185,7 +192,7 @@ const facilityName = (names, facilityId) => (facilityId ? names.facilities.get(f
 
 // ===== lines =====
 // A line's price as its dialog explains it: the list and calculated prices, where the price came from, and its changes.
-function priceOf(item, names, currencyUomId) {
+function priceOf(item, names, currencyUomId, trail) {
     const list = names.priceLists.get(item.productPriceListId)
     const source = quotes().sourceTexts[item.priceSource]
     return {
@@ -194,9 +201,9 @@ function priceOf(item, names, currencyUomId) {
         priceSource: item.priceSource || null,
         priceSourceText: source ? L(source) : "",
         priceListName: list?.listName || item.productPriceListId || "",
-        priceReason: item.priceOverrideReason || "",
+        priceReason: (trail && item.priceOverrideReason) || "",
         priceByName: names.users.get(item.priceOverrideUserId) || "",
-        priceDateText: dateText(item.priceOverrideDate),
+        priceDateText: trail ? dateText(item.priceOverrideDate) : "",
         priceHistory: (names.priceChanges.get(item.orderItemSeqId) || []).map(row => ({
             dateText: dateText(row.changedDate),
             fromText: moneyText(row.oldValueText, currencyUomId),
@@ -227,7 +234,7 @@ function lineRow(facts, line, names, audience, children, rights) {
         shipped.set(row.shipmentId, toDecimal(shipped.get(row.shipmentId) ?? 0).add(row.quantity ?? 0))
     const {part, partRefused} = rights
     const partCan = refused => can(rights.editor, partRefused || refused)
-    return Object.assign(audience.amounts ? priceOf(item, names, currencyUomId) : noPrice(), {
+    return Object.assign(audience.amounts ? priceOf(item, names, currencyUomId, audience.trail) : noPrice(), {
         orderItemSeqId: item.orderItemSeqId,
         orderPartSeqId: item.orderPartSeqId,
         kind: itemKinds.kindOf(item),
@@ -771,7 +778,8 @@ function record(orderId, audienceOf) {
         confirmation: audience.confirmation || mayConfirm ? confirmationOf(orderId) : null,
         history: quotes()
             .history(orderId, "salesOrder")
-            .filter(row => audience.amounts || !priceFields.includes(row.fieldName)),
+            .filter(row => (audience.trail && audience.amounts) || !priceFields.includes(row.fieldName))
+            .map(row => (audience.trail ? row : Object.assign(row, {reason: "", userName: ""}))),
         can: {
             edit: can(editor, orderRefused),
             place: can(editor && draft, productLines.length ? null : because(L("Add a product first"))),
@@ -845,6 +853,7 @@ function salesAudience(orderId) {
     const customerPartyId = salesAccess.accountOf(userScope, so.customerPartyId) ? so.customerPartyId : null
     return () => ({
         amounts: true,
+        trail: true,
         finance: finance(),
         payments: finance(),
         invoices: finance(),
