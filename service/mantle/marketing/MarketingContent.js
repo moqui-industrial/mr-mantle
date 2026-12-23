@@ -12,8 +12,8 @@
 //   answers as missing (RECORD_UNAVAILABLE).
 // - Blog posts are the framework's WikiBlog: listed over the wiki spaces get#UserWikiSpaces answers (and pages the user may view);
 //   written through org.moqui.resource.WikiServices create#WikiBlog and update#WikiBlog as built, after this module checks
-//   MARKETING_CONTENT_EDIT and the wiki's write access to the post's space (get#WikiPageAccess canUpdate), which create#WikiBlog
-//   from an existing page and the baseline's raw category writes did not. A post's body is its wiki page, written and reviewed
+//   MARKETING_CONTENT_EDIT and the wiki's write access to the post's space and page (get#WikiPageAccess canUpdate), as those
+//   services do for the page (check#WikiBlogAccess). A post's body is its wiki page, written and reviewed
 //   in Commons Knowledge; the page's published version is what a public blog shows.
 // - Newsletter assembly (design §8 ContentDetail Distribution): a send may name a blog category (CampaignSend.postCategoryId); its
 //   preparation takes the category's approved posts as of then (published: a publish date reached and a published page version),

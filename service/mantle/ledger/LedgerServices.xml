@@ -1599,13 +1599,14 @@ along with this software (see the LICENSE.md file). If not, see
             over open child periods (unless asked to close them), or with unposted transactions of its organization or the
             organizations that roll up to it; then marks it closed and recalculates its summary rows. It joins its
             caller's transaction, so CloseServices.close#Period closes, posts the closing entries and stores the summary
-            at once.</description>
+            at once. A person's own call needs FISCAL_CLOSE in the period's organization.</description>
         <in-parameters>
             <parameter name="timePeriodId" required="true"/>
             <parameter name="closePrevious" type="Boolean" default="false"/>
             <parameter name="closeChildren" type="Boolean" default="false"/>
         </in-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/AccountingPolicy.js').requirePeriod(timePeriodId, 'fiscalClose')</script>
             <entity-find-one entity-name="mantle.party.time.TimePeriod" value-field="timePeriod" for-update="true"/>
             <service-call name="mantle.party.TimeServices.get#TimePeriodInfo" in-map="{timePeriod:timePeriod}" out-map="periodInfo"/>
             <set field="fromTimestamp" from="periodInfo.fromTimestamp"/>
@@ -1650,7 +1651,9 @@ along with this software (see the LICENSE.md file). If not, see
                 organizations that roll up to it (which post under its periods); another organization's do not count -->
             <service-call name="mantle.ledger.LedgerServices.expand#ChildOrganizationList" out-map="closeOrgOut"
                     in-map="{organizationPartyId:timePeriod.partyId}"/>
-            <entity-find-count entity-name="mantle.ledger.transaction.AcctgTrans" count-field="unpostedTransCount">
+            <!-- every one counts, those the user is not shown (payroll's) too -->
+            <entity-find-count entity-name="mantle.ledger.transaction.AcctgTrans" count-field="unpostedTransCount"
+                    disable-authz="true">
                 <econdition field-name="organizationPartyId" operator="in" from="closeOrgOut.orgPartyIdList"/>
                 <econdition field-name="isPosted" operator="not-equals" value="Y" or-null="true"/>
                 <econditions combine="or">
@@ -1680,11 +1683,14 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="recalculate" noun="GlAccountOrgTimePeriodAmounts">
-        <description>Recalculate postedDebits, postedCredits, endingBalance on GlAccountOrgTimePeriod records for a time period</description>
+        <description>Recalculate postedDebits, postedCredits, endingBalance on GlAccountOrgTimePeriod records for a time period,
+            from every posted entry of its organization, whatever the user is shown of them. A person's own call needs
+            FISCAL_CLOSE in the period's organization.</description>
         <in-parameters>
             <parameter name="timePeriodId" required="true"/>
         </in-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/AccountingPolicy.js').requirePeriod(timePeriodId, 'fiscalClose')</script>
             <entity-find-one entity-name="mantle.party.time.TimePeriod" value-field="timePeriod" for-update="true"/>
             <service-call name="mantle.party.TimeServices.get#TimePeriodInfo" in-map="{timePeriod:timePeriod}" out-map="periodInfo"/>
             <set field="fromTimestamp" from="periodInfo.fromTimestamp"/>
@@ -1702,7 +1708,9 @@ along with this software (see the LICENSE.md file). If not, see
                 if (curSubPeriodId) subsequentPeriodIds.push(curSubPeriodId)
             }
             ]]></script>
-            <entity-find entity-name="mantle.ledger.transaction.AcctgTransAndEntrySummary" list="allTransSummaryList">
+            <!-- the whole ledger: the stored amounts are everyone's, payroll's entries too -->
+            <entity-find entity-name="mantle.ledger.transaction.AcctgTransAndEntrySummary" list="allTransSummaryList"
+                    disable-authz="true">
                 <econdition field-name="organizationPartyId" from="timePeriod.partyId"/>
                 <econditions combine="or">
                     <econditions>
@@ -1820,6 +1828,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="!ec.user.hasPermission('FISCAL_REOPEN')">
                 <return error="true" message="Fiscal Period Reopen permission required"/>
             </if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/AccountingPolicy.js').requirePeriod(timePeriodId, 'fiscalReopen')</script>
             <entity-find-one entity-name="mantle.party.time.TimePeriod" value-field="timePeriod" for-update="true"/>
             <if condition="timePeriod.isClosed != 'Y'">
                 <message error="true">Period ${ec.resource.expand('TimePeriodNameTemplate','',timePeriod)} is not closed, not reopening.</message>
@@ -1996,6 +2005,10 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="recalculate" noun="GlAccountOrgSummaries" semaphore="wait" semaphore-parameter="organizationPartyId" authenticate="anonymous-all" transaction-timeout="1800">
         <!-- NOTE: this service is not protected for authz/authc so that it can run in background; don't expose to unprotected access -->
+        <description>Recalculate the stored balances of the GL accounts (GlAccountOrganization, GlAccountOrgTimePeriod) of an
+            organization or, with none given, of every one with an open fiscal period, from every posted entry, whatever the
+            user is shown of them. A person's own call needs FISCAL_CLOSE and works on the user's own organizations
+            only.</description>
         <in-parameters>
             <parameter name="organizationPartyId"/>
             <parameter name="lastRunTime" type="Timestamp"/>
@@ -2003,6 +2016,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="deleteExisting" type="Boolean" default="false"/>
         </in-parameters>
         <actions>
+            <set field="personOrgIds" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/AccountingPolicy.js')
+                    .personBooks(organizationPartyId, 'fiscalClose')"/>
             <set field="nowTimestamp" from="ec.user.nowTimestamp"/>
             <!-- today in the organization's zone (the instance's default for every organization) -->
             <set field="nowDate" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').bookDay(null, nowTimestamp, organizationPartyId)"/>
@@ -2015,6 +2030,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <!-- filter future periods, may remove this if future posting allowed -->
                 <econdition field-name="periodPurposeEnumId" value="Fiscal"/>
                 <econdition field-name="partyId" from="organizationPartyId" ignore-if-empty="true"/>
+                <econdition field-name="partyId" operator="in" from="personOrgIds" ignore="personOrgIds == null"/>
                 <econdition field-name="isClosed" value="N" or-null="true" ignore="recalculateClosed"/>
                 <!-- want all past except closed -->
                 <order-by field-name="fromDate"/>
@@ -2052,7 +2068,8 @@ along with this software (see the LICENSE.md file). If not, see
             <iterate list="organizationPartyIds" entry="organizationPartyId">
                 <!-- see if there are any transactions since the lastRunTime time (if specified) -->
                 <if condition="lastRunTime != null">
-                    <entity-find entity-name="mantle.ledger.transaction.AcctgTrans" list="latestTransList" limit="1">
+                    <entity-find entity-name="mantle.ledger.transaction.AcctgTrans" list="latestTransList" limit="1"
+                            disable-authz="true">
                         <econdition field-name="organizationPartyId"/>
                         <econdition field-name="isPosted" value="Y"/>
                         <econdition field-name="postedDate" operator="greater-equals" from="lastRunTime"/>
@@ -2064,8 +2081,10 @@ along with this software (see the LICENSE.md file). If not, see
                     </if>
                     <log message="[Recalculate GlAccountOrgSummaries] org ${organizationPartyId} has tx posted ${latestTransList[0].postedDate} so recalculating summaries"/>
                 </if>
-                <!-- do the big query to get latest totals -->
-                <entity-find entity-name="mantle.ledger.transaction.AcctgTransAndEntrySummary" list="transSummaryList">
+                <!-- do the big query to get latest totals; the whole ledger: the stored amounts are everyone's, payroll's
+                    entries too -->
+                <entity-find entity-name="mantle.ledger.transaction.AcctgTransAndEntrySummary" list="transSummaryList"
+                        disable-authz="true">
                     <econdition field-name="organizationPartyId"/>
                     <econdition field-name="isPosted" value="Y"/>
                     <select-field field-name="glAccountId,debitCreditFlag,amount"/>
@@ -2155,7 +2174,8 @@ along with this software (see the LICENSE.md file). If not, see
                 ]]></script>
                 <set field="glAccountIdsWithTrans" from="[]"/>
                 <!-- calc values for all accounts with entries -->
-                <entity-find entity-name="mantle.ledger.transaction.AcctgTransAndEntrySummary" list="transSummaryList">
+                <entity-find entity-name="mantle.ledger.transaction.AcctgTransAndEntrySummary" list="transSummaryList"
+                        disable-authz="true">
                     <econdition field-name="organizationPartyId"/>
                     <econditions combine="or">
                         <econditions>
@@ -2368,7 +2388,8 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     -->
     <service verb="post" noun="GlJournal">
-        <description>Posts a GL Journal (GlJournal) by posting each transaction (AcctgTrans) in the journal.</description>
+        <description>Posts a GL Journal (GlJournal) by posting each transaction (AcctgTrans) in the journal. With
+            closeJournal the journal is closed when none of it is left to post, one the user is not shown (payroll's) too.</description>
         <in-parameters>
             <parameter name="glJournalId" required="true"/>
             <parameter name="closeJournal" type="Boolean" default="false"/>
@@ -2394,6 +2415,14 @@ along with this software (see the LICENSE.md file). If not, see
             </iterate>
             <message>Posted ${txPostCount} transactions</message>
             <if condition="closeJournal">
+                <entity-find-count entity-name="mantle.ledger.transaction.AcctgTrans" count-field="unpostedCount"
+                        disable-authz="true">
+                    <econdition field-name="glJournalId"/>
+                    <econdition field-name="isPosted" operator="not-equals" value="Y" or-null="true"/>
+                </entity-find-count>
+                <if condition="unpostedCount &gt; 0">
+                    <return type="warning" message="Journal ${glJournalId} stays open, it has transactions that are not posted"/>
+                </if>
                 <set field="glJournal.isPosted" value="Y"/>
                 <set field="glJournal.postedDate" from="ec.user.nowTimestamp"/>
                 <entity-update value-field="glJournal"/>

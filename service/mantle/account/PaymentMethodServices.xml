@@ -312,8 +312,10 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- NOTE: out paymentMethodId set from service-call.@out-map=context -->
 
             <if condition="origPaymentMethodId &amp;&amp; origPaymentMethodId != paymentMethodId">
-                <!-- update Payment.paymentMethodId and .toPaymentMethodId on open Payment records -->
-                <entity-find entity-name="mantle.account.payment.Payment" list="paymentList">
+                <!-- update Payment.paymentMethodId and .toPaymentMethodId on open Payment records, on those the user is not shown
+                    (payroll's) too, which the messages do not name -->
+                <set field="payrollRead" from="ec.resource.script('component://mr-mantle/service/mantle/account/PayrollOrigin.js').canRead()"/>
+                <entity-find entity-name="mantle.account.payment.Payment" list="paymentList" disable-authz="true">
                     <econdition field-name="paymentMethodId" from="origPaymentMethodId"/>
                     <econdition field-name="statusId" operator="in" value="PmntProposed,PmntPromised,PmntAuthorized,PmntDeclined"/>
                     <econdition field-name="paymentAuthCode" operator="is-null"/>
@@ -321,16 +323,18 @@ along with this software (see the LICENSE.md file). If not, see
                 <iterate list="paymentList" entry="payment">
                     <set field="payment.paymentMethodId" from="paymentMethodId"/>
                     <entity-update value-field="payment"/>
-                    <message>Updated Payment Method on Payment ${payment.paymentId}</message>
+                    <if condition="payrollRead || payment.payrollOrigin != 'Y'">
+                        <message>Updated Payment Method on Payment ${payment.paymentId}</message></if>
                 </iterate>
-                <entity-find entity-name="mantle.account.payment.Payment" list="toPaymentList">
+                <entity-find entity-name="mantle.account.payment.Payment" list="toPaymentList" disable-authz="true">
                     <econdition field-name="toPaymentMethodId" from="origPaymentMethodId"/>
                     <econdition field-name="statusId" operator="in" value="PmntProposed,PmntPromised,PmntAuthorized,PmntDeclined"/>
                 </entity-find>
                 <iterate list="toPaymentList" entry="toPayment">
                     <set field="toPayment.toPaymentMethodId" from="paymentMethodId"/>
                     <entity-update value-field="toPayment"/>
-                    <message>Updated To Payment Method on Payment ${toPayment.paymentId}</message>
+                    <if condition="payrollRead || toPayment.payrollOrigin != 'Y'">
+                        <message>Updated To Payment Method on Payment ${toPayment.paymentId}</message></if>
                 </iterate>
             </if>
         </actions>
@@ -373,7 +377,8 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <actions>
             <script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentMethodAccess.js').requireChange(paymentMethodId)</script>
-            <entity-find-count entity-name="mantle.account.payment.Payment" count-field="paymentCount">
+            <!-- every open payment counts, one the user is not shown (payroll's) too -->
+            <entity-find-count entity-name="mantle.account.payment.Payment" count-field="paymentCount" disable-authz="true">
                 <econditions combine="or">
                     <econdition field-name="paymentMethodId"/>
                     <econdition field-name="toPaymentMethodId" from="paymentMethodId"/>
@@ -888,6 +893,8 @@ along with this software (see the LICENSE.md file). If not, see
                 </iterate>
             </if>
 
+            <!-- a file that pays payroll stays payroll's once its payments are out of it -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/PayrollOrigin.js').markFile(paymentMethodFile)</script>
             <entity-find entity-name="mantle.account.payment.PaymentLeg" list="paymentLegList">
                 <econdition field-name="paymentMethodFileId"/>
                 <order-by field-name="paymentId,paymentLegId"/>
@@ -907,10 +914,10 @@ along with this software (see the LICENSE.md file). If not, see
 
     <service verb="find" noun="PaymentMethodFiles" allow-remote="false">
         <description>A bank account's payment files, newest first, one page, without their text (BankFiles.js list): each
-            with its type, day, entries and totals, the state of its message to the bank, and whether it may be sent and
-            cancelled; positivePay when the account has a Positive Pay format. Needs payment run approval
-            (PAYMENT_RUN_APPROVE) in the bank account's organization (check#BankAccess runApprove), as making a file
-            does.</description>
+            with its type, day, entries and totals (not those of a file that pays payroll without PAYROLL_VIEW), the state of
+            its message to the bank, and whether it may be read (canRead), sent and cancelled; positivePay when the account
+            has a Positive Pay format. Needs payment run approval (PAYMENT_RUN_APPROVE) in the bank account's organization
+            (check#BankAccess runApprove), as making a file does.</description>
         <in-parameters>
             <parameter name="paymentMethodId" required="true"/>
             <parameter name="pageIndex" type="Integer" default="0"/>
@@ -932,7 +939,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="get" noun="PaymentMethodFileText" allow-remote="false">
         <description>A payment file's text to download, with a file name of its type and id (BankFiles.js text). It holds
             the payees' account numbers, so it needs payment run approval (PAYMENT_RUN_APPROVE) in the given bank account's
-            organization, checked before the file is looked up; a file of another bank account is not available.</description>
+            organization, checked before the file is looked up, and PAYROLL_VIEW for a file that pays payroll
+            (PAYROLL_VIEW_REQUIRED); a file of another bank account is not available.</description>
         <in-parameters>
             <parameter name="paymentMethodFileId" required="true"/>
             <parameter name="paymentMethodId" required="true"/>
@@ -948,7 +956,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="produce" noun="PaymentMethodFileSystemMessage">
         <description>Send PaymentMethodFile by queueing a SystemMessage. Sending tells the bank to pay, so a direct caller needs
             what making the file needs: payment run approval (PAYMENT_RUN_APPROVE) in the bank account's organization
-            (check#BankAccess runApprove); a caller with authorization off (a job, a payment run's own code) is not checked.</description>
+            (check#BankAccess runApprove), and PAYROLL_VIEW for a file that pays payroll (PayrollOrigin.js requireFile); a
+            caller with authorization off (a job, a payment run's own code) is not checked.</description>
         <in-parameters>
             <parameter name="paymentMethodFileId" required="true"/>
             <parameter name="systemMessageTypeId"><description>If not specified looked up in PaymentMethodFileType</description></parameter>
@@ -963,6 +972,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <service-call name="mantle.account.ReconciliationServices.check#BankAccess"
                         in-map="{paymentMethodId:paymentMethodFile.paymentMethodId, need:'runApprove'}"/>
                 <if condition="ec.message.hasError()"><return/></if>
+                <script>ec.resource.script('component://mr-mantle/service/mantle/account/PayrollOrigin.js').requireFile(paymentMethodFile)</script>
             </if>
 
             <if condition="!systemMessageTypeId || !systemMessageRemoteId">

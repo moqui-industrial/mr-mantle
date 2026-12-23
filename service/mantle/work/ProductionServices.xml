@@ -33,7 +33,9 @@ along with this software (see the LICENSE.md file). If not, see
             method date, BOM, routing and demand links audit-logged fields. A retry with the same operation key answers the
             first draft (existing true). Requires PRODUCTION_PLAN (PERMISSION_DENIED) and the method read the explosion
             checks; refuses an organization or facility outside the user's (RECORD_UNAVAILABLE), a facility of another owner
-            (FACILITY_OWNER), no product (PRODUCT_REQUIRED) or quantity (QUANTITY_INVALID), a product that cannot be produced
+            (FACILITY_OWNER), no product (PRODUCT_REQUIRED) or quantity (QUANTITY_INVALID), a requirement of another
+            organization (REQUIREMENT_INVALID), a sales order (or its line) by which the organization does not sell the
+            product, unless the requirement covers that line (DEMAND_INVALID), a product that cannot be produced
             (PRODUCT_NOT_USABLE), no released BOM at the date (METHOD_REQUIRED), several (METHOD_AMBIGUOUS) and an explosion
             with findings, a routing that is not released or that misses a line's operation (METHOD_INVALID).</description>
         <in-parameters>
@@ -2039,7 +2041,8 @@ along with this software (see the LICENSE.md file). If not, see
             through the run's demand order), prices only for a price reader (a purchase: PURCHASE_ORDER_EDIT,
             SUPPLIER_PRICE_VIEW, SUPPLIER_PRICE_EDIT or ACCOUNTING_VIEW; a sale: PRICE_VIEW, PRICE_EDIT or ACCOUNTING_VIEW).
             Read only: nothing is placed or approved here. Requires PRODUCTION_VIEW, PRODUCTION_PLAN or PURCHASE_ORDER_EDIT
-            (PERMISSION_DENIED); refuses an order linked to none of the user's runs (RECORD_UNAVAILABLE).</description>
+            (PERMISSION_DENIED); only the parts the user's organizations buy or sell are answered, and an order with none, or
+            linked to none of the user's runs, is refused (RECORD_UNAVAILABLE).</description>
         <in-parameters>
             <parameter name="orderId" required="true"/>
         </in-parameters>

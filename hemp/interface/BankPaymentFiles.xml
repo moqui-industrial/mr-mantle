@@ -33,7 +33,7 @@ along with this software (see the LICENSE.md file). If not, see
         Wachovia, Wells Fargo or Zions.</format>
     <transport>A person downloads the file and passes it on at the bank's site, or it is sent as a system message to
         the server the bank account names. Return files come in the same two ways. What a bank needs is set up for each
-        account.</transport>
+        account. A file that pays payroll is passed on by who reads payroll.</transport>
     <field id="fwla0" label="Routing and account number">
         <description>of the account the money goes to, and of the organization's own</description>
         <link type="maps" artifact="field:mantle.account.method.BankAccount.routingNumber"/>

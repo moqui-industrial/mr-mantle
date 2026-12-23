@@ -1551,7 +1551,9 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- A task's comments go by the rule of every record's notes (check#RecordNoteAccess), as its timeline has them -->
     <service verb="add" noun="TaskComment">
+        <description>Adds a comment to a task the user sees (get#RecordLinkInfo).</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="subject"/>
@@ -1562,6 +1564,9 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
             <if condition="ec.message.hasError()"><return/></if>
+            <service-call name="mantle.party.CommunicationServices.get#RecordLinkInfo" out-map="taskInfo"
+                    in-map="{recordEntityName:'mantle.work.effort.WorkEffort', recordId:workEffortId}"/>
+            <if condition="ec.message.hasError()"><return/></if>
             <service-call name="create#mantle.party.communication.CommunicationEvent" out-map="context"
                     in-map="{communicationEventTypeId:'Comment', contactMechTypeEnumId:'CmtWebForm', statusId:'CeSent',
                         fromPartyId:ec.user.userAccount.partyId, entryDate:ec.user.nowTimestamp,
@@ -1571,6 +1576,9 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="update" noun="TaskComment">
+        <description>Changes the text of a comment on a task, or of a reply to one, by its author only
+            (mantle.party.CommunicationServices.check#RecordNoteAccess, action update). The author stays; editedDate is set,
+            which a timeline shows as edited.</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="communicationEventId" required="true"/>
@@ -1581,12 +1589,19 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
             <if condition="ec.message.hasError()"><return/></if>
-            <service-call name="update#mantle.party.communication.CommunicationEvent" out-map="context"
-                  in-map="{communicationEventId:communicationEventId, fromPartyId:ec.user.userAccount.partyId,
-                        contentType:contentType, subject:subject, body:body}"/>
+            <service-call name="mantle.party.CommunicationServices.check#RecordNoteAccess" out-map="commentOut"
+                    in-map="{recordEntityName:'mantle.work.effort.WorkEffort', recordId:workEffortId,
+                        communicationEventId:communicationEventId, action:'update'}"/>
+            <if condition="ec.message.hasError()"><return/></if>
+            <service-call name="update#mantle.party.communication.CommunicationEvent"
+                  in-map="{communicationEventId:communicationEventId, contentType:contentType, subject:subject, body:body,
+                        editedDate:ec.user.nowTimestamp}"/>
         </actions>
     </service>
     <service verb="delete" noun="TaskComment">
+        <description>Deletes a comment on a task, or a reply to one, that has no replies, by its author or a holder of
+            RECORD_NOTE_ADMIN (mantle.party.CommunicationServices.check#RecordNoteAccess, action delete), with its join, party,
+            purpose and content rows (delete#CommunicationEventRows).</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="communicationEventId" required="true"/>
@@ -1594,10 +1609,11 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
             <if condition="ec.message.hasError()"><return/></if>
-            <service-call name="delete#mantle.work.effort.WorkEffortCommEvent"
-                    in-map="{workEffortId:workEffortId, communicationEventId:communicationEventId}"/>
-            <service-call name="delete#mantle.party.communication.CommunicationEvent"
-                    in-map="{communicationEventId:communicationEventId}"/>
+            <service-call name="mantle.party.CommunicationServices.check#RecordNoteAccess" out-map="commentOut"
+                    in-map="{recordEntityName:'mantle.work.effort.WorkEffort', recordId:workEffortId,
+                        communicationEventId:communicationEventId, action:'delete'}"/>
+            <if condition="ec.message.hasError()"><return/></if>
+            <service-call name="mantle.party.CommunicationServices.delete#CommunicationEventRows" in-map="{communicationEventId:communicationEventId}"/>
         </actions>
     </service>
 

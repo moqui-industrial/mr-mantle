@@ -171,13 +171,25 @@ feature(
                 fromDate: since
             })
             const balance = run(state.buyer, A + "get#ReleaseBalance", {agreementId: template.agreementId})
+            // the approved PDF as the records drive asks for it: a buyer reads the prices it shows
+            const contents = rows("mantle.record.RecordContent", {
+                recordEntityName: "mantle.party.agreement.Agreement",
+                recordId: made.agreementId
+            })
+            const drive = run(state.buyer, "mantle.party.CommunicationServices.get#RecordLinkInfo", {
+                recordEntityName: "mantle.party.agreement.Agreement",
+                recordId: made.agreementId,
+                checkOnly: true,
+                recordFile: "content_" + contents[0]?.recordContentId
+            })
             return {
                 refused,
                 otherOrganization,
                 made,
                 otherDecides,
                 agreement: agreementOf(made.agreementId),
-                contents: rows("mantle.record.RecordContent", {recordEntityName:"mantle.party.agreement.Agreement",recordId: made.agreementId}),
+                contents,
+                drive,
                 templateDecided,
                 templateRelease,
                 copiedItems: rows("mantle.party.agreement.AgreementItem", {agreementId: fromTemplate.agreementId}),
@@ -198,6 +210,9 @@ feature(
             Number(r.agreement.approvedRevision) == Number(r.agreement.agreementRevision)
             r.contents.length == 1
             r.contents[0].contentTypeEnumId == "AcntApprovedVersion"
+            r.contents[0].contentLocation.includes("/agreement/" + r.made.agreementId + "/content_")
+            r.drive.fileRule == true
+            r.drive.recordVisible == true
             r.templateDecided.error.includes("TEMPLATE_NO_APPROVAL")
             r.templateRelease.error.includes("TEMPLATE_NO_RELEASE")
             r.copy.statusId == "AgmStDraft"

@@ -1817,6 +1817,8 @@ function runScheduledSitePublications(p) {
     }
 }
 // Run as a user for one scheduled item, then sign back in as the user before (or none); the user's own sessions go on (logoutLocal).
+// The job's alone, on a context of its own. Not a scope of the login (EntityLib.js inLogin): the action begins a system scope,
+// which only a service's own frame may, and a login's scope has no frame.
 function asAuthor(userId, action) {
     const account = userId ? one("moqui.security.UserAccount", {userId}) : null
     const previous = ec.user.username
@@ -1825,11 +1827,8 @@ function asAuthor(userId, action) {
         if (!signedIn) refuse("AUTHOR_UNAVAILABLE", "The user who scheduled it can no longer sign in")
         return action()
     } finally {
-        if (signedIn || ec.user.userId) {
-            if (previous) {
-                if (previous !== ec.user.username) ec.user.internalLoginUser(previous)
-            } else ec.user.logoutLocal()
-        }
+        // back to the user before; when that account cannot sign in now, nobody, never the author
+        if (!previous || (previous !== ec.user.username && ec.user.internalLoginUser(previous) !== true)) ec.user.logoutLocal()
     }
 }
 // The scheduler has no app screen to inherit. Its fixed updates finalize the locked item after

@@ -82,8 +82,9 @@ function author(event) {
     if (event.noteUserId) return event.noteUserId === ec.user.userId
     return !!event.fromPartyId && event.fromPartyId === ec.user.userAccount?.partyId
 }
-// true when a message or comment may be from the party: in a person's call their own (or none), else an error is added and
-// false is answered. Mantle's own callers, work with authorization off and a call with no user name another.
+// true when a new message or comment (create#Message) may be from the party: in a person's call their own (or none), else
+// an error is added and false is answered. Mantle's own callers, work with authorization off and a call with no user name
+// another.
 function requireOwnName(fromPartyId) {
     if (!fromPartyId || ec.artifactExecution.authzDisabled() || !personCall()) return true
     if (fromPartyId === ec.user.userAccount?.partyId) return true
