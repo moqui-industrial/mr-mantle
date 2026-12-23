@@ -5,10 +5,12 @@
 // enrollment and a stopped one does not resume; a day wait across a daylight-saving gap lands on the next valid instant and a
 // business-day wait skips the weekend; another organization's automation is missing; an order placed files its admission event
 // once; an automation runs as its owner (the user's call, Nov 14): a Sales lead segment admits under an owner with Sales access, a
-// dispatcher without it cannot activate it, and the owner losing the permission pauses the run.
+// dispatcher without it cannot activate it, and the owner losing the permission pauses the run; what someone turned off for
+// agents stays off after an enrollment of theirs ran as the owner.
 // Standalone: spec-local organizations, users, parties, a topic, a template and a profile. Run:
 // ./moq test mr-mantle --spec Automations
 const lib = ec.resource.script("component://mr-mantle/test/marketing/MarketingSpecLib.js")
+const grants = ec.resource.script("component://mr-mantle/test/ServiceGrants.js")
 const entityLib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {make, row, rows, system, organization, user, as, run} = lib
 const A = "mantle.marketing.AutomationServices."
@@ -172,6 +174,13 @@ spec({
                 "audience",
                 [orgA],
                 ["MARKETING_VIEW", "MARKETING_AUDIENCE_VIEW", "MARKETING_AUDIENCE_EDIT", "MARKETING_CONSENT_EDIT"]
+            )
+            // enrolls people and dispatches, but turned dispatching off for agents
+            users.enroller = user(
+                prefix,
+                "enroller",
+                [orgA],
+                ["MARKETING_VIEW", "MARKETING_AUDIENCE_VIEW", "MARKETING_AUDIENCE_EDIT", "MARKETING_DISPATCH"]
             )
             users.reader = user(prefix, "reader", [orgA], ["MARKETING_VIEW"])
             // writes and approves: under the one-person-team flag, which never admits an automation's own approval
@@ -504,7 +513,34 @@ feature("a goal met ends an enrollment; a stopped enrollment does not resume; st
             reason: "Again"
         })
         const leeNewKey = enroll(users.audience, "Lee", "l2")
+        // an agent of someone who turned dispatching off for agents enrolls a person, which runs as the automation's owner: the
+        // session is that someone's again after it, and dispatching still off
+        system(() => grants.services(users.enroller, [A + "enroll#Party", A + "pause#Automation"], []))
+        ec.user.internalLoginUser(users.enroller)
+        const byAgent = withWithheld({permissions: ["MARKETING_DISPATCH"]}, () => {
+            const own = (name, parameters) => {
+                const out = ec.service.sync().name(name).parameters(parameters).call() || {}
+                const refusal = ec.message.getErrorsString() || ""
+                ec.message.clearErrors()
+                return {...out, refusal}
+            }
+            const enrolled = own(A + "enroll#Party", {
+                marketingAutomationId: id,
+                partyId: ids.Lee,
+                evidenceText: "Asked again",
+                operationKey: "l3"
+            })
+            return {
+                enrolled,
+                dispatches: ec.user.hasPermission("MARKETING_DISPATCH"),
+                username: ec.user.username,
+                paused: own(A + "pause#Automation", {marketingAutomationId: id, expectedRevision: revisionOf(id)})
+            }
+        })
+        login(lib.OPERATOR)
         return {
+            byAgent,
+            statusId: row(AUTOMATION, {marketingAutomationId: id}).statusId,
             byAuthor,
             noEvidence,
             kim,
@@ -530,6 +566,9 @@ feature("a goal met ends an enrollment; a stopped enrollment does not resume; st
         r.leeAfter.statusId == "AenStopped" && r.leeSteps == 0
         r.stopAgain.refusal.includes("STATUS_INVALID")
         r.leeNewKey.admitted == false && r.leeNewKey.reasonCode == "ALREADY_ENROLLED"
+        r.byAgent.enrolled.reasonCode == "ALREADY_ENROLLED" && r.byAgent.username == users.enroller
+        r.byAgent.dispatches == false && r.byAgent.paused.refusal.includes("PERMISSION_DENIED")
+        r.statusId == "MaActive"
         r.mail == 0
     }
 })
