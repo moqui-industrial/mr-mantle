@@ -4,8 +4,8 @@
 // WorkItemHistory rule of Work.eecas.xml, and not by the entity: a production schedule, a calendar or a shipment writes the
 // same fields of its own work efforts in bulk. A text is kept to its first 4000 characters, as the entity's own rows are.
 //
-// The changes one save made are one entry: a user's rows of one transaction (changedInTransactionId), however long it took. The
-// transaction's id is not given to a reader.
+// The changes one save made are one entry: a user's rows of one transaction (changedInTransactionId), however long it took. An
+// entry's transactionId is for the code that asks, which gives it to no reader.
 //
 // An entry is made for the current user: a link, parent, project or plan item the user may not open in an app of their own is
 // left out of it (WorkItems.js openable), and a change with nothing left to show is no part of the history.
@@ -17,6 +17,7 @@ const {find, one, unique, toMillis, blank, enumText, statusText} = ec.resource.s
 const {WORK, itemOf, openable} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkItems.js")
 const {dateText} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const AUDIT = "moqui.entity.EntityAuditLog"
+const TIME = "mantle.work.time.TimeEntry"
 const ASSOC = WORK + "Assoc"
 const PARTY = WORK + "Party"
 const LABEL = WORK + "CategoryAppl"
@@ -200,14 +201,15 @@ function readRows(kinds, end, take) {
     }
     return {found, horizon}
 }
+// All rows of the kinds that the transactions wrote.
+const rowsIn = (kinds, transactionIds) =>
+    kinds.flatMap(({query, about}) =>
+        Array.from(query().condition("changedInTransactionId", "in", transactionIds).list(), row => itemOfRow(row, about(row)))
+    )
 // The rows found with the others of their transactions, which are later or older than what was read.
 function wholeSaves(kinds, found) {
     const ids = unique(found.map(({row}) => row.changedInTransactionId))
-    if (!ids.length) return found
-    const named = kinds.flatMap(({query, about}) =>
-        Array.from(query().condition("changedInTransactionId", "in", ids).list(), row => itemOfRow(row, about(row)))
-    )
-    return named.concat(found.filter(({row}) => blank(row.changedInTransactionId)))
+    return ids.length ? rowsIn(kinds, ids).concat(found.filter(({row}) => blank(row.changedInTransactionId))) : found
 }
 // What the transactions changed, from a time on that is not after their first row: each work effort's rows, oldest first.
 function changedIn(transactionIds, from) {
@@ -425,9 +427,45 @@ function wordsOf(change) {
     if (newText == null && ROW_LISTS.test(change.fieldName)) return ec.resource.expand("Removed ${oldText}", "", {oldText})
     return oldText + " → " + (newText ?? "–")
 }
+// Whether a save only set the remaining hours, as logging time does.
+const onlyRemaining = changeList => changeList.every(change => change.fieldName === "remainingWorkTime")
+// The hours that such a save left, as text; null for another save.
+const leftBy = changeList => (changeList.length && onlyRemaining(changeList) ? changeList[0].newText : null)
+// The rows that log the hours of time entries: one for each transaction that logged or corrected them.
+const hoursRows = timeEntryIds =>
+    find(AUDIT, {changedEntityName: TIME, changedFieldName: "hours"}).condition("pkPrimaryValue", "in", timeEntryIds)
+// The entries without those of only the remaining hours whose transaction logged time on the item: remainingOf has these.
+function withoutLogged(workEffortId, list) {
+    const saves = list.filter(({transactionId, changeList}) => transactionId && leftBy(changeList) != null)
+    if (!saves.length) return list
+    const since = new Date(Math.min(...saves.map(({date}) => toMillis(date))) - 60000)
+    const times = Array.from(
+        find(TIME, {workEffortId}).condition("lastUpdatedStamp", "greater-equals", since).selectField("timeEntryId").list(),
+        row => row.timeEntryId
+    )
+    if (!times.length) return list
+    const ids = saves.map(({transactionId}) => transactionId)
+    const logged = new Set(
+        Array.from(hoursRows(times).condition("changedInTransactionId", "in", ids).list(), row => row.changedInTransactionId)
+    )
+    return list.filter(entry => !saves.includes(entry) || !logged.has(entry.transactionId))
+}
+// The remaining hours that were set as time entries of the item were logged, as text, by the entry's id: of a save that changed
+// nothing else of the item.
+function remainingOf(workEffortId, timeEntryIds) {
+    const rows = timeEntryIds.length ? Array.from(hoursRows(timeEntryIds).orderBy("changedDate").list()) : []
+    const ids = unique(rows.map(row => row.changedInTransactionId))
+    const saves = ids.length ? savesOf(rowsIn(kindsOf(workEffortId), ids)) : []
+    const read = reader()
+    const left = new Map(saves.map(save => [save.first.changedInTransactionId, leftBy(changesOf(save, read))]))
+    return new Map(
+        rows.map(row => [row.pkPrimaryValue, left.get(row.changedInTransactionId)]).filter(([, hours]) => hours != null)
+    )
+}
 // The item's history before a time, newest first: at least limit entries when it has them. An entry's date and key are those
-// of its first row, and it is whole on the page of that date.
-function entries(workEffortId, before, limit) {
+// of its first row, and it is whole on the page of that date. withTime is for a list that has the item's time entries too, which
+// say what remained as they were logged.
+function entries(workEffortId, before, limit, withTime) {
     const end = before == null ? null : toMillis(before)
     const read = reader()
     const kinds = kindsOf(workEffortId)
@@ -444,14 +482,16 @@ function entries(workEffortId, before, limit) {
             list.push({
                 date: save.first.changedDate,
                 auditHistorySeqId: save.first.auditHistorySeqId,
+                transactionId: save.first.changedInTransactionId || null,
                 authorUserId: save.first.changedByUserId || null,
                 changeReason: save.items.map(item => item.row.changeReason).find(reason => !blank(reason)) || null,
                 changeList,
                 text: changeList.map(change => change.label + ": " + change.text).join("\n")
             })
         }
-        if (horizon == null || list.length >= limit || take > 20000) return list
+        const shown = withTime ? withoutLogged(workEffortId, list) : list
+        if (horizon == null || shown.length >= limit || take > 20000) return shown
     }
 }
 
-;({record, entries, changedIn, madeIn, changesOf, reader, AUDIT, ASSOC, PARTY})
+;({record, entries, remainingOf, onlyRemaining, changedIn, madeIn, changesOf, reader, AUDIT, ASSOC, PARTY})
