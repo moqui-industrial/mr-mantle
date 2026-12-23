@@ -608,6 +608,8 @@ feature("cancel refuses without a reason and cancels with one; clone makes a new
     when() {
         const orderId = state.draftId
         const noReason = run(state.buyer, P + "cancel#PurchaseOrder", {orderId})
+        const totalOf = id => String(one(ORDER, {orderId: id}).grandTotal)
+        const ordered = totalOf(orderId)
         // 4 of the line's 9 cancelled: the copy asks for the 5 left, with nothing of its own cancelled
         call(O + "cancel#OrderItem", {
             orderId,
@@ -615,10 +617,8 @@ feature("cancel refuses without a reason and cancels with one; clone makes a new
             cancelQuantity: 4
         })
         const cloned = run(state.buyer, P + "clone#PurchaseOrder", {orderId})
-        const totalOf = id => String(one(ORDER, {orderId: id}).grandTotal)
-        const ordered = totalOf(orderId)
         const cancelled = run(state.buyer, P + "cancel#PurchaseOrder", {orderId, reason: "Not needed"})
-        // a copy of the cancelled order has the quantities it was ordered with
+        // a copy of the cancelled order has the quantities it was ordered with, the 4 cancelled before it too
         const again = run(state.buyer, P + "clone#PurchaseOrder", {orderId})
         const placed = run(state.buyer, P + "place#PurchaseOrder", {orderId: again.orderId})
         return {

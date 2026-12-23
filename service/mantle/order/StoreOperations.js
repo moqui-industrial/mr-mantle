@@ -612,13 +612,10 @@ function reorderStoreOrder(p) {
     for (const part of rows(PART, {orderId})) {
         if (part.statusId !== "OrderOpen")
             call("update#" + PART, {orderId, orderPartSeqId: part.orderPartSeqId, statusId: "OrderOpen"})
-        // Promotions are recomputed. Only available products carry over, in the quantity the original order kept (quantity is what
-        // is left once its cancelled one is taken off).
+        // Promotions are recomputed. Only available products carry over, in the quantities clone#Order gives them.
         for (const item of rows(ITEM, {orderId, orderPartSeqId: part.orderPartSeqId})) {
             if (item.isPromo === "Y" || unavailable.includes(item.productId) || num(item.quantity) <= 0)
                 call("mantle.order.OrderServices.delete#OrderItem", {orderId, orderItemSeqId: item.orderItemSeqId})
-            else if (num(item.quantityCancelled))
-                call("update#" + ITEM, {orderId, orderItemSeqId: item.orderItemSeqId, quantityCancelled: null})
         }
         call("mantle.order.OrderServices.recalc#OrderPartItemAmounts", {orderId, orderPartSeqId: part.orderPartSeqId})
         call("mantle.order.OrderServices.handle#OrderMajorChange", {orderId, orderPartSeqId: part.orderPartSeqId})
