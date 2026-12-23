@@ -59,7 +59,7 @@ function notify(changes, notes = []) {
         .registerOnCommit()
 }
 // The first audit row of a write: when it is about a work item, its transaction is told of once it commits. Every write of the
-// transaction comes here, so the first of them has its time.
+// transaction comes here, so the first of them has its time, less a minute for a clock that is set back meanwhile.
 function changed(row) {
     const {changedInTransactionId: transactionId, changedDate} = row.changedInTransactionId
         ? row
@@ -67,7 +67,7 @@ function changed(row) {
     const shared = ec.context.sharedMap
     const key = TOPIC + "|" + transactionId
     if (shared[key] === REGISTERED) return
-    const from = shared[key] ?? toMillis(changedDate)
+    const from = shared[key] ?? toMillis(changedDate) - 60000
     shared[key] = from
     for (const workEffortId of unique(itemIds(row))) {
         const itemKey = key + "|" + workEffortId
@@ -287,12 +287,14 @@ function tell(saved, notes, accessScreenLocation) {
             if (app.listed ? !readers.limited() : !employed()) return
             app.projects = visibleProjects()
             const read = reader(id => app.listed && mayName(id, app.projects))
+            // an item with a note first, as a notice of many names only the first of them
             const told = itemsFor
                 .get(account.userId)
                 .map(entry => toldOf(entry, app, read))
                 .filter(item => item)
+                .map(item => (app.listed ? quoting(item, notes) : item))
+                .sort((one, other) => !one.communicationEventId - !other.communicationEventId)
             if (!told.length) return
-            if (told.length === 1 && app.listed) told[0] = quoting(told[0], notes)
             const key = JSON.stringify(told)
             if (!notices.has(key)) notices.set(key, {told, userIds: []})
             notices.get(key).userIds.push(account.userId)
@@ -311,12 +313,12 @@ function tell(saved, notes, accessScreenLocation) {
             if (told.length === 1) notice.record(WORK, told[0].workEffortId)
             notice.send()
             toldUserIds.push(...userIds)
-            const {communicationEventId} = told[0]
-            if (communicationEventId)
-                quoted.set(
-                    communicationEventId,
-                    (quoted.get(communicationEventId) || []).concat(Array.from(notice.getNotifyUserIds() ?? []))
-                )
+            for (const {communicationEventId} of told.slice(0, FIRST_ITEMS))
+                if (communicationEventId)
+                    quoted.set(
+                        communicationEventId,
+                        (quoted.get(communicationEventId) || []).concat(Array.from(notice.getNotifyUserIds() ?? []))
+                    )
         } catch (error) {
             ec.logger.error(
                 "Changes of " +

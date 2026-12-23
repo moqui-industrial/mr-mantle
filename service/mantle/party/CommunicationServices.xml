@@ -4389,8 +4389,6 @@ along with this software (see the LICENSE.md file). If not, see
                 return
             }
             isAuthor = notes.author(value)
-            // another organization's internal note on a record two of them share
-            if (action === 'read' && !notes.writerReadable(value)) { notFound(); return }
             // another user's note deleted: RECORD_NOTE_ADMIN (ADMIN's by seed)
             isAdmin = !!ec.user.userId && ec.user.hasPermission('RECORD_NOTE_ADMIN')
             if (action === 'update' && !isAuthor) { ec.message.addError('You may change only your own notes'); return }
