@@ -275,7 +275,9 @@ feature("a registered client's sign-in has a code sent to a factor it was offere
             const started = action("session", {username: "paspec.mail", password: "Harbour-quartz-62!"})
             const sent = code(), again = code()
             ec.factory.waitWorkerPoolEmpty(50)
-            const mails = capture.count(), mail = capture.last()
+            // its own only: in a full run a mail that an earlier spec left to a worker may arrive now
+            const own = capture.getMessages().filter(row => Array.from(row.toList).includes("paspec.mail@example.test"))
+            const mails = own.length, mail = own.at(-1)
             const done = action("challenge", {code: mail?.body.match(/code is: (\d{6})/)?.[1]})
             return {nobody, started, sent, again, mails, to: Array.from(mail?.toList || []), done}
         } finally {
