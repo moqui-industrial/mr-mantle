@@ -35,8 +35,8 @@ moqui load location=runtime/components/addon/mr-mantle/data/15-seed-initial/Orga
 ```
 
 They write the rows of the filter sets as shipped, so redo a deployment's own changes to those sets afterwards. Without them
-each such record a user of a filtered grant makes is a warning in the log with `write-filters="log"`, and is refused with
-`refuse`: load them before setting that. MR Marble has two filters of its own (mr-marble `docs/Upgrading.md`).
+each such record a user of a filtered grant makes is refused, as `write-filters` is `refuse` by default: load them before the
+new version starts. With `write-filters="log"` it is made, with a warning in the log. MR Marble has two filters of its own (mr-marble `docs/Upgrading.md`).
 
 An accepted staff invitation and an author's change to a maintenance procedure that an earlier version left unstored for
 such a user are not made good: the invitation still shows as open, and the procedure is changed again.
