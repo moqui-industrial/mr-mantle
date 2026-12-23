@@ -1049,7 +1049,7 @@ function requireMethods({payment, payers, payee, outgoing}, changes) {
 // amount.
 // Who: PAYMENT_EDIT, for a payment of the user's organizations, or the edit permission of its order while it is not
 // authorized (requirePersonEdit). The fields Mantle's services keep are not changed (PAYMENT_FIELD_FIXED); an order's editor
-// changes its amount, methods and notes; a gateway, invoice or order named is one the user has.
+// changes its amount, type, due date, methods and notes; a gateway, invoice or order named is one the user has.
 const keptFields = [
     "payrollOrigin",
     "feeForPaymentId",
@@ -1063,16 +1063,16 @@ const keptFields = [
     "overrideOrgPartyId",
     "partyRelationshipId",
     "timePeriodId",
-    "originalCurrencyAmount",
-    "originalCurrencyUomId",
     "presentFlag",
     "swipedFlag",
     "processAttempt",
     "needsNsfRetry",
     "visitId"
 ]
+// PAYMENT_EDIT's: the original amount is the bank's, which reconciliation matches by
 const financeFields = [
-    "paymentTypeEnumId",
+    "originalCurrencyAmount",
+    "originalCurrencyUomId",
     "paymentGatewayConfigId",
     "orderId",
     "orderPartSeqId",
@@ -1080,11 +1080,12 @@ const financeFields = [
     "forInvoiceId",
     "effectiveDate",
     "settlementDate",
-    "dueDate",
     "paymentAuthCode",
     "paymentRefNum",
     "amountUomId"
 ]
+// compared as numbers: a form sends 100 back as "100.00"
+const numberFields = ["appliedTotal", "unappliedTotal", "originalCurrencyAmount", "processAttempt"]
 const orderNotes = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderNotes.js")
 function requirePersonEdit(payment) {
     if (has("PAYMENT_EDIT")) {
@@ -1099,7 +1100,13 @@ function requirePersonEdit(payment) {
 }
 function requirePersonUpdate(payment, p) {
     if (!payment) return
-    const changed = name => p[name] != null && String(p[name]) !== String(payment[name] ?? "")
+    const changed = name => {
+        const given = p[name],
+            stored = payment[name]
+        if (given == null) return false
+        if (numberFields.includes(name) && stored != null && String(given) !== "") return !toDecimal(given).eq(toDecimal(stored))
+        return String(given) !== String(stored ?? "")
+    }
     const finance = requirePersonEdit(payment)
     const unsent = ["PmntProposed", "PmntPromised"].includes(payment.statusId)
     // a system administrator keeps Mantle's legacy update of a payment's parties, status and amount (the ported flows, REST);
