@@ -362,7 +362,7 @@ feature("with the policy any, a Time approver of the person's organization decid
         for (const [username, orgId] of [["tsw.same", made.org], ["tsw.other", "TSW_OTHER_ORG"]]) {
             const partyId = call("mantle.party.PartyServices.create#Person", { firstName: username, lastName: "Timesheet" }).partyId
             const userId = call("mantle.party.PartyServices.create#PartyUserAccount", { partyId, emailAddress: username + "@example.com", username,
-                newPassword: "moqui1!!", newPasswordVerify: "moqui1!!" }).userId
+                newPassword: "Lantern-quartz-41!", newPasswordVerify: "Lantern-quartz-41!" }).userId
             call("create#mantle.party.PartyRelationship", { relationshipTypeEnumId: "PrtEmployee", fromPartyId: partyId, fromRoleTypeId: "Employee",
                 toPartyId: orgId, toRoleTypeId: "OrgInternal", fromDate: past })
             call("create#moqui.security.UserGroupMember", { userGroupId: "TSW_ANY", userId, fromDate: 0 })
@@ -371,7 +371,7 @@ feature("with the policy any, a Time approver of the person's organization decid
         // the other organization's policy is any too: its approvers read their own organization's time, not joe's
         call(`${TS}.store#TimesheetPolicy`, { organizationPartyId: "TSW_OTHER_ORG", weekStart: 1, approvers: "any", lock: true })
         const timeOf = (username) => {
-            login(username, "moqui1!!")
+            login(username, "Lantern-quartz-41!")
             ec.user.setEffectiveTime(made.now || at(18, 9))
             try {
                 // joe's entries among the ones the user sees (without a partyId of the find, which the find narrows by itself)
@@ -385,7 +385,7 @@ feature("with the policy any, a Time approver of the person's organization decid
         }
         const time = { same: timeOf("tsw.same"), other: timeOf("tsw.other") }
         const access = (username) => {
-            login(username, "moqui1!!")
+            login(username, "Lantern-quartz-41!")
             ec.user.setEffectiveTime(made.now || at(18, 9))
             try { return call(`${TS}.get#TimesheetAccess`, { timesheetId: made.timesheetId }) } finally {
                 login("john.doe")

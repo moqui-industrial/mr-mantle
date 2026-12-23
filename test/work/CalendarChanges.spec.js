@@ -59,12 +59,12 @@ spec({
 
 // run as one of the spec's users (authz stays disabled, so only the services' own checks apply)
 function as(first, run) {
-    login(`cc.${first.toLowerCase()}`, "moqui1!!")
+    login(`cc.${first.toLowerCase()}`, "Lantern-quartz-41!")
     try { return run() } finally { login("john.doe") }
 }
 // run as one of the spec's users with authz on, as a screen would, the user's organizations in the user context
 function asAuthorized(first, run) {
-    login(`cc.${first.toLowerCase()}`, "moqui1!!")
+    login(`cc.${first.toLowerCase()}`, "Lantern-quartz-41!")
     call("mantle.party.PartyServices.setup#UserOrganizationInfo", {})
     ec.artifactExecution.enableAuthz()
     try { return run() } finally {
@@ -96,7 +96,7 @@ feature("five users of an organization, an outside contact, two rooms (one with 
             const username = `cc.${first.toLowerCase()}`
             party[first] = call("mantle.party.PartyServices.create#Person", { firstName: first, lastName: "Calendarchanges" }).partyId
             user[first] = call("mantle.party.PartyServices.create#PartyUserAccount", { partyId: party[first], emailAddress: `${username}@example.com`,
-                    username, newPassword: "moqui1!!", newPasswordVerify: "moqui1!!", timeZone: "America/Chicago" }).userId
+                    username, newPassword: "Lantern-quartz-41!", newPasswordVerify: "Lantern-quartz-41!", timeZone: "America/Chicago" }).userId
             call("create#mantle.party.PartyRelationship", { relationshipTypeEnumId: "PrtEmployee", fromPartyId: party[first], fromRoleTypeId: "Employee",
                     toPartyId: "ORG_ZIZI_RETAIL", toRoleTypeId: "OrgInternal", fromDate: past })
         }

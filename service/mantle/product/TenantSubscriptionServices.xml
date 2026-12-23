@@ -42,7 +42,7 @@ NOTE: these services are deprecated along with the multi-tenant functionality in
             <set field="curHost" from="ec.web?.getHostName(false) || 'localhost'"/>
             <set field="hostName" from="tenantId + '.' + (curHost.includes('.') ? curHost.substring(0, curHost.indexOf('.')) : curHost)"/>
             <set field="tenantMap" from="{tenantId:tenantId, hostName:hostName, tenantName:sua.userFullName}"/>
-            <set field="randomPassword" from="ec.user.randomString(10) + 'a1!'"/>
+            <set field="randomPassword" from="ec.user.randomString(22) + 'a1!'"/>
             <set field="userMap" from="{username:sua.username, userFullName:sua.userFullName,
                     newPassword:randomPassword, newPasswordVerify:randomPassword,
                     emailAddress:sua.emailAddress, currencyUomId:sua.currencyUomId, locale:sua.locale, timeZone:sua.timeZone}"/>

@@ -32,13 +32,13 @@ function errorOf(name, params) {
 }
 // run as one of the spec's users (authz stays disabled, so only the services' own conditions apply)
 function as(username, run) {
-    login(username, "moqui1!!")
+    login(username, "Lantern-quartz-41!")
     try { return run() } finally { login("john.doe") }
 }
 // run as a user with authz on, as a screen would: the user's organizations in the user context, the services authorized
 // by the CBK_FILTERED authz and its entity filter set
 function filteredAs(username, run, activeOrgId) {
-    login(username, "moqui1!!")
+    login(username, "Lantern-quartz-41!")
     call("mantle.party.PartyServices.setup#UserOrganizationInfo", {})
     if (activeOrgId) ec.user.context.activeOrgId = activeOrgId
     ec.artifactExecution.enableAuthz()
@@ -95,7 +95,7 @@ feature("three employees of an organization, a team group and an authz with the 
         for (const [first, username] of [["Avery", "cbk.avery"], ["Blake", "cbk.blake"], ["Casey", "cbk.casey"]]) {
             const partyId = call("mantle.party.PartyServices.create#Person", { firstName: first, lastName: "Bookkeeper" }).partyId
             const userId = call("mantle.party.PartyServices.create#PartyUserAccount", { partyId, emailAddress: `${username}@example.com`, username,
-                    newPassword: "moqui1!!", newPasswordVerify: "moqui1!!" }).userId
+                    newPassword: "Lantern-quartz-41!", newPasswordVerify: "Lantern-quartz-41!" }).userId
             call("create#mantle.party.PartyRelationship", { relationshipTypeEnumId: "PrtEmployee", fromPartyId: partyId, fromRoleTypeId: "Employee",
                     toPartyId: "ORG_ZIZI_RETAIL", toRoleTypeId: "OrgInternal", fromDate: effectiveTime - dayMillis })
             call("create#moqui.security.UserGroupMember", { userGroupId: "CBK_FILTERED", userId, fromDate: effectiveTime - dayMillis })

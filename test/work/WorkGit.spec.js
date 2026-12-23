@@ -171,8 +171,8 @@ feature("an inherited service grant cannot impersonate a Git branch deletion", {
 feature("the members of a project may use its repositories", {
     when() {
         const account = call("mantle.party.PartyServices.create#Account", { firstName: "Git", lastName: "Member",
-            emailAddress: "git.member@test.com", username: "git.member", newPassword: "moqui1!!",
-            newPasswordVerify: "moqui1!!", loginAfterCreate: false })
+            emailAddress: "git.member@test.com", username: "git.member", newPassword: "Lantern-quartz-41!",
+            newPasswordVerify: "Lantern-quartz-41!", loginAfterCreate: false })
         const check = (action) => call("mantle.work.GitServices.check#GitRepositoryAuthz", { userId: account.userId,
             authzActionEnumId: action, artifactName: repositoryId }).authzTypeEnumId
         const before = check("AUTHZA_VIEW")

@@ -33,7 +33,7 @@ function result(name, params) {
     }
 }
 function as(username, run) {
-    login(username, "moqui1!!")
+    login(username, "Lantern-quartz-41!")
     ec.artifactExecution.enableAuthz()
     try {
         return run()
@@ -74,8 +74,8 @@ feature("an identity operator makes a display account of its own organization, w
                 partyId,
                 emailAddress: username + "@example.com",
                 username,
-                newPassword: "moqui1!!",
-                newPasswordVerify: "moqui1!!"
+                newPassword: "Lantern-quartz-41!",
+                newPasswordVerify: "Lantern-quartz-41!"
             }).userId
             call("create#mantle.party.PartyRelationship", {
                 relationshipTypeEnumId: "PrtEmployee",

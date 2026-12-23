@@ -319,7 +319,7 @@ feature("joe requests Sam for 8 more hours; john rejects it; joe may not cancel 
 // PAYROLL_VIEW, a contractor's with TIME_ENTRY_RATE
 feature("the staffing candidates' cost rates: TIME_ENTRY_RATE alone sees the contractor's, not the employee's; PAYROLL_VIEW sees both", {
     when() {
-        const password = "moqui1!!"
+        const password = "Lantern-quartz-41!"
         const groups = { RSW_RATES: ["TIME_ENTRY_RATE"], RSW_PAYROLL: ["TIME_ENTRY_RATE", "PAYROLL_VIEW"] }
         for (const [userGroupId, permissions] of Object.entries(groups)) {
             call("create#moqui.security.UserGroup", { userGroupId, description: `Resource walk ${userGroupId}` })
