@@ -635,7 +635,8 @@ along with this software (see the LICENSE.md file). If not, see
             Puts a request on a record, its full entity name and single primary key value. The link is the record's own
             join when it has one (mantle.request.RequestWorkEffort for a work effort, mantle.request.WikiPageRequest for
             a wiki page), else a RequestRecord. Linking again changes nothing. The record must be one the user sees
-            (get#RecordLinkInfo). A maintenance request (RqtMaintenance) has at most one Asset or Facility target: another is
+            (get#RecordLinkInfo), and in a person's call the request one they see (WorkAccess.js requireRequest). A maintenance
+            request (RqtMaintenance) has at most one Asset or Facility target: another is
             ONE_TARGET (IronStone Maintenance design §3 Requests; MaintenanceIntake.js checkTargetLink).
         </description>
         <in-parameters>
@@ -650,6 +651,7 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions><script><![CDATA[
             created = false
+            if (!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireRequest(requestId)) return
             const request = ec.entity.find('mantle.request.Request').condition('requestId', requestId).one()
             if (request == null) { ec.message.addError(`Request ${requestId} not found`); return }
             const info = ec.service.sync().name('mantle.party.CommunicationServices.get#RecordLinkInfo')
@@ -676,7 +678,8 @@ along with this software (see the LICENSE.md file). If not, see
         ]]></script></actions>
     </service>
     <service verb="unlink" noun="RequestRecord">
-        <description>Takes a request off a record: the own join row and any RequestRecord for that request and record.</description>
+        <description>Takes a request off a record: the own join row and any RequestRecord for that request and record. Asks what
+            link#RequestRecord asks.</description>
         <in-parameters>
             <parameter name="requestId" required="true"/>
             <parameter name="recordEntityName" required="true"/>
@@ -685,6 +688,7 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters><parameter name="unlinked" type="Boolean"><description>True when a link row was removed</description></parameter></out-parameters>
         <actions><script><![CDATA[
             unlinked = false
+            if (!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireRequest(requestId)) return
             const info = ec.service.sync().name('mantle.party.CommunicationServices.get#RecordLinkInfo')
                     .parameters({recordEntityName: recordEntityName, recordId: recordId}).call()
             if (ec.message.hasError()) return
@@ -1710,9 +1714,10 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="complete" noun="RequestFromWork" authenticate="anonymous-all" allow-remote="false">
         <description>
-            A request follows its work (design-projects.md §6 RequestDetail Actions), when the item is a project's and the
-            project's setting WstRequestFromWork is Y, or is not set and the project has the Requests module; a
-            task with no project (Commons' tasks on a request) or a project outside Projects moves nothing, as in Mantle: when a linked work item (RequestWorkEffort, a task) starts (In Progress, In Review or
+            A request follows its work (design-projects.md §6 RequestDetail Actions), when the item and the request are a project's
+            and the request's project has the setting WstRequestFromWork Y, or has not set it and has the Requests module; a
+            request of no project, a task with no project (Commons' tasks on a request) or a project outside Projects moves
+            nothing: when a linked work item (RequestWorkEffort, a task) starts (In Progress, In Review or
             In Testing) an open request not yet in progress moves to In Progress; when every linked item is done (Complete or
             Closed; a Cancelled one counts as neither, and at least one must be done) it moves to Completed with the resolution
             Fixed for a bug, else Completed. The followers of the request and its Reporter's and Assignee's users are told on the
@@ -1767,8 +1772,9 @@ along with this software (see the LICENSE.md file). If not, see
                             }
                             continue
                         }
-                        // a project's requests and work only (a personal task on a Commons request moves nothing)
-                        const projectId = request.rootWorkEffortId || item.rootWorkEffortId
+                        // a project's requests and work only (a personal task on a Commons request moves nothing), by the setting of the
+                        // request's own project: that of a project the item alone is in decides nothing for a request
+                        const projectId = request.rootWorkEffortId
                         if (!projectId || !item.rootWorkEffortId) continue
                         // on when the project says Y, or says nothing and has the Requests module (Projects' default; a project
                         // outside Projects, with no modules, keeps Mantle's own way: its requests are completed by hand)

@@ -1502,6 +1502,8 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <service verb="get" noun="ProjectParties">
+        <description>The people of a project for a drop-down, by a part of a name (term); with no project the search of parties. A
+            project the user does not see answers none (WorkAccess.js seenWork).</description>
         <in-parameters>
             <parameter name="rootWorkEffortId" default="workEffortId"/>
             <parameter name="workEffortId"/>
@@ -1521,6 +1523,7 @@ along with this software (see the LICENSE.md file). If not, see
                 </entity-find>
                 <set field="roleTypeId" from="projectRoleList.map((role) => role.roleTypeId).join(',')"/>
             </if>
+            <if condition="rootWorkEffortId &amp;&amp; !ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').seenWork([rootWorkEffortId]).size"><script>resultList = []</script><return/></if>
             <if condition="rootWorkEffortId"><then>
                 <entity-find entity-name="mantle.work.effort.WorkEffortAndPartyDetail" list="partyList" limit="20">
                     <date-filter/>
@@ -1581,12 +1584,14 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="get" noun="ProjectTeams">
+        <description>The teams of a project for a drop-down; none of a project the user does not see (WorkAccess.js seenWork).</description>
         <in-parameters>
             <parameter name="rootWorkEffortId" default="workEffortId"/>
             <parameter name="workEffortId"/>
         </in-parameters>
         <out-parameters><parameter name="resultList" type="List"><parameter name="result" type="Map"/></parameter></out-parameters>
         <actions>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').seenWork([rootWorkEffortId]).size"><script>resultList = []</script><return/></if>
             <entity-find entity-name="mantle.work.effort.WorkEffortAndPartyDetail" list="weapdList">
                 <date-filter/>
                 <econdition field-name="workEffortId" from="rootWorkEffortId"/>
@@ -1600,31 +1605,37 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="get" noun="ProjectTasks">
+        <description>The open tasks of a project for a drop-down, those the user sees (WorkAccess.js seenWork).</description>
         <in-parameters>
             <parameter name="rootWorkEffortId" default="workEffortId"/>
             <parameter name="workEffortId"/>
         </in-parameters>
         <out-parameters><parameter name="resultList" type="List"><parameter name="result" type="Map"/></parameter></out-parameters>
         <actions>
+            <if condition="!rootWorkEffortId"><script>resultList = []</script><return/></if>
             <entity-find entity-name="mantle.work.effort.WorkEffort" list="taskList">
                 <econdition field-name="rootWorkEffortId"/>
                 <econdition field-name="workEffortTypeEnumId" value="WetTask"/>
                 <econdition field-name="statusId" operator="not-in" value="WeClosed,WeCancelled"/>
                 <order-by field-name="workEffortId"/>
             </entity-find>
+            <set field="seenIds" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').seenWork(Array.from(taskList, (task) =&gt; task.workEffortId))"/>
             <script>
                 resultList = []
-                for (const task of taskList) resultList.push({workEffortId:task.workEffortId, taskLabel:ec.resource.expand('WorkEffortNameTemplate', '', task)})
+                for (const task of taskList) if (seenIds.has(task.workEffortId)) resultList.push({workEffortId:task.workEffortId, taskLabel:ec.resource.expand('WorkEffortNameTemplate', '', task)})
             </script>
         </actions>
     </service>
     <service verb="get" noun="ProjectMilestones">
+        <description>The milestones of a project for a drop-down; none of a project the user does not see (WorkAccess.js
+            seenWork).</description>
         <in-parameters>
             <parameter name="rootWorkEffortId" default="workEffortId"/>
             <parameter name="workEffortId"/>
         </in-parameters>
         <out-parameters><parameter name="resultList" type="List"><parameter name="result" type="Map"/></parameter></out-parameters>
         <actions>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').seenWork([rootWorkEffortId]).size"><script>resultList = []</script><return/></if>
             <entity-find entity-name="mantle.work.effort.WorkEffort" list="milestoneList">
                 <econdition field-name="rootWorkEffortId"/>
                 <econdition field-name="workEffortTypeEnumId" value="WetMilestone"/>

@@ -265,9 +265,11 @@ function taskOrganization(p) {
  * In a project, one who works in it (get#ProjectAccess update: a member or one who manages it, never a client contact,
  * never in a closed project; BOSS Projects' quick add asks the same); of no project, a personal task (the user its owner or
  * its assignee), or ADMIN or PROJECT_MANAGE in its organization (managesUnprojected); under a parent, a task the user may
- * change (get#TaskAccess, the projects or the Commons rule). */
+ * change (get#TaskAccess, the projects or the Commons rule); for a request (requestId), one they see and change
+ * (requireRequest). */
 function requireCreate(p) {
     if (systemCall()) return true
+    if (!requireRequest(p.requestId)) return false
     const refuse = message => {
         ec.message.addError("PERMISSION_DENIED: " + message)
         return false
@@ -299,6 +301,15 @@ function requireCreate(p) {
     )
         return true
     return refuse("A task of no project is made by its owner or assignee, or by one who manages projects")
+}
+/* true when the user may join the request to a record or take it off (a task made for it, link#RequestRecord), as a request
+ * follows its work (complete#RequestFromWork): one they see and change, as update#Request asks (RequestScope.js visible) */
+function requireRequest(requestId) {
+    if (!requestId || systemCall()) return true
+    const row = ec.entity.find("mantle.request.Request").condition("requestId", String(requestId)).useCache(false).disableAuthz().one()
+    const scope = ec.resource.script("component://mr-mantle/service/mantle/request/RequestScope.js")
+    if (row && row.requestTypeEnumId !== "RqtHrCase" && scope.visible(row)) return true
+    return refused("RECORD_UNAVAILABLE: Request " + requestId + " is not available")
 }
 /* true when the user may add the party (p: add#WorkEffortParty's parameters); else an error is added and false is answered */
 function requirePartyAdd(p) {
@@ -461,13 +472,27 @@ function requireRunCreate(p) {
         if (!facilityScope.owns(userScope, partyId))
             entityLib.denied("RECORD_UNAVAILABLE", "Organization " + partyId + " is not available")
 }
+/* a shipment load (a picklist) the user sees: in one of their organizations' facilities or owned by one, else as a record */
+function loadSeen(load) {
+    const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
+    const userScope = facilityScope.scope()
+    return (
+        userScope.allOrganizations ||
+        facilityScope.owns(userScope, load.ownerPartyId) ||
+        (!!load.facilityId && facilityScope.ownsFacility(userScope, load.facilityId)) ||
+        ec.resource
+            .script("component://mr-mantle/service/mantle/search/SearchScope.js")
+            .recordSeen("MantleTask", load.workEffortId)
+    )
+}
 /* whether the user sees a work effort, by the rule of its kind: a project, a task (Projects' or Commons' rule), a production
- * run or its operation, an event, and another kind by its project, else as a record (get#RecordLinkInfo) */
+ * run or its operation, a shipment load, an event, and another kind by its project, else as a record (get#RecordLinkInfo) */
 function workSeen(row) {
     if (row.workEffortTypeEnumId === "WetProject") return projectSeen(row)
     const root = row.rootWorkEffortId === row.workEffortId ? null : workRow(row.rootWorkEffortId)
     const run = [row, root].find(work => work?.purposeEnumId === "WepProductionRun")
     if (run) return runSeen(run)
+    if (/^WepShipment/.test(row.purposeEnumId || "")) return loadSeen(row)
     if (row.workEffortTypeEnumId === "WetTask") return taskSeen(row.workEffortId)
     if (row.workEffortTypeEnumId === "WetEvent")
         return quiet("mantle.work.EventServices.check#EventAccess", {workEffortId: row.workEffortId}).canView === true
@@ -475,6 +500,76 @@ function workSeen(row) {
     return ec.resource
         .script("component://mr-mantle/service/mantle/search/SearchScope.js")
         .recordSeen("MantleTask", row.workEffortId)
+}
+/* of the work efforts given (ids), those what names work to the user may name (a look-up, a drop-down, a calendar), as a Set: all
+ * of them in Mantle's own work and with authorization off. A project and its work by get#VisibleProjectInfo, as the finds of
+ * projects and tasks apply it: a Restricted or Confidential task only for its parties and its project's managers, a client
+ * contact's only what is shared with it; the user's own work in any project. A task of no project: of the user or their
+ * organizations (its owner or a party), visible to all users, or one they manage (managesUnprojected). Neither when the task is
+ * kept from them by its own rule (SearchScope.js taskKept). Other work as workSeen. */
+function seenWork(workEffortIds) {
+    return systemCall() ? new Set(Array.from(workEffortIds || [], String)) : seenByUser(workEffortIds)
+}
+/* the same for a service beneath the one a person called, which has asked whether it is a person's call */
+function seenByUser(workEffortIds) {
+    const ids = Array.from(new Set(Array.from(workEffortIds || [], String)))
+    if (!ids.length) return new Set()
+    const work = list =>
+        list.length
+            ? Array.from(ec.entity.find("mantle.work.effort.WorkEffort").condition("workEffortId", "in", list).disableAuthz().list())
+            : []
+    const rows = work(ids)
+    const roots = new Map(rows.map(row => [row.workEffortId, row]))
+    for (const row of work(rows.map(row => row.rootWorkEffortId).filter(id => id && !roots.has(id)))) roots.set(row.workEffortId, row)
+    const projectOf = row => [row, roots.get(row.rootWorkEffortId)].find(one => one?.workEffortTypeEnumId === "WetProject")
+    const info = quiet("mantle.work.ProjectServices.get#VisibleProjectInfo", {})
+    const among = name => new Set(Array.from(info[name] || []))
+    const [visible, managed, restricted, hidden, shared] = [
+        "visibleProjectIds",
+        "managedProjectIds",
+        "restrictedItemIds",
+        "hiddenItemIds",
+        "itemVisibilityIds"
+    ].map(among)
+    const scope = ec.resource.script("component://mr-mantle/service/mantle/search/SearchScope.js")
+    const admin = ec.resource.script("component://mr-mantle/service/mantle/Access.js").systemAdmin()
+    const self = me()
+    const theirs = [self, ...projects.scope().orgIds].filter(id => id)
+    const partyRows = !theirs.length
+        ? []
+        : ec.entity
+              .find("mantle.work.effort.WorkEffortParty")
+              .condition("workEffortId", "in", Array.from(roots.keys()))
+              .condition("partyId", "in", theirs)
+              .conditionDate("fromDate", "thruDate", null)
+              .disableAuthz()
+              .list()
+    const on = new Set(Array.from(partyRows, row => row.workEffortId + "|" + row.partyId))
+    const ofTheirs = (row, partyIds) =>
+        partyIds.some(partyId => partyId && (row?.ownerPartyId === partyId || on.has(row?.workEffortId + "|" + partyId)))
+    const inProject = (row, project) => {
+        if (!info.allProjects && !visible.has(project.workEffortId) && !(project.isTemplate === "Y" && projectSeen(project))) return false
+        if (row.workEffortTypeEnumId !== "WetTask") return true
+        if (info.isClient) return shared.has(row.visibilityEnumId)
+        const open = !["WevRestricted", "WevConfidential"].includes(row.visibilityEnumId)
+        return open || !!info.allProjects || managed.has(project.workEffortId) || restricted.has(row.workEffortId)
+    }
+    const sees = row => {
+        const task = row.workEffortTypeEnumId === "WetTask"
+        if (task && (hidden.has(row.workEffortId) || scope.taskKept(row.workEffortId, self))) return false
+        const project = projectOf(row)
+        if (project) return inProject(row, project) || (!info.isClient && ofTheirs(row, [self]))
+        const run = [row, roots.get(row.rootWorkEffortId)].some(one => one?.purposeEnumId === "WepProductionRun")
+        // of no project: a system administrator is told of any, as get#RecordLinkInfo has it
+        if (admin) return true
+        if (!task || run) return workSeen(row)
+        return (
+            row.visibilityEnumId === "WevAllUsers" ||
+            [row, roots.get(row.rootWorkEffortId)].some(one => ofTheirs(one, theirs)) ||
+            managesUnprojected(row.ownerPartyId, row.organizationPartyId)
+        )
+    }
+    return new Set(rows.filter(sees).map(row => row.workEffortId))
 }
 /* true when the user may copy the work effort (clone#WorkEffort, clone#Project, create#ProjectTemplate): one the user sees
  * (workSeen); else RECORD_UNAVAILABLE is added and false is answered, for a missing one too. Mantle's own callers pass, as
@@ -529,9 +624,11 @@ function partiesLeftOut(baseWorkEffortId, workEffortId) {
 }
 /* true when the user may make the event (p: create#Event's parameters, or what a copy will have): an event and no other kind (a
  * production run as requireRunCreate says), in a project or under other work only by one who works in it, its organizer the
- * user, an organization of theirs or no one, but for an administrator of Projects */
+ * user, an organization of theirs or no one, but for an administrator of Projects; for a request (requestId), one they see and
+ * change (requireRequest) */
 function requireEventCreate(p) {
     if (systemCall()) return true
+    if (!requireRequest(p.requestId)) return false
     if (p.workEffortTypeEnumId && p.workEffortTypeEnumId !== "WetEvent")
         return refused("PERMISSION_DENIED: A work effort of another kind is made by the services of its kind")
     if (p.purposeEnumId === "WepProductionRun") requireRunCreate(p)
@@ -601,5 +698,8 @@ function requireCopy(workEffortId, p) {
     requireRunCreate,
     copiedItems,
     copiedParties,
-    partiesLeftOut
+    partiesLeftOut,
+    requireRequest,
+    seenWork,
+    seenByUser
 })

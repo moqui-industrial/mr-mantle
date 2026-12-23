@@ -713,6 +713,7 @@ feature("a time entry's rates are found from the rates unless one who manages mo
             newPassword: PASSWORD,
             newPasswordVerify: PASSWORD
         })
+        call("create#mantle.work.effort.WorkEffortParty", {workEffortId: "TEM", partyId: person, roleTypeId: "Programmer", fromDate: at(1, 0)})
         const own = rate(person, 120)
         const other = rate(made.contractor, 45)
         const stored = timeEntryId => one("mantle.work.time.TimeEntry", {timeEntryId})

@@ -542,7 +542,8 @@ along with this software (see the LICENSE.md file). If not, see
             person, item, times, hours, work type, comment and pieces as stored), a holder of TIME_ENTRY_RATE who works for one
             of the person's organizations. Its callers ask it of a person's call only (EntityLib.personCall, asked in the caller's
             own actions): a Mantle service beneath them (stop#Timer, the badge scan, a maintenance or production entry point)
-            checks its own. A call with authorization off or with no user passes. PERMISSION_DENIED otherwise.</description>
+            checks its own. A call with authorization off or with no user passes. PERMISSION_DENIED otherwise. A person's own time
+            goes on a work item they see (WorkAccess.js seenByUser) or on none, else RECORD_UNAVAILABLE.</description>
         <in-parameters>
             <parameter name="partyId" required="true"/>
             <parameter name="date"><description>The day of the time (a timestamp or yyyy-MM-dd); default now</description></parameter>
@@ -552,7 +553,13 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <actions><script><![CDATA[
             const me = ec.user.userAccount?.partyId || null
-            if (partyId === me || !ec.user.userId || ec.artifactExecution.authzDisabled() || ec.resource.script('component://mr-mantle/service/mantle/work/ProjectScope.js').adminForPerson(partyId)) return
+            if (!ec.user.userId || ec.artifactExecution.authzDisabled()) return
+            if (ec.resource.script('component://mr-mantle/service/mantle/work/ProjectScope.js').adminForPerson(partyId)) return
+            if (partyId === me) {
+                if (workEffortId && !storedOnItem && !ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').seenByUser([workEffortId]).size)
+                    ec.message.addError(ec.resource.expand('RECORD_UNAVAILABLE: Work item ${workEffortId} is not available', '', {workEffortId}))
+                return
+            }
             const quiet = (name, parameters) => {
                 ec.message.pushErrors()
                 try { return ec.service.sync().name(name).parameters(parameters).call() || {} }
@@ -816,7 +823,7 @@ along with this software (see the LICENSE.md file). If not, see
                         <if condition="ec.message.hasError()"><return/></if>
                     </if>
                 </if>
-                <if condition="partyId">
+                <if condition="partyId &amp;&amp; (partyId != checkedEntry?.partyId || (workEffortId || null) != (checkedEntry?.workEffortId || null))">
                     <service-call name="mantle.work.TimeServices.check#TimeEntryPerson" in-map="{partyId:partyId, date:fromDate, workEffortId:workEffortId}"/>
                     <if condition="ec.message.hasError()"><return/></if>
                 </if>
