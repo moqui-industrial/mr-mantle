@@ -896,6 +896,8 @@ function findPrinterConsumers(p) {
 
 const operations = {runGatewayConnectionAdapter, storePaymentGatewayOrganization, findRemoteConsumers, findPrinterConsumers, checkLabelUrl}
 ;({
+    // a payment's own gateway named by a person (PaymentRuns.js requirePersonUpdate)
+    paymentGatewayHidden,
     execute: (op, parameters) => {
         if (!Object.hasOwn(operations, op)) throw new Error("Unknown gateway connection operation " + op)
         return operations[op](parameters)

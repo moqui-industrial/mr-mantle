@@ -942,3 +942,75 @@ feature(
         }
     }
 )
+
+feature("a returned charge's quantity is raised up to the charge billed", {
+    when() {
+        login("john.doe")
+        const O = "mantle.order.OrderServices."
+        const {orderId, orderPartSeqId} = svc(O + "create#Order", {vendorPartyId: org, customerPartyId: customer, facilityId: facility})
+        svc(O + "add#OrderProductQuantity", {orderId, orderPartSeqId, productId: productA, quantity: 1, unitAmount: 20})
+        const {orderItemSeqId} = svc(O + "create#OrderItem", {
+            orderId,
+            orderPartSeqId,
+            itemTypeEnumId: "ItemMiscCharge",
+            itemDescription: "Handling",
+            quantity: 2,
+            unitAmount: 5
+        })
+        svc(O + "place#Order", {orderId})
+        svc(O + "approve#Order", {orderId})
+        svc("mantle.shipment.ShipmentServices.ship#OrderPart", {orderId, orderPartSeqId})
+        const {returnId} = svc("mantle.order.ReturnServices.create#Return", {
+            vendorPartyId: org,
+            customerPartyId: customer,
+            facilityId: facility
+        })
+        const {returnItemSeqId} = svc("mantle.order.ReturnServices.add#OrderItemToReturn", {
+            returnId,
+            orderId,
+            orderItemSeqId,
+            returnQuantity: 1,
+            returnPrice: 5,
+            returnReasonEnumId: "RrsnDefective",
+            returnResponseEnumId: "RrspCredit"
+        })
+        svc("mantle.order.ReturnServices.update#ReturnItem", {returnId, returnItemSeqId, returnQuantity: 2})
+        const item = one("mantle.order.return.ReturnItem", {returnId, returnItemSeqId})
+        return {quantity: toDecimal(item.returnQuantity).toNumber(), price: toDecimal(item.returnPrice).toNumber()}
+    },
+    then({quantity, price}) {
+        quantity == 2 && price == 5
+    }
+})
+
+feature("a return item's price is the one billed when none is given, or a lower one", {
+    when() {
+        const orderId = sale([
+            [productA, 1, 20],
+            [productB, 1, 10]
+        ])
+        const returnId = svc("mantle.order.ReturnServices.create#Return", {
+            vendorPartyId: org,
+            customerPartyId: customer,
+            facilityId: facility
+        }).returnId
+        for (const [productId, returnPrice] of [
+            [productA, null],
+            [productB, "8"]
+        ])
+            svc("mantle.order.ReturnServices.add#OrderItemToReturn", {
+                returnId,
+                orderId,
+                orderItemSeqId: itemSeq(orderId, productId),
+                returnQuantity: 1,
+                returnPrice,
+                returnReasonEnumId: "RrsnDefective",
+                returnResponseEnumId: "RrspCredit"
+            })
+        return Object.fromEntries(items(returnId).map(row => [row.productId, toDecimal(row.returnPrice).toNumber()]))
+    },
+    then(prices) {
+        prices[productA] == 20
+        prices[productB] == 8
+    }
+})
