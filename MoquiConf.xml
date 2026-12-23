@@ -97,6 +97,8 @@
     <!-- A real SSO sign-in that links a GitHub id claims Smithy's imported placeholders of that id (design-smithy §18.2,
         DG8; SmithyImportServices.handle#SsoLinked checks the flow, its endpoints and the provider's host) -->
     <user-facade>
+        <!-- a new password may not contain the name of an internal organization -->
+        <password refuse-words-service="mantle.party.PartyServices.find#PasswordRefuseWords"/>
         <login sso-linked-service="mantle.smithy.SmithyImportServices.handle#SsoLinked"/>
         <!-- Organization scope follows protected root grants. A queued service restores the
              submitting user's selected organization after checking its current authority. -->
