@@ -21,7 +21,8 @@ along with this software (see the LICENSE.md file). If not, see
             numbered from 1 gives a project numbered from 1; the copy is not a template unless isTemplate is Y. A person's call
             copies one the user sees, or a template offered to the user's organizations (RECORD_UNAVAILABLE), and is asked what
             create#Project asks of a new project: who makes one, for which organization (ownerPartyId, else the base's) and under
-            which parent (WorkAccess.js requireCopy).</description>
+            which parent (WorkAccess.js requireCopy). A message says how many of the base's parties are not on the copy
+            (copiedParties: those the user may not put on it).</description>
         <in-parameters>
             <parameter name="baseWorkEffortId" required="true"/>
             <parameter name="workEffortId" required="true"><matches regexp="[A-Za-z0-9]{1,8}"
@@ -70,6 +71,11 @@ along with this software (see the LICENSE.md file). If not, see
             ]]></script>
             <service-call name="mantle.work.ProjectServices.init#ProjectSequence" in-map="{workEffortId:workEffortId, lastTaskNum:lastTaskNum}"/>
             <service-call name="mantle.work.WorkEffortServices.clone#WorkEffort" in-map="context" out-map="context"/>
+            <if condition="copyParty &amp;&amp; !ec.message.hasError()"><script><![CDATA[
+                const count = ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').partiesLeftOut(baseWorkEffortId, workEffortId)
+                if (count) ec.message.addMessage(ec.resource.expand('${count} on ${baseWorkEffortId} are not on the copy: one of their own organization puts them on a project',
+                        '', {count, baseWorkEffortId}), 'warning')
+            ]]></script></if>
             <!-- the base's own settings come along (not its public form token, mail plus tag, docs space or Estimate milestone, which
                 stay the base's); a
                 project made from a template is Based on it (WeatBasedOn), which the Projects templates count as uses -->

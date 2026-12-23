@@ -268,10 +268,14 @@ along with this software (see the LICENSE.md file). If not, see
             WetGoal, changed through mantle.humanres.ReviewServices alone) is not changed here, nor is a work effort made one
             (GOAL_NOT_WORK); a work effort that does not exist is refused (WORK_EFFORT_NOT_FOUND). Called by a person (not
             through another Mantle service), one they may change, by the rule of its kind (WorkAccess.js requireChange), which
-            keeps its kind and goes only into a project or under a parent they may change too.</description>
+            keeps its kind, goes only into a project or under a parent they may change too, and gets another owner only as
+            WorkAccess.js takesOwner says.</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <auto-parameters entity-name="mantle.work.effort.WorkEffort" include="nonpk"/>
+            <!-- text, as create#Event takes it (an invitation's <https://...>): each place that shows it escapes it -->
+            <parameter name="workEffortName" allow-html="any"/>
+            <parameter name="description" allow-html="any"/>
         </in-parameters>
         <actions>
             <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="workEffort"/>

@@ -79,11 +79,28 @@ function keepsKind(row, p) {
     const purpose = !p.purposeEnumId || p.purposeEnumId === row.purposeEnumId || (!production(row) && !production(p))
     return (type && purpose) || refused("PERMISSION_DENIED: Work effort " + row.workEffortId + " keeps its kind")
 }
-/* a work effort (row) changed field by field (update#WorkEffort): one the user may change, which keeps its kind, and goes only
- * into a project or under a parent they may change too */
+/* the first of the parties that is an internal organization the user does not work for; none for a user of all of them */
+function othersOrganization(partyIds) {
+    const user = projects.scope()
+    if (user.all) return undefined
+    const {internal} = ec.resource.script("component://mr-mantle/service/mantle/OrganizationScope.js")
+    const {userOrgIds} = ec.resource.script("component://mr-mantle/service/mantle/Access.js").organizations()
+    const theirs = user.orgIds.concat(Array.from(userOrgIds || []))
+    return partyIds.find(id => id && internal(id) && !theirs.includes(String(id)))
+}
+/* whether a project or another work effort (row) may get the owner given: the one it has or none, the user, an organization of
+ * theirs, or another party they may put on a project of its organization (mayPutOn) */
+function takesOwner(row, ownerPartyId) {
+    if (!ownerPartyId || [row.ownerPartyId, me()].includes(String(ownerPartyId))) return true
+    if (othersOrganization([ownerPartyId]))
+        return refused("PERMISSION_DENIED: Work is given to organization " + ownerPartyId + " by one who works for it")
+    return mayPutOn(ownerPartyId, row.organizationPartyId)
+}
+/* a work effort (row) changed field by field (update#WorkEffort): one the user may change, which keeps its kind, gets another
+ * owner only as takesOwner says, and goes only into a project or under a parent they may change too */
 function requireWorkUpdate(row, p) {
     if (systemCall()) return true
-    if (!requireChange(row.workEffortId) || !keepsKind(row, p)) return false
+    if (!requireChange(row.workEffortId) || !keepsKind(row, p) || !takesOwner(row, p.ownerPartyId)) return false
     return ["rootWorkEffortId", "parentWorkEffortId"].every(
         field => !p[field] || p[field] === row[field] || p[field] === row.workEffortId || requireChange(p[field])
     )
@@ -321,13 +338,14 @@ function requireProjectParty(workEffortId, partyId, roleTypeId) {
     if (!partyId || systemCall() || isOn(workEffortId, partyId, roleTypeId)) return true
     return mayPutOn(partyId, workRow(workEffortId)?.organizationPartyId)
 }
-/* true when the user may change the project (p: update#Project's parameters): one they manage, which stays a project, goes only
- * under a parent they may change too, and takes in a new role only a party they may put on a project */
+/* true when the user may change the project (p: update#Project's parameters): one they manage, which stays a project, gets another
+ * owner only as takesOwner says, goes only under a parent they may change too, and takes in a new role only a party they may put
+ * on a project */
 function requireProjectUpdate(p) {
     if (systemCall()) return true
     if (!requireProject(p.workEffortId, "manage")) return false
     const row = workRow(p.workEffortId)
-    if (!keepsKind(row, p)) return false
+    if (!keepsKind(row, p) || !takesOwner(row, p.ownerPartyId)) return false
     const {parentWorkEffortId: parent} = p
     if (parent && parent !== row.parentWorkEffortId && !requireChange(parent)) return false
     const parties = {
@@ -351,10 +369,8 @@ function requireProjectCreate(p) {
     if (p.workEffortTypeEnumId && p.workEffortTypeEnumId !== "WetProject")
         return refused("PERMISSION_DENIED: A work effort of another kind is made by the services of its kind")
     const {internal} = ec.resource.script("component://mr-mantle/service/mantle/OrganizationScope.js")
-    const {userOrgIds} = ec.resource.script("component://mr-mantle/service/mantle/Access.js").organizations()
-    const theirs = user.orgIds.concat(Array.from(userOrgIds || []))
     const owners = [p.ownerPartyId, p.vendorPartyId].filter(id => id)
-    const other = [...owners, p.organizationPartyId].find(id => internal(id) && !user.all && !theirs.includes(String(id)))
+    const other = othersOrganization([...owners, p.organizationPartyId])
     if (other) return refused("PERMISSION_DENIED: A project of organization " + other + " is made by one who works for it")
     const above = [p.rootWorkEffortId, p.parentWorkEffortId].filter(id => id && id !== p.workEffortId)
     if (!above.every(id => requireChange(id))) return false
@@ -478,6 +494,20 @@ function copiedParties(rows, baseWorkEffortId, workEffortId) {
         ({partyId}) => partyId === me() || isOn(projectId, partyId) || !keptOff(partyId, organizationPartyId)
     )
 }
+/* how many of the parties now on a project are not on its copy (clone#Project, after copiedParties) */
+function partiesLeftOut(baseWorkEffortId, workEffortId) {
+    const partiesOf = id =>
+        ec.entity
+            .find("mantle.work.effort.WorkEffortParty")
+            .condition("workEffortId", id)
+            .conditionDate("fromDate", "thruDate", null)
+            .selectField("partyId")
+            .disableAuthz()
+            .list()
+            .map(row => row.partyId)
+    const copied = new Set(partiesOf(workEffortId))
+    return new Set(partiesOf(baseWorkEffortId).filter(id => !copied.has(id))).size
+}
 /* true when the user may make the event (p: create#Event's parameters, or what a copy will have): an event and no other kind (a
  * production run as requireRunCreate says), in a project or under other work only by one who works in it, its organizer the
  * user, an organization of theirs or no one, but for an administrator of Projects */
@@ -549,5 +579,6 @@ function requireCopy(workEffortId, p) {
     managesUnprojected,
     requireRunCreate,
     copiedItems,
-    copiedParties
+    copiedParties,
+    partiesLeftOut
 })
