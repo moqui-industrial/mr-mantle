@@ -135,6 +135,9 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration enumId="RecInternal" description="Internal" enumTypeId="RecordAudience"/>
             <moqui.basic.Enumeration enumId="RecExternal" description="External" enumTypeId="RecordAudience"/>
             <moqui.basic.Enumeration enumId="RecPublic" description="Public" enumTypeId="RecordAudience"/>
+            <!-- of a work item's note alone (PrivateNotes.js), so not among the audiences of a file or a knowledge source -->
+            <moqui.basic.EnumerationType description="Private note audience" enumTypeId="PrivateNoteAudience"/>
+            <moqui.basic.Enumeration enumId="RecPrivate" description="Private" enumTypeId="PrivateNoteAudience"/>
         </seed-data>
     </entity>
 

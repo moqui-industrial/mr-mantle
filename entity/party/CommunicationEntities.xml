@@ -40,6 +40,8 @@ along with this software (see the LICENSE.md file). If not, see
             organization filters); one with none (written before, by no user, or by a writer of none or both of the record's
             organizations) keeps the record's visibility. Two internal organizations share such a record (mr-moqui
             plans/Big-Reviews1.md 2.6, Q5).</description></field>
+        <field name="noteWorkEffortId" type="id"><description>The work item of a private note (audience RecPrivate), which has no
+            row of a link to it, so what reads the item's notes by their links finds none (PrivateNotes.js).</description></field>
         <!-- hemp: mr-mantle:data-statement/RecordHistory#dusdv -->
         <field name="parentCommEventId" type="id"/>
         <!-- hemp: mr-mantle:data-statement/RecordHistory#dusdv -->
@@ -81,6 +83,8 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="noteBuyerOrganizationPartyId" related="partyId"/></relationship>
         <relationship type="one-nofk" title="NoteWriterOrganization" related="mantle.party.Party">
             <key-map field-name="noteWriterOrganizationPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="Note" related="mantle.work.effort.WorkEffort">
+            <key-map field-name="noteWorkEffortId" related="workEffortId"/></relationship>
         <relationship type="one" related="mantle.party.communication.CommunicationEventType" short-alias="type"/>
         <relationship type="one" title="ContactMechType" related="moqui.basic.Enumeration" short-alias="contactMechType">
             <key-map field-name="contactMechTypeEnumId"/></relationship>
@@ -128,6 +132,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="COMMEVT_TP_ST_CET" unique="false"><index-field name="toPartyId"/><index-field name="statusId"/>
             <index-field name="communicationEventTypeId"/></index>
         <index name="COMMEVT_EMAIL_MSG" unique="false"><index-field name="emailMessageId"/></index>
+        <index name="COMMEVT_NOTE_WE" unique="false"><index-field name="noteWorkEffortId"/></index>
 
 
         <seed-data>
