@@ -83,7 +83,7 @@ function createDisplayAccount(p) {
     if (!proposal.allowed) return refused(proposal.reasonCode, proposal.reason, {bundleList: proposal.bundleList})
     const reason = text(p.reason).slice(0, 255) || null
     const partyId = callAuthorized("mantle.party.PartyServices.create#Person", {firstName: displayName, lastName: "(display)"}).partyId
-    const relationship = identity.execute("storeOrganizationMembership", {
+    const relationship = identity.storeNewMembership({
         partyId,
         organizationPartyId,
         relationshipTypeEnumId: "PrtMember",
