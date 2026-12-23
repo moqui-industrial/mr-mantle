@@ -36,7 +36,7 @@ function result(name, params) {
 }
 // as username with artifact authorization on, as a screen calls the services
 function as(username, run) {
-    login(username, "moqui1!!")
+    login(username, "Lantern-quartz-41!")
     ec.artifactExecution.enableAuthz()
     try {
         return run()
@@ -98,8 +98,8 @@ feature("two internal organizations, an operator of one, staff of each and an id
                 partyId: parties[key],
                 emailAddress: username + "@example.com",
                 username,
-                newPassword: "moqui1!!",
-                newPasswordVerify: "moqui1!!"
+                newPassword: "Lantern-quartz-41!",
+                newPasswordVerify: "Lantern-quartz-41!"
             }).userId
             for (const org of orgs)
                 call("create#mantle.party.PartyRelationship", {
@@ -446,7 +446,7 @@ feature("an account's notes follow the organization filters, and with none named
     when() {
         // as the user, with authorization on (the notes grant's MANTLE_USER_ORG) or off (no organization filter)
         const visible = (username, userId, authz = true) => {
-            login(username, "moqui1!!")
+            login(username, "Lantern-quartz-41!")
             if (authz) ec.artifactExecution.enableAuthz()
             try {
                 return result("mantle.party.CommunicationServices.get#RecordLinkInfo", {

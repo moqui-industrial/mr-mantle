@@ -476,7 +476,7 @@ feature("registration opens on a published open site and is closed on a closed o
                 operation: "account.registration",
                 clientId: CLIENT,
                 clientVerified: true,
-                input: {emailAddress: "registration.pas@example.test", username: "registration.pas", password: "Pass-spec-1234!"}
+                input: {emailAddress: "registration.pas@example.test", username: "registration.pas", password: "Lagoon-quartz-1234!"}
             })
         const closed = register()
         site({registrationModeEnumId: "PrmOpen"})

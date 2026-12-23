@@ -69,8 +69,8 @@ function operator(key) {
         partyId,
         emailAddress: username + "@example.com",
         username,
-        newPassword: "moqui1!!",
-        newPasswordVerify: "moqui1!!"
+        newPassword: "Lantern-quartz-41!",
+        newPasswordVerify: "Lantern-quartz-41!"
     }).userId
     call("create#mantle.party.PartyRelationship", {
         relationshipTypeEnumId: "PrtEmployee",

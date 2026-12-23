@@ -61,8 +61,8 @@ feature("a user with an app password, a default calendar with an event, a task a
     when() {
         s.partyId = call("mantle.party.PartyServices.create#Person", { firstName: "Ana", lastName: "Davspec" }).partyId
         s.userId = call("mantle.party.PartyServices.create#PartyUserAccount", { partyId: s.partyId, emailAddress: "dv.ana@example.com",
-                username: "dv.ana", newPassword: "moqui1!!", newPasswordVerify: "moqui1!!", timeZone: "America/Chicago" }).userId
-        login("dv.ana", "moqui1!!")
+                username: "dv.ana", newPassword: "Lantern-quartz-41!", newPasswordVerify: "Lantern-quartz-41!", timeZone: "America/Chicago" }).userId
+        login("dv.ana", "Lantern-quartz-41!")
         try {
             s.password = call("org.moqui.impl.UserServices.create#UserAppPassword", { name: "Ana's phone", scope: "dav" }).password
             s.calendarId = call("mantle.work.CalendarServices.ensure#UserDefaultCalendar", {}).calendarId
@@ -88,7 +88,7 @@ feature("discovery: the principal names the calendar and address book homes, the
         const principal = dav("PROPFIND", "/dav/principals/dv.ana/", null, { Depth: "0" })
         const calendars = dav("PROPFIND", "/dav/calendars/dv.ana/", PROPFIND_CTAG, { Depth: "1" })
         const books = dav("PROPFIND", "/dav/addressbooks/dv.ana/", PROPFIND_CTAG, { Depth: "1" })
-        const wrongPassword = call(DAV, { method: "PROPFIND", path: "/dav/", headers: { Authorization: `Basic ${base64("dv.ana:moqui1!!")}` } })
+        const wrongPassword = call(DAV, { method: "PROPFIND", path: "/dav/", headers: { Authorization: `Basic ${base64("dv.ana:Lantern-quartz-41!")}` } })
         const other = dav("PROPFIND", "/dav/calendars/john.doe/", null, { Depth: "1" })
         s.calendarCtag = between(calendars.body.substring(calendars.body.indexOf(`/${s.calendarId}/`)), "<CS:getctag>", "</CS:getctag>")
         return { principal, calendars, books, wrongPassword, other }
@@ -397,7 +397,7 @@ feature("a card's PHOTO is the contact's photo: served with its id, kept when se
 // goes to the first open status the flow allows
 feature("a phone's task status follows the task's flow: a refused completion leaves it as it was, an allowed one completes it, a reopen resumes it", {
     when() {
-        login("dv.ana", "moqui1!!")
+        login("dv.ana", "Lantern-quartz-41!")
         try {
             s.flowTaskId = call("mantle.work.TaskServices.create#SimpleTask", { workEffortName: "Review the spec", assignToPartyId: s.partyId,
                     statusFlowId: "WorkEffortDevelopment" }).workEffortId
@@ -451,7 +451,7 @@ feature("a phone moves a booked event: into a clash with the room's other bookin
         const row = ec.entity.find("mantle.work.calendar.CalendarWorkEffortDetail").condition("calendarId", s.calendarId)
                 .condition("universalId", "phone-event-2@example.com").one()
         call("create#mantle.facility.Facility", { facilityId: "DV_ROOM", facilityTypeEnumId: "FcTpRoom", facilityName: "Dav Room" })
-        login("dv.ana", "moqui1!!")
+        login("dv.ana", "Lantern-quartz-41!")
         let otherId
         try {
             otherId = call("mantle.work.EventServices.create#Event", { workEffortName: "Room hog", calendarId: s.calendarId, statusId: "WeApproved",
@@ -520,13 +520,13 @@ feature("an attendee's phone reads an invitation put in their own calendar, is r
     when() {
         const benPartyId = call("mantle.party.PartyServices.create#Person", { firstName: "Ben", lastName: "Davspec" }).partyId
         call("mantle.party.PartyServices.create#PartyUserAccount", { partyId: benPartyId, emailAddress: "dv.ben@example.com",
-                username: "dv.ben", newPassword: "moqui1!!", newPasswordVerify: "moqui1!!", timeZone: "America/Chicago" })
+                username: "dv.ben", newPassword: "Lantern-quartz-41!", newPasswordVerify: "Lantern-quartz-41!", timeZone: "America/Chicago" })
         const anaPath = `/dav/calendars/dv.ana/${s.calendarId}/phone-event-3.ics`
         const created = dav("PUT", anaPath, ics("phone-event-3@example.com", "Budget review", "20270616T150000Z", "20270616T160000Z"), { "If-None-Match": "*" })
         const eventId = ec.entity.find("mantle.work.calendar.CalendarWorkEffortDetail").condition("calendarId", s.calendarId)
                 .condition("universalId", "phone-event-3@example.com").one().workEffortId
         call("mantle.work.WorkEffortServices.add#WorkEffortParty", { workEffortId: eventId, partyId: benPartyId, roleTypeId: "Assignee", statusId: "WeptOffered" })
-        login("dv.ben", "moqui1!!")
+        login("dv.ben", "Lantern-quartz-41!")
         let benPassword, benCalendarId, added
         try {
             benPassword = call("org.moqui.impl.UserServices.create#UserAppPassword", { name: "Ben's phone", scope: "dav" }).password

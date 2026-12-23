@@ -37,7 +37,7 @@ function errorOf(name, params) {
 const we = id => ec.entity.find("mantle.work.effort.WorkEffort").condition("workEffortId", id).one()
 // as the user, authorization on, with Mantle's work services granted as an app would grant them
 function as(username, run) {
-    login(username, "moqui1!!")
+    login(username, "Lantern-quartz-41!")
     ec.artifactExecution.enableAuthz()
     try {
         return run()
@@ -76,8 +76,8 @@ feature("two organizations, a Work group project with a member, and a group hold
                 partyId,
                 emailAddress: `${username}@example.com`,
                 username,
-                newPassword: "moqui1!!",
-                newPasswordVerify: "moqui1!!"
+                newPassword: "Lantern-quartz-41!",
+                newPasswordVerify: "Lantern-quartz-41!"
             }).userId
             parties[first] = partyId
             call("create#mantle.party.PartyRelationship", {
