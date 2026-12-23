@@ -473,7 +473,16 @@ function requireRunCreate(p) {
         if (!facilityScope.owns(userScope, partyId))
             entityLib.denied("RECORD_UNAVAILABLE", "Organization " + partyId + " is not available")
 }
-/* a shipment load (a picklist) the user sees: in one of their organizations' facilities or owned by one, else as a record */
+/* whether a load has a shipment from or to one of the organizations */
+function shipsFor(workEffortId, organizationPartyIds) {
+    if (!organizationPartyIds?.length) return false
+    const factory = ec.entity.conditionFactory
+    const sides = ["fromPartyId", "toPartyId"].map(field => factory.makeCondition(field, "in", organizationPartyIds))
+    const shipments = ec.entity.find("mantle.shipment.Shipment").condition("shipWorkEffortId", workEffortId)
+    return shipments.condition(factory.makeCondition(sides, "or")).disableAuthz().count() > 0
+}
+/* a shipment load (a picklist) the user sees: in one of their organizations' facilities, owned by one or with a shipment from or
+ * to one (another party's warehouse ships for them), else as a record */
 function loadSeen(load) {
     const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
     const userScope = facilityScope.scope()
@@ -481,6 +490,7 @@ function loadSeen(load) {
         userScope.allOrganizations ||
         facilityScope.owns(userScope, load.ownerPartyId) ||
         (!!load.facilityId && facilityScope.ownsFacility(userScope, load.facilityId)) ||
+        shipsFor(load.workEffortId, userScope.organizationPartyIds) ||
         ec.resource
             .script("component://mr-mantle/service/mantle/search/SearchScope.js")
             .recordSeen("MantleTask", load.workEffortId)

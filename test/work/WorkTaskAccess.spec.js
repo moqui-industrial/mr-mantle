@@ -1158,6 +1158,29 @@ feature("the look-up by id, a project's drop-downs and the calendar name the wor
             call("create#mantle.work.effort.WorkEffortParty", {workEffortId, partyId: parties.Quinn, roleTypeId: "Assignee", fromDate: 0})
         }
         const own = call("mantle.work.TaskServices.create#Task", {workEffortName: "Pat's errand", ownerPartyId: parties.Pat}).workEffortId
+        // a picklist in the warehouse of another party, which ships for Pat's organization
+        call("create#mantle.party.Party", {partyId: "WTA_3PL", partyTypeEnumId: "PtyOrganization"})
+        call("create#mantle.facility.Facility", {
+            facilityId: "WTA_3PL_FAC",
+            ownerPartyId: "WTA_3PL",
+            facilityName: "Shipping partner",
+            facilityTypeEnumId: "FcTpWarehouse"
+        })
+        call("create#mantle.work.effort.WorkEffort", {
+            workEffortId: "WTA_LOAD",
+            workEffortTypeEnumId: "WetEvent",
+            purposeEnumId: "WepShipmentShip",
+            workEffortName: "Partner's picklist",
+            facilityId: "WTA_3PL_FAC",
+            statusId: "WeInProgress"
+        })
+        call("create#mantle.shipment.Shipment", {
+            shipmentId: "WTA_SHIPMENT",
+            shipmentTypeEnumId: "ShpTpOutgoing",
+            statusId: "ShipInput",
+            fromPartyId: "WTA_ORG",
+            shipWorkEffortId: "WTA_LOAD"
+        })
         const reads = first =>
             as(`wta.${first.toLowerCase()}`, () => {
                 const list = name => Array.from(call("mantle.work.ProjectServices." + name, {rootWorkEffortId: "WTAWG"}).resultList)
@@ -1176,7 +1199,8 @@ feature("the look-up by id, a project's drop-downs and the calendar name the wor
                     project: found("WTAWG"),
                     task: found("WTAWG-20"),
                     restricted: found("WTAWG-21"),
-                    own: found(own)
+                    own: found(own),
+                    picklist: found("WTA_LOAD")
                 }
             })
         return {mia: reads("Mia"), nate: reads("Nate"), pat: reads("Pat"), own}
@@ -1193,6 +1217,8 @@ feature("the look-up by id, a project's drop-downs and the calendar name the wor
         // not on it: none of it, and their own task
         pat.tasks == [] && pat.people == 0 && pat.calendar == []
         [pat.project, pat.task, pat.own] == [null, null, own]
+        // a picklist with a shipment of their organization's
+        pat.picklist == "WTA_LOAD"
     }
 })
 
