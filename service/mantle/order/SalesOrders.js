@@ -742,7 +742,7 @@ function progressOf(orderIds) {
         for (const item of items.filter(row => row.orderId === orderId)) {
             const unit = item.quantityUomId || "OTH_ea"
             const entry = (units[unit] = units[unit] || {ordered: toDecimal(0), shipped: toDecimal(0)})
-            entry.ordered = entry.ordered.add(toDecimal(item.quantity ?? 0).subtract(toDecimal(item.quantityCancelled ?? 0)))
+            entry.ordered = entry.ordered.add(item.quantity ?? 0)
             entry.shipped = entry.shipped.add(toDecimal(shipped[orderId + "/" + item.orderItemSeqId] ?? 0))
         }
         const order = orders[orderId]

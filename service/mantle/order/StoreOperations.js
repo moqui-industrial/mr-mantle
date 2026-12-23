@@ -583,11 +583,7 @@ function reorderStoreOrder(p) {
     if (!customersOf(order.orderId).length) denied("CUSTOMER_REQUIRED", "Order " + order.orderId + " has no customer")
     const productTypes = rows("moqui.basic.EnumGroupMember", {enumGroupEnumId: "EngItemsProduct"}).map(row => row.enumId)
     const sourceLines = rows(ITEM, {orderId: order.orderId}).filter(
-        item =>
-            item.productId &&
-            productTypes.includes(item.itemTypeEnumId) &&
-            item.isPromo !== "Y" &&
-            num(item.quantity) > num(item.quantityCancelled)
+        item => item.productId && productTypes.includes(item.itemTypeEnumId) && item.isPromo !== "Y" && num(item.quantity) > 0
     )
     const productIds = unique(sourceLines.map(item => item.productId))
     const offers = ec.resource
@@ -616,13 +612,13 @@ function reorderStoreOrder(p) {
     for (const part of rows(PART, {orderId})) {
         if (part.statusId !== "OrderOpen")
             call("update#" + PART, {orderId, orderPartSeqId: part.orderPartSeqId, statusId: "OrderOpen"})
-        // Promotions are recomputed. Only available products and quantities kept on the original order carry over.
+        // Promotions are recomputed. Only available products carry over, in the quantity the original order kept (quantity is what
+        // is left once its cancelled one is taken off).
         for (const item of rows(ITEM, {orderId, orderPartSeqId: part.orderPartSeqId})) {
-            const kept = num(item.quantity) - num(item.quantityCancelled)
-            if (item.isPromo === "Y" || unavailable.includes(item.productId) || kept <= 0)
+            if (item.isPromo === "Y" || unavailable.includes(item.productId) || num(item.quantity) <= 0)
                 call("mantle.order.OrderServices.delete#OrderItem", {orderId, orderItemSeqId: item.orderItemSeqId})
             else if (num(item.quantityCancelled))
-                call("update#" + ITEM, {orderId, orderItemSeqId: item.orderItemSeqId, quantity: kept, quantityCancelled: null})
+                call("update#" + ITEM, {orderId, orderItemSeqId: item.orderItemSeqId, quantityCancelled: null})
         }
         call("mantle.order.OrderServices.recalc#OrderPartItemAmounts", {orderId, orderPartSeqId: part.orderPartSeqId})
         call("mantle.order.OrderServices.handle#OrderMajorChange", {orderId, orderPartSeqId: part.orderPartSeqId})
