@@ -35,9 +35,9 @@ function requireChange(workEffortId) {
     }
     return !ec.message.hasError()
 }
-/* true when the user may see the task, by the projects rule or Commons' (get#TaskAccess), which a comment on it needs; else an
- * error that does not say whether there is one is added and false is answered. A work effort of another kind and Mantle's own
- * callers pass, as above. */
+/* true when the user may see the task, by the projects rule or Commons' (get#TaskAccess), or the project (get#ProjectAccess),
+ * which a comment on it needs; else, and for a work effort of another kind, an error that does not say whether there is one is
+ * added and false is answered. Mantle's own callers pass, as above. */
 function requireView(workEffortId) {
     if (!workEffortId || systemCall()) return true
     const row = ec.entity
@@ -45,9 +45,13 @@ function requireView(workEffortId) {
         .condition("workEffortId", String(workEffortId))
         .disableAuthz()
         .one()
-    if (row && row.workEffortTypeEnumId !== "WetTask") return true
     const sees = app => quiet("mantle.work.TaskServices.get#TaskAccess", {workEffortId, need: "check", app}).visible
-    if (row && (sees("projects") || sees("commons"))) return true
+    if (row?.workEffortTypeEnumId === "WetTask" && (sees("projects") || sees("commons"))) return true
+    if (
+        row?.workEffortTypeEnumId === "WetProject" &&
+        quiet("mantle.work.ProjectServices.get#ProjectAccess", {workEffortId, need: "none"}).canView
+    )
+        return true
     ec.message.addError(ec.resource.expand("Task ${workEffortId} is not available", "", {workEffortId}))
     return false
 }

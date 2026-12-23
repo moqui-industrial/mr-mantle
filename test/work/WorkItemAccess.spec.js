@@ -1,7 +1,7 @@
 // What a user may do with a work item they name by its number, and which they are told of (WorkItems.js openable,
-// RecordReaders.js; WorkAccess.js requireView): a comment is of one who sees the task; what a user may open is asked with what
-// their sign-in has, not with what an access token or an agent's run is without; and an app that opens work items with no
-// organization filter tells of none. New spec, no Groovy original.
+// RecordReaders.js; WorkAccess.js requireView): a comment is of one who sees the task or the project; what a user may open, and
+// what of it completing an item changes, is asked with what their sign-in has, not with what an access token or an agent's run
+// is without; and an app that opens work items with no organization filter tells of none. New spec, no Groovy original.
 // Run: ./moq test mr-mantle --spec WorkItemAccess
 const ADD = "mantle.work.TaskServices.add#TaskComment"
 const state = {}
@@ -37,6 +37,18 @@ spec({
         for (const userId of [state.rita, "EX_JOHN_DOE"])
             call("create#moqui.security.UserGroupMember", {userGroupId: "WIAN_SCREEN", userId, fromDate: 0})
         call("mantle.work.TaskServices.create#Task", {workEffortId: "WIAN1", workEffortName: "Rita's own", ownerPartyId: partyId})
+        call("mantle.work.ProjectServices.create#Project", {
+            workEffortId: "WIAG",
+            workEffortName: "Open project",
+            visibilityEnumId: "WevGeneral",
+            ownerPartyId: "WIA_ORG"
+        })
+        call("create#mantle.work.effort.WorkEffort", {
+            workEffortId: "WIA_OFF",
+            workEffortTypeEnumId: "WetTimeOff",
+            workEffortName: "Someone's days off",
+            statusId: "WeInPlanning"
+        })
     },
     setup() {
         ec.artifactExecution.disableAuthz()
@@ -52,13 +64,18 @@ feature("a comment is added by one who sees the task or the project, not by anot
         const add = workEffortId => errorOfAs("wia.rita", ADD, {workEffortId, body: "Rita's words"})
         const comments = id =>
             ec.entity.find("mantle.work.effort.WorkEffortCommEvent").condition("workEffortId", id).disableAuthz().count()
-        return {hidden: add("WIAWG-1"), none: add("WIAN_NONE"), own: add("WIAN1"), left: [comments("WIAWG-1"), comments("WIAN1")]}
+        const refused = ["WIAWG-1", "WIAWG", "WIA_OFF", "WIAN_NONE"]
+        const allowed = ["WIAN1", "WIAG"]
+        return {
+            unsaid: refused.filter(id => !add(id)?.includes(`Task ${id} is not available`)),
+            errors: allowed.map(add),
+            left: refused.concat(allowed).map(comments)
+        }
     },
-    then({hidden, none, own, left}) {
-        hidden.includes("Task WIAWG-1 is not available")
-        none.includes("Task WIAN_NONE is not available")
-        own == null
-        left == [0, 1]
+    then({unsaid, errors, left}) {
+        unsaid == []
+        errors == [null, null]
+        left == [0, 0, 0, 0, 1, 1]
     }
 })
 

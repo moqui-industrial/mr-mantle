@@ -1604,7 +1604,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <service verb="add" noun="TaskComment">
-        <description>A comment on a task by one who sees it (WorkAccess.js requireView; Mantle's own callers pass).</description>
+        <description>A comment on a task or a project by one who sees it (WorkAccess.js requireView; Mantle's own callers pass).</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="subject"/>
