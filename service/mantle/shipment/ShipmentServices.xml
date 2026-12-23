@@ -611,8 +611,8 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <entity-find-one entity-name="mantle.order.OrderHeader" value-field="orderHeader"/>
             <entity-find-one entity-name="mantle.order.OrderPart" value-field="orderPart"/>
-            <if condition="!(['OrderApproved', 'OrderSent'].includes(orderPart.statusId) || ['OrderApproved', 'OrderSent'].includes(orderHeader.statusId))">
-                <return type="danger" message="Cannot create Shipment for Order Part in status ${orderPart.statusId}"/></if>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentSources.js').shippable(orderHeader, orderPart)">
+                <return type="danger" message="Cannot create Shipment for Order Part in status ${orderPart.statusId} of Order in status ${orderHeader.statusId}"/></if>
             <!-- a recurring base is never shipped (impl-sales P16): only the orders generated from it are -->
             <if condition="['OrpRecurringTemplate', 'OrpSalesQuoteTemplate'].includes(orderHeader?.orderPurposeEnumId)">
                 <return error="true" message="RECURRING_TEMPLATE: Order ${orderId} is a recurring base; only the orders made from it ship"/></if>
@@ -775,12 +775,13 @@ along with this software (see the LICENSE.md file). If not, see
                 <return error="true" message="Cannot add Order Part to Shipment in status ${shipment.statusId}"/></if>
 
             <entity-find-one entity-name="mantle.order.OrderPart" value-field="orderPart"/>
-            <if condition="!(['OrderApproved', 'OrderSent'].includes(orderPart.statusId))">
-                <return error="true" message="Cannot add Order Part in status ${orderPart.statusId} to Shipment"/></if>
-            <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentSources.js').checkPart(shipmentId, orderPart)</script>
-            <!-- a recurring base is never shipped (impl-sales P16) -->
             <entity-find-one entity-name="mantle.order.OrderHeader" value-field="partOrderHeader">
                 <field-map field-name="orderId" from="orderPart.orderId"/></entity-find-one>
+            <set field="shipmentSources" from="ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentSources.js')"/>
+            <if condition="!(['OrderApproved', 'OrderSent'].includes(orderPart.statusId)) || !shipmentSources.shippable(partOrderHeader, orderPart)">
+                <return error="true" message="Cannot add Order Part in status ${orderPart.statusId} of Order in status ${partOrderHeader.statusId} to Shipment"/></if>
+            <script>shipmentSources.checkPart(shipmentId, orderPart)</script>
+            <!-- a recurring base is never shipped (impl-sales P16) -->
             <if condition="['OrpRecurringTemplate', 'OrpSalesQuoteTemplate'].includes(partOrderHeader?.orderPurposeEnumId)">
                 <return error="true" message="RECURRING_TEMPLATE: Order ${orderPart.orderId} is a recurring base; only the orders made from it ship"/></if>
 

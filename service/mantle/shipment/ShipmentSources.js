@@ -57,6 +57,11 @@ function compatible(shipment, part, path, others) {
         mismatch(internal(part.customerPartyId) ? path.last?.destinationFacilityId : path.first?.originFacilityId, part.facilityId)))
         denied("ROUTE_MISMATCH", "The order part does not match the shipment route")
 }
+// An order part ships once it, or its whole order, is approved, and never of an order not placed, held or closed.
+const placed = ["OrderPlaced", "OrderProcessing", "OrderApproved", "OrderSent", "OrderCompleted"]
+const approved = ["OrderApproved", "OrderSent"]
+const shippable = (header, part) =>
+    placed.includes(header?.statusId) && (approved.includes(part?.statusId) || approved.includes(header.statusId))
 function checkPart(shipmentId, part) {
     const shipment = lock(shipmentId)
     if (!["ShipInput", "ShipScheduled", "ShipPicked"].includes(shipment.statusId))
@@ -193,4 +198,4 @@ function movement(row, original) {
         refreshEvidence(line)
     }
 }
-;({source, evidence, exception, refreshEvidence, refreshRoute, movement, checkPart, requireAll})
+;({source, evidence, exception, refreshEvidence, refreshRoute, movement, checkPart, requireAll, shippable})

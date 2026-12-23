@@ -173,13 +173,16 @@ General Order Placement and eCommerce Usage
         <in-parameters>
             <parameter name="orderId" required="true"/>
             <auto-parameters entity-name="mantle.order.OrderPart" include="nonpk"/>
-            <parameter name="statusId" default-value="OrderOpen"/>
+            <parameter name="statusId" default-value="OrderOpen"><description>Always OrderOpen when a person calls: the order's
+                actions change it, as update#OrderPart leaves it to them.</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="orderId" required="true"/>
             <parameter name="orderPartSeqId" required="true"/>
         </out-parameters>
         <actions>
+            <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()">
+                <set field="statusId" value="OrderOpen"/></if>
             <set field="orderId" from="ec.resource.script('component://mr-mantle/service/mantle/order/OrderScope.js').orderForPart(context)"/>
             <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/order/OrderScope.js').scope(context))</script>
             <!-- If customer is internal org and there is a facility get default ship dest contact info -->
