@@ -826,7 +826,14 @@ methods.getCommit = p => {
         deletions: Number(found.deletions || 0),
         fileDiffList: diffs.shown,
         truncated: diffs.truncated || !!found.filesTruncated || (!p.path && files.length > DIFF_FILES),
-        statusList: Array.from(statuses.statusList || []),
+        // what a check says, never whose account set it: that is a user id and a login name
+        statusList: Array.from(statuses.statusList || []).map(status => ({
+            context: status.context,
+            state: status.state,
+            description: status.description || "",
+            targetUrl: status.targetUrl || null,
+            createdDate: status.createdDate || null
+        })),
         linkedIssues: named.linkedIssues,
         // the merge requests it names (!n, or #n where no issue has the number), or whose head or merge it is
         linkedMergeRequests: reviews.commitRequests(r, found.commit, core.actor()),

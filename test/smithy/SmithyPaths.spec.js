@@ -234,6 +234,14 @@ feature("a tree and a file are the repository's own, a README is rendered and cl
 feature("the history, a commit, a compare of two refs and the refs are the repository's own", {
     when() {
         const compare = more => read("getCompare", {base: "topic/deep", head: "main", ...more})
+        lib.run("org.moqui.git.GitServices.create#GitCommitStatus", {
+            repositoryId: ids.code,
+            commitId: ids.second,
+            context: "build",
+            state: "success",
+            description: "Built",
+            targetUrl: "https://ci.example.test/1"
+        })
         return {
             log: read("findCommits", {refPath: "main", limit: "1"}),
             path: read("findCommits", {refPath: "main/src/main.js"}),
@@ -263,6 +271,10 @@ feature("the history, a commit, a compare of two refs and the refs are the repos
         commit.fileList.map(f => f.status + " " + f.path) == ["added src/help.js"]
         commit.fileDiffList.length == 1
         commit.truncated == false
+        // a check is what it says, with no word of whose account set it
+        commit.statusList.map(s => [s.context, s.state, s.description, s.targetUrl]) == [["build", "success", "Built", "https://ci.example.test/1"]]
+        commit.statusList[0].createdDate != null
+        Object.keys(commit.statusList[0]).sort() == ["context", "createdDate", "description", "state", "targetUrl"]
         compare.aheadBy == 1
         compare.behindBy == 0
         compare.fileList.map(f => f.path) == ["src/help.js"]
