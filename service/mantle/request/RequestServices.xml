@@ -154,8 +154,11 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="update" noun="Request">
+        <description>Changes a request's fields as given. Who filed it and its organization stay. An organization's purchase or
+            stock request is moved to or from approved (In Progress, Completed) by a person only with the permission that
+            approves it (RequestApproval.js).</description>
         <in-parameters>
-            <auto-parameters include="nonpk"><exclude field-name="organizationPartyId"/></auto-parameters>
+            <auto-parameters include="nonpk"><exclude field-name="organizationPartyId"/><exclude field-name="filedByPartyId"/></auto-parameters>
             <parameter name="requestId" required="true"/>
             <parameter name="assignToPartyId"/>
             <parameter name="customerPartyId"/>
@@ -173,6 +176,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <return error="true" message="Request ${requestId} not found"/></if>
             <if condition="requestTypeEnumId == 'RqtHrCase'"><return error="true"
                     message="CASE_TYPE_RESERVED: A confidential case is filed in People's Grievances"/></if>
+            <if condition="caseRequest &amp;&amp; !ec.resource.script('component://mr-mantle/service/mantle/request/RequestApproval.js')
+                    .requireMove(caseRequest, {requestTypeEnumId, statusId, rootWorkEffortId, facilityId, requestCategoryId, productStoreId})"><return/></if>
             <!-- a request made a stock request, or a stock request moved to another facility: the same check as create#Request
                 (impl-warehouse P15 review B3) -->
             <if condition="requestTypeEnumId == 'RqtInventory' || facilityId">

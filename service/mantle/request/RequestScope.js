@@ -139,4 +139,15 @@ function visible(row) {
         .requestHidden(row, ec.user.userAccount?.partyId)) return false
     return rules(orgIds, row)
 }
-;({filterMap, clientMap, privacyMap, visible})
+// Whether Projects triages a request of no project: its organization (one of the user's; any of them for a request of none)
+// triages its type there, and it is in no service queue. ironstone.projects' list of requests asks the same in its find.
+function projectsTriage(row) {
+    const projects = ec.service.sync().name("mantle.work.ProjectServices.get#VisibleProjectInfo").disableAuthz().call()
+    const mine = projects?.allProjects ? null : Array.from(projects?.orgIds || [])
+    const {organizationPartyId} = row
+    if (organizationPartyId && mine && !mine.includes(organizationPartyId)) return false
+    if (!triageTypes(organizationPartyId ? [organizationPartyId] : mine).includes(row.requestTypeEnumId)) return false
+    const queues = ec.resource.script(base + "request/QueueAccess.js").currentQueues()
+    return !Array.from(queues).some(queue => queue.requestCategoryId === row.requestCategoryId)
+}
+;({filterMap, clientMap, privacyMap, visible, projectsTriage})

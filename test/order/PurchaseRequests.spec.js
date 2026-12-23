@@ -550,6 +550,60 @@ feature("a cancel releases the unsourced demand and its commitment, and names th
     }
 })
 
+feature("the general request service names, submits and cancels a purchase request for its requester; its approval is its approvers'", {
+    when() {
+        // the service granted to both, as an app grants it
+        const authz = prefix + "_UPDATE"
+        call("create#moqui.security.ArtifactGroup", {artifactGroupId: authz, description: "Spec request update"})
+        call("create#moqui.security.ArtifactGroupMember", {
+            artifactGroupId: authz,
+            artifactName: R + "update#Request",
+            artifactTypeEnumId: "AT_SERVICE",
+            inheritAuthz: "Y"
+        })
+        for (const userGroupId of [state.requester, state.approver])
+            call("create#moqui.security.ArtifactAuthz", {
+                userGroupId,
+                artifactGroupId: authz,
+                authzTypeEnumId: "AUTHZT_ALWAYS",
+                authzActionEnumId: "AUTHZA_ALL"
+            })
+        const requestId = run(state.requester, R + "create#PurchaseRequest", {organizationPartyId: org, requestName: "Parts"}).requestId
+        const update = (user, fields) => {
+            login(user)
+            ec.artifactExecution.enableAuthz()
+            try {
+                ec.service.sync().name(R + "update#Request").parameters(Object.assign({requestId}, fields)).call()
+                return ec.message.hasError() ? ec.message.getErrorsString() : ""
+            } catch (error) {
+                return String(error.message || error)
+            } finally {
+                ec.message.clearErrors()
+                login("john.doe")
+                ec.artifactExecution.disableAuthz()
+            }
+        }
+        const named = update(state.requester, {requestName: "Spare parts", statusId: "ReqSubmitted"})
+        const started = update(state.requester, {statusId: "ReqInProgress"})
+        const row = one(REQUEST, {requestId})
+        const approved = update(state.approver, {statusId: "ReqInProgress"})
+        const approvedStatus = statusOf(requestId)
+        const cancelled = update(state.requester, {statusId: "ReqCancelled"})
+        return {named, started, row, approved, approvedStatus, cancelled, status: statusOf(requestId)}
+    },
+    then(r) {
+        r.named == ""
+        r.started.includes("is approved by those who approve requests of its type")
+        r.row.requestName == "Spare parts"
+        r.row.statusId == "ReqSubmitted"
+        r.row.filedByPartyId == state.requester
+        r.approved == ""
+        r.approvedStatus == "ReqInProgress"
+        r.cancelled == ""
+        r.status == "ReqCancelled"
+    }
+})
+
 feature(
     "a project's work item linked to a purchase request completes and the request stays in progress, while a Purchase-type project request with no organization completes (CX-REQUEST)",
     {
