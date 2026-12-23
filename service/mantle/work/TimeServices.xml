@@ -18,8 +18,10 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="store" noun="TimeEntry">
         <description>Creates or updates a time entry: its times and hours, its week's timesheet (check#TimeEntryTimesheet and the
             policy's lock), the person's position class and work type, the client and the vendor, then its rates
-            (get#TimeEntryRate). Rates given by hand (clientHourRate, vendorHourRate, the piece rates; hasModifiedRates) are kept
-            only for a holder of TIME_ENTRY_RATE; for anyone else they are found from the rates. The vendor rates of an employee's
+            (get#TimeEntryRate). Rates given by hand (clientHourRate, vendorHourRate, the piece rates; hasModifiedRates), the rate
+            amounts named (rateAmountId and its like) and the increments are kept
+            only for a holder of TIME_ENTRY_RATE; for anyone else they are found from the rates. Its invoices are set by the
+            billing, not here. The vendor rates of an employee's
             time (a person with a PrtEmployee relationship on the entry's date or now, mantle.humanres.EmploymentServices
             get#PayRateAccess) are the employee's pay: setting or changing them (vendorHourRate, vendorPieceRate, vendorRateAmountId,
             vendorPieceRateAmountId, the vendor increments) also needs PAYROLL_EDIT, and is refused without it; left empty, they
@@ -28,7 +30,9 @@ along with this software (see the LICENSE.md file). If not, see
             mantle.humanres.PayrollInputServices release#Sources).</description>
         <in-parameters>
             <parameter name="timeEntryId"><description>If specified updates the record, if not creates a new one</description></parameter>
-            <auto-parameters entity-name="mantle.work.time.TimeEntry" include="nonpk"/>
+            <auto-parameters entity-name="mantle.work.time.TimeEntry" include="nonpk">
+                <exclude field-name="invoiceId"/><exclude field-name="invoiceItemSeqId"/>
+                <exclude field-name="vendorInvoiceId"/><exclude field-name="vendorInvoiceItemSeqId"/></auto-parameters>
             <parameter name="partyId" default="(!timeEntryId &amp;&amp; !partyId)?ec.user.userAccount.partyId:null"/>
             <parameter name="rateTypeEnumId"><description>Default RatpStandard for a new entry; an edit that names none keeps the
                 entry's</description></parameter>
@@ -385,6 +389,13 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="clientHourRate" from="null"/><set field="vendorHourRate" from="null"/>
                 <set field="clientPieceRate" from="null"/><set field="vendorPieceRate" from="null"/>
                 <set field="hasModifiedRates" value="N"/>
+                <!-- the rate amounts stay the stored ones; get#TimeEntryRate finds those not there -->
+                <set field="rateAmountId" from="timeEntry?.rateAmountId ?? null"/>
+                <set field="vendorRateAmountId" from="timeEntry?.vendorRateAmountId ?? null"/>
+                <set field="pieceRateAmountId" from="timeEntry?.pieceRateAmountId ?? null"/>
+                <set field="vendorPieceRateAmountId" from="timeEntry?.vendorPieceRateAmountId ?? null"/>
+                <set field="clientHourRateIncrement" from="null"/><set field="vendorHourRateIncrement" from="null"/>
+                <set field="clientPieceRateIncrement" from="null"/><set field="vendorPieceRateIncrement" from="null"/>
             </else></if>
 
             <service-call name="store#mantle.work.time.TimeEntry" out-map="context" in-map="context"/>
@@ -470,11 +481,18 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="create" noun="TimeEntryClockIn">
         <description>Starts a person's time now (a running entry: a start and no end), on this week's timesheet. Another person's
             only by one who approves their week (check#TimeEntryPerson). One runs per person: with one running the clock-in is
-            refused (TIMER_RUNNING), naming it; start#Timer and the badge scan stop it first.</description>
+            refused (TIMER_RUNNING), naming it; start#Timer and the badge scan stop it first. Its rates are found when it ends
+            (store#TimeEntry), by its rate type, and its invoices are the billing's to set: none of them is taken here.</description>
         <in-parameters>
             <auto-parameters entity-name="mantle.work.time.TimeEntry" include="nonpk">
                 <exclude field-name="hours"/><exclude field-name="breakHours"/><exclude field-name="thruDate"/>
-                <exclude field-name="pieceCount"/></auto-parameters>
+                <exclude field-name="pieceCount"/><exclude field-name="parentEntryId"/><exclude field-name="hasModifiedRates"/>
+                <exclude field-name="rateAmountId"/><exclude field-name="clientHourRate"/>
+                <exclude field-name="vendorRateAmountId"/><exclude field-name="vendorHourRate"/>
+                <exclude field-name="pieceRateAmountId"/><exclude field-name="clientPieceRate"/>
+                <exclude field-name="vendorPieceRateAmountId"/><exclude field-name="vendorPieceRate"/>
+                <exclude field-name="invoiceId"/><exclude field-name="invoiceItemSeqId"/>
+                <exclude field-name="vendorInvoiceId"/><exclude field-name="vendorInvoiceItemSeqId"/></auto-parameters>
             <parameter name="partyId" default="ec.user.userAccount.partyId"/>
             <parameter name="rateTypeEnumId" default-value="RatpStandard"/>
             <parameter name="fromDate" default="ec.user.nowTimestamp"/>
@@ -524,7 +542,8 @@ along with this software (see the LICENSE.md file). If not, see
             person, item, times, hours, work type, comment and pieces as stored), a holder of TIME_ENTRY_RATE who works for one
             of the person's organizations. Its callers ask it of a person's call only (EntityLib.personCall, asked in the caller's
             own actions): a Mantle service beneath them (stop#Timer, the badge scan, a maintenance or production entry point)
-            checks its own. A call with authorization off or with no user passes. PERMISSION_DENIED otherwise.</description>
+            checks its own. A call with authorization off or with no user passes. PERMISSION_DENIED otherwise. A person's own time
+            goes on a work item they see (WorkAccess.js seenByUser) or on none, else RECORD_UNAVAILABLE.</description>
         <in-parameters>
             <parameter name="partyId" required="true"/>
             <parameter name="date"><description>The day of the time (a timestamp or yyyy-MM-dd); default now</description></parameter>
@@ -534,7 +553,13 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <actions><script><![CDATA[
             const me = ec.user.userAccount?.partyId || null
-            if (partyId === me || !ec.user.userId || ec.artifactExecution.authzDisabled() || ec.resource.script('component://mr-mantle/service/mantle/work/ProjectScope.js').adminForPerson(partyId)) return
+            if (!ec.user.userId || ec.artifactExecution.authzDisabled()) return
+            if (ec.resource.script('component://mr-mantle/service/mantle/work/ProjectScope.js').adminForPerson(partyId)) return
+            if (partyId === me) {
+                if (workEffortId && !storedOnItem && !ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').seenByUser([workEffortId]).size)
+                    ec.message.addError(ec.resource.expand('RECORD_UNAVAILABLE: Work item ${workEffortId} is not available', '', {workEffortId}))
+                return
+            }
             const quiet = (name, parameters) => {
                 ec.message.pushErrors()
                 try { return ec.service.sync().name(name).parameters(parameters).call() || {} }
@@ -606,18 +631,7 @@ along with this software (see the LICENSE.md file). If not, see
                 }
             }
             // the lock: the stored entry's timesheet, and the one it goes on
-            const lockedSheets = {}
-            const isLocked = (id) => {
-                if (!id) return false
-                if (!(id in lockedSheets)) {
-                    const sheet = ec.entity.find('mantle.work.time.Timesheet').condition('timesheetId', id).disableAuthz().one()
-                    let locked = !!sheet && (sheet.statusId === 'TmshCompleted' || sheet.statusId === 'TmshApproved')
-                    if (locked) locked = ec.service.sync().name('mantle.work.TimesheetServices.get#TimesheetPolicy').parameters({partyId: sheet.partyId})
-                            .call()?.policy?.lock !== false
-                    lockedSheets[id] = locked
-                }
-                return lockedSheets[id]
-            }
+            const {isLocked} = ec.resource.script('component://mr-mantle/service/mantle/work/TimesheetLock.js')
             const stored = timeEntry || null
             const storedSheet = stored?.timesheetId || null
             const L = (text) => ec.l10n.localize(text)
@@ -809,7 +823,7 @@ along with this software (see the LICENSE.md file). If not, see
                         <if condition="ec.message.hasError()"><return/></if>
                     </if>
                 </if>
-                <if condition="partyId">
+                <if condition="partyId &amp;&amp; (partyId != checkedEntry?.partyId || (workEffortId || null) != (checkedEntry?.workEffortId || null))">
                     <service-call name="mantle.work.TimeServices.check#TimeEntryPerson" in-map="{partyId:partyId, date:fromDate, workEffortId:workEffortId}"/>
                     <if condition="ec.message.hasError()"><return/></if>
                 </if>
@@ -1107,7 +1121,9 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <service verb="resetAndGet" noun="TimeEntryRates">
-        <description>Reset and get the various RateAmount fields for TimeEntry records matching constraints and with no invoiceId and no vendorInvoiceId. A worker rate payroll read changes only as get#TimeEntryRate allows (impl-people P24 review).</description>
+        <description>Reset and get the various RateAmount fields for TimeEntry records matching constraints and with no invoiceId and no vendorInvoiceId. A worker rate payroll read changes only as get#TimeEntryRate allows (impl-people P24 review).
+            In a person's call for a person or a work item, by one who manages money and keeps the rates of each entry (WorkAccess.js
+            requireRates).</description>
         <in-parameters>
             <parameter name="timePeriodId"/>
             <parameter name="workEffortId"/>
@@ -1117,6 +1133,10 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="thruTimestamp" type="Timestamp"/>
         </in-parameters>
         <actions>
+            <set field="workAccess" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js')"/>
+            <if condition="!partyId &amp;&amp; !workEffortId &amp;&amp; !workAccess.systemCall()">
+                <return error="true" message="Choose a person or a work item whose rates are found again"/></if>
+            <if condition="!workAccess.requireMoney()"><return/></if>
             <if condition="timePeriodId">
                 <service-call name="mantle.party.TimeServices.get#TimePeriodInfo" in-map="{timePeriodId:timePeriodId}" out-map="periodInfo"/>
                 <set field="fromTimestamp" from="periodInfo.fromTimestamp"/>
@@ -1131,19 +1151,23 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="thruDate" operator="less-equals" from="thruTimestamp" ignore-if-empty="true"/>
                 <econdition field-name="invoiceId" from="null"/>
                 <econdition field-name="vendorInvoiceId" from="null"/>
-                <select-field field-name="timeEntryId"/>
+                <select-field field-name="timeEntryId,partyId,workEffortId,fromDate,thruDate"/>
             </entity-find>
+            <if condition="!workAccess.requireRates(timeEntryList)"><return/></if>
             <iterate list="timeEntryList" entry="timeEntry">
                 <service-call name="mantle.work.TimeServices.get#TimeEntryRate" in-map="{timeEntryId:timeEntry.timeEntryId, resetRates:true}"/>
             </iterate>
         </actions>
     </service>
     <service verb="resetAndGet" noun="ProjectTimeEntryRates">
-        <description>Reset and get the various RateAmount fields for TimeEntry records matching constraints and with no invoiceId and no vendorInvoiceId. A worker rate payroll read changes only as get#TimeEntryRate allows (impl-people P24 review).</description>
+        <description>Reset and get the various RateAmount fields for TimeEntry records matching constraints and with no invoiceId and no vendorInvoiceId. A worker rate payroll read changes only as get#TimeEntryRate allows (impl-people P24 review).
+            In a person's call by one who manages money and the project, as create#ProjectInvoice asks.</description>
         <in-parameters>
             <parameter name="rootWorkEffortId"/>
         </in-parameters>
         <actions>
+            <set field="workAccess" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js')"/>
+            <if condition="!workAccess.requireMoney() || !workAccess.requireProject(rootWorkEffortId, 'manage')"><return/></if>
             <entity-find entity-name="mantle.work.time.TimeEntryAndWorkEffort" list="timeEntryList">
                 <econdition field-name="rootWorkEffortId"/>
                 <econdition field-name="invoiceId" from="null"/>
@@ -1160,7 +1184,8 @@ along with this software (see the LICENSE.md file). If not, see
             A worker rate (vendorHourRate, vendorPieceRate) payroll read is changed only as payroll allows (impl-people P24 review,
             owner contract): one a finalized pay input paid stays as it was paid (the client rates still found again), and a change of
             one a pay input not finalized consumed voids that input (mantle.humanres.PayrollInputServices release#Sources), so payroll
-            prepares it again. resetAndGet#TimeEntryRates and resetAndGet#ProjectTimeEntryRates reach it.</description>
+            prepares it again. resetAndGet#TimeEntryRates and resetAndGet#ProjectTimeEntryRates reach it. Called by a person (not
+            through another Mantle service), by one who manages money and keeps the entry's rates (WorkAccess.js requireRates).</description>
         <in-parameters>
             <parameter name="timeEntryId" required="true"/>
             <!-- TODO: where to get currency... project setting? client or internal org setting? -->
@@ -1179,6 +1204,8 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions>
             <entity-find-one entity-name="mantle.work.time.TimeEntry" value-field="timeEntry" for-update="true"/>
+            <if condition="timeEntry == null"><return error="true" message="Time entry ${timeEntryId} is not available"/></if>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireRates([timeEntry])"><return/></if>
             <!-- the worker rates payroll may have read (impl-people P24 review), compared before the update -->
             <set field="payRatesBefore" from="{vendorRateAmountId:timeEntry.vendorRateAmountId, vendorPieceRateAmountId:timeEntry.vendorPieceRateAmountId,
                     vendorHourRate:timeEntry.vendorHourRate, vendorPieceRate:timeEntry.vendorPieceRate}"/>
@@ -1802,8 +1829,10 @@ along with this software (see the LICENSE.md file). If not, see
             get#PayRateAccess: a person with a PrtEmployee relationship on the entry's date or now): for one without PAYROLL_VIEW
             its vendorHourRate and vendorAmount are null and vendorRateShown false; a contractor's are TIME_ENTRY_RATE's. totals (withTotals, over
             every match, not the page): hours, billableHours, nonBillableHours, entryCount, byPerson, byWorkType and byItem (hours
-            of each, with an item's estimate), and with rates clientAmount and vendorAmount, the money of the whole match
-            (employees' time in it too, as a project's cost is).
+            of each, with an item's estimate), and with rates clientAmount and vendorAmount, the money of the whole match. Where the
+            match holds time whose vendor rate is hidden from the user (above), vendorAmount is there for a whole project alone
+            (rootWorkEffortId and nothing else narrowing the find, for one who sees all of its time), as the project's cost has it; else it is null and
+            vendorAmountHidden true, since the cost of a few people's hours tells their pay.
         </description>
         <in-parameters>
             <parameter name="partyId"/>
@@ -1871,6 +1900,7 @@ along with this software (see the LICENSE.md file). If not, see
                 }
                 seesAll = isAdmin
                 const seen = []
+                let managedIds = []
                 if (!seesAll) {
                     if (!me) { pageIndex = 0; pageSize = size; pageMaxIndex = 0; pageRangeLow = 0; pageRangeHigh = 0; return }
                     seen.push(cf.makeCondition('partyId', 'equals', me))
@@ -1878,6 +1908,7 @@ along with this software (see the LICENSE.md file). If not, see
                     // a holder of PROJECT_MANAGE manages the projects it sees (ProjectServices.get#ProjectAccess)
                     const managed = Array.from(new Set(Array.from(vis.managedProjectIds || [])
                             .concat(ec.user.hasPermission('PROJECT_MANAGE') ? Array.from(vis.visibleProjectIds || []) : [])))
+                    managedIds = managed
                     if (managed.length) {
                         seen.push(cf.makeCondition('rootWorkEffortId', 'in', managed))
                         seen.push(cf.makeCondition('workEffortId', 'in', managed))
@@ -2030,7 +2061,7 @@ along with this software (see the LICENSE.md file). If not, see
                 // ===== the totals over every match
                 if (withTotals) {
                     let all = findOf().selectField('timeEntryId').selectField('partyId').selectField('hours').selectField('rateTypeEnumId').selectField('workTypeEnumId')
-                            .selectField('workEffortId').selectField('workEffortName').selectField('estimatedWorkTime')
+                            .selectField('workEffortId').selectField('workEffortName').selectField('estimatedWorkTime').selectField('fromDate').selectField('thruDate')
                     if (ratesShown) all = all.selectField('clientHourRate').selectField('vendorHourRate').selectField('rateAmountId').selectField('vendorRateAmountId')
                     const rows = Array.from(all.limit(20000).list())
                     const sum = {hours: 0, billableHours: 0, nonBillableHours: 0, entryCount: rows.length, clientAmount: ratesShown ? 0 : null, vendorAmount: ratesShown ? 0 : null}
@@ -2057,11 +2088,19 @@ along with this software (see the LICENSE.md file). If not, see
                             if (vendorRate != null) sum.vendorAmount += round(hours * vendorRate)
                         }
                     }
+                    const wholeProject = !!rootWorkEffortId && (seesAll || managedIds.includes(rootWorkEffortId)) && !noWorkItem && !timeEntryIds?.length && ![partyId, workEffortId, clientPartyId, workTypeEnumId,
+                            facilityId, emplPositionClassId, rateTypeEnumId, hasModifiedRates, billable, clientInvoiced, workerInvoiced, sheetStatus, fromDate,
+                            thruDate, text].some((value) => value != null && value !== '')
+                    const paid = ratesShown && !wholeProject ? rows.filter((row) => row.vendorHourRate != null || row.vendorRateAmountId) : []
+                    const vendorAmountHidden = paid.length > 0 && Array.from(ec.service.sync().name('mantle.humanres.EmploymentServices.get#PayRateAccess')
+                            .parameters({entryList: paid.map((row) => ({key: row.timeEntryId, partyId: row.partyId, date: row.fromDate ?? row.thruDate}))})
+                            .call()?.hiddenKeys || []).length > 0
+                    if (vendorAmountHidden) sum.vendorAmount = null
                     const sorted = (map) => Object.values(map).map((entry) => Object.assign(entry, {hours: round(entry.hours)},
                             entry.billableHours != null ? {billableHours: round(entry.billableHours)} : {})).sort((a, b) => b.hours - a.hours)
                     totals = {hours: round(sum.hours), billableHours: round(sum.billableHours), nonBillableHours: round(sum.nonBillableHours), entryCount: sum.entryCount,
                         clientAmount: sum.clientAmount == null ? null : round(sum.clientAmount), vendorAmount: sum.vendorAmount == null ? null : round(sum.vendorAmount),
-                        byPerson: sorted(byPerson), byWorkType: sorted(byType), byItem: sorted(byItem).slice(0, 50), truncated: rows.length >= 20000}
+                        vendorAmountHidden: vendorAmountHidden, byPerson: sorted(byPerson), byWorkType: sorted(byType), byItem: sorted(byItem).slice(0, 50), truncated: rows.length >= 20000}
                 }
             } finally { if (!wasDisabled) ec.artifactExecution.enableAuthz() }
         ]]></script></actions>

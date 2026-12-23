@@ -554,6 +554,7 @@ const operations = {getAccountHub, findAccountSessions, endAccountSessions, getE
 ;({
     cartReminderOn,
     cartReminderList,
+    siteOrganizations,
     execute: (op, parameters) => {
         if (!operations[op]) throw new Error("Unknown account hub operation " + op)
         const wasDisabled = ec.artifactExecution.disableAuthz()

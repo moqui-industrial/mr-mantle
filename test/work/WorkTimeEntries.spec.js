@@ -580,6 +580,26 @@ feature(
     }
 )
 
+feature("the cost of a narrowed find is left out where an employee's pay is in it; a contractor's and a whole project's stay", {
+    when() {
+        const cost = (user, parameters) =>
+            as(user, () => call(`${TIME}.find#TimeEntries`, Object.assign({rootWorkEffortId: "TEM", withRates: true, withTotals: true}, parameters)).totals, PASSWORD)
+        return {
+            employee: cost("tem.rates", {partyId: made.employee}),
+            contractor: cost("tem.rates", {partyId: made.contractor}),
+            project: cost("tem.rates", {}),
+            payroll: cost("tem.payroll", {partyId: made.employee})
+        }
+    },
+    then({employee, contractor, project, payroll}) {
+        employee.vendorAmount == null && employee.vendorAmountHidden == true
+        employee.hours == 2 && employee.clientAmount == 220
+        contractor.vendorAmount == 65 && contractor.vendorAmountHidden == false
+        project.vendorAmount > 155 && project.vendorAmountHidden == false
+        payroll.vendorAmount == 90 && payroll.vendorAmountHidden == false
+    }
+})
+
 // an employee's pay stays hidden after the employment ends: the worker rate of an entry from when the person was an employee
 feature(
     "an ex-employee's past entry keeps its worker rate hidden from TIME_ENTRY_RATE alone, and refuses one set; a contractor's is shown",
@@ -689,6 +709,59 @@ feature("an employee's worker pay rate is created and changed only with PAYROLL_
         updateRefused.includes("only payroll (PAYROLL_EDIT) sets it")
         updated == null && amount == 43
         contractor != null
+    }
+})
+
+// a clock-in takes the work and its rate type; its rates are found when it ends, from the rates. One who does not manage money
+// gets the rates found for the entry, one who does may set them
+feature("a time entry's rates are found from the rates unless one who manages money sets them; a clock-in has none until it ends", {
+    when() {
+        const rate = (partyId, rateAmount) =>
+            call("mantle.humanres.RateServices.create#RateAmount", {
+                ratePurposeEnumId: "RaprClient",
+                rateTypeEnumId: "RatpStandard",
+                partyId,
+                rateAmount,
+                rateCurrencyUomId: "USD",
+                fromDate: at(1, 0)
+            }).rateAmountId
+        const person = call("mantle.party.PartyServices.create#Person", {firstName: "Tess", lastName: "Timekeeper"}).partyId
+        call("mantle.party.PartyServices.create#PartyUserAccount", {
+            partyId: person,
+            emailAddress: "tem.tess@example.com",
+            username: "tem.tess",
+            newPassword: PASSWORD,
+            newPasswordVerify: PASSWORD
+        })
+        call("create#mantle.work.effort.WorkEffortParty", {workEffortId: "TEM", partyId: person, roleTypeId: "Programmer", fromDate: at(1, 0)})
+        const own = rate(person, 120)
+        const other = rate(made.contractor, 45)
+        const stored = timeEntryId => one("mantle.work.time.TimeEntry", {timeEntryId})
+        const work = {partyId: person, workEffortId: made.task1}
+        const byPerson = as(
+            "tem.tess",
+            () => entry({...work, fromDate: at(9, 13), thruDate: at(9, 14), hours: 1, rateAmountId: other, clientHourRateIncrement: 5}),
+            PASSWORD
+        )
+        const byMoney = as(
+            "tem.rates",
+            () => entry({...work, fromDate: at(9, 14), thruDate: at(9, 15), hours: 1, clientHourRate: 90}),
+            PASSWORD
+        )
+        const clocked = as(
+            "tem.tess",
+            () => call(`${TIME}.create#TimeEntryClockIn`, {...work, fromDate: at(10, 8), rateTypeEnumId: "RatpStandard"}).timeEntryId,
+            PASSWORD
+        )
+        const running = stored(clocked).getMap()
+        as("tem.tess", () => call(`${TIME}.store#TimeEntry`, {timeEntryId: clocked, thruDate: at(10, 9)}), PASSWORD)
+        return {own, byPerson: stored(byPerson), byMoney: stored(byMoney), running, ended: stored(clocked)}
+    },
+    then({own, byPerson, byMoney, running, ended}) {
+        byPerson.rateAmountId == own && byPerson.hasModifiedRates == "N"
+        Number(String(byMoney.clientHourRate)) == 90 && byMoney.hasModifiedRates == "Y"
+        running.rateTypeEnumId == "RatpStandard" && running.clientHourRate == null && running.invoiceId == null
+        ended.rateAmountId == own && ended.hasModifiedRates == "N"
     }
 })
 

@@ -1098,9 +1098,10 @@ function earlierAnswer(change, operationKey) {
     return {applied: true, retried: true, operationId: earlier.userLifecycleOperationId, statusId: earlier.statusId}
 }
 // ===== the identity operators told (the user's call, Nov 11) =====
-// A People request whose steps wait for an identity operator (OPERATOR_REQUIRED) notifies the employer's operators on the
-// IdentityOperatorRequest topic (data/10-seed/PartyAndIdentity.xml), so they act from the tray or LifecycleOperations: each user holding
-// ADMIN_IDENTITY_MANAGE through a group granted it (not ADMIN's every permission), whose account is usable and whose organizations
+// A People request whose steps wait for an identity operator (OPERATOR_REQUIRED), or for one who may act on an account the requester
+// may not (IDENTITY_PRIVILEGED), notifies the employer's operators on the IdentityOperatorRequest topic
+// (data/10-seed/PartyAndIdentity.xml), so they act from the tray or LifecycleOperations: each user holding ADMIN_IDENTITY_MANAGE
+// through a group granted it (not ADMIN's every permission), whose account is usable and whose organizations
 // (PartyServices.get#PartyInternalOrgIds, as the MANTLE_USER_ORG filter has them) include the employer, never the requester or the
 // person. The title names the person and the employer only, which an operator reads on the operation; no email, reason or terms.
 // A failure is logged and never the request's.
@@ -1143,7 +1144,9 @@ function notifyOperators(operationId, kind) {
     try {
         const operation = one(OPERATION, {userLifecycleOperationId: operationId})
         const waiting = rows(STEP, {userLifecycleOperationId: operationId}).some(
-            step => step.statusId === "UlstWaiting" && step.reasonCode === "OPERATOR_REQUIRED"
+            step =>
+                (step.statusId === "UlstWaiting" && step.reasonCode === "OPERATOR_REQUIRED") ||
+                (step.statusId === "UlstFailed" && step.reasonCode === "IDENTITY_PRIVILEGED")
         )
         if (!operation || !waiting) return 0
         const person = operation.partyId ? one(ACCOUNT, {partyId: operation.partyId}) : null
@@ -1354,7 +1357,9 @@ function requestAccessEnd(p) {
         // revoke#AccountAccess); without it the account's steps wait for an operator, as for an HR editor without identity
         // rights, and the separation itself is never refused
         const accessNow = runNow && (!kindsInOrder.includes("revokeSessions") || recentSignIn())
-        const held = accessNow ? frameworkIdentity().heldBeyond(account.userId) : null
+        // an account the operator may not act on: its steps wait for someone who may, and the operators are told (notifyOperators)
+        const held = runNow ? frameworkIdentity().heldBeyond(account.userId) : null
+        const openText = {revokeSessions: "the person stays signed in", endMemberships: "the account keeps its memberships"}
         for (const stepKind of kindsInOrder) {
             const path = accessNow && !held ? pathRefusal(operation, stepKind) : null
             record(
@@ -1363,7 +1368,7 @@ function requestAccessEnd(p) {
                     ? {
                           statusId: "UlstFailed",
                           reasonCode: "IDENTITY_PRIVILEGED",
-                          reason: held + ": ending its memberships is refused"
+                          reason: held + ": " + openText[stepKind] + " until someone who may act on the account runs this step again"
                       }
                     : path
                       ? {statusId: "UlstFailed", reasonCode: path.reasonCode, reason: path.reason}

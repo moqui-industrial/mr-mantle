@@ -98,6 +98,31 @@ feature("a person's post of a transaction needs GL posting in its organization; 
     }
 })
 
+feature("a draft transaction and its entries are entered, changed and deleted by a user of its organization", {
+    when() {
+        const T = "mantle.ledger.transaction.AcctgTrans"
+        login(poster)
+        const acctgTransId = draft(f.org, f.timestamp)
+        const entries = settle().lib.rows(T + "Entry", {acctgTransId})
+        settle().call(L + "update#AcctgTrans", {acctgTransId, description: "Changed draft"})
+        const {acctgTransEntrySeqId} = entries[0]
+        settle().call(L + "update#AcctgTransEntry", {acctgTransId, acctgTransEntrySeqId, amount: "15"})
+        const changed = row(T + "Entry", {acctgTransId, acctgTransEntrySeqId}).amount
+        settle().call(L + "delete#AcctgTransEntry", {acctgTransId, acctgTransEntrySeqId})
+        const left = settle().lib.rows(T + "Entry", {acctgTransId}).length
+        const {description} = row(T, {acctgTransId})
+        settle().call(L + "delete#AcctgTrans", {acctgTransId})
+        login("john.doe")
+        return {entries, changed, left, description, deleted: row(T, {acctgTransId})}
+    },
+    then({entries, changed, left, description, deleted}) {
+        entries.length == 2 && left == 1
+        toDecimal(changed).toNumber() == 15
+        description == "Changed draft"
+        deleted == null
+    }
+})
+
 feature("a financial account is made and changed by payment edit in its organization, at its revision", {
     when() {
         const F = "mantle.account.FinancialAccountServices."

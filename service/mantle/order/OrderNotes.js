@@ -350,6 +350,34 @@ const CART_FIELDS = [
     "finAccountId"
 ]
 const isInternal = partyId => !!partyId && !!one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
+// What the sales approval rules read of a line a person prices (SalesApprovals.js), for create# and update#OrderItem and
+// add#OrderProductQuantity: the calculated price it replaces, that it was entered, by whom and when; never the caller's word
+// for them. A price the resolver gave (priceResolved) and one that stays keep their own. item: the stored line of an update.
+function personPrice(p, item, isProductItem) {
+    if (p.priceResolved) return {}
+    const kept = {calculatedUnitAmount: item?.calculatedUnitAmount ?? null, priceSource: item?.priceSource ?? null}
+    const same = item && (p.unitAmount == null || (item.unitAmount != null && toDecimal(p.unitAmount).eq(toDecimal(item.unitAmount))))
+    if (p.unitAmount == null || (same && (blank(p.productId) || p.productId === item.productId))) return kept
+    const entered = {
+        priceSource: toDecimal(p.unitAmount).isZero() && isProductItem ? "free" : "manual",
+        priceOverrideUserId: ec.user.userId,
+        priceOverrideDate: ec.user.nowTimestamp
+    }
+    if (!isProductItem) return Object.assign(kept, entered)
+    const {orderId, orderPartSeqId, productId, quantity, quantityUomId, priceListId} = p
+    const found = call("mantle.product.PriceServices.get#OrderProductPrice", {
+        orderId,
+        orderPartSeqId,
+        productId,
+        quantity,
+        quantityUomId: quantityUomId || item?.quantityUomId,
+        priceListId
+    })
+    const calculatedUnitAmount = found?.priceAvailable ? found.price : null
+    if (!item && calculatedUnitAmount != null && toDecimal(calculatedUnitAmount).eq(toDecimal(p.unitAmount)))
+        return {calculatedUnitAmount, priceSource: found.priceSource || "product-price"}
+    return Object.assign({calculatedUnitAmount}, entered)
+}
 // What pays for a part (set#OrderBillingShippingInfo): the payment it changes (the one named of the part, else its first)
 // and the methods given, through PaymentRuns.requireMethods: a paying method or financial account of the part's customer or
 // a bill-to party (CustomerBillTo), a receiving method of its seller (for a purchase, the supplier's current bank account),
@@ -380,6 +408,16 @@ function requirePayer(part, changes) {
         },
         changes
     )
+}
+// A person's purchase orders of a request (create#PurchaseRequestOrder): a new order of the organization that buys, paid by a
+// method of its own
+function requirePersonPurchase(p) {
+    if (!lib.personCall()) return
+    requirePersonPart({customerPartyId: p.customerPartyId})
+    if (!blank(p.paymentMethodId))
+        ec.resource
+            .script("component://mr-mantle/service/mantle/account/PaymentRuns.js")
+            .requireMethods({payment: null, payers: new Set([p.customerPartyId]), payee: null, outgoing: true}, {paymentMethodId: p.paymentMethodId})
 }
 function requirePartChange(orderId, orderPartSeqId, changes) {
     if (blank(orderPartSeqId)) denied("ORDER_PART_REQUIRED", "Choose the order part")
@@ -469,8 +507,11 @@ const entry = {createNote, updateNote, deleteNote, addPartParty, removePartParty
     copy,
     editableStatusIds,
     requirePartChange,
+    inScope,
     requirePersonEdit,
     requirePersonCopy,
+    personPrice,
+    requirePersonPurchase,
     requirePersonPart,
     requirePersonStock,
     requirePersonShipPart,

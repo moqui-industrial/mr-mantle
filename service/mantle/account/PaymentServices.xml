@@ -975,14 +975,15 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions>
             <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/>
-            <!-- a person's call (Order Detail's and Edit Payment's Update, REST): its parties and status stay, its amount
+            <!-- a person's call (Order Detail's and Edit Payment's Update, REST): PAYMENT_EDIT in the payment's organization,
+                or its order's edit permission while it is not authorized; its parties and status stay, its amount
                 changes only while proposed or promised, and its methods only while proposed, promised or authorized, the
                 paying one of its stored from party, the receiving one of its stored to party (an outgoing payment's the
                 payee's current bank account, which a bank file credits) (PaymentRuns.js requirePersonUpdate; mr-moqui
                 plans/Big-Reviews1.md 2.1) -->
             <script>if (ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall())
                 ec.resource.script('component://mr-mantle/service/mantle/account/PaymentRuns.js').requirePersonUpdate(payment,
-                    {fromPartyId, toPartyId, statusId, amount, paymentMethodId, toPaymentMethodId, finAccountId})</script>
+                    context)</script>
             <script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentOrganizations.js')
                 .overrides(paymentId,organizationPartyId,direction,overrideGlAccountId,overrideTypeGlAccountId)</script>
             <entity-set value-field="payment" set-if-empty="true"/>
@@ -1287,6 +1288,8 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions>
             <set field="settlement" value="component://mr-mantle/service/mantle/account/PaymentSettlement.js"/>
+            <!-- a person's call: both invoices' edit permission, and a customer credit's approver (InvoiceWorkflow.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('application', {invoiceId:invoiceId, toInvoiceId:toInvoiceId})</script>
             <script>ec.resource.script(settlement).execute('lockApplication',
                 {paymentIds:[], invoiceIds:[invoiceId, toInvoiceId]})</script>
             <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="invoice"/>

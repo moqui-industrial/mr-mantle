@@ -152,9 +152,13 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
 
             <!-- a person's call (REST): the rule of the order services it calls (OrderNotes.js, ApprovedOrders.js), which take
-                Mantle's own call beneath as checked; its status and total are not the sender's -->
+                Mantle's own call beneath as checked, for the seller and buyer the order has: those given, else the existing
+                order's; its status and total are not the sender's -->
             <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()"><script>
-                ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonPart(Object.assign({}, header, {orderId: orderId || null, postalContactMechId: givenAddressId}))
+                ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonPart(Object.assign({}, header, {
+                    orderId: orderId || null, postalContactMechId: givenAddressId,
+                    vendorPartyId: header.vendorPartyId || existingOrder?.vendorPartyId,
+                    customerPartyId: header.customerPartyId || existingOrder?.customerPartyId}))
                 if (orderId) ec.resource.script('component://mr-mantle/service/mantle/order/ApprovedOrders.js').requireChange(orderId)
                 for (const name of ['statusId', 'partTotal', 'grandTotal']) delete header[name]
             </script></if>
@@ -345,7 +349,7 @@ along with this software (see the LICENSE.md file). If not, see
                             in-map="{orderId:orderPart.orderId, orderPartSeqId:orderPart.orderPartSeqId}"/>
                 </else-if><else>
                     <service-call name="mantle.order.OrderServices.update#OrderStatus"
-                            in-map="{orderId:orderId, statusId:toStatusId}"/>
+                            in-map="{orderId:orderPart.orderId, orderPartSeqId:orderPart.orderPartSeqId, statusId:toStatusId}"/>
                 </else></if>
             </iterate>
         </actions>
