@@ -49,12 +49,25 @@ function filteredAs(username, run, activeOrgId) {
     }
 }
 // a party the user's entity finds see: update#PartyDetail finds it with a plain find (no condition of its own on
-// privateOwnerUserId) and fails when the find returns nothing
+// privateOwnerUserId) and fails when the find returns nothing (the users are contact administrators for it: asContactAdmins)
 function updatesParty(partyId) {
     try {
         call("mantle.party.PartyServices.update#PartyDetail", { partyId, comments: `Updated by ${ec.user.username}` })
         return true
     } catch (e) { ec.message.clearErrors(); return false }
+}
+// the users as members of a group with CONTACT_ADMIN, who may change a party of the directory, while run runs
+function asContactAdmins(userIds, run) {
+    const groupId = "CBK_ADMIN"
+    if (!ec.entity.find("moqui.security.UserGroup").condition("userGroupId", groupId).one()) {
+        call("create#moqui.security.UserGroup", { userGroupId: groupId, description: "Contact books administrators" })
+        call("create#moqui.security.UserGroupPermission", { userGroupId: groupId, userPermissionId: "CONTACT_ADMIN", fromDate: 0 })
+    }
+    const memberIds = userIds.map((userId) =>
+        call("create#moqui.security.UserGroupMember", { userGroupId: groupId, userId, fromDate: 0 }).userGroupMemberId)
+    try { return run() } finally {
+        for (const userGroupMemberId of memberIds) call("delete#moqui.security.UserGroupMember", { userGroupMemberId })
+    }
 }
 // a party the Chatter's record check sees (get#RecordLinkInfo: the entity filters and its own personal contact condition)
 function seesParty(partyId) {
@@ -434,7 +447,8 @@ feature("under the user organization filter an entity find, lookup#ById and the 
             sees: seesParty(privateId), seesDirectory: seesParty(directoryQuinnId),
             lookup: call("mantle.GeneralServices.lookup#ById", { lookupId: privateId }).partyId ?? null,
             search: searchParty("Privateer"), universal: searchUniversal("Privateer") })
-        const out = { avery: filteredAs("cbk.avery", run), blake: filteredAs("cbk.blake", run) }
+        const out = asContactAdmins([averyUserId, blakeUserId], () => (
+            { avery: filteredAs("cbk.avery", run), blake: filteredAs("cbk.blake", run) }))
         // without the filter get#RecordLinkInfo's own condition still leaves it out
         out.blakeUnfiltered = as("cbk.blake", () => seesParty(privateId))
         out.comments = ec.entity.find(PARTY).condition("partyId", privateId).one().comments

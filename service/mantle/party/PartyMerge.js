@@ -5,10 +5,18 @@
 // - a caller that disabled authorization or runs as the system (a job, Shop's claim of a verified account's guest purchases,
 //   ShopCustomer.js): its own code decided, as before P3;
 // - a contact administrator (CONTACT_ADMIN, which Mantle grants ADMIN), as Commons' merge has asked since it was built;
-// - the owner of a personal contact merging it into a directory party or into another of their own (link#PersonalContactToDirectory);
+// - the owner of a personal contact merging it into a directory party or into another of their own (link#PersonalContactToDirectory),
+//   while it is no more than that (personalOnly): no user account, no role but a contact's, a customer's or a supplier's, no
+//   relationship but as a contact, no orders, invoices, payments, opportunities or agreements;
 // - for an account of their organization, a Sales manager or administrator: SALES_ACCOUNT_EDIT with SALES_TEAM_MANAGE or
 //   SALES_CONFIGURE, both parties a Sales account or a contact of one in their sales scope, owned by the same organization of it
 //   (SalesAccess.js mergesFor; the user's call, impl-sales §4). No new permission.
+// A merge moves the accounts of the merged party to the kept one, and what a party holds (its organizations, projects, approvals,
+// pay) is what its accounts may do. So for anyone but the system (accounts):
+// - the user's own party is never one of the two (OWN_PARTY);
+// - where either party has a user account, the user is an account administrator (ADMIN_IDENTITY_MANAGE, ACCOUNT_MERGE), no account
+//   holds what the user does not (heldBeyond: IDENTITY_PRIVILEGED), and no account gains an organization the user does not
+//   administer (IDENTITY_ORGANIZATION).
 // What any merge must be (rules):
 // - two parties, both found (another user's personal contact is not found), the merged one not an internal organization;
 // - of one kind, a person with a person and an organization with an organization;
@@ -54,7 +62,12 @@ function admits(to, from, options = {}) {
     if (!ec.user.userId || (!options.asUser && ec.artifactExecution.authzDisabled())) return {by: "system"}
     if (access.has("CONTACT_ADMIN")) return {by: "contactAdmin"}
     const userId = ec.user.userId
-    if (from.privateOwnerUserId === userId && (!to.privateOwnerUserId || to.privateOwnerUserId === userId)) return {by: "owner"}
+    if (
+        from.privateOwnerUserId === userId &&
+        personalOnly(from.partyId) &&
+        (!to.privateOwnerUserId || (to.privateOwnerUserId === userId && personalOnly(to.partyId)))
+    )
+        return {by: "owner"}
     const owner = ownerOf(to) === ownerOf(from) && ownerOf(to) !== sharedOwner ? ownerOf(to) : null
     if (owner) {
         const userScope = salesAccess().scope()
@@ -62,6 +75,59 @@ function admits(to, from, options = {}) {
             return {by: "sales", userScope}
     }
     denied("PERMISSION_DENIED", "You may not merge these parties")
+}
+// Whether a personal contact is no more than one: nothing of its own that a merge would carry to another party.
+function personalOnly(partyId) {
+    const contactRoles = ec.resource.script("component://mr-mantle/service/mantle/party/PartyNotes.js").newPartyRoles
+    const others = side =>
+        distinctOf("mantle.party.PartyRelationship", {[side]: partyId}, "relationshipTypeEnumId").some(type => type !== "PrtContact")
+    return (
+        !accountsOf(partyId).length &&
+        distinctOf("mantle.party.PartyRole", {partyId}, "roleTypeId").every(role => contactRoles.includes(role)) &&
+        !others("fromPartyId") &&
+        !others("toPartyId") &&
+        !counterparties(partyId).length &&
+        !dependencyOrganizations(partyId).length
+    )
+}
+const accountsOf = partyId => Array.from(unfiltered("moqui.security.UserAccount", {partyId}).list())
+// The internal organizations a party works for, itself or in a unit of one, now or from a later date.
+function membershipsOf(partyId) {
+    const now = lib.ms(ec.user.nowTimestamp)
+    const rows = Array.from(
+        unfiltered("mantle.party.PartyRelationship", {
+            fromPartyId: partyId,
+            relationshipTypeEnumId: ["PrtAgent", "PrtEmployee", "PrtMember", "PrtRepresentative"]
+        }).list()
+    ).filter(row => row.thruDate == null || lib.ms(row.thruDate) > now)
+    const {internalAbove} = ec.resource.script("component://mr-mantle/service/mantle/party/PartyNotes.js")
+    return Array.from(new Set(rows.flatMap(row => internalAbove(row.toPartyId))))
+}
+// What a merge by anyone but the system asks for the accounts it moves or adds to (see the head of this file).
+function accounts(to, from) {
+    const own = ec.user.userAccount?.partyId
+    if (own && (own === to.partyId || own === from.partyId)) denied("OWN_PARTY", "Your own party is merged by another administrator")
+    const toAccounts = accountsOf(to.partyId)
+    const fromAccounts = accountsOf(from.partyId)
+    if (!toAccounts.length && !fromAccounts.length) return
+    if (!access.has("ADMIN_IDENTITY_MANAGE"))
+        denied(
+            "ACCOUNT_MERGE",
+            "Party " + (toAccounts.length ? to : from).partyId + " has a user account: merging it needs ADMIN_IDENTITY_MANAGE"
+        )
+    for (const account of toAccounts.concat(fromAccounts)) {
+        const held = ec.user.heldBeyond(account.userId)
+        if (held) denied("IDENTITY_PRIVILEGED", held + ": its party is not yours to merge")
+    }
+    const toOrganizations = membershipsOf(to.partyId)
+    const fromOrganizations = membershipsOf(from.partyId)
+    const gained = (fromAccounts.length ? toOrganizations.filter(id => !fromOrganizations.includes(id)) : []).concat(
+        toAccounts.length ? fromOrganizations.filter(id => !toOrganizations.includes(id)) : []
+    )
+    if (!gained.length || access.systemAdmin()) return
+    const administered = ec.resource.script("component://mr-mantle/service/mantle/party/Identity.js").scope().organizationIds
+    if (gained.some(id => !administered.includes(id)))
+        denied("IDENTITY_ORGANIZATION", "The merge would give a user account an organization you do not administer")
 }
 // Whether two parties could be one at all: of one kind and one owner organization.
 function comparable(to, from) {
@@ -76,6 +142,7 @@ function comparable(to, from) {
 // The rules every merge meets, then for a Sales merger the documents it moves.
 function rules(to, from, admitted, options = {}) {
     comparable(to, from)
+    if (admitted.by !== "system") accounts(to, from)
     const toOwner = ownerOf(to)
     const fromOwner = ownerOf(from)
     const organizationPartyId = toOwner !== sharedOwner ? toOwner : fromOwner !== sharedOwner ? fromOwner : null

@@ -20,16 +20,19 @@ function product(productId) {
         amountUomId: "OTH_ea"
     })
 }
+// the stock the features begin with, received by who may receive it (STOCK_RECEIVE)
 function receive(productId, quantity, locationSeqId) {
-    return call("mantle.product.AssetServices.receive#Asset", {
-        productId,
-        quantity,
-        facilityId: from,
-        locationSeqId,
-        ownerPartyId: org,
-        assetTypeEnumId: "AstTpInventory",
-        statusId: "AstAvailable"
-    }).assetId
+    return asAdmin(() =>
+        call("mantle.product.AssetServices.receive#Asset", {
+            productId,
+            quantity,
+            facilityId: from,
+            locationSeqId,
+            ownerPartyId: org,
+            assetTypeEnumId: "AstTpInventory",
+            statusId: "AstAvailable"
+        })
+    ).assetId
 }
 function order(productId, quantity) {
     const created = call("mantle.order.OrderServices.create#Order", {vendorPartyId: org, customerPartyId: customer, facilityId: from})
@@ -50,7 +53,7 @@ spec({
     setupSpec() {
         login("john.doe")
         ec.artifactExecution.disableAuthz()
-        // a spec-local clerk; the services read here check no permission, so the clerk is in no group
+        // a spec-local clerk in no group: the services read here check no permission, but for the transfer and the receipts (asAdmin)
         call("create#mantle.party.Party", {partyId: "WHC_CLERK", partyTypeEnumId: "PtyPerson"})
         call("create#mantle.party.Person", {partyId: "WHC_CLERK", firstName: "Stock", lastName: "Clerk"})
         call("create#moqui.security.UserAccount", {
@@ -104,14 +107,20 @@ feature("a transfer's ShipmentItemDetail multiplies receipts by issuances and is
     when() {
         const first = receive("WHC_MOVED", 10, "PICK1"),
             second = receive("WHC_MOVED", 10, "PICK1")
-        transferId = call("mantle.shipment.ShipmentServices.create#Shipment", {
-            shipmentTypeEnumId: "ShpTpTransfer",
-            fromPartyId: org,
-            toPartyId: org,
-            originFacilityId: from,
-            destinationFacilityId: to
-        }).shipmentId
-        call("mantle.shipment.ShipmentServices.create#ShipmentItem", {shipmentId: transferId, productId: "WHC_MOVED", quantity: 6})
+        // the transfer, made by who has a warehouse permission
+        transferId = asAdmin(
+            () =>
+                call("mantle.shipment.ShipmentServices.create#Shipment", {
+                    shipmentTypeEnumId: "ShpTpTransfer",
+                    fromPartyId: org,
+                    toPartyId: org,
+                    originFacilityId: from,
+                    destinationFacilityId: to
+                }).shipmentId
+        )
+        asAdmin(() =>
+            call("mantle.shipment.ShipmentServices.create#ShipmentItem", {shipmentId: transferId, productId: "WHC_MOVED", quantity: 6})
+        )
         // two issuances of 3, from two assets
         call("mantle.product.AssetServices.issue#Asset", {shipmentId: transferId, assetId: first, quantity: 3})
         call("mantle.product.AssetServices.issue#Asset", {shipmentId: transferId, assetId: second, quantity: 3})

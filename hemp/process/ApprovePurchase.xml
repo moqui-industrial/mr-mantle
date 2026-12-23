@@ -35,7 +35,8 @@ along with this software (see the LICENSE.md file). If not, see
     <step id="t2ap4"><text>Have each step decided by someone other than the buyer; a refusal rejects the order with
         its reason.</text></step>
     <step id="tpdis"><text>Reserve the budget with the last approval, and approve the order.</text></step>
-    <step id="tweh2"><text>When its commercial terms change afterwards, have it approved again.</text></step>
+    <step id="tweh2"><text>Once it is approved, change its lines, parties and terms only by a revision, or after taking
+        it back to Placed, and have it approved again; send only the revision that was approved.</text></step>
     <step id="tvbg4"><text>Keep a PDF of this revision and mail it to the supplier's addresses, each of them
         once.</text></step>
     <step id="ta6qa"><text>Record the supplier's confirmation or what it wants different.</text></step>

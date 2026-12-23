@@ -30,9 +30,12 @@ along with this software (see the LICENSE.md file). If not, see
         name.</text></step>
     <step id="tkh3k"><text>Leave out personal contacts, disabled parties and those marked as not the same. A match by an
         employee's birthday or private contacts is shown only to them and HR.</text></step>
-    <step id="tgdtp"><text>Let a contact administrator merge, the owner of a personal contact, or a sales manager
+    <step id="tgdtp"><text>Let a contact administrator merge, the owner of a contact that is only a personal one, or a sales manager
         for an account of their organization. Only the first and the last of these may say that two parties are not the
         same.</text></step>
+    <step id="tq7mc"><text>Refuse, but for the system's own merge, the party of the one who merges. If one of the two has a
+        user account, let only an account administrator merge them, who could be given all the account may do and
+        administers each organization it would come to work for.</text></step>
     <step id="ti2ki"><text>Refuse two parties of different kinds or of different owner organizations.</text></step>
     <step id="tycn9"><text>Refuse while the party to be merged is in a running automation, has a live event
         registration or waits as a recipient of a send.</text></step>
