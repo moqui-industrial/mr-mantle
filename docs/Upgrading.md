@@ -380,6 +380,11 @@ approved order's lines, parties and terms wait for its revision where the organi
 that enters or changes orders needs that permission and an organization of theirs as the seller or buyer; the status and totals it
 sends are dropped, and a new order starts open.
 
+Where a sales approval rule on a discount is in effect, a line with an entered price of a product that has no calculated price waits
+for the approver, whatever the rule's percent; so do an entered discount line and a product entered under another line that meet the
+rule. This holds for the quotes and orders open at the upgrade too: an organization that prices products by hand gives them a list
+price, or expects these approvals.
+
 The older `ShipmentServices` and `CarrierServices` ask the step's permission (`SHIPMENT_PACK`, `SHIPMENT_SHIP`, for an incoming
 shipment `STOCK_RECEIVE`) and a shipment of the user's organizations. `create#ProductionRun` needs `PRODUCTION_PLAN`, and
 `issue#AssetToWorkEffort` and `issue#AnyAssetToWorkEffort` `STOCK_ISSUE`.

@@ -350,10 +350,6 @@ const CART_FIELDS = [
     "finAccountId"
 ]
 const isInternal = partyId => !!partyId && !!one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
-// What pays for a part (set#OrderBillingShippingInfo): the payment it changes (the one named of the part, else its first)
-// and the methods given, through PaymentRuns.requireMethods: a paying method or financial account of the part's customer or
-// a bill-to party (CustomerBillTo), a receiving method of its seller (for a purchase, the supplier's current bank account),
-// and only while the payment is proposed, promised or authorized.
 // What the sales approval rules read of a line a person prices (SalesApprovals.js), for create# and update#OrderItem and
 // add#OrderProductQuantity: the calculated price it replaces, that it was entered, by whom and when; never the caller's word
 // for them. A price the resolver gave (priceResolved) and one that stays keep their own. item: the stored line of an update.
@@ -382,6 +378,10 @@ function personPrice(p, item, isProductItem) {
         return {calculatedUnitAmount, priceSource: found.priceSource || "product-price"}
     return Object.assign({calculatedUnitAmount}, entered)
 }
+// What pays for a part (set#OrderBillingShippingInfo): the payment it changes (the one named of the part, else its first)
+// and the methods given, through PaymentRuns.requireMethods: a paying method or financial account of the part's customer or
+// a bill-to party (CustomerBillTo), a receiving method of its seller (for a purchase, the supplier's current bank account),
+// and only while the payment is proposed, promised or authorized.
 function requirePayer(part, changes) {
     if (!["paymentMethodId", "toPaymentMethodId", "finAccountId"].some(name => changes[name] != null)) return
     const ofPart = row => row && row.orderId === part.orderId && row.orderPartSeqId === part.orderPartSeqId

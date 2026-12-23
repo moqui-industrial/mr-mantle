@@ -10,7 +10,8 @@
 // - Approval rules: an organization's dated rules on the one approval model (mantle.approval, plans/archive/Data-Model-Review.md M5): an
 //   ApprovalPolicy of kind SapQuote (a quote's exception, decided before it is proposed) or SapOrder (the final approval of a sales
 //   order, a person's approve#Order) with its bounded type (SalesApprovalRule): SarAmount (the total at or above the rule's fromAmount
-//   in its currency), SarDiscount (a line's price at or beyond a percent under its calculated price), SarPriceFloor (a line's price
+//   in its currency), SarDiscount (a line's price at or beyond a percent under its calculated price, or entered where there
+//   is no calculated price; an entered discount line at or beyond the percent of what it reduces), SarPriceFloor (a line's price
 //   under the product's cost and a margin; a line whose cost is not known needs approval; the cost is read here and never answered)
 //   and SarFreeLine (a free or zero-price line). With no quote rule in effect, a manual price on a quote needs an approver other than
 //   its author (SarOverride, design §9 "until configured"): the kind's default step.
