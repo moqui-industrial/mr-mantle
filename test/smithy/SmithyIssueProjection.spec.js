@@ -103,6 +103,61 @@ feature("an issue answers the fields of the projection and nothing else of its t
     }
 })
 
+feature("an author's own issue over internal work: told in general words why it stays open; closing one completes its duplicates by the task's rules", {
+    when() {
+        const INTERNAL = "SIP-INTERNAL-TWIN"
+        const close = issueNumber =>
+            lib.op("SIP_AUTHOR", SITE, "setIssueState", {
+                repositoryId: ids.repositoryId,
+                issueNumber,
+                state: "closed",
+                expectedRevision: issue("SIP_AUTHOR", issueNumber).issue.revision
+            })
+        const refused = close(1)
+        lib.settled(SITE, "SIP_AUTHOR")
+        const own = lib.file("SIP_AUTHOR", SITE, ids.repositoryId, "Said twice").issueNumber
+        lib.settled(SITE, "SIP_STRANGER")
+        const twin = lib.file("SIP_STRANGER", SITE, ids.repositoryId, "Said again").issueNumber
+        const taskOf = issueNumber =>
+            lib.row("mantle.smithy.SmithyIssue", {repositoryId: ids.repositoryId, issueNumber}).workEffortId
+        const internal = lib.run("mantle.work.TaskServices.create#Task", {
+            rootWorkEffortId: ids.projectId,
+            workEffortName: INTERNAL,
+            visibilityEnumId: "WevWorkGroup"
+        }).workEffortId
+        for (const workEffortId of [taskOf(twin), internal])
+            lib.make("mantle.work.effort.WorkEffortAssoc", {
+                workEffortId,
+                toWorkEffortId: taskOf(own),
+                workEffortAssocTypeEnumId: "WeatDuplicates",
+                fromDate: ec.user.nowTimestamp
+            })
+        ec.message.clearAll()
+        const closed = close(own)
+        const told = Array.from(ec.message.getMessages())
+        const afterAuthor = issue(null, twin).issue.state
+        // one who may change them all closes it again
+        lib.run("mantle.work.TaskServices.set#TaskStatus", {workEffortId: taskOf(own), statusId: "WeInProgress"})
+        lib.run("mantle.work.TaskServices.set#TaskStatus", {workEffortId: taskOf(own), statusId: "WeComplete"})
+        const twinIssue = issue(null, twin).issue
+        const lines = lib
+            .op(null, SITE, "getPosts", {rootCommEventId: twinIssue.topic.rootCommEventId})
+            .postList.filter(post => post.postKind == "event")
+            .map(post => post.body)
+        return {refused, state: issue(null, 1).issue.state, closed, told, afterAuthor, twin: twinIssue.state, lines}
+    },
+    then({refused, state, closed, told, afterAuthor, twin, lines}) {
+        refused.message == "It cannot be completed yet: other work on it is still open"
+        state == "open"
+        closed.state == "closed"
+        // nothing of duplicates they may not change, by name or number
+        told == []
+        afterAuthor == "open"
+        twin == "closed"
+        lines == ["closed as completed"]
+    }
+})
+
 feature(
     "a key names a task only where the repository may: never a sibling's issue, and an internal task only by a member of its project",
     {
