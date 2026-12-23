@@ -458,6 +458,8 @@ const sections = {
             find("moqui.entity.EntityAuditLog")
                 .condition("changedEntityName", "in", historyEntities)
                 .condition("pkPrimaryValue", store.productStoreId)
+                // not the changes of a custom field the user does not see
+                .condition(ec.entity.customFieldAuditCondition(historyEntities))
                 .orderBy("-changedDate")
                 .limit(100)
                 .list()
