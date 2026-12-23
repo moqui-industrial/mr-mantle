@@ -1066,9 +1066,10 @@ function storeApprovedPdf(agreementId, revision) {
     )
 }
 
+const readsPrices = () => pricePermissions.some(access.has)
 // Whether the user, who sees the agreement, reads what is under name in its content folder (agreement/<agreementId>/<name>/...):
 // its approved PDF shows its prices.
-const readsFile = name => pricePermissions.some(access.has) || !files.isTypeFolder(AGREEMENT, "AcntApprovedVersion", name)
+const readsFile = name => readsPrices() || !files.isTypeFolder(AGREEMENT, "AcntApprovedVersion", name)
 
 // ===== history and the print as of a time =====
 // The audit rows of the agreement, its items and its terms, oldest first.
@@ -1376,6 +1377,7 @@ const operations = {store, storeItem, balance, release, submit, decide, print, e
     releaseRefusal,
     pending,
     readsFile,
+    readsPrices,
     execute: (op, parameters) => {
         if (!operations[op]) throw new Error("Unknown purchase agreement operation " + op)
         return operations[op](parameters)
