@@ -593,8 +593,9 @@ function invoice(p) {
         String(a.invoiceItemSeqId).localeCompare(String(b.invoiceItemSeqId))
     )
     const extended = item => decimal(item.quantity ?? 1).multiply(decimal(item.amount))
-    // as the invoice does, each line to the currency's digits
-    const rounded = amount => ec.l10n.roundCurrency(amount, inv.currencyUomId || null)
+    // each line rounded as the invoice's own total rounds it
+    const rounding = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceRounding.js")
+    const digits = rounding.lineDigits(inv.invoiceId, inv.currencyUomId, items)
     let total = decimal(0)
     const lines = {}
     const it1s = []
@@ -614,13 +615,13 @@ function invoice(p) {
         const it1 = {elements}
         lines[item.invoiceItemSeqId] = it1
         it1s.push(it1)
-        total = total.add(rounded(extended(item)))
+        total = total.add(rounding.lineTotal(item, digits))
     }
     const taxes = []
     const charges = []
     for (const item of items.filter(row => !lines[row.invoiceItemSeqId])) {
         const amount = extended(item)
-        total = total.add(rounded(amount))
+        total = total.add(rounding.lineTotal(item, digits))
         const tax = x.codeFor(c, "EdctTax", item.itemTypeEnumId)
         if (tax) {
             taxes.push({elements: ["TXI", tax.ediCode, x.decimalText(amount)]})

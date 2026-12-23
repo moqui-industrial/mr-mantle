@@ -894,18 +894,21 @@ feature("unsupported data is refused, not dropped; a refused document is retried
     }
 })
 
-feature("two cases of four are noticed and invoiced as two cases, at the price of a case", {
+feature("two cases of four are noticed and invoiced as two cases, at the price of a case; the total is that of the rounded lines", {
     when() {
         const line = Object.assign(lineA(2), {uom: "CA", price: 40})
-        const doc = documentsOf(receive(interchange([{sets: [po("0001", "PO-9151", [line])]}])).systemMessageId)[0]
+        // 1.005 is 1.01 on the invoice
+        const half = Object.assign(lineB(1), {uom: "CA", price: 1.005})
+        const doc = documentsOf(receive(interchange([{sets: [po("0001", "PO-9151", [line, half])]}])).systemMessageId)[0]
         call("mantle.order.OrderServices.approve#Order", {orderId: doc.orderId})
         sendAll()
         shipOrder(doc.orderId, "000123456789012350", 4)
         return {posted: sendAll().posted}
     },
     then({posted}) {
-        posted.some(body => body.includes("~SN1**2*CA~CTT*"))
-        posted.some(body => body.includes("~IT1*1*2*CA*40*PE*VN*EDI_A*BP*BUYER-A~TDS*8000~"))
+        posted.some(body => body.includes("~SN1**2*CA~"))
+        posted.some(body => body.includes("~IT1*1*2*CA*40*PE*VN*EDI_A*BP*BUYER-A~IT1*2*1*CA*1.005*"))
+        posted.some(body => body.includes("~TDS*8101~"))
     }
 })
 
