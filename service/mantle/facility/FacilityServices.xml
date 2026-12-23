@@ -24,6 +24,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="latitude" type="BigDecimal"/>
             <auto-parameters entity-name="mantle.party.contact.TelecomNumber" include="nonpk"/>
             <parameter name="emailAddress"/>
+            <parameter name="accessCodeIsSet" type="Boolean"><description>The address has a door or gate code, which is never
+                answered here</description></parameter>
 
             <parameter name="contactInfo" type="Map"/>
         </out-parameters>
@@ -55,6 +57,8 @@ along with this software (see the LICENSE.md file). If not, see
                 ec.context.putAll(contactInfoMap)
             </script>
             <set field="emailAddress" from="contactInfo.emailAddress"/>
+            <set field="accessCodeIsSet" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js')
+                    .withAccessCode([contactInfo.postalContactMechId].filter(Boolean)).size > 0"/>
         </actions>
     </service>
     <service verb="get" noun="FacilitiesByOwner">
@@ -137,6 +141,8 @@ along with this software (see the LICENSE.md file). If not, see
             <auto-parameters entity-name="mantle.facility.Facility" include="nonpk"/>
 
             <auto-parameters entity-name="mantle.party.contact.PostalAddress" include="nonpk"/>
+            <parameter name="clearAccessCode" type="Boolean" default="false"><description>Removes the door or gate code. An
+                empty accessCode keeps it, or removes it when the address is another place (PartyContacts.js samePlace).</description></parameter>
             <parameter name="longitude" type="BigDecimal"/>
             <parameter name="latitude" type="BigDecimal"/>
 
@@ -180,7 +186,7 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
 
             <!-- update PostalAddress and GeoPoint last to get telecomContactMechId and emailContactMechId -->
-            <if condition="address1 || city || postalCode">
+            <if condition="address1 || city || postalCode || accessCode || clearAccessCode">
                 <entity-find entity-name="mantle.facility.FacilityContactMech" list="addressFcmList"><date-filter/>
                     <econdition field-name="facilityId"/><econdition field-name="contactMechPurposeId" value="PostalPrimary"/>
                 </entity-find>
@@ -189,10 +195,10 @@ along with this software (see the LICENSE.md file). If not, see
                     <service-call name="mantle.facility.ContactServices.update#FacilityPostalAddress" out-map="paOut"
                             in-map="Object.assign({}, context, {contactMechId:addressFcmList[0].contactMechId,
                                 facilityContactMechId:addressFcmList[0].facilityContactMechId, contactMechPurposeId:'PostalPrimary'})"/>
-                </then><else>
+                </then><else-if condition="address1 || city || postalCode">
                     <service-call name="mantle.party.ContactServices.create#PostalAddress" out-map="paOut"
                             in-map="Object.assign({}, context, {contactMechPurposeId:'PostalPrimary'})"/>
-                </else></if>
+                </else-if></if>
             </if>
         </actions>
     </service>
@@ -388,6 +394,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="stateProvinceGeoId"/>
             <parameter name="countryGeoId"/>
             <parameter name="postalCode"/>
+            <parameter name="accessCode"/>
+            <parameter name="clearAccessCode" type="Boolean" default="false"><description>Removes the door or gate code. An
+                empty accessCode keeps it, or removes it when the address is another place (PartyContacts.js samePlace).</description></parameter>
             <parameter name="countryCode"/>
             <parameter name="areaCode"><text-digits/></parameter>
             <parameter name="contactNumber">

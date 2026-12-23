@@ -1,6 +1,8 @@
 // A party may have several phone numbers and a number may have several purposes. Serialize changes
 // on the party, including creation of its first link. Unfiltered reads are for integrity checks only.
-const {denied, find, ms, active} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const {denied, find, one, ms, active, regionOfCountry} = ec.resource.script(
+    "component://mr-mantle/service/mantle/ledger/EntityLib.js"
+)
 const periods = ec.resource.script("component://mr-mantle/service/mantle/PeriodGuard.js")
 const entity = "mantle.party.contact.PartyContactMech"
 const links = ({partyId, contactMechId}) => ec.entity.find(entity).condition({partyId, contactMechId})
@@ -187,4 +189,127 @@ function replace(p, row, newContactMechId, expireCurrent = true) {
         .call()?.partyContactMechId
 }
 
-;({guard, lock, contactOf, store, expire, restore, resolve, current, replace})
+// An address as every reader but the one who delivers to it gets it: without its door or gate code (PostalAddress.accessCode, encrypted),
+// which a service that answers the address would otherwise open for REST, an agent's tool or a page. The value is the reader's own
+// copy, so nothing stored changes; a save from what was read sends no code and keeps the stored one.
+function withoutAccessCode(address) {
+    if (address) address.accessCode = null
+    return address
+}
+
+// The addresses of these that have a door or gate code, for a form that says so: no code is read.
+const withAccessCode = contactMechIds => {
+    const found = find("mantle.party.contact.PostalAddress").condition("contactMechId", "in", contactMechIds)
+    return new Set(
+        contactMechIds.length
+            ? Array.from(found.condition("accessCode", "is-not-null", null).selectField("contactMechId").list()).map(
+                  row => row.contactMechId
+              )
+            : []
+    )
+}
+
+// The words of a place as they are compared: in lower case, without punctuation, and a usual word of a street or a unit as its
+// abbreviation. The words themselves stay apart, so 1 23rd St is not 12 3rd St. The points of the compass are left out of the
+// table, since E St and East St may be two streets of one city: a change of one is a change.
+const ABBREVIATIONS = {
+    alley: "aly",
+    apartment: "apt",
+    av: "ave",
+    avenue: "ave",
+    boulevard: "blvd",
+    building: "bldg",
+    circle: "cir",
+    court: "ct",
+    crescent: "cres",
+    drive: "dr",
+    expressway: "expy",
+    floor: "fl",
+    freeway: "fwy",
+    highway: "hwy",
+    lane: "ln",
+    parkway: "pkwy",
+    place: "pl",
+    plaza: "plz",
+    road: "rd",
+    room: "rm",
+    square: "sq",
+    street: "st",
+    suite: "ste",
+    terrace: "ter",
+    trail: "trl"
+}
+const placeWords = (...parts) =>
+    parts
+        .map(part =>
+            String(part ?? "")
+                .normalize("NFC")
+                .toLowerCase()
+        )
+        .join(" ")
+        // an apostrophe, and a point that is not in a number (N.W.), part no words
+        .replace(/['\u2019]|(?<!\p{N})\.|\.(?!\p{N})/gu, "")
+        .split(/[^\p{L}\p{M}\p{N}]+/u)
+        .filter(Boolean)
+        .map(word => (Object.hasOwn(ABBREVIATIONS, word) ? ABBREVIATIONS[word] : word))
+        .join(" ")
+// Whether two addresses are the same place: the street with its number, unit and apartment (wherever each is written), the city,
+// the postal code (in the USA its first five digits), the state and the country. Whatever is in doubt is another place.
+function samePlace(a, b) {
+    const [first, second] = [a, b].map(address => {
+        const code = String(address.postalCode ?? "")
+        return [
+            placeWords(address.address1, address.address2, address.unitNumber),
+            placeWords(address.city),
+            address.countryGeoId === "USA"
+                ? code.replace(/\D/g, "").slice(0, 5)
+                : (code + (address.postalCodeExt ?? "")).toLowerCase().replace(/[\s-]/g, ""),
+            address.cityGeoId || "",
+            address.stateProvinceGeoId || "",
+            address.countryGeoId || ""
+        ]
+    })
+    return first.every((part, index) => part === second[index])
+}
+// The door or gate code of an address as an edit leaves it (update#PartyPostalAddress, update#FacilityPostalAddress): a new one when it is
+// given, none when it is asked to be cleared, else the one it has, which the one who edits is not shown. That one stays only while
+// the address is the same place: elsewhere it would tell the code of the old door to whoever delivers to the new one, and a wrong
+// code is worse than none.
+const givenCode = p => String(p.accessCode ?? "").trim()
+function doorCode(changed, original, p) {
+    const code = givenCode(p)
+    if (code) return code
+    const clear = [true, "true", "Y"].includes(p.clearAccessCode)
+    return clear || !samePlace(changed, original) ? null : original.accessCode
+}
+// Whether an edit leaves an address as it is, so that no new one is made. Never with a code given: that the address stayed would
+// tell a caller who tries codes that this one is right.
+const unchanged = (changed, original, p) => !givenCode(p) && changed.equals(original)
+
+// The state or province of an address that is saved is one of its country (EntityLib.js regionOfCountry), for whoever saves it: a page,
+// an import, service REST or an agent. An address without either is taken.
+function checkRegion({stateProvinceGeoId, countryGeoId}) {
+    if (!stateProvinceGeoId || !countryGeoId || regionOfCountry(stateProvinceGeoId, countryGeoId)) return
+    const nameOf = geoId => one("moqui.basic.Geo", {geoId})?.geoName || geoId
+    denied(
+        "ADDRESS_STATE_COUNTRY",
+        "State or province: " + nameOf(stateProvinceGeoId) + " is not in " + nameOf(countryGeoId) + ". Change it or the country"
+    )
+}
+
+;({
+    withoutAccessCode,
+    withAccessCode,
+    doorCode,
+    unchanged,
+    checkRegion,
+    guard,
+    lock,
+    contactOf,
+    store,
+    expire,
+    restore,
+    resolve,
+    current,
+    replace
+})
