@@ -28,7 +28,7 @@ function indexRecords(documentId, keyField, ids) {
 // search as a user with authz on, as a screen would: its organizations in the user context, then the search; the
 // results are "type:id" for the records of this spec
 function searchAs(username) {
-    login(username, "moqui1!!")
+    login(username, "Lantern-quartz-41!")
     call("mantle.party.PartyServices.setup#UserOrganizationInfo", {})
     const orgIds = ec.user.context.filterOrgIds
     ec.artifactExecution.enableAuthz()
@@ -60,7 +60,7 @@ feature("two employees of an organization whose search authz carries the user or
         for (const [first, username] of [["Avery", "uss.avery"], ["Blake", "uss.blake"]]) {
             const partyId = call("mantle.party.PartyServices.create#Person", { firstName: first, lastName: "Searchscope" }).partyId
             userIds.push(call("mantle.party.PartyServices.create#PartyUserAccount", { partyId, emailAddress: `${username}@example.com`, username,
-                    newPassword: "moqui1!!", newPasswordVerify: "moqui1!!" }).userId)
+                    newPassword: "Lantern-quartz-41!", newPasswordVerify: "Lantern-quartz-41!" }).userId)
             call("create#mantle.party.PartyRelationship", { relationshipTypeEnumId: "PrtEmployee", fromPartyId: partyId, fromRoleTypeId: "Employee",
                     toPartyId: "ORG_ZIZI_RETAIL", toRoleTypeId: "OrgInternal", fromDate: effectiveTime - dayMillis })
             call("create#moqui.security.UserGroupMember", { userGroupId: "USS_SEARCH", userId: userIds[userIds.length - 1], fromDate: effectiveTime - dayMillis })
@@ -144,7 +144,7 @@ feature("with the organization filter on, the first employee finds what names th
 // hit and is not counted, the one of the row that ends tomorrow is
 feature("the general search finds a task by a current party row only, as the universal search does", {
     when() {
-        login("uss.avery", "moqui1!!")
+        login("uss.avery", "Lantern-quartz-41!")
         call("mantle.party.PartyServices.setup#UserOrganizationInfo", {})
         ec.artifactExecution.enableAuthz()
         try {
@@ -224,7 +224,7 @@ feature("order lookup and display require a visible part under organization scop
             call("create#mantle.order.OrderHeader", { orderId, statusId: "OrderOpen", currencyUomId: "USD" })
             call("create#mantle.order.OrderPart", { orderId, orderPartSeqId: "01", vendorPartyId, customerPartyId: "CustJqp" })
         }
-        login("uss.avery", "moqui1!!")
+        login("uss.avery", "Lantern-quartz-41!")
         call("mantle.party.PartyServices.setup#UserOrganizationInfo", {})
         ec.artifactExecution.enableAuthz()
         try {
@@ -328,7 +328,7 @@ feature("a task the user may not name is no hit and no count", {
         call("mantle.work.TaskServices.create#Task", { workEffortId: "USS-T6", rootWorkEffortId: "USSP2", workEffortName: "Rtyuiop confidential task",
                 ownerPartyId: "ORG_ZIZI_RETAIL", visibilityEnumId: "WevConfidential" })
         indexRecords("MantleTask", "workEffortId", ["USS-T6"])
-        login("uss.blake", "moqui1!!")
+        login("uss.blake", "Lantern-quartz-41!")
         call("mantle.party.PartyServices.setup#UserOrganizationInfo", {})
         ec.artifactExecution.enableAuthz()
         try {

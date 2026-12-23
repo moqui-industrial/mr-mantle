@@ -519,7 +519,8 @@ along with this software (see the LICENSE.md file). If not, see
             of TIMESHEET_APPROVE who works for the person's organization), as get#TimerAccess asks of one who stops another's
             timer; one who manages the project of the entry's work item (mantle.work.ProjectServices get#ProjectAccess canManage,
             whose entries find#TimeEntries shows them), when the person works on that project (an active party of the project
-            or the item, not a client contact) or the entry is already on the item (storedOnItem); and, for a change of the rate alone (rateOnly: its rate type or rates, the
+            or, of the user's own group of organizations or none, of the item; not a client contact) or the entry is already on the
+            item (storedOnItem); and, for a change of the rate alone (rateOnly: its rate type or rates, the
             person, item, times, hours, work type, comment and pieces as stored), a holder of TIME_ENTRY_RATE who works for one
             of the person's organizations. Its callers ask it of a person's call only (EntityLib.personCall, asked in the caller's
             own actions): a Mantle service beneath them (stop#Timer, the badge scan, a maintenance or production entry point)
@@ -545,10 +546,12 @@ along with this software (see the LICENSE.md file). If not, see
             // a manager of the entry's project, for a person who works on it or an entry already on it
             const item = workEffortId ? ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', workEffortId).disableAuthz().one() : null
             const projectId = item ? (item.workEffortTypeEnumId === 'WetProject' ? item.workEffortId : item.rootWorkEffortId) : null
-            const onProject = () => storedOnItem || ec.entity.find('mantle.work.effort.WorkEffortParty').condition('partyId', partyId)
-                    .condition('workEffortId', 'in', Array.from(new Set([projectId, item.workEffortId])))
+            const isOn = (workId) => ec.entity.find('mantle.work.effort.WorkEffortParty').condition({partyId: partyId, workEffortId: workId})
                     .condition('roleTypeId', 'not-in', ['Customer', 'CustomerBillTo', 'ClientManager', 'ClientBilling'])
                     .conditionDate('fromDate', 'thruDate', null).disableAuthz().count() > 0
+            // on the item alone (an assignee), a person the manager could put on the project (ProjectPeople.js, WorkAccess.js requireParty)
+            const onProject = () => storedOnItem || isOn(projectId) || (isOn(item.workEffortId) && ec.resource
+                    .script('component://mr-mantle/service/mantle/work/ProjectPeople.js').mayPutOn(partyId, me, item.organizationPartyId))
             if (projectId && onProject() && quiet('mantle.work.ProjectServices.get#ProjectAccess', {workEffortId: projectId, need: 'none'}).canManage) return
             // the rate alone, by one who keeps rates in the person's organization
             if (rateOnly && ec.resource.script('component://mr-mantle/service/mantle/Access.js').managesMoney()) {
@@ -1617,6 +1620,8 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- a person's import of others' time needs PEOPLE_IMPORT (a Mantle service calling checks its own) -->
             <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall() &amp;&amp; !ec.user.hasPermission('PEOPLE_IMPORT')">
                 <return error="true" message="PERMISSION_DENIED: Importing a time file needs PEOPLE_IMPORT"/></if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/party/ImportFiles.js').tooLarge(timeFile.size)</script>
+            <if condition="ec.message.hasError()"><return/></if>
             <set field="fileText" from="timeFile.getString('UTF-8')"/>
             <!-- its records held to the importer's organizations (TimeImportScope.js) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/work/TimeImportScope.js').hold(ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall(), () => ec.service.sync().name('mantle.work.TimeServices.import#TimeSummaryFile')
@@ -1634,6 +1639,9 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall() &amp;&amp; !ec.user.hasPermission('PEOPLE_IMPORT')">
                 <return error="true" message="PERMISSION_DENIED: Importing a time file needs PEOPLE_IMPORT"/></if>
             <!-- its records held to the importer's organizations (TimeImportScope.js) -->
+            <script>const files = ec.resource.script('component://mr-mantle/service/mantle/party/ImportFiles.js')
+                if (!files.tooLarge(fileText.length)) files.tooManyLines(fileText)</script>
+            <if condition="ec.message.hasError()"><return/></if>
             <script>
             recordsLoaded = ec.resource.script('component://mr-mantle/service/mantle/work/TimeImportScope.js').hold(ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall(), () => ec.entity.makeDataLoader().csvText(fileText)
                     .csvEntityName("mantle.work.TimeServices.import#TimeSummaryRecord")
@@ -1692,6 +1700,8 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- a person's import of others' time needs PEOPLE_IMPORT (a Mantle service calling checks its own) -->
             <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall() &amp;&amp; !ec.user.hasPermission('PEOPLE_IMPORT')">
                 <return error="true" message="PERMISSION_DENIED: Importing a time file needs PEOPLE_IMPORT"/></if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/party/ImportFiles.js').tooLarge(timeFile.size)</script>
+            <if condition="ec.message.hasError()"><return/></if>
             <set field="fileText" from="timeFile.getString('UTF-8')"/>
             <!-- its records held to the importer's organizations (TimeImportScope.js) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/work/TimeImportScope.js').hold(ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall(), () => ec.service.sync().name('mantle.work.TimeServices.import#TimeDetailFile')
@@ -1709,6 +1719,9 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall() &amp;&amp; !ec.user.hasPermission('PEOPLE_IMPORT')">
                 <return error="true" message="PERMISSION_DENIED: Importing a time file needs PEOPLE_IMPORT"/></if>
             <!-- its records held to the importer's organizations (TimeImportScope.js) -->
+            <script>const files = ec.resource.script('component://mr-mantle/service/mantle/party/ImportFiles.js')
+                if (!files.tooLarge(fileText.length)) files.tooManyLines(fileText)</script>
+            <if condition="ec.message.hasError()"><return/></if>
             <script>
             recordsLoaded = ec.resource.script('component://mr-mantle/service/mantle/work/TimeImportScope.js').hold(ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall(), () => ec.entity.makeDataLoader().csvText(fileText)
                     .csvEntityName("mantle.work.TimeServices.import#TimeDetailRecord")
@@ -2116,13 +2129,15 @@ along with this software (see the LICENSE.md file). If not, see
             }
             if (content == null || String(content).trim() === '') { ec.message.addError(L('The time file is empty')); return }
             content = String(content)
+            const files = ec.resource.script('component://mr-mantle/service/mantle/party/ImportFiles.js')
+            if (files.tooLarge(content.length)) return
             if (content.charCodeAt(0) === 0xFEFF) content = content.substring(1)
             const firstLine = content.split(/\r?\n/, 1)[0]
             const outside = firstLine.replace(/"[^"]*"/g, '')
             const delimiter = [',', ';', '\t'].map((d) => [d, outside.split(d).length]).sort((a, b) => b[1] - a[1])[0][0]
             const records = []
             let record = [], field = '', quoted = false
-            for (let i = 0; i < content.length; i++) {
+            for (let i = 0; i < content.length && records.length < files.MAX_RECORDS; i++) {
                 const ch = content[i]
                 if (quoted) {
                     if (ch === '"') { if (content[i + 1] === '"') { field += '"'; i++ } else quoted = false } else field += ch
@@ -2135,6 +2150,7 @@ along with this software (see the LICENSE.md file). If not, see
             }
             if (field !== '' || record.length) { record.push(field); records.push(record) }
             const lines = records.filter((rec) => rec.some((value) => String(value).trim() !== ''))
+            if (files.tooManyRecords(records, lines)) return
             if (!lines.length) { ec.message.addError(L('The time file has no header line')); return }
             const headers = lines[0].map((header) => String(header).trim())
             const norm = (text) => String(text).toLowerCase().replace(/[^a-z0-9]/g, '')
@@ -2161,7 +2177,9 @@ along with this software (see the LICENSE.md file). If not, see
             unusedColumns = headers.filter((header, i) => !used.has(i) && header)
             if (indexOf.date == null && indexOf.start == null) { ec.message.addError(L('The file has no date column (date, or start with a date)')); return }
             if (indexOf.hours == null && (indexOf.start == null || indexOf.end == null)) { ec.message.addError(L('The file has no hours column, nor start and end')); return }
-            const dataLines = lines.slice(1)
+            // an exported cell's apostrophe before a formula character comes off
+            const { unguarded } = ec.resource.script('component://mr-mantle/service/mantle/product/CatalogCsv.js')
+            const dataLines = lines.slice(1).map((line) => line.map((value) => unguarded(String(value))))
             rowCount = dataLines.length
             counts.rows = rowCount
 

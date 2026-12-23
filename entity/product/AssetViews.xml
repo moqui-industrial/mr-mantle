@@ -540,7 +540,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="roleTypeId"/></member-entity>
         <alias-all entity-alias="ASPP"/>
         <alias-all entity-alias="PTY"/>
-        <alias-all entity-alias="PER"/>
+        <alias-all entity-alias="PER"><exclude field="birthDate"/><exclude field="gender"/></alias-all>
         <alias-all entity-alias="ORG"/>
         <alias name="roleDescription" entity-alias="RTP" field="description"/>
     </view-entity>

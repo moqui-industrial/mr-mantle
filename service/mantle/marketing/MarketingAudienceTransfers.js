@@ -893,11 +893,7 @@ function findAudienceImportRuns(p) {
 // ===== get#AudienceImportErrors =====
 // The rows refused, invalid or failed, as the file held them, with the reason of each (design §18 "error rows"): CSV whose cells a
 // spreadsheet would read as a formula are written as text. For an audience reader of the organization while the file is staged.
-const cell = value => {
-    let out = String(value ?? "")
-    if (/^[=+\-@\t\r]/.test(out)) out = "'" + out
-    return /[",\r\n]/.test(out) ? '"' + out.replace(/"/g, '""') + '"' : out
-}
+const {cell} = ec.resource.script("component://mr-mantle/service/mantle/product/CatalogCsv.js")
 function getAudienceImportErrors(p) {
     // the file as staged, every column of it (those the import ignores too): its importers' alone, not every audience reader's
     const userScope = audience.audienceScope("audienceEdit")

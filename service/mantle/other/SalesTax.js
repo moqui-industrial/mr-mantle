@@ -7,6 +7,7 @@
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const policy = ec.resource.script("component://mr-mantle/service/mantle/ledger/AccountingPolicy.js")
 const {find, one, rows, call, denied, active, ms} = lib
+const taxIds = ec.resource.script("component://mr-mantle/service/mantle/other/TaxIds.js")
 const RATE = "mantle.other.tax.TaxAuthorityRate"
 const AUTHORITY_PARTY = "mantle.other.tax.TaxAuthorityParty"
 const ITEM = "mantle.account.invoice.InvoiceItem"
@@ -167,7 +168,7 @@ function local(p) {
                       : rate.minPurchase != null && purchase.compare(rate.minPurchase) < 0
                         ? "Below the minimum purchase"
                         : exemption
-                          ? "Exempt" + (exemption.partyTaxId ? " (" + exemption.partyTaxId + ")" : "")
+                          ? "Exempt" + (exemption.partyTaxId ? " (" + taxIds.masked(exemption.partyTaxId) + ")" : "")
                           : null
             const isVat = isVatAuthority || rate.rateTypeEnumId === "TarVatTax"
             if (isVat && !reason) {

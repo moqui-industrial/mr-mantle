@@ -102,7 +102,7 @@
         </actions>
     </service>
     <service verb="get" noun="Commit" authenticate="anonymous-all" allow-remote="false">
-        <description>A commit by its id (7 to 40 hex digits): the files it changed with their counts, their diffs within the page's limits (100 files, 20,000 changed lines; truncated says more were left out) or the one of path (with diffLineLimit only that many lines of its hunks from diffLineOffset, the file with diffLineCount), in one diff call (a commit of more than 100 files has its file list and no diffs: truncated), and its statuses. Not Found as get#Repository and for an id that names no commit.</description>
+        <description>A commit by its id (7 to 40 hex digits): the files it changed with their counts, their diffs within the page's limits (100 files, 20,000 changed lines; truncated says more were left out) or the one of path (with diffLineLimit only that many lines of its hunks from diffLineOffset, the file with diffLineCount), in one diff call, and its statuses. With allDiffs every diff the host gives (git-server commit-max-diff-files, 300 files) as unifiedDiff alone, up to 4 MiB in all, for a commit's change as one text. Not Found as get#Repository and for an id that names no commit.</description>
         <in-parameters><parameter name="input" type="Map"/></in-parameters>
         <out-parameters><parameter name="result" type="Map"/></out-parameters>
         <actions>
@@ -110,7 +110,7 @@
         </actions>
     </service>
     <service verb="get" noun="Compare" authenticate="anonymous-all" allow-remote="false">
-        <description>What head has that base (the default branch when empty) lacks, each side a branch, a tag or a commit id and nothing else: the commits, ahead and behind, the files, with withDiffs their diffs within the page's limits (path's alone, with diffLineLimit only that many lines of its hunks from diffLineOffset; truncated says more were left out), with checkMergeable whether it merges cleanly (a trial merge; mergeable is empty without it), and the open merge request of the two branches. Refused (notBuilt) for a head in another repository. Not Found as get#Repository and for a side that names no branch, tag or commit.</description>
+        <description>What head has that base (the default branch when empty) lacks, each side a branch, a tag or a commit id and nothing else: the commits, ahead and behind, the files, with withDiffs their diffs within the page's limits (path's alone, with diffLineLimit only that many lines of its hunks from diffLineOffset; truncated says more were left out), with checkMergeable whether it merges cleanly (a trial merge; mergeable is empty without it), and the open merge request of the two branches. Refused (rateLimited, Tarpit) for a visitor when the host makes as many comparisons for visitors as it may. Refused (notBuilt) for a head in another repository. Not Found as get#Repository and for a side that names no branch, tag or commit.</description>
         <in-parameters><parameter name="input" type="Map"/></in-parameters>
         <out-parameters><parameter name="result" type="Map"/></out-parameters>
         <actions>
@@ -118,7 +118,7 @@
         </actions>
     </service>
     <service verb="find" noun="Refs" authenticate="anonymous-all" allow-remote="false">
-        <description>The branches and tags of a repository, paged: the default branch first, branches by name, tags newest first, each with its name, commit, summary and date. With refType branch and without namesOnly also each branch's ahead and behind the default branch, whether a rule protects it and its open merge request (the Branches page; a ref picker asks namesOnly). Not Found as get#Repository.</description>
+        <description>The branches and tags of a repository, paged: the default branch first, branches by name, tags newest first, each with its name, commit, summary and date. With refType branch and without namesOnly also each branch's ahead and behind the default branch, whether a rule protects it and its open merge request (the Branches page; a ref picker asks namesOnly); ahead and behind are empty where the comparison is not available now: past 5 seconds of them for one list, or for a visitor when the host makes as many for visitors as it may. Not Found as get#Repository.</description>
         <in-parameters><parameter name="input" type="Map"/></in-parameters>
         <out-parameters><parameter name="result" type="Map"/></out-parameters>
         <actions>

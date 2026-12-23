@@ -23,7 +23,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     The policy is an organization's ProjTimesheetPolicy setting (ProjectPolicy.js; once a PartySetting of short JSON keys,
     which it keeps as the setting's keys, impl-projects.md F9): ws the week's first day (ISO, 1 Monday to 7 Sunday; 1), ap the approvers (project: the
-    managers of the projects the week's time is on; line: the person's live line managers at the policy's organization (PeopleServices.get#LineManagers), else as project;
+    managers of the projects the week's time is on, for a person of their or the project's organization or of none, ProjectPeople.js; line: the person's live line managers at the policy's organization (PeopleServices.get#LineManagers), else as project;
     any: the holders of the TIMESHEET_APPROVE permission; project), lk lock on submit (Y), ri a work item required on submit
     (N), rc a comment required (N; an approver's flag, not a refusal), mh the smallest entry in hours (0.25), fu entries on
     future days (Y), dh the hours of a working day (8), wd the working days (12345), rd and rh the missing-time reminder's day
@@ -362,7 +362,9 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="get" noun="TimesheetApprovers">
         <description>The parties who approve a person's week (see the file's comment for the policy's approvers): by timesheetId,
             or partyId with fromDate and thruDate for a week with no timesheet yet. projectIds: the projects the week's time is on
-            (else the open projects the person is on), whose ProjectManager and Manager parties approve under the project rule.
+            (else the open projects the person is on), whose ProjectManager and Manager parties approve under the project rule, for
+            a person who works for the project's organization, for one the manager works for, or for none (ProjectPeople.js): never
+            another organization's person for being on the project.
             The person is never one of their approvers. anyPermission: the policy is any, so every holder of TIMESHEET_APPROVE
             who works for the policy's organization (organizationPartyId; get#PartyInternalOrgIds, its child organizations
             included) approves, never another organization's (SEC-BOS-97; approverPartyIds lists up to 200 of them).</description>
@@ -413,8 +415,14 @@ along with this software (see the LICENSE.md file). If not, see
                 projectIds = projectsOfWeek()
                 const projectManagers = () => {
                     if (!projectIds.length) return
+                    // of a person who works for the project's organization or the manager's, or for none (ProjectPeople.js): being put
+                    // on a project of another organization does not hand it the week
+                    const people = ec.resource.script('component://mr-mantle/service/mantle/work/ProjectPeople.js')
+                    const projects = Object.fromEntries(Array.from(ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', 'in', projectIds)
+                            .list()).map((row) => [row.workEffortId, row]))
                     for (const row of ec.entity.find('mantle.work.effort.WorkEffortParty').condition('workEffortId', 'in', projectIds)
-                            .condition('roleTypeId', 'in', ['ProjectManager', 'Manager']).conditionDate('fromDate', 'thruDate', null).list()) found.add(row.partyId)
+                            .condition('roleTypeId', 'in', ['ProjectManager', 'Manager']).conditionDate('fromDate', 'thruDate', null).list())
+                        if (!found.has(row.partyId) && people.managesWeek(person, row.partyId, projects[row.workEffortId])) found.add(row.partyId)
                 }
                 if (policy.approvers === 'any') {
                     anyPermission = true

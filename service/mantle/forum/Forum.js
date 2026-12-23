@@ -45,6 +45,7 @@ const {
     sourceGate,
     topic,
     postVisible,
+    isAuthor,
     trustLevel,
     json,
     page,
@@ -132,7 +133,7 @@ function canEditPost(state, event, a) {
     if (a.canModerate) return true
     if (!a.canEdit || state.statusId === 'FpsDeleted') return false
     if (
-        event.fromPartyId === me() &&
+        isAuthor(event) &&
         millis(now()) - millis(event.entryDate) <=
             editWindowMs(a.category.siteId)
     )
@@ -155,7 +156,7 @@ function postProjection(state, event, a, t, shownHeld = null) {
     // showHeld): it may be what the gateway took it for
     const collapsed =
         heldPrivate(state, a) &&
-        event.fromPartyId !== me() &&
+        !isAuthor(event) &&
         shownHeld !== event.communicationEventId
     const profile = one(S + 'PublicSiteProfile', {
         siteId: a.category.siteId,
@@ -210,14 +211,14 @@ function postProjection(state, event, a, t, shownHeld = null) {
                 a.canReact &&
                 !deleted &&
                 state.statusId === 'FpsApproved' &&
-                event.fromPartyId !== me(),
+                !isAuthor(event),
             // a message of a conversation held as spam is released by its sender or another participant
             canRelease: heldPrivate(state, a) && !!a.canReply,
             canDelete:
                 !deleted &&
                 state.rootCommEventId !== event.communicationEventId &&
                 (a.canModerate ||
-                    (event.fromPartyId === me() &&
+                    (isAuthor(event) &&
                         millis(now()) - millis(event.entryDate) <=
                             editWindowMs(a.category.siteId))),
         },
@@ -492,9 +493,11 @@ methods.joinSite = (p) => {
     }
 }
 methods.leaveSite = (p) => {
-    one(S + 'PublicSite', { siteId: p.siteId }, true)
     site(p.siteId)
-    const m = member(p.siteId, requireUser())
+    const partyId = requireUser()
+    if (!member(p.siteId, partyId)) missing()
+    one(S + 'PublicSite', { siteId: p.siteId }, true)
+    const m = member(p.siteId, partyId)
     if (!m) missing()
     if (m.roleEnumId === 'PsroOwner') protectOwner(p.siteId, m.partyId)
     revision(m, p.expectedRevision)
@@ -532,30 +535,10 @@ function protectListOwner(contactListId, partyId) {
     )
     if (!replacements) invalid('Assign another active category owner first')
 }
-/* A change to who holds a site's or a category's rights asks a recent sign-in (SEC-PFS-96), as the framework's
-   require#RecentAuth does: a password, a second factor's code or a provider sign-in with its auth_time in the last five
-   minutes, so an account that signs in through a provider acts too and no password is asked or counted as a failed login.
-   It asks check#RecentAuth, as Smithy's git access does: the PASS authority runs an operation with authorization disabled
-   (PassAuthority.js), which require#RecentAuth lets through. Through a remote frontend it is the visitor's own sign-in that
-   its delegation carries (passSignedInAt). Refused with the reason reauthRequired and require#RecentAuth's header. */
-const RECENT_SIGN_IN = 5 * 60000
-function reauthenticate() {
-    const signedInAt = ec.user.context.passSignedInAt
-    const recent =
-        signedInAt != null
-            ? millis(now()) - Number(signedInAt) <= RECENT_SIGN_IN
-            : ec.service
-                  .sync()
-                  .name('org.moqui.sso.RecentAuthServices.check#RecentAuth')
-                  .parameters({ maxAgeSeconds: RECENT_SIGN_IN / 1000 })
-                  .call()?.recent === true
-    if (recent) return
-    ec.web?.response?.setHeader('X-Moqui-Reauth', 'required')
-    fail(
-        'AuthenticationRequired',
-        'reauthRequired: Confirm it is you: sign in again to do this',
-    )
-}
+/* A change to who holds a site's or a category's rights asks a recent sign-in (SEC-PFS-96; RecentSignIn.js), so an account
+   that signs in through a provider acts too and no password is asked or counted as a failed login. */
+const reauthenticate = () =>
+    ec.resource.script('component://mr-mantle/service/mantle/public/RecentSignIn.js').required()
 methods.setMembership = (p) => {
     site(p.siteId, true)
     const m = member(p.siteId, p.targetPartyId)
@@ -653,9 +636,9 @@ methods.findMembers = (p) => {
     }
 }
 methods.storeProfile = (p) => {
-    one(S + 'PublicSite', { siteId: p.siteId }, true)
     site(p.siteId)
     const partyId = requireUser()
+    one(S + 'PublicSite', { siteId: p.siteId }, true)
     const membership = member(p.siteId, partyId)
     if (
         !membership ||
@@ -859,8 +842,10 @@ function categoryProjection(a) {
     return {
         ...pick(
             a.category,
-            'contactListId parentContactListId sequenceNum slug rules policyRevision qualifyingSources',
+            'contactListId parentContactListId sequenceNum slug rules',
         ),
+        // what its settings use, which a visitor has none of
+        ...(me() ? pick(a.category, 'policyRevision qualifyingSources') : {}),
         ...core.categoryWords(a.category),
         name: l?.contactListName || '',
         description: l?.description || '',
@@ -1024,6 +1009,8 @@ methods.setCategoryAccess = (p) => {
     bump(p.siteId)
     return { revision: Number(c.policyRevision) }
 }
+// the most topics one page of a visitor's title search evaluates (whether the visitor may see each one)
+const VISITOR_SEARCH_TOPICS = 200
 methods.findTopics = (p) =>
     withAccessMemo(() => {
         site(p.siteId)
@@ -1069,9 +1056,12 @@ methods.findTopics = (p) =>
             ),
             list = []
         let offset = pg.offset,
-            more = false
+            more = false,
+            evaluated = 0
+        const wanted = p.query ? String(p.query).toLowerCase() : null,
+            most = wanted && !me() ? VISITOR_SEARCH_TOPICS : Infinity
         // Work is capped even when most candidates are concealed. Cursor advances over the inspected window.
-        for (let batch = 0; batch < 10 && list.length <= pg.limit; batch++) {
+        for (let batch = 0; batch < 10 && !more; batch++) {
             let q = find(tag ? F + 'ForumTaggedTopic' : F + 'ForumTopic', {
                 siteId: p.siteId,
                 kindCode: 'category',
@@ -1104,7 +1094,37 @@ methods.findTopics = (p) =>
                     .list(),
             )
             if (!candidates.length) break
+            // a title search reads the batch's titles at once, and only a topic whose title matches is evaluated
+            const titled = wanted
+                ? new Set(
+                      Array.from(
+                          find(E + 'CommunicationEvent')
+                              .condition(
+                                  'communicationEventId',
+                                  'in',
+                                  candidates.map((t) => t.rootCommEventId),
+                              )
+                              .selectField('communicationEventId,subject')
+                              .list(),
+                      )
+                          .filter((event) =>
+                              String(event.subject || '')
+                                  .toLowerCase()
+                                  .includes(wanted),
+                          )
+                          .map((event) => event.communicationEventId),
+                  )
+                : null
             for (const t of candidates) {
+                if (titled && !titled.has(t.rootCommEventId)) {
+                    offset++
+                    continue
+                }
+                // the page ends here with a cursor: the next one goes on from this topic
+                if (evaluated++ >= most) {
+                    more = true
+                    break
+                }
                 offset++
                 let out
                 try {
@@ -1119,11 +1139,7 @@ methods.findTopics = (p) =>
                         event.contactListId !== p.contactListId) ||
                     (scope && !scope.has(event.contactListId)) ||
                     (authorPartyId && event.fromPartyId !== authorPartyId) ||
-                    (t.unlisted === 'Y' && !a.canModerate) ||
-                    (p.query &&
-                        !String(event.subject || '')
-                            .toLowerCase()
-                            .includes(String(p.query).toLowerCase()))
+                    (t.unlisted === 'Y' && !a.canModerate)
                 )
                     continue
                 const marker = readingBoundary(
@@ -1246,7 +1262,7 @@ methods.getTopic = (p) => {
                     t.kindCode !== 'record' &&
                     a.category.modeEnumId === 'FcmQa' &&
                     (a.canModerate ||
-                        (event.fromPartyId === me() && a.canReply)),
+                        (isAuthor(event) && a.canReply)),
             },
         },
     }
@@ -1790,15 +1806,15 @@ methods.updatePost = (p) => {
     if (!canEditPost(st, event, a))
         fail('Unauthorized', a.writeRefusal || 'Editing is not permitted')
     // A wiki editor changes the text; the author's attachments stay the author's.
-    if (p.attachmentIds != null && !a.canModerate && event.fromPartyId !== me())
+    if (p.attachmentIds != null && !a.canModerate && !isAuthor(event))
         invalid('Only the author changes attachments')
-    if (a.canModerate && event.fromPartyId !== me() && !p.reason)
+    if (a.canModerate && !isAuthor(event) && !p.reason)
         invalid('Staff edits require a reason')
     // The author or staff may take the earlier versions out of the post's public history when they edit, so text an
     // edit removes (an address, a secret, abuse) is no longer shown to readers or restored by a wiki editor; the history
     // stays readable unless they ask (setPostHistory hides or shows it later). The author and staff read every version.
     const hideHistory = p.hideHistory === true
-    if (hideHistory && !a.canModerate && event.fromPartyId !== me())
+    if (hideHistory && !a.canModerate && !isAuthor(event))
         fail('Unauthorized', 'Only the author or staff hide earlier versions')
     // An edit keeps the post's authoring format unless it names one.
     const format =
@@ -2901,7 +2917,11 @@ methods.stageAttachment = (p) => {
         ownerPartyId: partyId,
         forumDraftId: p.draftId,
         location,
-        filename: core.attachmentName(file.name),
+        // a repository's file keeps the name it is committed by
+        filename: core.attachmentName(
+            file.name,
+            repositoryBytes == null ? type : null,
+        ),
         mimeType: type,
         byteSize: Number(file.size),
         statusId: 'FasPending',
@@ -3946,7 +3966,7 @@ methods.getFeed = (p) => {
         encodeURIComponent(slugify(t.title))
     if (p.format === 'sitemap')
         return {
-            contentType: 'application/xml',
+            contentType: 'application/xml;charset=UTF-8',
             body:
                 '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
                 topics
@@ -3956,7 +3976,7 @@ methods.getFeed = (p) => {
         }
     if (p.format === 'atom')
         return {
-            contentType: 'application/atom+xml',
+            contentType: 'application/atom+xml;charset=UTF-8',
             body:
                 '<?xml version="1.0" encoding="UTF-8"?><feed xmlns="http://www.w3.org/2005/Atom"><id>' +
                 escape(base) +
@@ -3982,7 +4002,7 @@ methods.getFeed = (p) => {
                 '</feed>',
         }
     return {
-        contentType: 'application/rss+xml',
+        contentType: 'application/rss+xml;charset=UTF-8',
         body:
             '<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>' +
             escape(scopeName || s.name) +
@@ -4060,7 +4080,7 @@ methods.getEditablePost = (p) => {
             sourceFormat: markdown ? 'markdown' : 'html',
             mode: 'edit',
             // the author and staff may hide the earlier versions from readers as they edit
-            canHideHistory: a.canModerate || event.fromPartyId === me(),
+            canHideHistory: a.canModerate || isAuthor(event),
             hideHistory: false,
             attachments: rows(
                 F + 'ForumAttachment',
@@ -4410,7 +4430,7 @@ methods.acceptAnswer = (p) => {
     revision(t, p.expectedRevision)
     if (a.category.modeEnumId !== 'FcmQa')
         invalid('Accepted answers are used in Q&A categories')
-    if (!a.canModerate && !(root.fromPartyId === me() && a.canReply))
+    if (!a.canModerate && !(isAuthor(root) && a.canReply))
         fail(
             'Unauthorized',
             'Only the question author or a moderator accepts an answer',
@@ -4791,7 +4811,7 @@ function historyAccess(p) {
             communicationEventId: p.postId,
         })
     if (!postVisible(st, event, a) || st.statusId === 'FpsDeleted') missing()
-    const all = a.canModerate || event.fromPartyId === me()
+    const all = a.canModerate || isAuthor(event)
     const permitted = (r) => all || r.publicHistoryAllowed === 'Y'
     return { st, event, a, permitted }
 }
@@ -4829,7 +4849,7 @@ methods.getPostHistory = (p) => {
         canRestore: canEditPost(st, event, historyAccess(p).a),
         // the author and staff hide the earlier versions from readers, or show them again (setPostHistory)
         canSetHistory:
-            !!me() && (historyAccess(p).a.canModerate || event.fromPartyId === me()),
+            !!me() && (historyAccess(p).a.canModerate || isAuthor(event)),
         revisionList: list,
     }
 }
@@ -4886,7 +4906,7 @@ methods.setPostHistory = (p) => {
     if (!['hidden', 'shown'].includes(p.history))
         invalid('history is hidden or shown')
     const { st, event, a } = historyAccess(p)
-    if (!a.canModerate && event.fromPartyId !== me())
+    if (!a.canModerate && !isAuthor(event))
         fail('Unauthorized', 'Only the author or staff hide or show earlier versions')
     one(F + 'ForumPostState', { communicationEventId: p.postId }, true)
     const flag = p.history === 'hidden' ? 'N' : 'Y'
@@ -4896,7 +4916,7 @@ methods.setPostHistory = (p) => {
             .list(),
     ))
         if (r.publicHistoryAllowed !== flag) update(r, { publicHistoryAllowed: flag })
-    if (a.canModerate && event.fromPartyId !== me())
+    if (a.canModerate && !isAuthor(event))
         audit(
             p.siteId,
             a.category.contactListId,
@@ -4968,11 +4988,11 @@ methods.deletePost = (p) => {
     if (st.postKindCode === 'event') invalid('A state change is not deleted')
     revision(st, p.expectedRevision)
     const author =
-        event.fromPartyId === me() &&
+        isAuthor(event) &&
         millis(now()) - millis(event.entryDate) <= editWindowMs(p.siteId)
     if (!a.canModerate && !author)
         fail('Unauthorized', 'Ask a moderator to remove this post')
-    if (a.canModerate && event.fromPartyId !== me() && !p.reason)
+    if (a.canModerate && !isAuthor(event) && !p.reason)
         invalid('Staff deletions require a reason')
     if (
         !a.canModerate &&

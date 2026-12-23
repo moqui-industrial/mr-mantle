@@ -82,6 +82,25 @@ function requirePayment(payment) {
     if (!canRead() && isPayrollPayment(payment)) denied("PAYMENT_UNAVAILABLE", "Payment is not available")
 }
 
+// An invoice cancelled or set back to unpaid takes back what each of its payments applied to it: a user who is not shown one of
+// them (an expense bill settled with net pay) is refused before anything changes. A call with no user (a job) goes on.
+function requireUnpay(invoiceId) {
+    if (!ec.user.userId || canRead()) return
+    const paymentIds = Array.from(
+        find("mantle.account.payment.PaymentApplication", {invoiceId})
+            .condition("amountApplied", "not-equals", 0)
+            .selectField("paymentId")
+            .list()
+    ).map(row => row.paymentId)
+    if (payrollPaymentIds(paymentIds).length)
+        denied(
+            "PAYMENT_UNAVAILABLE",
+            "Invoice " +
+                invoiceId +
+                " is settled by a payment you are not shown. Someone who may see that payment can cancel the invoice or set it back to unpaid"
+        )
+}
+
 // A list of rows that carry an invoice id, the payroll-origin ones folded into one masked "Payroll" row for a user without
 // PAYROLL_VIEW, so a total that must reconcile still does: {rows, masked} where masked is the folded rows (none for a holder).
 function maskRows(list, invoiceField = "invoiceId") {
@@ -107,6 +126,36 @@ function visibleRows(list, fields = {}) {
         !(fields.payment || []).some(name => payments.has(row[name])) &&
         !(fields.transaction || []).some(name => transactions.has(row[name]))
     return list.filter(shows)
+}
+
+// ===== bank files (PaymentMethodFile) =====
+// The files that pay payroll, each naming its payees with their account and amount: a payment of the file is payroll-origin. A
+// cancelled file has let go of its payments and carries the mark itself (markFile).
+function payrollFileIds(files) {
+    const list = Array.from(files || []).filter(Boolean)
+    const ids = new Set(list.filter(file => file[field] === "Y").map(file => file.paymentMethodFileId))
+    const open = list.map(file => file.paymentMethodFileId).filter(id => id && !ids.has(id))
+    if (!open.length) return [...ids]
+    const legs = Array.from(
+        find("mantle.account.payment.PaymentLeg")
+            .condition("paymentMethodFileId", "in", open)
+            .selectField("paymentId,paymentMethodFileId")
+            .list()
+    )
+    const payments = new Set(payrollPaymentIds(legs.map(leg => leg.paymentId)))
+    for (const leg of legs) if (payments.has(leg.paymentId)) ids.add(leg.paymentMethodFileId)
+    return [...ids]
+}
+// Of a list of files, those whose entries and totals a user without PAYROLL_VIEW is not shown (none for a holder).
+const hiddenFileIds = files => (canRead() ? [] : payrollFileIds(files))
+// A file that pays payroll is read and sent by a reader of payroll's, as a payment run's is (PaymentRuns.js requireFileReader).
+function requireFile(file) {
+    if (hiddenFileIds([file]).length)
+        denied("PAYROLL_VIEW_REQUIRED", "The bank file of payments that include payroll needs PAYROLL_VIEW")
+}
+// A file is marked before it is cancelled, while its payments still name it (cancel#PaymentMethodFile, which stores it).
+function markFile(file) {
+    if (file && file[field] !== "Y" && payrollFileIds([file]).length) file[field] = "Y"
 }
 
 // ===== the mark (entity/PayrollOrigin.eecas.xml) =====
@@ -259,8 +308,12 @@ function migrate() {
     transactionCondition,
     requireInvoice,
     requirePayment,
+    requireUnpay,
     maskRows,
     visibleRows,
+    hiddenFileIds,
+    requireFile,
+    markFile,
     markPayment,
     markPaymentValue,
     markTransactionValue,

@@ -97,6 +97,8 @@ along with this software (see the LICENSE.md file). If not, see
             The periodName field can be empty and one will be generated.
             The periodNum field can be empty and one will be generated.
             If no parentPeriodId is specified and previousPeriodId is then it will be copied from that (when advancing to a new parent period must create first and specify parentPeriodId).
+            A person's call makes an internal organization's period with GL posting in it, as ensure#Periods, and always an open one:
+            close#Period closes it.
         </description>
         <in-parameters>
             <auto-parameters entity-name="mantle.party.time.TimePeriod" include="nonpk"/>
@@ -165,6 +167,12 @@ along with this software (see the LICENSE.md file). If not, see
                 <if condition="!fromDate &amp;&amp; !thruDate"><message error="true">With no previousPeriodId or nextPeriodId must specify fromDate or thruDate</message></if>
                 <check-errors/>
             </else></if>
+
+            <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()">
+                <set field="isClosed" value="N"/>
+                <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/FiscalPeriods.js')
+                    .requirePeriodParty(partyId, [previousPeriodId, nextPeriodId, parentPeriodId])</script>
+            </if>
 
             <entity-find-one entity-name="mantle.party.time.TimePeriodType" value-field="timePeriodType" cache="true"/>
 
@@ -341,12 +349,16 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="delete" noun="TimePeriod">
-        <description>If there are no Time Entries in this pay period, delete the specified Time Period</description>
+        <description>If there are no Time Entries in this pay period, delete the specified Time Period. A person's call deletes an
+            internal organization's with GL posting in it, as create#TimePeriod.</description>
         <in-parameters>
             <parameter name="timePeriodId" required="true"/>
         </in-parameters>
         <actions>
             <entity-find-one entity-name="mantle.party.time.TimePeriod" value-field="timePeriod"/>
+            <if condition="timePeriod == null"><return error="true" message="Time period ${timePeriodId} not found"/></if>
+            <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()">
+                <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/FiscalPeriods.js').requirePeriodParty(timePeriod.partyId, [])</script></if>
             <if condition="timePeriod.isClosed == 'Y'"><return type="danger" message="Period ${timePeriod.periodName} is closed, cannot delete"/></if>
 
             <entity-find entity-name="mantle.party.time.TimePeriod" list="nextTimePeriodList">

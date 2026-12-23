@@ -43,7 +43,7 @@ spec({
 // run as a user with authz on, as a screen would: the user's organizations in the user context, the services authorized by
 // the user's group (RV_FILTERED with MANTLE_USER_ORG, RV_ACTIVE with MANTLE_ACTIVE_ORG, RV_OPEN with no filter)
 function as(username, run) {
-    login(username, username === "john.doe" ? "moqui" : "moqui1!!")
+    login(username, username === "john.doe" ? "moqui" : "Lantern-quartz-41!")
     call("mantle.party.PartyServices.setup#UserOrganizationInfo", {})
     ec.artifactExecution.enableAuthz()
     try { return run() } finally {
@@ -104,7 +104,7 @@ feature("two organizations, a store, a request, a project and tasks, messages an
             ["Opal", "rv.opal", ["RV_OPEN"], null], ["Ace", "rv.ace", ["RV_ACTIVE"], "RV_ORG"], ["Axel", "rv.axel", ["RV_ACTIVE"], null]]) {
             const partyId = call("mantle.party.PartyServices.create#Person", { firstName: first, lastName: "Visibility" }).partyId
             users[first] = call("mantle.party.PartyServices.create#PartyUserAccount", { partyId, emailAddress: `${username}@example.com`, username,
-                    newPassword: "moqui1!!", newPasswordVerify: "moqui1!!" }).userId
+                    newPassword: "Lantern-quartz-41!", newPasswordVerify: "Lantern-quartz-41!" }).userId
             parties[first] = partyId
             for (const userGroupId of groups) call("create#moqui.security.UserGroupMember", { userGroupId, userId: users[first], fromDate: past })
             if (orgId) call("create#mantle.party.PartyRelationship", { relationshipTypeEnumId: "PrtEmployee", fromPartyId: partyId,
@@ -632,7 +632,7 @@ feature("search#Universal limits the active organization filter with no active o
         // Bea, an employee of RV_ORG with RV_BOSS
         const partyId = call("mantle.party.PartyServices.create#Person", { firstName: "Bea", lastName: "Visibility" }).partyId
         users.Bea = call("mantle.party.PartyServices.create#PartyUserAccount", { partyId, emailAddress: "rv.bea@example.com", username: "rv.bea",
-                newPassword: "moqui1!!", newPasswordVerify: "moqui1!!" }).userId
+                newPassword: "Lantern-quartz-41!", newPasswordVerify: "Lantern-quartz-41!" }).userId
         parties.Bea = partyId
         call("create#moqui.security.UserGroupMember", { userGroupId: "RV_BOSS", userId: users.Bea, fromDate: past })
         call("create#mantle.party.PartyRelationship", { relationshipTypeEnumId: "PrtEmployee", fromPartyId: partyId, fromRoleTypeId: "Employee",
@@ -669,5 +669,21 @@ feature("search#Universal limits the active organization filter with no active o
         oz == ["RV_WP1", "RV_WP2"]
         // no organization filter: every task, request and order, and the wiki's rule still
         opal == ["RV-O1", "RV-O2", "RV-R1", "RV-T1", "RV-T2", "RV_WP1"]
+    },
+})
+
+feature("who sees a party reads its attachments by their place in its folder, whatever another party's slot is numbered", {
+    when() {
+        const location = (partyId) => `dbresource://mantle/content/party/${partyId}/content_RV_FILE/file.txt`
+        call("create#mantle.record.RecordContent", { recordContentId: "RV_FILE", recordEntityName: "mantle.party.Party", recordId: "RV_ORG",
+                contentTypeEnumId: "PcntUserDefined", contentLocation: location("RV_ORG") })
+        call("create#mantle.party.PartyContent", { partyContentId: "RV_FILE", partyId: "RV_ORG2", partyContentTypeEnumId: "PcntIdentityDocument",
+                contentLocation: location("RV_ORG2") })
+        return { attachment: as("rv.opal", () => call(`${COMM}.get#RecordLinkInfo`, { recordEntityName: "mantle.party.Party",
+                recordId: "RV_ORG", checkOnly: true, recordFile: "content_RV_FILE" })) }
+    },
+    then({ attachment }) {
+        attachment.fileRule == true
+        attachment.recordVisible == true
     },
 })

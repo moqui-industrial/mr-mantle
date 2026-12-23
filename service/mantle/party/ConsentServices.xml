@@ -277,7 +277,8 @@ along with this software (see the LICENSE.md file). If not, see
             A party's consent state, for the Consent edit dialog, a Customer 360 box and the unsubscribe page:
             consentList, the current state of each purpose per address and for the party (the latest row without a list);
             addressList, the party's current email addresses and phone numbers (and earlier ones that have consent rows)
-            with their allowSolicitation (derived from the address's consent rows, 12 #26) and consentList; listList, the consent lists the party has a row on (not
+            with their allowSolicitation (derived from the address's consent rows, 12 #26) and consentList, one an employee keeps
+            private with a text that says so for its addressText, and leftOut true (PersonPrivacy.js); listList, the consent lists the party has a row on (not
             mailboxes unless they have members by email) with the party's status (its latest current row, else its latest
             row), subscribed, and the list's last consent change; grantedPurposeEnumIds. sameOwnerAsListId limits the lists
             to those of that list's organization (ownerPartyId, an empty one matching only empty ones).
@@ -406,6 +407,12 @@ along with this software (see the LICENSE.md file). If not, see
                 address.consentList = consentList.filter((consent) => consent.contactMechId === address.contactMechId)
             }
             addressList = Array.from(addresses.values())
+            // the consent of an address or number an employee keeps private, without the address (PersonPrivacy.js)
+            if (addressList.length) {
+                const leftOutMechs = ec.resource.script('component://mr-mantle/service/mantle/party/PersonPrivacy.js').contactPrivacy([partyId]).leftOutMechs(partyId)
+                for (const address of addressList) if (leftOutMechs.has(address.contactMechId))
+                    Object.assign(address, {addressText: ec.l10n.localize('Private to the employee'), leftOut: true})
+            }
 
             // the consent lists the party has a row on
             const memberRows = Array.from(ec.entity.find(CLP).condition('partyId', partyId).orderBy('-fromDate').list())
@@ -444,7 +451,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="get" noun="PartyConsentHistory">
         <description>
             The consent audit of a party, newest first: when, purpose, granted or withdrawn, source, evidence, the address
-            and list, and who recorded it, with the descriptions; by address, purpose and list, a page at a time.
+            and list, and who recorded it, with the descriptions; by address, purpose and list, a page at a time. An address or
+            number an employee keeps private is a text that says so (PersonPrivacy.js).
             organizationPartyIds limits it to those organizations' rows (impl-marketing P3: Marketing's Consent mount): the global
             rows of a purpose, the rows scoped to one of them and the rows of their lists; another organization's are left out.
         </description>
@@ -512,7 +520,9 @@ along with this software (see the LICENSE.md file). If not, see
             const enumText = (enumId) => enumId ? (ec.entity.find('moqui.basic.Enumeration').condition('enumId', enumId).useCache(true).one()?.description ?? enumId) : null
             const statusText = (statusId) => statusId ? (ec.entity.find('moqui.basic.StatusItem').condition('statusId', statusId).useCache(true).one()?.description ?? statusId) : null
             const phoneText = (tn) => [tn.countryCode ? '+' + tn.countryCode : null, tn.areaCode, tn.contactNumber].filter((part) => part).join(' ')
-            const addressTexts = new Map()
+            const leftOutMechs = page.some((row) => row.contactMechId)
+                ? ec.resource.script('component://mr-mantle/service/mantle/party/PersonPrivacy.js').contactPrivacy([partyId]).leftOutMechs(partyId) : new Set()
+            const addressTexts = new Map(Array.from(leftOutMechs, (id) => [id, ec.l10n.localize('Private to the employee')]))
             const addressText = (id) => {
                 if (!id) return null
                 if (!addressTexts.has(id)) {
@@ -686,6 +696,8 @@ along with this software (see the LICENSE.md file). If not, see
                         .condition(currentDate).condition('contactMechTypeEnumId', 'in', addressTypes).orderBy('fromDate').list()), 'partyId')
                 const phonesByParty = group(Array.from(ec.entity.find('mantle.party.contact.PartyContactMechTelecomNumber').condition('partyId', 'in', ids)
                         .condition(currentDate).orderBy('fromDate').list()), 'partyId')
+                // an employee's private address or number is neither shown nor searched (PersonPrivacy.js); its flags still count
+                const {hides} = ec.resource.script('component://mr-mantle/service/mantle/party/PersonPrivacy.js').contactPrivacy(ids)
                 const consentsByParty = group(Array.from(ec.entity.find('mantle.party.PartyConsent').condition('partyId', 'in', ids).list()), 'partyId')
                 const membersByParty = consentListIds.length ? group(Array.from(ec.entity.find(CLP).condition('partyId', 'in', ids)
                         .condition('contactListId', 'in', consentListIds).orderBy('-fromDate').list()), 'partyId') : new Map()
@@ -693,9 +705,11 @@ along with this software (see the LICENSE.md file). If not, see
                     if (party.privateOwnerUserId && party.privateOwnerUserId !== userId) continue
                     if (party.mergedToPartyId) continue
                     const infos = infosByParty.get(party.partyId) || []
-                    const emails = infos.filter((info) => info.contactMechTypeEnumId === 'CmtEmailAddress' && info.infoString)
+                    const shownInfos = infos.filter((info) => !hides(info.partyId, info.contactMechPurposeId))
+                    const shownPhones = (phonesByParty.get(party.partyId) || []).filter((tn) => !hides(tn.partyId, tn.contactMechPurposeId))
+                    const emails = shownInfos.filter((info) => info.contactMechTypeEnumId === 'CmtEmailAddress' && info.infoString)
                             .sort((a, b) => (a.contactMechPurposeId === 'EmailPrimary' ? 0 : 1) - (b.contactMechPurposeId === 'EmailPrimary' ? 0 : 1))
-                    const phones = (phonesByParty.get(party.partyId) || []).slice().sort((a, b) => rank(a.contactMechPurposeId) - rank(b.contactMechPurposeId))
+                    const phones = shownPhones.slice().sort((a, b) => rank(a.contactMechPurposeId) - rank(b.contactMechPurposeId))
                     const flagOf = (contactMechId) => {
                         const flags = infos.filter((info) => info.contactMechId === contactMechId).map((info) => info.allowSolicitation)
                         return flags.includes('Y') ? 'Y' : flags.includes('N') ? 'N' : null
@@ -737,7 +751,7 @@ along with this software (see the LICENSE.md file). If not, see
                         lastChangeDate: last?.consentDate ?? null, lastSourceEnumId: last?.sourceEnumId ?? null, lastStatusId: last?.statusId ?? null,
                         lastPurposeEnumId: last?.purposeEnumId ?? null, lastContactListId: last?.contactListId ?? null,
                         _search: [party.partyId, ec.resource.expand('PartyFullNameTemplate', '', party), party.organizationName,
-                            ...infos.map((info) => info.infoString), ...(phonesByParty.get(party.partyId) || []).map((tn) =>
+                            ...shownInfos.map((info) => info.infoString), ...shownPhones.map((tn) =>
                                 `${tn.countryCode ?? ''}${tn.areaCode ?? ''}${tn.contactNumber ?? ''}`)].filter((part) => part).join(' ').toLowerCase(),
                         _flags: infos.map((info) => info.allowSolicitation), _states: states})
                 }
@@ -787,10 +801,7 @@ along with this software (see the LICENSE.md file). If not, see
             const enumText = (enumId) => enumId ? (ec.entity.find('moqui.basic.Enumeration').condition('enumId', enumId).useCache(true).one()?.description ?? enumId) : ''
             const statusText = (id) => id ? (ec.entity.find('moqui.basic.StatusItem').condition('statusId', id).useCache(true).one()?.description ?? id) : ''
             const dateText = (value) => { const millis = toMillis(value); return millis == null ? '' : new Date(millis).toISOString() }
-            const quote = (value) => {
-                const textValue = value == null ? '' : String(value)
-                return /[",\r\n]/.test(textValue) ? `"${textValue.replace(/"/g, '""')}"` : textValue
-            }
+            const quote = ec.resource.script('component://mr-mantle/service/mantle/product/CatalogCsv.js').cell
             const header = ['Party ID', 'Name', 'Email', 'Email Allow Solicitation', 'Phone', 'Phone Allow Solicitation', 'Lists',
                 'Purposes Granted', 'Purposes Withdrawn', 'Last Change', 'Last Change Status', 'Last Change Purpose', 'Last Change Source']
             const lines = [header.map(quote).join(',')]
@@ -943,7 +954,7 @@ along with this software (see the LICENSE.md file). If not, see
                     if (row.statusId === 'CLPT_UNSUBSCRIBED' || row.statusId === target) continue
                     row.set('statusId', target)
                     if (target === 'CLPT_UNSUBS_PENDING') {
-                        if (!newVerifyCode) newVerifyCode = ec.user.randomString(20)
+                        if (!newVerifyCode) newVerifyCode = ec.user.randomString(22)
                         row.set('optInVerifyCode', newVerifyCode)
                     }
                     row.update()

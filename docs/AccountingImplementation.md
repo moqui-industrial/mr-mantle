@@ -211,6 +211,14 @@ organization, whose identifications and payroll bank accounts are People's (SEC-
 `store#PayrollBankAccount`, and `store#CustomerBankAccount` refuses a `PmpPayroll` account); a supplier's
 identifications need `PAYABLE_EDIT`, and `store#CustomerIdentification` refuses the tax types.
 
+**Payment methods.** `mantle.account.PaymentMethodServices` called by a person (a screen, REST, an app's service) asks
+`account/PaymentMethodAccess.js`. A bank account needs `PAYMENT_EDIT` and `BANK_RECONCILE`, and is not an employee's; an
+internal organization's own needs `BANK_RECONCILE` in it; a payroll one is changed in People only. A card needs
+`PAYMENT_EDIT`, `RECEIVABLE_EDIT`, `CARD_NUMBER_EDIT`, `SALES_ORDER_EDIT` or `SALES_ACCOUNT_EDIT`. The party is one the
+user reads, with records in one of their organizations or in none yet; one's own methods are one's own to change. The
+trust level, ledger account, gateway profile and balances need `PAYMENT_EDIT`. Mantle's own services beneath have checked
+theirs.
+
 **Due date.** `checkSet#InvoiceDueDate` (the `InvoiceSetDueDate` EECA): the invoice's term, else the newest agreement
 term, else for a bill the supplier's term in effect on the invoice date, else for a receivable the organization's.
 
@@ -414,7 +422,10 @@ a `PaymentRunExclusion` reason, and at execution its payment and `PaymentRunResu
   `generate#RunFile` then writes the bank file once in its own transaction (`write#RunFile`): `generate#NachaFile` for
   ACH, which delivers the payments, or `generate#PositivePayFile` for checks when the bank account has a format, each
   with `paymentIdList` so the file holds the run's payments only; the delivered ACH payments are applied, each on its own
-  (`apply#RunPayment`). Asking again (`generate#RunFile`, `get#RunFile`) gives the same file. A run never locks its
+  (`apply#RunPayment`). Asking again (`generate#RunFile`, `get#RunFile`) gives the same file. A file with a payroll-origin
+  payment is read and sent with `PAYROLL_VIEW` (`PayrollOrigin.js` `requireFile`), the run's or the bank account's
+  (`get#PaymentMethodFileText`, `produce#PaymentMethodFileSystemMessage`); one a user makes from the bank account holds the
+  payments they read. A run never locks its
   organization: the postings and applications its payments make lock it in their own transactions.
 - A run's discount is a prompt-payment credit (`create#InvoiceCreditMemo` `promptDiscount`, above), applied to the bill
   (`apply#InvoiceToInvoice`) before the payment.
@@ -592,6 +603,21 @@ sign, the last bucket from 4×periodDays+1 and no party role joins.
   pass the year's closed-period check (`post#AcctgTrans` `closingTimePeriodId`, checked against the closing run), never
   a lock, and FISCAL_CLOSE is asked of them; journal drafts, templates, instances and reversals refuse closing types
   (`CLOSING_ENTRY`), and `post#ReverseAcctgTrans` refuses to reverse a closing entry.
+- **In the background.** `start#PeriodClose` is what a page calls: it refuses at once what can be told at once
+  (`CLOSE_BLOCKED`, `PERIOD_CLOSED`, `CLOSE_RUNNING` while a close of the period, or for a year of a period in it, runs,
+  `YEAR_CLOSING` while its year's does), keeps a run in CrnRequested and
+  hands it to `run#PeriodClose`, which closes the period, or a whole year period by period, as the user who asked. A run
+  that did not close is CrnFailed with the reason (`failureMessage`); a notification on the topic `PeriodClose` tells the
+  user how it ended. The run names the server that has it: when that one has started again since, or is a member of the
+  cluster that is not live by the framework's own rule (three times `service-facade@scheduled-job-check-time` without a
+  heartbeat, by the database's clock; three minutes as shipped), the run is lost and the close may be asked for again. The
+  job `end_LostCloses` marks such a run failed every five minutes and tells the user. That another member started
+  again before that time was over, only that member can see: such a run ends when the job next runs there, else once it
+  has said nothing for 60 minutes, as any run does, and until then the period cannot be closed again from the others.
+  A run that has ended closes nothing more: a year's close locks
+  and checks its run before each period, and each period checks it again, and counts itself in it, in its own transaction,
+  so a server that was only silent stops there and the run says how many periods it had closed. `get#CloseState` says
+  whether a run has ended, for a page that waits for it.
 - **Reopen.** `reopen#Period` (FISCAL_REOPEN; a reason) calls `reopen#FinancialTimePeriod`, which refuses while the next
   or the parent period is closed, and marks the close run reopened with who, when and why.
 - **Invoice reconciliation.** `LedgerReportServices.run#InvoiceReconciliation` (report read; the organization's own
@@ -744,7 +770,8 @@ landed costs and repairs cost data. Every read checks Accounting's report read i
   inventory assets of a product (and facility) get the cost through `AssetServices.update#AssetAcquireCost`, which
   reposts their history, only when every posted transaction of those assets is in an open period and they have no
   revaluation or landed cost events (`BOOK_EVENTS`, naming the transactions to reverse first); each change is an
-  `AbeCostDataRepair` event. Mantle's `update#ProductAcquireCost` is not organization-scoped and is not called.
+  `AbeCostDataRepair` event. Mantle's `update#ProductAcquireCost`, which a person calls
+  with `ACCOUNTING_POSTED_EDIT` for the assets of their organizations, has none of these checks and is not called.
 - **Scrap by reason.** `post#PhysicalInventoryVariance` posts a count variance to the organization's
   `VarianceReasonGlAccount` for its reason, then, for a scrap reason (`enumCode` scrap: `InVrScrap`, `InVrExpired`), to
   the asset type's `scrapGlAccountId`, and otherwise to found or shrinkage by sign as before.
@@ -840,7 +867,20 @@ caller are scoped (F6), and answers `asOf` with `complete` and the reasons a fig
 - The postings before open periods are summed once per organization and carried forward by the postings between
   periods; `childOrgPeriods` reads only the organizations the user works in.
 - **`get#PeriodSeriesSummary`** totals the same rows by period and class; `get#AccountLedgerInfo` opens from the period's
-  summary row and reads its entries by book day.
+  summary row and reads its entries by book day; a reader without `PAYROLL_VIEW` gets payroll's as one "Payroll" line after
+  the opening balance, so the account adds up. `run#GeneralLedger` does the same for each account and currency
+  (`FinanceReports.js ledger`): the line comes before the account's other lines, whose running balances go on from it.
+- **What is stored is everyone's.** A balance, total or count that is stored, or that decides a change, is made from every
+  record, whatever its user is shown (payroll's, `PayrollOrigin.js`): the recalculations of an account's balances
+  (`recalculate#GlAccountOrgSummaries`, `recalculate#GlAccountOrgTimePeriodAmounts`), the unposted transactions a period or
+  a journal closes with, an invoice's and a payment's applied totals, the reversal of an application's postings, the refunds
+  and payments already made for a payment or invoice, a bank line's candidates and a payment method's open payments. Such a
+  read has authorization off, after the service's own check of the user. `disable-authz` on a `service-call` covers the
+  finds of the service it calls and no further: a service which that one calls reads as the user again, and needs it of its
+  own.
+- **A payment the user is not shown stays applied.** An invoice settled by one (an expense bill paid with net pay) is
+  cancelled or set back to unpaid by a holder of `PAYROLL_VIEW`; anyone else is told so before anything changes
+  (`PAYMENT_UNAVAILABLE`: `unpay#Invoice`, which `cancel#Invoice` calls first).
 - **`run#PostedAmountSummary`** answers each account's posted debits, credits, net and balance before and after, in one
   currency, by book day (`PostedAmountSummary` gained `accountingDate` and `isPosted` for its conditions); a fiscal period
   sets the days; without one the through date is included, as it always was.

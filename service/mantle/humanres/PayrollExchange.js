@@ -195,6 +195,10 @@ function readFile(p) {
     try {
         const delimiter = sheet ? "," : text(p.delimiter) === "tab" ? "\t" : text(p.delimiter) || ","
         parsed = transferLib().parseDelimited(source, delimiter, importBounds)
+        // an exported cell's apostrophe before a formula character comes off
+        const {unguarded} = ec.resource.script("component://mr-mantle/service/mantle/product/CatalogCsv.js")
+        for (const {sourceValues} of parsed.rows)
+            for (const name of Object.keys(sourceValues)) sourceValues[name] = unguarded(sourceValues[name])
     } catch (error) {
         denied("FILE_UNREADABLE", String(error?.message ?? error))
     }

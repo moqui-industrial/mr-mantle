@@ -339,3 +339,26 @@ feature("expunge removes a payment method and its clones", {
         second == null
     },
 })
+
+// Of a short number the last four characters are most of it: it shows as so many dots. Does not prove: that every service that
+// answers a masked number uses the one mask (EntityLib.js masked).
+feature("a number under eight characters shows only how long it is, wherever its mask is shown", {
+    when() {
+        const {masked, maskedCard} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+        const made = accountNumber => {
+            const paymentMethodId = call("mantle.account.PaymentMethodServices.create#BankAccount", { ownerPartyId: ownerId, bankName: "Short Bank",
+                routingNumber: "021000021", accountNumber, typeEnumId: "BatChecking" }).paymentMethodId
+            const info = call("mantle.account.PaymentMethodServices.get#PartyPaymentMethodInfo", { partyId: ownerId, paymentMethodId })
+            return [pm(paymentMethodId).description, info.maskedAccountNumber]
+        }
+        return { masks: ["", null, "4417", "1234567", "12345678"].map(masked), cards: ["", "4417", "XXXX4417", "4111111111111111"].map(maskedCard),
+            four: made("4417"), seven: made("1234567"), eight: made("12345678") }
+    },
+    then({ masks, cards, four, seven, eight }) {
+        masks == ["", "", "••••", "•••••••", "•••• 5678"]
+        cards == ["", "****", "****4417", "************1111"]
+        four == ["Short Bank ••••", "••••"]
+        seven == ["Short Bank •••••••", "•••••••"]
+        eight == ["Short Bank •••• 5678", "•••• 5678"]
+    },
+})

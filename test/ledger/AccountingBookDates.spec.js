@@ -94,6 +94,12 @@ spec({
             userPermissionId: "ACCOUNTING_GL_POST",
             fromDate: 0
         })
+        // a person's own recalculation of a period is its organization's period close authority's
+        call("create#moqui.security.UserGroupPermission", {
+            userGroupId: f.users.approve,
+            userPermissionId: "FISCAL_CLOSE",
+            fromDate: 0
+        })
         // the un-post, posted edit and delete below are the posted-ledger tools (PostingGuard.js requirePostedEdit)
         call("create#moqui.security.UserGroupPermission", {
             userGroupId: f.users.approve,
@@ -373,6 +379,11 @@ feature("adopting controls leaves already posted legacy timestamps and fiscal mo
         })
         call("update#moqui.security.UserAccount", {userId: legacy.users.ar, timeZone: "America/Chicago"})
         call("update#moqui.security.UserAccount", {userId: legacy.users.approve, timeZone: "UTC"})
+        call("create#moqui.security.UserGroupPermission", {
+            userGroupId: legacy.users.approve,
+            userPermissionId: "FISCAL_CLOSE",
+            fromDate: 0
+        })
         login(legacy.users.ar)
         const source = newInvoice(legacy)
         login(legacy.users.approve)

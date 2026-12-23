@@ -496,20 +496,43 @@ feature("an artifact of a held merge request's run is its author's to download (
             lib.make("moqui.resource.GitRunLogChunk", {gitJobRunId: job.gitJobRunId, chunkSeq, stepSeq: 1, byteOffset: (chunkSeq - 1) * 5, chunkText: "line\n"})
         const cutLog = op("SPL_DEV", "getJobLog", {runNum: run.runNum, jobRunId: job.gitJobRunId, limit: 1, watch: false})
         const wholeLog = op("SPL_DEV", "getJobLog", {runNum: run.runNum, jobRunId: job.gitJobRunId, limit: 5, watch: false})
-        // pipelines off: a run's uploads and logs are Not Found
+        // pipelines off: the runs, their jobs, uploads and logs are Not Found but to a Maintainer, who may not start one
         lib.set("mantle.smithy.SmithyRepository", {repositoryId: ids.repositoryId}, {pipelinesEnabled: "N"})
         const off = op("SPL_DEV", "downloadArtifact", {artifactId: "SPL_ARTIFACT"})
         const offLog = op("SPL_DEV", "getJobLog", {runNum: run.runNum, jobRunId: job.gitJobRunId})
+        const offRuns = [
+            op("SPL_DEV", "findPipelineRuns", {}),
+            op("SPL_DEV", "getPipelineRun", {runNum: run.runNum}),
+            op("SPL_DEV", "getJobRun", {runNum: run.runNum, jobRunId: job.gitJobRunId})
+        ].map(out => out.kind)
+        const kept = {
+            // the run is a held merge request's, which its moderators see
+            runs: op("SPL_OWNER", "findPipelineRuns", {}),
+            run: op("SPL_OWNER", "getPipelineRun", {runNum: run.runNum}),
+            job: op("SPL_OWNER", "getJobRun", {runNum: run.runNum, jobRunId: job.gitJobRunId}),
+            log: op("SPL_OWNER", "getJobLog", {runNum: run.runNum, jobRunId: job.gitJobRunId, watch: false}),
+            file: op("SPL_OWNER", "downloadArtifact", {artifactId: "SPL_ARTIFACT"}),
+            sees: ["SPL_DEV", "SPL_MAINT"].map(username => op(username, "getRepository", {}).capabilities.canViewPipelines)
+        }
         lib.set("mantle.smithy.SmithyRepository", {repositoryId: ids.repositoryId}, {pipelinesEnabled: "Y"})
-        return {author, download, stranger, off: off.kind, offLog: offLog.kind, size: content.length, cutLog, wholeLog}
+        return {author, download, stranger, off: off.kind, offLog: offLog.kind, offRuns, kept, size: content.length, cutLog, wholeLog}
     },
-    then({author, download, stranger, off, offLog, size, cutLog, wholeLog}) {
+    then({author, download, stranger, off, offLog, offRuns, kept, size, cutLog, wholeLog}) {
+        kept.runs.runList.some(row => row.runNum == kept.run.run.runNum)
+        kept.runs.pipelinesEnabled == false
+        kept.runs.canRun == false
+        [kept.run.capabilities.canRerun, kept.run.capabilities.canRetry, kept.run.capabilities.canApprove] == [false, false, false]
+        kept.job.kind == null
+        kept.log.chunkList.length == 2
+        kept.file.file.filename == "dist.tar.gz"
+        kept.sees == [false, true]
         cutLog.chunkList.length == 1
         cutLog.more == true
         wholeLog.chunkList.length == 2
         wholeLog.more == false
         off == "NotFound"
         offLog == "NotFound"
+        offRuns == ["NotFound", "NotFound", "NotFound"]
         // the authority's answer with no response to write (the PASS gRPC path): the artifact's ci-artifact:// location
         // for the transport to stream, an attachment, with its name and size; the location stays out of the result
         author.location == null

@@ -5,6 +5,8 @@
  * - The hub (get#AccountHub): one card per app the site mounts that registers one (PublicApps' accountCard: Shop's
  *   AccountOverview summary, Billing's invoices, Support's cases and returns), each asked on its own; one that fails is
  *   named and the others still show.
+ * - Where the account is signed in (find#/end#AccountSessions): its live sessions here and at remote frontends, each ended after a
+ *   recent sign-in.
  * - Email preferences (get#/store#EmailPreferences): list unsubscribe over ConsentServices' tokens (the /u/ link's token, or
  *   the signed-in account's own lists), the topics, and a link to the Forum's opt-out. Among the topics is each store's
  *   "cart reminders" (the site's Shop store), which a signed-in customer turns on with store#PartyConsent (purpose
@@ -77,6 +79,7 @@ function getAccountHub(p) {
         cards,
         links: {
             settings: publicApps().pageUrl(site.siteId, "account", "/Settings"),
+            sessions: publicApps().pageUrl(site.siteId, "account", "/Sessions"),
             emailPreferences: publicApps().pageUrl(site.siteId, "account", "/EmailPreferences")
         }
     }
@@ -437,7 +440,117 @@ function confirmApart(work) {
     }
 }
 
-const operations = {getAccountHub, getEmailPreferences, storeEmailPreferences, oneClick, checkCartReminder, checkReviewRequest}
+// ===== where the account is signed in =====
+// Both sorts of sign-in a site's visitor has: a web session of this server (the framework's find#Sessions, by its visit) and
+// one a remote PASS frontend holds: its credential (DelegatedSession) with the web session here it was issued in, whose
+// cookie the frontend keeps, shown as one and ended as one (7.5.2 of mr-pass docs/ASVS-Matrix.md).
+const DELEGATED = "moqui.security.public.DelegatedSession"
+const VISIT = "moqui.server.Visit"
+const MAX_SHOWN = 100
+// a web session is written in the background: one this new may have no row yet, only its visit
+const UNWRITTEN_MS = 120000
+const findSessions = parameters =>
+    Array.from(call("org.moqui.admin.IdentityServices.find#Sessions", {...parameters, limit: 500}).sessionList || [])
+const liveDelegations = () =>
+    Array.from(
+        find(DELEGATED, {userId: ec.user.userId, revokedDate: null})
+            .condition("expireDate", "greater", ec.user.nowTimestamp)
+            .orderBy("-createdDate")
+            .list()
+    )
+// The caller's own sign-in: the delegation its request came with, and the visits that are its own.
+function ownSignIn() {
+    const delegationId = ec.user.context.passDelegationId || null
+    const visitId = delegationId ? one(DELEGATED, {delegatedSessionId: delegationId})?.visitId : null
+    return {delegationId, visitIds: [ec.user.visitId, visitId].filter(Boolean).map(String)}
+}
+// The account's live sign-ins, the caller's own first, then the latest: {sessionKey, client, place, startedDate, lastSeenDate,
+// current}. Never a token, a cookie or an address of a frontend's server.
+function liveSessions() {
+    const {delegationId, visitIds} = ownSignIn()
+    const delegations = liveDelegations()
+    const frontends = new Set(delegations.map(row => row.visitId).filter(Boolean))
+    const since = Number(ms(ec.user.nowTimestamp)) - UNWRITTEN_MS
+    const web = [
+        ...findSessions({activeOnly: true}).filter(row => row.active),
+        ...findSessions({sinceDays: 1}).filter(row => !row.active && !row.endedDate && row.startedDate >= since)
+    ]
+        // a frontend's web session is its delegation's row
+        .filter(row => !frontends.has(row.sessionKey) && !(delegationId && visitIds.includes(row.sessionKey)))
+        .map(row => ({
+            sessionKey: row.sessionKey,
+            client: row.clientSummary || "",
+            place: row.clientPlace || row.clientAddress || "",
+            startedDate: row.startedDate,
+            lastSeenDate: row.lastSeenDate,
+            current: row.current
+        }))
+    const delegated = delegations.map(row => ({
+        sessionKey: "delegation:" + row.delegatedSessionId,
+        client: one("mantle.public.PublicSite", {siteId: row.siteId})?.name || row.siteId,
+        place: "",
+        startedDate: ms(row.createdDate),
+        lastSeenDate: null,
+        current: row.delegatedSessionId === delegationId
+    }))
+    return [...web, ...delegated].sort((a, b) => Number(b.current) - Number(a.current) || b.startedDate - a.startedDate)
+}
+// The latest hundred, and how many more there are.
+function shownSessions() {
+    const all = liveSessions()
+    return {sessions: all.slice(0, MAX_SHOWN), more: Math.max(0, all.length - MAX_SHOWN)}
+}
+function findAccountSessions(p) {
+    siteOf(p.siteId)
+    signedIn()
+    return shownSessions()
+}
+// Ends the visits' web sessions, on every server, whatever they number.
+function endVisits(visitIds) {
+    const ids = Array.from(new Set(visitIds.filter(Boolean).map(String)))
+    for (let i = 0; i < ids.length; i += 500)
+        call("org.moqui.admin.IdentityServices.revoke#Sessions", {userId: ec.user.userId, sessionKeyList: ids.slice(i, i + 500)})
+}
+// Ends the sign-in named, or with allOthers every one but the caller's, listed or not, after a recent sign-in
+// (RecentSignIn.js): a frontend's credential and its web session here together. A key that is not one of the account's own
+// live sign-ins is NOT_AVAILABLE; the caller's own ends by signing out.
+function endAccountSessions(p) {
+    siteOf(p.siteId)
+    signedIn()
+    ec.resource.script("component://mr-mantle/service/mantle/public/RecentSignIn.js").required()
+    const {userId} = ec.user
+    const all = text(p.allOthers) === "true"
+    const {delegationId, visitIds} = ownSignIn()
+    const others = liveSessions().filter(row => !row.current)
+    const ending = all ? others : others.filter(row => row.sessionKey === text(p.sessionKey))
+    if (!ending.length && !all) refuse("NotFound", "NOT_AVAILABLE", "That session has ended")
+    const named = all ? null : ending[0].sessionKey
+    const delegations = liveDelegations().filter(row => row.delegatedSessionId !== delegationId)
+    // the visits to end: the one named, or that of the delegation named; every delegation issued in it ends with it
+    const visitOf = named?.startsWith("delegation:")
+        ? delegations.find(row => "delegation:" + row.delegatedSessionId === named)?.visitId
+        : named
+    for (const row of delegations)
+        if (all || "delegation:" + row.delegatedSessionId === named || (visitOf && row.visitId === visitOf))
+            call("update#" + DELEGATED, {delegatedSessionId: row.delegatedSessionId, revokedDate: ec.user.nowTimestamp})
+    if (!all) endVisits([visitOf].filter(id => !visitIds.includes(String(id))))
+    else if (!delegationId) call("org.moqui.admin.IdentityServices.revoke#Sessions", {allOthers: true})
+    // the caller's own web session here is not this request's: every other one by its visit
+    else
+        endVisits(
+            [VISIT, "moqui.server.HttpSession"].flatMap(entity =>
+                Array.from(
+                    find(entity, entity === VISIT ? {userId, thruDate: null} : {userId})
+                        .condition("visitId", "not-in", visitIds.length ? visitIds : ["_NA_"])
+                        .selectField("visitId")
+                        .list()
+                ).map(row => row.visitId)
+            )
+        )
+    return {ended: ending.length, ...shownSessions()}
+}
+
+const operations = {getAccountHub, findAccountSessions, endAccountSessions, getEmailPreferences, storeEmailPreferences, oneClick, checkCartReminder, checkReviewRequest}
 ;({
     cartReminderOn,
     cartReminderList,

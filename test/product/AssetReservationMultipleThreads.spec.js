@@ -24,14 +24,14 @@ feature("Asset reservation from multiple threads", {
         // makeOrder from the Groovy, run on numThreads threads each in its own transaction (ec.transaction.begin/commit)
         const orderIds = parallel(numThreads, (threadNum, args) => {
             ec.user.setEffectiveTime(args.effectiveTime + threadNum)
-            ec.user.loginUser("joe@public.com", "moqui")
+            ec.user.loginUser("john.doe", "moqui")
             ec.artifactExecution.disableAuthz()
 
             const productStoreId = "POPC_DEFAULT"
             const productStore = ec.entity.find("mantle.product.store.ProductStore")
                 .condition("productStoreId", productStoreId).useCache(true).one()
             const currencyUomId = productStore.defaultCurrencyUomId
-            const customerPartyId = ec.user.userAccount.partyId
+            const customerPartyId = "CustJqp"
 
             const productIds = ["DEMO_1_1", "DEMO_UNIT"]
             const firstIdx = threadNum % 2

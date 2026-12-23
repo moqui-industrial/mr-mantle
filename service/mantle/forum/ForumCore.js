@@ -238,14 +238,8 @@ function site(id, staff = false) {
             m.statusId === 'PspActive' &&
             m.roleEnumId === 'PsroOwner' &&
             !sanctioned(id, m.partyId, null, 'suspend')
-    if (staff && !owner && !isOperator())
-        fail('Unauthorized', 'Site owner access required')
-    if (staff) {
-        v = one(S + 'PublicSite', { siteId: id }, true)
-        if (!v) missing()
-    }
-    // Internal staff keep using bound mailboxes through Comms before publication; category access still decides
-    // what they can read there.
+    // An unpublished site is Not Found, as an id of none is, before anything else is said of it. Internal staff keep using
+    // bound mailboxes through Comms before publication; category access still decides what they can read there.
     if (
         v.statusId !== 'PsiPublished' &&
         !owner &&
@@ -253,6 +247,12 @@ function site(id, staff = false) {
         !internalParty(me())
     )
         missing()
+    if (staff && !owner && !isOperator())
+        fail('Unauthorized', 'Site owner access required')
+    if (staff) {
+        v = one(S + 'PublicSite', { siteId: id }, true)
+        if (!v) missing()
+    }
     return v
 }
 function revision(row, expected) {
@@ -594,6 +594,9 @@ function sourceGate(rootCommEventId, partyId = me()) {
             return false
     return true
 }
+/* Whether the caller wrote a post. A visitor never did, and a post with no known author (a system's or an old message) is
+   nobody's own. */
+const isAuthor = (event) => !!me() && event?.fromPartyId === me()
 /* records: the caller handles the conversation of a record (an issue), whose access is its app's (recordAccess).
    Every other caller refuses one, after the same Not Found for a reader who may not see it. */
 function topic(root, siteId, lock = false, records = false) {
@@ -613,11 +616,14 @@ function topic(root, siteId, lock = false, records = false) {
     if (
         !a.canRead &&
         !a.canModerate &&
-        !find(E + 'CommunicationEvent', {
-            rootCommEventId: root,
-            fromPartyId: me(),
-        }).count() &&
-        event.fromPartyId !== me()
+        !isAuthor(event) &&
+        !(
+            me() &&
+            find(E + 'CommunicationEvent', {
+                rootCommEventId: root,
+                fromPartyId: me(),
+            }).count()
+        )
     )
         missing()
     if (!a.canModerate && !sourceGate(root)) missing()
@@ -625,7 +631,7 @@ function topic(root, siteId, lock = false, records = false) {
     if (
         state &&
         state.statusId !== 'FpsApproved' &&
-        event.fromPartyId !== me() &&
+        !isAuthor(event) &&
         !a.canModerate
     )
         missing()
@@ -636,7 +642,7 @@ function postVisible(state, event, a) {
     if (isStaffPost(state, event)) return !!a.canReadStaff
     return (
         state.statusId === 'FpsApproved' ||
-        event.fromPartyId === me() ||
+        isAuthor(event) ||
         a.canModerate ||
         // a private conversation's message held as spam is its participants' to see and release (Forum.js)
         (state.statusId === 'FpsPending' &&
@@ -1588,43 +1594,23 @@ function forumUrl(siteId, contactListId) {
         ? null
         : 'https://' + host.hostname + path
 }
-/* work() signed in as an account (by username), then who was signed in is put back: the request's or job's user again,
-   or, when there was none, nobody; so a web request's own user is never signed out. Unauthorized when the account cannot
-   sign in now (no such account, or disabled). The borrowed login ends with logoutLocal, which writes nothing to the
-   account, so the person's own sessions go on (hasLoggedOut is left as it was). The pattern of SitePages.js asAuthor. */
+/* work() signed in as an account (by username), in a scope of that login (EntityLib.js inLogin) with authorization as the
+   caller has it: the request's or job's own sign-in is not touched. Unauthorized when the account cannot sign in now (no
+   such account, or disabled). */
 function asUser(username, work) {
+    const unchecked = ec.artifactExecution.authzDisabled()
     const account = username
         ? one('moqui.security.UserAccount', { username })
         : null
-    const previous = ec.user.username
-    const signedIn =
-        !!account &&
-        ec.user.internalLoginUser(account.username) === true &&
-        ec.user.userId === account.userId
-    try {
-        if (!signedIn) {
-            ec.message.clearErrors()
-            fail('Unauthorized', 'accessDenied: That account cannot sign in now')
-        }
-        return work()
-    } finally {
-        if (signedIn || ec.user.username !== previous) {
-            // who was signed in again; when that account cannot sign in now, nobody (never the borrowed account)
-            if (!previous) ec.user.logoutLocal()
-            else if (previous !== ec.user.username) {
-                // a refused sign-in's message is not the work's
-                ec.message.pushErrors()
-                let back = false
-                try {
-                    back = ec.user.internalLoginUser(previous) === true && ec.user.username === previous
-                } finally {
-                    ec.message.clearErrors()
-                    ec.message.popErrors()
-                }
-                if (!back) ec.user.logoutLocal()
-            }
-        }
-    }
+    return ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').inLogin(
+        account?.userId,
+        () => {
+            // until the scope ends
+            if (unchecked) ec.artifactExecution.disableAuthz()
+            return work()
+        },
+        () => fail('Unauthorized', 'accessDenied: That account cannot sign in now'),
+    )
 }
 /* Takes up to wanted of a party's day's allowance of a counter (a key of TRUST_EFFECTS and of dailyCounts) at its trust
    level in the site, and counts what it took: how many it may have now (0 when the day's allowance is spent). The
@@ -1752,7 +1738,7 @@ function recordTopic(t) {
     if (
         state &&
         state.statusId !== 'FpsApproved' &&
-        event.fromPartyId !== me() &&
+        !isAuthor(event) &&
         !a.canModerate
     )
         missing()
@@ -2247,10 +2233,31 @@ const ATTACHMENT_TYPES = [
     'application/pdf',
     'text/plain',
 ]
-const attachmentName = (name) =>
-    String(name || 'attachment')
-        .replace(/[^a-zA-Z0-9._ -]/g, '_')
-        .slice(0, 100)
+// The extensions a text file keeps: text and source code that a double click opens in an editor. Any other (.xml and .js, which a
+// browser runs, .bat, .vbs, .docx) gets .txt.
+const TEXT_NAMES =
+    /\.(?:txt|md|csv|tsv|log|sql|json|ya?ml|toml|ini|conf|patch|diff|css|sh|rs|tsx?|java|py|rb|go|c|h|cpp|hpp|cs|kt|swift)$/i
+const attachmentName = (name, type = null) => {
+    // Windows drops trailing dots and spaces, so they do not hide an extension
+    const kept =
+        String(name || '')
+            .replace(/[^a-zA-Z0-9._ -]/g, '_')
+            .slice(0, 100)
+            .replace(/[. ]+$/, '') || 'attachment'
+    if (!type) return kept
+    // a text file with no extension keeps its name too (Dockerfile)
+    if (
+        type === 'text/plain'
+            ? TEXT_NAMES.test(kept) || !kept.includes('.')
+            : ec.resource.contentTypeOf(kept) === type
+    )
+        return kept
+    // a name that says another type gets its own type's extension: a saved copy opens as what its bytes are
+    const { media } = ec.resource.script(
+        'component://mr-mantle/service/mantle/party/PortalMedia.js',
+    )
+    return kept.slice(0, 95) + '.' + media[type].extension
+}
 function privateTopic(t) {
     const event = one(E + 'CommunicationEvent', {
         communicationEventId: t.rootCommEventId,
@@ -2335,6 +2342,7 @@ function privateTopic(t) {
     sourceGate,
     topic,
     postVisible,
+    isAuthor,
     trustLevel,
     json,
     page,

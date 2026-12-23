@@ -181,7 +181,7 @@ along with this software (see the LICENSE.md file). If not, see
             <exclude field="statusId"/>
         </alias-all>
         <alias-all entity-alias="PTY" prefix="owner"/>
-        <alias-all entity-alias="PER" prefix="owner"/>
+        <alias-all entity-alias="PER" prefix="owner"><exclude field="birthDate"/><exclude field="gender"/></alias-all>
         <alias-all entity-alias="ORG" prefix="owner"/>
         <!-- the key of PER's encrypted mothersMaidenName, which an alias-all above takes the name of -->
         <alias name="ownerPersonPartyId" entity-alias="PER" field="partyId"/>
@@ -206,7 +206,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias-all entity-alias="WEF"><exclude field="statusId"/></alias-all>
         <alias-all entity-alias="FAC"/>
         <alias-all entity-alias="PTY" prefix="owner"/>
-        <alias-all entity-alias="PER" prefix="owner"/>
+        <alias-all entity-alias="PER" prefix="owner"><exclude field="birthDate"/><exclude field="gender"/></alias-all>
         <alias-all entity-alias="ORG" prefix="owner"/>
         <!-- the key of PER's encrypted mothersMaidenName, which an alias-all above takes the name of -->
         <alias name="ownerPersonPartyId" entity-alias="PER" field="partyId"/>
@@ -229,7 +229,7 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="USRACT" entity-name="moqui.security.UserAccount" join-from-alias="WEP">
             <key-map field-name="partyId"/></member-entity>
         <alias-all entity-alias="WEP"/>
-        <alias-all entity-alias="PER"><exclude field="partyId"/><exclude field="comments"/></alias-all>
+        <alias-all entity-alias="PER"><exclude field="partyId"/><exclude field="comments"/><exclude field="birthDate"/><exclude field="gender"/></alias-all>
         <alias name="username" entity-alias="USRACT"/>
     </view-entity>
 
@@ -246,7 +246,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias-all entity-alias="WEFF"><exclude field="workTypeEnumId"/></alias-all>
         <alias-all entity-alias="WEP"><exclude field="statusId"/></alias-all>
         <alias-all entity-alias="PTY"><exclude field="comments"/><exclude field="ownerPartyId"/></alias-all>
-        <alias-all entity-alias="PER"/>
+        <alias-all entity-alias="PER"><exclude field="birthDate"/><exclude field="gender"/></alias-all>
         <alias-all entity-alias="ORG"/>
         <alias name="partyStatusId" entity-alias="WEP" field="statusId"/>
         <!-- for the organization filter, only compared -->
@@ -265,7 +265,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="partyId"/></member-entity>
         <alias-all entity-alias="WEP"/>
         <alias-all entity-alias="PTY"><exclude field="comments"/></alias-all>
-        <alias-all entity-alias="PER"/>
+        <alias-all entity-alias="PER"><exclude field="birthDate"/><exclude field="gender"/></alias-all>
         <alias-all entity-alias="ORG"/>
         <alias name="username" entity-alias="USRACT"/>
     </view-entity>

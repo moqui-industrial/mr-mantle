@@ -182,6 +182,7 @@ const downloadCache = (operation, value) =>
 const ACCOUNT_ACTIONS = {
     session: 'start',
     challenge: 'complete',
+    code: 'send',
     registration: 'begin',
     verification: 'verify',
     recovery: 'request',
@@ -192,6 +193,7 @@ const ACCOUNT_FIELDS = [
     'username',
     'password',
     'code',
+    'factorId',
     'emailAddress',
     'token',
     'action',
@@ -330,20 +332,27 @@ function keyKind(key) {
 const callService = (name, input) =>
     ec.service.sync().throwOnError(true).name(name).parameters({ input }).call()
         .result
-/* The error envelope of a failure, logged under a correlation id; the detail stays in the log. */
-function envelope(error) {
+/* The log line of a failure: which request, whose (the account's id, or a visitor), at which site, for which operation and
+   from which registered client, and why. A name the caller sent is cut to a plain word. */
+const word = (value) =>
+    String(value || '-')
+        .replace(/[^\w.-]/g, '_')
+        .slice(0, 64)
+function failureLine(correlationId, kind, error, p) {
+    return (
+        `PASS request ${correlationId} failed (${kind}) user ${ec.user.userId || 'visitor'} site ${word(p?.siteId)}` +
+        ` operation ${word(p?.operation)} client ${word(p?.clientId)}: ` +
+        String(error?.message || 'Request failed').split('\n')[0]
+    )
+}
+/* The error envelope of a failure, logged under a correlation id; the detail stays in the log. p: the request, as handle
+   takes it. */
+function envelope(error, p) {
     // a refusal with no kind of its own (EntityLib.denied()'s moquiRefusal, mr-moqui MD5-5) is a Conflict, not Unavailable
     const kind = error?.moquiErrorKind || (error?.moquiRefusal ? 'Conflict' : 'Unavailable')
     const status = STATUS[kind] || 503
     const correlationId = ec.user.randomString(24)
-    ec.logger.warn(
-        'PASS request ' +
-            correlationId +
-            ' failed (' +
-            kind +
-            '): ' +
-            String(error?.message || 'Request failed').split('\n')[0],
-    )
+    ec.logger.warn(failureLine(correlationId, kind, error, p))
     ec.message.clearErrors()
     // the refusal's reason, and for a request's own fault (Unprocessable, Conflict) its text, as a local page shows them
     // (F4, Purchasing F170); any other kind keeps its fixed message
@@ -374,18 +383,20 @@ function envelope(error) {
 function handle(p) {
     // what the framework's Account.js reads of this call, set only here and only for its length: the requester's rate
     // limit key, and the client the transport authenticated (never a flag in a service's input); and when a delegated
-    // visitor signed in (passSignedInAt, SmithyGit.js)
+    // visitor signed in (passSignedInAt, RecentSignIn.js) and by which delegation (passDelegationId, AccountHub.js)
     ec.user.context.remove('passRequester')
     ec.user.context.remove('passVerifiedClient')
     ec.user.context.remove('passSignedInAt')
+    ec.user.context.remove('passDelegationId')
     try {
         return run(p || {})
     } catch (error) {
-        return { error: envelope(error) }
+        return { error: envelope(error, p) }
     } finally {
         ec.user.context.remove('passRequester')
         ec.user.context.remove('passVerifiedClient')
         ec.user.context.remove('passSignedInAt')
+        ec.user.context.remove('passDelegationId')
     }
 }
 function run(p) {
@@ -427,7 +438,7 @@ function run(p) {
             'client:' +
             clientId +
             ':' +
-            String(p.visitorAddress || '').slice(0, 64)
+            account().clientNetwork(String(p.visitorAddress || '').slice(0, 64))
     let delegation = null
     if (p.delegation) {
         // A credential is only good from the deployment it was issued to.
@@ -436,10 +447,11 @@ function run(p) {
         delegation = asSystem(() =>
             account().authenticateDelegation(p.delegation, clientId, siteId),
         )
-        // when this visitor signed in (the delegation's issue), for a check of a recent sign-in (SmithyGit.js
-        // reauthenticate, SEC-PFS-63): the account's login history is anyone's sign-in, not this session's
+        // when this visitor signed in (the delegation's issue), for a check of a recent sign-in (RecentSignIn.js,
+        // SEC-PFS-63): the account's login history is anyone's sign-in, not this session's
         if (delegation.createdDate)
             ec.user.context.passSignedInAt = ec.user.timestampMillis(delegation.createdDate)
+        ec.user.context.passDelegationId = delegation.delegatedSessionId
     }
     const action = operation.startsWith('account.') ? operation.slice(8) : null
     const route =
@@ -556,7 +568,9 @@ function accountAction(action, p, raw, siteId, registered, delegation) {
               ? 'Recovery'
               : action === 'security'
                 ? 'Account'
-                : 'Session'
+                : action === 'code'
+                  ? 'SessionCode'
+                  : 'Session'
         let result = callService(
             'org.moqui.public.AccountServices.' +
                 ACCOUNT_ACTIONS[action] +

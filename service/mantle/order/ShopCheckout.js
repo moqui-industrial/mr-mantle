@@ -195,7 +195,7 @@ function checkoutOfReference(shop, reference, key) {
     const ref = text(reference)
     if (!/^[A-Za-z0-9_-]{1,40}$/.test(ref) || text(key).length < 32 || text(key).length > 128) return null
     const row = one(C, {returnReference: ref})
-    if (!ownership.matches(row, shop.store) || row.siteId !== shop.siteId || !row.returnKeyHash || row.returnKeyHash !== digest(text(key))) return null
+    if (!ownership.matches(row, shop.store) || row.siteId !== shop.siteId || !System.secretEquals(digest(text(key)), row.returnKeyHash)) return null
     if (row.statusId === "ScoCompleted" && nowMs() - (ms(row.completedDate) ?? 0) > limits.returnReadMs) return null
     if (!openStatuses.includes(row.statusId) && row.statusId !== "ScoCompleted") return null
     return row
@@ -770,8 +770,15 @@ function setCheckoutContact(p) {
     call("update#" + C, values)
     return remember(replay, checkout, view(restate(reached)))
 }
+// Whether the store delivers to a country: its policy's destinations, any when it names none.
+function deliversTo(policy, countryGeoId) {
+    const destinations = text(policy.destinations)
+        .split(/[,\s]+/)
+        .filter(Boolean)
+    return !destinations.length || destinations.includes(countryGeoId)
+}
 // An address's fields from the input (prefix "" for delivery, "billing" for billing), checked: the street, city and
-// postal code, a country (one of the store's destinations when it limits them) and its state or province when given.
+// postal code, a country (one of the store's destinations when it limits them) and a state or province of that country when given.
 function addressFields(p, prefix, policy) {
     const key = name => (prefix ? prefix + name.charAt(0).toUpperCase() + name.slice(1) : name)
     const field = name => text(p[key(name)])
@@ -794,16 +801,14 @@ function addressFields(p, prefix, policy) {
     if (values.address2.length > 255) invalid(key("address2"), "Enter a shorter address")
     const country = one("moqui.basic.Geo", {geoId: values.countryGeoId})
     if (!country || country.geoTypeEnumId !== "GEOT_COUNTRY") invalid(key("countryGeoId"), "Choose a country")
-    const destinations = text(policy.destinations)
-        .split(/[,\s]+/)
-        .filter(Boolean)
-    if (!prefix && destinations.length && !destinations.includes(values.countryGeoId))
+    if (!prefix && !deliversTo(policy, values.countryGeoId))
         invalid(key("countryGeoId"), "This store does not deliver there")
-    if (values.stateProvinceGeoId && !one("moqui.basic.Geo", {geoId: values.stateProvinceGeoId}))
-        invalid(key("stateProvinceGeoId"), "Choose a state or province")
+    if (values.stateProvinceGeoId && !lib.regionOfCountry(values.stateProvinceGeoId, values.countryGeoId))
+        invalid(key("stateProvinceGeoId"), "Choose a state or province of the country")
     return values
 }
-// An address of the signed-in account's own (a postal address of its party), else refused.
+// The delivery address chosen of the signed-in account's own (a postal address of its party), else refused; so is one the store
+// does not deliver to, or whose state is not of its country, as one typed here is (it was saved before that rule, or by an import).
 function ownAddress(checkout, contactMechId) {
     const id = text(contactMechId)
     const owned =
@@ -812,8 +817,18 @@ function ownAddress(checkout, contactMechId) {
         rows("mantle.party.contact.PartyContactMech", {partyId: checkout.customerPartyId, contactMechId: id}).some(row =>
             lib.active(row)
         ) &&
-        !!one("mantle.party.contact.PostalAddress", {contactMechId: id})
+        one("mantle.party.contact.PostalAddress", {contactMechId: id})
     if (!owned) invalid("contactMechId", "Choose one of your addresses")
+    if (!deliversTo(policyOf(checkout), owned.countryGeoId || "USA")) invalid("contactMechId", "This store does not deliver there")
+    if (
+        owned.stateProvinceGeoId &&
+        owned.countryGeoId &&
+        !lib.regionOfCountry(owned.stateProvinceGeoId, owned.countryGeoId)
+    )
+        invalid(
+            "contactMechId",
+            "The state or province of this address is not in its country. Correct it in your addresses, or enter the address here"
+        )
     return id
 }
 // A carrier's corrected address for the delivery address, through the store's shipping gateway that validates addresses
@@ -849,6 +864,7 @@ function setCheckoutAddresses(p) {
     const replay = replayOf(checkout.storeCheckoutId, "setCheckoutAddresses", p, request)
     if (replay?.answer) return replay.answer
     checkRevision(cart, p.expectedRevision, true)
+    deliveryCalls()
     const policy = policyOf(checkout)
     const partyId = checkout.customerPartyId
     let shippingId
@@ -859,18 +875,27 @@ function setCheckoutAddresses(p) {
     } else if (text(p.contactMechId)) {
         shippingId = ownAddress(checkout, p.contactMechId)
     } else {
-        const fields = addressFields(p, "", policy)
-        shippingId = call(
-            "mantle.party.ContactServices.create#PostalAddress",
-            Object.assign({}, fields, {
-                toName: fields.toName || checkout.contactName || null,
-                address2: fields.address2 || null,
-                stateProvinceGeoId: fields.stateProvinceGeoId || null,
-                partyId,
-                contactMechPurposeId: "PostalShippingDest"
-            })
-        ).contactMechId
-        suggestion = suggestionOf(shop, checkout, shippingId)
+        const typed = addressFields(p, "", policy)
+        const fields = Object.assign(typed, {toName: typed.toName || checkout.contactName || ""})
+        const held = addressText(checkout.shippingContactMechId)
+        if (held && Object.entries(fields).every(([name, value]) => held[name] === value)) {
+            // the address the checkout already holds, sent again (a change of the billing address): the carrier's answer to it
+            // is kept with it
+            shippingId = checkout.shippingContactMechId
+            suggestion = checkout.addressSuggestionId
+        } else {
+            shippingId = call(
+                "mantle.party.ContactServices.create#PostalAddress",
+                Object.assign({}, fields, {
+                    toName: fields.toName || null,
+                    address2: fields.address2 || null,
+                    stateProvinceGeoId: fields.stateProvinceGeoId || null,
+                    partyId,
+                    contactMechPurposeId: "PostalShippingDest"
+                })
+            ).contactMechId
+            suggestion = suggestionOf(shop, checkout, shippingId)
+        }
     }
     lockForWrite(reached, true)
     call("mantle.order.OrderServices.set#OrderBillingShippingInfo", {
@@ -910,6 +935,7 @@ function getDeliveryOptions(p) {
     const {checkout, cart, shop} = reached
     if (!physical(cart.row.orderId)) return {needed: false, options: [], revision: String(carts().revisionOf(cart.order))}
     if (!checkout.shippingContactMechId) invalid("shippingAddress", "Enter the delivery address first")
+    deliveryCalls()
     const quotes = deliveryQuotes(shop, cart.order, cart.part)
     return {
         needed: true,
@@ -954,6 +980,14 @@ function selectDelivery(p) {
     checkRevision(cart, p.expectedRevision, true)
     if (!physical(cart.row.orderId)) invalid("shipmentMethodEnumId", "Nothing in your cart is delivered")
     if (!checkout.shippingContactMechId) invalid("shippingAddress", "Enter the delivery address first")
+    // the choice the checkout already holds, for this address and cart: nothing to ask (a submit asks for its rate again)
+    if (
+        quoteCurrent(checkout, cart.order) &&
+        checkout.carrierPartyId === request.carrierPartyId &&
+        checkout.shipmentMethodEnumId === request.shipmentMethodEnumId
+    )
+        return remember(replay, checkout, view(reached))
+    deliveryCalls()
     const quote = deliveryQuotes(shop, cart.order, cart.part).find(
         option => option.carrierPartyId === request.carrierPartyId && option.shipmentMethodEnumId === request.shipmentMethodEnumId
     )
@@ -1033,6 +1067,7 @@ function submitCheckout(p) {
     subscriptions().submitCheck(checkout, p)
     const missing = missingOf(shop, checkout, cart.order, cart.part)
     if (missing.length) invalid(missing[0], "Complete your " + missing[0] + " first")
+    deliveryCalls()
     // the delivery re-quoted outside the freeze's lock (a carrier may be asked)
     const quote = physical(cart.row.orderId)
         ? deliveryQuotes(shop, cart.order, cart.part).find(
@@ -1483,6 +1518,15 @@ function paymentCalls() {
     const most = confLimit("shop-payment-calls")
     if (most === Infinity) return
     externalAccess().throttle("shop-payment", most, "Wait a few minutes before checking your payment again")
+}
+
+// The steps that ask the store's carriers or tax service, counted against the requester before the first is asked, for a
+// guest and an account alike: mantle@shop-delivery-calls in ten minutes. A repeat answered from its first result, and a
+// choice that still holds, ask nothing and are not counted.
+function deliveryCalls() {
+    const most = confLimit("shop-delivery-calls")
+    if (most === Infinity) return
+    externalAccess().throttle("shop-delivery", most, "Wait a few minutes before changing your delivery again")
 }
 
 // ===== the attempt's refresh =====

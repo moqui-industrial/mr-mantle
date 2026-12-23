@@ -521,6 +521,7 @@ kit => {
     }
     methods.findPipelineRuns = p => {
         const r = viewed(p)
+        pipelinesShown(r)
         const a = core.actor()
         if (p.state && !STATE_IDS.includes(p.state)) invalid("state must be one of " + STATE_IDS.join(", "))
         const filters = {
@@ -587,6 +588,7 @@ kit => {
     }
     methods.getPipelineRun = p => {
         const r = viewed(p)
+        pipelinesShown(r)
         const {run, jobList} = runOf(r, p)
         const ended = ENDED.includes(run.statusCode)
         const failedTestCount = jobList.reduce((sum, job) => sum + Number(job.testFailedCount || 0), 0)
@@ -600,12 +602,17 @@ kit => {
                         (canWrite(r, 0) && !!ec.user.userId && run.triggeredByUserId === ec.user.userId)),
                 canRerun: ended && canWrite(r, RANK.SmrDeveloper) && r.repo.pipelinesEnabled === "Y",
                 canRetry: canWrite(r, RANK.SmrDeveloper) && r.repo.pipelinesEnabled === "Y",
-                canApprove: run.approvalState === "waiting" && run.statusCode === "waiting" && canWrite(r, RANK.SmrMaintainer)
+                canApprove:
+                    run.approvalState === "waiting" &&
+                    run.statusCode === "waiting" &&
+                    canWrite(r, RANK.SmrMaintainer) &&
+                    r.repo.pipelinesEnabled === "Y"
             }
         }
     }
     methods.getJobRun = p => {
         const r = viewed(p)
+        pipelinesShown(r)
         const {run, job, out} = jobOf(r, p)
         return {
             run: runView(r, run),
@@ -653,9 +660,10 @@ kit => {
         }
         return bytes
     }
-    /* A repository whose pipelines are off has no runs to show: its runs' logs and uploads are Not Found. */
+    /* A repository whose pipelines are off shows its past runs, their jobs, logs and uploads, to its Maintainers alone;
+       to others they are Not Found. */
     function pipelinesShown(r) {
-        if (r.repo.pipelinesEnabled !== "Y") missing()
+        if (!core.seesPipelines(r)) missing()
     }
     methods.getJobLog = p => {
         const r = viewed(p)
@@ -715,7 +723,7 @@ kit => {
     /* An artifact or a report as a download, sent as this request's response by the engine (send#RunArtifact: streamed
        from its content with Range, ETag and If-Range, nothing copied). Who may read it is decided first from the rows
        alone: the upload's run must be of this repository, its job of that run, and the run one the caller reads; a
-       cache, another repository's upload and a repository whose pipelines are off are Not Found. Under the REST servlet
+       cache, another repository's upload and, but for a Maintainer, a repository whose pipelines are off are Not Found. Under the REST servlet
        answers {sent, file, sha256}: the response is written, so the transport writes nothing more; with no response (the
        PASS gRPC path) {file, sha256, location}, the artifact's ci-artifact:// location the transport streams. */
     methods.downloadArtifact = p => {

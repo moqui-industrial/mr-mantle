@@ -101,6 +101,35 @@ function mantleBeneath() {
 function personCall() {
     return !!ec.user.userId && !mantleBeneath()
 }
+// Whether a rule (SECA) of a Mantle entity's own service (update#mantle.order.OrderHeader and the like) called the running
+// service. A rule run after the commit has that service alone beneath it and the user who made the change, so personCall
+// alone takes it for a person's call.
+function ruleBeneath() {
+    return Array.from(ec.artifactExecution.getStackArray() || [])
+        .filter(frame => frame.typeEnumId === "AT_SERVICE")
+        .slice(1)
+        .some(frame => /^[a-z]+#mantle\./.test(String(frame.name)))
+}
+// body() in a scope of a user's login (ec.artifactExecution.runAsLogin): for work on another user's behalf in a person's
+// request or a job, whose own sign-in is not touched. refused() is what it answers when there is no such user or they cannot
+// sign in now (disabled, terminated, a password change owed); an error of body is thrown as it is. Authorization is on there
+// and nothing is inherited from the caller: body turns it off (until the scope ends) where the caller's checks cover it.
+// body is under no service there: a service it calls may begin a system scope (runAsSystem), body itself may not, and the
+// first Mantle service body calls has no Mantle service beneath, so it counts as a person's call (personCall).
+function inLogin(userId, body, refused) {
+    const account = userId ? one("moqui.security.UserAccount", {userId}) : null
+    let signedIn = false
+    if (account)
+        try {
+            return ec.artifactExecution.runAsLogin(account.username, () => {
+                signedIn = true
+                return body()
+            })
+        } catch (error) {
+            if (signedIn || error.moquiErrorKind !== "AuthenticationRequired") throw error
+        }
+    return refused()
+}
 // A refusal a caller tests by its code: the message starts with the code (callers read "CODE: message" from a service's
 // errors) and error.reason holds it. It is marked a refusal (moquiRefusal), not a fault, so a web answer with it is a 4xx
 // a client does not retry (mr-moqui MD5-5), and it has no moquiErrorKind of its own: a catch that maps a refusal without
@@ -202,6 +231,17 @@ function internalOrganizationOf(record) {
     }
     if (record.invoiceId) return internalOrganizationOf(one("mantle.account.invoice.Invoice", {invoiceId: record.invoiceId}))
     return null
+}
+// What is shown of a number that most readers may not have (a bank account, an identification, a card): its last four characters,
+// and of a short one, of which they would be half or more, only how long it is. maskedCard has a star for each hidden character.
+const isShort = text => text.length < 8
+function masked(value) {
+    const text = String(value ?? "")
+    return isShort(text) ? "•".repeat(text.length) : "•••• " + text.slice(-4)
+}
+function maskedCard(value) {
+    const text = String(value ?? "")
+    return isShort(text) ? "*".repeat(text.length) : "*".repeat(text.length - 4) + text.slice(-4)
 }
 // A row for a screen: a plain map with <field>Text for each date and stamp, since JSON drops their types. Not for
 // fingerprints, which use map.
@@ -456,6 +496,18 @@ const batchPath = operationKey => String(operationKey).replace(/^@scoped:/, "")
 // A link a customer's page writes to an href (a tracking link, an event's join link): an https address with no quote, space
 // or angle bracket, else null (SEC-PSF-84).
 const httpsUrl = value => (/^https:\/\/[^\s"'<>]+$/i.test(String(value || "")) ? String(value) : null)
+// Whether a state or province a customer entered for an address goes with its country: one of the country's own (its GAT_REGIONS
+// rows). A country with none on file takes any that is not another country's; a US territory entered as the country (PRI) takes
+// its own US state (USA_PR, the same two-letter code). Leave it out for an address without a state.
+function regionOfCountry(geoId, countryGeoId) {
+    const region = one("moqui.basic.Geo", {geoId})
+    if (!region || region.geoTypeEnumId === "GEOT_COUNTRY") return false
+    const some = match => rows("moqui.basic.GeoAssoc", {geoAssocTypeEnumId: "GAT_REGIONS", ...match}).length > 0
+    if (some({geoId: countryGeoId, toGeoId: geoId})) return true
+    if (some({geoAssocTypeEnumId: "GAT_GROUP_MEMBER", geoId: "USTR", toGeoId: geoId}))
+        return region.geoCodeAlpha2 === one("moqui.basic.Geo", {geoId: countryGeoId})?.geoCodeAlpha2
+    return !some({geoId: countryGeoId}) && !some({toGeoId: geoId})
+}
 function previous(op) {
     return op.old ? Object.assign(json(op.old.resultJson, {}), {alreadyApplied: true}) : null
 }
@@ -485,6 +537,8 @@ function previous(op) {
     hash,
     mantleBeneath,
     personCall,
+    ruleBeneath,
+    inLogin,
     denied,
     reasonCode,
     check,
@@ -503,6 +557,8 @@ function previous(op) {
     addDays,
     daysAgo,
     internalOrganizationOf,
+    masked,
+    maskedCard,
     display,
     personName,
     partyNames,
@@ -519,5 +575,6 @@ function previous(op) {
     previous,
     claimBatch,
     batchPath,
-    httpsUrl
+    httpsUrl,
+    regionOfCountry
 })

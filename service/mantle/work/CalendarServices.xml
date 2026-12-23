@@ -607,12 +607,17 @@ along with this software (see the LICENSE.md file). If not, see
                     .parameters({input: {key, limit, windowMillis: 600000, peek}}).requireNewTransaction(true).disableAuthz().call().result.allowed
             const requester = ec.resource.script('component://framework/service/org/moqui/public/Account.js').requesterKey()
             const keys = [['calendar-password:share:' + share.calendarShareId, 10], ['calendar-password:ip:' + requester, 30]]
+            // each try of the password is a log line naming the calendar's share, never the password or the link
+            const tried = `Published calendar ${share.calendarShareId}: password`
             if (!keys.every(([key, limit]) => attempt(key, limit, true))) {
+                ec.logger.warn(tried + ' not checked, too many wrong tries')
                 ec.message.addError(ec.l10n.localize('Too many tries of the password; wait a few minutes and try again')); return }
             if (!ec.user.passwordsMatch(String(password), share.passwordHash)) {
                 for (const [key, limit] of keys) attempt(key, limit, false)
+                ec.logger.warn(tried + ' wrong')
                 ec.message.addError(ec.l10n.localize('The password is not right')); return
             }
+            ec.logger.info(tried + ' right')
             grant = ec.resource.makeGrant(`${share.calendarShareId}\n${share.passwordHash}`, `calendar:${share.calendarShareId}`, 3600)
         ]]></script></actions>
     </service>
@@ -1317,8 +1322,11 @@ along with this software (see the LICENSE.md file). If not, see
             if (ec.message.hasError()) return
             if (access.calendar.calendarKindEnumId === 'CalkSubscription') { ec.message.addError('The events of a subscription calendar come from its feed'); return }
             if (ec.factory.getToolFactory('ICalendar') == null) { ec.message.addError('Calendar import is not available yet'); return }
+            const files = ec.resource.script('component://mr-mantle/service/mantle/party/ImportFiles.js')
+            if (!fileText && files.tooLarge(calendarFile?.size)) return
             const text = fileText || (calendarFile ? calendarFile.getString('UTF-8') : null)
             if (!text) { ec.message.addError('No calendar file to import'); return }
+            if (files.tooLarge(text.length) || files.tooManyOf(text, 'VEVENT')) return
             const parsed = ec.factory.getTool('ICalendar').parse(text)
             const stored = ec.service.sync().name('mantle.work.CalendarServices.store#CalendarFeedEvents')
                     .parameters({calendarId: calendarId, eventList: Array.from(parsed?.events || []), replaceAll: false}).call()

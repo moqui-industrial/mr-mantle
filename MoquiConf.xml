@@ -26,14 +26,16 @@
     <!-- Shop's payment limits: shop-payment-calls a requester's payment result and payment form calls in ten minutes,
         shop-payment-forms the hosted payment forms one payment attempt is given in ten minutes; each asks the provider
         (SEC-PSS-84); a customer's renewal resumptions and card changes count with the payment calls, and
-        shop-renewal-resumes is how many times a day the customer has one renewal charged again (SEC-PSS-86).
+        shop-renewal-resumes is how many times a day the customer has one renewal charged again (SEC-PSS-86);
+        shop-delivery-calls a requester's checkout steps in ten minutes that ask the store's carriers or tax service (an
+        address, the delivery options, a delivery choice, a submit).
         Marketing's event registrations: marketing-reservations-per-offer how many places an event's offer takes in a day
         from one requester (a verified signed-in account counted as itself) and for one buyer address,
         marketing-tickets-per-address how many tickets (one a place) are mailed a day to one attendee address (SEC-PSS-88). -->
     <!-- allow-test-gateways: true lets the local test payment gateways (PgtTest, which approve without a charge) take payments
         and be permitted for an organization on a production instance (instance@purpose), as a public demo server's conf does
-        (runtime/conf/MoquiDemoConf.xml); off, they are refused there (account/TestGateways.js, SEC-BOS-129). They always work
-        on a development or test instance. -->
+        (runtime/conf/MoquiDemoConf.xml); off, they are refused there (account/TestGateways.js, SEC-BOS-129), and so is the test
+        carrier (TEST_SHIPPING). They always work on a development or test instance. -->
     <!-- The forum's limits: forum-drafts-per-member how many drafts a member keeps on a site (SEC-PFS-92), forum-draft-days
         after how many days untouched a draft is removed, forum-report-exports-per-day how many report files
         a staff member makes on a site a day (SEC-PFS-93), forum-owner-invitations-per-day how many list invitations a
@@ -54,6 +56,7 @@
     <mantle smithy-github-api="https://api.github.com" smithy-agreement-max-commits="" calendar-email-from=""
             content-root="dbresource://mantle/content" content-large-root="dbresource://mantle/content"
             shop-payment-calls="120" shop-payment-forms="10" shop-renewal-resumes="2"
+            shop-delivery-calls="120"
             marketing-reservations-per-offer="20" marketing-tickets-per-address="10"
             mail-provider-authserv-ids="" forum-inbound-accounts="" forum-inbound-addressed-only="true"
             forum-drafts-per-member="50" forum-draft-days="90" forum-report-exports-per-day="20"
@@ -97,6 +100,8 @@
     <!-- A real SSO sign-in that links a GitHub id claims Smithy's imported placeholders of that id (design-smithy §18.2,
         DG8; SmithyImportServices.handle#SsoLinked checks the flow, its endpoints and the provider's host) -->
     <user-facade>
+        <!-- a new password may not contain the name of an internal organization -->
+        <password refuse-words-service="mantle.party.PartyServices.find#PasswordRefuseWords"/>
         <login sso-linked-service="mantle.smithy.SmithyImportServices.handle#SsoLinked"/>
         <!-- Organization scope follows protected root grants. A queued service restores the
              submitting user's selected organization after checking its current authority. -->
@@ -122,6 +127,9 @@
         servable); bounded, as each generation change leaves the earlier keys behind -->
     <cache-list>
         <cache name="mantle.product.feedServing" type="local" max-elements="2000" expire-time-live="86400"/>
+        <!-- a shop's sitemap entries by site, generation and release (ShopCatalog.js getSitemap), for a minute; about 500 KB
+            for the most products it lists -->
+        <cache name="mantle.product.shopSitemap" type="local" max-elements="50" expire-time-live="60"/>
         <!-- Smithy DG7 (SmithySite.js): a docs or landing page rendered, by its blob id, and the component.xml of a commit,
             by repository and commit id; bounded, as each change leaves the earlier keys behind -->
         <cache name="smithy.docs.rendered" type="local" max-elements="2000" expire-time-live="86400"/>

@@ -311,7 +311,8 @@ function run1099(p) {
 function exportStatement(p) {
     const scope = statementScope(p, "taxEdit")
     const statement = scope.statement
-    const csv = value => '"' + String(value ?? "").replace(/"/g, '""') + '"'
+    // data for whoever files the form, not a tax office's own file: its text cells are guarded as every export's
+    const csv = ec.resource.script("component://mr-mantle/service/mantle/product/CatalogCsv.js").quote
     const lines = []
     let format
     if (statement.formId === salesTaxForm) {

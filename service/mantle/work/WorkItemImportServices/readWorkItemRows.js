@@ -45,6 +45,8 @@ if (content == null && (workItemFile != null || fileLocation)) {
 }
 if (content == null || String(content).trim() === "") { ec.message.addError(L("The work item file is empty")); return }
 content = String(content)
+const files = ec.resource.script("component://mr-mantle/service/mantle/party/ImportFiles.js")
+if (files.tooLarge(content.length)) return
 if (content.charCodeAt(0) === 0xFEFF) content = content.substring(1)
 
 // RFC 4180 records: quoted fields with doubled quotes and line breaks; the delimiter is the header line's commonest of comma,
@@ -56,7 +58,7 @@ const records = []
 let record = []
 let field = ""
 let quoted = false
-for (let i = 0; i < content.length; i++) {
+for (let i = 0; i < content.length && records.length < files.MAX_RECORDS; i++) {
     const ch = content[i]
     if (quoted) {
         if (ch === "\"") {
@@ -74,6 +76,7 @@ for (let i = 0; i < content.length; i++) {
 }
 if (field !== "" || record.length) { record.push(field); records.push(record) }
 const nonEmpty = records.filter((rec) => rec.some((value) => String(value).trim() !== ""))
+if (files.tooManyRecords(records, nonEmpty)) return
 if (!nonEmpty.length) { ec.message.addError(L("The work item file has no header line")); return }
 const headerCells = nonEmpty[0].map((header) => String(header).trim())
 // the columns by name, a repeated name once with its indexes
@@ -84,7 +87,9 @@ headerCells.forEach((header, index) => {
     if (!indexesOf[header]) { indexesOf[header] = []; names.push(header) }
     indexesOf[header].push(index)
 })
-const dataRecords = nonEmpty.slice(1)
+// an exported cell's apostrophe before a formula character comes off
+const {unguarded} = ec.resource.script("component://mr-mantle/service/mantle/product/CatalogCsv.js")
+const dataRecords = nonEmpty.slice(1).map((record) => record.map((value) => unguarded(String(value))))
 rowCount = dataRecords.length
 
 // ===== presets: Jira, Redmine and GitHub issues exports, and a generic match by header words

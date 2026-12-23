@@ -377,7 +377,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="postalCodeGeoId" type="id"/>
         <field name="geoPointId" type="id"/>
         <field name="commercial" type="text-indicator"/>
-        <field name="accessCode" type="text-short"/>
+        <field name="accessCode" type="text-medium" encrypt="true" ai-opt-out="true" enable-audit-log="update">
+            <description>A door or gate code. Only what a deliverer works with answers it (PartyContacts.js withoutAccessCode).</description></field>
         <field name="telecomContactMechId" type="id"/>
         <field name="emailContactMechId" type="id"/>
         <field name="shipGatewayAddressId" type="text-medium"/>

@@ -9,6 +9,7 @@
 //   99903  the address is invalid (ADDRESS_INVALID; validation marks it CmtlInvalid)
 //   99904  the label is queued (pending, as an asynchronous carrier's transaction); it is finished when asked about
 //   99905  the label is queued and stays queued: asking about it answers pending again
+// On a production instance every operation is refused, unless the operator allows test gateways (account/TestGateways.js).
 // A request that repeats a reference the carrier already issued a label for answers that label and buys no second one.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {find, one, rows, denied, call, probe} = lib
@@ -390,6 +391,8 @@ const operations = {ratesBulk, rate, requestLabels, findLabels, refundLabels, tr
     labelPdf,
     execute(op, parameters) {
         if (!operations[op]) throw new Error("Unknown test carrier operation " + op)
+        if (ec.resource.script("component://mr-mantle/service/mantle/account/TestGateways.js").held())
+            throw new Error("TEST_GATEWAY_PRODUCTION: The test carrier is not used on a production instance")
         return operations[op](parameters)
     }
 })
