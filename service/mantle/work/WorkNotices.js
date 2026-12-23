@@ -1,7 +1,8 @@
 // The notices of a work item's changes, on the topic WorkItemChanged: one for a save, to the item's followers, its assignees and
-// its reporter, but the one who made it; and one for all the items of a bulk action or an import (together), with their number
-// and the first of them. Each user is asked for as themselves (RecordReaders.js): one who may not open the item is told nothing,
-// and the notice names only what its reader may see (WorkHistory.js), so readers who see different things get different notices.
+// its reporter, but the one who made it; and one for the two items of a link, and for all the items of a bulk action or an
+// import (together), with their number and the first of them. Each user is asked for as themselves (RecordReaders.js): one who
+// may not open the item is told nothing, and the notice names only what its reader may see (WorkHistory.js), so readers who see
+// different things get different notices.
 //
 // They are asked for in the apps that open work items (RecordLinkScreen), and one who has none of these in the app the change was
 // made in, which may show more than its user may know: there only the staff on the item are told, and no other item is named.
@@ -42,8 +43,10 @@ const notify = (name, parameters) =>
         .name("mantle.work.TaskServices." + name)
         .parameters({...parameters, accessScreenLocation: readers.stackScreens().join(",")})
         .registerOnCommit()
-// The first audit row of a write: its item is told of when the transaction commits.
+// The first audit row of a write: its item is told of when the transaction commits, or the items at both ends of a link, in one
+// notice to one who is on both.
 function changed(row) {
+    const changes = []
     for (const workEffortId of unique(itemIds(row))) {
         const key = TOPIC + "|" + workEffortId + "|" + (row.changedByUserId || "")
         const first = ec.context.sharedMap[key]
@@ -54,8 +57,10 @@ function changed(row) {
         if (ec.context.sharedMap[TOGETHER]) {
             if (made || itemOf(workEffortId))
                 ec.context.sharedMap[TOGETHER] = ec.context.sharedMap[TOGETHER].concat([{...change, made}])
-        } else if (!made && itemOf(workEffortId)) notify("notify#WorkItemChanged", change)
+        } else if (!made && itemOf(workEffortId)) changes.push(change)
     }
+    if (changes.length > 1) notify("notify#WorkItemsChanged", {changes})
+    else if (changes.length) notify("notify#WorkItemChanged", changes[0])
 }
 // A new link or person of a work item. Its audit rows are written before the row itself, so changed() finds no item by them;
 // they are read here once the row is there.

@@ -405,7 +405,7 @@ along with this software (see the LICENSE.md file). If not, see
             const closing = ec.resource.script('component://mr-mantle/service/mantle/work/WorkClosing.js').order(Array.from(changed.keys()))
             const inOrder = planned.map((row) => changed.get(String(row.existingWorkEffortId)) === row ? changed.get(closing.shift()) : row)
             // one notice a user for all the rows and their parents
-            ec.resource.script('component://mr-mantle/service/mantle/work/WorkNotices.js').together(() => {
+            ec.resource.script('component://mr-mantle/service/mantle/work/WorkClosing.js').together(() => {
                 for (const row of inOrder) {
                     if (rowsDone > 0 && rowsDone % 25 === 0) progress(rowsDone, false)
                     rowsDone++

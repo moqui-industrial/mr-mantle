@@ -1553,7 +1553,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="complete" noun="Duplicates" authenticate="anonymous-all" allow-remote="false" transaction="ignore">
         <description>Completes the open duplicates of a completed work item with its resolution, each in a transaction of its own,
             and tells the user of each, also of one that stays open and why (WorkClosing.js completeDuplicates). The
-            WorkItemDuplicates rule of Work.eecas.xml has it run as soon as the item's transaction has committed.</description>
+            WorkItemDuplicates rule of Work.eecas.xml has it run as soon as the item's transaction has committed, but for the
+            items of a bulk action or an import, whose duplicates are completed at its end (WorkClosing.js together).</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="resolutionEnumId"/>
@@ -1579,8 +1580,8 @@ along with this software (see the LICENSE.md file). If not, see
             .send({changes: [{workEffortId, auditHistorySeqId}], accessScreenLocation})</script></actions>
     </service>
     <service verb="notify" noun="WorkItemsChanged" authenticate="anonymous-all" allow-remote="false" transaction-timeout="600">
-        <description>As notify#WorkItemChanged of the items a bulk action or an import changed (WorkNotices.js together): one
-            notice a user, with the number of the items they are told of and the first of them.</description>
+        <description>As notify#WorkItemChanged of the items a bulk action or an import changed (WorkNotices.js together), or
+            the two a link is between: one notice a user, with the number of the items they are told of and the first of them.</description>
         <in-parameters>
             <parameter name="changes" type="List" required="true"><description>Each {workEffortId, auditHistorySeqId}</description></parameter>
             <parameter name="accessScreenLocation"/>

@@ -69,7 +69,8 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><service-call name="mantle.request.WorkRequirementServices.update#RequirementFromWork" in-map="{workEffortId:workEffortId}"/></actions>
     </eeca>
     <!-- the closing rules of a work item, whatever writes its status (WorkClosing.js): not completed with an open sub-item or
-        blocker, not cancelled with an open sub-item, and its duplicates completed once it is committed -->
+        blocker, not cancelled with an open sub-item, and its duplicates completed once it is committed, or at the end of the
+        bulk action or import that completes it -->
     <eeca id="WorkItemClosing" entity="mantle.work.effort.WorkEffort" on-update="true" run-before="true" run-on-error="false"
             get-original-value="true">
         <condition><expression>['WeComplete', 'WeClosed', 'WeCancelled'].includes(statusId) &amp;&amp; originalValue != null

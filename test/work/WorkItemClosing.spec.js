@@ -47,7 +47,7 @@ feature("a work item is not completed over open sub-items or blockers nor cancel
         call("mantle.work.WorkEffortServices.add#WorkEffortParty", { workEffortId: "PWC", partyId: state.wendy, roleTypeId: "Programmer", statusId: "WeptAssigned" })
         for (const [name, more] of [["Whole", {}], ["Part", { parentWorkEffortId: "PWC-1" }], ["Before", {}], ["Same", {}], ["Same but bigger", {}],
             ["Its part", { parentWorkEffortId: "PWC-5" }], ["Same, every week", { estimatedCompletionDate: effectiveTime + dayMillis }],
-            ["Mirrored", { assignToPartyId: state.wendy }], ["Mirrored too", {}]]) task("PWC", name, more)
+            ["Mirrored", { assignToPartyId: state.wendy }], ["Mirrored too", { assignToPartyId: state.wendy }]]) task("PWC", name, more)
         task("PCZ", "Mirrored elsewhere")
         const link = (from, to, type) => call("create#mantle.work.effort.WorkEffortAssoc", { workEffortId: from, toWorkEffortId: to, workEffortAssocTypeEnumId: type })
         for (const blocker of ["PWC-3", "PCZ-1"]) link("PWC-1", blocker, "WeatDependsOn")
@@ -86,7 +86,7 @@ feature("a work item is not completed over open sub-items or blockers nor cancel
         assert(ec.factory.waitWorkerPoolEmpty(50), "The notices were not sent")
         login("john.doe")
         const notices = Array.from(ec.entity.find("moqui.security.user.NotificationMessage").condition("topic", "WorkItemChanged").list(),
-            (row) => ({ title: row.titleText, ...JSON.parse(row.messageJson) })).filter((row) => row.workEffortId === "PWC-8")
+            (row) => ({ title: row.titleText, ...JSON.parse(row.messageJson) })).filter((row) => [row, ...(row.itemList || [])].some((item) => item.workEffortId === "PWC-8"))
         return { complete, cancel, direct, byCommit, order, before, inOrder, completed, told, history, shipment, same: we("PWC-4"), bigger: we("PWC-5"),
             weekly: we("PWC-7"), mirrored, notices, twins: ["PWC-9", "PCZ-2"].map((id) => we(id).statusId) }
     },
@@ -114,9 +114,11 @@ feature("a work item is not completed over open sub-items or blockers nor cancel
         told.includes("PWC-7 Same, every week, a duplicate of PWC-1, stays open: it repeats")
         mirrored.completed == true
         twins == ["WeComplete", "WeInPlanning"]
-        // its assignee was told of the link and the person John added to it, but not of the link to a project she does not see
+        // its assignee, who has both ends of the link, was told of it once, and of the person John added, but not of the link to a
+        // project she does not see
         notices.length == 3
-        notices.filter((row) => row.authorName === "John Doe").map((row) => row.changeList.map((change) => change.text).join()).sort() == ["Added John Doe", "Added PWC-9 Mirrored too"]
+        notices.filter((row) => row.authorName === "John Doe" && row.itemCount === 1).map((row) => row.changeList.map((change) => change.text).join()) == ["Added John Doe"]
+        notices.filter((row) => row.itemCount === 2).map((row) => row.itemList.map((item) => item.summary).sort()) == [["Duplicated by: Added PWC-9 Mirrored too", "Duplicates: Added PWC-8 Mirrored"]]
         notices.find((row) => row.authorName == null).title.startsWith("PWC-8 Mirrored changed: Status")
         shipment == null
     },
