@@ -712,6 +712,11 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <service verb="check" noun="AllPartyDuplicates" transaction-timeout="3600" authenticate="anonymous-all">
+        <in-parameters>
+            <parameter name="semaphoreOf"><description>The service whose semaphore this runs under, renewed with each batch
+                (other/SemaphoreLease.js)</description></parameter>
+            <parameter name="leaseSeconds" type="Integer" default="600"/>
+        </in-parameters>
         <actions>
             <script><![CDATA[
                 const startTime = Date.now()
@@ -730,7 +735,9 @@ along with this software (see the LICENSE.md file). If not, see
                         .selectField("partyId").iterator()
                 // check in batches of parallel async calls; a party whose check fails is logged and the rest are checked
                 let failed = 0
+                const renew = ec.resource.script("component://mr-mantle/service/mantle/other/SemaphoreLease.js").renewer(semaphoreOf, leaseSeconds)
                 const checkBatch = (partyIdList) => {
+                    renew()
                     const futureList = []
                     for (const checkPartyId of partyIdList) {
                         // party may have already been checked since the original query (as the match of another party): the
