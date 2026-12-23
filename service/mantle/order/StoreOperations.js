@@ -1269,14 +1269,17 @@ function storeRequest(s, requestId) {
     if (!isCase || !ofStore() || teamOnlyIds([request]).length) unavailable("Case", requestId)
     return request
 }
-// get#StoreRequest (RequestDetail's Commerce branch): a case of the user's stores, read only, with its conversation (its
-// messages and internal notes, newest first); Customer Service works it.
+// get#StoreRequest (RequestDetail's Commerce branch): a case of the user's stores, read only, with its conversation: what was
+// said with the customer, newest first. Its internal notes and messages (RecordNotes.js external) are read in Customer
+// Service, which works it.
 function getStoreRequest(p) {
     const s = scope()
     const request = storeRequest(s, p.requestId)
     const row = requestRows([request.requestId])[0]
     const eventIds = rows("mantle.request.RequestCommEvent", {requestId: request.requestId}).map(r => r.communicationEventId)
+    const recordNotes = ec.resource.script("component://mr-mantle/service/mantle/record/RecordNotes.js")
     const events = rowsIn("mantle.party.communication.CommunicationEvent", "communicationEventId", eventIds)
+        .filter(recordNotes.external)
         .sort((a, b) => (ms(b.entryDate) ?? 0) - (ms(a.entryDate) ?? 0))
         .slice(0, limits.detail)
     const names = lib.partyNames(events.map(event => event.fromPartyId))
@@ -1284,11 +1287,7 @@ function getStoreRequest(p) {
         request: Object.assign(row, {description: request.description || ""}),
         conversation: events.map(event => ({
             communicationEventId: event.communicationEventId,
-            kindText:
-                event.communicationEventTypeId === "Comment"
-                    ? "Internal note"
-                    : enumText(event.contactMechTypeEnumId) || "Message",
-            note: event.communicationEventTypeId === "Comment",
+            kindText: enumText(event.contactMechTypeEnumId) || "Message",
             fromText: names[event.fromPartyId] || "",
             dateText: dateText(event.entryDate),
             subject: event.subject || "",
@@ -1296,8 +1295,8 @@ function getStoreRequest(p) {
         }))
     }
 }
-// add#StoreRequestNote: an internal note on a case of the user's stores (a Comment, never sent to the customer); the
-// case's other actions stay Customer Service's.
+// add#StoreRequestNote: an internal note on a case of the user's stores (a Comment, never sent to the customer) for the
+// people who work it in Customer Service, where it is read; the case's other actions stay Customer Service's.
 function addStoreRequestNote(p) {
     const s = scope()
     const request = storeRequest(s, p.requestId)

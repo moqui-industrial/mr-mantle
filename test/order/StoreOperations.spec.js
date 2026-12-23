@@ -31,6 +31,7 @@ const ids = {
     return1: prefix + "_R1",
     return2: prefix + "_R2",
     case1: prefix + "_K1",
+    message: prefix + "_K1_M",
     case2: prefix + "_K2",
     loose: prefix + "_K3",
     // in a restricted queue, whose team the operator joins
@@ -280,6 +281,15 @@ spec({
                 })
             }
             storeCase(ids.case1, {productStoreId: ids.storeA})
+            make("mantle.party.communication.CommunicationEvent", {
+                communicationEventId: ids.message,
+                communicationEventTypeId: "WebSite",
+                audienceEnumId: "RecExternal",
+                fromPartyId: ids.customer,
+                body: "Where is my order?",
+                entryDate: ec.user.nowTimestamp
+            })
+            make("mantle.request.RequestCommEvent", {requestId: ids.case1, communicationEventId: ids.message})
             storeCase(ids.case2)
             make("mantle.request.RequestRecord", {
                 requestId: ids.case2,
@@ -382,6 +392,7 @@ feature("carts, returns, cases and customers are the stores' own: abandoned and 
             looseCase: run(users.operator, O + "get#StoreRequest", {requestId: ids.loose}),
             teamCase: run(users.operator, O + "get#StoreRequest", {requestId: ids.teamCase}),
             note: run(users.operator, O + "add#StoreRequestNote", {requestId: ids.case1, body: "Customer asked about delivery"}),
+            noted: run(users.operator, O + "get#StoreRequest", {requestId: ids.case1}),
             customers: run(users.operator, O + "find#StoreCustomers", {}),
             staffCustomers: run(users.staff, O + "find#StoreCustomers", {}),
             customer: run(users.operator, O + "get#StoreCustomer", {customerPartyId: ids.customer}),
@@ -405,7 +416,10 @@ feature("carts, returns, cases and customers are the stores' own: abandoned and 
         code(r.staffCase) == "RECORD_UNAVAILABLE"
         code(r.looseCase) == "RECORD_UNAVAILABLE"
         code(r.note) == ""
-        list("mantle.request.RequestCommEvent", {requestId: ids.case1}).length == 1
+        // the note is on the case, for Customer Service; Commerce shows what was said with the customer
+        list("mantle.request.RequestCommEvent", {requestId: ids.case1}).length == 2
+        idsOf(r.noted.conversation, "communicationEventId") == [ids.message]
+        r.noted.conversation[0].body == "Where is my order?"
         idsOf(r.customers.customers, "partyId").sort() == [ids.customer, ids.customer2].sort()
         idsOf(r.staffCustomers.customers, "partyId") == [ids.customer]
         r.customer.customer.accountText == "Guest"

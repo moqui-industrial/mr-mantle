@@ -411,3 +411,9 @@ of an organization they do not work for, is now approved by the person's line ma
 (`mantle.work.TimesheetServices.get#TimesheetApprovers`). Before, only an administrator could approve it. Weeks already
 submitted are approved by the new rule. It needs the line in People (the employment's manager): a person with none still
 waits for an administrator.
+
+## A store's case without its internal notes (December 2026)
+
+`mantle.order.StoreOperationsServices.get#StoreRequest`, which Commerce's case page shows, answers the messages exchanged with
+the customer, no internal note or message of the case; its entries have no `note` any more.
+`add#StoreRequestNote` still writes an internal note, which Customer Service reads.
