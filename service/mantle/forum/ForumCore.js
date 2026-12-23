@@ -2253,21 +2253,23 @@ const ATTACHMENT_TYPES = [
     'application/pdf',
     'text/plain',
 ]
-// The names a browser runs, by extension, and those it shows as something other than text, by type (a .ts is TypeScript here,
-// not a video).
-const RUNS = /\.(?:x?html?|xht|shtml?|mht|mhtml|hta|svgz?|m?js)$/i
-const SHOWN = /^(?:application\/pdf|(?:image|audio|video|font)\/)/
+// The extensions a text file keeps: text and source code that a double click opens in an editor. Any other (.xml and .js, which a
+// browser runs, .bat, .vbs, .docx) gets .txt.
+const TEXT_NAMES =
+    /\.(?:txt|md|csv|tsv|log|sql|json|ya?ml|toml|ini|conf|patch|diff|css|sh|rs|tsx?|java|py|rb|go|c|h|cpp|hpp|cs|kt|swift)$/i
 const attachmentName = (name, type = null) => {
-    const kept = String(name || 'attachment')
-        .replace(/[^a-zA-Z0-9._ -]/g, '_')
-        .slice(0, 100)
-    const named = ec.resource.contentTypeOf(kept)
-    if (!type || named === type) return kept
-    // text keeps the name of any kind of text (.sql, .json, .xml, .patch, one with no extension)
+    // Windows drops trailing dots and spaces, so they do not hide an extension
+    const kept =
+        String(name || '')
+            .replace(/[^a-zA-Z0-9._ -]/g, '_')
+            .slice(0, 100)
+            .replace(/[. ]+$/, '') || 'attachment'
+    if (!type) return kept
+    // a text file with no extension keeps its name too (Dockerfile)
     if (
-        type === 'text/plain' &&
-        !RUNS.test(kept) &&
-        (!SHOWN.test(named || '') || /\.[cm]?ts$/i.test(kept))
+        type === 'text/plain'
+            ? TEXT_NAMES.test(kept) || !kept.includes('.')
+            : ec.resource.contentTypeOf(kept) === type
     )
         return kept
     // a name that says another type gets its own type's extension: a saved copy opens as what its bytes are
