@@ -70,14 +70,20 @@ function requirePersonShipPart(orderId, orderPartSeqId) {
         if (!lib.access.has(permission)) denied("PERMISSION_DENIED", permission + " is required")
 }
 // An order's file, as its notes: added by anyone who works for the order's organization, changed by who added it or by the
-// edit permission. A changed one is found by its own id, with its order.
-function requirePersonFile(orderId, orderContentId = null) {
+// edit permission. A changed one is found by its own id, with its order. given: the fields of the call, withFile: a new file with
+// them; one that shows what was sent or received is made and kept by the order's services (OrderFiles.js).
+function requirePersonFile(orderId, orderContentId = null, given = {}, withFile = false) {
     if (!lib.personCall()) return
-    if (blank(orderContentId)) return void inScope(orderId)
+    const files = ec.resource.script("component://mr-mantle/service/mantle/order/OrderFiles.js")
+    if (blank(orderContentId)) {
+        files.requireType(given.orderContentTypeEnumId)
+        return void inScope(orderId)
+    }
     const content = one("mantle.order.OrderContent", {orderContentId})
     if (!content || (!blank(orderId) && content.orderId !== String(orderId)))
         denied("RECORD_UNAVAILABLE", "File " + orderContentId + " is not available")
     inScope(content.orderId, null, content.userId !== ec.user.userId)
+    files.requireChange(content, given, withFile)
 }
 // Called after the order's own access check. Clones get independent event ids. A drop ship
 // copies only explicitly external notes to the supplier and never copies other correspondence.

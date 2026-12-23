@@ -4,7 +4,7 @@
 // (send#EmailDraft), recording the recipient's party and the content sent; the same operation key answers the first
 // result; a second resend is a second message of the same stored content, not a new render. The refusals: no permission,
 // the print's amounts without price read, a store order whose lines changed after placement, another organization's order and a missing one alike, a recipient that is not the customer's or its contact's, an order
-// not placed, no account to send from. Standalone: spec-local organizations, customer, contact, users, mail server and
+// not placed, no account to send from. The stored PDF stays as it was sent (OrderFiles.js). Standalone: spec-local organizations, customer, contact, users, mail server and
 // account; the mail capture keeps the sends. Run: ./moq test mr-mantle --spec OrderConfirmations
 const prefix = "OCF"
 const org = prefix + "_ORG",
@@ -304,6 +304,37 @@ feature("a retry answers the first send; a second resend to a contact is a secon
 
 // The OrderConfirmationSendFailed rule runs for every message whose send fails, as whoever sent it: a store's mail to a buyer
 // who holds no grant (an approval email sent as the signed-in buyer whose payment approved the order) keeps its failure
+feature("the stored confirmation is kept as it was sent, its description corrected, and other files are added and replaced", {
+    when() {
+        const O = "mantle.order.OrderServices."
+        const orderId = prefix + "_SO"
+        const orderContentTypeEnumId = "OctOrderConfirmation"
+        const stored = rows("mantle.order.OrderContent", {orderId, orderContentTypeEnumId})[0]
+        const {orderContentId} = stored
+        // a person's own call, by the order's administrator
+        const act = (service, parameters) => run("john.doe", service, parameters)
+        const errors = {
+            added: code(act(O + "create#OrderContent", {orderId, orderContentTypeEnumId, contentFile: uploadedFile("other.txt", "other")})),
+            replaced: code(act(O + "update#OrderContent", {orderContentId, contentFile: uploadedFile("other.txt", "other")})),
+            retyped: code(act(O + "update#OrderContent", {orderContentId, orderContentTypeEnumId: "OctOther"})),
+            removed: code(act("delete#mantle.order.OrderContent", {orderContentId}))
+        }
+        const described = act(O + "update#OrderContent", {orderContentId, description: "Sent on the day of the order"})
+        const note = act(O + "create#OrderContent", {orderId, orderContentTypeEnumId: "OctOther", contentFile: uploadedFile("note.txt", "first")})
+        const noteReplaced = act(O + "update#OrderContent", {orderContentId: note.orderContentId, contentFile: uploadedFile("note2.txt", "second")})
+        const after = one("mantle.order.OrderContent", {orderContentId})
+        return {errors, stored, described, note, noteReplaced, after, noteRow: one("mantle.order.OrderContent", {orderContentId: note.orderContentId})}
+    },
+    then({errors, stored, described, note, noteReplaced, after, noteRow}) {
+        errors.added == "CONTENT_TYPE_RESERVED"
+        [errors.replaced, errors.retyped, errors.removed].every(error => error == "CONTENT_KEPT")
+        described.error == "" && after.description == "Sent on the day of the order"
+        after.contentLocation == stored.contentLocation && after.contentHash == stored.contentHash && after.contentHash != null
+        note.error == "" && noteReplaced.error == ""
+        ec.resource.getLocationText(noteRow.contentLocation, false) == "second"
+    }
+})
+
 feature("a store email a user with no grant sends that fails keeps its failure on the message, not only a resend's", {
     when() {
         call("create#moqui.basic.email.EmailTemplate", {

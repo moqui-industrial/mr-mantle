@@ -35,9 +35,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="orderItemSeqId" type="id"/>
         <field name="partyId" type="id"><description>The Party the content is for</description></field>
         <field name="roleTypeId" type="id"/>
-        <field name="contentLocation" type="text-medium"/>
-        <field name="contentHash" type="text-medium"><description>SHA-256 of the file at contentLocation as it was stored, lowercase
-            hex (Order.eecas.xml OrderContentHash)</description></field>
+        <field name="contentLocation" type="text-medium" enable-audit-log="update"/>
+        <field name="contentHash" type="text-medium" enable-audit-log="update"><description>SHA-256 of the file at contentLocation as
+            it was stored, lowercase hex (Order.eecas.xml OrderContentHash)</description></field>
         <field name="description" type="text-long"/>
         <field name="contentDate" type="date-time" default="ec.user.nowTimestamp"/>
         <field name="viewedDate" type="date-time" enable-audit-log="true"/>

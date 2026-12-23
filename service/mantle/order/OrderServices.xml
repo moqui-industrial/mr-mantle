@@ -3784,8 +3784,9 @@ General Order Placement and eCommerce Usage
         </in-parameters>
         <out-parameters><parameter name="orderContentId"/></out-parameters>
         <actions>
-            <!-- a person's call: an order of the user's organizations (OrderNotes.js) -->
-            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonFile(orderId)</script>
+            <!-- a person's call: an order of the user's organizations, and a type no service of the order keeps for itself
+                (OrderNotes.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonFile(orderId, null, context)</script>
             <service-call name="create#mantle.order.OrderContent" in-map="context" out-map="context"/>
             <if condition="contentFile != null &amp;&amp; contentFile.size &gt; 0">
                 <service-call name="mantle.order.OrderServices.save#OrderContentFile" in-map="context"/></if>
@@ -3799,8 +3800,10 @@ General Order Placement and eCommerce Usage
             <parameter name="contentFile" type="FileItem"/>
         </in-parameters>
         <actions>
-            <!-- a person's call: a file of an order of the user's organizations, their own or with the edit permission (OrderNotes.js) -->
-            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonFile(null, orderContentId)</script>
+            <!-- a person's call: a file of an order of the user's organizations, their own or with the edit permission, and not one
+                kept as it was sent or received (OrderNotes.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonFile(null, orderContentId,
+                context, contentFile != null &amp;&amp; contentFile.size &gt; 0)</script>
             <if condition="contentFile != null &amp;&amp; contentFile.size &gt; 0">
                 <entity-find-one entity-name="mantle.order.OrderContent" value-field="orderContent"/>
                 <service-call name="mantle.order.OrderServices.save#OrderContentFile" out-map="context"
@@ -3818,8 +3821,8 @@ General Order Placement and eCommerce Usage
         </in-parameters>
         <out-parameters><parameter name="contentLocation"/><parameter name="contentHash"/></out-parameters>
         <actions>
-            <!-- a person's call: a file of an order of the user's organizations, their own or with the edit permission (OrderNotes.js) -->
-            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonFile(orderId, orderContentId)</script>
+            <!-- a person's call: as update#OrderContent's with a file (OrderNotes.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonFile(orderId, orderContentId, {}, true)</script>
             <set field="filename" from="contentFile.getName()"/>
             <if condition="ec.resource.isTextFilename(filename)"><then>
                 <set field="contentRoot" from="ec.factory.getConfValue('mantle@content-root') || 'dbresource://mantle/content'"/>
