@@ -1515,7 +1515,9 @@ along with this software (see the LICENSE.md file). If not, see
 
     <service verb="set" noun="PartyClassification">
         <description>Start a classification, ending the previous one of its type at the same instant.
-            Keep a scheduled successor. Repeating a set within the same period returns its ID.</description>
+            Keep a scheduled successor. Repeating a set within the same period returns its ID. A person's call needs the
+            right to change the party (PartyNotes.js requirePartyEdit; one's own needs CONTACT_ADMIN), here and in the
+            services below that remove, correct or end one.</description>
         <in-parameters>
             <parameter name="partyId" required="true"/>
             <parameter name="partyClassificationId" required="true"/>
@@ -1580,6 +1582,9 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="partyIdentificationId"/></out-parameters>
         <actions>
+            <!-- a person's call: the right to change the party (PartyNotes.js requirePartyEdit) -->
+            <script>if (ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall())
+                ec.resource.script('component://mr-mantle/service/mantle/party/PartyNotes.js').requirePartyEdit(partyId)</script>
             <entity-find-one entity-name="mantle.party.PartyIdentification" value-field="stored" for-update="true"/>
             <if condition="stored == null || stored.partyId != partyId">
                 <return error="true" message="RECORD_UNAVAILABLE: No such identification of this party"/></if>
@@ -1596,6 +1601,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="partyIdentificationId" required="true"/>
         </in-parameters>
         <actions>
+            <!-- a person's call: the right to change the party (PartyNotes.js requirePartyEdit) -->
+            <script>if (ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall())
+                ec.resource.script('component://mr-mantle/service/mantle/party/PartyNotes.js').requirePartyEdit(partyId)</script>
             <entity-find-one entity-name="mantle.party.PartyIdentification" value-field="stored" for-update="true"/>
             <if condition="stored == null || stored.partyId != partyId">
                 <return error="true" message="RECORD_UNAVAILABLE: No such identification of this party"/></if>

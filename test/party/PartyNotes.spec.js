@@ -100,6 +100,40 @@ feature("same-time notes have distinct IDs and exact links, and the audience mus
     }
 })
 
+feature("a customer's class and identification are set, corrected and ended by the holder of the customer's permission", {
+    when() {
+        const {call} = settle()
+        const current = () =>
+            ec.entity
+                .find("mantle.party.PartyClassificationAppl")
+                .condition("partyId", PARTY)
+                .conditionDate("fromDate", "thruDate", ec.user.nowTimestamp)
+                .useCache(false)
+                .list()
+                .map(row => row.partyClassificationId)
+        const {partyIdentificationId} = call("create#mantle.party.PartyIdentification", {
+            partyId: PARTY,
+            partyIdTypeEnumId: "PtidFein",
+            idValue: "11-1111111"
+        })
+        login(sales)
+        const {partyClassificationApplId} = call(P + "set#PartyClassification", {partyId: PARTY, partyClassificationId: "CustConsumer"})
+        const set = current()
+        call(P + "update#PartyIdentification", {partyId: PARTY, partyIdentificationId, idValue: "22-2222222"})
+        const idValue = rows("mantle.party.PartyIdentification", {partyIdentificationId})[0].idValue
+        login(directory)
+        call(P + "end#ClassificationPeriod", {partyId: PARTY, partyClassificationApplId})
+        call(P + "delete#PartyIdentification", {partyId: PARTY, partyIdentificationId})
+        return {set, idValue, ended: current(), left: rows("mantle.party.PartyIdentification", {partyIdentificationId}).length}
+    },
+    then({set, idValue, ended, left}) {
+        set == ["CustConsumer"]
+        idValue == "22-2222222"
+        ended.length == 0
+        left == 0
+    }
+})
+
 feature("a role is removed by its kind's permission; an internal organization's role is protected", {
     when() {
         login(sales)
