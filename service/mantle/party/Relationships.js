@@ -1,5 +1,6 @@
 // The relationships of two parties as a person makes and changes them (PartyServices create# and update#PartyRelationship):
-// Marble's party, customer and related party screens call these, and BOSS Commons asks staff() before it relates contacts.
+// Marble's party, customer and related party screens call these, and BOSS Commons asks staff() and mayGive() before it relates
+// contacts or ends or retitles a relationship of one.
 //
 // Some kinds say who belongs to an internal organization, and so what a person may read and do (get#PartyInternalOrgIds,
 // Identity.js, the organization filters). Each is written by the service that owns the decision:
@@ -59,10 +60,15 @@ function requireSeen(partyId) {
     if (hidden) denied("PARTY_UNAVAILABLE", "Party " + partyId + " not found")
     return party
 }
+// Whether the user may make, change and end a relationship of this kind: one no other service keeps, or a kept one with a
+// permission its service asks.
+const mayGive = relationshipTypeEnumId =>
+    !Object.hasOwn(keptKinds, relationshipTypeEnumId) || keptKinds[relationshipTypeEnumId].some(permission => access.has(permission))
+// The kinds the user may not give, for a form that offers the others.
+const withheldKinds = () => Object.keys(keptKinds).filter(kind => !mayGive(kind))
 function requireKind(relationshipTypeEnumId) {
-    const permissions = keptKinds[relationshipTypeEnumId]
-    if (permissions && !permissions.some(permission => access.has(permission)))
-        denied("PERMISSION_DENIED", "This kind of relationship needs " + permissions.join(" or "))
+    if (!mayGive(relationshipTypeEnumId))
+        denied("PERMISSION_DENIED", "This kind of relationship needs " + keptKinds[relationshipTypeEnumId].join(" or "))
 }
 // A service of IdentityServices as the caller, whose authorization says which organizations are theirs; its refusal is an error.
 function identity(name, parameters, otherwise) {
@@ -161,6 +167,8 @@ function update(p) {
 const entry = {create, update}
 ;({
     staff,
+    mayGive,
+    withheldKinds,
     execute: (op, parameters) => {
         if (!Object.hasOwn(entry, op)) throw new Error("Unknown party relationship operation " + op)
         return entry[op](parameters)
