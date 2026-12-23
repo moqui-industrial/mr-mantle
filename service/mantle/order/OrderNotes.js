@@ -15,6 +15,7 @@ const purchaseOrders = () => ec.resource.script("component://mr-mantle/service/m
 const orderBatch = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderBatch.js")
 const approvedOrders = () => ec.resource.script("component://mr-mantle/service/mantle/order/ApprovedOrders.js")
 const partyNotes = () => ec.resource.script("component://mr-mantle/service/mantle/party/PartyNotes.js")
+const partyContacts = () => ec.resource.script("component://mr-mantle/service/mantle/party/PartyContacts.js")
 const {one, rows, call, denied} = lib
 
 const ORDER = "mantle.order.OrderHeader"
@@ -49,12 +50,6 @@ function ownCart(orderId) {
 // organization (inScope), or of a customer's own cart
 function requirePersonEdit(orderId, orderPartSeqId = null) {
     if (lib.personCall() && !ownCart(orderId)) inScope(orderId, text(orderPartSeqId), true)
-}
-// A part added: the order's others as above, and the edit permission of the new part's own direction
-function requirePersonPart(p) {
-    if (!lib.personCall() || ownCart(p.orderId)) return
-    if (rows(PART, {orderId: p.orderId}).length) inScope(p.orderId, null, true)
-    orderBatch().requireEdit(p.orderId, [p])
 }
 // Stock reserved for a line or let go, and a part's shipment made: who edits the order, or who picks, packs, ships and moves
 // the stock of its organization
@@ -189,8 +184,9 @@ function partiesOf(parts) {
     }
     return parties
 }
-// Whether an address may be the parts' ship-to: a current address of their customer or ship-to party, of their facility (or
-// the facility named), or the replacement of the address they had (ContactMech.replacesContactMechId, a correction).
+// Whether an address (or a phone number) may be the parts' ship-to: a current one of their customer or ship-to party, of
+// their facility (or the facility named), or the replacement of the address they had (ContactMech.replacesContactMechId, a
+// correction).
 function addressAllowed(parts, contactMechId, replaces = null, facilityId = null) {
     for (const partyId of partiesOf(parts))
         if (rows("mantle.party.contact.PartyContactMech", {partyId, contactMechId}).some(row => lib.active(row))) return true
@@ -201,7 +197,44 @@ function addressAllowed(parts, contactMechId, replaces = null, facilityId = null
 }
 function requireAddress(parts, contactMechId, replaces = null, facilityId = null) {
     if (!addressAllowed(parts, contactMechId, replaces, facilityId))
-        denied("ADDRESS_UNAVAILABLE", "Address " + contactMechId + " is not of the order's customer, ship-to party or facility")
+        denied(
+            "ADDRESS_UNAVAILABLE",
+            "Address or phone " + contactMechId + " is not of the order's customer, ship-to party or facility"
+        )
+}
+// The ship-to address and phone a person gives a part (changed(field): the ones that differ from what it has): each as
+// requireAddress takes it, the phone also when the part's address, the one given or the one it has, names it.
+function requireShipTo(part, changes, changed, facilityId = null) {
+    const given = field => (changed(field) && !blank(changes[field]) ? String(changes[field]) : null)
+    const address = given("postalContactMechId")
+    const phone = given("telecomContactMechId")
+    if (address) requireAddress([part], address, null, facilityId)
+    if (phone && !partyContacts().namesPhone(address || part.postalContactMechId, phone))
+        requireAddress([part], phone, null, facilityId)
+}
+// Whether the facility is one of the user's organizations'.
+function ownFacility(facilityId) {
+    const scopes = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
+    const facility = blank(facilityId) ? null : one("mantle.facility.Facility", {facilityId: text(facilityId)})
+    return !!facility && !!scopes.ownsFacility(scopes.scope(), facility)
+}
+// A person's new part (create#OrderPart): the order's other parts in the user's organizations with the edit permission of
+// their direction, and the new part's own direction's; the address and phone given are of its customer, a party the user
+// reads, or of its facility, one of the user's, or those another part of the order has. Mantle's own callers beneath pass.
+function requirePersonPart(p) {
+    if (!lib.personCall()) return
+    const parts = rows(PART, {orderId: p.orderId})
+    if (parts.length) inScope(p.orderId, null, true)
+    orderBatch().requireEdit(p.orderId, [p])
+    if (blank(p.postalContactMechId) && blank(p.telecomContactMechId)) return
+    if (!blank(p.customerPartyId)) partyNotes().readable(p.customerPartyId)
+    const part = {
+        orderId: p.orderId,
+        orderPartSeqId: null,
+        customerPartyId: text(p.customerPartyId),
+        facilityId: ownFacility(p.facilityId) ? text(p.facilityId) : null
+    }
+    requireShipTo(part, p, field => !parts.some(row => row[field] === String(p[field])))
 }
 // A ship-to address on the order's parts: the part named, and each part that had replacesContactMechId (none given: each
 // with no address yet). A part named that is no longer editable is refused; one found by its old address keeps the address
@@ -250,9 +283,12 @@ function storePartAddress(p) {
     if (!partyId || !partiesOf(parts).has(partyId))
         denied("PARTY_UNAVAILABLE", "Party " + (partyId || "") + " is not the order's customer or ship-to party")
     // the shipping address and phone only, the address changed only when the parts ship to it now; anything else is the
-    // party's own (requirePartyEdit)
+    // party's own (requirePartyEdit; PartyContacts.requireOwn for the ids)
     const {contact, extras} = partyNotes().shipToContact(info, parts.map(part => part.postalContactMechId).filter(Boolean))
-    if (extras.length && lib.personCall()) partyNotes().requirePartyEdit(partyId)
+    if (extras.length && lib.personCall()) {
+        partyNotes().requirePartyEdit(partyId)
+        partyContacts().requireOwn(partyId, {...contact, postalContactMechId: null})
+    }
     const stored = call("mantle.party.ContactServices.store#PartyContactInfo", Object.assign(contact, {partyId}))
     if (!stored.postalContactMechId) return {orderPartSeqIds: []}
     const out = setPartAddress({
@@ -266,9 +302,9 @@ function storePartAddress(p) {
 // A person's change of an order part's fields (update#OrderPart, set#OrderBillingShippingInfo): the order's organization and
 // the edit permission of the part's direction, as it is and as it will be (a new seller or customer of the user's own
 // organizations only); a change of its ship-to (postalContactMechId, telecomContactMechId, facilityId) also a part still
-// editable, and an address of its parties or facility (requireAddress). The customer's own open part (a cart) is theirs to
-// set, but for its seller and customer. A payment method or account given is the customer's (requirePayer). changes holds
-// the fields given.
+// editable, and an address and phone of its parties or facility (requireShipTo). The customer's own open part (a cart) is
+// theirs to set, but for its seller and customer. A payment method or account given is the customer's (requirePayer).
+// changes holds the fields given.
 const SHIP_TO = ["postalContactMechId", "telecomContactMechId", "facilityId"]
 // What is not a term of the order: its computed total, the customer's reference (increment#OrderRevision) and what pays for it
 const NOT_TERMS = [
@@ -350,8 +386,7 @@ function requirePartChange(orderId, orderPartSeqId, changes) {
                 "PERMISSION_DENIED",
                 "The customer sets only the shipping and payment of order " + orderId + ", not " + refused.join(", ")
             )
-        if (changed("postalContactMechId") && !blank(changes.postalContactMechId))
-            requireAddress([found], String(changes.postalContactMechId))
+        requireShipTo(found, changes, changed)
         requirePayer(found, changes)
         return found
     }
@@ -396,14 +431,9 @@ function requirePartChange(orderId, orderPartSeqId, changes) {
     if (SHIP_TO.some(changed)) {
         if (closed(part)) denied("PART_NOT_EDITABLE", "Order part " + orderId + ":" + orderPartSeqId + " is " + part.statusId)
         // a facility of the user's organizations, as the facility checks take it
-        if (changed("facilityId") && !blank(changes.facilityId)) {
-            const scopes = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
-            const facility = one("mantle.facility.Facility", {facilityId: text(changes.facilityId)})
-            if (!facility || !scopes.ownsFacility(scopes.scope(), facility))
-                denied("FACILITY_UNAVAILABLE", "Facility " + changes.facilityId + " is not available")
-        }
-        if (changed("postalContactMechId") && !blank(changes.postalContactMechId))
-            requireAddress([next], String(changes.postalContactMechId), null, text(changes.facilityId))
+        if (changed("facilityId") && !blank(changes.facilityId) && !ownFacility(changes.facilityId))
+            denied("FACILITY_UNAVAILABLE", "Facility " + changes.facilityId + " is not available")
+        requireShipTo(next, changes, changed, text(changes.facilityId))
     }
     requirePayer(next, changes)
     return part

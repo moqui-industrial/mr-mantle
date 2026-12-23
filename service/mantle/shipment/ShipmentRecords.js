@@ -60,8 +60,8 @@ const facilityIdsOf = shipmentId =>
     segmentsOf(shipmentId)
         .flatMap(segment => [segment.originFacilityId, segment.destinationFacilityId])
         .filter(Boolean)
-// Whether an address may be the shipment's: a current address of its to or from party, of a facility of its route segments,
-// or the replacement of the address it had (ContactMech.replacesContactMechId, a correction).
+// Whether an address (or a phone number) may be the shipment's: a current one of its to or from party, of a facility of its
+// route segments, or the replacement of the address it had (ContactMech.replacesContactMechId, a correction).
 function addressAllowed(shipment, contactMechId, replaces = null, facilityIds = facilityIdsOf(shipment.shipmentId)) {
     for (const partyId of [shipment.toPartyId, shipment.fromPartyId].filter(Boolean))
         if (rows("mantle.party.contact.PartyContactMech", {partyId, contactMechId}).some(row => lib.active(row))) return true
@@ -71,7 +71,7 @@ function addressAllowed(shipment, contactMechId, replaces = null, facilityIds = 
 }
 function requireAddress(shipment, contactMechId, replaces = null) {
     if (!addressAllowed(shipment, contactMechId, replaces))
-        denied("ADDRESS_UNAVAILABLE", "Address " + contactMechId + " is not of the shipment's parties or facilities")
+        denied("ADDRESS_UNAVAILABLE", "Address or phone " + contactMechId + " is not of the shipment's parties or facilities")
 }
 // An address on the shipment's route segments: on each segment with replacesContactMechId on a side, that side; with
 // setOrigin or setDest, that side of the segment named and of each segment with no address on it yet (when nothing is
@@ -142,13 +142,17 @@ function storeAddress(p) {
     if (!partyId || ![shipment.toPartyId, shipment.fromPartyId].includes(partyId))
         denied("PARTY_UNAVAILABLE", "Party " + (partyId || "") + " is not the shipment's")
     // the shipping address and phone only, the address changed only when the shipment goes to or from it now; anything else
-    // is the party's own (requirePartyEdit)
+    // is the party's own (requirePartyEdit; PartyContacts.requireOwn for the ids)
     const partyNotes = ec.resource.script("component://mr-mantle/service/mantle/party/PartyNotes.js")
     const currentIds = segmentsOf(shipment.shipmentId)
         .flatMap(segment => [segment.originPostalContactMechId, segment.destPostalContactMechId])
         .filter(Boolean)
     const {contact, extras} = partyNotes.shipToContact(info, currentIds)
-    if (extras.length && lib.personCall()) partyNotes.requirePartyEdit(partyId)
+    if (extras.length && lib.personCall()) {
+        partyNotes.requirePartyEdit(partyId)
+        const {requireOwn} = ec.resource.script("component://mr-mantle/service/mantle/party/PartyContacts.js")
+        requireOwn(partyId, {...contact, postalContactMechId: null})
+    }
     const stored = call("mantle.party.ContactServices.store#PartyContactInfo", Object.assign(contact, {partyId}))
     if (!stored.postalContactMechId) return {shipmentRouteSegmentSeqIds: []}
     const out = setAddress({
@@ -178,9 +182,17 @@ const SEGMENT_ADDRESSES = [
     "originPostalContactMechId",
     "destPostalContactMechId",
     "originTelecomContactMechId",
-    "destTelecomContactMechId"
+    "destTelecomContactMechId",
+    "returnPostalContactMechId"
 ]
 const SEGMENT_FACILITIES = ["originFacilityId", "destinationFacilityId"]
+// Whether a phone given is named by the address of its side, the one given or the one the segment has
+function phoneOfAddress(field, p, segment = null) {
+    const addressField = field.replace("Telecom", "Postal")
+    if (addressField === field) return false
+    const {namesPhone} = ec.resource.script("component://mr-mantle/service/mantle/party/PartyContacts.js")
+    return namesPhone(p[addressField] ?? segment?.[addressField], p[field])
+}
 const internal = partyId => !blank(partyId) && !!one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
 // A from or to party given for a shipment: one the user reads (PartyNotes.readable: PARTY_UNAVAILABLE), whose addresses the
 // shipment may then take, and no internal organization but the user's
@@ -221,8 +233,8 @@ function requirePersonUpdate(p) {
         denied("SHIPMENT_SHIPPED", "Shipment " + shipment.shipmentId + " is " + shipment.statusId + "; its addresses stay")
     const userScope = posting.scope()
     for (const field of facilities) if (!blank(p[field])) posting.facility(userScope, String(p[field]))
-    for (const field of ["originPostalContactMechId", "destPostalContactMechId"])
-        if (addresses.includes(field) && !blank(p[field])) requireAddress(shipment, String(p[field]))
+    for (const field of addresses.filter(name => !blank(p[name])))
+        if (!phoneOfAddress(field, p, segment)) requireAddress(shipment, String(p[field]))
 }
 // create#Shipment's check for a person's call (Find Shipment's New, REST): one of the warehouse permissions; a new shipment in
 // Input; from or to a facility of the user's organizations, or with none one of those organizations as its from or to party
@@ -246,8 +258,8 @@ function requirePersonCreate(p) {
     if (!origin && !destination && !partyIds.some(internal))
         denied("FACILITY_REQUIRED", "Choose the facility the shipment leaves from or arrives at")
     const facilityIds = [origin?.facilityId, destination?.facilityId].filter(Boolean)
-    for (const field of [...SEGMENT_ADDRESSES, "returnPostalContactMechId"])
-        if (!blank(p[field]) && !addressAllowed(parties, String(p[field]), null, facilityIds))
+    for (const field of SEGMENT_ADDRESSES.filter(name => !blank(p[name])))
+        if (!phoneOfAddress(field, p) && !addressAllowed(parties, String(p[field]), null, facilityIds))
             denied("ADDRESS_UNAVAILABLE", "Address " + p[field] + " is not of the shipment's parties or facilities")
 }
 // The shipment for a person's call that changes it by hand, with the permission (or one of the list): of a facility of the

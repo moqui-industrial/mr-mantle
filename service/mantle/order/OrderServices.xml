@@ -189,7 +189,8 @@ General Order Placement and eCommerce Usage
             <parameter name="orderPartSeqId" required="true"/>
         </out-parameters>
         <actions>
-            <!-- a person's call: the order's organization and the edit permission of the order's and the new part's direction (OrderNotes.js) -->
+            <!-- a person's call: the order's organization, the edit permission of the order's and the new part's direction, and an
+                address and phone of the part's customer or facility (OrderNotes.js) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonPart(context)</script>
             <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()">
                 <script>ec.resource.script('component://mr-mantle/service/mantle/order/ApprovedOrders.js').requireChange(orderId)</script>

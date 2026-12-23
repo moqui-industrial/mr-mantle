@@ -1,0 +1,139 @@
+// Whose rates a person reads and changes in a person's call of RateServices create# and update#RateAmount and in Marble's Rates,
+// beside who may at all (ProjectBillingServices check#RateAccess and check#Money, EmploymentServices get#PayRateAccess). BOSS's
+// Rates (BillingServices find#RateRows, store#Rate, end#Rate) has the same rule in its own words.
+//
+// - A rate of a project or a task is one of a project or task the user sees.
+// - A client billing or worker pay rate of no project is an organization's whose time it applies to: one of the user's.
+//   One of no organization applies to every organization's time: all read it, and one who works in every internal organization,
+//   or administers every project, changes it.
+// - An employee's pay rate is their employer's payroll's: read and set with the payroll permissions by one who works at the
+//   employer (reachedEmployers, asked by get#PayRateAccess), on any project, and never one's own.
+// - A costing rate has its own rule (CostingRates.js).
+// A system administrator reads and changes every one; a Mantle service beneath and a call with authorization off pass.
+const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const {access, denied, find, one, personCall, rows} = lib
+const {blank, unique} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+
+const EFFORT = "mantle.work.effort.WorkEffort"
+const WORKER = "RaprVendor"
+const COST = "RaprCost"
+const restricted = ["WevRestricted", "WevConfidential"]
+const ask = (name, parameters = {}) => ec.service.sync().name(name).parameters(parameters).call() || {}
+const isInternal = partyId => !!one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
+const userOrgIds = () => Array.from(access.organizations().userOrgIds || [])
+
+// Of the employers, those whose employees' pay the user reaches with a payroll permission: the user's own organizations (every
+// one with people administrator access), and an outside company, whose people's rates are no payroll of ours.
+function reachedEmployers(partyIds) {
+    const ids = unique(partyIds)
+    if (!ids.length || access.systemAdmin() || access.areaAdmin("PEOPLE")) return new Set(ids)
+    const mine = userOrgIds()
+    return new Set(ids.filter(id => mine.includes(id) || !isInternal(id)))
+}
+
+// What the user works in, asked once for a rate or a list: the projects and tasks they see, and their organizations.
+function scopeOf() {
+    const seen = ask("mantle.work.ProjectServices.get#VisibleProjectInfo")
+    const ids = name => new Set(Array.from(seen[name] || []))
+    const mine = userOrgIds()
+    let everywhere = null
+    return {
+        all: !!seen.allProjects,
+        projectIds: ids("visibleProjectIds"),
+        managedIds: ids("managedProjectIds"),
+        restrictedIds: ids("restrictedItemIds"),
+        hiddenIds: ids("hiddenItemIds"),
+        orgIds: Array.from(seen.orgIds || []),
+        // whether the user works in every internal organization, so that a shared rate is no other's
+        everywhere: () =>
+            (everywhere ??=
+                !!seen.allProjects ||
+                rows("mantle.party.PartyRole", {roleTypeId: "OrgInternal"}).every(row => mine.includes(row.partyId)))
+    }
+}
+// Whether the user sees the project or the task a rate is of.
+function seesEffort(effort, scope) {
+    if (!effort || scope.hiddenIds.has(effort.workEffortId)) return false
+    if (scope.all) return true
+    if (effort.workEffortTypeEnumId === "WetProject") return scope.projectIds.has(effort.workEffortId)
+    if (effort.workEffortTypeEnumId !== "WetTask") return false
+    if (!effort.rootWorkEffortId)
+        return !!ask("mantle.work.TaskServices.get#TaskAccess", {
+            workEffortId: effort.workEffortId,
+            need: "check",
+            app: "projects"
+        }).visible
+    return (
+        scope.projectIds.has(effort.rootWorkEffortId) &&
+        (!restricted.includes(effort.visibilityEnumId) ||
+            scope.managedIds.has(effort.rootWorkEffortId) ||
+            scope.restrictedIds.has(effort.workEffortId))
+    )
+}
+// Whether the user reads the rate: of what it applies to.
+const reads = (rate, scope, effort) =>
+    rate.workEffortId
+        ? seesEffort(effort, scope)
+        : scope.all || !rate.organizationPartyId || scope.orgIds.includes(rate.organizationPartyId)
+
+const passes = () => ec.artifactExecution.authzDisabled() || !personCall() || access.systemAdmin()
+// A person's new rate, or their change of a stored one (changed), refused when it is not theirs. employeePay: the rate is an
+// employee's pay, which get#PayRateAccess has found the user may set.
+function requireRate(rate, {employeePay = false, changed = false} = {}) {
+    if (passes() || rate.ratePurposeEnumId === COST || (employeePay && changed)) return
+    const scope = scopeOf()
+    const effort = rate.workEffortId ? one(EFFORT, {workEffortId: rate.workEffortId}) : null
+    if (!reads(rate, scope, effort)) {
+        if (changed) denied("RECORD_UNAVAILABLE", "Rate " + rate.rateAmountId + " is not available")
+        if (rate.workEffortId) denied("RECORD_UNAVAILABLE", "Project or task " + rate.workEffortId + " is not available")
+        denied("ORGANIZATION_DENIED", "Organization " + rate.organizationPartyId + " is not available")
+    }
+    if (rate.workEffortId || rate.organizationPartyId || employeePay || scope.everywhere()) return
+    if (changed)
+        denied("PERMISSION_DENIED", "A rate shared by every organization is changed by one who works in every organization")
+    denied("ORGANIZATION_REQUIRED", "Choose the organization whose time the rate is for")
+}
+// The organization of a person's new rate of no project that names none: their only one.
+function defaultOrganization() {
+    if (passes()) return null
+    const {all, orgIds} = scopeOf()
+    return !all && orgIds.length === 1 ? orgIds[0] : null
+}
+
+// Of the rates (RateAmount rows), those the user reads, each a map with canChange. may: check#RateAccess's answer, by which the
+// caller has found the rates' purposes.
+function readable(rates, may) {
+    const list = Array.from(rates)
+    const isWorker = rate => rate.ratePurposeEnumId === WORKER && !!rate.partyId
+    const people = unique(list.filter(isWorker).map(rate => rate.partyId))
+    const pay = people.length ? ask("mantle.humanres.EmploymentServices.get#PayRateAccess", {partyIdList: people}) : {}
+    const [employees, hidden, locked] = ["employeePartyIds", "hiddenPartyIds", "lockedPartyIds"].map(
+        name => new Set(Array.from(pay[name] || []))
+    )
+    const costing = new Map()
+    if (list.some(rate => rate.ratePurposeEnumId === COST))
+        for (const row of Array.from(ask("mantle.humanres.RateServices.find#CostingRates", {showEnded: true}).rateList || []))
+            costing.set(row.rateAmountId, !!row.canChange)
+    const effortIds = unique(list.map(rate => rate.workEffortId).filter(id => !blank(id)))
+    const efforts = new Map()
+    if (effortIds.length)
+        for (const row of Array.from(find(EFFORT).condition("workEffortId", "in", effortIds).list()))
+            efforts.set(row.workEffortId, row)
+    const scope = scopeOf()
+    const me = ec.user.userAccount?.partyId
+    const canChange = rate => {
+        if (rate.ratePurposeEnumId === COST) return costing.get(rate.rateAmountId)
+        if (isWorker(rate) && employees.has(rate.partyId)) return !locked.has(rate.partyId) && rate.partyId !== me
+        return !!may.client && (!!rate.workEffortId || !!rate.organizationPartyId || scope.everywhere())
+    }
+    const shown = rate => {
+        if (rate.ratePurposeEnumId === COST) return costing.has(rate.rateAmountId)
+        const employeePay = isWorker(rate) && employees.has(rate.partyId)
+        if (employeePay && hidden.has(rate.partyId)) return false
+        // payroll without money reads the employees' pay, on any project, and no other rate
+        return may.payOnly ? employeePay : reads(rate, scope, efforts.get(rate.workEffortId))
+    }
+    return list.filter(shown).map(rate => Object.assign({}, rate.getMap ? rate.getMap() : rate, {canChange: canChange(rate)}))
+}
+
+;({reachedEmployers, requireRate, defaultOrganization, readable})
