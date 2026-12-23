@@ -1587,6 +1587,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <service verb="add" noun="TaskComment">
+        <description>A comment on a task by one who sees it (WorkAccess.js requireView; Mantle's own callers pass).</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="subject"/>
@@ -1595,6 +1596,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="communicationEventId"><description>The new comment (Chatter shows it at once)</description></parameter></out-parameters>
         <actions>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireView(workEffortId)"><return/></if>
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
             <if condition="ec.message.hasError()"><return/></if>
             <service-call name="create#mantle.party.communication.CommunicationEvent" out-map="context"

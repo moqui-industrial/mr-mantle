@@ -9,6 +9,7 @@ const dayMillis = 86400000
 const users = {}
 const parties = {}
 const made = {}
+const grants = ec.resource.script("component://mr-mantle/test/ServiceGrants.js")
 
 spec({
     stepwise: true,
@@ -301,6 +302,45 @@ feature("a task's comment is changed and deleted by its author, on its own task:
         after.subject == "Plan"
         removed == null
         left == null
+    }
+})
+
+// Rita: an employee not on the Work group project, who opens work items in an app of the spec's
+feature("a comment is added by one who sees the task, not by another who names its number", {
+    when() {
+        const ADD = "mantle.work.TaskServices.add#TaskComment"
+        const partyId = call("mantle.party.PartyServices.create#Person", {firstName: "Rita", lastName: "Access"}).partyId
+        parties.Rita = partyId
+        users.Rita = call("mantle.party.PartyServices.create#PartyUserAccount", {
+            partyId,
+            emailAddress: "wta.rita@example.com",
+            username: "wta.rita",
+            newPassword: "moqui1!!",
+            newPasswordVerify: "moqui1!!"
+        }).userId
+        call("create#mantle.party.PartyRelationship", {
+            relationshipTypeEnumId: "PrtEmployee",
+            fromPartyId: partyId,
+            fromRoleTypeId: "Employee",
+            toPartyId: "WTA_ORG",
+            toRoleTypeId: "OrgInternal",
+            fromDate: effectiveTime - dayMillis
+        })
+        grants.workItemScreen("WTAN_SCREEN")
+        grants.services("WTAN_SCREEN", [ADD])
+        for (const userId of [users.Rita, "EX_JOHN_DOE"])
+            call("create#moqui.security.UserGroupMember", {userGroupId: "WTAN_SCREEN", userId, fromDate: 0})
+        call("mantle.work.TaskServices.create#Task", {workEffortId: "WTAN1", workEffortName: "Rita's own", ownerPartyId: partyId})
+        const add = workEffortId => errorOfAs("wta.rita", ADD, {workEffortId, body: "Rita's words"})
+        const comments = id =>
+            ec.entity.find("mantle.work.effort.WorkEffortCommEvent").condition("workEffortId", id).disableAuthz().count()
+        return {hidden: add("WTAWG-1"), none: add("WTAN_NONE"), own: add("WTAN1"), left: [comments("WTAWG-1"), comments("WTAN1")]}
+    },
+    then({hidden, none, own, left}) {
+        hidden.includes("Task WTAWG-1 is not available")
+        none.includes("Task WTAN_NONE is not available")
+        own == null
+        left == [0, 1]
     }
 })
 

@@ -35,6 +35,22 @@ function requireChange(workEffortId) {
     }
     return !ec.message.hasError()
 }
+/* true when the user may see the task, by the projects rule or Commons' (get#TaskAccess), which a comment on it needs; else an
+ * error that does not say whether there is one is added and false is answered. A work effort of another kind and Mantle's own
+ * callers pass, as above. */
+function requireView(workEffortId) {
+    if (!workEffortId || systemCall()) return true
+    const row = ec.entity
+        .find("mantle.work.effort.WorkEffort")
+        .condition("workEffortId", String(workEffortId))
+        .disableAuthz()
+        .one()
+    if (row && row.workEffortTypeEnumId !== "WetTask") return true
+    const sees = app => quiet("mantle.work.TaskServices.get#TaskAccess", {workEffortId, need: "check", app}).visible
+    if (row && (sees("projects") || sees("commons"))) return true
+    ec.message.addError(ec.resource.expand("Task ${workEffortId} is not available", "", {workEffortId}))
+    return false
+}
 /* true when the user manages money (ProjectBillingServices.check#Money: TIME_ENTRY_RATE or ADMIN, never a client), for a
  * client billing rate or a contractor's worker rate (humanres.RateServices create#RateAmount, update#RateAmount; an employee's
  * pay rate is PAYROLL_EDIT's there); else an error is added and false is answered. Mantle's own callers pass, as above. */
@@ -203,4 +219,4 @@ function requireOtherKind(row) {
     ec.message.addError("PERMISSION_DENIED: You may not change event " + row.workEffortId)
     return false
 }
-;({requireChange, requireMoney, requireCreate, requirePartyAdd, managesUnprojected})
+;({requireChange, requireView, requireMoney, requireCreate, requirePartyAdd, managesUnprojected})
