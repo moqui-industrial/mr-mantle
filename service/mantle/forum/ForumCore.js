@@ -219,6 +219,11 @@ const active = (row) =>
 const grantActive = (g) => active(g) && !g.revokedDate
 const member = (siteId, partyId = me()) =>
     partyId ? one(S + 'PublicSiteParty', { siteId, partyId }) : null
+/* A party's membership of a site while it counts: active, in its dates and not suspended on the site; else null. */
+function joinedMember(siteId, partyId = me()) {
+    const m = member(siteId, partyId)
+    return active(m) && m.statusId === 'PspActive' && !sanctioned(siteId, partyId, null, 'suspend') ? m : null
+}
 // the operator of every site: PUBLIC_SITE_OPERATE (ADMIN's by seed), as Mantle's has() reads it
 const isOperator = () =>
     ec.resource.script('component://mr-mantle/service/mantle/Access.js').has('PUBLIC_SITE_OPERATE')
@@ -896,22 +901,16 @@ function refreshReviews(siteId, postId, targetRevision) {
                 claimExpireDate: null,
             })
 }
+/* Whether the caller is staff of the whole site: an owner, a moderator or the operator. */
+const isSiteStaff = (siteId) =>
+    isOperator() || ['PsroOwner', 'PsroModerator'].includes(joinedMember(siteId)?.roleEnumId)
 function staff(siteId, contactListId) {
     if (contactListId) {
         const a = category(contactListId, siteId)
         if (a.canModerate) return a
         fail('Unauthorized', 'Scoped moderator access required')
     }
-    const m = member(siteId)
-    if (
-        !isOperator() &&
-        !(
-            active(m) &&
-            m.statusId === 'PspActive' &&
-            !sanctioned(siteId, me(), null, 'suspend') &&
-            ['PsroOwner', 'PsroModerator'].includes(m.roleEnumId)
-        )
-    )
+    if (!isSiteStaff(siteId))
         fail('Unauthorized', 'Scoped moderator access required')
     return null
 }
@@ -2299,7 +2298,9 @@ function privateTopic(t) {
     active,
     grantActive,
     member,
+    joinedMember,
     isOperator,
+    isSiteStaff,
     site,
     revision,
     bump,
