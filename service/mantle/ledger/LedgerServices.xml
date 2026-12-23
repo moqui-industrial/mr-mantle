@@ -468,6 +468,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="acctgTransId"/>
         </out-parameters>
         <actions>
+            <!-- a person's call: an organization the user works for (PostingGuard.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/PostingGuard.js').requirePersonBooks(organizationPartyId)</script>
             <if condition="!amountUomId">
                 <service-call name="mantle.ledger.LedgerServices.find#PartyAcctgPreference" out-map="context" in-map="{organizationPartyId:organizationPartyId}"/>
                 <set field="amountUomId" from="partyAcctgPreference?.baseCurrencyUomId || 'USD'"/>
@@ -491,6 +493,10 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <actions>
             <entity-find-one entity-name="mantle.ledger.transaction.AcctgTrans" value-field="acctgTrans" for-update="true"/>
+            <!-- a person's call: a transaction of an organization the user works for, and given another only one of theirs -->
+            <script>const guard = ec.resource.script('component://mr-mantle/service/mantle/ledger/PostingGuard.js')
+                guard.requirePersonOrganization(acctgTransId)
+                if (organizationPartyId) guard.requirePersonBooks(organizationPartyId)</script>
             <if condition="acctgTrans.isPosted == 'Y'">
                 <return error="true" message="Cannot update transaction ${acctgTransId}, already posted."/>
             </if>
@@ -511,10 +517,14 @@ along with this software (see the LICENSE.md file). If not, see
                 <exclude field-name="reverseOfAcctgTransId"/>
                 <exclude field-name="isPosted"/>
                 <exclude field-name="postedDate"/>
+                <!-- a posted transaction stays in its organization's books -->
+                <exclude field-name="organizationPartyId"/>
             </auto-parameters>
         </in-parameters>
         <actions>
             <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/PostingGuard.js').requirePostedEdit('Editing a posted transaction')</script>
+            <!-- a person's call: a transaction of an organization the user works for, as move#AcctgTransEntry -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/PostingGuard.js').requirePersonOrganization(acctgTransId)</script>
             <service-call name="update#mantle.ledger.transaction.AcctgTrans" in-map="context" out-map="context"/>
         </actions>
     </service>
