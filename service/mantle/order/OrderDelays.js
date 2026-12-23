@@ -1,12 +1,12 @@
 // When a part of a sales order is late, and what holds it back, for the order record's alerts (OrderRecords.js).
 //
-// - Late: the day of the part's ship-by date, or of a line's required-by date, is over in the seller's time zone (TimeZones.js) and
-//   something due by then has not shipped. On the day itself nothing is late, nor is a part with neither date, a line that ships
-//   nothing (a service, a download), a draft, or a part that is completed, cancelled or rejected.
+// - Late: the day of the part's ship-by date, or of a line's required-by date, is over and something due by then has not shipped. The
+//   day is the reader's, as the order's dates are shown and entered in the user's time zone. On the day itself nothing is late, nor is
+//   a part with neither date, a line that ships nothing (a service, a download), a draft, or a part that is completed, cancelled or
+//   rejected.
 // - What holds it back is what the record shows its reader: a hold, a missing approval, the address, a payment, a shipment not sent yet
 //   and stock, first what the reader can do something about. Who may not see the payments is not told that nothing holds it back.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
 const {ms} = lib
 const {unique} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const L = value => ec.l10n.localize(value)
@@ -18,13 +18,13 @@ const sentStatuses = ["ShipShipped", "ShipDelivered"]
 const paymentKeys = ["paymentUnknown", "paymentHeld", "paymentDeclined", "paymentLapsed", "paymentChanged"]
 const namedCap = 3
 
-// The lines of a part that are late and the day they were due, or null when none is: {dueMs, zone, lines}.
+const dayOf = value => ec.l10n.format(new Date(value), "yyyy-MM-dd")
+// The lines of a part that are late and when they were due, or null when none is: {dueMs, lines}.
 function lateOf(facts, part, products) {
     if (!facts.order.placedDate || [facts.order.statusId, part.statusId].some(status => finishedStatuses.includes(status)))
         return null
-    const zone = zones.organizationZone(part.vendorPartyId)
-    const today = zones.dayIn(ms(ec.user.nowTimestamp), zone)
-    const over = date => !!date && zones.dayIn(ms(date), zone) < today
+    const today = dayOf(ms(ec.user.nowTimestamp))
+    const over = date => !!date && dayOf(ms(date)) < today
     const partOver = over(part.shipBeforeDate)
     const lines = Array.from(facts.lines.values()).filter(
         ({item, quantity, shipped, inLineUnit}) =>
@@ -39,7 +39,7 @@ function lateOf(facts, part, products) {
         .concat(part.shipBeforeDate)
         .filter(over)
         .map(ms)
-    return {dueMs: Math.min(...due), zone, lines}
+    return {dueMs: Math.min(...due), lines}
 }
 // What keeps the late lines of a part from shipping, {key, text, action and what it is about}, as the record shows it.
 function causesOf(record, part, lines) {
@@ -54,7 +54,7 @@ function causesOf(record, part, lines) {
             orderHoldReasonId: hold.orderHoldReasonId
         })
     if (!holds.length && [record.order.statusId, part.statusId].includes("OrderHold")) add("hold", L("on hold"))
-    if (record.approval.waiting)
+    if (part.statusId === "OrderPlaced")
         add("approval", L("waiting for approval"), {action: record.can.approve.allowed ? "approve" : null})
     const address = record.alerts.find(row => row.key === "address" && ofPart(row))
     if (address) alert("address", part.shipTo ? L("the address is not confirmed") : L("no ship-to address"), address)
@@ -103,7 +103,7 @@ function alertsOf(facts, record, products) {
         if (!late) return []
         const part = record.parts.find(row => row.orderPartSeqId === partOf.orderPartSeqId)
         const causes = causesOf(record, part, late.lines)
-        const dueText = ec.l10n.format(new Date(late.dueMs), "d MMM yyyy", null, late.zone)
+        const dueText = ec.l10n.format(new Date(late.dueMs), "d MMM yyyy")
         const said = [L("Late, due") + " " + dueText, unique(causes.map(row => row.text)).join("; ")].filter(Boolean).join(": ")
         const {key, text, ...first} = causes[0] || {}
         return [

@@ -1,7 +1,7 @@
-// The fixtures of the specs of a sales order's edits (SalesOrderEdits, SalesOrderPayments, SalesOrderParts), under the prefix each
-// gives: an organization that keeps its books, with a warehouse and two products at 7.00, 100 of each in stock (the first also
-// priced in another unit); two customers with addresses and a card; and the users who edit, propose, approve and read its orders,
-// or belong to another organization.
+// The fixtures of the specs of a sales order's edits and record (SalesOrderEdits, SalesOrderPayments, SalesOrderParts,
+// SalesOrderRecords), under the prefix each gives: an organization that keeps its books, with a warehouse and two products at 7.00,
+// 100 of each in stock (the first also priced in another unit); two customers with addresses and a card; and the users who edit,
+// propose, approve and read its orders, or belong to another organization.
 const S = "mantle.order.SalesOrderServices.",
     O = "mantle.order.OrderServices."
 const since = "2000-01-01T00:00:00Z"

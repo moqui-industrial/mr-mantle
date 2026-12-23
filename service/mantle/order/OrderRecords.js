@@ -577,6 +577,19 @@ function paidText(facts, audience) {
     return audience.payments && audience.amounts && captured.compare(0) > 0 ? moneyText(captured, facts.order.currencyUomId) : ""
 }
 
+// A change of the order as its other facts read: a quantity without the zeros it is stored with, a price with its currency's digits.
+function historyTexts({changedMs, fieldName, oldText, newText}, currencyUomId) {
+    const shown = value =>
+        value === ""
+            ? ""
+            : fieldName === "quantity"
+              ? quantityText(value)
+              : ["unitAmount", "calculatedUnitAmount"].includes(fieldName)
+                ? moneyText(value, currencyUomId)
+                : value
+    return {changedText: dateText(changedMs), oldText: shown(oldText), newText: shown(newText)}
+}
+
 // ===== alerts =====
 // What the page says above everything: {key, level (warning or info), text, action (a can key) and the record it is about}.
 function alertsOf(facts, record, audience) {
@@ -699,8 +712,8 @@ function alertsOf(facts, record, audience) {
 }
 
 // ===== other orders, the customer's email =====
-// The orders that may be this one entered twice: of the same outside customer with the same customer reference, the newest first and
-// at most duplicateCap of them, as a customer may write the same reference on every order.
+// The orders that may be this one entered twice: of the same seller and outside customer with the same customer reference, the newest
+// first and at most duplicateCap of them, as a customer may write the same reference on every order.
 function duplicatesOf(facts, audience) {
     const parts = facts.parts.filter(
         part => part.otherPartyOrderId && part.customerPartyId && !salesAccess.isInternal(part.customerPartyId)
@@ -708,13 +721,14 @@ function duplicatesOf(facts, audience) {
     if (!parts.length) return []
     const found = find("mantle.order.OrderHeaderAndPart", {})
         .condition("orderId", "!=", facts.orderId)
+        .condition("vendorPartyId", "in", unique(parts.map(part => part.vendorPartyId)))
         .condition("otherPartyOrderId", "in", unique(parts.map(part => part.otherPartyOrderId)))
         .condition("customerPartyId", "in", unique(parts.map(part => part.customerPartyId)))
         .orderBy("-entryDate")
         .limit(duplicateCap)
         .list()
     const same = row =>
-        parts.some(part => part.otherPartyOrderId === row.otherPartyOrderId && part.customerPartyId === row.customerPartyId)
+        parts.some(part => ["otherPartyOrderId", "customerPartyId", "vendorPartyId"].every(name => part[name] === row[name]))
     const orders = byId(Array.from(found).filter(same), "orderId")
     return Array.from(orders.values()).filter(row => audience.sees(row.orderId))
 }
@@ -737,8 +751,9 @@ function emailOf(facts) {
 }
 
 // ===== the record =====
-// The order's record for an audience whose own access check passed; with an orderItemSeqId that line's alone (lineRecord).
-function record(orderId, audienceOf, orderItemSeqId = null) {
+// The order's record for an audience whose own access check passed; with an orderItemSeqId that line's alone (lineRecord), and without
+// the approval's warnings (check#OrderPreApprove) where the reader does not show them (approvalWarnings false).
+function record(orderId, audienceOf, {orderItemSeqId = null, approvalWarnings = true} = {}) {
     const facts = orderFacts.factsOf(orderId)
     const {order, parts} = facts
     const salesScope = salesAccess.scope()
@@ -897,7 +912,7 @@ function record(orderId, audienceOf, orderItemSeqId = null) {
             waiting: order.statusId === "OrderPlaced" && gated,
             gateOn: gated,
             requirements,
-            warnings: waiting && audience.sales ? salesOrders.warningsOf(orderId) : []
+            warnings: approvalWarnings && waiting && audience.sales ? salesOrders.warningsOf(orderId) : []
         },
         payments: paymentRows(facts, audience, editor),
         shipments: facts.shipments.map(shipment => {
@@ -946,7 +961,7 @@ function record(orderId, audienceOf, orderItemSeqId = null) {
         history: quotes()
             .history(orderId, "salesOrder")
             .filter(row => (audience.trail && audience.amounts) || !priceFields.includes(row.fieldName))
-            .map(row => (audience.trail ? row : Object.assign(row, {reason: "", userName: ""}))),
+            .map(row => Object.assign(row, historyTexts(row, currencyUomId), audience.trail ? null : {reason: "", userName: ""})),
         can: {
             edit: can(editor, orderRefused),
             place: can(editor && draft, productLines.length ? null : because(L("Add a product first"))),
@@ -956,7 +971,8 @@ function record(orderId, audienceOf, orderItemSeqId = null) {
                     (salesScope.capabilities.orderApprove || (!gated && access.has("ORDER_APPROVE"))),
                 because(requirements.find(row => row.state !== "approved" && !row.canDecide)?.decideRefusal)
             ),
-            addPayment: can(editor, refusals.addPayment(facts)),
+            // unpaidAmount is what add#SalesOrderPayment compares, which its refusals tell an editor anyway
+            addPayment: can(editor, refusals.addPayment(facts), editor ? {unpaidAmount: String(remainingOf(facts))} : {}),
             promoCode: can(editor && !!order.productStoreId, refusals.promo(facts)),
             hold: can(types.length > 0, null, {types}),
             cancel: can(editor && !draft, refusals.cancel(facts)),
@@ -1140,10 +1156,14 @@ function audienceFor(orderId, audienceOf) {
         return null
     }
 }
-// The record behind an app's check, whole or with one line alone (orderItemSeqId).
-function read(orderId, audienceOf, orderItemSeqId = null) {
-    const audience = audienceFor(orderId, audienceOf)
-    return audience ? record(String(orderId), audience, text(orderItemSeqId)) : {orderFound: false}
+// The record behind an app's check, as define#OrderRecord's parameters ask for it: whole or with one line alone (orderItemSeqId).
+function read(p, audienceOf) {
+    const audience = audienceFor(p.orderId, audienceOf)
+    if (!audience) return {orderFound: false}
+    return record(String(p.orderId), audience, {
+        orderItemSeqId: text(p.orderItemSeqId),
+        approvalWarnings: p.approvalWarnings !== false
+    })
 }
 function appOf(p) {
     const app = p.appRoot || "Sales"
@@ -1151,7 +1171,7 @@ function appOf(p) {
     return audiences[app]
 }
 const operations = {
-    getOrderRecord: p => read(p.orderId, appOf(p), p.orderItemSeqId),
+    getOrderRecord: p => read(p, appOf(p)),
     getOrderPrint: p => printOf(p.orderId, appOf(p))
 }
 

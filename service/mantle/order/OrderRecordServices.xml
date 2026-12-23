@@ -26,6 +26,7 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="orderId" required="true"/>
             <parameter name="orderItemSeqId"/>
+            <parameter name="approvalWarnings" type="Boolean" default="true"><description>false leaves approval.warnings out, for a reader that does not show them</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="orderFound" type="Boolean"/>

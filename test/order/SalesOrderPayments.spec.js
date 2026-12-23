@@ -1,6 +1,7 @@
 // The payments and promotion codes of a sales order edited directly (mantle.order.SalesOrderServices, SalesOrderEdits.js): a payment
 // never more than the order's total, never authorized by an edit, a gateway that takes the money at once kept to PAYMENT_EDIT; a store
-// order's promotion code. PaymentAnswers has a payment its gateway has not answered, SalesOrderParts the order's parts and its record.
+// order's promotion code. PaymentAnswers has a payment its gateway has not answered, SalesOrderParts the order's parts, SalesOrderRecords
+// its record.
 // Standalone: SalesOrderEditFixtures.
 // Run: ./moq test mr-mantle --spec SalesOrderPayments
 const lib = ec.resource.script("component://mr-mantle/test/order/SalesOrderEditFixtures.js")
