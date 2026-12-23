@@ -631,7 +631,8 @@ along with this software (see the LICENSE.md file). If not, see
             Needs view permission. The book's current members the user may see, by name, organization, email or phone
             (text), group and favorite, a page at a time: the names, the organization and title (a person's current
             PrtContact or PrtEmployee relationship), the primary email (EmailPrimary first) and phone (PhonePrimary, then
-            PhoneMobile, first), the groups of this book, isFavorite and isPersonal.
+            PhoneMobile, first), the groups of this book, isFavorite and isPersonal. An employee's private contacts
+            (PersonPrivacy.js) are neither searched nor shown but for themselves and HR.
         </description>
         <in-parameters>
             <parameter name="contactBookId" required="true"/>
@@ -679,6 +680,8 @@ along with this software (see the LICENSE.md file). If not, see
                 onlyIds.push(Array.from(ec.entity.find('mantle.party.contact.ContactBookGroupParty').condition('contactBookGroupId', contactBookGroupId)
                         .selectField('partyId').list()).map((row) => row.partyId))
             }
+            // an employee's private contacts are neither matched nor shown to who may not see them (PersonPrivacy.js)
+            const personPrivacy = ec.resource.script('component://mr-mantle/service/mantle/party/PersonPrivacy.js')
             const words = text ? String(text).trim() : ''
             if (words) {
                 // the members matching by name, or by a current email or phone (one view row per contact mechanism)
@@ -686,9 +689,15 @@ along with this software (see the LICENSE.md file). If not, see
                 const currentPcm = cf.makeConditionDate('pcmFromDate', 'pcmThruDate', null)
                 const textConditions = ['firstName', 'lastName', 'nickname', 'organizationName', 'pseudoId'].map((field) => like(field, words))
                 textConditions.push(cf.makeCondition([cf.makeCondition('contactMechTypeEnumId', 'equals', 'CmtEmailAddress'),
-                    like('infoString', words), currentPcm], 'and'))
+                    like('infoString', words), currentPcm].concat(personPrivacy.searchLimits((find) =>
+                        find.condition(like('emailAddress', words)).condition('contactMechTypeEnumId', 'CmtEmailAddress'),
+                        'contactMechPurposeId')), 'and'))
                 const digits = words.replace(/\D/g, '')
-                if (digits.length >= 3) textConditions.push(cf.makeCondition([like('contactNumber', digits.length > 4 ? digits.slice(-4) : digits), currentPcm], 'and'))
+                if (digits.length >= 3) {
+                    const lastDigits = like('contactNumber', digits.length > 4 ? digits.slice(-4) : digits)
+                    textConditions.push(cf.makeCondition([lastDigits, currentPcm].concat(
+                            personPrivacy.searchLimits((find) => find.condition(lastDigits), 'contactMechPurposeId')), 'and'))
+                }
                 let textFind = ec.entity.find('mantle.party.contact.FindContactBookPartyView').distinct(true).selectField('partyId')
                 for (const condition of memberConditions) textFind = textFind.condition(condition)
                 textFind = textFind.condition(cf.makeCondition(textConditions, 'or'))
@@ -701,13 +710,14 @@ along with this software (see the LICENSE.md file). If not, see
                     nameFind = nameFind.condition(cf.makeCondition(['firstName', 'lastName', 'nickname', 'organizationName', 'pseudoId']
                             .map((field) => like(field, words)), 'or'))
                     for (const row of nameFind.list()) byName.add(row.partyId)
+                    const matchedPrivacy = personPrivacy.contactPrivacy(matched)
                     matched = matched.filter((id) => {
                         if (byName.has(id)) return true
-                        const emailHit = ec.entity.find('mantle.party.contact.PartyContactMechInfo').condition('partyId', id)
+                        const emailHit = matchedPrivacy.shown(ec.entity.find('mantle.party.contact.PartyContactMechInfo').condition('partyId', id)
                                 .condition('contactMechTypeEnumId', 'CmtEmailAddress').condition(cf.makeConditionDate('fromDate', 'thruDate', null))
-                                .condition(like('infoString', words)).count() > 0
+                                .condition(like('infoString', words)).list()).length > 0
                         if (emailHit) return true
-                        return Array.from(ec.entity.find('mantle.party.contact.PartyContactMechTelecomNumber').condition('partyId', id)
+                        return matchedPrivacy.shown(ec.entity.find('mantle.party.contact.PartyContactMechTelecomNumber').condition('partyId', id)
                                 .condition(cf.makeConditionDate('fromDate', 'thruDate', null)).list())
                                 .some((tn) => `${tn.countryCode || ''}${tn.areaCode || ''}${tn.contactNumber || ''}`.replace(/\D/g, '').includes(digits))
                     })
@@ -737,10 +747,11 @@ along with this software (see the LICENSE.md file). If not, see
                 return map
             }
             const rank = (order, purposeId) => { const index = order.indexOf(purposeId); return index < 0 ? order.length : index }
-            const emails = byParty(Array.from(ec.entity.find('mantle.party.contact.PartyContactMechInfo').condition(cf.makeCondition('partyId', 'in', ids))
+            const privacy = personPrivacy.contactPrivacy(ids)
+            const emails = byParty(privacy.shown(ec.entity.find('mantle.party.contact.PartyContactMechInfo').condition(cf.makeCondition('partyId', 'in', ids))
                     .condition('contactMechTypeEnumId', 'CmtEmailAddress').condition(cf.makeConditionDate('fromDate', 'thruDate', null))
                     .orderBy('fromDate').list()).map((row) => row.getMap()))
-            const phones = byParty(Array.from(ec.entity.find('mantle.party.contact.PartyContactMechTelecomNumber').condition(cf.makeCondition('partyId', 'in', ids))
+            const phones = byParty(privacy.shown(ec.entity.find('mantle.party.contact.PartyContactMechTelecomNumber').condition(cf.makeCondition('partyId', 'in', ids))
                     .condition(cf.makeConditionDate('fromDate', 'thruDate', null)).orderBy('fromDate').list()).map((row) => row.getMap()))
             const groups = new Map(Array.from(ec.entity.find('mantle.party.contact.ContactBookGroup').condition('contactBookId', contactBookId)
                     .orderBy('sequenceNum,groupName').list()).map((group) => [group.contactBookGroupId, group.getMap()]))
@@ -910,7 +921,10 @@ along with this software (see the LICENSE.md file). If not, see
                     const fields = party.partyTypeEnumId === 'PtyOrganization' ? ['organizationName']
                             : ['firstName', 'middleName', 'lastName', 'personalTitle', 'suffix', 'nickname', 'birthDate']
                     let detailChanged = false
-                    for (const field of fields) if (detail.get(field) == null && text(c[field])) { detail.set(field, text(c[field])); detailChanged = true }
+                    // an employee's birth date is theirs and HR's to fill (PersonPrivacy.js)
+                    const {privateFields, contactPrivacy} = ec.resource.script('component://mr-mantle/service/mantle/party/PersonPrivacy.js')
+                    const writable = contactPrivacy([partyId]).limits(partyId) ? fields.filter((field) => !privateFields.includes(field)) : fields
+                    for (const field of writable) if (detail.get(field) == null && text(c[field])) { detail.set(field, text(c[field])); detailChanged = true }
                     if (detailChanged) { detail.update(); changed = true }
                 }
             } else {
@@ -1475,7 +1489,8 @@ along with this software (see the LICENSE.md file). If not, see
             email:address on a current email contact mechanism, any case; user:userId, the party of that user account), at
             most 100. Each: {contactRef (partyId), name, url (none: the app that shows contacts names its own page),
             addressList: the user account whose party it is (always kept), then its current email addresses and telecom
-            numbers in E.164, at most 10 together}. The current user's; another user's only with authorization disabled, as the
+            numbers in E.164, at most 10 together}. An employee's private contacts (PersonPrivacy.js) match nobody and are
+            left out, but for themselves and HR. The current user's; another user's only with authorization disabled, as the
             framework calls the hook.
         </description>
         <in-parameters>
@@ -1514,7 +1529,8 @@ along with this software (see the LICENSE.md file). If not, see
                     return (ec.service.sync().name('org.moqui.call.CallHandlingServices.normalize#PhoneNumber').parameter('phoneNumber', local).call() || {}).number || null
                 } finally { ec.message.clearErrors(); ec.message.popErrors() }
             }
-            const candidates = new Set()
+            // the matched contacts of the numbers and mail addresses, and the parties of the user accounts
+            const matches = [], candidates = new Set()
             // the parties of the numbers, in one query; Mantle keeps no number in E.164, so each is matched on the ways it is
             // stored, then checked whole. A North American number (+1, ten digits) by its area code and its local number as
             // written 1234567, 123-4567, 123 4567 or 123.4567 (the area and number index), or the ten digits in contactNumber
@@ -1537,7 +1553,7 @@ along with this software (see the LICENSE.md file). If not, see
             for (const conditions of [exact, loose]) {
                 if (!conditions.length) continue
                 for (const row of ec.entity.find('mantle.party.contact.PartyContactMechTelecomNumber').condition(cf.makeCondition(conditions, 'or'))
-                        .condition(cf.makeConditionDate('fromDate', 'thruDate', now)).limit(60 * tels.length).list()) if (wanted.has(e164(row))) candidates.add(row.partyId)
+                        .condition(cf.makeConditionDate('fromDate', 'thruDate', now)).limit(60 * tels.length).list()) if (wanted.has(e164(row))) matches.push({partyId: row.partyId, contactMechPurposeId: row.contactMechPurposeId})
             }
             // the parties of each email address, any case
             for (const chunk of chunks(emails, 100)) {
@@ -1546,12 +1562,18 @@ along with this software (see the LICENSE.md file). If not, see
                         .selectField('contactMechId').list()).map((mech) => mech.contactMechId)
                 for (const part of chunks(mechs, 200)) {
                     for (const pcm of ec.entity.find('mantle.party.contact.PartyContactMech').condition('contactMechId', 'in', part)
-                            .condition(cf.makeConditionDate('fromDate', 'thruDate', now)).selectField('partyId').list()) candidates.add(pcm.partyId)
+                            .condition(cf.makeConditionDate('fromDate', 'thruDate', now)).selectField('partyId,contactMechPurposeId').list())
+                        matches.push({partyId: pcm.partyId, contactMechPurposeId: pcm.contactMechPurposeId})
                 }
             }
             // the party of each user account
             if (users.length) for (const account of ec.entity.find('moqui.security.UserAccount').condition('userId', 'in', users)
                     .selectField('userId,partyId').list()) if (account.partyId) candidates.add(account.partyId)
+            // an employee's private contacts are neither matched nor answered but for themselves and HR (PersonPrivacy.js), asked for
+            // the user of the call
+            const privacy = ec.resource.script('component://mr-mantle/service/mantle/party/PersonPrivacy.js')
+                    .contactPrivacy(matches.map((row) => row.partyId).concat(Array.from(candidates)), userId)
+            for (const row of privacy.shown(matches)) candidates.add(row.partyId)
             if (!candidates.size) return
             // A hook may run on behalf of a different account only after the explicit caller check above.
             const visibleCall = ec.service.sync().name('mantle.party.ContactBookServices.filter#VisibleContacts')
@@ -1566,14 +1588,14 @@ along with this software (see the LICENSE.md file). If not, see
                     .selectField('userId,partyId,disabled').orderBy('userId').list()) {
                 if (account.disabled !== 'Y' && !addressesOf.get(account.partyId).some((key) => key.startsWith('user:'))) add(account.partyId, 'user:' + account.userId)
             }
-            for (const row of ec.entity.find('mantle.party.contact.PartyContactMechInfo').condition('partyId', 'in', visible)
+            for (const row of privacy.shown(ec.entity.find('mantle.party.contact.PartyContactMechInfo').condition('partyId', 'in', visible)
                     .condition('contactMechTypeEnumId', 'CmtEmailAddress').condition(cf.makeConditionDate('fromDate', 'thruDate', now))
-                    .selectField('partyId,infoString').list()) {
+                    .selectField('partyId,contactMechPurposeId,infoString').list())) {
                 const address = String(row.infoString || '').trim().toLowerCase()
                 if (address.includes('@')) add(row.partyId, 'email:' + address)
             }
-            for (const row of ec.entity.find('mantle.party.contact.PartyContactMechTelecomNumber').condition('partyId', 'in', visible)
-                    .condition(cf.makeConditionDate('fromDate', 'thruDate', now)).list()) {
+            for (const row of privacy.shown(ec.entity.find('mantle.party.contact.PartyContactMechTelecomNumber').condition('partyId', 'in', visible)
+                    .condition(cf.makeConditionDate('fromDate', 'thruDate', now)).list())) {
                 const number = e164(row)
                 if (number && /^\+[0-9]{5,15}$/.test(number)) add(row.partyId, 'tel:' + number)
             }

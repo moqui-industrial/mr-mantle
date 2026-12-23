@@ -2398,6 +2398,11 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="assetIssuanceId"/></out-parameters>
         <actions>
+            <!-- a person's call: STOCK_ISSUE, an asset and work of the user's organizations (StockScope.js), and no fields of the
+                issuance, which Mantle's production and maintenance services give -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/product/StockScope.js').requirePersonIssue({assetId, workEffortId})</script>
+            <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()">
+                <set field="issuanceFields" from="null"/></if>
             <if condition="asset == null">
                 <entity-find-one entity-name="mantle.product.asset.Asset" value-field="asset" for-update="true">
                     <field-map field-name="assetId"/></entity-find-one>
@@ -2506,12 +2511,15 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="assetIdList" type="List"><parameter name="assetId"/></parameter></out-parameters>
         <actions>
+            <!-- a person's call: STOCK_ISSUE, a facility and work of the user's organizations (StockScope.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/product/StockScope.js').requirePersonIssue({facilityId, workEffortId})</script>
             <entity-find entity-name="mantle.product.asset.Asset" list="assetList">
                 <econdition field-name="productId"/><econdition field-name="facilityId"/>
                 <econdition field-name="availableToPromiseTotal" operator="greater" from="0"/>
                 <econdition field-name="statusId" value="AstAvailable"/>
                 <order-by field-name="receivedDate"/>
             </entity-find>
+            <set field="assetList" from="ec.resource.script('component://mr-mantle/service/mantle/product/StockScope.js').issuable(assetList)"/>
             <set field="assetIdList" from="[]"/>
             <set field="remainingQuantity" from="quantity"/>
             <iterate list="assetList" entry="asset">

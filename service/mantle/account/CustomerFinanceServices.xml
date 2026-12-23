@@ -127,7 +127,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="get" noun="CustomerFinance" transaction="cache" allow-remote="false">
         <description>A customer's finance with an organization for a finance reader (ACCOUNTING_VIEW, ACCOUNTING_ADMIN or
-            RECEIVABLE_VIEW): contacts (get#PartyContactInfoList), the billing addresses invoices go to (sendTo), orders,
+            RECEIVABLE_VIEW): contacts (get#PartyContactInfoList, without an employee's private ones: PersonPrivacy.js), the billing addresses invoices go to (sendTo), orders,
             receivables (find#Receivables), payments, agreements and, by currency, the open balance with its aging by due
             date (get#ReceivableStatementInfo), the amount billed this year and the last payment. Payment methods (masked)
             only for treasury (BANK_RECONCILE and PAYMENT_EDIT), identifications for RECEIVABLE_EDIT (masked to their last four
@@ -184,6 +184,8 @@ along with this software (see the LICENSE.md file). If not, see
                     contactMechId:info.emailContactMechId, contactMechPurposeId:info.emailContactMechPurposeId,
                     contactMechTypeEnumId:'CmtEmailAddress', purposeDescription:info.emailContactMechPurpose?.description,
                     infoString:info.emailAddress})))"/>
+            <set field="contactPrivacy" from="ec.resource.script('component://mr-mantle/service/mantle/party/PersonPrivacy.js').contactPrivacy([customerPartyId])"/>
+            <set field="contacts" from="contacts.filter((row) =&gt; !contactPrivacy.hides(customerPartyId, row.contactMechPurposeId))"/>
             <set field="sendTo" from="Array.from(new Set(contacts.filter((row) => row.contactMechPurposeId == 'EmailBilling')
                 .map((row) => row.infoString).filter((address) => address))).join(', ')"/>
 
