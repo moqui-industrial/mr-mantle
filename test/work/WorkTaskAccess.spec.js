@@ -265,6 +265,45 @@ feature("a project's parties are changed by its managers; a task's dependencies 
     }
 })
 
+feature("a task's comment is changed and deleted by its author, on its own task: another who may change the task does neither", {
+    when() {
+        const T = "mantle.work.TaskServices."
+        const EVENT = "mantle.party.communication.CommunicationEvent"
+        const comment = as("wta.mia", () =>
+            call(T + "add#TaskComment", {workEffortId: "WTAWG-1", subject: "Plan", body: "Mia's words"})
+        ).communicationEventId
+        const row = () => ec.entity.find(EVENT).condition("communicationEventId", comment).one()
+        const change = (username, workEffortId, communicationEventId) =>
+            errorOfAs(username, T + "update#TaskComment", {workEffortId, communicationEventId, body: "Other words"})
+        const remove = (username, workEffortId, communicationEventId) =>
+            errorOfAs(username, T + "delete#TaskComment", {workEffortId, communicationEventId})
+        const refused = [change, remove].map(write => [
+            write("wta.nate", "WTAWG-1", comment),
+            write("wta.mia", "WTAWG-2", comment),
+            write("wta.mia", "WTAWG-1", "WTA_NONE")
+        ])
+        const kept = row()
+        const changed = change("wta.mia", "WTAWG-1", comment)
+        const after = row()
+        return {refused, comment, kept, changed, after, removed: remove("wta.mia", "WTAWG-1", comment), left: row()}
+    },
+    then({refused, comment, kept, changed, after, removed, left}) {
+        refused[0][0].includes("You may change only your own notes")
+        refused[1][0].includes("You may delete only your own notes")
+        refused[0][1].includes(`Note ${comment} not found`)
+        refused[1][1].includes(`Note ${comment} not found`)
+        refused[0][2].includes("Note WTA_NONE not found")
+        refused[1][2].includes("Note WTA_NONE not found")
+        kept.body == "Mia's words"
+        kept.fromPartyId == parties.Mia
+        changed == null
+        after.body == "Other words"
+        after.subject == "Plan"
+        removed == null
+        left == null
+    }
+})
+
 feature("a task's labels and repeat rule by one who may change the task (add#, remove#TaskLabel, set#TaskRecurrence)", {
     when() {
         const label = call("mantle.work.TaskServices.create#Label", {description: "WTA urgent"}).workEffortCategoryId

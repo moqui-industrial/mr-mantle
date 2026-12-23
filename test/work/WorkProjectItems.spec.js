@@ -71,7 +71,7 @@ feature("a closed project refuses manual task and planning changes while complet
             labelDelete: errorOf(`${TASK}.delete#Label`, {workEffortCategoryId: "PWCLOSED_LBL"}),
             labelMerge: errorOf(`${TASK}.merge#Labels`, {fromCategoryId: "PWCLOSED_LBL", intoCategoryId: "PWCLOSED_NEW"}),
             assignment: errorOf("mantle.work.WorkEffortServices.add#WorkEffortParty", {workEffortId: closedTask, partyId: "ORG_ZIZI_JD", roleTypeId: "Assignee"}),
-            comment: errorOf(`${TASK}.update#TaskComment`, {workEffortId: openTask, communicationEventId: commentId, body: "Refused note edit"}),
+            comment: errorOf(`${TASK}.update#TaskComment`, {workEffortId: closedTask, communicationEventId: commentId, body: "Refused note edit"}),
             legacyMilestone: errorOf(`${TASK}.set#TaskMilestone`, {workEffortId: openTask, milestoneWorkEffortId: closedMilestone}),
             create: errorOf(`${TASK}.create#Task`, {workEffortId: "PWCLOSED-NEW", rootWorkEffortId: closedId, workEffortName: "Refused new task"}),
             targetMove: errorOf(`${TASK}.update#Task`, {workEffortId: openTask, rootWorkEffortId: closedId}),

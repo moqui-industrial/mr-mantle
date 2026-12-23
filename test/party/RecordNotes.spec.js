@@ -385,6 +385,8 @@ feature("a private note of a task is its author's and those with the right to re
         const asked = (communicationEventId) => authorized("rn.mia", () => [
             errorOf(`${COMM}.update#RecordNote`, Object.assign({ communicationEventId, body: "Mine now" }, task)),
             errorOf(`${COMM}.delete#RecordNote`, Object.assign({ communicationEventId }, task)),
+            errorOf("mantle.work.TaskServices.update#TaskComment", { workEffortId: task.recordId, communicationEventId, body: "Mine now" }),
+            errorOf("mantle.work.TaskServices.delete#TaskComment", { workEffortId: task.recordId, communicationEventId }),
             errorOf(`${COMM}.log#RecordNote`, Object.assign({ body: "An answer", parentCommEventId: communicationEventId }, task)),
             errorOf(`${COMM}.reply#CommunicationEvent`, { parentCommEventId: communicationEventId, body: "An answer" }),
             errorOf(`${COMM}.link#CommunicationEventRecord`, Object.assign({ communicationEventId }, task)),

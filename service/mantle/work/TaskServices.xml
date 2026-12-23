@@ -1573,33 +1573,36 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="update" noun="TaskComment">
+        <description>Changes a comment of the task, by the rule of every record's notes
+            (mantle.party.CommunicationServices.update#RecordNote): its author changes it, and one that is not on this task is not
+            found. An empty subject stays as it is.</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="communicationEventId" required="true"/>
             <parameter name="subject"/>
-            <parameter name="body"/>
+            <parameter name="body" required="true"/>
             <parameter name="contentType" default-value="text/plain"/>
         </in-parameters>
         <actions>
-            <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
+            <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="{workEffortId:workEffortId}"/>
             <if condition="ec.message.hasError()"><return/></if>
-            <service-call name="update#mantle.party.communication.CommunicationEvent" out-map="context"
-                  in-map="{communicationEventId:communicationEventId, fromPartyId:ec.user.userAccount.partyId,
-                        contentType:contentType, subject:subject, body:body}"/>
+            <service-call name="mantle.party.CommunicationServices.update#RecordNote" in-map="{recordEntityName:'mantle.work.effort.WorkEffort',
+                    recordId:workEffortId, communicationEventId:communicationEventId, contentType:contentType, subject:subject, body:body}"/>
         </actions>
     </service>
     <service verb="delete" noun="TaskComment">
+        <description>Deletes a comment of the task, by the rule of every record's notes
+            (mantle.party.CommunicationServices.delete#RecordNote): its author or a user with RECORD_NOTE_ADMIN deletes one that has
+            no replies, and one that is not on this task is not found.</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="communicationEventId" required="true"/>
         </in-parameters>
         <actions>
-            <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
+            <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="{workEffortId:workEffortId}"/>
             <if condition="ec.message.hasError()"><return/></if>
-            <service-call name="delete#mantle.work.effort.WorkEffortCommEvent"
-                    in-map="{workEffortId:workEffortId, communicationEventId:communicationEventId}"/>
-            <service-call name="delete#mantle.party.communication.CommunicationEvent"
-                    in-map="{communicationEventId:communicationEventId}"/>
+            <service-call name="mantle.party.CommunicationServices.delete#RecordNote" in-map="{recordEntityName:'mantle.work.effort.WorkEffort',
+                    recordId:workEffortId, communicationEventId:communicationEventId}"/>
         </actions>
     </service>
 
