@@ -427,5 +427,8 @@ A person's or a REST client's own call of these older services needs a permissio
   `send#CustomerPastDueEmail`: `RECEIVABLE_EDIT`, to an address of the customer or of its contacts.
 - `calculateAndPost#FixedAssetDepreciation` and `calculateAndPost#AllFixedAssetDepreciations`: `ACCOUNTING_GL_POST` in the
   period's organization.
+- Marble's request pages change the lines of an organization's purchase request by `store#` and `delete#PurchaseRequestItem`, and
+  its parties by the same rule: its requester or a holder of `PURCHASE_ORDER_EDIT`, until it is approved. A buyer still chooses an
+  approved line's supplier, and an approved request's assignee may change until it is closed.
 - `EquipmentServices.create#AssetMaintenance` and `update#AssetMaintenance` (new, in place of the entity's own update):
   `MAINTENANCE_RESOURCE_EDIT`, and an asset of the user's maintenance scope.

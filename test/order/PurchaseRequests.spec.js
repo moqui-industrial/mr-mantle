@@ -550,6 +550,53 @@ feature("a cancel releases the unsourced demand and its commitment, and names th
     }
 })
 
+// What the general request pages (mr-marble) ask here: requirePeople of a party, and a line saved with its form's whole row.
+feature("a purchase request's people change by its requester or a buyer until it is approved; then a buyer still gives its assignee and a line's supplier", {
+    when() {
+        const people = (username, requestId, roleTypeId, newPartyId = null) => {
+            login(username)
+            try {
+                ec.resource.script("component://mr-mantle/service/mantle/request/PurchaseRequests.js")
+                    .requirePeople({requestId, roleTypeId, newPartyId})
+                return ""
+            } catch (error) {
+                return String(error.message || error)
+            } finally {
+                login("john.doe")
+                ec.artifactExecution.disableAuthz()
+            }
+        }
+        const requestId = submittedRequest("Chairs", [[supplierA, 4, 60]])
+        const open = [
+            people(state.requester, requestId, "Approver"),
+            people(state.buyer, requestId, "Assignee", state.buyer),
+            people(state.otherRequester, requestId, "Assignee", state.otherRequester)
+        ]
+        approve(requestId)
+        const line = one("mantle.request.RequestItem", {requestId})
+        const row = {requestId, requestItemSeqId: line.requestItemSeqId, productId: line.productId, quantity: "4", maximumAmount: "60.00",
+            description: line.description, requiredByDate: line.requiredByDate}
+        const supplier = run(state.buyer, R + "store#PurchaseRequestItem", {...row, supplierPartyId: supplierB})
+        const more = run(state.buyer, R + "store#PurchaseRequestItem", {...row, quantity: "9"})
+        return {
+            open,
+            fixed: people(state.requester, requestId, "Approver"),
+            assigned: people(state.buyer, requestId, "Assignee", state.buyer),
+            supplier,
+            more,
+            stored: one("mantle.request.RequestItem", {requestId})
+        }
+    },
+    then(r) {
+        r.open[0] == "" && r.open[1] == ""
+        r.open[2].includes("PERMISSION_DENIED")
+        r.fixed.includes("REQUEST_CLOSED")
+        r.assigned == ""
+        r.supplier.error == "" && r.stored.supplierPartyId == supplierB
+        r.more.error.includes("REQUEST_APPROVED") && r.stored.quantity.toNumber() == 4
+    }
+})
+
 feature("the general request services file, name, submit and cancel a purchase request for its requester; its approval is its approvers'", {
     when() {
         // the services granted to both, as an app grants them
