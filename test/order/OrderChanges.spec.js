@@ -3,11 +3,11 @@
 // substitute proposed with the customer's consent, approved by another person at its revision and applied by the order desk
 // (priced by the resolver, reserved, the remainder cancelled, on the shipment for Warehouse to pick); a concurrent pick
 // answering STOCK_CHANGED with the order unchanged, then the open remainder cancelled with its reservation released and none
-// under-reserved; between pack and ship the package reopened, the line reduced and the in-process invoice right after the
-// pack and ship again; a customer's cancel requested, and applied at once only under customerImmediateCancel; a price change
-// decided under SALES_APPROVE and never applied here; a stale proposal, a stale order, an expired approval, the topic's
-// revision, another organization's order and a Credit hold kept when the Change hold is released. Standalone: the spec's own
-// organizations, customer, contact, facility, products, stock and users in spec-local groups.
+// under-reserved; between pack and ship the package reopened, the lines reduced (one sold by the box too) and the in-process
+// invoice right after the pack and ship again; a customer's cancel requested, and applied at once only under
+// customerImmediateCancel; a price change decided under SALES_APPROVE and never applied here; a stale proposal, a stale order, an
+// expired approval, the topic's revision, another organization's order and a Credit hold kept when the Change hold is released.
+// Standalone: the spec's own organizations, customer, contact, facility, products, stock and users in spec-local groups.
 // Run: ./moq test mr-mantle --spec OrderChanges
 const S = "mantle.order.OrderChangeServices.",
     T = "mantle.shipment.WarehouseTaskServices."
@@ -95,7 +95,7 @@ const receive = (productId, quantity, ownerPartyId = org) =>
         acquireCost: 2,
         acquireCostUomId: "USD"
     })
-// a sales order of the organization ([productId, quantity, unitAmount] lines), placed and, unless told not to, approved
+// a sales order of the organization ([productId, quantity, unitAmount, quantityUomId] lines), placed and, unless told not to, approved
 function salesOrder(lines, options = {}) {
     const created = call("mantle.order.OrderServices.create#Order", {
         vendorPartyId: options.vendor || org,
@@ -103,12 +103,13 @@ function salesOrder(lines, options = {}) {
         currencyUomId: "USD",
         facilityId: options.vendor ? "OCH_OFAC" : facility
     })
-    for (const [productId, quantity, unitAmount] of lines)
+    for (const [productId, quantity, unitAmount, quantityUomId] of lines)
         call("mantle.order.OrderServices.add#OrderProductQuantity", {
             orderId: created.orderId,
             orderPartSeqId: created.orderPartSeqId,
             productId,
             quantity,
+            quantityUomId,
             unitAmount,
             requireInventory: false
         })
@@ -155,12 +156,12 @@ function changeDecisions(requestId) {
 }
 const revisionOfOrder = orderId => n(one("mantle.order.OrderHeader", {orderId}).orderRevision || 1)
 // a cancel of a line, proposed, approved and previewed: {requestId, revision, previewVersion}
-function approvedCancel(orderId, orderItemSeqId, quantity) {
+function approvedCancel(orderId, orderItemSeqId, quantity, more = []) {
     const saved = run(state.requester, S + "save#OrderChange", {
         orderId,
         orderChangeKindEnumId: "OckCancel",
         reason: "The customer no longer needs them",
-        lines: [{orderItemSeqId, quantity}]
+        lines: [{orderItemSeqId, quantity}, ...more]
     })
     run(state.approver, S + "decide#OrderChange", {requestId: saved.requestId, sourceRevision: saved.sourceRevision})
     const preview = run(state.desk, S + "preview#OrderChange", {requestId: saved.requestId}).preview
@@ -240,6 +241,15 @@ spec({
         for (const productId of ["OCH_A", "OCH_B", "OCH_C", "OCH_D"]) product(productId)
         receive("OCH_A", 40)
         receive("OCH_B", 10)
+        receive("OCH_D", 16)
+        call("create#moqui.basic.Uom", {uomId: "OCH_BOX", uomTypeEnumId: "UT_OTHER_MEASURE", description: "Box of 4"})
+        call("create#moqui.basic.UomConversion", {
+            uomId: "OCH_BOX",
+            toUomId: "OTH_ea",
+            conversionFactor: 4,
+            conversionOffset: 0,
+            fromDate: since
+        })
         // OCH_B is an equivalent of OCH_A, priced 7 by the organization; OCH_D is not; OCH_C has no stock
         call("create#mantle.product.ProductAssoc", {
             productId: "OCH_A",
@@ -515,29 +525,40 @@ feature(
     }
 )
 
-feature("between pack and ship the package is reopened, the line reduced, and the invoice is right after pack and ship", {
+feature("between pack and ship the package is reopened, its lines reduced (one by the box), and the invoice right after", {
     when() {
-        const orderId = salesOrder([["OCH_A", 3, 5]])
+        // and 4 boxes of 4 with 3 of them packed: what is packed and shipped is counted in stock units
+        const orderId = salesOrder([
+            ["OCH_A", 3, 5],
+            ["OCH_D", 4, 1, "OCH_BOX"]
+        ])
         const shipment = shipmentOf(orderId)
-        call("mantle.shipment.ShipmentServices.pack#ShipmentProduct", {
-            shipmentId: shipment.shipmentId,
-            shipmentPackageSeqId: shipment.shipmentPackageSeqId,
-            productId: "OCH_A",
-            quantity: 3
-        })
+        for (const [productId, quantity] of [
+            ["OCH_A", 3],
+            ["OCH_D", 12]
+        ])
+            call("mantle.shipment.ShipmentServices.pack#ShipmentProduct", {
+                shipmentId: shipment.shipmentId,
+                shipmentPackageSeqId: shipment.shipmentPackageSeqId,
+                productId,
+                quantity
+            })
         call("mantle.shipment.ShipmentServices.pack#Shipment", {shipmentId: shipment.shipmentId})
         const invoiceIdOf = () =>
             [...new Set(rows("mantle.order.OrderItemBilling", {orderId}).map(row => row.invoiceId))]
                 .map(invoiceId => one("mantle.account.invoice.Invoice", {invoiceId}))
                 .filter(row => row.statusId !== "InvoiceCancelled")
         const packInvoice = invoiceIdOf()[0]
-        const change = approvedCancel(orderId, "01", 1)
+        // of the boxes one is still open and one comes off the package
+        const change = approvedCancel(orderId, "01", 1, [{orderItemSeqId: "02", quantity: 2}])
         const applied = applyChange(change)
         const afterApply = {
             shipment: one("mantle.shipment.Shipment", {shipmentId: shipment.shipmentId}),
             invoice: one("mantle.account.invoice.Invoice", {invoiceId: packInvoice.invoiceId}),
-            content: rows("mantle.shipment.ShipmentPackageContent", {shipmentId: shipment.shipmentId})[0],
-            item: itemOf(orderId, "01"),
+            packed: rows("mantle.shipment.ShipmentPackageContent", {shipmentId: shipment.shipmentId})
+                .sort((a, b) => a.productId.localeCompare(b.productId))
+                .map(row => n(row.quantity)),
+            quantities: ["01", "02"].map(seqId => n(itemOf(orderId, seqId).quantity)),
             order: one("mantle.order.OrderHeader", {orderId})
         }
         call("mantle.shipment.ShipmentServices.pack#Shipment", {shipmentId: shipment.shipmentId})
@@ -547,23 +568,27 @@ feature("between pack and ship the package is reopened, the line reduced, and th
         const shippedCancel = run(state.requester, S + "save#OrderChange", {
             orderId,
             orderChangeKindEnumId: "OckCancel",
-            lines: [{orderItemSeqId: "01", quantity: 1}]
+            lines: [{orderItemSeqId: "02", quantity: 1}]
         })
-        return {packInvoice, applied, afterApply, shippedInvoices, shippedCancel}
+        const billed = rows("mantle.order.OrderItemBilling", {orderId, orderItemSeqId: "01"})
+            .filter(row => row.invoiceId === shippedInvoices[0]?.invoiceId)
+            .map(row => [n(row.quantity), n(row.amount)])
+        return {packInvoice, applied, afterApply, shippedInvoices, billed, shippedCancel}
     },
-    then({packInvoice, applied, afterApply, shippedInvoices, shippedCancel}) {
+    then({packInvoice, applied, afterApply, shippedInvoices, billed, shippedCancel}) {
         packInvoice.statusId === "InvoiceInProcess"
         applied.error === ""
-        applied.result.reopened.length === 1
+        applied.result.reopened.length === 2
         afterApply.shipment.statusId === "ShipPicked"
         afterApply.invoice.statusId === "InvoiceCancelled"
-        n(afterApply.content.quantity) === 2
-        n(afterApply.item.quantity) === 2
+        afterApply.packed == [2, 8]
+        afterApply.quantities == [2, 2]
         afterApply.order.statusId === "OrderApproved"
         shippedInvoices.length === 1
         shippedInvoices[0].statusId !== "InvoiceInProcess"
-        n(shippedInvoices[0].invoiceTotal) === 10
+        billed == [[2, 5]]
         code(shippedCancel) === "ALREADY_SHIPPED"
+        shippedCancel.error.includes("2 shipped; only 0")
     }
 })
 
