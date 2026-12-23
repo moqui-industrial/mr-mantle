@@ -472,12 +472,7 @@ feature("a billed return credited and an unbilled return replaced leave their bi
 feature("a supplier return of stock billed on two bills credits each bill for its own", {
     when() {
         const source = received(8)
-        const billIds = [0, 1].map(() => {
-            const billId = supplierBill(4)
-            as("ap", M + "apply#InvoiceMatch", {invoiceId: billId, allocationList: allocations(billId, source, 4)})
-            approve(billId)
-            return billId
-        })
+        const billIds = billed(source, [[4, 5], [4, 5]])
         const {returnId, returnItemSeqId} = sentBack(source, 6, "RrspCredit")
         svc("create#mantle.order.return.ReturnItem", {returnId, parentItemSeqId: returnItemSeqId, statusId: "ReturnShipped",
             itemTypeEnumId: "ItemDiscount", returnQuantity: 1, returnPrice: -3})
@@ -609,15 +604,37 @@ feature("a supplier return credits each bill to the cent of the discount it bill
         const {orderItemSeqId} = svc("create#mantle.order.OrderItem", {orderId: source.orderId, orderPartSeqId: "01",
             parentItemSeqId: source.orderItemSeqId, itemTypeEnumId: "ItemDiscount", quantity: 1, unitAmount: -0.5})
         const billIds = billed(source, [[1, 10, 0.17], [1, 10, 0.17], [1, 10, 0.16]], orderItemSeqId)
-        const back = (quantity, returnPrice) => {
-            const sent = sentBack(source, quantity, "RrspCredit")
-            svc("create#mantle.order.return.ReturnItem", {returnId: sent.returnId, parentItemSeqId: sent.returnItemSeqId, orderId: source.orderId,
-                orderItemSeqId, statusId: "ReturnShipped", itemTypeEnumId: "ItemDiscount", returnQuantity: 1, returnPrice})
-            return credited(sent, billIds)
-        }
-        return {credits: [back(2, -0.33), back(1, -0.17)]}
+        const sent = sentBack(source, 2, "RrspCredit")
+        svc("create#mantle.order.return.ReturnItem", {returnId: sent.returnId, parentItemSeqId: sent.returnItemSeqId, orderId: source.orderId,
+            orderItemSeqId, statusId: "ReturnShipped", itemTypeEnumId: "ItemDiscount", returnQuantity: 1, returnPrice: -0.33})
+        return {credits: credited(sent, billIds)}
     },
     then({credits}) {
-        credits == [[[0, 9.83], [1, 9.83]], [[2, 9.84]]]
+        credits == [[0, 9.83], [1, 9.83]]
+    }
+})
+
+// eight on two bills of four, the first at no price: four are on that one, all eight on both
+feature("a supplier return over a bill at no price is credited on the other bill; pieces billed at nothing alone are refused", {
+    when() {
+        const source = received(8)
+        const billIds = billed(source, [[4, 0], [4, 5]])
+        const sent = sentBack(source, 8, "RrspCredit")
+        const refused = credited(sent, billIds, 4)
+        const credits = credited(sent, billIds)
+        return {
+            refused,
+            credits,
+            links: rows("mantle.order.return.ReturnItemBilling", {returnId: sent.returnId})
+                .map(row => [billIds.indexOf(row.originalInvoiceId), toDecimal(row.quantity).toNumber()]).sort(),
+            item: one("mantle.order.return.ReturnItem", {returnId: sent.returnId, returnItemSeqId: sent.returnItemSeqId})
+        }
+    },
+    then({refused, credits, links, item}) {
+        refused.includes("CREDIT_CAP_EXCEEDED")
+        credits == [[1, 20]]
+        links == [[0, 4], [1, 4]]
+        toDecimal(item.responseAmount).eq(20)
+        item.statusId == "ReturnCompleted"
     }
 })

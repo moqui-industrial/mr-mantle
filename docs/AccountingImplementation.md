@@ -973,6 +973,7 @@ when every item is handled, the shipment ShipDelivered when every source is. It 
   a credit's unit is at most the billed unit price; a line asked twice is refused (`DUPLICATE_LINE`).
 - A supplier return makes one credit per item and bill, its adjustments netted in by quantity (the credit of the last of a
   bill's line takes the bill's own last cents of them, as above), through `create#InvoiceCreditMemo` linked to the bill (a payable draft),
+  (what a bill billed at no price is a line of no amount on the credit of another bill, and refused where there is none),
   links the billing to the bill line and the PO receipt, and queues the bill's match re-evaluation.
 - An item settled for all it authorizes is completed with its children (`complete#ReturnItem`); a receiptless one first
   has its remainder closed (ReturnReceived).

@@ -775,7 +775,8 @@ function plan(p, lock) {
                 }
                 given[bill] = dec(given[bill]).add(own)
             }
-            if (parts.some(part => part.total.compare(0) <= 0))
+            // a bill may have billed its part at nothing
+            if (line.amount.compare(0) <= 0 || parts.some(part => part.total.compare(0) < 0))
                 denied("CREDIT_CAP_EXCEEDED", "Return item " + line.returnItemSeqId + " has no billed amount left to credit")
         }
     } else {
@@ -1126,32 +1127,40 @@ function supplierCredits(out, planned, billingFields, result) {
     const scope = planned.scope
     for (const line of out.lineRows) {
         const item = one(RI, {returnId: out.returnId, returnItemSeqId: line.returnItemSeqId})
-        for (const part of planned.billings[line.returnItemSeqId]) {
-            const credit = call("mantle.account.InvoiceServices.create#InvoiceCreditMemo", {
-                originalInvoiceId: part.originalInvoiceId,
-                linkToOriginal: true,
-                organizationPartyId: scope.organizationPartyId,
-                amount: part.total,
-                description:
-                    "Return " +
-                    out.returnId +
-                    " item " +
-                    line.returnItemSeqId +
-                    ": " +
-                    quantityText(part.stock) +
-                    " " +
-                    line.productName
-            })
-            const creditItem = find("mantle.account.invoice.InvoiceItem", {invoiceId: credit.invoiceId})
-                .orderBy("invoiceItemSeqId")
-                .one()
+        // a part billed at nothing has no credit of its own: it is a line of no amount on the first credit of the others
+        const parts = planned.billings[line.returnItemSeqId]
+        const free = parts.filter(part => part.total.isZero())
+        let first = null
+        for (const part of [...parts.filter(part => !free.includes(part)), ...free]) {
+            const description =
+                "Return " + out.returnId + " item " + line.returnItemSeqId + ": " + quantityText(part.stock) + " " + line.productName
+            let creditItem
+            if (free.includes(part)) {
+                const {invoiceId, itemTypeEnumId} = first
+                creditItem = {
+                    invoiceId,
+                    invoiceItemSeqId: call("create#mantle.account.invoice.InvoiceItem",
+                        {invoiceId, itemTypeEnumId, description, quantity: 1, amount: 0}).invoiceItemSeqId
+                }
+            } else {
+                const credit = call("mantle.account.InvoiceServices.create#InvoiceCreditMemo", {
+                    originalInvoiceId: part.originalInvoiceId,
+                    linkToOriginal: true,
+                    organizationPartyId: scope.organizationPartyId,
+                    amount: part.total,
+                    description
+                })
+                creditItem = find("mantle.account.invoice.InvoiceItem", {invoiceId: credit.invoiceId}).orderBy("invoiceItemSeqId").one()
+                if (!first) first = creditItem
+                result.creditInvoiceIds.push(credit.invoiceId)
+            }
             call(
                 "create#" + RIB,
                 Object.assign(
                     {
                         returnId: out.returnId,
                         returnItemSeqId: line.returnItemSeqId,
-                        invoiceId: credit.invoiceId,
+                        invoiceId: creditItem.invoiceId,
                         invoiceItemSeqId: creditItem.invoiceItemSeqId,
                         assetReceiptId: line.assetReceiptId,
                         quantity: part.share,
@@ -1163,7 +1172,6 @@ function supplierCredits(out, planned, billingFields, result) {
                     billingFields
                 )
             )
-            result.creditInvoiceIds.push(credit.invoiceId)
             // the bill's match reads the credited quantity
             call(
                 "mantle.account.InvoiceMatchServices.queue#MatchReevaluation",
