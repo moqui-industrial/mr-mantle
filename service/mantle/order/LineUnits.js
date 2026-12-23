@@ -256,4 +256,4 @@ function lock(rows, {alone = false} = {}) {
     }
 }
 
-;({of, ofReturnItems, creditedOf, leftOf, billsSame, amountOf, lock})
+;({of, ofReturnItems, creditedOf, leftOf, billsSame, amountOf, smallest, lock})

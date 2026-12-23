@@ -320,8 +320,9 @@ wait for a transaction that issued stock of the line, which may be about to bill
 must see every receipt, locks for update.
 
 A discount, charge or tax under a line that does not have the line's quantity is billed with each part as a share of its
-total, in a quantity of 1. What is left of it is therefore counted in money, not in quantity, by the last shipment and by an
-invoice of the whole order (`LineUnits.js` `leftOf`, which `create#InvoiceFromSource` also asks whether anything is left).
+total, in a quantity of 1: the share up to the end of the part, rounded, less the share up to its start. What is left of it is
+therefore counted in money, not in quantity, by the invoice that bills the last of the line, whatever is shipped by then, and
+by an invoice of the whole order (`LineUnits.js` `leftOf`, which `create#InvoiceFromSource` also asks whether anything is left).
 
 The stock checks of an order (`check#AvailableInventory` for a line that is added or changed, `place#Order` for the order,
 `check#ProductUsable` for a discontinued product) compare the stock a line needs, not its quantity in its own unit.
@@ -966,7 +967,9 @@ when every item is handled, the shipment ShipDelivered when every source is. It 
   refunds (`REFUND_DECLINED`); a refund with no gateway answer is declined; a pending or unfinished call stays promised
   (`REFUND_PENDING`, read from the credit memos' refunds); a replacement is Mantle's replacement order for the quantity given, recorded on `replacedQuantity`.
 - Adjustments are credited by their total times the share of the item credited so far, less what they credited before, each
-  on the invoice of its part of the line as far as that billed some of it, and the rest on the others that did;
+  on the invoice of its part of the line as far as that billed some of it, and the rest on the others that did. That share
+  and the invoice's are rounded apart and may differ by a cent or two, so the credit of the last of an invoice's line takes
+  the last of the adjustment the invoice has, and the credits of the line come to what the invoice billed;
   a credit's unit is at most the billed unit price; a line asked twice is refused (`DUPLICATE_LINE`).
 - A supplier return makes one credit per item and bill, its adjustments netted in by quantity, through
   `create#InvoiceCreditMemo` linked to the bill (a payable draft),

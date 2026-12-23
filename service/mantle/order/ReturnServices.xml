@@ -380,7 +380,9 @@ along with this software (see the LICENSE.md file). If not, see
                     <field-map field-name="invoiceId" from="oib.invoiceId"/>
                     <field-map field-name="invoiceItemSeqId" from="oib.invoiceItemSeqId"/>
                 </entity-find-one>
-                <set field="invoiceTotal" from="invoiceTotal.add(units.converted ? invQuantity.multiply(invoiceItem?.amount ?? 0) :
+                <!-- a part keeps what it came to (partAmount), which its quantity at the price may miss by a cent -->
+                <set field="invoiceTotal" from="invoiceTotal.add(oib.partAmount != null ? oib.partAmount :
+                        units.converted ? invQuantity.multiply(invoiceItem?.amount ?? 0) :
                         ec.l10n.roundCurrency(invQuantity.multiply(invoiceItem?.amount ?? 0), returnCurrencyUomId))"/>
             </iterate>
 

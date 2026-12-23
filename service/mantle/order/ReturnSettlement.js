@@ -422,8 +422,13 @@ function spread(amount, parts, currencyUomId) {
 }
 // The credit of a line's adjustment (discount, charge, tax) over the invoices that billed the adjustment: with each part of
 // the line's credit its share, as far as that part's invoice billed as much of it, and the rest where some of it is left.
-function adjustmentParts(child, amount, parts, scope, currencyUomId, given) {
-    const money = row => ec.l10n.roundCurrency(dec(row.quantity).multiply(dec(row.amount)), currencyUomId)
+// An invoice's share and a credit's are rounded apart and may differ by a cent or two. So the part that credits the last of an
+// invoice's line (whole(invoiceId)) takes the last the invoice has of the adjustment, and what no invoice billed is left off:
+// the credits of an invoice's line come to what it billed. A larger difference is no rounding and stays the return's.
+function adjustmentParts(child, amount, parts, scope, currencyUomId, given, whole) {
+    const money = row => row.partAmount != null
+        ? dec(row.partAmount)
+        : ec.l10n.roundCurrency(dec(row.quantity).multiply(dec(row.amount)), currencyUomId)
     const billed = []
     for (const row of billingsOf(child.orderId, child.orderItemSeqId, scope)) {
         const known = billed.find(line => line.invoiceId === row.invoiceId)
@@ -449,14 +454,19 @@ function adjustmentParts(child, amount, parts, scope, currencyUomId, given) {
         if (line) line.given = line.given.add(taken)
         return wanted.subtract(taken)
     }
+    const cents = lineUnits.smallest(currencyUomId).multiply(Math.max(2, billed.length))
+    const rounding = value => value.abs().compare(cents) <= 0
     let rest = zero()
     // all that is left: each invoice's own, also where a later one billed some of it back
     if (sum(billed, "left").eq(amount)) for (const line of billed) line.given = line.left
     else {
         spread(amount, parts, currencyUomId).forEach((wanted, index) => {
-            rest = rest.add(give(billed.find(line => line.invoiceId === parts[index].originalInvoiceId), wanted))
+            const line = billed.find(own => own.invoiceId === parts[index].originalInvoiceId)
+            if (line && whole(line.invoiceId) && rounding(line.left.subtract(wanted))) give(line, line.left)
+            else rest = rest.add(give(line, wanted))
         })
         for (const line of billed) rest = give(line, rest)
+        if (billed.length && rounding(rest)) rest = zero()
     }
     // more than any invoice billed of it goes with the line, where the invoice's own total limits it
     if (!rest.isZero()) {
@@ -741,14 +751,19 @@ function plan(p, lock) {
                 toDecimal(1),
                 parentRow.creditedQuantity.add(line.quantity).divide(dec(parent.returnQuantity)).setScale(9, "HALF_UP")
             )
+            // whether an invoice's billing of the line is credited in full with this settlement
+            const {units, originals} = lines[parentRow.orderId + ":" + parentRow.orderItemSeqId]
+            const whole = invoiceId => originals.filter(own => own.invoiceId === invoiceId)
+                .every(own => units.covers(units.stock(own.credited.quantity), units.stock(own.quantity)))
             for (const child of children.filter(row => row.parentItemSeqId === line.returnItemSeqId)) {
                 const childTotal = dec(child.returnQuantity ?? 1).multiply(dec(child.returnPrice))
                 const before = ownBillings
                     .filter(row => row.returnItemSeqId === child.returnItemSeqId)
                     .reduce((total, row) => total.add(dec(row.quantity).multiply(dec(row.amount))), zero())
-                const amount = ec.l10n.roundCurrency(childTotal.multiply(share), currencyUomId).subtract(before)
-                if (amount.isZero()) continue
-                const parts = adjustmentParts(child, amount, billings[line.returnItemSeqId], scope, currencyUomId, given)
+                const due = ec.l10n.roundCurrency(childTotal.multiply(share), currencyUomId).subtract(before)
+                const parts = adjustmentParts(child, due, billings[line.returnItemSeqId], scope, currencyUomId, given, whole)
+                if (!parts.length) continue
+                const amount = partsMoney(parts, currencyUomId)
                 billings[child.returnItemSeqId] = parts
                 given.push(...parts.map(part => Object.assign({key: child.orderId + ":" + child.orderItemSeqId}, part)))
                 lineRows.push({

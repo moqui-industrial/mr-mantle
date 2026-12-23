@@ -1591,12 +1591,15 @@ along with this software (see the LICENSE.md file). If not, see
                                 <set field="childAmountToBill" from="childBill.amount"/>
                             </then><else>
                                 <set field="childQtyToBill" from="toDecimal(1)"/>
-                                <!-- if full order item qty now shipped (last shipment) use childTotalNotBilled, otherwise prorate based on childTotal -->
-                                <if condition="units.isAll(allShippedQuantity)"><then>
+                                <!-- with the last of the line billed, whatever is shipped, all that is left; otherwise the share of the total
+                                    up to this part less the share before it, so that the parts add up -->
+                                <set field="parentBilled" from="standing.quantity.add(billing.share())"/>
+                                <if condition="units.isAll(units.stock(parentBilled))"><then>
                                     <set field="childAmountToBill" from="childTotalNotBilled"/>
                                 </then><else>
-                                    <set field="parentRatio" from="billing.share().divide(orderItemQty).setScale(6, 'HALF_EVEN')"/>
-                                    <set field="childAmountToBill" from="ec.l10n.roundCurrency(childTotal.multiply(parentRatio), orderHeader?.currencyUomId || null)"/>
+                                    <set field="childShares" from="[parentBilled, standing.quantity].map((billed) =&gt; ec.l10n.roundCurrency(
+                                            childTotal.multiply(billed).divide(orderItemQty, 12, 'HALF_UP'), orderHeader?.currencyUomId || null))"/>
+                                    <set field="childAmountToBill" from="childShares[0].subtract(childShares[1])"/>
                                 </else></if>
                             </else></if>
 

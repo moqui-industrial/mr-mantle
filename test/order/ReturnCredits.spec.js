@@ -20,7 +20,8 @@ const returnSeq = (returnId, productId) =>
 const billings = returnId => rows("mantle.order.return.ReturnItemBilling", {returnId})
 const invoiceOf = invoiceId => one("mantle.account.invoice.Invoice", {invoiceId})
 
-// A sale of the lines [productId, quantity, unitAmount, quantityUomId], with a discount under the first, approved.
+// A sale of the lines [productId, quantity, unitAmount, quantityUomId], with a discount (or charge, below zero) under the
+// first, approved.
 function sale(lines, discount = 0) {
     const {orderId, orderPartSeqId} = svc("mantle.order.OrderServices.create#Order", {
         vendorPartyId: f.org,
@@ -37,7 +38,7 @@ function sale(lines, discount = 0) {
             orderId,
             orderPartSeqId,
             parentItemSeqId: itemSeq(orderId, lines[0][0]),
-            itemTypeEnumId: "ItemDiscount",
+            itemTypeEnumId: discount > 0 ? "ItemDiscount" : "ItemMiscCharge",
             quantity: 1,
             unitAmount: -discount
         })
@@ -45,11 +46,16 @@ function sale(lines, discount = 0) {
     svc("mantle.order.OrderServices.approve#Order", {orderId})
     return orderId
 }
-// A shipment of the pieces given by product, and the invoice made for it.
-function ship(orderId, pieces) {
+// A shipment with the pieces given by product picked, and one shipped, with the invoice made for it.
+function picked(orderId, pieces) {
     const {shipmentId, shipmentPackageSeqId} = svc(S + "create#OrderPartShipment", {orderId, orderPartSeqId: "01", createPackage: true})
-    for (const {shipmentItemSourceId, productId} of rows("mantle.shipment.ShipmentItemSource", {shipmentId}))
+    for (const {shipmentItemSourceId, productId} of rows("mantle.shipment.ShipmentItemSource", {shipmentId})) {
         svc(S + "pack#ShipmentItemSource", {shipmentItemSourceId, shipmentPackageSeqId, quantity: pieces[productId]})
+        svc("update#mantle.shipment.ShipmentItemSource", {shipmentItemSourceId, quantity: pieces[productId], quantityNotHandled: 0})
+    }
+    return shipmentId
+}
+function ship(orderId, pieces, shipmentId = picked(orderId, pieces)) {
     svc(S + "pack#Shipment", {shipmentId})
     svc(S + "ship#Shipment", {shipmentId})
     return rows("mantle.order.OrderItemBilling", {orderId, shipmentId})[0].invoiceId
@@ -105,7 +111,7 @@ spec({
                 assetTypeEnumId: "AstTpInventory", amountUomId: "OTH_ea"})
             svc("mantle.product.AssetServices.receive#Asset", {productId, facilityId: facility, ownerPartyId: f.org, quantity: 20})
         }
-        for (const size of [2, 3]) {
+        for (const size of [2, 3, 4]) {
             svc("create#moqui.basic.Uom", {uomId: prefix + "_bx" + size, abbreviation: "bx" + size, uomTypeEnumId: "UT_OTHER_MEASURE"})
             svc("create#moqui.basic.UomConversion", {uomId: prefix + "_bx" + size, toUomId: "OTH_ea", conversionFactor: size})
         }
@@ -193,9 +199,39 @@ feature("a line billed on several invoices is credited over them, never more on 
     then({billed, credited, totals, links, more, header}) {
         billed == [21.68, 38.33, 3]
         credited == billed
-        totals == [35.33, 17.67, 5.01, 5]
+        totals == [35.34, 17.66, 5.01, 5]
         links == [-1, -1, 0, 1]
         more.includes("CREDIT_EXCEEDS_INVOICE")
         header.statusId == "ReturnCompleted"
+    }
+})
+
+// The parts of a line and of its discount or charge are rounded apart, so a credit takes the cents its invoice billed.
+feature("what an invoice billed of a line with a discount or a charge is credited to the cent, however it was billed", {
+    when() {
+        // each return received and settled on its own: its credit, and the amount of the discount or charge on it
+        const credits = (orderId, productId, ...returns) => returns.map(quantity => {
+            const returnId = returned(orderId, {[productId]: quantity})
+            const under = rows("mantle.order.return.ReturnItem", {returnId}).find(row => row.parentItemSeqId)
+            receive(returnId, productId, quantity)
+            return [settle(returnId, productId).total, number(under.returnPrice)]
+        })
+        const result = (orderId, invoiceIds, ...back) =>
+            [invoiceIds.map(invoiceId => number(invoiceOf(invoiceId).invoiceTotal)), credits(orderId, ...back)]
+        // billed one by one, the first beside another line, so that its invoice has room for more
+        const three = sale([[whole, 3, 10], [piece, 1, 100]], 0.5)
+        const single = [{[whole]: 1, [piece]: 1}, {[whole]: 1}, {[whole]: 1}].map(pieces => ship(three, pieces))
+        const box = sale([[piece, 1, 25, prefix + "_bx4"]], -2.063)
+        const boxed = [3, 1].map(quantity => ship(box, {[piece]: quantity}))
+        // all shipped before the first is billed, the largest part last
+        const five = sale([[whole, 5, 59.99]], 0.97)
+        const [large, ...small] = [3, 1, 1].map(quantity => picked(five, {[whole]: quantity}))
+        const last = [...small, large].map(shipmentId => ship(five, null, shipmentId))
+        return {three: result(three, single, whole, 2), box: result(box, boxed, piece, 4), five: result(five, last, whole, 1, 1)}
+    },
+    then({three, box, five}) {
+        three == [[109.83, 9.84, 9.83], [[19.67, -0.33]]]
+        box == [[20.3, 6.76], [[27.06, 2.06]]]
+        five == [[59.8, 59.79, 179.39], [[59.8, -0.19], [59.79, -0.19]]]
     }
 })
