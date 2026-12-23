@@ -437,6 +437,7 @@ feature("a work item's history: each save is one entry with who, when, old and n
         for (const username of ["john.doe", "pwi.wendy"]) call("create#moqui.security.UserGroupMember", { userGroupId: "PWH_READERS", fromDate: "0",
             userId: ec.entity.find("moqui.security.UserAccount").condition("username", username).one().userId })
         grants.services("PWH_READERS", ["mantle.party.CommunicationServices.get#RecordTimeline"])
+        grants.workItemScreen("PWH_SCREEN")
         login("john.doe")
         ec.artifactExecution.enableAuthz()
         const read = (more) => Array.from(call("mantle.party.CommunicationServices.get#RecordTimeline", Object.assign({
@@ -447,13 +448,21 @@ feature("a work item's history: each save is one entry with who, when, old and n
         const rest = read({ beforeDate: first.nextBeforeDate, seenKeys: first.nextSeenKeys, pageSize: 5 })
         login("pwi.wendy", "moqui1!!")
         ec.artifactExecution.enableAuthz()
+        // with no app that opens work items she is told of no other item by name, then with one of those she sees
+        const outside = read()
+        ec.artifactExecution.disableAuthz()
+        login("john.doe")
+        call("create#moqui.security.UserGroupMember", { userGroupId: "PWH_SCREEN", fromDate: "0",
+            userId: ec.entity.find("moqui.security.UserAccount").condition("username", "pwi.wendy").one().userId })
+        login("pwi.wendy", "moqui1!!")
+        ec.artifactExecution.enableAuthz()
         const wendy = read()
         login("john.doe")
         ec.user.setEffectiveTime(effectiveTime)
         const userId = ec.user.userId
-        return { tag, john, wendy, userId, paged: Array.from(first.entryList).concat(rest).map((entry) => entry.entryKey) }
+        return { tag, john, outside, wendy, userId, paged: Array.from(first.entryList).concat(rest).map((entry) => entry.entryKey) }
     },
-    then({ tag, john, wendy, userId, paged }) {
+    then({ tag, john, outside, wendy, userId, paged }) {
         john.map((entry) => entry.title) == ["Blocked by", "Under", "Title, Description, Type, Due, Assignee, Label, Blocked by", "Status"]
         john[2].authorUserId == userId
         Number(john[2].date) == effectiveTime + 10000
@@ -469,6 +478,7 @@ feature("a work item's history: each save is one entry with who, when, old and n
         john[0].changeList[0].oldText == "PWHZ-1 Secret work"
         john[1].newValueDescription == "PWH-2 Parent"
         paged == john.map((entry) => entry.entryKey)
+        outside.map((entry) => entry.title) == ["Title, Description, Type, Due, Assignee, Label", "Status"]
         // Wendy, who is not in the hidden project, reads the same saves without it
         wendy.map((entry) => entry.title) == ["Under", "Title, Description, Type, Due, Assignee, Label", "Status"]
         !JSON.stringify(wendy).includes("PWHZ")
@@ -481,10 +491,14 @@ feature("a work item is not completed over open sub-items or blockers nor cancel
         call(`${PROJECT}.create#Project`, { workEffortId: "PWC", workEffortName: "Closing project", visibilityEnumId: "WevWorkGroup" })
         call("mantle.work.WorkEffortServices.add#WorkEffortParty", { workEffortId: "PWC", partyId: parties.Wendy, roleTypeId: "Programmer", statusId: "WeptAssigned" })
         for (const [name, more] of [["Whole", {}], ["Part", { parentWorkEffortId: "PWC-1" }], ["Before", {}], ["Same", {}], ["Same but bigger", {}],
-            ["Its part", { parentWorkEffortId: "PWC-5" }]]) task("PWC", name, more)
+            ["Its part", { parentWorkEffortId: "PWC-5" }], ["Same, every week", { estimatedCompletionDate: effectiveTime + dayMillis }],
+            ["Mirrored", { assignToPartyId: parties.Wendy }], ["Mirrored too", {}]]) task("PWC", name, more)
+        task("PWHZ", "Mirrored elsewhere")
         const link = (from, to, type) => call("create#mantle.work.effort.WorkEffortAssoc", { workEffortId: from, toWorkEffortId: to, workEffortAssocTypeEnumId: type })
         for (const blocker of ["PWC-3", "PWHZ-1"]) link("PWC-1", blocker, "WeatDependsOn")
-        for (const duplicate of ["PWC-4", "PWC-5"]) link(duplicate, "PWC-1", "WeatDuplicates")
+        for (const duplicate of ["PWC-4", "PWC-5", "PWC-7"]) link(duplicate, "PWC-1", "WeatDuplicates")
+        for (const duplicate of ["PWC-9", "PWHZ-2"]) link(duplicate, "PWC-8", "WeatDuplicates")
+        call(`${TASK}.set#TaskRecurrence`, { workEffortId: "PWC-7", rrule: "FREQ=WEEKLY" })
         grants.services("PWH_READERS", [`${TASK}.set#TaskStatus`])
         const set = (workEffortId, statusId, more) => errorOf(`${TASK}.set#TaskStatus`, Object.assign({ workEffortId, statusId }, more || {}))
         login("pwi.wendy", "moqui1!!")
@@ -500,7 +514,9 @@ feature("a work item is not completed over open sub-items or blockers nor cancel
         const inOrder = ["PWC-3", "PWC-2", "PWHZ-1"].map((id) => set(id, "WeComplete"))
         login("john.doe")
         ec.artifactExecution.enableAuthz()
+        ec.message.clearAll()
         const completed = set("PWC-1", "WeComplete", { resolutionEnumId: "WerCannotReproduce" })
+        const told = Array.from(ec.message.getMessages()).join(" | ")
         const history = Array.from(call("mantle.party.CommunicationServices.get#RecordTimeline", { recordEntityName: "mantle.work.effort.WorkEffort", recordId: "PWC-4",
             kinds: "changes" }).entryList)
         ec.artifactExecution.disableAuthz()
@@ -508,9 +524,18 @@ feature("a work item is not completed over open sub-items or blockers nor cancel
         call("create#mantle.work.effort.WorkEffort", { workEffortId: "PWCSHIP", workEffortTypeEnumId: "WetTask", purposeEnumId: "WepPickAssembly", statusId: "WeInProgress" })
         call("create#mantle.work.effort.WorkEffort", { workEffortId: "PWCSHIP2", workEffortTypeEnumId: "WetTask", parentWorkEffortId: "PWCSHIP", statusId: "WeInProgress" })
         const shipment = errorOf("update#mantle.work.effort.WorkEffort", { workEffortId: "PWCSHIP", statusId: "WeComplete" })
-        return { complete, cancel, direct, byCommit, order, before, inOrder, completed, history, shipment, same: we("PWC-4"), bigger: we("PWC-5") }
+        // a mirror's commit has no user: its item's duplicate in another project stays open, and the notice has no author
+        ec.user.logoutLocal()
+        ec.artifactExecution.disableAuthz()
+        const mirrored = call("mantle.work.GitServices.complete#TaskFromCommit", { workEffortId: "PWC-8", commitId: "def456" })
+        assert(ec.factory.waitWorkerPoolEmpty(50), "The notices were not sent")
+        login("john.doe")
+        const notices = Array.from(ec.entity.find("moqui.security.user.NotificationMessage").condition("topic", "WorkItemChanged").list(),
+            (row) => ({ title: row.titleText, ...JSON.parse(row.messageJson) })).filter((row) => row.workEffortId === "PWC-8")
+        return { complete, cancel, direct, byCommit, order, before, inOrder, completed, told, history, shipment, same: we("PWC-4"), bigger: we("PWC-5"),
+            weekly: we("PWC-7"), mirrored, notices, twins: ["PWC-9", "PWHZ-2"].map((id) => we(id).statusId) }
     },
-    then({ complete, cancel, direct, byCommit, order, before, inOrder, completed, history, shipment, same, bigger }) {
+    then({ complete, cancel, direct, byCommit, order, before, inOrder, completed, told, history, shipment, same, bigger, weekly, mirrored, notices, twins }) {
         complete.includes("open sub-items: PWC-2 Part; blocked by: PWC-3 Before, 1 you may not see")
         !complete.includes("PWHZ")
         cancel.includes("open sub-items: PWC-2 Part")
@@ -525,7 +550,17 @@ feature("a work item is not completed over open sub-items or blockers nor cancel
         same.resolutionEnumId == "WerCannotReproduce"
         same.actualCompletionDate != null
         history[0].title.includes("Status, Resolution")
+        told.includes("Its duplicate PWC-4 Same is complete too")
         bigger.statusId == "WeInPlanning"
+        told.includes("Its duplicate PWC-5 Same but bigger stays open")
+        // a series does not end with it
+        weekly.statusId == "WeInPlanning"
+        told.includes("Its duplicate PWC-7 Same, every week stays open: it repeats")
+        mirrored.completed == true
+        twins == ["WeComplete", "WeInPlanning"]
+        notices.length == 1
+        notices[0].authorName == null
+        notices[0].title.startsWith("PWC-8 Mirrored changed: ")
         shipment == null
     },
 })

@@ -1,23 +1,28 @@
-// The notices of a work item's changes: one for a save, on the topic WorkItemChanged, to the item's followers, its assignees and
-// its reporter, but the one who made it. Each user is asked for as themselves (RecordReaders.js): one who may not open the item
-// is told nothing, and the notice names only what its reader may see (WorkHistory.js), so readers who see different things get
-// different notices.
+// The notices of a work item's changes, on the topic WorkItemChanged: one for a save, to the item's followers, its assignees and
+// its reporter, but the one who made it; and one for all the items of a bulk action or an import (together), with their number
+// and the first of them. Each user is asked for as themselves (RecordReaders.js): one who may not open the item is told nothing,
+// and the notice names only what its reader may see (WorkHistory.js), so readers who see different things get different notices.
+//
+// They are asked for in the apps that open work items (RecordLinkScreen), and one who has none of these in the app the change was
+// made in, which may show more than its user may know: there only the staff on the item are told, and no other item is named.
 //
 // changed runs in the rule of the audit log's rows (WorkEffort.secas.xml) and registers one notify#WorkItemChanged for an item
 // in a transaction, which send does once it is committed. An item being made, and hours left alone (logged time moves them),
-// tell no one.
+// tell no one. A change with no user (a mirror's commit) has no author.
 //
 // Not inert: it registers work and reads as other users.
 const {find, one, blank, unique} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
-const {WORK, itemOf, itemsOf, accessOf, readerScreens} = ec.resource.script(
+const {WORK, itemOf, itemsOf, accessOf, mayName, employed, nameOf} = ec.resource.script(
     "component://mr-mantle/service/mantle/work/WorkItems.js"
 )
-const {AUDIT, ASSOC, PARTY, LABEL, readRows, savesOf, changesOf} = ec.resource.script(
+const {AUDIT, ASSOC, PARTY, readRows, savesOf, changesOf, reader} = ec.resource.script(
     "component://mr-mantle/service/mantle/work/WorkHistory.js"
 )
 const readers = ec.resource.script("component://mr-mantle/service/mantle/record/RecordReaders.js")
 const TOPIC = "WorkItemChanged"
+const TOGETHER = TOPIC + "|together"
 const SUMMARY = 200
+const FIRST_ITEMS = 5
 
 // ===== in the transaction of the change =====
 
@@ -31,25 +36,40 @@ function itemIds(row) {
 const inPlace = auditHistorySeqId =>
     !ec.transaction.runRequireNew(null, "A change's audit row was not read", () => find(AUDIT, {auditHistorySeqId}).count()) &&
     find(AUDIT, {auditHistorySeqId}).count() > 0
+const notify = (name, parameters) =>
+    ec.service
+        .special()
+        .name("mantle.work.TaskServices." + name)
+        .parameters({...parameters, accessScreenLocation: readers.stackScreens().join(",")})
+        .registerOnCommit()
 // The first audit row of a write: its item is told of when the transaction commits.
 function changed(row) {
-    if (!row.changedByUserId) return
     for (const workEffortId of unique(itemIds(row))) {
-        const key = TOPIC + "|" + workEffortId + "|" + row.changedByUserId
+        const key = TOPIC + "|" + workEffortId + "|" + (row.changedByUserId || "")
         const first = ec.context.sharedMap[key]
         if (first && inPlace(first)) continue
         ec.context.sharedMap[key] = row.auditHistorySeqId
         const made = row.changedEntityName === WORK && row.changeOperation === "create"
-        if (made || !itemOf(workEffortId)) continue
-        ec.service
-            .special()
-            .name("mantle.work.TaskServices.notify#WorkItemChanged")
-            .parameters({
-                workEffortId,
-                auditHistorySeqId: row.auditHistorySeqId,
-                accessScreenLocation: readers.stackScreens().join(",")
-            })
-            .registerOnCommit()
+        const change = {workEffortId, auditHistorySeqId: row.auditHistorySeqId}
+        if (ec.context.sharedMap[TOGETHER]) {
+            if (made || itemOf(workEffortId))
+                ec.context.sharedMap[TOGETHER] = ec.context.sharedMap[TOGETHER].concat([{...change, made}])
+        } else if (!made && itemOf(workEffortId)) notify("notify#WorkItemChanged", change)
+    }
+}
+// Runs body, a change of several items, whether in a transaction or each in its own: what it changes is told in one notice a
+// user, when the transaction of the caller commits.
+function together(body) {
+    if (ec.context.sharedMap[TOGETHER]) return body()
+    ec.context.sharedMap[TOGETHER] = []
+    try {
+        return body()
+    } finally {
+        const all = Array.from(ec.context.sharedMap[TOGETHER])
+        ec.context.sharedMap[TOGETHER] = null
+        const made = new Set(all.filter(change => change.made).map(change => change.workEffortId))
+        const changes = all.filter(change => !made.has(change.workEffortId))
+        if (changes.length) notify("notify#WorkItemsChanged", {changes})
     }
 }
 
@@ -63,6 +83,19 @@ function saveFrom(workEffortId, auditHistorySeqId) {
         if (at >= 0) return {...save, items: save.items.slice(at)}
     }
     return null
+}
+// The saves of each item by its first rows, as one: {item, save}.
+function savedItems(changes) {
+    const items = itemsOf(changes.map(change => change.workEffortId))
+    const saved = new Map()
+    for (const {workEffortId, auditHistorySeqId} of changes) {
+        const item = items.get(String(workEffortId))
+        const save = item ? saveFrom(item.workEffortId, auditHistorySeqId) : null
+        if (!save || save.items.some(({row, field}) => field && row.changeOperation === "create")) continue
+        const before = saved.get(item.workEffortId)
+        saved.set(item.workEffortId, {item, save: before ? {...before.save, items: before.save.items.concat(save.items)} : save})
+    }
+    return Array.from(saved.values())
 }
 // Who is told: a follower as their row says; the assignees and the reporter unless their row says no; and the topic's
 // subscribers to every notice. Not who made the change, nor who it assigns, whom WorkItemAssigned tells.
@@ -102,57 +135,100 @@ function audience(item, save, userId) {
           )
         : []
 }
-function send({workEffortId, auditHistorySeqId, accessScreenLocation}) {
-    const item = itemOf(workEffortId)
-    const save = item ? saveFrom(workEffortId, auditHistorySeqId) : null
-    if (!save || save.items.some(({row, field}) => field && row.changeOperation === "create")) return []
-    const authorUserId = save.first.changedByUserId
-    const userIds = audience(item, save, authorUserId)
-    const set = readerScreens()
+// What the signed-in reader is told of an item's save, in the app they are asked in; null for nothing.
+function toldOf({item, save}, app, read) {
+    const access = accessOf(item)
+    if (!access.visible || (!app.listed && !access.isOwner && !access.isParty)) return null
+    const changeList = changesOf(save, read).map(({fieldName, label, text}) => ({fieldName, label, text}))
+    if (changeList.every(change => change.fieldName === "remainingWorkTime")) return null
+    return {workEffortId: item.workEffortId, workEffortName: item.workEffortName, changeList}
+}
+const clipped = text => (text.length > SUMMARY ? text.slice(0, SUMMARY - 1) + "…" : text)
+const wordsOf = changeList => clipped(changeList.map(change => change.label + ": " + change.text).join("; "))
+// A notice of one item with its changes, or of several with their number and the first of them.
+function messageOf(told, authorUserId) {
+    const [first] = told
+    const author = authorUserId ? one("moqui.security.UserAccount", {userId: authorUserId}) : null
+    const root = told.length === 1 ? one(WORK, {workEffortId: first.workEffortId})?.rootWorkEffortId : null
+    const shown = told.slice(0, FIRST_ITEMS)
+    const more =
+        told.length > shown.length ? ec.resource.expand(", and ${count} more", "", {count: told.length - shown.length}) : ""
+    return {
+        workEffortId: first.workEffortId,
+        workEffortName: first.workEffortName || first.workEffortId,
+        rootWorkEffortId: root || null,
+        projectName: root ? one(WORK, {workEffortId: root})?.workEffortName || null : null,
+        authorUserId: authorUserId || null,
+        authorName: authorUserId ? author?.userFullName || author?.username || "Someone" : null,
+        itemCount: told.length,
+        ...(told.length === 1
+            ? {changeList: first.changeList, summary: wordsOf(first.changeList)}
+            : {
+                  itemList: shown.map(({changeList, ...item}) => ({...item, summary: wordsOf(changeList)})),
+                  summary: clipped(shown.map(nameOf).join(", ")) + more
+              }),
+        recordEntityName: WORK,
+        recordId: first.workEffortId
+    }
+}
+// Tells of the changes, each {workEffortId, auditHistorySeqId} (the first audit row of a save): one notice a user.
+function send({changes, accessScreenLocation}) {
+    const saved = savedItems(changes)
+    if (!saved.length) return []
+    const authorUserId = saved[0].save.first.changedByUserId
+    const itemsFor = new Map()
+    for (const entry of saved)
+        for (const userId of audience(entry.item, entry.save, authorUserId)) {
+            if (!itemsFor.has(userId)) itemsFor.set(userId, [])
+            itemsFor.get(userId).push(entry)
+        }
+    const listed = readers.appsOf(WORK)
     const notices = new Map()
     readers.eachReader(
-        userIds,
-        set.length ? set : readers.screenList(accessScreenLocation),
-        "work item " + workEffortId,
-        account => {
-            if (!accessOf(item).visible) return
-            const changeList = changesOf(save).map(({fieldName, label, text}) => ({fieldName, label, text}))
-            if (changeList.every(change => change.fieldName === "remainingWorkTime")) return
-            const project = item.rootWorkEffortId ? one(WORK, {workEffortId: item.rootWorkEffortId})?.workEffortName : null
-            const key = JSON.stringify(changeList)
-            if (!notices.has(key)) notices.set(key, {changeList, projectName: project, userIds: []})
+        Array.from(itemsFor.keys()),
+        listed.concat([readers.screenList(accessScreenLocation)]),
+        changes.length === 1 ? "work item " + saved[0].item.workEffortId : saved.length + " changed work items",
+        (account, screens) => {
+            const app = {listed: listed.includes(screens)}
+            if (!app.listed && !employed()) return
+            const read = reader(app.listed ? mayName : () => false)
+            const told = itemsFor
+                .get(account.userId)
+                .map(entry => toldOf(entry, app, read))
+                .filter(item => item)
+            if (!told.length) return
+            const key = JSON.stringify(told)
+            if (!notices.has(key)) notices.set(key, {told, userIds: []})
             notices.get(key).userIds.push(account.userId)
         }
     )
-    const author = one("moqui.security.UserAccount", {userId: authorUserId})
-    const told = []
-    for (const {changeList, projectName, userIds} of notices.values()) {
-        const summary = changeList.map(change => change.label + ": " + change.text).join("; ")
+    const toldUserIds = []
+    for (const {told, userIds} of notices.values()) {
         try {
-            ec.makeNotificationMessage()
+            const notice = ec
+                .makeNotificationMessage()
                 .topic(TOPIC)
                 .userIds(userIds)
                 .directOnly()
-                .message({
-                    workEffortId,
-                    workEffortName: item.workEffortName || workEffortId,
-                    rootWorkEffortId: item.rootWorkEffortId || null,
-                    projectName: projectName || null,
-                    authorUserId,
-                    authorName: author?.userFullName || author?.username || "Someone",
-                    changeList,
-                    summary: summary.length > SUMMARY ? summary.slice(0, SUMMARY - 1) + "…" : summary,
-                    recordEntityName: WORK,
-                    recordId: workEffortId
-                })
-                .record(WORK, workEffortId)
-                .send()
-            told.push(...userIds)
+                .message(messageOf(told, authorUserId))
+            if (told.length === 1) notice.record(WORK, told[0].workEffortId)
+            notice.send()
+            toldUserIds.push(...userIds)
         } catch (error) {
-            ec.logger.error("Changes of work item " + workEffortId + " not told to " + userIds.length + " users: " + error)
+            ec.logger.error(
+                "Changes of " +
+                    told
+                        .map(item => item.workEffortId)
+                        .slice(0, FIRST_ITEMS)
+                        .join(", ") +
+                    " not told to " +
+                    userIds.length +
+                    " users: " +
+                    error
+            )
         }
     }
-    return told
+    return toldUserIds
 }
 
-;({changed, send})
+;({changed, together, send})

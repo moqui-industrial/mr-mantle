@@ -4726,7 +4726,7 @@ along with this software (see the LICENSE.md file). If not, see
                     ? communicationEventId : null
             const privateNote = event?.audienceEnumId === 'RecPrivate' ? event : null
             const visible = []
-            const asked = readers.eachReader(userIds, screens, `${recordEntityName} ${recordId}`, (account) => {
+            const asked = readers.eachReader(userIds, [screens], `${recordEntityName} ${recordId}`, (account) => {
                 const info = ec.service.sync().name('mantle.party.CommunicationServices.get#RecordLinkInfo')
                         .parameters({recordEntityName: recordEntityName, recordId: recordId, checkOnly: true}).call()
                 if (ec.message.hasError() || info?.recordVisible !== true) return

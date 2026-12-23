@@ -16,6 +16,21 @@ function services(userGroupId, names, filters = ["MANTLE_USER_ORG"]) {
         make("ArtifactAuthzFilter", {artifactAuthzId: artifactGroupId, entityFilterSetId})
 }
 
+// An app of the spec's own that opens work items (RecordLinkScreen), held by a new group of the id: for a spec that runs
+// without one of the real apps.
+function workItemScreen(userGroupId) {
+    const screenLocation = "component://mr-mantle/test/work/" + userGroupId + ".xml"
+    const make = (entity, fields) => ec.service.sync().name("create#" + entity).parameters(fields).disableAuthz().call()
+    make("mantle.record.RecordLinkScreen", {recordEntityName: "mantle.work.effort.WorkEffort", screenLocation, sequenceNum: 90})
+    make("moqui.security.UserGroup", {userGroupId, description: "Spec work item screen"})
+    make("moqui.security.ArtifactGroup", {artifactGroupId: userGroupId, description: "Spec work item screen"})
+    make("moqui.security.ArtifactGroupMember", {artifactGroupId: userGroupId, artifactName: screenLocation, artifactTypeEnumId: "AT_XML_SCREEN",
+        nameIsPattern: "N", inheritAuthz: "Y"})
+    make("moqui.security.ArtifactAuthz", {artifactAuthzId: userGroupId, userGroupId, artifactGroupId: userGroupId,
+        authzTypeEnumId: "AUTHZT_ALLOW", authzActionEnumId: "AUTHZA_ALL"})
+    make("moqui.security.ArtifactAuthzFilter", {artifactAuthzId: userGroupId, entityFilterSetId: "MANTLE_USER_ORG"})
+}
+
 // PeopleChecklists.secas.xml checks the initiating hire, change or decision before running any checklist.
 function grantEmployment(userGroupId, permissions) {
     const actions = []
@@ -25,4 +40,4 @@ function grantEmployment(userGroupId, permissions) {
         actions.push("decide#EmploymentChange", "approve#EmploymentChange")
     if (actions.length) services(userGroupId, actions.map(action => "mantle.humanres.PeopleServices." + action))
 }
-;({services, grantEmployment})
+;({services, workItemScreen, grantEmployment})

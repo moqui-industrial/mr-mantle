@@ -1,13 +1,13 @@
 // Whether a user may open a record, asked as that user: under a screen their own groups hold, with their own organizations
-// and filters, never under the grants of the one who changed or wrote (filter#RecordVisibleUsers in CommunicationServices.xml,
-// WorkNotices.js, WorkItems.js).
+// and filters, never under the grants of the one who changed or wrote, nor under those of the screen or service that asks
+// (filter#RecordVisibleUsers in CommunicationServices.xml, WorkNotices.js, WorkItems.js).
 //
 // Not inert: it signs users in, in scopes of their own.
 
 // The first of the screens the signed-in user's groups allow for all actions, by their rows decided as the framework decides
 // them (authz.rs decide: an always-allow over a deny over an allow), and only one the framework counts for the user
-// (isPermittedOwn: not a group they turned off for agents). It is chosen from the rows alone, so a screen they do not hold
-// records no authorization failure. A deny of any of the screens (an app root around an allowed inner screen) that no
+// (isPermittedOwn: not a group they turned off for agents), whose grant holds for what it calls too. It is chosen from the rows
+// alone, so a screen they do not hold records no authorization failure. A deny of any of the screens (an app root around an allowed inner screen) that no
 // always-allow of that screen overrides leaves none: it fails closed.
 function heldScreen(screens) {
     const groupIds = Array.from(ec.user.getUserGroupIdSet() || [])
@@ -35,7 +35,7 @@ function heldScreen(screens) {
             row =>
                 names(row, location) &&
                 row.authzTypeEnumId === authzTypeEnumId &&
-                (!all || row.authzActionEnumId === "AUTHZA_ALL")
+                (!all || (row.authzActionEnumId === "AUTHZA_ALL" && row.inheritAuthz === "Y"))
         )
     if (screens.some(location => typed(location, "AUTHZT_DENY") && !typed(location, "AUTHZT_ALWAYS"))) return null
     return (
@@ -56,13 +56,27 @@ const screenList = text =>
         .split(",")
         .map(location => location.trim())
         .filter(location => location)
-// Runs body(account) as each of the users in turn, under the first of the screens that user holds, with what they see set up
-// as their app does. A user who cannot sign in now or holds none of the screens is left out, and one whose body fails is
-// logged and left out; what names the check in the log. Answers whether they were all asked: false, logged, when the whole
-// failed.
-function eachReader(userIds, screens, what, body) {
+// The apps that open records of an entity (mantle.record.RecordLinkScreen), each as eachReader takes it: a list of its screens.
+const appsOf = recordEntityName =>
+    Array.from(
+        ec.entity
+            .find("mantle.record.RecordLinkScreen")
+            .condition("recordEntityName", recordEntityName)
+            .orderBy("sequenceNum,screenLocation")
+            .useCache(true)
+            .disableAuthz()
+            .list(),
+        row => [row.screenLocation]
+    )
+// Runs body(account, app) as each of the users in turn, under the first screen that user holds of the first of the apps where
+// they hold one, with what they see set up as their app does. An app is a list of screens, one inside the other. A user who
+// cannot sign in now or holds none of the screens is left out, and one whose body fails is logged and left out; what names the
+// check in the log. Answers whether they were all asked: false, logged, when the whole failed.
+//
+// Only a service's own code may call it (runAsSystem).
+function eachReader(userIds, apps, what, body) {
     const wanted = Array.from(new Set(Array.from(userIds || [], id => String(id)).filter(id => id)))
-    if (!wanted.length || !screens.length) return true
+    if (!wanted.length || !apps.some(screens => screens.length)) return true
     const accounts = Array.from(
         ec.entity
             .find("moqui.security.UserAccount")
@@ -73,13 +87,14 @@ function eachReader(userIds, screens, what, body) {
     )
     const run = account => {
         if (ec.user.internalLoginUser(account.username) !== true || ec.user.userId !== account.userId) return
-        const location = heldScreen(screens)
-        if (!location) return
+        let location = null
+        const app = apps.find(screens => screens.length && (location = heldScreen(screens)))
+        if (!app) return
         // An internal login does not render a screen's pre-actions. Populate this reader's organization filter before the
         // first entity lookup, exactly as their app does when they open the record.
         ec.service.sync().name("mantle.party.PartyServices.setup#UserOrganizationInfo").call()
         if (ec.message.hasError()) return
-        ec.artifactExecution.runAsUser(location, () => body(account))
+        ec.artifactExecution.runAsUser(location, () => body(account, app))
     }
     try {
         ec.artifactExecution.runAsSystem(() => {
@@ -102,4 +117,4 @@ function eachReader(userIds, screens, what, body) {
     }
 }
 
-;({heldScreen, stackScreens, screenList, eachReader})
+;({stackScreens, screenList, appsOf, eachReader})

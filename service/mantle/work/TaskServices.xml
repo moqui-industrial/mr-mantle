@@ -1530,6 +1530,20 @@ along with this software (see the LICENSE.md file). If not, see
         ]]></script></actions>
     </service>
 
+    <service verb="get" noun="OwnWorkAccess" authenticate="anonymous-all" allow-remote="false">
+        <description>What the current user may do with work efforts in an app of their own, for code that names one to them
+            (WorkItems.js openable, ownAccess): asked in a scope of the user's own under the first of the work item screens
+            (mantle.record.RecordLinkScreen) they hold, never under the grants of the screen or service that calls.</description>
+        <in-parameters><parameter name="workEffortIds" type="List"/></in-parameters>
+        <out-parameters>
+            <parameter name="staff" type="Boolean"><description>Whether the user is of the organization: not a client contact, and
+                one who holds a work item screen or works for an internal organization</description></parameter>
+            <parameter name="access" type="Map"><description>By id, {visible, canUpdate}; empty for a user who holds no work item
+                screen</description></parameter>
+        </out-parameters>
+        <actions><script>({staff, access} = ec.resource.script('component://mr-mantle/service/mantle/work/WorkItems.js')
+            .askOwnAccess(workEffortIds || []))</script></actions>
+    </service>
     <service verb="notify" noun="WorkItemChanged" authenticate="anonymous-all" allow-remote="false">
         <description>Tells of the changes one save made to a work item (WorkNotices.js), on the topic WorkItemChanged: its
             followers whose RecordFollower row has changes on, its assignees and its reporter unless they follow it with changes
@@ -1540,12 +1554,23 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="auditHistorySeqId" required="true"/>
-            <parameter name="accessScreenLocation"><description>The screens the change was made in, comma separated: the readers
-                are asked under them when mantle@work-item-screens is empty</description></parameter>
+            <parameter name="accessScreenLocation"><description>The screens the change was made in, comma separated: a reader who
+                holds none of the apps that open work items (mantle.record.RecordLinkScreen) is asked under them</description></parameter>
         </in-parameters>
         <out-parameters><parameter name="notifiedUserIds" type="List"/></out-parameters>
         <actions><script>notifiedUserIds = ec.resource.script('component://mr-mantle/service/mantle/work/WorkNotices.js')
-            .send({workEffortId, auditHistorySeqId, accessScreenLocation})</script></actions>
+            .send({changes: [{workEffortId, auditHistorySeqId}], accessScreenLocation})</script></actions>
+    </service>
+    <service verb="notify" noun="WorkItemsChanged" authenticate="anonymous-all" allow-remote="false" transaction-timeout="600">
+        <description>As notify#WorkItemChanged of the items a bulk action or an import changed (WorkNotices.js together): one
+            notice a user, with the number of the items they are told of and the first of them.</description>
+        <in-parameters>
+            <parameter name="changes" type="List" required="true"><description>Each {workEffortId, auditHistorySeqId}</description></parameter>
+            <parameter name="accessScreenLocation"/>
+        </in-parameters>
+        <out-parameters><parameter name="notifiedUserIds" type="List"/></out-parameters>
+        <actions><script>notifiedUserIds = ec.resource.script('component://mr-mantle/service/mantle/work/WorkNotices.js')
+            .send({changes: Array.from(changes), accessScreenLocation})</script></actions>
     </service>
 
     <service verb="set" noun="TaskDefaults">

@@ -7,14 +7,14 @@
 // The changes one save made are one entry. The log does not say which save a row is of, so the rows of one user in one
 // session that follow each other without a pause of two seconds are taken for one.
 //
-// An entry is made for the current user: a link, parent, project or plan item the user may not see is left out of it
-// (WorkItems.js mayName), and a change with nothing left to show is no part of the history.
+// An entry is made for the current user: a link, parent, project or plan item the user may not open in an app of their own is
+// left out of it (WorkItems.js openable), and a change with nothing left to show is no part of the history.
 //
 // Not inert: what the user may see is asked for each call.
 const {find, one, toMillis, blank, enumText, statusText} = ec.resource.script(
     "component://framework/service/org/moqui/ScriptLib.js"
 )
-const {WORK, itemOf, mayName} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkItems.js")
+const {WORK, itemOf, openable} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkItems.js")
 const {dateText} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const AUDIT = "moqui.entity.EntityAuditLog"
 const ASSOC = WORK + "Assoc"
@@ -230,17 +230,38 @@ function savesOf(found) {
 
 // ===== an entry, for the current user =====
 
-function reader() {
+// The work efforts that the rows name.
+const workIds = found =>
+    found.flatMap(({row, field, link}) =>
+        link ? [link.otherId] : FIELDS[field]?.[1] === "work" ? [row.oldValueText, row.newValueText] : []
+    )
+// What names things to the current user. visible says of a work effort's id whether the user may be told of it, where the user
+// is asked for in a scope of their own already (WorkNotices.js); without it they are asked for in one, for all the ids that ask
+// is given at once.
+function reader(visible) {
+    const asked = new Map()
+    const ask = ids => {
+        const more = ids.filter(id => !blank(id) && !asked.has(id))
+        const open = more.length ? openable(more) : null
+        for (const id of more) asked.set(id, open.has(id))
+    }
+    const shown =
+        visible ||
+        (id => {
+            ask([id])
+            return asked.get(id)
+        })
     const named = new Map()
     const known = (key, make) => {
         if (!named.has(key)) named.set(key, make())
         return named.get(key)
     }
     return {
+        ask,
         // a work effort by its id and name; null for one the user may not see
         work: id =>
             known("work|" + id, () => {
-                if (!mayName(id)) return null
+                if (!shown(id)) return null
                 const row = one(WORK, {workEffortId: id})
                 return row.workEffortTypeEnumId === "WetTask"
                     ? id + (row.workEffortName ? " " + row.workEffortName : "")
@@ -383,6 +404,7 @@ function entries(workEffortId, before, limit) {
     const read = reader()
     for (let take = Math.max(limit, 25) * 4; ; take *= 4) {
         const {found, horizon} = readRows(workEffortId, upTo, take)
+        read.ask(workIds(found))
         const saves = savesOf(found)
         const list = []
         for (const save of saves.reverse()) {

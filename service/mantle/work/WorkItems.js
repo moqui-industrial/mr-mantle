@@ -3,8 +3,12 @@
 // operations, a shipment's load, a maintenance work order and its steps, and People's checklists have status services of
 // their own and are no work items here.
 //
+// What a user may see is asked in one of two ways. openable and ownAccess ask for the current user in a scope of their own,
+// whatever screen or service calls: a screen may see more than its user (a public tracker, one's own account), so what it
+// sees is no answer. accessOf and mayName ask where they are called, and are for such a scope.
+//
 // Not inert: what the user may see is asked for each call.
-const {find, one, blank} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {find, one, blank, unique} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const readers = ec.resource.script("component://mr-mantle/service/mantle/record/RecordReaders.js")
 const processes = ec.resource.script("component://mr-mantle/service/mantle/work/WorkProcesses.js")
 const WORK = "mantle.work.effort.WorkEffort"
@@ -112,19 +116,49 @@ function mayName(workEffortId) {
     const info = quiet("mantle.work.ProjectServices.get#VisibleProjectInfo", {})
     return !!info && (!!info.allProjects || Array.from(info.visibleProjectIds || []).includes(projectId))
 }
-// The screens a reader of work items is asked under (mantle@work-item-screens), else those of the caller.
-function readerScreens() {
-    const set = readers.screenList(ec.factory.getConfValue("mantle@work-item-screens"))
-    return set.length ? set : readers.stackScreens()
+// Whether the current user works for an internal organization.
+const employed = () =>
+    !!ec.user.userAccount?.partyId &&
+    ec.service
+        .sync()
+        .name("mantle.party.PartyServices.get#PartyInternalOrgIds")
+        .parameters({partyId: ec.user.userAccount.partyId})
+        .disableAuthz()
+        .call()?.userOrgIds?.length > 0
+// The work of get#OwnWorkAccess: {staff, access}, access a map of each id to {visible, canUpdate} under the first of the work
+// item screens (RecordLinkScreen) the current user holds, empty for one who holds none. staff: not a client contact, and one
+// who holds such a screen or works for an internal organization.
+function askOwnAccess(workEffortIds) {
+    const {userId} = ec.user
+    if (!userId) return {staff: false, access: {}}
+    const access = {}
+    let holds = false
+    readers.eachReader([userId], readers.appsOf(WORK), "work items", () => {
+        holds = true
+        for (const id of unique(workEffortIds).map(String)) {
+            const row = one(WORK, {workEffortId: id})
+            const own = row?.workEffortTypeEnumId === "WetTask" ? accessOf(row) : null
+            access[id] = {visible: own ? !!own.visible : mayName(id), canUpdate: !!own?.canUpdate}
+        }
+    })
+    return {staff: !ec.user.hasPermission("PROJECT_CLIENT") && (holds || employed()), access}
 }
-// body() for the current user as in the app: where no screen is above (REST, a commit), under the first of the work item
-// screens the user holds. Without one it is the user's own grants alone.
-function inApp(body) {
-    if (!ec.user.userId || readers.stackScreens().length) return body()
-    const location = readers.heldScreen(readerScreens())
-    return location ? ec.artifactExecution.runAsUser(location, body) : body()
+// The same from any code: only a service's own may ask in another scope.
+const ownAccess = workEffortIds =>
+    ec.service
+        .sync()
+        .name("mantle.work.TaskServices.get#OwnWorkAccess")
+        .parameters({workEffortIds: Array.from(workEffortIds)})
+        .disableAuthz()
+        .call() || {staff: false, access: {}}
+// The ids of those work efforts the current user may open, so may be told of by id and name, as a set.
+function openable(workEffortIds) {
+    const ids = unique(workEffortIds).map(String)
+    if (!ids.length) return new Set()
+    const {access} = ownAccess(ids)
+    return new Set(ids.filter(id => access[id]?.visible))
 }
 // A task and its name as a message says it: IRON-3 Expand and collapse rows.
 const nameOf = row => row.workEffortId + (blank(row.workEffortName) ? "" : " " + row.workEffortName)
 
-;({WORK, DONE, itemsOf, itemOf, accessOf, mayName, nameOf, readerScreens, inApp})
+;({WORK, DONE, itemsOf, itemOf, accessOf, mayName, employed, askOwnAccess, ownAccess, openable, nameOf})
