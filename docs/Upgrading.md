@@ -404,3 +404,6 @@ with no posting. A client that changed a part by the entity's own operations cal
 its `invoiceItemDetailId`.
 
 `reverse#Invoice` needs the permission of the side the invoice is on.
+
+`capture#`, `release#` and `refund#SinglePayment` need `PAYMENT_EDIT` in the payment's organization, or for an order's payment the
+order's edit permission, as `authorize#SinglePayment` does.

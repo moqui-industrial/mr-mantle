@@ -2134,6 +2134,8 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment" for-update="true"/>
             <if condition="payment == null"><return message="Payment ${paymentId} not found"/></if>
+            <!-- a person's call: who may (PaymentRuns.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentRuns.js').personGateway(payment)</script>
             <!-- A shared authorization may only be consumed by the invoice allocation path. -->
             <if condition="payment.isGroupPayment == 'Y'">
                 <return error="true" message="GROUP_CAPTURE_REQUIRED: Capture the payment through the seller invoice"/>
@@ -2358,6 +2360,8 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/>
             <if condition="payment == null"><return message="Payment ${paymentId} not found"/></if>
+            <!-- a person's call: who may (PaymentRuns.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentRuns.js').personGateway(payment)</script>
             <!-- a retry with the same operation key answers the first gateway response; an unknown outcome stops a new one -->
             <service-call name="mantle.account.PaymentServices.begin#PaymentGatewayOperation" out-map="beginOut"
                     in-map="{paymentId:payment.paymentId, operation:'release', operationKey:operationKey}"/>
@@ -2471,6 +2475,8 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment" for-update="true"/>
             <if condition="payment == null"><return message="Payment ${paymentId} not found"/></if>
+            <!-- a person's call: who may (PaymentRuns.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentRuns.js').personGateway(payment)</script>
             <!-- a retry with the same operation key answers the first gateway response; an unknown outcome stops a new one -->
             <!-- the amount asked for: given, else the refund payment's (a default from the unapplied total is not compared,
                 as it changes once the first refund is applied) -->
