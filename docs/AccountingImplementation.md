@@ -860,7 +860,12 @@ caller are scoped (F6), and answers `asOf` with `complete` and the reasons a fig
   (`recalculate#GlAccountOrgSummaries`, `recalculate#GlAccountOrgTimePeriodAmounts`), the unposted transactions a period or
   a journal closes with, an invoice's and a payment's applied totals, the reversal of an application's postings, the refunds
   and payments already made for a payment or invoice, a bank line's candidates and a payment method's open payments. Such a
-  read has authorization off, after the service's own check of the user.
+  read has authorization off, after the service's own check of the user. `disable-authz` on a `service-call` covers the
+  finds of the service it calls and no further: a service which that one calls reads as the user again, and needs it of its
+  own.
+- **A payment the user is not shown stays applied.** An invoice settled by one (an expense bill paid with net pay) is
+  cancelled or set back to unpaid by a holder of `PAYROLL_VIEW`; anyone else is told so before anything changes
+  (`PAYMENT_UNAVAILABLE`: `unpay#Invoice`, which `cancel#Invoice` calls first).
 - **`run#PostedAmountSummary`** answers each account's posted debits, credits, net and balance before and after, in one
   currency, by book day (`PostedAmountSummary` gained `accountingDate` and `isPosted` for its conditions); a fiscal period
   sets the days; without one the through date is included, as it always was.
