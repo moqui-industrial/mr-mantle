@@ -38,9 +38,12 @@ billed beyond what was ordered, so a later shipment of the line bills nothing.
 
 **A credit of a return** has the stock quantity at the line's price: 20.00 for one box, not 5.00.
 
-- No step makes it again: once it is cancelled, the return has nothing left to settle. Cancel it (in an open period) and
-  credit 5.00 with `create#InvoiceCreditMemo` on the invoice that stands. If it was used or refunded, or its period is
-  closed, a person decides whether to invoice the customer for the difference, 15.00, by hand.
+- Where the organization settles its returns (`returnSettlementRequired`), cancel it (in an open period) and settle the return
+  again: 5.00.
+- Where returns are responded to on receipt, no step makes it again. Cancel it (in an open period) and credit 5.00 with
+  `create#InvoiceCreditMemo` on the invoice that stands.
+- If it was used or refunded, or its period is closed, a person decides whether to invoice the customer for the difference,
+  15.00, by hand.
 - A return made after the upgrade credits 5.00 for a box, whatever the old invoice says.
 
 **An asset received on a purchase line** has the price of a box as the cost of each piece.
