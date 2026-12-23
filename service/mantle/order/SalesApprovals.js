@@ -229,6 +229,11 @@ function policyValues(organizationPartyId, replaced, p) {
     for (const field of ["quoteEmailTemplateId", "confirmationEmailTemplateId", "reminderEmailTemplateId"])
         if (values[field] && !one("moqui.basic.email.EmailTemplate", {emailTemplateId: values[field]}))
             denied("TEMPLATE_INVALID", "Choose a mail template")
+    // a text the quote or its mail renders: a locked template, or a component's file (TemplateLocation.js)
+    const locations = ec.resource.script("component://mr-mantle/service/mantle/record/TemplateLocation.js")
+    for (const field of ["quoteTextLocation", "reminderTextLocation", "rfqAcknowledgeTextLocation"])
+        if (values[field] && !locations.template(values[field]))
+            denied("TEMPLATE_INVALID", "A text is a .html.fancy-locked template or a component's file")
     let thresholds = replaced ? thresholdsOf(replaced.salesPolicyId) : []
     if (Array.isArray(p.acceptanceThresholds) || (p.acceptanceThresholds && typeof p.acceptanceThresholds.length === "number")) {
         thresholds = []

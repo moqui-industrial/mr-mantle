@@ -1881,6 +1881,11 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="store" noun="PartySetting">
+        <description>A setting of a party. A person's call needs the right to change the party (PartyNotes.js requireSettingEdit:
+            an internal organization's settings are its settings manager's, ADMIN_SETTINGS_MANAGE), a system administrator for a
+            template's location (OrgTemplate*), and leaves People's and Payroll's to their own settings (OWNER_SETTING). Mantle's
+            callers, a call with no user and an app's service that checks its own permission and disables authorization
+            pass.</description>
         <in-parameters>
             <parameter name="partySettingTypeId" required="true"/>
             <parameter name="partyId" required="true"/>
@@ -1888,6 +1893,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <actions>
             <service-call name="mantle.party.PartyServices.validate#PartySetting" in-map="context"/>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyNotes.js').execute('requireSettingEdit', context)</script>
             <service-call name="store#mantle.party.PartySetting" in-map="context"/>
             <!-- a zone setting changes the zones found in this run (TimeZones.js) -->
             <if condition="partySettingTypeId.endsWith('TimeZone')">
@@ -1895,6 +1901,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="store" noun="PartyRelationshipSetting">
+        <description>A setting of a relationship; a person's call needs what store#PartySetting asks, for both parties.</description>
         <in-parameters>
             <parameter name="partySettingTypeId" required="true"/>
             <parameter name="partyRelationshipId" required="true"/>
@@ -1902,6 +1909,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <actions>
             <service-call name="mantle.party.PartyServices.validate#PartySetting" in-map="context"/>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyNotes.js').execute('requireSettingEdit', context)</script>
             <service-call name="store#mantle.party.PartyRelationshipSetting" in-map="context"/>
         </actions>
     </service>
@@ -1923,6 +1931,9 @@ along with this software (see the LICENSE.md file). If not, see
                 <if condition="!new RegExp('^(?:' + partySettingType.validRegexp + ')$').test(settingValue)">
                     <return error="true" message="Value ${settingValue} is not valid"/></if>
             </else-if></if>
+            <!-- a template's location is run as server script where the document is printed: a component's file, whoever sets it -->
+            <if condition="partySettingTypeId.startsWith('OrgTemplate')">
+                <script>ec.resource.script('component://mr-mantle/service/mantle/record/TemplateLocation.js').requireSetting(settingValue)</script></if>
             <!-- a time zone setting (OrganizationTimeZone, InsightsDisplayTimeZone) names a zone the server knows -->
             <if condition="partySettingTypeId.endsWith('TimeZone')
                     &amp;&amp; !ec.resource.script('component://mr-mantle/service/mantle/party/TimeZones.js').isZone(settingValue)">

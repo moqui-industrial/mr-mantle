@@ -232,8 +232,7 @@ function storedText(kind, organizationPartyId, map) {
     const policy = policyOf(organizationPartyId)
     const location = text(kind === "reminder" ? policy.reminderTextLocation : policy.quoteTextLocation) || textLocations[kind]
     try {
-        if (!ec.resource.getLocationReference(location).getExists()) return ""
-        return ec.resource.template(location, map) || ""
+        return ec.resource.script("component://mr-mantle/service/mantle/record/TemplateLocation.js").render(location, map)
     } catch (error) {
         ec.logger.error(
             "The " + kind + " text of " + organizationPartyId + " at " + location + " did not render: " + error.message

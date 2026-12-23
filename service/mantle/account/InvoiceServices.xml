@@ -4223,7 +4223,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="asPdf" type="Boolean" default="false"/>
             <parameter name="projectBilling" type="Boolean" default="false"/>
             <parameter name="templateLocation"><description>An html.fancy template in place of the one the settings
-                name.</description></parameter>
+                name: one of Mantle's own, or the settings' (INVOICE_PRINT_INVALID otherwise).</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="printHtml"/>
@@ -4245,7 +4245,15 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="mantle.account.InvoiceServices.get#InvoicePrintInfo" in-map="{invoiceId:invoiceId}"
                     out-map="printInfo" disable-authz="true"/>
             <set field="defaultTemplate" value="component://mr-mantle/template/account/Invoice.print.html.fancy"/>
+            <!-- the template runs as server script: only the one the store's or organization's setting names or one of Mantle's
+                own, and a setting's only when it is a component's file (TemplateLocation.js) -->
+            <set field="locations" from="ec.resource.script('component://mr-mantle/service/mantle/record/TemplateLocation.js')"/>
+            <if condition="templateLocation &amp;&amp; !locations.print(templateLocation, printInfo.templateLocation)">
+                <return error="true" message="INVOICE_PRINT_INVALID: Choose the invoice print the organization or its store has configured"/></if>
             <set field="templateLocation" from="templateLocation || printInfo.templateLocation"/>
+            <if condition="templateLocation &amp;&amp; !locations.componentFile(templateLocation)">
+                <log level="warn" message="The invoice print setting of ${scope.organizationPartyId} names no component's file; invoice ${invoiceId} is printed with the default template"/>
+                <set field="templateLocation" from="null"/></if>
             <set field="templateLocation" from="String(templateLocation || '').endsWith('.html.fancy') ? templateLocation :
                 defaultTemplate"/>
             <!-- the organization issues a receivable, a customer credit too; the vendor issues a payable -->
@@ -4318,8 +4326,8 @@ along with this software (see the LICENSE.md file). If not, see
             job tries what a missed run left; each destination's later outcome is find#InvoiceDeliveries', and a sent message
             is filed in InvoiceEmailMessage. A bad address is named in recipientResults and the others are queued. The
             operation key is claimed before anything is issued; the same operationKey and request answers the first result
-            (with its deliveries), another request with it is refused. A caller with its own print of the invoice names it in
-            printLocation, which Mantle renders. When the organization has a published Billing site, the email carries the
+            (with its deliveries), another request with it is refused. A caller may name another print in printLocation: the one
+            the organization or its store has configured, or one of Mantle's own (INVOICE_PRINT_INVALID otherwise). When the organization has a published Billing site, the email carries the
             invoice's pay link (issue#InvoiceAccess). Refuses a stale lastUpdatedStamp or sourceVersion, a payable, and a user
             without RECEIVABLE_EDIT.</description>
         <in-parameters>
@@ -4338,7 +4346,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="attachmentVersions" type="Map"/>
             <parameter name="printLocation"><description>The print to send in place of get#InvoiceOutput's: a screen
                 (.xml), rendered as html-print with invoiceId and organizationPartyId, or an html.fancy template, rendered
-                over get#InvoicePrintInfo as get#InvoiceOutput renders its own. A location, never HTML.</description></parameter>
+                over get#InvoicePrintInfo as get#InvoiceOutput renders its own. A location, never HTML: a component's file
+                that is the OrgTemplateInvoicePrint or the store's PsstTemplateInvoicePrint setting, or Mantle's own.</description></parameter>
             <parameter name="projectBilling" type="Boolean" default="false"><description>Use project-scoped output
                 authority: the invoice's side editor must see a linked project. The print screen is the organization's
                 OrgTemplateProjectInvoicePrint setting: used when printLocation is empty, and a printLocation given must
@@ -4370,6 +4379,15 @@ along with this software (see the LICENSE.md file). If not, see
                 <if condition="printLocation &amp;&amp; (!String(printLocation).endsWith('.xml') || printLocation != projectPrint.settingValue)">
                     <return error="true" message="PROJECT_INVOICE_PRINT_INVALID: Choose the configured project invoice print screen"/>
                 </if>
+            </if>
+            <!-- a print runs as server script: a component's file, the configured one or one of Mantle's own (TemplateLocation.js) -->
+            <if condition="printLocation">
+                <if condition="!projectBilling">
+                    <service-call name="mantle.account.InvoiceServices.get#InvoicePrintInfo" in-map="{invoiceId:invoiceId}"
+                            out-map="configuredPrint" disable-authz="true"/></if>
+                <if condition="!ec.resource.script('component://mr-mantle/service/mantle/record/TemplateLocation.js')
+                        .print(printLocation, projectBilling ? projectPrint.settingValue : configuredPrint?.templateLocation)">
+                    <return error="true" message="INVOICE_PRINT_INVALID: Choose the invoice print the organization or its store has configured"/></if>
             </if>
             <if condition="!scope.receivable">
                 <return error="true" message="INVOICE_DIRECTION_INVALID: Only a customer invoice is sent here"/></if>

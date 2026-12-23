@@ -124,8 +124,7 @@ function worksIn(organizationPartyIds) {
     const mine = Array.from(ec.resource.script("component://mr-mantle/service/mantle/Access.js").organizations().userOrgIds || [])
     return organizationPartyIds.some(partyId => mine.includes(partyId))
 }
-const refused = (partyId, needs) =>
-    denied("PERMISSION_DENIED", "Changing the contact information of party " + partyId + " needs " + needs)
+const refused = (partyId, needs) => denied("PERMISSION_DENIED", "Changing party " + partyId + " needs " + needs)
 // Whether the user may change the party's contact information (refuses otherwise); the party.
 function requirePartyEdit(partyId) {
     const id = text(partyId)
@@ -326,10 +325,31 @@ function removeRole(p) {
     return {}
 }
 
-// remove#PartySetting: a setting of a party the user reads, removed by party administration (CONTACT_ADMIN)
+// A setting of a party (or of a relationship, for both its parties) as a person sets or removes it: by who may change the
+// party (requirePartyEdit: an internal organization's by its settings manager). A template's location (OrgTemplate*), which
+// is run as server script where the document is printed, is a system administrator's, and what People and Payroll set in
+// their own settings (PeopleSettings.js, PayrollObligations.js, each with its permission) is set there, or by one. An app's
+// service that checks its own permission calls with authorization disabled.
+function requireSettingEdit(p) {
+    if (!lib.personCall() || ec.artifactExecution.authzDisabled()) return {}
+    const relationship = blank(p.partyRelationshipId)
+        ? null
+        : one("mantle.party.PartyRelationship", {partyRelationshipId: p.partyRelationshipId})
+    if (relationship) for (const id of [relationship.fromPartyId, relationship.toPartyId]) requirePartyEdit(id)
+    else requirePartyEdit(p.partyId)
+    if (access.systemAdmin()) return {}
+    const partySettingTypeId = String(p.partySettingTypeId || "")
+    if (partySettingTypeId.startsWith("OrgTemplate"))
+        denied("PERMISSION_DENIED", "A template's location is a system administrator's to set")
+    if (/^(People|Payroll)/.test(partySettingTypeId))
+        denied("OWNER_SETTING", partySettingTypeId + " is set in the settings of People or Payroll, not here")
+    return {}
+}
+// remove#PartySetting: a setting of a party the user reads, removed by party administration (CONTACT_ADMIN) that may set it
 function removeSetting(p) {
     const party = readable(p.partyId)
     if (!access.has("CONTACT_ADMIN")) denied("PERMISSION_DENIED", "Removing a party's setting needs CONTACT_ADMIN")
+    requireSettingEdit(p)
     const key = {partyId: party.partyId, partySettingTypeId: text(p.partySettingTypeId)}
     if (!key.partySettingTypeId || !one("mantle.party.PartySetting", key))
         denied("SETTING_UNAVAILABLE", "The party has no such setting")
@@ -369,6 +389,7 @@ const entry = {
     removeRole,
     requireAddRole,
     requireNewParty,
+    requireSettingEdit,
     removeSetting,
     setRepresentative
 }
