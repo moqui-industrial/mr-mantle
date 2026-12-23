@@ -428,7 +428,7 @@ function notifyException(recv, kind, detail) {
 // none (the receipt posts no value, as Mantle's receive#Asset without a cost).
 function adHocCost(product, facility, ownerPartyId, given, givenUomId) {
     if (given != null && given !== "") {
-        if (!lib.access.has("ACCOUNTING_VIEW")) denied("COST_NOT_PERMITTED", "Setting a cost needs financial read")
+        ec.resource.script("component://mr-mantle/service/mantle/product/StockScope.js").requireCostRead(given)
         return {acquireCost: dec(given), acquireCostUomId: givenUomId || null, costSource: "given"}
     }
     const costs = ec.resource.script("component://mr-mantle/service/mantle/product/Costs.js")

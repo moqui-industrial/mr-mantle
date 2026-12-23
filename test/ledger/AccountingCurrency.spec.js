@@ -458,6 +458,9 @@ function document(from, to, amount, currencyUomId, statusId, glAccountId) {
 }
 feature("inventory costed in another currency posts every movement at its receipt's rate, so the account clears (F417)", {
     when() {
+        // the stock is received by who may receive it; the finance users of the fixture may not
+        login("john.doe")
+        ec.artifactExecution.disableAuthz()
         rate("DKK", "1.10", stamp(-30 * 86400000))
         call("create#mantle.facility.Facility", {
             facilityId: "NATIVE_FX_WH",

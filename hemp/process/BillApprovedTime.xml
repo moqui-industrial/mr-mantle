@@ -23,6 +23,7 @@ along with this software (see the LICENSE.md file). If not, see
     <link type="implements" artifact="service:mantle.account.InvoiceServices.create#ProjectInvoiceItems"/>
     <link type="implements" artifact="service:mantle.work.ProjectBillingServices.create#ProjectInvoice"/>
     <link type="code" file="service/mantle/account/ApprovedTimeBilling.js"/>
+    <link type="code" file="service/mantle/account/TimeBillingAccess.js"/>
     <trigger>A person bills a project.</trigger>
     <step id="twm21"><text>Find the time entries of approved timesheets, and the expenses, that no invoice to the
         customer has yet.</text></step>

@@ -744,7 +744,8 @@ landed costs and repairs cost data. Every read checks Accounting's report read i
   inventory assets of a product (and facility) get the cost through `AssetServices.update#AssetAcquireCost`, which
   reposts their history, only when every posted transaction of those assets is in an open period and they have no
   revaluation or landed cost events (`BOOK_EVENTS`, naming the transactions to reverse first); each change is an
-  `AbeCostDataRepair` event. Mantle's `update#ProductAcquireCost` is not organization-scoped and is not called.
+  `AbeCostDataRepair` event. Mantle's `update#ProductAcquireCost`, which a person calls
+  with `ACCOUNTING_POSTED_EDIT` for the assets of their organizations, has none of these checks and is not called.
 - **Scrap by reason.** `post#PhysicalInventoryVariance` posts a count variance to the organization's
   `VarianceReasonGlAccount` for its reason, then, for a scrap reason (`enumCode` scrap: `InVrScrap`, `InVrExpired`), to
   the asset type's `scrapGlAccountId`, and otherwise to found or shrinkage by sign as before.
