@@ -35,7 +35,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="ownerPartyId"/>
             <parameter name="purposeEnumId"/>
             <parameter name="parentWorkEffortId"/>
-            <parameter name="description"/>
+            <parameter name="description" allow-html="any"/>
 
             <parameter name="deepClone" type="Boolean" default="true"/>
             <parameter name="deepIdIsPrefix" type="Boolean" default="true"/>
@@ -94,6 +94,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="workEffortId"><matches regexp="[A-Za-z0-9]{1,8}"
                     message="Project ID must be only letters and digits and between 1 and 8 characters long"/></parameter>
             <auto-parameters entity-name="mantle.work.effort.WorkEffort" include="nonpk"/>
+            <parameter name="description" allow-html="any"><description>Text or markdown, so it may have a &lt;: what shows it escapes
+                or cleans it</description></parameter>
             <parameter name="workEffortName" required="true"/>
             <parameter name="estimatedStartDate" type="Timestamp" format="yyyy-MM-dd"/>
             <parameter name="estimatedCompletionDate" type="Timestamp" format="yyyy-MM-dd"/>
@@ -172,6 +174,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="workEffortId" required="true"/>
             <auto-parameters entity-name="mantle.work.effort.WorkEffort" include="nonpk">
                 <exclude field-name="rootWorkEffortId"/></auto-parameters>
+            <parameter name="description" allow-html="any"><description>Text or markdown, so it may have a &lt;: what shows it escapes
+                or cleans it</description></parameter>
             <parameter name="estimatedStartDate" type="Timestamp" format="yyyy-MM-dd"/>
             <parameter name="estimatedCompletionDate" type="Timestamp" format="yyyy-MM-dd"/>
 

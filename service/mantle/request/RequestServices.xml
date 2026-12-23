@@ -17,6 +17,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="create" noun="Request">
         <in-parameters>
             <auto-parameters include="nonpk"><exclude field-name="visitId"/></auto-parameters>
+            <parameter name="description" allow-html="any"><description>Text or markdown, so it may have a &lt;: what shows it escapes
+                or cleans it</description></parameter>
             <parameter name="statusId" default-value="ReqDraft"/>
             <parameter name="priority" type="Long" default="5"/>
             <parameter name="requestTypeEnumId" default-value="RqtSupport"/>
@@ -156,6 +158,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="update" noun="Request">
         <in-parameters>
             <auto-parameters include="nonpk"><exclude field-name="organizationPartyId"/></auto-parameters>
+            <parameter name="description" allow-html="any"><description>Text or markdown, so it may have a &lt;: what shows it escapes
+                or cleans it</description></parameter>
             <parameter name="requestId" required="true"/>
             <parameter name="assignToPartyId"/>
             <parameter name="customerPartyId"/>
@@ -1659,7 +1663,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="priority" type="Long"/>
             <parameter name="estimatedCompletionDate" type="Timestamp"/>
             <parameter name="estimatedWorkTime" type="BigDecimal"/>
-            <parameter name="description"/>
+            <parameter name="description" allow-html="any"/>
             <parameter name="assignToPartyId"/>
         </in-parameters>
         <out-parameters><parameter name="workEffortId"/></out-parameters>
