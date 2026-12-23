@@ -199,7 +199,7 @@ function sendLink(p) {
     const record = workOrderFor(recordKey?.workEffortId)
     const link = find(AUDIENCE).condition({locationShareId: share.locationShareId, audienceTypeEnumId: "LsaLink"}).condition("revokedDate", null).one()
     const secret = text(p.linkSecret) || ""
-    if (!link || !LINK_PART.test(secret) || ec.user.singleUseCodeHash(link.tokenSelector + "." + secret) !== link.tokenHash)
+    if (!link || !LINK_PART.test(secret) || !System.secretEquals(ec.user.singleUseCodeHash(link.tokenSelector + "." + secret), link.tokenHash))
         denied("LINK_MISMATCH", "That is not this share's link")
     if (mailsOf(link.tokenSelector).length) denied("ALREADY_SENT", "The link went to the customer already")
     const root = siteRoot()

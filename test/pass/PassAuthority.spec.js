@@ -297,6 +297,120 @@ feature("a registered client's sign-in has a code sent to a factor it was offere
         done.result.credential.length == 64
     }
 })
+// OWASP ASVS 5.0.0 7.5.2 (mr-pass docs/ASVS-Matrix.md): the account's web session here and its sign-ins at a remote frontend are
+// listed by a key, one or all the others end at once, and only within five minutes of the caller's own sign-in; the page is
+// mr-pass Account/Sessions, over the same two operations in either mode.
+// A frontend's sign-in is one row, its credential and its web session here, and both end with it.
+// Does not prove: that the cookie of an ended web session opens nothing (mr-pass V7SessionManagement does).
+feature("v5.0.0-7.5.2: an account sees where it is signed in, and ends a session there only after a recent sign-in", {
+    when() {
+        const signIn = () =>
+            handle({
+                operation: "account.session",
+                input: {username: "john.doe", password: "moqui"},
+                clientId: CLIENT,
+                clientVerified: true
+            }).result.credential
+        const first = signIn()
+        const second = signIn()
+        const {userId} = ec.user
+        const DELEGATED = "moqui.security.public.DelegatedSession"
+        const web = (visitId, ownerId) =>
+            sys(() => {
+                call("create#moqui.server.Visit", {visitId, userId: ownerId, fromDate: ec.user.nowTimestamp, initialUserAgent: "Mozilla/5.0 (X11; Linux x86_64; rv:120.0) Gecko/20100101 Firefox/120.0"})
+                call("create#moqui.server.HttpSession", {sessionId: visitId, userId: ownerId, visitId, sessionToken: "secret-" + visitId})
+            })
+        web("PASPEC_WEB_OWN", userId)
+        // one signed in just now, whose session the server has not written yet: its visit alone
+        sys(() => call("create#moqui.server.Visit", {visitId: "PASPEC_WEB_NEW", userId, fromDate: ec.user.nowTimestamp}))
+        // the web session of each of the two frontends' sign-ins, as over HTTP
+        for (const [credential, visitId] of [[first, "PASPEC_WEB_FIRST"], [second, "PASPEC_WEB_SECOND"]]) {
+            web(visitId, userId)
+            sys(() => {
+                const row = ec.entity.find(DELEGATED).condition("tokenHash", ec.user.singleUseCodeHash(credential)).one()
+                row.set("visitId", visitId)
+                row.update()
+            })
+        }
+        web("PASPEC_WEB_OTHER", "PASPEC_NOBODY")
+        const as = (delegation, operation, input) =>
+            handle({operation, input, delegation, clientId: CLIENT, clientVerified: true})
+        const end = input => as(first, "endAccountSessions", input)
+        const listed = as(first, "findAccountSessions").result
+        const current = listed.sessions.find(row => row.current)
+        // a sign-in of six minutes ago at the same frontend, made as a value: its createdDate is when it was issued
+        const old = "paspec-old-delegation".padEnd(64, "0")
+        sys(() => {
+            const row = ec.entity.makeValue(DELEGATED)
+            row.set("delegatedSessionId", "PASPEC_OLD")
+            row.set("userId", userId)
+            row.set("clientId", CLIENT)
+            row.set("siteId", SITE)
+            row.set("tokenHash", ec.user.singleUseCodeHash(old))
+            row.set("createdDate", new Date(current.startedDate - 6 * 60000))
+            row.set("expireDate", new Date(current.startedDate + 9 * 60000))
+            row.create()
+        })
+        const late = as(old, "endAccountSessions", {allOthers: "true"})
+        const stillListed = as(first, "findAccountSessions").result.sessions.length
+        const own = end({sessionKey: current.sessionKey})
+        const foreign = end({sessionKey: "PASPEC_WEB_OTHER"})
+        const one = end({sessionKey: "PASPEC_WEB_OWN"})
+        const secondBefore = as(second, "getSiteInfo")
+        const visitEnded = visitId => sys(() => !!ec.entity.find("moqui.server.Visit").condition({visitId}).one().thruDate)
+        const secondKey = as(second, "findAccountSessions").result.sessions.find(row => row.current).sessionKey
+        const frontend = end({sessionKey: secondKey})
+        const webEnded = {second: visitEnded("PASPEC_WEB_SECOND"), first: visitEnded("PASPEC_WEB_FIRST")}
+        // more than the page shows
+        sys(() => {
+            for (let i = 0; i < 105; i++) call("create#moqui.server.Visit", {visitId: "PASPEC_WEB_" + i, userId, fromDate: ec.user.nowTimestamp})
+        })
+        const many = as(first, "findAccountSessions").result
+        const others = end({allOthers: "true"})
+        const open = sys(() => Array.from(ec.entity.find("moqui.server.Visit").condition({userId, thruDate: null}).condition("visitId", "like", "PASPEC_WEB_%").list()).map(row => row.visitId))
+        const secondAfter = as(second, "getSiteInfo")
+        const firstAfter = as(first, "getSiteInfo")
+        logout()
+        const visitor = handle({operation: "findAccountSessions"})
+        // on this server's own site, a session with no sign-in of its own (a login key's, an internal login)
+        ec.user.internalLoginUser("john.doe")
+        const local = handle({operation: "endAccountSessions", input: {allOthers: "true"}, sessionChecked: true})
+        logout()
+        const session = sessionId => sys(() => ec.entity.find("moqui.server.HttpSession").condition({sessionId}).one())
+        const left = {own: session("PASPEC_WEB_OWN"), other: session("PASPEC_WEB_OTHER")}
+        sys(() => ec.entity.find("moqui.server.HttpSession").condition("sessionId", "PASPEC_WEB_OTHER").deleteAll())
+        return {listed, late, stillListed, own, foreign, one, secondBefore, frontend, webEnded, many, others, open, secondAfter, firstAfter, visitor, local, left}
+    },
+    then({listed, late, stillListed, own, foreign, one, secondBefore, frontend, webEnded, many, others, open, secondAfter, firstAfter, visitor, local, left}) {
+        const browser = listed.sessions.find(row => row.sessionKey == "PASPEC_WEB_OWN")
+        browser.client == "Firefox on Linux"
+        listed.sessions.filter(row => row.current).length == 1
+        listed.sessions.filter(row => row.sessionKey.startsWith("delegation:") && row.client == SITE).length == 2
+        !listed.sessions.some(row => row.sessionKey == "PASPEC_WEB_OTHER")
+        listed.sessions.some(row => row.sessionKey == "PASPEC_WEB_NEW")
+        !listed.sessions.some(row => ["PASPEC_WEB_FIRST", "PASPEC_WEB_SECOND"].includes(row.sessionKey))
+        !JSON.stringify(listed).includes("secret-")
+        // not recent: refused, and every session is still there
+        late.error.status == 401 && late.error.reason == "reauthRequired"
+        stillListed == listed.sessions.length + 1
+        local.error.reason == "reauthRequired"
+        visitor.error.status == 401
+        // the caller's own ends by signing out, and another account's is none of its own
+        own.error.reason == "notAvailable" && foreign.error.reason == "notAvailable"
+        left.other != null
+        // the controls: with a recent sign-in one named ends, then all but the caller's
+        one.result.ended == 1 && left.own == null
+        !secondBefore.error
+        // a frontend's ends with its web session, which is not listed again; the caller's own goes on
+        frontend.result.ended == 1 && webEnded.second && !webEnded.first
+        !frontend.result.sessions.some(row => row.sessionKey == "PASPEC_WEB_SECOND")
+        many.sessions.length == 100 && many.more >= 6
+        others.result.sessions.length == 1 && others.result.more == 0
+        open.join() == "PASPEC_WEB_FIRST"
+        secondAfter.error.code == "AuthenticationRequired"
+        !firstAfter.error
+    }
+})
 feature("only the authority's call marks its client verified: a flag in an account service's input is not trusted", {
     when() {
         const account = ec.resource.script("component://framework/service/org/moqui/public/Account.js")
@@ -406,6 +520,52 @@ feature("a refusal's listed reason, its field and the text of a request's own fa
 })
 // Shop F55: a theme release's asset by digest is a registered frontend's read only, and the immutable Cache-Control goes
 // only with that download (a product image naming it is answered no-store)
+// The lines the script log takes while work runs, as "level text"; they go on to the log too.
+function logged(work) {
+    const lines = []
+    const warn = ec.logger.warn
+    ec.logger.warn = text => {
+        lines.push("warn " + text)
+        warn.call(ec.logger, text)
+    }
+    try {
+        work()
+    } finally {
+        ec.logger.warn = warn
+    }
+    return lines
+}
+// OWASP ASVS 5.0.0 16.2.1 and 16.3.2 (mr-pass docs/ASVS-Matrix.md): each refusal a remote frontend or a REST client gets is a
+// warning in the log, from the authority (handle) and from the servlet, for what it refuses before an operation runs. On a
+// site that calls Mantle in this server the service call logs its own failure, with the user (the framework's log line).
+// Does not prove: that the line reaches the file (the framework's rows of V16).
+feature("v5.0.0-16.3.2: a refusal is logged with the user, the site, the operation and the client", {
+    when() {
+        logout()
+        const visitor = logged(() => handle({operation: "createSite"}))
+        const route = logged(() => servlet("GET", "no/such/route", {"x-pass-client": CLIENT}))
+        const member = logged(() => {
+            login("john.doe")
+            handle({operation: "createSite", clientId: CLIENT, clientVerified: true})
+        })
+        const {userId} = ec.user
+        const forged = logged(() => handle({siteId: "A\nPASS request 2 failed", operation: "b user admin"}))
+        logout()
+        // the control: what is answered logs no refusal
+        const answered = logged(() => servlet("GET", "site"))
+        return {visitor, route, member, forged, answered, userId}
+    },
+    then({visitor, route, member, forged, answered, userId}) {
+        visitor.length == 1 && route.length == 1 && member.length == 1 && forged.length == 1
+        /^warn PASS request [\w-]+ failed \(NotFound\) user visitor site PASS_AUTHORITY_SPEC operation createSite client -: /.test(visitor[0])
+        route[0].includes(` user visitor site ${SITE} operation - client ${CLIENT}: Resource not found`)
+        member[0].includes(` user ${userId} site ${SITE} operation createSite client ${CLIENT}: `)
+        // what the caller sent adds no line and no words of its own
+        !forged[0].includes("\n")
+        forged[0].includes(" site A_PASS_request_2_failed operation b_user_admin client -: ")
+        answered.length == 0
+    }
+})
 feature("a theme asset by digest is a registered frontend's download, and only it may be immutable", {
     when() {
         const input = {releaseId: "R1", path: "assets/hero.png", digest: "0".repeat(64)}

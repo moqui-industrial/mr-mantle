@@ -580,10 +580,7 @@ function compare(p) {
         })
     return result
 }
-const csvCell = value => {
-    const textValue = value == null ? "" : String(value)
-    return /[",\n\r]/.test(textValue) ? '"' + textValue.replace(/"/g, '""') + '"' : textValue
-}
+const csvCell = value => ec.resource.script("component://mr-mantle/service/mantle/product/CatalogCsv.js").cell(value)
 // The comparison as CSV: one row per offer with the original basis (quoted quantity, unit, price, currency) and the normalized
 // one (unit price in the display currency per demand unit, committed amount, estimated landed amount), plain numbers.
 function csvOf(basis, demandRows, offerRows) {

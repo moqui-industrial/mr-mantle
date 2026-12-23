@@ -170,7 +170,7 @@ function issueCode(eventRegistrationId, actionEnumId = null, operationKey = null
     if (!row || row.statusId !== "EvrConfirmed" || !entryCodeKey) return null
     let revision = Math.max(Number(row.credentialRevision || 0), 1)
     let code = codeOf(entryCodeKey, eventRegistrationId, revision)
-    if (row.credentialHash !== codeDigest(code)) {
+    if (!System.secretEquals(codeDigest(code), row.credentialHash)) {
         if (row.credentialHash) {
             revision += 1
             code = codeOf(entryCodeKey, eventRegistrationId, revision)

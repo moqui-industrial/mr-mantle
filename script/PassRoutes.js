@@ -276,6 +276,9 @@
     ['GET', 'shop/downloads/file', 'getShopDownload'],
     // Shop P6 (F6): the Account hub and email preferences ('account/' is the sign-in paths')
     ['GET', 'hub', 'getAccountHub'],
+    // where the account is signed in, and a session ended after a recent sign-in
+    ['GET', 'me/sessions', 'findAccountSessions'],
+    ['POST', 'me/sessions/end', 'endAccountSessions'],
     ['POST', 'email-preferences/view', 'getEmailPreferences'],
     ['POST', 'email-preferences', 'storeEmailPreferences'],
     ['POST', 'email-preferences/one-click', 'applyOneClickUnsubscribe'],
