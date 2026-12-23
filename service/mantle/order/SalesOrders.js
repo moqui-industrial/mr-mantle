@@ -968,7 +968,9 @@ function getOrder(p) {
             hold: holdTypes.length > 0,
             holdTypes,
             cancelRemainder:
-                editable && openStatuses.includes(order.statusId) && lines.some(line => line.quantityText !== line.cancelledText),
+                editable &&
+                openStatuses.includes(order.statusId) &&
+                lines.some(line => line.productId && facts.lines.get(String(line.orderItemSeqId)).open > 0),
             // Big-Reviews1 E:C1-9: the ship-to checked by the order's carrier gateway (check#SalesOrderAddress), and its
             // correction confirmed (confirm#SalesOrderAddress)
             checkAddress: addressCheckable(so),

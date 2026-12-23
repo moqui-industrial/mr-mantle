@@ -1,5 +1,6 @@
 // What a copy of an order has (OrderServices.xml clone#Order, OrderCopy.js) through clone#SalesOrder and clone#Order itself: an order
-// cancelled or rejected as a whole comes back as it was ordered, any other without what is cancelled whole. The copy of a cancelled purchase order: PurchaseOrders. Standalone: SalesOrderEditFixtures.
+// cancelled or rejected as a whole comes back as it was ordered, any other without what is cancelled whole; and whether an order
+// has a remainder to cancel. The copy of a cancelled purchase order: PurchaseOrders. Standalone: SalesOrderEditFixtures.
 // Run: ./moq test mr-mantle --spec OrderCopy
 const lib = ec.resource.script("component://mr-mantle/test/order/SalesOrderEditFixtures.js")
 const {S, O, rows, n, run, orderOf, itemOf, revisionOf} = lib
@@ -105,39 +106,51 @@ feature("a cancelled or rejected order is copied as it was ordered, its lines ca
     }
 })
 
-feature("a copy of a live order leaves out what is cancelled whole: a line with its discount, a part", {
-    when() {
-        const orderId = salesOrder(
-            [
-                [productA, 10, 5],
-                [productB, 2, 6]
-            ],
-            {part2: [[productB, 1, 6]]}
-        )
-        under(orderId, "02", 1, -4)
-        under(orderId, "01", 1, -2)
-        cancelLine(orderId, "02")
-        call(O + "cancel#OrderPart", {orderId, orderPartSeqId: "02"})
-        cancelLine(orderId, "01", 5)
-        const copy = run(state.sales, S + "clone#SalesOrder", {orderId})
-        const parts = rows("mantle.order.OrderPart", {orderId: copy.orderId}).map(row => row.orderPartSeqId)
-        const addresses = rows("mantle.order.OrderPartContactMech", {orderId: copy.orderId}).map(row => row.orderPartSeqId)
-        const lines = rows("mantle.order.OrderItem", {orderId: copy.orderId})
-        return {
-            copy,
-            parts,
-            addresses,
-            lines: linesOf(copy.orderId),
-            parent: lines.find(row => row.itemTypeEnumId === "ItemDiscount")?.parentItemSeqId,
-            total: totalOf(copy.orderId)
+feature(
+    "a copy of a live order leaves out what is cancelled whole: a line with its discount, a part; what is left can be cancelled",
+    {
+        when() {
+            const orderId = salesOrder(
+                [
+                    [productA, 10, 5],
+                    [productB, 2, 6]
+                ],
+                {part2: [[productB, 1, 6]]}
+            )
+            under(orderId, "02", 1, -4)
+            under(orderId, "01", 1, -2)
+            const remainder = () => run(state.sales, S + "get#SalesOrder", {orderId}).can.cancelRemainder
+            cancelLine(orderId, "02")
+            call(O + "cancel#OrderPart", {orderId, orderPartSeqId: "02"})
+            cancelLine(orderId, "01", 5)
+            const half = remainder()
+            const copy = run(state.sales, S + "clone#SalesOrder", {orderId})
+            const parts = rows("mantle.order.OrderPart", {orderId: copy.orderId}).map(row => row.orderPartSeqId)
+            const addresses = rows("mantle.order.OrderPartContactMech", {orderId: copy.orderId}).map(row => row.orderPartSeqId)
+            const lines = rows("mantle.order.OrderItem", {orderId: copy.orderId})
+            cancelLine(orderId, "01")
+            return {
+                half,
+                copy,
+                parts,
+                addresses,
+                lines: linesOf(copy.orderId),
+                parent: lines.find(row => row.itemTypeEnumId === "ItemDiscount")?.parentItemSeqId,
+                total: totalOf(copy.orderId),
+                open: orderOf(orderId).statusId,
+                none: remainder()
+            }
+        },
+        then(r) {
+            r.half === true
+            r.copy.error === ""
+            r.parts == ["01"]
+            r.addresses.every(partSeqId => partSeqId === "01")
+            r.lines == ["01 5 5 0", "01 1 -1 0"]
+            r.parent === "01"
+            r.total === 24
+            r.open === "OrderPlaced"
+            r.none === false
         }
-    },
-    then(r) {
-        r.copy.error === ""
-        r.parts == ["01"]
-        r.addresses.every(partSeqId => partSeqId === "01")
-        r.lines == ["01 5 5 0", "01 1 -1 0"]
-        r.parent === "01"
-        r.total === 24
     }
-})
+)
