@@ -244,7 +244,22 @@ feature(
             })
             call("update#mantle.order.OrderPart", {orderId, orderPartSeqId: "01", shipBeforeDate: "2039-03-01 12:00:00"})
             call("update#mantle.order.OrderItem", {orderId, orderItemSeqId: "02", orderPartSeqId: "02"})
+            // held, with an address its carrier does not know, and then cancelled
+            const {postalContactMechId} = call("mantle.party.ContactServices.create#PostalAddress", {
+                partyId: buyer,
+                contactMechPurposeId: "PostalShippingDest",
+                address1: "1 Nowhere",
+                city: "Reno"
+            })
+            const contactMechId = postalContactMechId || rows("mantle.party.contact.PostalAddress", {address1: "1 Nowhere"})[0].contactMechId
+            call("update#mantle.party.contact.ContactMech", {contactMechId, validateMessage: "No such street"})
+            call("update#mantle.order.OrderPart", {orderId: first, orderPartSeqId: "01", postalContactMechId: contactMechId})
+            call(O + "hold#Order", {orderId: first, holdTypeEnumId: "OhtManual", holdComment: "Spec"})
+            const alertKeys = () => record(first).alerts.map(row => row.key).join()
+            const heldAlerts = alertKeys()
+            const cancelled = edit("cancel#SalesOrder", first, {reason: "Spec"}).error
             return {
+                ended: {heldAlerts, cancelled, alerts: alertKeys()},
                 inParts: print(orderId),
                 orderId,
                 first,
@@ -284,6 +299,9 @@ feature(
             r.printed.printHtml.includes("<h1>Order " + r.orderId)
             r.printed.printHtml.includes("$38.00")
             r.contents === 0
+            r.ended.heldAlerts.includes("hold") && r.ended.heldAlerts.includes("address")
+            r.ended.cancelled === ""
+            r.ended.alerts === ""
             // in several parts, each with its own delivery and reference over its own lines
             const [head, one, two] = r.inParts.printHtml.split(/<b>Part \d of 2<\/b>/)
             !head.includes("Ship to") && !head.includes("SOR-PO")

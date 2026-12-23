@@ -597,14 +597,16 @@ function alertsOf(facts, record, audience) {
     const {currencyUomId} = order
     const found = []
     const add = (key, level, text, extra) => found.push(Object.assign({key, level, text, action: null}, extra))
-    for (const hold of record.holds)
+    // nothing holds an order that ended, or goes to its address
+    const ended = endedStatuses.includes(order.statusId)
+    for (const hold of ended ? [] : record.holds)
         add("hold", "warning", [L("On hold") + ": " + hold.typeText, hold.comment].filter(Boolean).join(" · "), {
             action: hold.can.release.allowed ? "release" : null,
             orderHoldReasonId: hold.orderHoldReasonId
         })
     if (record.approval.waiting)
         add("approval", "info", L("Waiting for approval"), {action: record.can.approve.allowed ? "approve" : null})
-    for (const part of record.parts) {
+    for (const part of ended ? [] : record.parts) {
         const {shipTo} = part
         const extra = {orderPartSeqId: part.orderPartSeqId}
         if (shipTo?.correction)
@@ -616,7 +618,7 @@ function alertsOf(facts, record, audience) {
         else if (
             !shipTo &&
             order.placedDate &&
-            !["OrderCompleted", ...endedStatuses].includes(order.statusId) &&
+            order.statusId !== "OrderCompleted" &&
             part.lines.some(line => line.productId)
         )
             add("address", "warning", L("No ship-to address"), {
@@ -645,7 +647,7 @@ function alertsOf(facts, record, audience) {
                 paymentId: payment.paymentId
             }
         )
-    if (endedStatuses.includes(order.statusId)) {
+    if (ended) {
         if (secured.compare(0) > 0)
             add(
                 "paymentLeft",
