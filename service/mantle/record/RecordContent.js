@@ -158,7 +158,16 @@ function write(row, file) {
     }
     return {contentLocation: location, contentHash: ec.resource.digest(location, "sha256")}
 }
+// A text given as a file, by the malware scan: an uploaded one was scanned as it arrived, and bytes are the server's copy
+// of a record's file (move).
+function checkText(fields) {
+    if (fields.contentFile || fields.contentBytes != null || !fields.contentText) return
+    ec.resource
+        .script("component://framework/service/org/moqui/resource/MalwareScan.js")
+        .check([{content: String(fields.contentText), fileName: fileName(fields.fileName || "content.txt")}], "a record's file")
+}
 function create(recordEntityName, recordId, fields = {}) {
+    checkText(fields)
     const recordContentId = ec.entity.sequencedIdPrimary(CONTENT, 0, 50)
     const row = {...metadata(fields), recordEntityName, recordId, recordContentId}
     if (fields.contentFile) Object.assign(row, write(row, fields.contentFile))

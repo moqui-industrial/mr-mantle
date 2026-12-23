@@ -114,7 +114,10 @@ function scan(location, type, what = "File at " + location) {
     const scanner = scannerService()
     if (!scanner) return false
     try {
-        return ec.service.sync().throwOnError(true).name(scanner).parameters({location, mimeType: type}).call().clean === true
+        const answer = ec.service.sync().throwOnError(true).name(scanner).parameters({location, mimeType: type}).call()
+        // not looked at (over malware-scan@max-bytes, which over-size="allow" lets by elsewhere) is not clean
+        if (answer.unscannedReason) ec.logger.warn(what + " was not scanned (" + answer.unscannedReason + "): held back")
+        return answer.clean === true
     } catch (error) {
         ec.message.clearErrors()
         ec.logger.error(what + " could not be scanned")
