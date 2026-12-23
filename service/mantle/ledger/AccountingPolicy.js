@@ -132,6 +132,12 @@ function requirePeriod(timePeriodId, need) {
     if (!period?.partyId) denied("RECORD_UNAVAILABLE", "Accounting record is not available")
     organization({organizationPartyId: period.partyId}, need)
 }
+// A person's own movement or hold on a stored-value account (Marble's Add Adjustment, REST) needs payment edit in the account's
+// organization (check#FinancialAccountAccess), as record#FinancialAccountMovement asks; an order's, a payment's and a gift card's
+// are their Mantle service's to check.
+function requirePersonFinancialAccount(finAccountId) {
+    if (lib.personCall()) call("mantle.account.FinancialAccountServices.check#FinancialAccountAccess", {finAccountId, need: "edit"})
+}
 // The organizations whose books a person's own call works on: the one given or active, else every one the user may work in.
 // Null, every organization's, for a Mantle service and a job, one a person runs by hand too.
 function personBooks(organizationPartyId, need) {
@@ -394,6 +400,7 @@ function record(p, need = "read", lock = false) {
     organizationIds,
     organization,
     requirePeriod,
+    requirePersonFinancialAccount,
     personBooks,
     preference,
     accountingPolicy,

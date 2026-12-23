@@ -42,11 +42,11 @@ const propose = (username, path) => {
     lib.settled(SITE, username)
     return save(username, {branch: "main", action: "create", path, content: "By " + username + "\n", destination: "newBranch"})
 }
-const state = mergeRequestNum => {
-    const read = request(lib.OPERATOR, mergeRequestNum)
+const state = (mergeRequestNum, username = lib.OPERATOR) => {
+    const read = request(username, mergeRequestNum)
     return {
         state: read.agreement.state,
-        missing: read.agreement.missingList.map(entry => [entry.handle, entry.missing.join(" ")]),
+        missing: read.agreement.missingList.map(entry => [entry.handle || entry.name || null, entry.missing.join(" ")]),
         check: read.checkList.filter(check => check.context == "agreement/authors").map(check => [check.state, check.required])
     }
 }
@@ -289,7 +289,9 @@ feature(
                 authorName: "SMA_HALF",
                 authorEmail: "sma_half@smithy.test"
             })
-            const forged = state(open("SMA_DEV2", "forged").mergeRequestNum)
+            const forgedNum = open("SMA_DEV2", "forged").mergeRequestNum
+            const forged = state(forgedNum)
+            const forgedToAuthor = state(forgedNum, "SMA_HALF")
             // 2. a signature in a change that also rewords the waiver, and a decoy list inside an HTML comment
             const mine = "- Written in 2026 by The Owner - smaowner"
             const sign = text =>
@@ -385,6 +387,7 @@ feature(
             return {
                 squashAround,
                 forged,
+                forgedToAuthor,
                 reworded,
                 decoy,
                 alone,
@@ -406,15 +409,18 @@ feature(
                 })
             }
         },
-        then({forged, reworded, decoy, alone, tooLong, readAll, around, bySigner, hostMerge, squashAround, rule, page}) {
+        then({forged, forgedToAuthor, reworded, decoy, alone, tooLong, readAll, around, bySigner, hostMerge, squashAround, rule, page}) {
             squashAround.refused == true
             squashAround.message.includes("agreementUnsigned")
             squashAround.message.includes("smadev: the Copyright Waiver")
             // the commit is in smahalf's name and smadev2 brought it: it signs nobody, and the line it adds is not smahalf's own
             forged.state == "unsigned"
             forged.check == [["failure", true]]
-            forged.missing.some(entry => entry[0] == "smahalf" && entry[1] == "authorNotPusher")
-            forged.missing.some(entry => entry[0] == "smahalf" && entry[1].includes("patentNotOwn"))
+            // others are told the commit's own author name, and that account what it is missing
+            forged.missing.some(entry => entry[0] == "SMA_HALF" && entry[1] == "authorNotPusher")
+            !forged.missing.some(entry => entry[0] == "smahalf")
+            forgedToAuthor.missing.some(entry => entry[0] == "smahalf" && entry[1] == "authorNotPusher")
+            forgedToAuthor.missing.some(entry => entry[0] == "smahalf" && entry[1].includes("patentNotOwn"))
             forged.missing.some(entry => entry[0] == "smadev2")
             reworded ==
                 {state: "unsigned", missing: [["smaowner", "copyright patent notOnlySignatures"]], check: [["failure", true]]}

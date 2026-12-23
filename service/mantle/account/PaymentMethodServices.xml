@@ -315,7 +315,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <if condition="origPaymentMethodId &amp;&amp; origPaymentMethodId != paymentMethodId">
                 <!-- update Payment.paymentMethodId and .toPaymentMethodId on open Payment records, on those the user is not shown
-                    (payroll's) too, which the messages do not name -->
+                    (payroll's) too, which the messages do not name: found and written without the user's filters -->
                 <set field="payrollRead" from="ec.resource.script('component://mr-mantle/service/mantle/account/PayrollOrigin.js').canRead()"/>
                 <entity-find entity-name="mantle.account.payment.Payment" list="paymentList" disable-authz="true">
                     <econdition field-name="paymentMethodId" from="origPaymentMethodId"/>
@@ -324,7 +324,7 @@ along with this software (see the LICENSE.md file). If not, see
                 </entity-find>
                 <iterate list="paymentList" entry="payment">
                     <set field="payment.paymentMethodId" from="paymentMethodId"/>
-                    <entity-update value-field="payment"/>
+                    <entity-update value-field="payment" disable-authz="true"/>
                     <if condition="payrollRead || payment.payrollOrigin != 'Y'">
                         <message>Updated Payment Method on Payment ${payment.paymentId}</message></if>
                 </iterate>
@@ -334,7 +334,7 @@ along with this software (see the LICENSE.md file). If not, see
                 </entity-find>
                 <iterate list="toPaymentList" entry="toPayment">
                     <set field="toPayment.toPaymentMethodId" from="paymentMethodId"/>
-                    <entity-update value-field="toPayment"/>
+                    <entity-update value-field="toPayment" disable-authz="true"/>
                     <if condition="payrollRead || toPayment.payrollOrigin != 'Y'">
                         <message>Updated To Payment Method on Payment ${toPayment.paymentId}</message></if>
                 </iterate>

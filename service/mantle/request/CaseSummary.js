@@ -27,6 +27,7 @@ const audiences = ["customer", "internal"]
 const {blank, statusText, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const L = words => ec.l10n.localize(words)
 const dateText = value => (value == null || value === "" ? "" : ec.l10n.format(new Date(Number(ms(value))), "d MMM yyyy HH:mm"))
+// the text of an HTML message
 const plain = value =>
     StringUtilities.stripTags(
         String(value || "")
@@ -130,7 +131,7 @@ function summaryOf(theCase, audience) {
         audienceText: customer ? L("Customer copy") : L("Internal: not for the customer"),
         requestId: theCase.requestId,
         title: request.requestName || theCase.requestId,
-        description: plain(request.description),
+        description: String(request.description || "").trim(),
         organizationName: cases.partyName(theCase.organizationPartyId),
         printedText: dateText(ec.user.nowTimestamp),
         facts,

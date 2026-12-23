@@ -215,7 +215,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- mantle.product.feature -->
     <!-- ========================================================= -->
     <!-- hemp: mr-mantle:data-statement/Product#dozkr -->
-    <entity entity-name="ProductFeature" package="mantle.product.feature" short-alias="features">
+    <entity entity-name="ProductFeature" package="mantle.product.feature" short-alias="features" custom-fields="true">
         <field name="productFeatureId" type="id" is-pk="true"/>
         <field name="productFeatureTypeEnumId" type="id"/>
         <field name="description" type="text-medium" enable-localization="true"/>
@@ -357,7 +357,8 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="PCFG_REVERSE"><index-field name="productFeatureGroupId"/><index-field name="productCategoryId"/></index>
     </entity>
 
-    <entity entity-name="ProductFeatureGroup" package="mantle.product.feature" short-alias="featureGroups">
+    <entity entity-name="ProductFeatureGroup" package="mantle.product.feature" short-alias="featureGroups"
+            custom-fields="true">
         <field name="ownerPartyId" type="id" enable-audit-log="update" default="'_NA_'"/>
         <relationship type="one" title="Owner" related="mantle.party.Party"><key-map field-name="ownerPartyId"/></relationship>
         <field name="productFeatureGroupId" type="id" is-pk="true"/>

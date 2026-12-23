@@ -264,7 +264,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <service verb="search" noun="MantleFiltered">
-        <description>Marble's general search of the documents of indexName (the mantle index): every type of it but messages and
+        <description>Marble's general search of the documents of the mantle index (an indexName is not looked at): every type of it but messages and
             wiki pages, or the documentType named (one or a comma list), each of which must be such a type (SEC-DAT-81: mail,
             mailbox posts, wiki pages, chat, drive files, other indexes and the telemetry stores are searched by their own
             screens, whose access rules this search does not have; another type finds nothing, with a message). Under the user's
@@ -276,11 +276,15 @@ along with this software (see the LICENSE.md file). If not, see
             hitHidden and financeHidden, search#Universal's per-hit rules: an HR case, a hidden applicant, a protected or
             confidential task, a maintenance work order or request outside the user's reach, an invoice or payment of a side
             the user does not read, a payroll-origin ledger transaction; SEC-DAT-98). The count is then the page's, unless the
-            page holds the whole match (SearchScope.js keepPage).</description>
+            page holds the whole match (SearchScope.js keepPage). An order's total, an invoice's totals and a product's prices
+            are found by, sorted by and answered only for those their own records show them to (SearchScope.js amountScope;
+            for others the search is by words alone, never by meaning).</description>
         <implements service="org.moqui.search.SearchServices.search#DataDocuments"/>
         <actions>
             <script><![CDATA[
                 const searchScope = ec.resource.script('component://mr-mantle/service/mantle/search/SearchScope.js')
+                // the mantle index, never one the caller names
+                indexName = 'mantle'
                 // the types Marble searches: the index's own but those with access rules of their own screens (SEC-DAT-81)
                 const withOwnAccess = ['MantleCommunicationEvent', 'MantleWikiPage']
                 const indexTypes = ec.search.isAvailable() ? Array.from(ec.search.documentTypes({indexName: indexName}) || []) : []
@@ -318,9 +322,13 @@ along with this software (see the LICENSE.md file). If not, see
                     ec.message.addPublic(`Search type ${leftOut.join(', ')} has no organization of yours to limit it by`, 'warning')
                 if (!refusedText) {
                     documentType = types.join(',')
-                    // the limits are a trusted filter, so they do not change scores and the user query cannot widen them
+                    // the limits are a trusted filter, so they do not change scores and the user query cannot widen them; what the
+                    // caller asks is held to the amounts the user is shown, with wildcards for partial words in its text
+                    const amounts = searchScope.amountScope()
                     const typeFilter = {bool: {any: typeClauses}}
-                    filter = filter ? {bool: {all: [filter, typeFilter]}} : typeFilter
+                    filter = filter ? {bool: {all: [amounts.withhold(filter), typeFilter]}} : typeFilter
+                    heldSearch = amounts.heldSearch({queryString: elasticQueryAutoWildcard(queryString, false), query, nestedQueryMap,
+                        orderByFields, highlightFields, retrieval})
                 }
             ]]></script>
             <if condition="refusedText">
@@ -331,10 +339,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="documentListPageRangeHigh" from="0"/>
                 <return/>
             </if>
-            <!-- add wildcards to query string for partial words -->
-            <set field="queryString" from="elasticQueryAutoWildcard(queryString, false)"/>
             <service-call name="org.moqui.search.SearchServices.search#DataDocuments" out-map="context"
-                    in-map="Object.assign({}, context, {flattenDocument:false})"/>
+                    in-map="Object.assign({}, context, heldSearch, {flattenDocument:false})"/>
             <!-- each hit by its record's own rule inside the user's organizations, as search#Universal asks (SearchScope.js
                 hitHidden; SEC-DAT-98): a record gone or kept from the user is no result, and a dropped hit makes the count the page's -->
             <script><![CDATA[
@@ -342,6 +348,7 @@ along with this software (see the LICENSE.md file). If not, see
                 const hitPartyId = ec.user.userAccount?.partyId || null
                 const documents = {}
                 const financeMemo = {}
+                const amounts = hitScope.amountScope()
                 const page = hitScope.keepPage({documentList, documentListCount, documentListPageIndex, documentListPageSize}, doc => {
                     const type = doc._type
                     if (!(type in documents)) documents[type] = ec.entity.find('moqui.entity.document.DataDocument')
@@ -356,7 +363,7 @@ along with this software (see the LICENSE.md file). If not, see
                     return current != null && !hitScope.hitHidden(type, current, hitPartyId)
                         && !hitScope.financeHidden(type, current, financeMemo)
                 })
-                documentList = page.documentList
+                documentList = page.documentList.map(doc => amounts.shown(doc._type, doc._id, doc))
                 documentListCount = page.documentListCount
                 documentListPageMaxIndex = page.documentListPageMaxIndex
                 documentListPageRangeLow = page.documentListPageRangeLow

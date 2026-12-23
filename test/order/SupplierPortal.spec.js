@@ -47,7 +47,8 @@ const services = {
     saveQuoteResponse: "save#QuoteResponse",
     submitQuoteResponse: "submit#QuoteResponse",
     getPublishedPurchaseOrder: "get#PublishedPurchaseOrder",
-    acknowledgePurchaseOrder: "acknowledge#PurchaseOrder"
+    acknowledgePurchaseOrder: "acknowledge#PurchaseOrder",
+    reportDropShipDelivery: "report#DropShipDelivery"
 }
 // a page's operation as PASS calls it, as no one signed in (or as the given user): its result, or the error kind a page shows
 function page(name, input, username = null) {
@@ -529,6 +530,34 @@ feature("A signed-in contact sees only its supplier's documents; a cancel revoke
         const home = page("getSupplierHome", {}, state.contact)
         const own = page("getPublishedPurchaseOrder", {orderId: prefix + "_PO"}, state.contact)
         const competitor = page("getPublishedPurchaseOrder", {orderId: prefix + "_PO_B"}, state.contact)
+        // the competitor's own order, shipped to a customer, with 4 of its 10 cancelled: 6 at 5.00 are left on its page, and
+        // it reports the 6 shipped
+        login("john.doe")
+        ec.artifactExecution.disableAuthz()
+        const sale = {salesOrderId: prefix + "_SO", salesOrderItemSeqId: "01"}
+        call("create#mantle.order.OrderHeader", {orderId: sale.salesOrderId, statusId: "OrderApproved", currencyUomId: "USD"})
+        call("create#mantle.order.OrderPart", {orderId: sale.salesOrderId, orderPartSeqId: "01", vendorPartyId: org})
+        call("create#mantle.order.OrderItem", {
+            orderId: sale.salesOrderId,
+            orderItemSeqId: "01",
+            orderPartSeqId: "01",
+            productId: product,
+            quantity: 10
+        })
+        call("update#mantle.order.OrderHeader", {orderId: prefix + "_PO_B", parentOrderId: sale.salesOrderId})
+        call("update#mantle.order.OrderItem", Object.assign({orderId: prefix + "_PO_B", orderItemSeqId: "01"}, sale))
+        call("mantle.order.OrderServices.cancel#OrderItem", {orderId: prefix + "_PO_B", orderItemSeqId: "01", cancelQuantity: 4})
+        capability("Order", prefix + "_PO_B", "OrderAcknowledgement", token("PO_B"), supplierB, {
+            recordRevision: one("mantle.order.OrderHeader", {orderId: prefix + "_PO_B"}).orderRevision
+        })
+        const partly = page("getPublishedPurchaseOrder", {token: token("PO_B")})
+        const reported = page("reportDropShipDelivery", {
+            token: token("PO_B"),
+            operationId: key(),
+            lines: JSON.stringify([{orderItemSeqId: "01", quantity: "6"}])
+        })
+        login("john.doe")
+        ec.artifactExecution.disableAuthz()
         const competitorQuote = page("getQuoteInvitation", {orderId: state.quoteB}, state.contact)
         // F118 (P17 review): a revision the buyer applied waits for its approval: Acknowledge is not offered, and an
         // acknowledgement is refused as a conflict in the supplier's terms
@@ -572,9 +601,41 @@ feature("A signed-in contact sees only its supplier's documents; a cancel revoke
             row => !row.revokedDate
         )
         const cancelled = page("getPublishedPurchaseOrder", {token: token("PO_R2")})
-        return {home, own, competitor, competitorQuote, live, cancelled, unsent, unsentId, held, heldAcknowledged, heldBill}
+        return {
+            home,
+            own,
+            competitor,
+            competitorQuote,
+            live,
+            cancelled,
+            unsent,
+            unsentId,
+            held,
+            heldAcknowledged,
+            heldBill,
+            partly,
+            reported
+        }
     },
-    then({home, own, competitor, competitorQuote, live, cancelled, unsent, unsentId, held, heldAcknowledged, heldBill}) {
+    then({
+        home,
+        own,
+        competitor,
+        competitorQuote,
+        live,
+        cancelled,
+        unsent,
+        unsentId,
+        held,
+        heldAcknowledged,
+        heldBill,
+        partly,
+        reported
+    }) {
+        reported.errorKind == null
+        reported.alreadyApplied == false
+        partly.lines[0].quantityText === "6"
+        partly.lines[0].totalText.includes("30.00")
         heldBill.order.orderId === prefix + "_PO"
         heldBill.order.totalText == null
         held.capabilities.canAcknowledge === false

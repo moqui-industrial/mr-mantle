@@ -186,6 +186,15 @@ feature("a recruiter drafts an offer and sets no pay; payroll alone sets and rea
             currencyUomId: "USD",
             timePeriodTypeId: "PayrollYear"
         })
+        // who drafted the offer or changed its terms or pay: its contributors, who do not decide it
+        const contributors = Array.from(
+            ec.entity
+                .find("mantle.approval.ApprovalContributor")
+                .condition({recordEntityName: OFFER, recordId: state.offerId})
+                .orderBy("userId")
+                .disableAuthz()
+                .list()
+        ).map(row => row.userId)
         const get = who => run(who.userId, R + "get#Offer", {employmentOfferId: state.offerId})
         const letter = who => run(who.userId, R + "get#OfferLetter", {employmentOfferId: state.offerId})
         return {
@@ -198,6 +207,7 @@ feature("a recruiter drafts an offer and sets no pay; payroll alone sets and rea
             recruiterPay,
             incomplete,
             paid,
+            contributors,
             stage: read("mantle.humanres.employment.EmploymentApplication", {employmentApplicationId: state.applicationId})
                 .statusId,
             recruiterView: get(state.recruiter),
@@ -222,6 +232,7 @@ feature("a recruiter drafts an offer and sets no pay; payroll alone sets and rea
         r.recruiterPay == "PERMISSION_DENIED"
         r.incomplete == "PAY_INCOMPLETE"
         r.paid.changed == true
+        r.contributors == [state.payroll.userId, state.recruiter.userId]
         r.recruiterView.offer.positionName == "Seat ASSOC"
         r.recruiterView.offer.hasPayTerms == true
         r.recruiterView.offer.payAmount == null

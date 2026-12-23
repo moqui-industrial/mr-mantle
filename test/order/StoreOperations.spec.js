@@ -303,6 +303,12 @@ spec({
                 fromDate: 0
             })
             storeCase(ids.teamCase, {productStoreId: ids.storeA, organizationPartyId: orgA, requestCategoryId: ids.queue})
+            for (const requestId of [ids.case1, ids.teamCase])
+                make("mantle.request.RequestRecord", {
+                    requestId,
+                    recordEntityName: "mantle.order.OrderHeader",
+                    recordId: ids.placed
+                })
         })
     }
 })
@@ -324,6 +330,7 @@ feature(
                 foreignDetail: run(users.operator, O + "get#StoreOrder", {orderId: ids.foreign}),
                 staff: run(users.staff, O + "find#StoreOrders", {pageSize: 100}),
                 staffDetail: run(users.staff, O + "get#StoreOrder", {orderId: ids.placed2}),
+                staffPlaced: run(users.staff, O + "get#StoreOrder", {orderId: ids.placed}),
                 staffStore: run(users.staff, O + "find#StoreOrders", {productStoreId: ids.storeA2}),
                 summary: run(users.reader, O + "get#StoreWorkSummary", {productStoreId: ids.storeA}),
                 // Home's Unpaid count is the Unpaid list's: the same orders
@@ -347,6 +354,9 @@ feature(
             r.detail.holds[0].payment == true
             r.detail.changes[0].cancel == true
             idsOf(r.detail.returns, "returnId") == [ids.return1]
+            // a case of a restricted queue is its team's: the operator is on it, the store's other staff are not
+            idsOf(r.detail.cases, "requestId").sort() == [ids.case1, ids.teamCase].sort()
+            idsOf(r.staffPlaced.cases, "requestId") == [ids.case1]
             code(r.cartAsOrder) == "RECORD_UNAVAILABLE"
             code(r.reader) == "PERMISSION_DENIED"
             idsOf(r.other.orders, "orderId") == [ids.otherOrder]
@@ -427,6 +437,15 @@ feature("Order again makes a new open order of the same store at today's price, 
                 unitAmount: 5
             })
         )
+        // three left of a line after four of it were cancelled (cancel#OrderItem takes them off the quantity)
+        system(() =>
+            call("update#mantle.order.OrderItem", {
+                orderId: ids.placed,
+                orderItemSeqId: "01",
+                quantity: 3,
+                quantityCancelled: 4
+            })
+        )
         const key = prefix + "_REORDER_" + Date.now()
         const revision = Number(list("mantle.order.OrderHeader", {orderId: ids.placed})[0].orderRevision ?? 1)
         const out = run(users.operator, O + "reorder#StoreOrder", {
@@ -460,6 +479,8 @@ feature("Order again makes a new open order of the same store at today's price, 
         r.header.statusId == "OrderOpen"
         r.header.productStoreId == ids.storeA
         r.items.filter(item => item.productId == ids.product).map(item => Number(String(item.unitAmount))) == [10]
+        r.items.filter(item => item.productId == ids.product).map(item => Number(String(item.quantity))) == [3]
+        r.items.some(item => item.quantityCancelled) == false
         r.items.some(item => item.productId === ids.withdrawn) == false
         r.out.message.includes("Left out unavailable items: Withdrawn item") == true
         r.out.message.includes(ids.withdrawn) == false

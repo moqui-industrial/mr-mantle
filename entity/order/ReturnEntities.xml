@@ -35,7 +35,8 @@ along with this software (see the LICENSE.md file). If not, see
     -->
 
     <!-- hemp: mr-mantle:data-statement/Return#dsw6g -->
-    <entity entity-name="ReturnHeader" package="mantle.order.return" short-alias="returns" cache="never">
+    <entity entity-name="ReturnHeader" package="mantle.order.return" short-alias="returns" cache="never"
+            custom-fields="true">
         <field name="returnId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id" create-only="true" audit-identity="true"/>
         <field name="intercompany" type="text-indicator" create-only="true"/>

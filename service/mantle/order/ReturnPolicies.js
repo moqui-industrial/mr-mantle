@@ -424,7 +424,7 @@ function lineFacts(orderId, orderItemSeqId, exceptItem = null, lock = false) {
     const product = item.productId ? one("mantle.product.Product", {productId: item.productId}) : null
     const shippable = !!product && shippableTypes.includes(product.productTypeEnumId)
     const issuances = rows("mantle.product.issuance.AssetIssuance", {orderId, orderItemSeqId})
-    const shipped = issuances.reduce((sum, row) => sum.add(dec(row.quantity)).subtract(dec(row.quantityCancelled)), zero())
+    const shipped = issuances.reduce((sum, row) => sum.add(dec(row.quantity)), zero())
     const invoiced = rows("mantle.order.OrderItemBilling", {orderId, orderItemSeqId}).reduce(
         (sum, row) => sum.add(dec(row.quantity ?? 1)),
         zero()

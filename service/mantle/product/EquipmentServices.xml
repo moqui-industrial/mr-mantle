@@ -82,6 +82,9 @@ along with this software (see the LICENSE.md file). If not, see
             is no intervalUomId, looks it up from the ProductMeter.meterUomId field.
 
             Also creates an AssetMeter reading if an intervalQuantity specified (using intervalProductMeterId).
+
+            A person's call (Marble, REST) needs MAINTENANCE_RESOURCE_EDIT and an asset of the user's maintenance scope
+            (RECORD_UNAVAILABLE); Mantle's own services check theirs.
         </description>
         <in-parameters>
             <auto-parameters entity-name="mantle.product.maintenance.AssetMaintenance" include="nonpk"/>
@@ -92,6 +95,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="assetMeterId"/>
         </out-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/product/MaintenanceResources.js').requirePersonAsset(assetId)</script>
             <entity-find-one entity-name="mantle.product.maintenance.ProductMaintenance" value-field="productMaintenance"/>
             <if condition="productMaintenance">
                 <set field="maintenanceTypeEnumId" from="maintenanceTypeEnumId || productMaintenance.maintenanceTypeEnumId"/>
@@ -110,6 +114,24 @@ along with this software (see the LICENSE.md file). If not, see
                         in-map="{assetId:assetId, readingDate:maintenanceDate, productMeterId:intervalProductMeterId,
                             meterValue:intervalQuantity, assetMaintenanceId:assetMaintenanceId}"/>
             </if>
+        </actions>
+    </service>
+
+    <service verb="update" noun="AssetMaintenance">
+        <description>Change a maintenance record's status, date, type, plan, interval and comments; its asset, work and purchase stay.
+            A person's call needs what create#AssetMaintenance asks.</description>
+        <in-parameters>
+            <parameter name="assetMaintenanceId" required="true"/>
+            <auto-parameters entity-name="mantle.product.maintenance.AssetMaintenance" include="nonpk">
+                <exclude field-name="assetId"/><exclude field-name="taskWorkEffortId"/><exclude field-name="purchaseOrderId"/>
+                <exclude field-name="userId"/>
+            </auto-parameters>
+        </in-parameters>
+        <actions>
+            <entity-find-one entity-name="mantle.product.maintenance.AssetMaintenance" value-field="maintenance"/>
+            <if condition="!maintenance"><return error="true" message="Maintenance record unavailable"/></if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/product/MaintenanceResources.js').requirePersonAsset(maintenance.assetId)</script>
+            <service-call name="update#mantle.product.maintenance.AssetMaintenance" in-map="context"/>
         </actions>
     </service>
 

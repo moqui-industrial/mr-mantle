@@ -567,7 +567,7 @@ kit => {
         // a confidential issue's task is made in the companion project, whose members are the Owners alone
         const taskProjectId = o.confidential ? confidentialProject(locked) : projectId
         const workEffortId =
-            o.workEffortId || taskProjectId + "-" + ec.entity.sequencedIdPrimary("Project_" + taskProjectId, null, 1)
+            o.workEffortId || ec.resource.script("component://mr-mantle/service/mantle/work/WorkNumbers.js").next(taskProjectId)
         create(M + "SmithyIssue", {
             repositoryId,
             issueNumber,

@@ -18,7 +18,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- mantle.party.agreement -->
     <!-- ========================================================= -->
     <!-- hemp: mr-mantle:data-statement/Agreement#dgf5r mr-mantle:data-statement/Supplier#dccen -->
-    <entity entity-name="Agreement" package="mantle.party.agreement" short-alias="agreements">
+    <entity entity-name="Agreement" package="mantle.party.agreement" short-alias="agreements" custom-fields="true">
         <field name="agreementId" type="id" is-pk="true"/>
         <!-- hemp: mr-mantle:data-statement/Agreement#d0uq2 -->
         <field name="agreementTypeEnumId" type="id"/>
@@ -242,8 +242,8 @@ along with this software (see the LICENSE.md file). If not, see
             §2): the order and line, the quantity and value released at the agreement's price, and the agreement's revision
             and its time. Written only by mantle.party.AgreementServices.release#PurchaseAgreement, under a lock on the
             agreement, so two releases cannot take more than the caps and tolerance together. What a release still uses is
-            read from its line: the released quantity less the line's cancelled quantity, none once the order is cancelled
-            or rejected, so an expired, closed or cancelled agreement keeps its fulfilled history.</description>
+            read from its line: the released quantity, or what the line still orders where that is less, none once the
+            order is cancelled or rejected, so an expired, closed or cancelled agreement keeps its fulfilled history.</description>
         <field name="agreementReleaseId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id"><description>The agreement's organization</description></field>
         <field name="agreementId" type="id" not-null="true"/>

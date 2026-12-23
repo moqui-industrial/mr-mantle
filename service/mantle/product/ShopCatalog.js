@@ -600,10 +600,12 @@ function searchShop(p) {
     let indexed = []
     let indexOk = true
     try {
+        // the index holds every price of a product, suppliers' and customers' own among them: no visitor finds one by a price
+        const searchScope = ec.resource.script("component://mr-mantle/service/mantle/search/SearchScope.js")
         const out = lib.call("org.moqui.search.SearchServices.search#DataDocuments", {
+            ...searchScope.amountScope({prices: null}).heldSearch({queryString: simpleQuery(query)}),
             indexName: "mantle",
             documentType: "MantleProduct",
-            queryString: simpleQuery(query),
             pageSize: limits.searchHits
         })
         indexed = (out.documentList || []).map(doc => doc.productId || doc._id).filter(id => publishedSet.has(id))

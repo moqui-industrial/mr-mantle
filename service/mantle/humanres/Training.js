@@ -111,20 +111,7 @@ function trainingScope() {
     userScope.developEmployers = caps.developView ? userScope.organizationPartyIds.slice() : []
     userScope.ownEmployers = caps.self ? unique((userScope.employments || []).map(row => row.organizationPartyId)) : []
     // P19 review: the employers the caller works for now (an employee or agent), where they train a session they are the trainer of
-    userScope.workEmployers = userScope.partyId
-        ? unique(
-              Array.from(
-                  people
-                      .current(
-                          find("mantle.party.PartyRelationship")
-                              .condition("relationshipTypeEnumId", "in", ["PrtEmployee", "PrtAgent"])
-                              .condition("fromPartyId", userScope.partyId),
-                          nowMs()
-                      )
-                      .list()
-              ).map(row => row.toPartyId)
-          )
-        : []
+    userScope.workEmployers = people.workEmployers(userScope.partyId)
     return userScope
 }
 // the session's trainer, while they work for its employer
@@ -151,14 +138,12 @@ function sessionAccess(userScope, session) {
         assesses: developEdit || trainer
     }
 }
-// whether the caller decided, or may decide now, a step of an enrollment's approval
-function approverOf(userScope, enrollment) {
+// whether the caller may decide a step of an enrollment's approval now, or decided one and still belongs to the session's employer
+function approverOf(userScope, enrollment, organizationPartyId) {
     if (!userScope.partyId) return false
     if (enrollment.statusId === REQUESTED && approvals().summary(approvalKind, enrollment.personTrainingId)?.canDecide)
         return true
-    return approvals()
-        .decisionsOf(approvalKind, enrollment.personTrainingId)
-        .some(row => row.decidedByPartyId === userScope.partyId)
+    return approvals().decidedBy(approvalKind, enrollment.personTrainingId, userScope, organizationPartyId)
 }
 function sessionOf(workEffortId) {
     const session = text(workEffortId) ? one(SESSION, {workEffortId: text(workEffortId)}) : null
@@ -181,7 +166,8 @@ function readableEnrollment(userScope, personTrainingId) {
     const found = enrollment ? sessionOf(enrollment.workEffortId) : null
     const access = found ? sessionAccess(userScope, found.session) : {reads: false}
     const self = !!enrollment && !!userScope.partyId && enrollment.partyId === userScope.partyId
-    const approver = !!enrollment && !access.develop && !self && approverOf(userScope, enrollment)
+    const approver =
+        !!found && !access.develop && !self && approverOf(userScope, enrollment, found.session.organizationPartyId)
     if (!enrollment || !found || !(access.develop || access.trainer || self || approver))
         denied("RECORD_UNAVAILABLE", "Training enrollment " + text(personTrainingId) + " is not available")
     return Object.assign(found, {enrollment, access, self, approver})

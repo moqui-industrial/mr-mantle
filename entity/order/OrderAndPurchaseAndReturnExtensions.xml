@@ -56,7 +56,16 @@ along with this software (see the LICENSE.md file). If not, see
     </extend-entity>
 
     <!-- ===== end of Marketing follow-up 4 ===== -->
+    <!-- the digest of the order's content a stored confirmation, a store email or a person's resend tells, so a rule that runs again
+        on the release of a hold sends only what changed (service/mantle/order/OrderNotices.js contentDigest) -->
+    <extend-entity entity-name="OrderContent" package="mantle.order">
+        <field name="contentDigest" type="text-medium">
+            <description>What a stored confirmation tells of the order (OrderNotices.js contentDigest); empty for one printed as of
+                the placed time, and for other content.</description></field>
+    </extend-entity>
     <extend-entity entity-name="OrderEmailMessage" package="mantle.order">
+        <field name="contentDigest" type="text-medium">
+            <description>What the order was when a store email of it was sent (OrderNotices.js contentDigest).</description></field>
         <field name="orderContentId" type="id">
             <description>The stored document the message sent (a confirmation resend: the OctOrderConfirmation content); empty
                 for a message that carried none.</description></field>
