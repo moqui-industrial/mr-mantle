@@ -293,10 +293,10 @@ function billingsOf(orderId, orderItemSeqId, scope) {
     })
 }
 // What every return of the side credited of an order line, in the line's unit: its items' standing billing links.
-function creditedOf(orderId, orderItemSeqId, scope) {
-    if (!orderId) return zero()
+function creditsOf(orderId, orderItemSeqId, scope) {
+    if (!orderId) return []
     const items = rows(RI, {orderId, orderItemSeqId})
-    if (!items.length) return zero()
+    if (!items.length) return []
     const headers = Object.fromEntries(
         Array.from(
             find(RH)
@@ -321,21 +321,29 @@ function creditedOf(orderId, orderItemSeqId, scope) {
             .condition("returnId", "in", [...new Set(items.map(row => row.returnId))])
             .list()
     ).filter(row => keys.has(row.returnId + ":" + row.returnItemSeqId))
-    return sum(standing(billings), "quantity")
+    return standing(billings)
 }
 // How what came back (in stock units) is credited: {share, quantity, amount} in the order line's unit at its price, counted
-// from what the line's returns were credited before, so its parts come to the credit of the whole (LineUnits.js).
+// from what stands credited of the line's returns, so its parts come to the credit of the whole (LineUnits.js); stands is
+// what stands with it.
 function creditOf(units, credited, quantity, price, currencyUomId) {
     if (!units.converted) return {share: quantity, quantity, amount: price}
-    return units.bill(credited, units.after(credited, quantity), price, currencyUomId)
+    return units.bill(credited, units.after(credited.quantity, quantity), price, currencyUomId)
 }
 // The same for a customer return's item responded to with no settlement (respond#ReturnItems).
 function creditFor(header, item, orderItem, quantity, price) {
     const units = lineUnits.of(item.parentItemSeqId ? null : orderItem)
     const scope = {supplierReturn: false, organizationPartyId: header.vendorPartyId}
-    const credited = units.converted ? creditedOf(item.orderId, item.orderItemSeqId, scope) : zero()
-    const credit = creditOf(units, credited, quantity, price, header.currencyUomId)
-    return units.converted ? Object.assign(credit, {quantityUomId: orderItem.quantityUomId}) : credit
+    if (!units.converted) return creditOf(units, null, quantity, price)
+    const credits = creditsOf(item.orderId, item.orderItemSeqId, scope)
+    const {stands, ...credit} = creditOf(
+        units,
+        units.standing(credits, header.currencyUomId),
+        quantity,
+        price,
+        header.currencyUomId
+    )
+    return Object.assign(credit, {quantityUomId: orderItem.quantityUomId})
 }
 // The receipt a settled line links: the customer's latest receipt of the item, or the supplier receipt of the order line.
 function receiptOf(item, scope) {
@@ -437,9 +445,9 @@ function plan(p, lock) {
                   .divide(billed)
                   .setScale(6, "HALF_UP")
         const unitAmount = billedUnit && billedUnit.compare(askedUnit) < 0 ? billedUnit : askedUnit
-        const lineCredited = creditedOf(item.orderId, item.orderItemSeqId, scope)
+        const lineCredited = units.standing(creditsOf(item.orderId, item.orderItemSeqId, scope), currencyUomId)
         const billedStock = units.stock(billed)
-        const orderCap = positive(billedStock.subtract(units.stock(lineCredited)))
+        const orderCap = positive(billedStock.subtract(units.stock(lineCredited.quantity)))
         let basis
         if (item.statusId === "ReturnCancelled") basis = zero()
         else if (scope.supplierReturn)
@@ -511,10 +519,16 @@ function plan(p, lock) {
             denied("CREDIT_CAP_EXCEEDED", "Return item " + row.returnItemSeqId + " was not billed; it needs no credit")
         const {units, orderItem, lineCredited} = unitsOf[row.returnItemSeqId]
         const orderLine = row.orderId + ":" + row.orderItemSeqId
-        const credit = creditOf(units, creditedNow[orderLine] || lineCredited, quantity, row.unitAmount, currencyUomId)
+        const {stands, ...credit} = creditOf(
+            units,
+            creditedNow[orderLine] || lineCredited,
+            quantity,
+            row.unitAmount,
+            currencyUomId
+        )
         if (units.converted) {
             credit.quantityUomId = orderItem.quantityUomId
-            if (response !== "RrspReplace") creditedNow[orderLine] = (creditedNow[orderLine] || lineCredited).add(credit.share)
+            if (response !== "RrspReplace") creditedNow[orderLine] = stands
         }
         billings[row.returnItemSeqId] = credit
         lineRows.push({

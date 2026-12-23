@@ -1178,13 +1178,18 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="lineUnits" from="ec.resource.script('component://mr-mantle/service/mantle/order/LineUnits.js')"/>
             <iterate list="orderItemList" entry="orderItem">
                 <set field="oibBaseMap" from="{orderId:orderId, orderItemSeqId:orderItem.orderItemSeqId}"/>
+                <set field="units" from="lineUnits.of(orderItem)"/>
+                <!-- the parts of a converted line are counted from what stands billed: one invoice of it at a time (LineUnits.js) -->
+                <if condition="units.converted">
+                    <entity-find-one entity-name="mantle.order.OrderItem" value-field="lockedOrderItem" for-update="true">
+                        <field-map field-name="orderId"/><field-map field-name="orderItemSeqId" from="orderItem.orderItemSeqId"/>
+                    </entity-find-one></if>
                 <entity-find entity-name="mantle.order.OrderItemBilling" list="orderItemBillingList" disable-authz="true">
                     <econdition-object field="oibBaseMap"/></entity-find>
-                <set field="units" from="lineUnits.of(orderItem)"/>
-                <set field="billedQuantity" from="Array.from(orderItemBillingList).reduce((total, it) =&gt; total.add(it.quantity ?? 0), toDecimal(0))"/>
-                <set field="quantityNotBilled" from="units.quantity.subtract(billedQuantity)"/>
+                <set field="standing" from="units.standing(orderItemBillingList, orderHeader.currencyUomId)"/>
+                <set field="quantityNotBilled" from="units.quantity.subtract(standing.quantity)"/>
                 <if condition="quantityNotBilled.compare(0) &gt; 0">
-                    <set field="bill" from="units.bill(billedQuantity, units.quantity, orderItem.unitAmount, orderHeader.currencyUomId)"/>
+                    <set field="bill" from="units.bill(standing, units.quantity, orderItem.unitAmount, orderHeader.currencyUomId)"/>
                     <!-- create InvoiceItem -->
                     <!-- is prorate by quantity needed? -->
                     <service-call name="create#mantle.account.invoice.InvoiceItem"
@@ -1289,25 +1294,30 @@ along with this software (see the LICENSE.md file). If not, see
                 <if condition="itemAmount == 0"><continue/></if>
                 -->
 
-                <!-- look for existing OrderItemBilling quantity: quantity already billed minus quantity on order shipments -->
-                <!-- bill only quantity not already billed -->
-                <set field="billingList" from="orderItem.billings"/>
-                <set field="billedQuantity" from="Array.from(billingList).reduce((total, it) => total.add(it.quantity ?? 0), toDecimal(0))"/>
-                <set field="allItemSources" from="orderItem.shipmentSources"/>
-                <set field="allShippedQuantity" from="Array.from(allItemSources).reduce((total, it) => total.add(it.quantity ?? 0), toDecimal(0))"/>
-                <!-- this OrderItem's quantity on all shipments, including this one, minus billedQuantity, -->
-                <!-- and only up to the quantity on this shipment -->
-                <set field="billing" from="units.due(allShippedQuantity, billedQuantity, shipmentItemSource.quantity)"/>
-                <set field="quantityToBill" from="billing.stock"/>
-                <if condition="toDecimal(quantityToBill).isZero()"><continue/></if>
-
-                <set field="sourceVendorPartyId" from="shipmentItemSource.vendorPartyId || orderItem['mantle.order.OrderPart']?.vendorPartyId"/>
-                <set field="invoiceDay" from="entityLib.bookDay(null, invoiceDate, sourceVendorPartyId)"/>
                 <set field="orderHeader" from="orderHeaderMap[shipmentItemSource.orderId]"/>
                 <if condition="orderHeader == null">
                     <set field="orderHeader" from="shipmentItemSource['mantle.order.OrderHeader']"/>
                     <script>orderHeaderMap[shipmentItemSource.orderId] = orderHeader</script>
                 </if>
+                <!-- the parts of a converted line are counted from what stands billed: one invoice of it at a time (LineUnits.js) -->
+                <if condition="units.converted">
+                    <entity-find-one entity-name="mantle.order.OrderItem" value-field="lockedOrderItem" for-update="true">
+                        <field-map field-name="orderId" from="orderItem.orderId"/>
+                        <field-map field-name="orderItemSeqId" from="orderItem.orderItemSeqId"/></entity-find-one></if>
+                <!-- look for existing OrderItemBilling quantity: quantity already billed minus quantity on order shipments -->
+                <!-- bill only quantity not already billed -->
+                <set field="billingList" from="orderItem.billings"/>
+                <set field="standing" from="units.standing(billingList, orderHeader?.currencyUomId)"/>
+                <set field="allItemSources" from="orderItem.shipmentSources"/>
+                <set field="allShippedQuantity" from="Array.from(allItemSources).reduce((total, it) => total.add(it.quantity ?? 0), toDecimal(0))"/>
+                <!-- this OrderItem's quantity on all shipments, including this one, minus what stands billed, -->
+                <!-- and only up to the quantity on this shipment -->
+                <set field="billing" from="units.due(allShippedQuantity, standing, shipmentItemSource.quantity)"/>
+                <set field="quantityToBill" from="billing.stock"/>
+                <if condition="toDecimal(quantityToBill).isZero()"><continue/></if>
+
+                <set field="sourceVendorPartyId" from="shipmentItemSource.vendorPartyId || orderItem['mantle.order.OrderPart']?.vendorPartyId"/>
+                <set field="invoiceDay" from="entityLib.bookDay(null, invoiceDate, sourceVendorPartyId)"/>
                 <set field="invoiceId" from="invoiceIdByOrderPartIdMap[orderItem.orderId + ':' + orderItem.orderPartSeqId]"/>
 
                 <if condition="!invoiceId">
@@ -1554,7 +1564,8 @@ along with this software (see the LICENSE.md file). If not, see
                             <set field="childAmountToBill" from="toDecimal(0)"/>
                             <set field="childShare" from="null"/>
                             <if condition="childQty.compare(orderItemQty) == 0"><then>
-                                <set field="childBill" from="billing.whole(childOrderItem.unitAmount, orderHeader?.currencyUomId)"/>
+                                <set field="childBill" from="billing.whole(units.standing(units.converted ? childOrderItem.billings : null,
+                                        orderHeader?.currencyUomId), childOrderItem.unitAmount, orderHeader?.currencyUomId)"/>
                                 <set field="childShare" from="childBill.share"/>
                                 <set field="childQtyToBill" from="childBill.quantity"/>
                                 <set field="childAmountToBill" from="childBill.amount"/>

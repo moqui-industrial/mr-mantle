@@ -1026,7 +1026,7 @@ feature("a return in Manual Response Required completes with its items; Received
     }
 })
 
-feature("a box of three returned a piece at a time is credited at the price of the box, no cent more or less", {
+feature("a box of three returned a piece at a time is credited at the price of the box, no cent more or less, also after a credit is cancelled", {
     when() {
         const piece = prefix + "_PIECE", box = prefix + "_bx3"
         svc("create#mantle.product.Product", {productId: piece, productName: "Piece", productTypeEnumId: "PtAsset",
@@ -1044,26 +1044,35 @@ feature("a box of three returned a piece at a time is credited at the price of t
         const returnId = customerReturn(orderId, [[piece, 3, "RrspCredit"]])
         const seq = returnSeq(returnId, piece)
         const eligible = []
+        let given = null
         for (let arrived = 0; arrived < 3; arrived++) {
             receiveBox(returnId, piece, 1)
+            // the first credit is cancelled: the last one is for two pieces, at what the second left
+            if (arrived === 2) {
+                given = one("mantle.order.return.ReturnItem", {returnId, returnItemSeqId: seq}).responseAmount
+                svc("mantle.account.InvoiceServices.cancel#Invoice", {
+                    invoiceId: billings(returnId).map(row => row.invoiceId).sort()[0]
+                })
+            }
             login(users.issuer)
             eligible.push(preview(returnId, [{returnItemSeqId: seq}]).itemRows[0].eligibleQuantity)
             svc(R + "settle#Return", settleRequest(returnId, [{returnItemSeqId: seq}]))
         }
-        const credits = billings(returnId)
+        const credits = billings(returnId).filter(row => !toDecimal(row.quantity).isZero())
         return {
             eligible,
+            given,
             credits,
             totals: credits.map(row => one("mantle.account.invoice.Invoice", {invoiceId: row.invoiceId}).invoiceTotal),
             item: one("mantle.order.return.ReturnItem", {returnId, returnItemSeqId: seq})
         }
     },
-    then({eligible, credits, totals, item}) {
-        eligible.every(quantity => toDecimal(quantity).eq(1))
+    then({eligible, given, credits, totals, item}) {
+        eligible.map(quantity => toDecimal(quantity).toNumber()) == [1, 1, 2]
         credits.reduce((all, row) => all.add(row.quantity), toDecimal(0)).eq(1)
-        totals.length == 3
+        totals.length == 2
         totals.reduce((all, total) => all.add(total), toDecimal(0)).eq(10)
-        toDecimal(item.responseAmount).eq(10)
+        toDecimal(given).eq(6.67)
         item.statusId == "ReturnCompleted"
     }
 })

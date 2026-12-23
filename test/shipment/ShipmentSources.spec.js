@@ -124,6 +124,27 @@ function soldIn(quantityUomId, quantity, unitAmount, pieces) {
     call(order + "approve#Order", {orderId})
     return key
 }
+const invoices = "mantle.account.InvoiceServices."
+const bill = shipmentId => call(invoices + "create#SalesShipmentInvoices", {shipmentId, applyPayments: false})
+// `quantity` pieces of the order's first line packed in a shipment of its own
+function ship(key, quantity) {
+    const {shipmentId, shipmentPackageSeqId} = call(service + "create#OrderPartShipment", {...key, createPackage: true})
+    call(service + "pack#ShipmentItemSource", {
+        shipmentItemSourceId: lines(shipmentId)[0].shipmentItemSourceId, shipmentPackageSeqId, quantity})
+    if (toDecimal(lines(shipmentId)[0].quantity).compare(quantity) > 0)
+        call("update#mantle.shipment.ShipmentItemSource", {shipmentItemSourceId: lines(shipmentId)[0].shipmentItemSourceId, quantity, quantityNotHandled: 0})
+    return shipmentId
+}
+const billed = orderId => rows("mantle.order.OrderItemBilling", {orderId})
+const totals = orderId => [...new Set(billed(orderId).map(row => row.invoiceId))]
+    .map(invoiceId => rows("mantle.account.invoice.Invoice", {invoiceId})[0])
+    .filter(invoice => invoice.statusId != "InvoiceCancelled").map(invoice => String(invoice.invoiceTotal))
+const total = orderId => totals(orderId).reduce((all, value) => all.add(value), toDecimal(0)).toNumber()
+// what the standing invoices bill of each line of the order
+const byLine = orderId => ["01", "02", "03"].map(seq => billed(orderId)
+    .filter(row => row.orderItemSeqId == seq && !toDecimal(row.quantity).isZero())
+    .map(({invoiceId, invoiceItemSeqId}) => rows("mantle.account.invoice.InvoiceItem", {invoiceId, invoiceItemSeqId})[0])
+    .reduce((all, item) => all.add(toDecimal(item.quantity).multiply(item.amount).setScale(2, "HALF_UP")), toDecimal(0)).toNumber())
 feature("two boxes of four shipped and returned by the piece are billed and credited as two boxes at the price of a box", {
     when() {
         call("create#mantle.product.Product", {productId: "SHS_PIECE", productName: "Piece", productTypeEnumId: "PtAsset",
@@ -134,17 +155,31 @@ feature("two boxes of four shipped and returned by the piece are billed and cred
         call("create#mantle.product.subscription.SubscriptionResource", {subscriptionResourceId: "SHS_RES", description: "Service"})
         call("create#mantle.product.subscription.ProductSubscriptionResource", {productId: "SHS_PIECE", subscriptionResourceId: "SHS_RES",
             fromDate: Number(ec.user.nowTimestamp) - 86400000, availableTime: 1, availableTimeUomId: "TF_mon"})
-        const key = soldIn("SHS_bx4", 2, 5, 10)
+        const key = soldIn("SHS_bx4", 2, 5, 11)
         const {subscriptionId} = call("mantle.product.SubscriptionServices.fulfill#ProductSubscriptionResource", {
             orderId: key.orderId, orderItemSeqId: "01", productId: "SHS_PIECE", subscriptionResourceId: "SHS_RES"})
         const term = rows("mantle.product.subscription.Subscription", {subscriptionId})[0]
         const reserved = rows("mantle.product.issuance.AssetReservation", {orderId: key.orderId})
-        // two pieces are left: a box needs four
+        // three pieces are left: a box needs four, so it is refused when it is added, changed or placed
         const next = call(order + "create#Order", {vendorPartyId: seller, customerPartyId: "JoeDist", facilityId})
-        call(order + "create#OrderItem", {...next, productId: "SHS_PIECE", quantity: 1, quantityUomId: "SHS_bx4", unitAmount: 5})
-        let short = ""
-        try { call(order + "place#Order", {orderId: next.orderId, requireInventory: true}) }
-        catch (e) { ec.message.clearErrors(); short = String(e.message) }
+        const one = {...next, productId: "SHS_PIECE", quantity: 1, quantityUomId: "SHS_bx4", unitAmount: 5}
+        const tried = (name, parameters) => {
+            try { call(name, {requireInventory: true, ...parameters}) } catch (e) { ec.message.clearErrors(); return String(e.message) }
+            return "ok"
+        }
+        const short = [tried(order + "create#OrderItem", one)]
+        call(order + "create#OrderItem", {...one, requireInventory: false})
+        short.push(
+            tried(order + "update#OrderItem", {orderId: next.orderId, orderItemSeqId: "01", quantity: 1, unitAmount: 5}),
+            tried(order + "place#Order", {orderId: next.orderId}))
+        // three of four pieces' worth of a tenth of a box can be added, as three tenths need 1.2
+        const tenths = tried(order + "create#OrderItem", {...one, quantity: 0.3})
+        const warnings = call("mantle.order.OrderInfoServices.check#OrderPreApprove", {orderId: key.orderId}).approveWarnings
+        // the last pieces of a discontinued product
+        call("update#mantle.product.Product", {productId: "SHS_PIECE", statusId: "PrdDiscontinued"})
+        const last = ["SHS_bx4", null].map(quantityUomId => call("mantle.product.ProductServices.check#ProductUsable", {
+            productId: "SHS_PIECE", usage: "Sell", quantity: 1, quantityUomId, facilityId}).usable)
+        call("update#mantle.product.Product", {productId: "SHS_PIECE", statusId: "PrdActive"})
         const {shipmentId, shipmentPackageSeqId} = call(service + "create#OrderPartShipment", {...key, createPackage: true})
         // the line changed to one box and back changes the open shipment by the piece
         const changed = [1, 2].map(quantity => {
@@ -153,6 +188,9 @@ feature("two boxes of four shipped and returned by the piece are billed and cred
         })
         const shipped = lines(shipmentId)[0]
         call(service + "pack#ShipmentItemSource", {shipmentItemSourceId: shipped.shipmentItemSourceId, shipmentPackageSeqId, quantity: 8})
+        // no less than the two boxes that are packed
+        call(order + "update#OrderItem", {orderId: key.orderId, orderItemSeqId: "01", quantity: 1, unitAmount: 5})
+        const kept = rows("mantle.order.OrderItem", {orderId: key.orderId})[0].quantity
         call("mantle.account.InvoiceServices.create#SalesShipmentInvoices", {shipmentId, applyPayments: false})
         const billings = rows("mantle.order.OrderItemBilling", {orderId: key.orderId})
         const items = rows("mantle.account.invoice.InvoiceItem", {invoiceId: billings[0]?.invoiceId})
@@ -168,11 +206,15 @@ feature("two boxes of four shipped and returned by the piece are billed and cred
         call(returns + "approve#Return", {returnId})
         const credits = rows("mantle.order.return.ReturnItemBilling", {returnId})
         const memo = rows("mantle.account.invoice.InvoiceItem", {invoiceId: credits[0]?.invoiceId})
-        return {term, short, changed, reserved, tooMany, credits, memo, shipped, billings, items, invoice: rows("mantle.account.invoice.Invoice", {invoiceId: billings[0]?.invoiceId})[0]}
+        return {term, short, tenths, warnings, last, kept, changed, reserved, tooMany, credits, memo, shipped, billings, items, invoice: rows("mantle.account.invoice.Invoice", {invoiceId: billings[0]?.invoiceId})[0]}
     },
-    then({term, short, changed, reserved, tooMany, credits, memo, shipped, billings, items, invoice}) {
+    then({term, short, tenths, warnings, last, kept, changed, reserved, tooMany, credits, memo, shipped, billings, items, invoice}) {
         Math.round((Number(term.thruDate) - Number(term.fromDate)) / 86400000 / 30.4) == 8
-        short.includes("Inventory required")
+        short.map(error => /Inventory (insufficient|required)/.test(error)) == [true, true, true]
+        tenths == "ok"
+        warnings.some(warning => warning.includes("Item 01 has 8 which is greater than 20.0% of available inventory (3)"))
+        last == [false, true]
+        toDecimal(kept).eq(2)
         changed.map(Number) == [4, 8]
         reserved.reduce((all, row) => all.add(row.quantity), toDecimal(0)).eq(8)
         toDecimal(shipped.quantity).eq(8)
@@ -188,42 +230,61 @@ feature("a box of three shipped a piece at a time is billed at the price of one 
     when() {
         call("create#moqui.basic.Uom", {uomId: "SHS_bx3", description: "Box of 3", abbreviation: "bx3", uomTypeEnumId: "UT_OTHER_MEASURE"})
         call("create#moqui.basic.UomConversion", {uomId: "SHS_bx3", toUomId: "OTH_ea", conversionFactor: 3})
-        const invoices = "mantle.account.InvoiceServices."
-        const ship = (key, quantity) => {
-            const {shipmentId, shipmentPackageSeqId} = call(service + "create#OrderPartShipment", {...key, createPackage: true})
-            call(service + "pack#ShipmentItemSource", {
-                shipmentItemSourceId: lines(shipmentId)[0].shipmentItemSourceId, shipmentPackageSeqId, quantity})
-            if (toDecimal(lines(shipmentId)[0].quantity).compare(quantity) > 0)
-                call("update#mantle.shipment.ShipmentItemSource", {shipmentItemSourceId: lines(shipmentId)[0].shipmentItemSourceId, quantity, quantityNotHandled: 0})
-            call(invoices + "create#SalesShipmentInvoices", {shipmentId, applyPayments: false})
-        }
         const box = soldIn("SHS_bx3", 1, 10, 3)
         call("create#mantle.order.OrderItem", {...box, parentItemSeqId: "01", itemTypeEnumId: "ItemDiscount", quantity: 1, unitAmount: -1})
         call("create#mantle.order.OrderItem", {...box, parentItemSeqId: "01", itemTypeEnumId: "ItemSalesTax", quantity: 2, unitAmount: 0.5})
+        // a shipping charge and its discount are billed whole, with the first part
+        call("create#mantle.order.OrderItem", {...box, itemTypeEnumId: "ItemShipping", quantity: 1, unitAmount: 6})
+        call("create#mantle.order.OrderItem", {...box, parentItemSeqId: "04", itemTypeEnumId: "ItemDiscount", quantity: 1, unitAmount: -1.5})
         const left = [0, 1, 2].map(() => {
-            ship(box, 1)
+            bill(ship(box, 1))
             const show = "mantle.order.OrderInfoServices."
             return [call(show + "get#OrderDisplayInfo", {orderId: box.orderId}).quantityNotShippedByPart["01"],
                 call(show + "get#OrderItemDisplayInfo", {orderId: box.orderId, orderItemSeqId: "01"}).itemQuantityNotShipped].map(String).join(" ")
         })
         const prepaid = soldIn("SHS_bx3", 2, 10, 6)
         call(invoices + "create#EntireOrderPartInvoice", prepaid)
-        ship(prepaid, 6)
-        const billed = orderId => rows("mantle.order.OrderItemBilling", {orderId})
-        const totals = orderId => [...new Set(billed(orderId).map(row => row.invoiceId))]
-            .map(invoiceId => String(rows("mantle.account.invoice.Invoice", {invoiceId})[0].invoiceTotal))
-        return {left, box: billed(box.orderId), boxTotals: totals(box.orderId), prepaid: billed(prepaid.orderId), prepaidTotals: totals(prepaid.orderId)}
+        bill(ship(prepaid, 6))
+        // the second part's invoice is cancelled and made again: it takes the cent that the others left
+        const freight = billed(box.orderId).filter(row => ["04", "05"].includes(row.orderItemSeqId))
+        const second = billed(box.orderId).filter(row => row.orderItemSeqId == "01")
+            .sort((a, b) => String(a.orderItemBillingId).localeCompare(String(b.orderItemBillingId)))[1]
+        const parts = {box: billed(box.orderId), boxTotals: totals(box.orderId)}
+        call(invoices + "cancel#Invoice", {invoiceId: second.invoiceId})
+        bill(second.shipmentId)
+        return {left, ...parts, freight, again: byLine(box.orderId), prepaid: billed(prepaid.orderId), prepaidTotals: totals(prepaid.orderId)}
     },
-    then({left, box, boxTotals, prepaid, prepaidTotals}) {
+    then({left, box, boxTotals, freight, again, prepaid, prepaidTotals}) {
         left.slice(0, 2) == ["0.666667 0.666667", "0.333333 0.333333"]
         left[2].split(" ").every(quantity => Number(quantity) == 0)
         const sum = seq => box.filter(row => row.orderItemSeqId == seq).reduce((all, row) => all.add(row.quantity), toDecimal(0))
         sum("01").eq(1)
         sum("02").eq(1)
         boxTotals.length == 3
-        boxTotals.reduce((all, row) => all.add(row), toDecimal(0)).eq(10)
+        boxTotals.reduce((all, row) => all.add(row), toDecimal(0)).eq(14.5)
+        freight.map(row => toDecimal(row.quantity).multiply(row.amount).toNumber()).sort() == [-1.5, 6]
+        again == [10, -1, 1]
         prepaid.length == 1 && toDecimal(prepaid[0].quantity).eq(2)
         toDecimal(prepaidTotals[0]).eq(20)
+    }
+})
+feature("two parts of a box invoiced at the same moment come to the price of the box with the part before them", {
+    when() {
+        const box = soldIn("SHS_bx3", 1, 10, 3)
+        const [first, ...others] = [ship(box, 1), ship(box, 1), ship(box, 1)]
+        bill(first)
+        const made = parallel(2, (threadNum, args) => {
+            ec.user.loginUser("john.doe", "moqui")
+            ec.artifactExecution.disableAuthz()
+            ec.service.sync().name(args.service).parameters({shipmentId: args.others[threadNum], applyPayments: false}).call()
+            return ec.message.getErrorsString() || ""
+        }, {service: invoices + "create#SalesShipmentInvoices", others}, {timeout: 30})
+        return {made, total: total(box.orderId), count: totals(box.orderId).length}
+    },
+    then({made, total, count}) {
+        made.every(error => !error)
+        count == 3
+        total == 10
     }
 })
 feature("the parts of a line sold by weight, by an amount for each or by a thirteenth add up to the line and its price", {
@@ -241,17 +302,17 @@ feature("the parts of a line sold by weight, by an amount for each or by a thirt
         ].map(([line, price, part]) => {
             const units = lineUnits.of(line)
             const less = (a, b) => (a.compare(b) < 0 ? a : b)
-            let moved = toDecimal(0), quantity = toDecimal(0), money = toDecimal(0)
+            let moved = toDecimal(0), stands = units.standing([], "USD"), money = toDecimal(0)
             while (moved.compare(units.stockQuantity) < 0) {
                 const source = less(toDecimal(part), units.stockQuantity.subtract(moved))
                 moved = moved.add(source)
-                const due = units.due(moved, quantity, source)
+                const due = units.due(moved, stands, source)
                 const bill = due.take(due.stock, price, "USD")
-                quantity = quantity.add(bill.share)
+                stands = bill.stands
                 money = money.add(bill.quantity.multiply(bill.amount).setScale(2, "HALF_UP"))
             }
-            const none = units.due(moved, quantity, toDecimal(part)).stock
-            return [quantity, money, none].map(value => value.toNumber()).join(" ")
+            const none = units.due(moved, stands, toDecimal(part)).stock
+            return [stands.quantity, money, none].map(value => value.toNumber()).join(" ")
         })
         return {billed}
     },

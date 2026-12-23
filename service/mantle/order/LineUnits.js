@@ -5,9 +5,10 @@
 // quantity as given and makes no find but the cached product.
 //
 // Rounding: a quantity in the line's unit keeps six decimals, so a third of a box is 0.333333. A part of a line is therefore
-// counted from the line's start, never on its own: what was billed before and after the part are each rounded, half up, and
-// the part is the difference, in its quantity and in its money. The parts of a line add up to the line, with no cent lost or
-// gained, whatever they are.
+// counted from the line's start, never on its own: its quantity is what is billed with it less what stands billed before it,
+// and its money is what all of that comes to, rounded half up, less what the invoices before it came to. The parts of a line
+// add up to the line, with no cent lost or gained, in whatever order they are billed, cancelled and billed again. Two parts
+// billed at the same moment would each count without the other, so who bills a converted line locks it first (OrderItem).
 const SCALE = 6,
     AMOUNT_SCALE = 5
 const {dec} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
@@ -26,21 +27,46 @@ function factorOf(orderItem) {
         .parameters({orderItem}).disableAuthz().call()
     return found?.converted ? dec(found.stockFactor) : null
 }
-// How a part of a line, from one billed quantity to another, reads on an invoice: {share, quantity, amount}. share is the
-// part's own quantity, for its billing link. quantity at amount is the invoice line: the share at the line's price, or, where
-// a share of six decimals does not come to the part's money, the nearest quantity that does (0.334 of a box at 10.00 for
-// 3.34), or for a price no such quantity meets, the price that does.
-function part(from, to, price, currencyUomId) {
+// the currency's smallest amount
+function smallest(currencyUomId) {
+    const digits = ec.l10n.roundCurrency(zero(), currencyUomId || null).scale()
+    return toDecimal(1).divide(toDecimal(10 ** digits), digits, "HALF_UP")
+}
+// What stands billed or credited of a line by its billing links (OrderItemBilling, ReturnItemBilling): {quantity, value,
+// money}, the quantity in the line's unit, what it comes to at the links' prices, not rounded, and what their invoice lines
+// come to. An invoice line that is not its link's quantity at its price, but for rounding (a person changed it, or it has
+// several links), counts as if it were: what a person took off an invoice is not billed by the next one.
+function standingOf(links, currencyUomId) {
     const money = value => ec.l10n.roundCurrency(value, currencyUomId || null)
-    const share = to.subtract(from),
-        amount = dec(price)
-    const due = money(to.multiply(amount)).subtract(money(from.multiply(amount)))
+    const live = links.filter(row => !dec(row.quantity).isZero())
+    const apart = smallest(currencyUomId).multiply(live.length)
+    let value = zero(),
+        billed = zero()
+    for (const row of live) {
+        const own = dec(row.quantity).multiply(dec(row.amount))
+        const item = row.invoiceId && row.invoiceItemSeqId
+            ? ec.entity.find("mantle.account.invoice.InvoiceItem").condition("invoiceId", row.invoiceId)
+                .condition("invoiceItemSeqId", row.invoiceItemSeqId).disableAuthz().one()
+            : null
+        const came = item ? money(dec(item.quantity ?? 1).multiply(dec(item.amount))) : null
+        value = value.add(own)
+        billed = billed.add(came && came.subtract(own).abs().compare(apart) <= 0 ? came : money(own))
+    }
+    return {value, money: billed}
+}
+// How a part of a line (share: its quantity, for its billing link), after what stands, reads on an invoice: {quantity,
+// amount}, the share at the line's price, or, where a share of six decimals does not come to the part's money, the nearest
+// quantity that does (0.334 of a box at 10.00 for 3.34), or for a price no such quantity meets, the price that does.
+function part(stands, share, price, currencyUomId) {
+    const money = value => ec.l10n.roundCurrency(value, currencyUomId || null)
+    const amount = dec(price)
+    const due = money(stands.value.add(share.multiply(amount))).subtract(stands.money)
     const meets = (quantity, at) => money(quantity.multiply(at)).eq(due)
-    if (share.isZero() || meets(share, amount)) return {share, quantity: share, amount: price}
+    if (share.isZero() || amount.isZero() || meets(share, amount)) return {quantity: share, amount: price}
     const quantity = due.divide(amount, SCALE, "HALF_UP")
-    if (meets(quantity, amount)) return {share, quantity, amount: price}
+    if (meets(quantity, amount)) return {quantity, amount: price}
     const at = due.divide(share, AMOUNT_SCALE, "HALF_UP")
-    return meets(share, at) ? {share, quantity: share, amount: at} : {share, quantity: toDecimal(1), amount: due}
+    return meets(share, at) ? {quantity: share, amount: at} : {quantity: toDecimal(1), amount: due}
 }
 
 // The units of an order line, or of a line as the changed fields would make it.
@@ -76,30 +102,52 @@ function of(line, changed = null) {
     function after(billed, moved) {
         return converted ? inLine(stock(billed).add(dec(moved))) : dec(billed).add(dec(moved))
     }
-    const bill = (from, to, price, currencyUomId) => {
-        if (converted) return part(from, to, price, currencyUomId)
-        const share = to.subtract(from)
-        return {share, quantity: share, amount: price}
+    // What stands of the line by its billing links (standingOf); of a line that is not converted, its quantity alone.
+    function standing(links, currencyUomId) {
+        const list = Array.from(links || [])
+        return Object.assign(
+            {quantity: list.reduce((sum, row) => sum.add(dec(row.quantity)), zero())},
+            converted ? standingOf(list, currencyUomId) : null
+        )
+    }
+    // The part of the line that takes it from what stands to `to`: {share, quantity, amount} as part() reads, and in stands
+    // what stands with it.
+    function bill(stands, to, price, currencyUomId) {
+        const share = to.subtract(stands.quantity)
+        if (!converted) return {share, quantity: share, amount: price, stands: {quantity: to}}
+        const {quantity: billed, amount} = part(stands, share, price, currencyUomId)
+        return {
+            share,
+            quantity: billed,
+            amount,
+            stands: {
+                quantity: to,
+                value: stands.value.add(share.multiply(dec(price))),
+                money: stands.money.add(ec.l10n.roundCurrency(dec(billed).multiply(dec(amount)), currencyUomId || null))
+            }
+        }
     }
     // What to bill of `source` stock units of the line, with `moved` stock units of it moved in all (the source's among them)
-    // and `billed` (line's unit) billed so far: `stock` is what of the source is not billed yet, take(stock) bills some of it,
-    // `share` is what was taken, in the line's unit, and whole() is a charge of the same quantity for all that was taken.
-    function due(moved, billed, source) {
-        const start = dec(billed),
+    // and what stands billed so far: `stock` is what of the source is not billed yet, take(stock) bills some of it, `share` is
+    // what was taken, in the line's unit, and whole() is a charge of the same quantity for all that was taken, after what
+    // stands of the charge.
+    function due(moved, stands, source) {
+        const start = stands.quantity,
             open = dec(moved).subtract(stock(start))
         const left = converted && near(open, dec(source)) ? dec(source) : less(open, dec(source))
         let taken = zero(),
-            position = start
+            now = stands
+        const share = () => now.quantity.subtract(start)
         return {
             stock: converted && left.compare(step) <= 0 ? zero() : left,
             take(quantityTaken, price, currencyUomId) {
-                const from = position
                 taken = taken.add(dec(quantityTaken))
-                position = after(start, taken)
-                return bill(from, position, price, currencyUomId)
+                const billed = bill(now, after(start, taken), price, currencyUomId)
+                now = billed.stands
+                return billed
             },
-            share: () => position.subtract(start),
-            whole: (price, currencyUomId) => bill(start, position, price, currencyUomId)
+            share,
+            whole: (charged, price, currencyUomId) => bill(charged, charged.quantity.add(share()), price, currencyUomId)
         }
     }
     return {
@@ -107,11 +155,14 @@ function of(line, changed = null) {
         factor: factor ?? toDecimal(1),
         quantity,
         stockQuantity,
+        // the stock it takes, as reservations and shipments count it
+        needs: converted ? stockQuantity : dec(orderItem.quantity),
         line: inLine,
         stock,
         // a price or cost of one of the line's unit, for one of the stock unit
         unitPrice: price => (converted && price != null ? dec(price).divide(factor, SCALE, "HALF_UP") : price),
         after,
+        standing,
         bill,
         due,
         // whether one quantity of the line is more than another, by more than rounding explains
@@ -154,11 +205,7 @@ function creditedOf(items, billings) {
 // currency's smallest amount at the line's price.
 function billsSame(quantity, share, price, currencyUomId) {
     const apart = dec(quantity).subtract(dec(share)).abs()
-    if (apart.isZero()) return true
-        // the stock it takes, as reservations and shipments count it
-        needs: converted ? stockQuantity : dec(orderItem.quantity),
-    const digits = ec.l10n.roundCurrency(zero(), currencyUomId || null).scale()
-    return apart.multiply(dec(price)).abs().compare(toDecimal(1).divide(toDecimal(10 ** digits), digits, "HALF_UP")) < 0
+    return apart.isZero() || apart.multiply(dec(price)).abs().compare(smallest(currencyUomId)) < 0
 }
 
 ;({of, ofReturnItems, creditedOf, billsSame})

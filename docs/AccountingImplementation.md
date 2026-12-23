@@ -290,11 +290,17 @@ freight line, so the rule is a flag; BOSS's demo organization turns it on.
 line's unit, with the line's price; what is moved (reservations, shipment items and sources, issuances, receipts, return
 items) is in the product's stock unit, and an asset's cost is for one stock unit. `service/mantle/order/LineUnits.js` goes
 from one to the other with the factor of `OrderServices.get#OrderItemStockFactor`: two boxes of four are shipped as eight
-pieces and billed as two. A billed quantity keeps six decimals. A part of a line is counted from the line's start: what was
-billed before and after it are each rounded half up, and the part is the difference, in quantity and in money, so the parts
-of a line add up to the line. A box of three at 10.00 shipped by the piece is billed 3.33, 3.34 and 3.33; where the part's
+pieces and billed as two. A billed quantity keeps six decimals. A part of a line is counted from the line's start: its
+quantity is what is billed with it less what stands billed before it, and its money is what all of that comes to, rounded
+half up, less what the standing invoices came to. So the parts of a line add up to the line, also after one of them is
+cancelled and billed again. A box of three at 10.00 shipped by the piece is billed 3.33, 3.34 and 3.33; where the part's
 quantity does not come to that amount, the invoice line has the nearest one that does (0.334) and the billing link the
-part's own (0.333334). A line in the product's own unit, or in a unit with no conversion to it, is billed as moved.
+part's own (0.333334). `create#SalesShipmentInvoices` and `create#EntireOrderPartInvoice` lock such a line's `OrderItem`
+while they bill it, so two invoices of it made at the same moment are made one after the other. A line in the product's own
+unit, or in a unit with no conversion to it, is billed as moved, with no lock.
+
+The stock checks of an order (`check#AvailableInventory` for a line that is added or changed, `place#Order` for the order,
+`check#ProductUsable` for a discontinued product) compare the stock a line needs, not its quantity in its own unit.
 
 **Cost centers (AC-22).** `OrderItem.costCenterId` and `InvoiceItem.costCenterId`: a bill or invoice line made from an
 order line takes its cost center, and the invoice postings (`post#Invoice`, `post#InvoiceAdjustment`) carry the line's.
@@ -907,7 +913,7 @@ when every item is handled, the shipment ShipDelivered when every source is. It 
   (ReturnShipped or later) within what was billed less earlier supplier credits. An item's discount and tax children follow
   it, prorated by the quantity settled.
 - A return's quantities are in the product's stock unit; its credits, and their billing links, are in the order line's unit
-  at the line's price, counted from the line's start over all of its returns (Units, above).
+  at the line's price, counted from the line's start over all of its returns (Units, above), a cancelled credit left out.
 - The preview answers each item's quantities, the lines of the request with their amounts, the credit, refund and
   replacement totals, the original payment a refund goes to, its `previewVersion` and the first refusal it would meet
   (`reasonCode`). A reader (the side's view or edit permission, or `ACCOUNTING_VIEW`) previews.
