@@ -402,3 +402,5 @@ The split of an invoice line by facility, asset or party is changed as the draft
 `update#`, `delete#` and `distribute#InvoiceItemDetail` of `InvoiceServices` need an invoice in a status in which its lines change,
 with no posting. A client that changed a part by the entity's own operations calls `update#` and `delete#InvoiceItemDetail` with
 its `invoiceItemDetailId`.
+
+`reverse#Invoice` needs the permission of the side the invoice is on.

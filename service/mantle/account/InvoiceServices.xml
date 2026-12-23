@@ -2599,14 +2599,21 @@ along with this software (see the LICENSE.md file). If not, see
             Reverses from and to parties and negates all InvoiceItem amounts.
             May only be run on invoices not applied to anything, and in the InvoiceInProcess, InvoiceIncoming, or InvoiceReceived statuses.
             Should only be run on invoices with a negative total but that is not enforced.
+            Called by a person (a screen), the checks of delete#InvoiceItem: the edit permission of the side the invoice is on
+            in an organization the user works in, and no posting that stands (InvoiceWorkflow.js legacyEdit).
         </description>
-        <in-parameters><parameter name="invoiceId" required="true"/></in-parameters>
+        <in-parameters>
+            <parameter name="invoiceId" required="true"/>
+            <parameter name="organizationPartyId"/>
+        </in-parameters>
         <actions>
             <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="invoice" for-update="true"/>
 
             <!-- check status -->
             <if condition="!(ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceOrganizations.js').editable(invoice))">
                 <return type="danger" message="Cannot reverse invoice ${invoiceId} in status ${invoice.status?.description}, must be In Process, Incoming, or Received"/></if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('legacyEdit',
+                {invoiceId:invoiceId, organizationPartyId:organizationPartyId, personOnly:true})</script>
 
             <!-- check applications - should never happen given status but just in case -->
             <entity-find-count entity-name="mantle.account.payment.PaymentApplication" count-field="applCount">
@@ -2754,25 +2761,27 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ========== Invoice Item Detail Services ========== -->
 
     <service verb="create" noun="InvoiceItemDetail">
+        <description>A part of an invoice line for one facility, asset or party. With createNoQuantity false a row with no
+            quantity is passed over. Called by a person, the checks of create#InvoiceItem: the side's edit permission in an
+            organization the user works in, no posting that stands (INVOICE_POSTED), and an invoice in a status in which its
+            lines change (INVOICE_NOT_EDITABLE; InvoiceWorkflow.js splitEdit).</description>
         <in-parameters>
             <auto-parameters entity-name="mantle.account.invoice.InvoiceItemDetail" include="nonpk"/>
             <parameter name="invoiceId" required="true"/>
             <parameter name="invoiceItemSeqId" required="true"/>
             <parameter name="createNoQuantity" type="Boolean" default="true"/>
+            <parameter name="organizationPartyId"/>
         </in-parameters>
         <out-parameters><parameter name="invoiceItemDetailId"/></out-parameters>
-        <description>A part of an invoice line for one facility, asset or party. With createNoQuantity false a row with no
-            quantity is passed over. Called by a person, the checks of create#InvoiceItem: the side's edit permission in an
-            organization the user works in, no posting that stands (INVOICE_POSTED), and an invoice in a status in which its
-            lines change (INVOICE_NOT_EDITABLE; InvoiceWorkflow.js splitEdit).</description>
         <actions>
             <if condition="!createNoQuantity &amp;&amp; (quantity == null || toDecimal(quantity).isZero())"><return/></if>
             <if condition="!assetId &amp;&amp; !facilityId &amp;&amp; !partyId">
                 <return error="true" message="Must specify one of facility, asset, or party"/></if>
             <if condition="assetId &amp;&amp; facilityId"><return error="true" message="Both asset and facility specified, choose only one"/></if>
-            <parameter name="organizationPartyId"/>
             <if condition="assetId &amp;&amp; partyId"><return error="true" message="Both asset and party specified, choose only one"/></if>
             <if condition="facilityId &amp;&amp; partyId"><return error="true" message="Both facility and party specified, choose only one"/></if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('splitEdit',
+                {invoiceId:invoiceId, organizationPartyId:organizationPartyId})</script>
 
             <if condition="assetId"><then>
                 <entity-find entity-name="mantle.account.invoice.InvoiceItemDetail" list="iidList">
@@ -2780,8 +2789,6 @@ along with this software (see the LICENSE.md file). If not, see
                 <if condition="(iidList?.length > 0)"><return message="Detail already exists for item ${invoiceItemSeqId} and asset ${assetId}"/></if>
             </then><else-if condition="facilityId">
                 <entity-find entity-name="mantle.account.invoice.InvoiceItemDetail" list="iidList">
-            <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('splitEdit',
-                {invoiceId:invoiceId, organizationPartyId:organizationPartyId})</script>
                     <econdition field-name="invoiceId"/><econdition field-name="invoiceItemSeqId"/><econdition field-name="facilityId"/></entity-find>
                 <if condition="(iidList?.length > 0)"><return message="Detail already exists for item ${invoiceItemSeqId} and facility ${facilityId}"/></if>
             </else-if><else-if condition="partyId">
@@ -2792,13 +2799,6 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="create#mantle.account.invoice.InvoiceItemDetail" in-map="context" out-map="context"/>
         </actions>
     </service>
-    <service verb="distribute" noun="InvoiceItemDetail">
-        <in-parameters>
-            <parameter name="invoiceId" required="true"/>
-            <parameter name="invoiceItemSeqId" required="true"/>
-        </in-parameters>
-        <actions>
-            <entity-find-one entity-name="mantle.account.invoice.InvoiceItem" value-field="invoiceItem"/>
     <service verb="update" noun="InvoiceItemDetail">
         <description>The quantity of a part of an invoice line (none clears it); the part keeps its line and its facility,
             asset or party. The checks of create#InvoiceItemDetail, for the invoice the part is on.</description>
@@ -2832,17 +2832,24 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="delete#mantle.account.invoice.InvoiceItemDetail" in-map="{invoiceItemDetailId:invoiceItemDetailId}"/>
         </actions>
     </service>
-            <entity-find entity-name="mantle.account.invoice.InvoiceItemDetail" list="detailList">
+    <service verb="distribute" noun="InvoiceItemDetail">
         <description>Divide what is left of an invoice line's quantity over its facility parts that have none, by the size of
             each facility. The checks of create#InvoiceItemDetail.</description>
+        <in-parameters>
+            <parameter name="invoiceId" required="true"/>
+            <parameter name="invoiceItemSeqId" required="true"/>
+            <parameter name="organizationPartyId"/>
+        </in-parameters>
+        <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('splitEdit',
+                {invoiceId:invoiceId, organizationPartyId:organizationPartyId})</script>
+            <entity-find-one entity-name="mantle.account.invoice.InvoiceItem" value-field="invoiceItem"/>
+            <entity-find entity-name="mantle.account.invoice.InvoiceItemDetail" list="detailList">
                 <econdition field-name="invoiceId"/><econdition field-name="invoiceItemSeqId"/></entity-find>
             <set field="quantityRemaining" from="invoiceItem.quantity"/>
             <set field="totalFacilitySize" from="toDecimal(0)"/>
-            <parameter name="organizationPartyId"/>
             <set field="detailsToUpdate" from="[]"/>
             <set field="facilityMap" from="{}"/>
-            <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('splitEdit',
-                {invoiceId:invoiceId, organizationPartyId:organizationPartyId})</script>
             <set field="facilitySizeMap" from="{}"/>
             <iterate list="detailList" entry="detail">
                 <if condition="detail.facilityId == null"><continue/></if>

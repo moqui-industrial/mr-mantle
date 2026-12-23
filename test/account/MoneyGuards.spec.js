@@ -512,6 +512,24 @@ feature("a clerk of the organization divides a draft's line over facilities and 
     }
 })
 
+feature("a clerk of the invoice's side reverses its draft: the parties swapped, the amounts negated", {
+    when() {
+        const {invoiceId} = settle().base.draft(f)
+        const amounts = () =>
+            settle().lib.rows("mantle.account.invoice.InvoiceItem", {invoiceId}).map(line => toDecimal(line.amount).toNumber())
+        const before = row(invoiceId), amountsBefore = amounts()
+        login(f.users.ar)
+        settle().call(I + "reverse#Invoice", {invoiceId, organizationPartyId: f.org})
+        login("john.doe")
+        return {before, after: row(invoiceId), amountsBefore, amountsAfter: amounts()}
+    },
+    then({before, after, amountsBefore, amountsAfter}) {
+        before.statusId == "InvoiceInProcess" && after.statusId == "InvoiceIncoming"
+        after.fromPartyId == before.toPartyId && after.toPartyId == before.fromPartyId
+        amountsAfter.join() == amountsBefore.map(amount => -amount).join()
+    }
+})
+
 feature("a settlement dated in a closed period is refused", {
     when() {
         const lib = settle().lib
