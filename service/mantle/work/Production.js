@@ -1116,7 +1116,7 @@ function subcontractPlan(userScope, p) {
     }
     // the service accepted: the order item's quantity in the output's proportion, all that is left with the last output,
     // capped at what is left to accept (P16 review B5)
-    const ordered = dec(item.quantity).subtract(dec(item.quantityCancelled))
+    const ordered = dec(item.quantity)
     const acceptedBefore = rows("mantle.order.purchase.ServiceAcceptance", {
         orderId: item.orderId,
         orderItemSeqId: item.orderItemSeqId

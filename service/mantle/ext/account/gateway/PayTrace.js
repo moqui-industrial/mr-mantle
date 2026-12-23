@@ -876,7 +876,7 @@ function linesOf(payment) {
         itemTypeEnumId: row.itemTypeEnumId,
         productId: row.productId,
         description: row.itemDescription,
-        quantity: toDecimal(row.quantity ?? 1).subtract(toDecimal(row.quantityCancelled ?? 0)),
+        quantity: toDecimal(row.quantity ?? 1),
         unitAmount: toDecimal(row.unitAmount ?? 0).multiply(toDecimal(row.selectedAmount ?? 1)),
         quantityUomId: row.quantityUomId
     }))

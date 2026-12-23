@@ -659,10 +659,12 @@ feature("subcontract output is received from the vendor facility: components iss
             orderItemSeqId: "01",
             orderPartSeqId: "01",
             productId: "WPD_COAT",
-            quantity: 3,
+            quantity: 5,
             unitAmount: 4,
             itemTypeEnumId: "ItemProduct"
         })
+        // two of the five cancelled: the output's three are all there is to accept
+        call("mantle.order.OrderServices.cancel#OrderItem", {orderId: "WPD_PO", orderItemSeqId: "01", cancelQuantity: 2})
         call("create#mantle.order.OrderItemWorkEffort", {orderId: "WPD_PO", orderItemSeqId: "01", workEffortId: opId})
         call("create#mantle.shipment.Shipment", {
             shipmentId: "WPD_SHIP",

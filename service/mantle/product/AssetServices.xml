@@ -109,8 +109,7 @@ along with this software (see the LICENSE.md file). If not, see
                 if (shipped.length) {
                     for (const issuance of ec.entity.find('mantle.product.issuance.AssetIssuance')
                             .condition('organizationPartyId', ownerPartyId).condition('shipmentId', 'in', shipped).condition('productId', productId).list()) {
-                        const issued = toDecimal(issuance.quantity ?? 0).subtract(issuance.quantityCancelled ?? 0)
-                        transitQuantity = transitQuantity.add(issued)
+                        transitQuantity = transitQuantity.add(issuance.quantity ?? 0)
                     }
                     for (const receipt of ec.entity.find('mantle.product.receipt.AssetReceipt')
                             .condition('organizationPartyId', ownerPartyId).condition('shipmentId', 'in', shipped).condition('productId', productId).list())

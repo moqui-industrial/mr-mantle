@@ -501,7 +501,7 @@ function useChangeCode(linkCapabilityId, code) {
         .sort((a, b) => lib.ms(b.fromDate) - lib.ms(a.fromDate))[0]
     if (!open) return "expired"
     const given = String(code ?? "").trim()
-    if (/^[0-9]{8}$/.test(given) && open.tokenHash === changeCodeDigest(linkCapabilityId, given)) {
+    if (/^[0-9]{8}$/.test(given) && System.secretEquals(changeCodeDigest(linkCapabilityId, given), open.tokenHash)) {
         const locked = openCode(open.externalAccessCapabilityId, true)
         if (!locked || locked.tokenHash !== open.tokenHash) return "expired"
         call("update#" + C, {externalAccessCapabilityId: locked.externalAccessCapabilityId, revokedDate: ec.user.nowTimestamp})

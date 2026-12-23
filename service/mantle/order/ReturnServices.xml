@@ -466,7 +466,7 @@ along with this software (see the LICENSE.md file). If not, see
                         shippedCeiling = toDecimal(0)
                         for (const issuance of ec.entity.find('mantle.product.issuance.AssetIssuance').condition({orderId: orderItem.orderId,
                                 orderItemSeqId: orderItem.orderItemSeqId}).disableAuthz().list())
-                            shippedCeiling = shippedCeiling.add(toDecimal(issuance.quantity ?? 0)).subtract(toDecimal(issuance.quantityCancelled ?? 0))
+                            shippedCeiling = shippedCeiling.add(toDecimal(issuance.quantity ?? 0))
                     }
                 ]]></script>
                 <if condition="shippedCeiling != null &amp;&amp; toDecimal(returnedQuantity).add(returnQuantity).compare(shippedCeiling) &gt; 0">
@@ -1378,7 +1378,7 @@ along with this software (see the LICENSE.md file). If not, see
                         shippedCeiling = toDecimal(0)
                         for (const issuance of ec.entity.find('mantle.product.issuance.AssetIssuance').condition({orderId: returnItem.orderId,
                                 orderItemSeqId: returnItem.orderItemSeqId}).disableAuthz().list())
-                            shippedCeiling = shippedCeiling.add(toDecimal(issuance.quantity ?? 0)).subtract(toDecimal(issuance.quantityCancelled ?? 0))
+                            shippedCeiling = shippedCeiling.add(toDecimal(issuance.quantity ?? 0))
                     }
                 ]]></script>
                 <if condition="shippedCeiling != null &amp;&amp; otherReturned.add(toDecimal(returnQuantity)).compare(shippedCeiling) &gt; 0">

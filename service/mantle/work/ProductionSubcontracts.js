@@ -349,7 +349,7 @@ function serviceLinesOf(operationWorkEffortId, prices) {
             if (!item) return null
             const header = one(HEADER, {orderId: item.orderId})
             const part = one(PART, {orderId: item.orderId, orderPartSeqId: item.orderPartSeqId})
-            const ordered = dec(item.quantity).subtract(dec(item.quantityCancelled))
+            const ordered = dec(item.quantity)
             const acceptances = rows(ACCEPTANCE, {orderId: item.orderId, orderItemSeqId: item.orderItemSeqId})
             const accepted = sum(acceptances, "acceptedQuantity")
             const billings = rows("mantle.order.OrderItemBilling", {orderId: item.orderId, orderItemSeqId: item.orderItemSeqId})
@@ -833,7 +833,7 @@ function order(p) {
                     statusText: runText(run.statusId)
                 })
         linkedCount += links.length
-        const ordered = dec(item.quantity).subtract(dec(item.quantityCancelled))
+        const ordered = dec(item.quantity)
         const accepted = sum(rows(ACCEPTANCE, {orderId: item.orderId, orderItemSeqId: item.orderItemSeqId}), "acceptedQuantity")
         const row = {
             orderItemSeqId: item.orderItemSeqId,

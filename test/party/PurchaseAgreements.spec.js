@@ -211,7 +211,7 @@ feature(
 )
 
 feature(
-    "releases make draft purchase order lines at the agreement's price; one over the remaining value is refused, one within the tolerance passes, and a cancelled line gives its quantity back",
+    "releases make draft purchase order lines at the agreement's price; one over the remaining value is refused, one within the tolerance passes, and what is cancelled of a line is given back",
     {
         when() {
             // the value cap (600.00, 75 units) is the tighter one; with 10% it allows 660.00
@@ -227,11 +227,11 @@ feature(
             const over = release(30)
             const withinTolerance = release(15)
             const line = one("mantle.order.OrderItem", {orderId: first.orderId, orderItemSeqId: first.orderItemSeqId})
-            // the second order's line cancelled: what it released is given back
-            call("mantle.order.OrderServices.update#OrderItem", {
+            // two of the second order's five cancelled: those two are given back
+            call("mantle.order.OrderServices.cancel#OrderItem", {
                 orderId: second.orderId,
                 orderItemSeqId: second.orderItemSeqId,
-                quantityCancelled: 5
+                cancelQuantity: 2
             })
             const balance = run(state.buyer, A + "get#ReleaseBalance", {agreementId: made.agreementId}).balance
             const reader = run(state.reader, A + "get#ReleaseBalance", {agreementId: made.agreementId})
@@ -249,8 +249,8 @@ feature(
             r.withinTolerance.error == ""
             r.withinTolerance.overCap == true
             r.balance.releaseRows.length == 3
-            r.balance.itemBalances[0].releasedQuantity == 75
-            r.balance.itemBalances[0].remainingQuantity == 25
+            r.balance.itemBalances[0].releasedQuantity == 78
+            r.balance.itemBalances[0].remainingQuantity == 22
             r.reader.error.includes("PERMISSION_DENIED")
         }
     }

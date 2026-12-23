@@ -290,7 +290,7 @@ function awardedOf(ctx, item, exceptOrderId = null) {
             const line = quote.lines.find(row => row.orderItemSeqId === link.orderItemSeqId)
             if (!line) continue
             const basis = basisOf(ctx.cache, line, item)
-            const quantity = dec(line.quantity).subtract(dec(line.quantityCancelled))
+            const quantity = dec(line.quantity)
             total = total.add(basis.comparable ? quantity.multiply(basis.factor) : dec(link.quantity))
         }
     }
@@ -580,10 +580,7 @@ function compare(p) {
         })
     return result
 }
-const csvCell = value => {
-    const textValue = value == null ? "" : String(value)
-    return /[",\n\r]/.test(textValue) ? '"' + textValue.replace(/"/g, '""') + '"' : textValue
-}
+const csvCell = value => ec.resource.script("component://mr-mantle/service/mantle/product/CatalogCsv.js").cell(value)
 // The comparison as CSV: one row per offer with the original basis (quoted quantity, unit, price, currency) and the normalized
 // one (unit price in the display currency per demand unit, committed amount, estimated landed amount), plain numbers.
 function csvOf(basis, demandRows, offerRows) {

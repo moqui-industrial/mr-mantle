@@ -2161,7 +2161,9 @@ along with this software (see the LICENSE.md file). If not, see
             unusedColumns = headers.filter((header, i) => !used.has(i) && header)
             if (indexOf.date == null && indexOf.start == null) { ec.message.addError(L('The file has no date column (date, or start with a date)')); return }
             if (indexOf.hours == null && (indexOf.start == null || indexOf.end == null)) { ec.message.addError(L('The file has no hours column, nor start and end')); return }
-            const dataLines = lines.slice(1)
+            // an exported cell's apostrophe before a formula character comes off
+            const { unguarded } = ec.resource.script('component://mr-mantle/service/mantle/product/CatalogCsv.js')
+            const dataLines = lines.slice(1).map((line) => line.map((value) => unguarded(String(value))))
             rowCount = dataLines.length
             counts.rows = rowCount
 

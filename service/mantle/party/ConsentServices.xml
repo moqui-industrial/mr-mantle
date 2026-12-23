@@ -787,10 +787,7 @@ along with this software (see the LICENSE.md file). If not, see
             const enumText = (enumId) => enumId ? (ec.entity.find('moqui.basic.Enumeration').condition('enumId', enumId).useCache(true).one()?.description ?? enumId) : ''
             const statusText = (id) => id ? (ec.entity.find('moqui.basic.StatusItem').condition('statusId', id).useCache(true).one()?.description ?? id) : ''
             const dateText = (value) => { const millis = toMillis(value); return millis == null ? '' : new Date(millis).toISOString() }
-            const quote = (value) => {
-                const textValue = value == null ? '' : String(value)
-                return /[",\r\n]/.test(textValue) ? `"${textValue.replace(/"/g, '""')}"` : textValue
-            }
+            const quote = ec.resource.script('component://mr-mantle/service/mantle/product/CatalogCsv.js').cell
             const header = ['Party ID', 'Name', 'Email', 'Email Allow Solicitation', 'Phone', 'Phone Allow Solicitation', 'Lists',
                 'Purposes Granted', 'Purposes Withdrawn', 'Last Change', 'Last Change Status', 'Last Change Purpose', 'Last Change Source']
             const lines = [header.map(quote).join(',')]

@@ -3044,6 +3044,8 @@ General Order Placement and eCommerce Usage
                 <set field="sourceSeqId" from="value.orderItemSeqId"/>
                 <set field="value.orderId" from="orderId"/>
                 <set field="value.orderItemSeqId" from="null"/>
+                <!-- nothing of the new order is cancelled: its quantity is what the source still orders -->
+                <set field="value.quantityCancelled" from="null"/>
                 <if condition="!productItemsOnly &amp;&amp; value.parentItemSeqId &amp;&amp; copiedSeqIds[value.parentItemSeqId]">
                     <set field="value.parentItemSeqId" from="copiedSeqIds[value.parentItemSeqId]"/></if>
                 <entity-sequenced-id-secondary value-field="value"/>

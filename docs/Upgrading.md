@@ -4,6 +4,15 @@ The table check adds new tables and columns on start, but never changes a primar
 `docs/Run-Deploy.md`, Upgrading). A Mantle entity whose key changed needs its table rebuilt once on a database made
 before the change. A new database needs nothing.
 
+## The test carrier answers nothing on a production instance (December 2026)
+
+On an instance whose `instance@purpose` is `production` the test carrier (`TEST_SHIPPING`,
+`mantle.shipment.carrier.TestGatewayServices`) is refused, as the test payment gateways are: a store whose delivery rates
+come from it shows "Delivery options cannot be read now" at checkout, and the warehouse gets no rate, label or tracking from
+it (the log says `TEST_GATEWAY_PRODUCTION`). Connect the store to a real carrier's gateway. A public demo sets
+`mantle@allow-test-gateways` to `true` (`MoquiConf.xml`), which allows the test payment gateways too: they approve without a
+charge, so never on a store that sells.
+
 ## Mail to a list that does not name it waits for a moderator (December 2026)
 
 A message to a mailing list whose To and Cc name no address of the list is held for the list's moderators, with a new

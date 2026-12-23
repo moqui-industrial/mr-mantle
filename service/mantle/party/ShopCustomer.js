@@ -613,8 +613,8 @@ function storeAddress(p) {
         if (!values[name] || values[name].length > max) invalid(name, "Enter the " + label)
     const country = one("moqui.basic.Geo", {geoId: values.countryGeoId})
     if (!country || country.geoTypeEnumId !== "GEOT_COUNTRY") invalid("countryGeoId", "Choose a country")
-    if (values.stateProvinceGeoId && !one("moqui.basic.Geo", {geoId: values.stateProvinceGeoId}))
-        invalid("stateProvinceGeoId", "Choose a state or province")
+    if (values.stateProvinceGeoId && !lib.regionOfCountry(values.stateProvinceGeoId, values.countryGeoId))
+        invalid("stateProvinceGeoId", "Choose a state or province of the country")
     const purpose = field("purpose") === "billing" ? "PostalBilling" : "PostalShippingDest"
     let contactMechId
     if (field("contactMechId")) {
