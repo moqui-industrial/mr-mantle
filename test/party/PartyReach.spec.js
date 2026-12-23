@@ -171,7 +171,7 @@ feature("the sender reaches the colleague and the outsider, not the other organi
     }
 })
 
-feature("a reply all reaches the thread's participant outside the replier's reach; a party the replier adds is still asked", {
+feature("a reply all reaches the thread's participant outside the replier's reach; a party the replier adds is still asked; both are from the writer", {
     when() {
         // the other organization's staff member wrote to the sender and the colleague (internal work, authorization off)
         const parent = call(C + "create#Message", {fromPartyId: made.Staff, toPartyIdList: [made.Sender, made.Colleague], subject: "Thread " + run,
@@ -182,10 +182,16 @@ feature("a reply all reaches the thread's participant outside the replier's reac
                 toPartyIdList: [made.Staff2]})
             const rows = replyAll.communicationEventId ? Array.from(ec.entity.find("mantle.party.communication.CommunicationEventParty")
                 .condition("communicationEventId", replyAll.communicationEventId).disableAuthz().list()).map(row => row.partyId) : []
-            return {replyAll, added, rows}
+            // a person writes as themselves
+            const from = ec.entity.find("mantle.party.communication.CommunicationEvent").condition("communicationEventId",
+                replyAll.communicationEventId || "_NA_").disableAuthz().one()?.fromPartyId
+            const forOther = result(C + "create#Message", {fromPartyId: made.Colleague, toPartyIdList: [made.Colleague], subject: "Note " + run, body: "x"})
+            return {replyAll, added, rows, from, forOther}
         })
     },
-    then({replyAll, added, rows}) {
+    then({replyAll, added, rows, from, forOther}) {
+        from == made.Sender
+        forOther.error.includes("You write as yourself only")
         replyAll.error == "" && replyAll.communicationEventId != null
         rows.includes(made.Staff) && rows.includes(made.Colleague)
         added.error.includes("not found")

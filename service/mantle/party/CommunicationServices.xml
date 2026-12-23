@@ -113,7 +113,8 @@ along with this software (see the LICENSE.md file). If not, see
 
     <service verb="create" noun="Message">
         <description>
-            A communication event, by default an internal Message from the current user's party. Each recipient gets a
+            A communication event, by default an internal Message from the current user's party; in a person's call from no
+            other (RecordNotes.js requireOwnName). Each recipient gets a
             CommunicationEventParty row, which holds that recipient's own read, flag, archive and snooze state: the
             parties of toPartyId and toPartyIdList (role MessageTo), of ccPartyIdList and mentionPartyIdList (an @mention
             is a cc; MessageCc), and for a post to a mailbox (a contactListId of type MAILBOX) the mailbox's current
@@ -161,6 +162,7 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions>
             <script><![CDATA[
+                if (!ec.resource.script('component://mr-mantle/service/mantle/record/RecordNotes.js').requireOwnName(fromPartyId)) return
                 if (isRecordNote === 'Y') noteUserId = fromPartyId && fromPartyId === ec.user.userAccount?.partyId ? ec.user.userId : null
                 // the body cleaned by the event's kind (SEC-CLI-82): an internal Message is read only by signed-in users, so it keeps
                 // only this server's images (clean#AppHtml, allow-html="app"); a Comment or a post through a forum stays safe
@@ -373,7 +375,8 @@ along with this software (see the LICENSE.md file). If not, see
             parent's sender and its To recipients, with its Cc recipients as cc, less the replier. replyToSenderOnly
             answers only the parent's sender (its recipient when the replier sent it), as an internal message off the
             mailbox. toPartyIdList, ccPartyIdList and mentionPartyIdList add recipients. The from party must be able to
-            see the parent Message: from, to or a recipient of it, or a post of a mailbox it may read.
+            see the parent Message: from, to or a recipient of it, or a post of a mailbox it may read. A person's reply is
+            from their own party (RecordNotes.js requireOwnName).
         </description>
         <in-parameters>
             <parameter name="parentCommEventId" required="true" default="communicationEventId"/>
@@ -402,6 +405,7 @@ along with this software (see the LICENSE.md file). If not, see
                     .map((id) => String(id).trim()).filter((id) => id)
             const parent = ec.entity.find('mantle.party.communication.CommunicationEvent').condition('communicationEventId', parentCommEventId).one()
             if (parent == null) { ec.message.addError(`Communication event ${parentCommEventId} not found`); return }
+            if (!ec.resource.script('component://mr-mantle/service/mantle/record/RecordNotes.js').requireOwnName(fromPartyId)) return
             // IronStone People P21 review: a note or message filed on a confidential case is answered only by its people
             if (ec.user.userId && ec.resource.script('component://mr-mantle/service/mantle/request/PeopleCases.js').hiddenEventIds([parentCommEventId]).length) {
                 ec.message.addError(`Communication event ${parentCommEventId} not found`); return }
@@ -419,9 +423,9 @@ along with this software (see the LICENSE.md file). If not, see
 
             if (isMessage) {
                 // the replier sees the parent: from, to or a recipient of it, or a post of a mailbox it may read
-                let visible = parent.fromPartyId === fromPartyId || parent.toPartyId === fromPartyId ||
+                let visible = !!fromPartyId && (parent.fromPartyId === fromPartyId || parent.toPartyId === fromPartyId ||
                         ec.entity.find('mantle.party.communication.CommunicationEventParty').condition('communicationEventId', parentCommEventId)
-                            .condition('partyId', fromPartyId).count() > 0
+                            .condition('partyId', fromPartyId).count() > 0)
                 if (!visible && parent.contactListId) {
                     const access = ec.service.sync().name('mantle.marketing.ContactListServices.get#ContactListAccess')
                             .parameters({contactListId: parent.contactListId, partyId: fromPartyId}).call()
