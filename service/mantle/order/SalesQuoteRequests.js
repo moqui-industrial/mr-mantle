@@ -579,8 +579,9 @@ function buildAcknowledgement(p) {
     const location = text(approvals().policyOf(organizationPartyId)?.rfqAcknowledgeTextLocation) || ackTextLocation
     let textHtml = ""
     try {
-        if (ec.resource.getLocationReference(location).getExists())
-            textHtml = ec.resource.template(location, {requestId, sellerName}) || ""
+        textHtml = ec.resource
+            .script("component://mr-mantle/service/mantle/record/TemplateLocation.js")
+            .render(location, {requestId, sellerName})
     } catch (error) {
         ec.logger.error(
             "The acknowledgement text of " + organizationPartyId + " at " + location + " did not render: " + error.message

@@ -120,8 +120,8 @@ feature(
                     partyId: parties[key],
                     emailAddress: username + "@example.com",
                     username,
-                    newPassword: "moqui1!!",
-                    newPasswordVerify: "moqui1!!"
+                    newPassword: "Lantern-quartz-41!",
+                    newPasswordVerify: "Lantern-quartz-41!"
                 }).userId
                 for (const org of orgs)
                     call("create#mantle.party.PartyRelationship", {
@@ -264,8 +264,8 @@ feature("acceptance makes exactly one account, in the invitation's organization 
                 token: tokens.new,
                 username: "sinv.new." + run,
                 userFullName: "Nell New",
-                newPassword: "Sinv-pass-" + run,
-                newPasswordVerify: "Sinv-pass-" + run,
+                newPassword: "Harbour-quartz-49!",
+                newPasswordVerify: "Harbour-quartz-49!",
                 // not parameters of the redemption: ignored
                 organizationPartyId: otherOrgId,
                 bundleGroupIdList: ["ADMIN"]
@@ -273,8 +273,8 @@ feature("acceptance makes exactly one account, in the invitation's organization 
             const again = result(S + "accept#Invitation", {
                 token: tokens.new,
                 username: "sinv.new2." + run,
-                newPassword: "Sinv-pass-" + run,
-                newPasswordVerify: "Sinv-pass-" + run
+                newPassword: "Harbour-quartz-49!",
+                newPasswordVerify: "Harbour-quartz-49!"
             })
             const spent = result(S + "get#InvitationSummary", {token: tokens.new})
             const unknown = result(S + "check#InvitationToken", {token: "NoSuchInvitationToken0000", routeName: "i"})
@@ -329,8 +329,8 @@ feature("a resend invalidates the earlier token; revoked, expired and wrong-addr
             result(S + "accept#Invitation", {
                 token: tokens.resent,
                 username: "sinv.rae." + run,
-                newPassword: "x1!Sinvpass",
-                newPasswordVerify: "x1!Sinvpass"
+                newPassword: "Harbour-quartz-50!",
+                newPasswordVerify: "Harbour-quartz-50!"
             })
         )
         invite("expired", {firstName: "Eve", lastName: "Expired", bundleGroupIdList: ["SINV_BUNDLE"]})
@@ -405,8 +405,8 @@ feature("an existing account is linked after it signs in, not duplicated; a prop
             accept: result(S + "accept#Invitation", {
                 token: tokens.existing,
                 username: "sinv.dup." + run,
-                newPassword: "x1!Sinvpass",
-                newPasswordVerify: "x1!Sinvpass"
+                newPassword: "Harbour-quartz-50!",
+                newPasswordVerify: "Harbour-quartz-50!"
             })
         }))
         // The invitation grants immediate access. A scheduled return must retain its own identity and start.
@@ -425,8 +425,8 @@ feature("an existing account is linked after it signs in, not duplicated; a prop
             result(S + "accept#Invitation", {
                 token: tokens.tampered,
                 username: "sinv.tom." + run,
-                newPassword: "x1!Sinvpass",
-                newPasswordVerify: "x1!Sinvpass"
+                newPassword: "Harbour-quartz-50!",
+                newPasswordVerify: "Harbour-quartz-50!"
             })
         )
         const periods = rows("moqui.security.UserGroupMember", group)
@@ -457,8 +457,8 @@ feature("a bundle whose group requires a factor leaves the acceptance at the fac
             const accepted = result(S + "accept#Invitation", {
                 token: tokens.factor,
                 username: "sinv.fay." + run,
-                newPassword: "Sinv-pass-" + run,
-                newPasswordVerify: "Sinv-pass-" + run
+                newPassword: "Harbour-quartz-49!",
+                newPasswordVerify: "Harbour-quartz-49!"
             })
             // another holder of the link (no session of the acceptance here, no one signed in) never sees the key
             const elsewhere = result(S + "get#InvitationSummary", {token: tokens.factor})
@@ -495,8 +495,8 @@ feature("a holder of a sealed permission (ADMIN) invites into a group that grant
             result(S + "accept#Invitation", {
                 token: tokens.sealedHolder,
                 username: "sinv.hal." + run,
-                newPassword: "Sinv-pass-" + run,
-                newPasswordVerify: "Sinv-pass-" + run
+                newPassword: "Harbour-quartz-49!",
+                newPasswordVerify: "Harbour-quartz-49!"
             })
         )
         return {sent: sent.sent, accepted}

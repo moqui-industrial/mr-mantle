@@ -31,7 +31,7 @@ function result(name, params) {
 // as username with artifact authorization on, as a screen calls the services
 function as(username, run) {
     if (username === "john.doe") login(username)
-    else login(username, "moqui1!!")
+    else login(username, "Lantern-quartz-41!")
     ec.artifactExecution.enableAuthz()
     try {
         return run()
@@ -95,8 +95,8 @@ feature(
                     partyId,
                     emailAddress: username + "@example.com",
                     username,
-                    newPassword: "moqui1!!",
-                    newPasswordVerify: "moqui1!!"
+                    newPassword: "Lantern-quartz-41!",
+                    newPasswordVerify: "Lantern-quartz-41!"
                 }).userId
                 call("create#mantle.party.PartyRelationship", {
                     relationshipTypeEnumId: "PrtEmployee",

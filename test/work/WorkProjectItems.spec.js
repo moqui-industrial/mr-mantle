@@ -168,13 +168,13 @@ feature("a Work group project's tree is not seen by a user who is not on it", {
         const partyId = call("mantle.party.PartyServices.create#Person", { firstName: "Wendy", lastName: "Items" }).partyId
         parties.Wendy = partyId
         call("mantle.party.PartyServices.create#PartyUserAccount", { partyId, emailAddress: "pwi.wendy@example.com", username: "pwi.wendy",
-                newPassword: "moqui1!!", newPasswordVerify: "moqui1!!" })
-        login("pwi.wendy", "moqui1!!")
+                newPassword: "Lantern-quartz-41!", newPasswordVerify: "Lantern-quartz-41!" })
+        login("pwi.wendy", "Lantern-quartz-41!")
         const outside = { top: tree({ rootWorkEffortId: "PWI", topLevel: true }), level: tree({ parentWorkEffortId: "PWI-1" }),
             found: tree({ workEffortIds: ["PWI-3"], withAncestors: true }) }
         login("john.doe")
         call("mantle.work.WorkEffortServices.add#WorkEffortParty", { workEffortId: "PWI", partyId, roleTypeId: "Programmer", statusId: "WeptAssigned" })
-        login("pwi.wendy", "moqui1!!")
+        login("pwi.wendy", "Lantern-quartz-41!")
         const member = tree({ rootWorkEffortId: "PWI", topLevel: true })
         login("john.doe")
         return { outside, member }
@@ -471,7 +471,7 @@ feature("a work item's history: each save is one entry with who, when, old and n
         const first = call("mantle.party.CommunicationServices.get#RecordTimeline", { recordEntityName: "mantle.work.effort.WorkEffort",
             recordId: "PWH-1", kinds: "changes", pageSize: 2 })
         const rest = read({ beforeDate: first.nextBeforeDate, seenKeys: first.nextSeenKeys, pageSize: 5 })
-        login("pwi.wendy", "moqui1!!")
+        login("pwi.wendy", "Lantern-quartz-41!")
         ec.artifactExecution.enableAuthz()
         // with no app that opens work items she is told of no other item by name, then with one of those she sees
         const outside = read()
@@ -479,7 +479,7 @@ feature("a work item's history: each save is one entry with who, when, old and n
         login("john.doe")
         call("create#moqui.security.UserGroupMember", { userGroupId: "PWH_SCREEN", fromDate: "0",
             userId: ec.entity.find("moqui.security.UserAccount").condition("username", "pwi.wendy").one().userId })
-        login("pwi.wendy", "moqui1!!")
+        login("pwi.wendy", "Lantern-quartz-41!")
         ec.artifactExecution.enableAuthz()
         const wendy = read()
         login("john.doe")

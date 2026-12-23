@@ -127,6 +127,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="otherInfoString"/>
         </out-parameters>
         <actions>
+            <!-- a person's call reads by its id only a contact the facility has or had (FacilityContacts.js notOwn) -->
+            <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()">
+                <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/facility/FacilityContacts.js').notOwn(context))</script></if>
             <if condition="postalContactMechPurposeId &amp;&amp; !postalContactMechId">
                 <entity-find entity-name="mantle.facility.FacilityContactMech" list="postalFcmList">
                     <date-filter/><econdition field-name="facilityId"/>
@@ -148,6 +151,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <field-map field-name="contactMechId" from="postalContactMechId"/></entity-find-one>
             <entity-find-one entity-name="mantle.party.contact.PostalAddress" value-field="postalAddress">
                 <field-map field-name="contactMechId" from="postalContactMechId"/></entity-find-one>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js').withoutAccessCode(postalAddress)</script>
             <set field="postalAddressStateGeo" from="postalAddress?.stateProvinceGeo"/>
             <set field="postalAddressCountryGeo" from="postalAddress?.countryGeo"/>
             <set field="postalAddressGeoPoint" from="postalAddress?.geoPoint"/>
@@ -225,6 +229,8 @@ along with this software (see the LICENSE.md file). If not, see
         </description>
         <in-parameters>
             <auto-parameters entity-name="mantle.party.contact.PostalAddress" include="nonpk"/>
+            <parameter name="clearAccessCode" type="Boolean" default="false"><description>Removes the door or gate code. An
+                empty accessCode keeps it, or removes it when the address is another place (PartyContacts.js samePlace).</description></parameter>
             <auto-parameters entity-name="moqui.basic.GeoPoint" include="nonpk"/>
 
             <parameter name="facilityId" required="true"/>
@@ -246,6 +252,8 @@ along with this software (see the LICENSE.md file). If not, see
             <script>if (ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall())
                 ec.resource.script('component://mr-mantle/service/mantle/facility/FacilitySetup.js').requireFacilityEdit(facilityId)</script>
             <set field="linksModule" value="component://mr-mantle/service/mantle/facility/FacilityContacts.js"/>
+            <!-- a phone or email address the address names is the facility's (FacilityContacts.js) -->
+            <script>ec.resource.script(linksModule).requireOwn(facilityId, {telecomContactMechId, emailContactMechId})</script>
             <set field="changedAt" from="ec.user.nowTimestamp"/>
             <set field="origFcmList" from="ec.resource.script(linksModule).current(context, changedAt)"/>
             <set field="facilityContactMechIdList" from="origFcmList.map(link => link.facilityContactMechId)"/>
@@ -275,10 +283,14 @@ along with this software (see the LICENSE.md file). If not, see
 
             <set field="newPostalAddress" from="origPostalAddress.cloneValue()"/>
             <entity-set value-field="newPostalAddress" include="nonpk" set-if-empty="true"/>
-            <if condition="newPostalAddress.equals(origPostalAddress)">
+            <set field="newPostalAddress.accessCode" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js')
+                    .doorCode(newPostalAddress, origPostalAddress, context)"/>
+            <if condition="ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js')
+                    .unchanged(newPostalAddress, origPostalAddress, context)">
                 <log message="No fields were different for Postal Address with ID [${contactMechId}], not updating."/>
                 <return/>
             </if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js').checkRegion(newPostalAddress)</script>
 
             <!-- at this point we have at least one FCM, so create the updated PostalAddress and then expire/update the FCMs -->
             <entity-find-one entity-name="mantle.party.contact.ContactMech" value-field="newContactMech"/>

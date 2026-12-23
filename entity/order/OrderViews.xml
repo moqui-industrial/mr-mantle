@@ -269,7 +269,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias-all entity-alias="OPP"><exclude field="partyId"/></alias-all>
         <alias-all entity-alias="RTP"/>
         <alias-all entity-alias="PTY"/>
-        <alias-all entity-alias="PER"/>
+        <alias-all entity-alias="PER"><exclude field="birthDate"/><exclude field="gender"/></alias-all>
         <alias-all entity-alias="ORG"/>
     </view-entity>
 

@@ -20,6 +20,7 @@
 // after a colon (phone3:PhoneMobile). A slot's label (Google's "* Home", "Mobile") picks its purpose when none is fixed.
 
 const cf = ec.entity.conditionFactory
+const files = ec.resource.script("component://mr-mantle/service/mantle/party/ImportFiles.js")
 fileKind = null
 columnList = []
 contactList = []
@@ -56,6 +57,7 @@ if (content == null && (contactFile != null || fileLocation)) {
 }
 if (content == null || String(content).trim() === "") { ec.message.addError("The contact file is empty"); return }
 content = String(content)
+if (files.tooLarge(content.length)) return
 if (content.charCodeAt(0) === 0xFEFF) content = content.substring(1)
 
 let headers = []
@@ -66,6 +68,7 @@ if (/\.vcf$/i.test(name || "") || /^\s*BEGIN:VCARD/i.test(content)) {
     // target fields here (firstName, email1, email1.label, address1.city, ...), so the columns map to themselves.
     fileKind = "vcard"
     if (ec.factory.getToolFactory("VCard") == null) { ec.message.addError("vCard import is not available yet"); return }
+    if (files.tooManyOf(content, "VCARD")) return
     const cards = Array.from(ec.factory.getTool("VCard").parse(content) || [])
     const seen = new Set()
     for (const card of cards) for (const key of Object.keys(card)) if (!seen.has(key)) { seen.add(key); headers.push(key) }
@@ -89,7 +92,7 @@ if (/\.vcf$/i.test(name || "") || /^\s*BEGIN:VCARD/i.test(content)) {
     let record = []
     let field = ""
     let quoted = false
-    for (let i = 0; i < content.length; i++) {
+    for (let i = 0; i < content.length && records.length < files.MAX_RECORDS; i++) {
         const ch = content[i]
         if (quoted) {
             if (ch === "\"") {
@@ -107,6 +110,7 @@ if (/\.vcf$/i.test(name || "") || /^\s*BEGIN:VCARD/i.test(content)) {
     }
     if (field !== "" || record.length) { record.push(field); records.push(record) }
     const nonEmpty = records.filter((rec) => rec.some((value) => value.trim() !== ""))
+    if (files.tooManyRecords(records, nonEmpty)) return
     if (!nonEmpty.length) { ec.message.addError("The contact file has no header line"); return }
     // a repeated column name gets a number, so each column keeps its values
     const counts = {}

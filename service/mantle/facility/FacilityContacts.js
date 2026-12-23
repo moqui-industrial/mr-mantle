@@ -1,7 +1,7 @@
 // Contact details are immutable. Select current links under their owner's lock, then move exactly
 // those purposes to the replacement contact, keeping any scheduled expiry.
 const {lockFacility} = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityPeriods.js")
-const {denied} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const {denied, find, rows, personCall} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const entity = "mantle.facility.FacilityContactMech"
 
 function current({facilityId, contactMechId, contactMechPurposeId, facilityContactMechId, fromDate}, at) {
@@ -19,6 +19,37 @@ function current({facilityId, contactMechId, contactMechPurposeId, facilityConta
     if (new Set(rows.map(row => row.contactMechPurposeId)).size !== rows.length)
         denied("FACILITY_CONTACT_AMBIGUOUS", "Choose a specific facility contact")
     return rows
+}
+
+// For a person's call of get#FacilityContactInfo (its context): the fields to empty of each kind whose contactMechId is not one
+// the facility has or had, so that no other's contact is read by its id.
+function notOwn(p) {
+    const out = {}
+    for (const kind of ["postal", "telecom", "email", "other"]) {
+        const contactMechId = p[kind + "ContactMechId"]
+        if (!contactMechId || find(entity, {facilityId: p.facilityId, contactMechId}).count()) continue
+        out[kind + "ContactMechId"] = null
+        out[kind + "ContactMechPurposeId"] = null
+    }
+    return out
+}
+// A person's change of a facility's address names a phone number or email address of the facility only: one it has or had, or
+// that one of its addresses names already (create#PostalAddress with a facility, create# and update#Facility,
+// update#FacilityPostalAddress).
+function requireOwn(facilityId, {telecomContactMechId, emailContactMechId}) {
+    if (!personCall()) return
+    const others = notOwn({facilityId, telecomContactMechId, emailContactMechId})
+    const named = {telecomContactMechId, emailContactMechId}
+    const left = Object.keys(named).filter(field => field in others)
+    if (!left.length) return
+    const addressIds = facilityId ? rows(entity, {facilityId}).map(row => row.contactMechId) : []
+    for (const field of left) {
+        const known =
+            addressIds.length &&
+            find("mantle.party.contact.PostalAddress", {[field]: named[field]}).condition("contactMechId", "in", addressIds).count()
+        if (!known)
+            denied("FACILITY_CONTACT_UNAVAILABLE", "Contact information " + named[field] + " is not available for this facility")
+    }
 }
 
 function end(row, at) {
@@ -43,4 +74,4 @@ function expire(params) {
     for (const row of current(params, at)) end(row, at)
 }
 
-;({current, replace, expire})
+;({current, replace, expire, notOwn, requireOwn})

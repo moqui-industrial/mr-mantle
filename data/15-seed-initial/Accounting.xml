@@ -11,6 +11,16 @@
             receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION"
             titleTemplate="Recurring invoice ${invoiceScheduleId} for ${occurrenceDate} was not made"/>
 
+    <!-- A fiscal period closed in the background, or not (CloseServices.run#PeriodClose); why not is on the period -->
+    <moqui.security.user.NotificationTopic topic="PeriodClose" inboxEnumId="NinNotifications"
+            description="Fiscal period closed or not" typeString="info" showAlert="Y" persistOnSend="Y"
+            receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION"
+            titleTemplate="${periodName} ${closed ? 'is closed' : 'was not closed'}"/>
+    <!-- A close whose server stopped before it ended: marked failed, and who asked for it told -->
+    <moqui.service.job.ServiceJob jobName="end_LostCloses" description="End period closes lost with their server"
+            serviceName="mantle.ledger.CloseServices.end#LostCloses" cronExpression="0 0/5 * * * ?" paused="N"
+            errorHistoryOnly="Y"/>
+
     <!-- Payment reminders (CollectionServices.send#Dunning): from the organization's billing address; the service passes
         subject, fromAddress and fromName in bodyParameters, and the body -->
     <moqui.basic.email.EmailTemplate emailTemplateId="MANTLE_DUNNING_EMAIL" description="Payment Reminder" emailServerId="SYSTEM"

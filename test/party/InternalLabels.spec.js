@@ -28,15 +28,15 @@ feature("a recipient labels an internal message, and only that user sees and app
         const adaParty = call("mantle.party.PartyServices.create#Person", { firstName: "Ada", lastName: "Label" }).partyId
         const benParty = call("mantle.party.PartyServices.create#Person", { firstName: "Ben", lastName: "Label" }).partyId
         call("mantle.party.PartyServices.create#PartyUserAccount", { partyId: adaParty, emailAddress: `${adaUsername}@example.com`,
-            username: adaUsername, newPassword: "moqui1!!", newPasswordVerify: "moqui1!!" })
+            username: adaUsername, newPassword: "Lantern-quartz-41!", newPasswordVerify: "Lantern-quartz-41!" })
         call("mantle.party.PartyServices.create#PartyUserAccount", { partyId: benParty, emailAddress: `${benUsername}@example.com`,
-            username: benUsername, newPassword: "moqui1!!", newPasswordVerify: "moqui1!!" })
+            username: benUsername, newPassword: "Lantern-quartz-41!", newPasswordVerify: "Lantern-quartz-41!" })
 
-        login(adaUsername, "moqui1!!")
+        login(adaUsername, "Lantern-quartz-41!")
         const sent = call(`${COMM}.create#Message`, { subject: "Plans", body: "See you", toPartyId: benParty })
         const eventId = sent.communicationEventId
 
-        login(benUsername, "moqui1!!")
+        login(benUsername, "Lantern-quartz-41!")
         const accountId = call(`${MAIL}.ensure#InternalAccount`, {}).emailAccountId
         const labelId = call(`${MAIL}.create#EmailLabel`, { emailAccountId: accountId, labelName: "Follow up" }).emailLabelId
         const first = call(`${COMM}.set#InternalMessageLabels`, { communicationEventId: eventId, addLabelIdList: [labelId] })
@@ -46,13 +46,13 @@ feature("a recipient labels an internal message, and only that user sees and app
         const thread = call(`${COMM}.get#InternalThread`, { communicationEventId: eventId })
         const unnamed = errorOf(`${COMM}.set#InternalMessageLabels`, { communicationEventId: eventId })
 
-        login(adaUsername, "moqui1!!")
+        login(adaUsername, "Lantern-quartz-41!")
         call(`${COMM}.reply#CommunicationEvent`, { parentCommEventId: eventId, body: "A reply does not take the label" })
         const adaThread = call(`${COMM}.get#InternalThread`, { communicationEventId: eventId })
         const stolen = errorOf(`${COMM}.set#InternalMessageLabels`, { communicationEventId: eventId, addLabelIdList: [labelId] })
         const joinsAfterReply = ec.entity.find(JOIN).condition("emailLabelId", labelId).count()
 
-        login(benUsername, "moqui1!!")
+        login(benUsername, "Lantern-quartz-41!")
         const still = call(`${COMM}.find#InternalThreads`, { emailLabelId: labelId })
         const removed = call(`${COMM}.set#InternalMessageLabels`, { rootCommEventId: eventId, removeLabelIdList: [labelId] })
         const after = call(`${COMM}.find#InternalThreads`, { emailLabelId: labelId })

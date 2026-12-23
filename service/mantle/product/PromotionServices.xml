@@ -252,6 +252,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="promoCodeId"><description>The code chosen; its text must be promoCode. No fallback by id.</description></parameter>
         </in-parameters>
         <actions>
+            <!-- a person's call: the order's organization and the edit permission of its direction; an approved order's price waits for its revision, ApprovedOrders.js (OrderNotes.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonEdit(orderId)
+                ec.resource.script('component://mr-mantle/service/mantle/order/ApprovedOrders.js').requireChange(orderId)</script>
             <!-- a sales quote not yet placed is its own verbs' (SalesQuoteGuard.js; MR Upgrade round 2) -->
             <set field="quoteRefusal" from="ec.resource.script('component://mr-mantle/service/mantle/order/SalesQuoteGuard.js').refusalOf(orderId)"/>
             <if condition="quoteRefusal"><return error="true" message="${quoteRefusal}"/></if>
@@ -429,6 +432,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="promoCodeId" required="true"/>
         </in-parameters>
         <actions>
+            <!-- a person's call: the order's organization and the edit permission of its direction; an approved order's price waits for its revision, ApprovedOrders.js (OrderNotes.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonEdit(orderId)
+                ec.resource.script('component://mr-mantle/service/mantle/order/ApprovedOrders.js').requireChange(orderId)</script>
             <!-- a sales quote not yet placed is its own verbs' (SalesQuoteGuard.js; MR Upgrade round 2) -->
             <set field="quoteRefusal" from="ec.resource.script('component://mr-mantle/service/mantle/order/SalesQuoteGuard.js').refusalOf(orderId)"/>
             <if condition="quoteRefusal"><return error="true" message="${quoteRefusal}"/></if>

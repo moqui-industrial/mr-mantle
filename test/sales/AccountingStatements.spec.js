@@ -355,3 +355,39 @@ feature("a parent's report with its children's periods reads only the organizati
         reader.summaryRows.some(row => row.organizationPartyId == f.org)
     }
 })
+
+feature("the account ledger folds payroll's entries into one Payroll line for a reader without payroll, and ends at the account's balance", {
+    when() {
+        login("john.doe")
+        // two payroll entries paid from the account and an ordinary one after them
+        for (const amount of ["40", "60"])
+            svc("update#mantle.ledger.transaction.AcctgTrans", {
+                acctgTransId: post(f.org, "331100000", "111100000", amount),
+                payrollOrigin: "Y"
+            })
+        post(f.org, "111100000", "331100000", "25")
+        const read = () =>
+            Array.from(
+                svc(ledger("get#AccountLedgerInfo"), {
+                    organizationPartyId: f.org,
+                    glAccountIdList: ["111100000"],
+                    timePeriodId: month
+                }).entryInfoList
+            )
+        const payroll = read()
+        login(f.users.read)
+        return {payroll, reader: read()}
+    },
+    then({payroll, reader}) {
+        const lines = reader.filter(row => row.description == "Payroll")
+        const last = rows => dec(rows[rows.length - 1].balance).toNumber()
+        lines.length == 1
+        dec(lines[0].credit).toNumber() == 100
+        lines[0].acctgTransId == null
+        last(reader) == 925
+        last(payroll) == last(reader)
+        // a reader of payroll's sees each entry
+        !payroll.some(row => row.description == "Payroll")
+        payroll.filter(row => row.payrollOrigin == "Y").length == 2
+    }
+})

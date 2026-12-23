@@ -184,9 +184,12 @@ function ledger(p) {
     // The bounded result must run in book-day order even when creators use different time zones.
     const effectiveDay = row =>
         row.accountingDate ? lib.calendarDateText(row.accountingDate) : lib.bookDay(null, row.transactionDate, s.organizationPartyId)
+    // An account's payroll lines come first: their one line then holds their whole amount before any other line's balance.
+    const masked = row => masking && row.payrollOrigin === "Y"
     selected.sort(
         (a, b) =>
             a.glAccountId.localeCompare(b.glAccountId) ||
+            masked(b) - masked(a) ||
             effectiveDay(a).localeCompare(effectiveDay(b)) ||
             lib.ms(a.transactionDate) - lib.ms(b.transactionDate) ||
             a.acctgTransId.localeCompare(b.acctgTransId) ||
@@ -199,11 +202,11 @@ function ledger(p) {
         balances[key] = (balances[key] || toDecimal(0)).add(toDecimal(row.amount).multiply(row.debitCreditFlag === "D" ? 1 : -1))
         const debits = row.debitCreditFlag === "D" ? toDecimal(row.amount) : toDecimal(0)
         const credits = row.debitCreditFlag === "C" ? toDecimal(row.amount) : toDecimal(0)
-        if (masking && row.payrollOrigin === "Y") {
-            // the account's payroll lines folded into its one "Payroll" line, at the first one's place
-            let masked = maskedRows[key]
-            if (!masked) {
-                masked = maskedRows[key] = {
+        if (masked(row)) {
+            // folded into the account's one "Payroll" line in this currency
+            let payroll = maskedRows[key]
+            if (!payroll) {
+                payroll = maskedRows[key] = {
                     glAccountId: row.glAccountId,
                     accountName: row.accountName,
                     amountUomId: row.amountUomId,
@@ -212,11 +215,11 @@ function ledger(p) {
                     debits: toDecimal(0),
                     credits: toDecimal(0)
                 }
-                reportRows.push(masked)
+                reportRows.push(payroll)
             }
-            masked.debits = masked.debits.add(debits)
-            masked.credits = masked.credits.add(credits)
-            masked.ending = balances[key]
+            payroll.debits = payroll.debits.add(debits)
+            payroll.credits = payroll.credits.add(credits)
+            payroll.ending = balances[key]
             continue
         }
         reportRows.push(Object.assign(lib.display(row), {debits, credits, ending: balances[key]}))

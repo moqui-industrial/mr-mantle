@@ -55,7 +55,9 @@ own grants reach no service. A record that is not there and one the caller may n
 - **Home addresses and HR.** A person's home address is also read, never located, by an HR reader People admits them
   to: `PEOPLE_HR_VIEW` and an employment by an employer of their People scope (`People.js` `partyAccess` staff), as
   Employee360's private region; only when the map asks for that purpose (`addressPurpose` `PostalHome`, or the address
-  itself), never as a party's fallback. A person's own point stays theirs.
+  itself), never as a party's fallback. A person's own point stays theirs. The contact services and screens keep an
+  employee's home address, home and mobile phone and birth date by the same rule
+  (`service/mantle/party/PersonPrivacy.js`, which names the purposes for both).
 - **Facilities:** read in the user's facility scope (`FacilityScope.js`); located with `FACILITY_EDIT` there.
 - **Assets:** read in the stock scope (`StockScope.js`: its owner's or its facility's owner's organization); located with
   `MAINTENANCE_RESOURCE_EDIT` or `FACILITY_EDIT` there.
@@ -115,7 +117,8 @@ removing the code or country clears a postal-code Geo. A failure is logged and l
 of a US territory filed among the US codes is not looked up there, as `get#PostalLocation` does.
 
 `service/mantle/ext/party/GooglePartyServices.xml` is superseded by the framework's geocoder provider interface and kept
-only for an installation that called it.
+only for an installation that called it. Such an installation keeps the Google key as the password of a connection
+(`SystemMessageRemote`) named `GoogleMaps`.
 
 ## Tests
 

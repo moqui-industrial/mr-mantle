@@ -37,7 +37,8 @@ along with this software (see the LICENSE.md file). If not, see
     <step id="tvhv0"><text>Let a person approve it if they may approve orders of that direction and no hold is
         open.</text></step>
     <step id="t7bdg"><text>Where the seller's rules ask for it, have each of them decided by a sales manager who did
-        not enter the order.</text></step>
+        not enter, place or change the order. Once it is approved, its lines, parties and terms change only by an order
+        change, or after it is taken back to Placed.</text></step>
     <step id="t8c1h"><text>Check the customer's credit; put a part that goes beyond it on hold and approve the
         others.</text></step>
     <step id="t78jr"><text>On approval, reserve stock where that was to wait, order what a supplier ships directly,

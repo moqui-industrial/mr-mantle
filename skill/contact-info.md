@@ -20,8 +20,10 @@ same service, one kind of contact a call.
    its role (a customer's `SALES_ACCOUNT_EDIT`, a supplier's `SUPPLIER_PROFILE_EDIT`) or `CONTACT_ADMIN`. It changes no
    order or shipment: an order's ship-to is Order Detail's, a shipment's address Shipment Detail's.
 2. Read what it has on the party's page: its current phone, email and address by purpose.
-   To change one, pass its id (`telecomContactMechId`, `emailContactMechId`, `postalContactMechId`); with no id a new one
-   is created, and `replaceByPurpose: true` replaces the one of that purpose instead.
+   An employee's home and mobile phone, home address and, beside a work one, primary email show only to them and HR;
+   for anyone else the page leaves them out, which does not mean there is none.
+   To change one, pass its id (`telecomContactMechId`, `emailContactMechId`, `postalContactMechId`), which must be one the
+   party has (`PARTY_CONTACT_UNAVAILABLE` otherwise: read the party's own again); with no id a new one is created, and `replaceByPurpose: true` replaces the one of that purpose instead.
 3. Send the purpose with each kind, or the new contact is not linked to the party for anything:
    `telecomContactMechPurposeId`, `emailContactMechPurposeId`, `postalContactMechPurposeId`. Use the default the form
    shows; with none, `PhonePrimary`, `EmailPrimary` and `PostalPrimary`. Others (`PhoneMobile`, `PhoneWork`,
