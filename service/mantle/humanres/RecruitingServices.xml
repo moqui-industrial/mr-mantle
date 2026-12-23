@@ -429,8 +429,10 @@ along with this software (see the LICENSE.md file). If not, see
             message, once (a message already an application answers it), becomes a Received application to its opening (the one the
             action's value names, else the open opening whose plus tag a To or Cc address carries) when the opening takes
             applications and the rule may file into it: the opening's intake account is the message's, or the rule's owner is its
-            recruiting owner now, with an enabled account, PEOPLE_RECRUIT_EDIT and still working for the employer. The sender is the applicant (the person of the address, else a new
-            person with the Applicant role), the subject the notes, the attachments the application's private files (the first its
+            recruiting owner now, with an enabled account, PEOPLE_RECRUIT_EDIT and still working for the employer. The sender is the
+            applicant (the person of the address, else a new person with the Applicant role). When the trusted mail gateway did not
+            authenticate the sender (smtp-server@authserv-id, mantle@mail-provider-authserv-ids) the notes say so, and an address on
+            file makes a new person without it. The subject is the notes, the attachments the application's private files (the first its
             resume, shared with the interview panel, P17); a possible duplicate is flagged. Otherwise nothing is made and the reason is logged and answered.</description>
         <in-parameters>
             <parameter name="emailMessageId" required="true"/>

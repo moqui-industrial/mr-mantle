@@ -506,6 +506,38 @@ feature(
     }
 )
 
+feature("an application by mail is the person's whose address the mail gateway authenticated; without its word the notes say so", {
+    when() {
+        setConf("smtp-server@authserv-id", "gw.spec.test")
+        const opening = ec.entity.find("mantle.humanres.recruitment.JobOpening").condition("intakePlusTag", "spec-sales").disableAuthz().one()
+        const owner = ec.entity.find("moqui.security.UserAccount").condition("partyId", opening.ownerPartyId).disableAuthz().one()
+        const apply = (from, name, headers) => {
+            const {emailMessageId} = call("create#moqui.basic.email.EmailMessage", {
+                statusId: "ES_RECEIVED",
+                subject: "Sales, please",
+                fromAddress: from,
+                fromName: name,
+                toAddresses: "jobs+spec-sales@example.test",
+                headersString: "From: " + from + headers,
+                receivedDate: ec.user.nowTimestamp
+            })
+            const out = run("john.doe", R + "create#ApplicationFromEmail", {emailMessageId, ruleOwnerUserId: owner.userId})
+            return out.employmentApplicationId ? application(out.employmentApplicationId) : out
+        }
+        const passed = "\r\nAuthentication-Results: gw.spec.test; dmarc=pass header.from=example.test"
+        const first = apply("mia.mailer@example.test", "Mia Mailer", passed)
+        const second = apply("mia.mailer@example.test", "Mia Mailer", passed)
+        const plain = apply("noel.newcomer@example.test", "Noel Newcomer", "")
+        return {first, second, plain}
+    },
+    then({first, second, plain}) {
+        first.comments == "Sales, please"
+        second.applyingPartyId == first.applyingPartyId
+        second.duplicateOfApplicationId == first.employmentApplicationId
+        plain.comments == "Sender not verified: noel.newcomer@example.test. Sales, please"
+    }
+})
+
 feature(
     "an application from a chat message once, by a recruiter, never from their own message; an owner who left files no mail and their opening is handed over",
     {
