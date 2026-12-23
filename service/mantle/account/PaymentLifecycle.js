@@ -557,6 +557,8 @@ function stateNormalized(p, lock = false) {
     scope.gatewayManaged = Boolean(gatewayManaged)
     if (action === "deliver" && r.forInvoiceId)
         denied("INVOICE_APPLICATION_REVIEW_REQUIRED", "Invoice application needs a separately authorized settlement review")
+    if (action === "deliver")
+        ec.resource.script("component://mr-mantle/service/mantle/account/PaymentApprovals.js").requireApproved(r)
     const evidence = selectedEvidence(scope, p, lock),
         readinessPlans = ["validate", "deliver"].includes(action) ? [cashPlan(scope, methods)] : [],
         plans = action === "deliver" ? readinessPlans : [],

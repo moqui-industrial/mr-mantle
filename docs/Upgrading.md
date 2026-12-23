@@ -4,6 +4,27 @@ The table check adds new tables and columns on start, but never changes a primar
 `docs/Run-Deploy.md`, Upgrading). A Mantle entity whose key changed needs its table rebuilt once on a database made
 before the change. A new database needs nothing.
 
+## A second person for a payment above an amount (December 2026)
+
+An organization may set an amount above which a single outgoing payment is delivered only once another person approved it (the owner's
+decision of December 2026): `AccountingPolicy.paymentApprovalAmount`, in its base currency, set with a reason beside the write-off
+tolerance (`store#OrganizationSwitches`; Marble's Accounting Preference, BOSS's Accounting Preferences) by who may change those. **It is
+off until an amount is set**, so nothing changes with the upgrade; 0 asks it of every payment. The table check adds the field. The
+approval's kind is seed data and its notification topic and BOSS's grants are initial data, so before an amount is set on a database
+made before, load them with the server stopped:
+
+```
+moqui load types=seed
+moqui load location=runtime/components/addon/mr-mantle/data/15-seed-initial/Accounting.xml
+```
+
+and with MR BOSS its `data/BossAccountingSetupData.xml` and `data/BossSetupOperationGrantsData.xml` the same way.
+
+Once it is set, whatever delivers such a payment without its approval is refused (`APPROVAL_REQUIRED`), a system administrator and a
+REST client too: keep it promised, ask with `request#PaymentApproval` and have a holder of `PAYMENT_RUN_APPROVE` who neither made nor
+changed it call `approve#Payment`. A refund above the amount stays promised, asked for, and is delivered by `deliver#RefundPayment`. What
+the amount does not cover is in [AccountingImplementation](AccountingImplementation.md) (Payment approval).
+
 ## Organization filters: which ones hold some records only, and a party's files (December 2026)
 
 `EntityFilter` has a new field, `someRecordsOnly`, which the table check adds. It is `Y` on the filters that limit some kinds of an

@@ -389,6 +389,29 @@ approval step, for the side's edit permission or `PAYMENT_EDIT`. Any other disco
 explicit account; on a bill its credit is approved, so a user without `INVOICE_APPROVE` is refused at preview
 (`ADJUSTMENT_APPROVAL_REQUIRED`). A payment run takes a bill's discount the same way (below).
 
+**Payment approval.** `AccountingPolicy.paymentApprovalAmount` is the largest single outgoing payment, in the organization's base
+currency, delivered without a second person. It is **off until an amount is set**; 0 asks an approval of every payment. It is set,
+raised and cleared as the policy's other controls are, with a reason and an audit row. The logic is `account/PaymentApprovals.js`:
+- The `SecondPersonForPayment` rule on `update#Payment` refuses the delivery of a payment above the amount without its approval
+  (`APPROVAL_REQUIRED`), whichever service delivers it and whoever calls, a system administrator too. A check gets no number and is not
+  printed, a gateway is not asked and the ACH file leaves the payment out while it waits.
+- `request#PaymentApproval` (`PAYMENT_EDIT`) sends the PaymentApproval notification to the organization's users holding
+  `PAYMENT_RUN_APPROVE`. `approve#Payment` (`PAYMENT_RUN_APPROVE`, the version read) decides the payment's `AakPayment` approval on the
+  one approval model, asked for or not, with the organization's rules for the kind. Who made the payment or changed what is approved,
+  read from its audit log, does not approve it, unless `allowAccountingSelfApproval`, which marks the approval self-approved.
+- The approval is of the amount, currency, type, parties, instrument and both payment methods with their details. A change of any of
+  them, the payee's bank account included, ends it, as does taking a delivered payment back. Its date, reference and invoice may change.
+- Another currency is compared at the day's rate; with no rate the payment needs the approval. When the amount is raised or cleared, a
+  waiting payment goes on without approval only if the new amount covers it; an approval given stays.
+- A refund above the amount stays promised with its approval asked for (`REFUND_AWAITING_APPROVAL`; a return's `REFUND_PENDING`), and
+  `deliver#RefundPayment` (`PAYMENT_EDIT`) delivers and applies it once approved.
+- Not held to the amount: a payment run's payments (the run is approved), payroll's paid by a pay period's own services, a transfer
+  between the organization's own accounts, a settlement between two organizations, a credit to a balance the organization keeps for the
+  payee, a payment recorded from a bank's line, and a gateway's refund to the method the money came from. A transfer's fee is a payment
+  of its own, so one above the amount needs the approval.
+- **Known limit:** payments that are each within the amount are not added up, so several to one payee need no approval. The payments
+  list and the aging reports show them.
+
 **Payment runs.** `mantle.account.payment.PaymentRun` (organization, the bank account paid from, ACH or check, currency,
 due-through and pay dates, status `PrunDraft` → `PrunApproved` → `PrunExecuted`, or `PrunCancelled`; the execution's
 operation key; the bank file; its approval is an `AakPaymentRun` approval of the one model at the version of its selection,
