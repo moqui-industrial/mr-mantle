@@ -770,6 +770,13 @@ function setCheckoutContact(p) {
     call("update#" + C, values)
     return remember(replay, checkout, view(restate(reached)))
 }
+// Whether the store delivers to a country: its policy's destinations, any when it names none.
+function deliversTo(policy, countryGeoId) {
+    const destinations = text(policy.destinations)
+        .split(/[,\s]+/)
+        .filter(Boolean)
+    return !destinations.length || destinations.includes(countryGeoId)
+}
 // An address's fields from the input (prefix "" for delivery, "billing" for billing), checked: the street, city and
 // postal code, a country (one of the store's destinations when it limits them) and a state or province of that country when given.
 function addressFields(p, prefix, policy) {
@@ -794,17 +801,14 @@ function addressFields(p, prefix, policy) {
     if (values.address2.length > 255) invalid(key("address2"), "Enter a shorter address")
     const country = one("moqui.basic.Geo", {geoId: values.countryGeoId})
     if (!country || country.geoTypeEnumId !== "GEOT_COUNTRY") invalid(key("countryGeoId"), "Choose a country")
-    const destinations = text(policy.destinations)
-        .split(/[,\s]+/)
-        .filter(Boolean)
-    if (!prefix && destinations.length && !destinations.includes(values.countryGeoId))
+    if (!prefix && !deliversTo(policy, values.countryGeoId))
         invalid(key("countryGeoId"), "This store does not deliver there")
     if (values.stateProvinceGeoId && !lib.regionOfCountry(values.stateProvinceGeoId, values.countryGeoId))
         invalid(key("stateProvinceGeoId"), "Choose a state or province of the country")
     return values
 }
-// An address of the signed-in account's own (a postal address of its party), else refused; so is one whose state is not of its
-// country, as one typed here is (it was saved before that rule, or by an import).
+// The delivery address chosen of the signed-in account's own (a postal address of its party), else refused; so is one the store
+// does not deliver to, or whose state is not of its country, as one typed here is (it was saved before that rule, or by an import).
 function ownAddress(checkout, contactMechId) {
     const id = text(contactMechId)
     const owned =
@@ -815,6 +819,7 @@ function ownAddress(checkout, contactMechId) {
         ) &&
         one("mantle.party.contact.PostalAddress", {contactMechId: id})
     if (!owned) invalid("contactMechId", "Choose one of your addresses")
+    if (!deliversTo(policyOf(checkout), owned.countryGeoId || "USA")) invalid("contactMechId", "This store does not deliver there")
     if (
         owned.stateProvinceGeoId &&
         owned.countryGeoId &&
