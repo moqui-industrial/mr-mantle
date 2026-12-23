@@ -272,6 +272,14 @@ function requirePersonWriteOf(returnId, options = {}) {
     requirePersonWrite(blank(returnId) ? null : one(HEADER, {returnId}), options)
 }
 
+// Who adds, changes or removes a line of an open customer return, noted as an author of it beside who entered it: an author
+// does not decide the return's exception (ReturnPolicies.js answerKind). Every service that writes a line calls it.
+function noteLineAuthor(returnId) {
+    const header = one(HEADER, {returnId})
+    if (header && customerSideOf(header) && ["ReturnCreated", "ReturnRequested"].includes(header.statusId))
+        ec.resource.script("component://mr-mantle/service/mantle/approval/Approvals.js").contribute(HEADER, returnId)
+}
+
 const operations = {update}
 ;({
     execute: (op, parameters) => {
@@ -283,5 +291,6 @@ const operations = {update}
     requirePersonStatus,
     requirePersonWrite,
     requirePersonWriteOf,
+    noteLineAuthor,
     authorizes
 })
