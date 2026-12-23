@@ -295,15 +295,25 @@ feature("the import makes the items, their parents, labels, release and sprints;
     },
 })
 
-feature("the same file again: the rows already imported are skipped, or updated", {
+feature("the same file again: the rows already imported are skipped, or updated, and their owner is told of them in one notice", {
     when() {
         const skipped = call(`${IMPORT}.import#WorkItems`, { fileText: jiraCsv, rootWorkEffortId: "PIM" })
-        const changed = jiraCsv.replace("Receipt email,Task,To Do", "Receipt email and SMS,Task,In Progress")
+        const changed = jiraCsv.replace("Receipt email,Task,To Do", "Receipt email and SMS,Task,In Progress").replace("Card, then", "Card first, then")
+        ec.resource.script("component://mr-mantle/test/ServiceGrants.js").workItemScreen("PIM_SCREEN")
+        call("create#moqui.security.UserGroupMember", { userGroupId: "PIM_SCREEN", userId: "EX_JOHN_DOE", fromDate: "0" })
+        for (const key of ["PJ-3", "PJ-5"]) call("mantle.work.WorkEffortServices.add#WorkEffortParty", { workEffortId: byKey(key).workEffortId, partyId: "EX_JOHN_DOE",
+            roleTypeId: "Assignee", statusId: "WeptAssigned" })
+        ec.user.logoutLocal()
+        ec.artifactExecution.disableAuthz()
         const updated = call(`${IMPORT}.import#WorkItems`, { fileText: changed, rootWorkEffortId: "PIM", existingPolicy: "update" })
-        return { skipped, updated, receipt: byKey("PJ-5"), count: ec.entity.find("mantle.work.effort.WorkEffort").condition("rootWorkEffortId", "PIM")
+        assert(ec.factory.waitWorkerPoolEmpty(50), "The notices were not sent")
+        const notices = Array.from(ec.entity.find("moqui.security.user.NotificationMessageByUser").condition({ userId: "EX_JOHN_DOE", topic: "WorkItemChanged" }).list(),
+            (row) => JSON.parse(row.messageJson)).filter((row) => JSON.stringify(row).includes("Receipt email and SMS"))
+        return { notices, skipped, updated, receipt: byKey("PJ-5"), count: ec.entity.find("mantle.work.effort.WorkEffort").condition("rootWorkEffortId", "PIM")
             .condition("workEffortTypeEnumId", "WetTask").count() }
     },
-    then({ skipped, updated, receipt, count }) {
+    then({ notices, skipped, updated, receipt, count }) {
+        notices.map((row) => [row.itemCount, row.itemList.map((item) => item.workEffortId).sort()]) == [[2, [byKey("PJ-3").workEffortId, receipt.workEffortId].sort()]]
         skipped.createdCount == 0
         skipped.skippedCount == 4
         skipped.failedCount == 1

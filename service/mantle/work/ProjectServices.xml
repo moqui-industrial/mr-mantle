@@ -2232,17 +2232,20 @@ along with this software (see the LICENSE.md file). If not, see
             const ids = Array.from(new Set(assocs.map((assoc) => assoc.toWorkEffortId)))
             const open = ids.length ? Array.from(ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', 'in', ids)
                     .condition('statusId', 'not-in', ['WeComplete', 'WeClosed', 'WeCancelled']).list()) : []
-            for (const item of open) {
-                ec.message.pushErrors()
-                try {
-                    ec.service.sync().name('mantle.work.TaskServices.set#TaskPlanItem').parameters({workEffortId: item.workEffortId, assocTypeEnumId: 'WeatRelease',
-                        planWorkEffortId: movedToWorkEffortId}).call()
-                    if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
-                    movedCount++
-                } catch (err) {
-                    ec.logger.error(`Release ${workEffortId}: ${item.workEffortId} not moved: ${err && err.message ? err.message : err}`)
-                } finally { ec.message.clearErrors(); ec.message.popErrors() }
-            }
+            // one notice a user for all the items
+            ec.resource.script('component://mr-mantle/service/mantle/work/WorkNotices.js').together(() => {
+                for (const item of open) {
+                    ec.message.pushErrors()
+                    try {
+                        ec.service.sync().name('mantle.work.TaskServices.set#TaskPlanItem').parameters({workEffortId: item.workEffortId, assocTypeEnumId: 'WeatRelease',
+                            planWorkEffortId: movedToWorkEffortId}).call()
+                        if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
+                        movedCount++
+                    } catch (err) {
+                        ec.logger.error(`Release ${workEffortId}: ${item.workEffortId} not moved: ${err && err.message ? err.message : err}`)
+                    } finally { ec.message.clearErrors(); ec.message.popErrors() }
+                }
+            })
             ec.service.sync().name('update#mantle.work.effort.WorkEffort').parameters({workEffortId: workEffortId, statusId: 'WeComplete',
                 actualCompletionDate: ec.user.nowTimestamp}).call()
             if (ec.message.hasError()) return
@@ -2638,20 +2641,23 @@ along with this software (see the LICENSE.md file). If not, see
             ec.service.sync().name('update#mantle.work.effort.WorkEffort').parameters({workEffortId: workEffortId, statusId: 'WeComplete', actualCompletionDate: now}).call()
             if (ec.message.hasError()) return
             // the carry-over: each open item's membership ends at the completion, and starts in the next sprint then; one that fails is logged and the rest go on
-            for (const item of open) {
-                try {
-                    const assoc = memberships.find((row) => row.toWorkEffortId === item.workEffortId)
-                    assoc.set('thruDate', now)
-                    assoc.update()
-                    if (carriedToSprintId) {
-                        ec.service.sync().name('create#mantle.work.effort.WorkEffortAssoc').parameters({workEffortId: carriedToSprintId, toWorkEffortId: item.workEffortId,
-                            workEffortAssocTypeEnumId: 'WeatSprint', fromDate: now}).call()
+            // one notice a user for all the items
+            ec.resource.script('component://mr-mantle/service/mantle/work/WorkNotices.js').together(() => {
+                for (const item of open) {
+                    try {
+                        const assoc = memberships.find((row) => row.toWorkEffortId === item.workEffortId)
+                        assoc.set('thruDate', now)
+                        assoc.update()
+                        if (carriedToSprintId) {
+                            ec.service.sync().name('create#mantle.work.effort.WorkEffortAssoc').parameters({workEffortId: carriedToSprintId, toWorkEffortId: item.workEffortId,
+                                workEffortAssocTypeEnumId: 'WeatSprint', fromDate: now}).call()
+                        }
+                        carriedIds.push(item.workEffortId)
+                    } catch (err) {
+                        ec.logger.error(`Complete sprint ${workEffortId}: ${item.workEffortId} not carried over: ${err && err.message ? err.message : err}`)
                     }
-                    carriedIds.push(item.workEffortId)
-                } catch (err) {
-                    ec.logger.error(`Complete sprint ${workEffortId}: ${item.workEffortId} not carried over: ${err && err.message ? err.message : err}`)
                 }
-            }
+            })
         ]]></script></actions>
     </service>
 
