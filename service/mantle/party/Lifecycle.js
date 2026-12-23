@@ -2,7 +2,7 @@
 // LifecycleActions, LifecycleOperations and LifecycleDetail, §17.2; impl-admin P6). A UserLifecycleOperation is one request about
 // an account, with independent steps (UserLifecycleOperationStep) that each keep their own outcome:
 // - disable (global): now, the account's access revoked at once (the framework's revoke#AccountAccess: sessions everywhere, keys,
-//   app passwords, SSH keys, phones, the agent triggers that run as the user) and the account disabled for good (disabled with no
+//   app passwords, SSH keys, phones, mesh radios, the agent triggers that run as the user) and the account disabled for good (disabled with no
 //   disabledDateTime, which login, the session refresh and the notification socket refuse); or at a future date, written to the
 //   account's terminateDate, so sign-in stops at that date with no job;
 // - organization removal: the account's relationships to that organization end (now or at the date); when it then works for no
@@ -360,11 +360,26 @@ function makeStep(operationId, seq, fields) {
     value.create()
     return value
 }
+// What signs in or acts as the account. Not the links it made: a file link goes on working until it is ended
+// (end#AccountFileLinks), and a call link and an ingest key are refused while their account is disabled.
+const signInKinds = [
+    "sessions",
+    "loginKeys",
+    "appPasswords",
+    "sshKeys",
+    "sipDevices",
+    "meshRadios",
+    "fastTokens",
+    "deviceCredentials",
+    "passDelegations",
+    "agents"
+]
 // The account's own steps, each on its own: the function that makes the change, by kind. reasonText goes to the audit log.
 const identitySteps = {
     revokeAccess(operation, reasonText) {
         const out = ownCall("org.moqui.admin.IdentityServices.revoke#AccountAccess", {
             userId: operation.userId,
+            kindList: signInKinds,
             reason: reasonText
         })
         const failed = Array.from(out.failedKinds || [])
