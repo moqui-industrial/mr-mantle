@@ -182,6 +182,7 @@ const downloadCache = (operation, value) =>
 const ACCOUNT_ACTIONS = {
     session: 'start',
     challenge: 'complete',
+    code: 'send',
     registration: 'begin',
     verification: 'verify',
     recovery: 'request',
@@ -192,6 +193,7 @@ const ACCOUNT_FIELDS = [
     'username',
     'password',
     'code',
+    'factorId',
     'emailAddress',
     'token',
     'action',
@@ -556,7 +558,9 @@ function accountAction(action, p, raw, siteId, registered, delegation) {
               ? 'Recovery'
               : action === 'security'
                 ? 'Account'
-                : 'Session'
+                : action === 'code'
+                  ? 'SessionCode'
+                  : 'Session'
         let result = callService(
             'org.moqui.public.AccountServices.' +
                 ACCOUNT_ACTIONS[action] +
