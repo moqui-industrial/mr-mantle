@@ -196,7 +196,9 @@ function lineFacts(po) {
             .filter(row => row.orderItemSeqId === item.orderItemSeqId)
             .reduce((sum, row) => sum.add(dec(row.quantityNotHandled)), zero())
         const lineBilled = billed[item.orderItemSeqId] || zero()
-        const lineReturned = returned[item.orderItemSeqId] || zero()
+        // a return is in stock units too
+        const returnedStock = returned[item.orderItemSeqId] || zero()
+        const lineReturned = factor.isZero() ? returnedStock : returnedStock.divide(factor, 6, "HALF_UP")
         const lineAccepted = accepted[item.orderItemSeqId] || zero()
         let floor = received
         for (const value of [lineBilled, lineReturned, lineAccepted]) if (value.compare(floor) > 0) floor = value

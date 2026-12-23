@@ -53,6 +53,8 @@ function productItemTypes() {
 }
 // What a line orders: a cancel takes its quantity off the line.
 const openQuantity = item => dec(item.quantity ?? 1)
+// What is ordered and confirmed is in the line's unit; its shipments are in the product's stock unit.
+const unitsOf = item => ec.resource.script("component://mr-mantle/service/mantle/order/LineUnits.js").of(item)
 const isProductLine = item => !!item.productId && productItemTypes().has(item.itemTypeEnumId) && !item.parentItemSeqId
 function dropShipFacility(facilityId) {
     const facility = blank(facilityId) ? null : one(FACILITY, {facilityId})
@@ -423,13 +425,16 @@ function send(p) {
 }
 
 // ===== finalize#DropShipPurchaseOrder =====
-// What each drop-ship line of a purchase order has been delivered: its sources on the order's shipped purchase shipments.
-function deliveredOf(orderId) {
+// What each drop-ship line of a purchase order has been delivered, in the line's unit: its sources on the order's shipped
+// purchase shipments.
+function deliveredOf(orderId, lines) {
     const sources = Array.from(find("mantle.shipment.ShipmentAndItemSource").condition("orderId", orderId).list()).filter(
         row => row.shipmentTypeEnumId === "ShpTpPurchase" && shippedStatuses.includes(row.shipmentStatusId)
     )
     const delivered = {}
     for (const row of sources) delivered[row.orderItemSeqId] = (delivered[row.orderItemSeqId] || zero()).add(dec(row.quantity))
+    for (const line of lines)
+        if (delivered[line.orderItemSeqId]) delivered[line.orderItemSeqId] = unitsOf(line).line(delivered[line.orderItemSeqId])
     return {delivered, shipmentIds: unique(sources.map(row => row.shipmentId))}
 }
 // The quantity of each line the confirmation names: by line (itemQuantityList), or by product as the branch's integrations
@@ -465,8 +470,8 @@ function confirmedQuantities(lines, remaining, p) {
     return byLine
 }
 // The purchase order's own delivery: a ShpTpPurchase shipment from the supplier's drop-ship facility to the customer's
-// address, with the confirmed lines and the tracking code, shipped (never received).
-function deliveryShipment(po, confirmed, lines, p) {
+// address, with the confirmed lines (moved: in stock units) and the tracking code, shipped (never received).
+function deliveryShipment(po, moved, lines, p) {
     const part = po.part
     const shipDate = p.shipDate || now()
     const shipmentId = call("create#mantle.shipment.Shipment", {
@@ -497,7 +502,7 @@ function deliveryShipment(po, confirmed, lines, p) {
         })
     const byProduct = {}
     for (const line of lines) {
-        const quantity = confirmed[line.orderItemSeqId]
+        const quantity = moved[line.orderItemSeqId]
         if (quantity && !quantity.isZero()) byProduct[line.productId] = (byProduct[line.productId] || zero()).add(quantity)
     }
     for (const [productId, quantity] of Object.entries(byProduct)) {
@@ -510,7 +515,7 @@ function deliveryShipment(po, confirmed, lines, p) {
         })
     }
     for (const line of lines) {
-        const quantity = confirmed[line.orderItemSeqId]
+        const quantity = moved[line.orderItemSeqId]
         if (!quantity || quantity.isZero()) continue
         call("create#" + SIS, {
             shipmentId,
@@ -551,9 +556,9 @@ function coverShell(po, shipmentId, entry, shipDate) {
     if (!left.isZero()) denied("NO_RESERVATION", "The confirmed quantity exceeds the drop-ship reservation")
 }
 // The sales shipments of the delivered lines: per sales part an open shipment of its lines or a new one, each line packed
-// at its confirmed quantity (issuing its reservation at the drop-ship facility), the tracking code on its package, then
-// packed (Mantle's pack rule invoices the customer) and shipped.
-function salesShipments(po, confirmed, lines, p) {
+// at its confirmed quantity, in stock units (issuing its reservation at the drop-ship facility), the tracking code on its
+// package, then packed (Mantle's pack rule invoices the customer) and shipped.
+function salesShipments(po, moved, lines, p) {
     const salesOrderId = po.order.parentOrderId
     const shipDate = p.shipDate || now()
     const salesItems = byId(
@@ -567,7 +572,7 @@ function salesShipments(po, confirmed, lines, p) {
     )
     const byPart = new Map()
     for (const line of lines) {
-        const quantity = confirmed[line.orderItemSeqId]
+        const quantity = moved[line.orderItemSeqId]
         const salesItem = salesItems[line.salesOrderItemSeqId]
         if (!quantity || quantity.isZero() || !salesItem) continue
         if (!byPart.has(salesItem.orderPartSeqId)) byPart.set(salesItem.orderPartSeqId, [])
@@ -699,14 +704,14 @@ function finalize(p) {
         .sort((a, b) => a.orderItemSeqId.localeCompare(b.orderItemSeqId))
     if (!lines.length || !po.order.parentOrderId)
         denied("NOT_DROP_SHIP", "Purchase order " + po.orderId + " is not a drop-ship order")
-    const before = deliveredOf(po.orderId)
+    const before = deliveredOf(po.orderId, lines)
     const remaining = {}
     for (const line of lines) {
         const left = openQuantity(line).subtract(before.delivered[line.orderItemSeqId] || zero())
         remaining[line.orderItemSeqId] = left.compare(0) > 0 ? left : zero()
     }
     const answer = extra => {
-        const delivered = deliveredOf(po.orderId).delivered
+        const delivered = deliveredOf(po.orderId, lines).delivered
         return Object.assign(
             {
                 purchaseOrderId: po.orderId,
@@ -730,10 +735,17 @@ function finalize(p) {
     if (Object.values(confirmed).every(quantity => quantity.isZero()))
         denied("QUANTITY_INVALID", "Confirm a quantity delivered on at least one line")
     const shipDate = p.shipDate || now()
-    const shipmentId = deliveryShipment(po, confirmed, lines, p)
-    const salesShipmentIds = salesShipments(po, confirmed, lines, p)
+    // what each confirmed quantity moves, counted from what was delivered before (LineUnits.js)
+    const moved = {}
+    for (const line of lines) {
+        const units = unitsOf(line)
+        const done = dec(before.delivered[line.orderItemSeqId])
+        moved[line.orderItemSeqId] = units.stock(done.add(dec(confirmed[line.orderItemSeqId]))).subtract(units.stock(done))
+    }
+    const shipmentId = deliveryShipment(po, moved, lines, p)
+    const salesShipmentIds = salesShipments(po, moved, lines, p)
     const acctgTransId = postDeliveryCost(po, shipmentId, confirmed, lines, shipDate)
-    const after = deliveredOf(po.orderId).delivered
+    const after = deliveredOf(po.orderId, lines).delivered
     if (lines.every(line => openQuantity(line).compare(after[line.orderItemSeqId] || zero()) <= 0))
         call("mantle.order.OrderServices.update#OrderStatus", {
             orderId: po.orderId,
@@ -914,7 +926,7 @@ function shipToOf(po) {
 // receipt is for a line received), or null for a line that is not a drop-ship line.
 function deliveredQuantity(item) {
     if (!item?.salesOrderId) return null
-    return deliveredOf(item.orderId).delivered[item.orderItemSeqId] || zero()
+    return deliveredOf(item.orderId, [item]).delivered[item.orderItemSeqId] || zero()
 }
 const stateColors = {warehouse: "grey-8", pending: "warning", ordered: "primary", delivered: "positive", skipped: "negative"}
 // get#OrderDropShip: an order's drop-ship state for a purchasing user (PURCHASE_ORDER_EDIT, PURCHASE_APPROVE or
@@ -938,7 +950,7 @@ function orderView(p) {
             .sort((a, b) => a.orderItemSeqId.localeCompare(b.orderItemSeqId))
         if (!lines.length || !header.parentOrderId) return none
         const shipTo = shipToOf({orderId, order: header, part: purchasePart})
-        const {delivered, shipmentIds} = deliveredOf(orderId)
+        const {delivered, shipmentIds} = deliveredOf(orderId, lines)
         const trackingCodes = shipmentIds.length
             ? unique(
                   Array.from(
@@ -1007,7 +1019,7 @@ function orderView(p) {
         const facilityId = resFacilityIds[0] || part.facilityId
         const drop = dropShipFacility(facilityId)
         const link = linked.get(item.orderItemSeqId)
-        const deliveredQty = link ? deliveredOf(link.orderId).delivered[link.orderItemSeqId] || zero() : zero()
+        const deliveredQty = link ? deliveredOf(link.orderId, [link]).delivered[link.orderItemSeqId] || zero() : zero()
         const state = link
             ? deliveredQty.compare(openQuantity(link)) >= 0
                 ? "delivered"

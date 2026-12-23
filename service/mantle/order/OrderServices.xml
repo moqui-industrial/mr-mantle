@@ -564,11 +564,15 @@ General Order Placement and eCommerce Usage
                         <order-by field-name="shipmentId"/>
                     </entity-find>
                     <if condition="(shipmentItemSourceList?.length > 0)">
+                        <!-- the shipments are in the product's stock unit (LineUnits.js) -->
+                        <set field="newUnits" from="ec.resource.script('component://mr-mantle/service/mantle/order/LineUnits.js')
+                                .of(orderItem, {quantity:quantity, quantityUomId:quantityUomId || orderItem.quantityUomId})"/>
+                        <set field="shipQuantity" from="newUnits.converted ? newUnits.stockQuantity : toDecimal(quantity)"/>
                         <set field="sourceQuantityTotal" from="toDecimal(0)"/>
                         <iterate list="shipmentItemSourceList" entry="shipmentItemSource">
                             <set field="sourceQuantityTotal" from="sourceQuantityTotal.add(shipmentItemSource.quantity ?? 0)"/></iterate>
-                        <if condition="toDecimal(quantity).compare(sourceQuantityTotal) &gt; 0"><then>
-                            <set field="quantityIncrease" from="toDecimal(quantity).subtract(sourceQuantityTotal)"/>
+                        <if condition="shipQuantity.compare(sourceQuantityTotal) &gt; 0"><then>
+                            <set field="quantityIncrease" from="shipQuantity.subtract(sourceQuantityTotal)"/>
                             <!-- quantity increase, we don't know which shipment it should go on so just pick the first -->
                             <set field="shipmentItemSource" from="shipmentItemSourceList[0]"/>
                             <service-call name="update#mantle.shipment.ShipmentItemSource"
@@ -585,7 +589,7 @@ General Order Placement and eCommerce Usage
                                           quantity:toDecimal(shipmentItem.quantity ?? 0).add(quantityIncrease)}"/>
                         </then><else>
                             <!-- a little more fun, deduct as available from each item in the list until all handled -->
-                            <set field="quantityReduceRemaining" from="sourceQuantityTotal.subtract(quantity)"/>
+                            <set field="quantityReduceRemaining" from="sourceQuantityTotal.subtract(shipQuantity)"/>
                             <iterate list="shipmentItemSourceList" entry="shipmentItemSource">
                                 <set field="quantityReduce" from="quantityReduceRemaining.compare(shipmentItemSource.quantityNotHandled ?? 0) &gt; 0 ?
                                     toDecimal(shipmentItemSource.quantityNotHandled ?? 0) : quantityReduceRemaining"/>
@@ -1405,7 +1409,8 @@ General Order Placement and eCommerce Usage
                                 orderItemSeqId:orderItem.orderItemSeqId, orderHeader:orderHeader}"/>
                     <set field="availableToPromiseTotal" from="toDecimal(availOut.availableToPromiseTotal ?? 0)"/>
                     <!-- if out of stock show one message, if insufficient available show another -->
-                    <if condition="availableToPromiseTotal.compare(orderItem.quantity ?? 0) &lt; 0">
+                    <set field="units" from="ec.resource.script('component://mr-mantle/service/mantle/order/LineUnits.js').of(orderItem)"/>
+                    <if condition="availableToPromiseTotal.compare(units.converted ? units.stockQuantity : orderItem.quantity ?? 0) &lt; 0">
                         <set field="allInventoryAvailable" from="false"/>
                         <if condition="availableToPromiseTotal.compare(0) &lt;= 0"><then>
                             <message public="true" type="warning">OrderInventoryNotAvailable</message>

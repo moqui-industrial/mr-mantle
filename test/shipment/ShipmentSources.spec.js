@@ -111,3 +111,152 @@ feature("two issuances of one order line split the sources once and retain their
             item.organizationPartyId == source.stockOwnerPartyId && toDecimal(item.quantity).eq(source.quantity)))
     }
 })
+// An order of a product stocked by the piece and sold in another unit, with its stock received.
+function soldIn(quantityUomId, quantity, unitAmount, pieces) {
+    call("mantle.product.AssetServices.receive#Asset", {productId: "SHS_PIECE", quantity: pieces, facilityId,
+        ownerPartyId: seller, assetTypeEnumId: "AstTpInventory", receivedDate: ec.user.nowTimestamp})
+    const {orderId, orderPartSeqId} = call(order + "create#Order", {vendorPartyId: seller, customerPartyId: "JoeDist", facilityId})
+    const key = {orderId, orderPartSeqId}
+    call(order + "create#OrderItem", {...key, productId: "SHS_PIECE", quantity, quantityUomId, unitAmount})
+    call(order + "set#OrderBillingShippingInfo", {...key, shippingPostalContactMechId: "JoeDistAddr",
+        carrierPartyId: "_NA_", shipmentMethodEnumId: "ShMthGround"})
+    call(order + "place#Order", {orderId})
+    call(order + "approve#Order", {orderId})
+    return key
+}
+feature("two boxes of four shipped and returned by the piece are billed and credited as two boxes at the price of a box", {
+    when() {
+        call("create#mantle.product.Product", {productId: "SHS_PIECE", productName: "Piece", productTypeEnumId: "PtAsset",
+            assetTypeEnumId: "AstTpInventory", amountUomId: "OTH_ea"})
+        call("create#moqui.basic.Uom", {uomId: "SHS_bx4", description: "Box of 4", abbreviation: "bx4", uomTypeEnumId: "UT_OTHER_MEASURE"})
+        call("create#moqui.basic.UomConversion", {uomId: "SHS_bx4", toUomId: "OTH_ea", conversionFactor: 4})
+        // a month for a piece
+        call("create#mantle.product.subscription.SubscriptionResource", {subscriptionResourceId: "SHS_RES", description: "Service"})
+        call("create#mantle.product.subscription.ProductSubscriptionResource", {productId: "SHS_PIECE", subscriptionResourceId: "SHS_RES",
+            fromDate: Number(ec.user.nowTimestamp) - 86400000, availableTime: 1, availableTimeUomId: "TF_mon"})
+        const key = soldIn("SHS_bx4", 2, 5, 10)
+        const {subscriptionId} = call("mantle.product.SubscriptionServices.fulfill#ProductSubscriptionResource", {
+            orderId: key.orderId, orderItemSeqId: "01", productId: "SHS_PIECE", subscriptionResourceId: "SHS_RES"})
+        const term = rows("mantle.product.subscription.Subscription", {subscriptionId})[0]
+        const reserved = rows("mantle.product.issuance.AssetReservation", {orderId: key.orderId})
+        // two pieces are left: a box needs four
+        const next = call(order + "create#Order", {vendorPartyId: seller, customerPartyId: "JoeDist", facilityId})
+        call(order + "create#OrderItem", {...next, productId: "SHS_PIECE", quantity: 1, quantityUomId: "SHS_bx4", unitAmount: 5})
+        let short = ""
+        try { call(order + "place#Order", {orderId: next.orderId, requireInventory: true}) }
+        catch (e) { ec.message.clearErrors(); short = String(e.message) }
+        const {shipmentId, shipmentPackageSeqId} = call(service + "create#OrderPartShipment", {...key, createPackage: true})
+        // the line changed to one box and back changes the open shipment by the piece
+        const changed = [1, 2].map(quantity => {
+            call(order + "update#OrderItem", {orderId: key.orderId, orderItemSeqId: "01", quantity, unitAmount: 5})
+            return String(lines(shipmentId)[0].quantity)
+        })
+        const shipped = lines(shipmentId)[0]
+        call(service + "pack#ShipmentItemSource", {shipmentItemSourceId: shipped.shipmentItemSourceId, shipmentPackageSeqId, quantity: 8})
+        call("mantle.account.InvoiceServices.create#SalesShipmentInvoices", {shipmentId, applyPayments: false})
+        const billings = rows("mantle.order.OrderItemBilling", {orderId: key.orderId})
+        const items = rows("mantle.account.invoice.InvoiceItem", {invoiceId: billings[0]?.invoiceId})
+        // all eight pieces come back, credited at once
+        const returns = "mantle.order.ReturnServices."
+        const {returnId} = call(returns + "create#ReturnFromOrder", key)
+        const asked = {returnId, orderId: key.orderId, orderItemSeqId: "01", returnReasonEnumId: "RrsnDefective",
+            returnResponseEnumId: "RrspCredit", responseImmediate: "Y"}
+        let tooMany = ""
+        try { call(returns + "add#OrderItemToReturn", {...asked, returnQuantity: 9}) }
+        catch (e) { ec.message.clearErrors(); tooMany = String(e.message) }
+        call(returns + "add#OrderItemToReturn", {...asked, returnQuantity: 8})
+        call(returns + "approve#Return", {returnId})
+        const credits = rows("mantle.order.return.ReturnItemBilling", {returnId})
+        const memo = rows("mantle.account.invoice.InvoiceItem", {invoiceId: credits[0]?.invoiceId})
+        return {term, short, changed, reserved, tooMany, credits, memo, shipped, billings, items, invoice: rows("mantle.account.invoice.Invoice", {invoiceId: billings[0]?.invoiceId})[0]}
+    },
+    then({term, short, changed, reserved, tooMany, credits, memo, shipped, billings, items, invoice}) {
+        Math.round((Number(term.thruDate) - Number(term.fromDate)) / 86400000 / 30.4) == 8
+        short.includes("Inventory required")
+        changed.map(Number) == [4, 8]
+        reserved.reduce((all, row) => all.add(row.quantity), toDecimal(0)).eq(8)
+        toDecimal(shipped.quantity).eq(8)
+        billings.length == 1 && toDecimal(billings[0].quantity).eq(2)
+        items.length == 1 && toDecimal(items[0].quantity).eq(2) && toDecimal(items[0].amount).eq(5) && items[0].quantityUomId == "SHS_bx4"
+        toDecimal(invoice.invoiceTotal).eq(10)
+        tooMany.includes("quantity billed 8")
+        credits.length == 1 && toDecimal(credits[0].quantity).eq(2)
+        memo.length == 1 && toDecimal(memo[0].quantity).eq(2) && toDecimal(memo[0].amount).eq(5)
+    }
+})
+feature("a box of three shipped a piece at a time is billed at the price of one box, no more after an invoice of the order", {
+    when() {
+        call("create#moqui.basic.Uom", {uomId: "SHS_bx3", description: "Box of 3", abbreviation: "bx3", uomTypeEnumId: "UT_OTHER_MEASURE"})
+        call("create#moqui.basic.UomConversion", {uomId: "SHS_bx3", toUomId: "OTH_ea", conversionFactor: 3})
+        const invoices = "mantle.account.InvoiceServices."
+        const ship = (key, quantity) => {
+            const {shipmentId, shipmentPackageSeqId} = call(service + "create#OrderPartShipment", {...key, createPackage: true})
+            call(service + "pack#ShipmentItemSource", {
+                shipmentItemSourceId: lines(shipmentId)[0].shipmentItemSourceId, shipmentPackageSeqId, quantity})
+            if (toDecimal(lines(shipmentId)[0].quantity).compare(quantity) > 0)
+                call("update#mantle.shipment.ShipmentItemSource", {shipmentItemSourceId: lines(shipmentId)[0].shipmentItemSourceId, quantity, quantityNotHandled: 0})
+            call(invoices + "create#SalesShipmentInvoices", {shipmentId, applyPayments: false})
+        }
+        const box = soldIn("SHS_bx3", 1, 10, 3)
+        call("create#mantle.order.OrderItem", {...box, parentItemSeqId: "01", itemTypeEnumId: "ItemDiscount", quantity: 1, unitAmount: -1})
+        call("create#mantle.order.OrderItem", {...box, parentItemSeqId: "01", itemTypeEnumId: "ItemSalesTax", quantity: 2, unitAmount: 0.5})
+        const left = [0, 1, 2].map(() => {
+            ship(box, 1)
+            const show = "mantle.order.OrderInfoServices."
+            return [call(show + "get#OrderDisplayInfo", {orderId: box.orderId}).quantityNotShippedByPart["01"],
+                call(show + "get#OrderItemDisplayInfo", {orderId: box.orderId, orderItemSeqId: "01"}).itemQuantityNotShipped].map(String).join(" ")
+        })
+        const prepaid = soldIn("SHS_bx3", 2, 10, 6)
+        call(invoices + "create#EntireOrderPartInvoice", prepaid)
+        ship(prepaid, 6)
+        const billed = orderId => rows("mantle.order.OrderItemBilling", {orderId})
+        const totals = orderId => [...new Set(billed(orderId).map(row => row.invoiceId))]
+            .map(invoiceId => String(rows("mantle.account.invoice.Invoice", {invoiceId})[0].invoiceTotal))
+        return {left, box: billed(box.orderId), boxTotals: totals(box.orderId), prepaid: billed(prepaid.orderId), prepaidTotals: totals(prepaid.orderId)}
+    },
+    then({left, box, boxTotals, prepaid, prepaidTotals}) {
+        left.slice(0, 2) == ["0.666667 0.666667", "0.333333 0.333333"]
+        left[2].split(" ").every(quantity => Number(quantity) == 0)
+        const sum = seq => box.filter(row => row.orderItemSeqId == seq).reduce((all, row) => all.add(row.quantity), toDecimal(0))
+        sum("01").eq(1)
+        sum("02").eq(1)
+        boxTotals.length == 3
+        boxTotals.reduce((all, row) => all.add(row), toDecimal(0)).eq(10)
+        prepaid.length == 1 && toDecimal(prepaid[0].quantity).eq(2)
+        toDecimal(prepaidTotals[0]).eq(20)
+    }
+})
+feature("the parts of a line sold by weight, by an amount for each or by a thirteenth add up to the line and its price", {
+    when() {
+        const lineUnits = ec.resource.script("component://mr-mantle/service/mantle/order/LineUnits.js")
+        call("create#mantle.product.Product", {productId: "SHS_POUND", productTypeEnumId: "PtAsset", amountUomId: "WT_lb"})
+        call("create#moqui.basic.Uom", {uomId: "SHS_13", abbreviation: "bx13", uomTypeEnumId: "UT_OTHER_MEASURE"})
+        call("create#moqui.basic.UomConversion", {uomId: "SHS_13", toUomId: "OTH_ea", conversionFactor: 13})
+        // the line moved `part` stock units at a time, each billed on its own: what is billed of it in all
+        const billed = [
+            [{productId: "SHS_POUND", quantityUomId: "WT_kg", quantity: 2.5}, 7.99, 1.7],
+            [{productId: "SHS_POUND", quantityUomId: "WT_kg", quantity: 1, selectedAmount: 2.5}, 7.99, 0.9],
+            [{productId: "SHS_POUND", quantityUomId: "WT_lb", quantity: 3, selectedAmount: 2.5}, 7.99, 2.5],
+            [{productId: "SHS_PIECE", quantityUomId: "SHS_13", quantity: 1}, 10, 1]
+        ].map(([line, price, part]) => {
+            const units = lineUnits.of(line)
+            const less = (a, b) => (a.compare(b) < 0 ? a : b)
+            let moved = toDecimal(0), quantity = toDecimal(0), money = toDecimal(0)
+            while (moved.compare(units.stockQuantity) < 0) {
+                const source = less(toDecimal(part), units.stockQuantity.subtract(moved))
+                moved = moved.add(source)
+                const due = units.due(moved, quantity, source)
+                const bill = due.take(due.stock, price, "USD")
+                quantity = quantity.add(bill.share)
+                money = money.add(bill.quantity.multiply(bill.amount).setScale(2, "HALF_UP"))
+            }
+            const none = units.due(moved, quantity, toDecimal(part)).stock
+            return [quantity, money, none].map(value => value.toNumber()).join(" ")
+        })
+        return {billed}
+    },
+    then({billed}) {
+        // the third is in the stock unit: each part is rounded on its own
+        billed == ["2.5 19.98 0", "2.5 19.98 0", "7.5 59.94 0", "1 10 0"]
+    }
+})

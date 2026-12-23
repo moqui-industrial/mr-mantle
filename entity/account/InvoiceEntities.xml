@@ -416,7 +416,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="parentInvoiceId" type="id"/>
         <field name="parentInvoiceItemSeqId" type="id"/>
         <field name="taxableFlag" type="text-indicator"/>
-        <field name="quantity" type="number-decimal" enable-audit-log="update"/>
+        <field name="quantity" type="number-decimal" enable-audit-log="update"><description>In quantityUomId, amount being for
+            one of it: the unit of the order line it bills. Where a part of a line does not come to its money in cents, this
+            is the nearest quantity that does (0.334 of a box at 10.00), and OrderItemBilling has the part.</description></field>
         <field name="quantityUomId" type="id"/>
         <field name="amount" type="currency-precise" enable-audit-log="update"/>
         <field name="description" type="text-medium"/>

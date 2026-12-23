@@ -74,14 +74,16 @@ function sale(lines, discount = 0) {
         customerPartyId: customer,
         facilityId: facility
     })
-    for (const [productId, quantity, unitAmount] of lines)
-        svc("mantle.order.OrderServices.add#OrderProductQuantity", {
+    for (const [productId, quantity, unitAmount, quantityUomId] of lines) {
+        const {orderItemSeqId} = svc("mantle.order.OrderServices.add#OrderProductQuantity", {
             orderId: order.orderId,
             orderPartSeqId: order.orderPartSeqId,
             productId,
             quantity,
             unitAmount
         })
+        if (quantityUomId) svc("update#mantle.order.OrderItem", {orderId: order.orderId, orderItemSeqId, quantityUomId})
+    }
     if (discount)
         svc("mantle.order.OrderServices.create#OrderItem", {
             orderId: order.orderId,
@@ -1021,5 +1023,47 @@ feature("a return in Manual Response Required completes with its items; Received
     then({completed, received}) {
         completed == "ReturnCompleted"
         received == "ReturnReceived"
+    }
+})
+
+feature("a box of three returned a piece at a time is credited at the price of the box, no cent more or less", {
+    when() {
+        const piece = prefix + "_PIECE", box = prefix + "_bx3"
+        svc("create#mantle.product.Product", {productId: piece, productName: "Piece", productTypeEnumId: "PtAsset",
+            assetTypeEnumId: "AstTpInventory", amountUomId: "OTH_ea"})
+        svc("create#moqui.basic.Uom", {uomId: box, abbreviation: "bx3", uomTypeEnumId: "UT_OTHER_MEASURE"})
+        svc("create#moqui.basic.UomConversion", {uomId: box, toUomId: "OTH_ea", conversionFactor: 3})
+        svc("mantle.product.AssetServices.receive#Asset", {
+            productId: piece,
+            facilityId: facility,
+            ownerPartyId: org,
+            quantity: 9
+        })
+        const {orderId} = sale([[piece, 2, 10, box]])
+        svc("mantle.shipment.ShipmentServices.ship#OrderPart", {orderId, orderPartSeqId: "01"})
+        const returnId = customerReturn(orderId, [[piece, 3, "RrspCredit"]])
+        const seq = returnSeq(returnId, piece)
+        const eligible = []
+        for (let arrived = 0; arrived < 3; arrived++) {
+            receiveBox(returnId, piece, 1)
+            login(users.issuer)
+            eligible.push(preview(returnId, [{returnItemSeqId: seq}]).itemRows[0].eligibleQuantity)
+            svc(R + "settle#Return", settleRequest(returnId, [{returnItemSeqId: seq}]))
+        }
+        const credits = billings(returnId)
+        return {
+            eligible,
+            credits,
+            totals: credits.map(row => one("mantle.account.invoice.Invoice", {invoiceId: row.invoiceId}).invoiceTotal),
+            item: one("mantle.order.return.ReturnItem", {returnId, returnItemSeqId: seq})
+        }
+    },
+    then({eligible, credits, totals, item}) {
+        eligible.every(quantity => toDecimal(quantity).eq(1))
+        credits.reduce((all, row) => all.add(row.quantity), toDecimal(0)).eq(1)
+        totals.length == 3
+        totals.reduce((all, total) => all.add(total), toDecimal(0)).eq(10)
+        toDecimal(item.responseAmount).eq(10)
+        item.statusId == "ReturnCompleted"
     }
 })

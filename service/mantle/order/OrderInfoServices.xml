@@ -296,17 +296,22 @@ along with this software (see the LICENSE.md file). If not, see
                     addToMap(orderItem.orderPartSeqId, orderItemQuantity, quantityNotShippedByPart)
                 }
             ]]></script>
-            <iterate list="shipmentItemSourceList" entry="shipmentItemSource"><script><![CDATA[
-                const addToMap = (key, value, map) => { if (value != null) map[key] = toDecimal(map[key] ?? 0).add(value) }
-                const curOrderItem = orderItemList.find((it) => it.orderItemSeqId === shipmentItemSource.orderItemSeqId)
-                if (!shipmentIdSet.includes(shipmentItemSource.shipmentId)) shipmentIdSet.push(shipmentItemSource.shipmentId)
-                if (curOrderItem != null) {
-                    const shippedQuantity = toDecimal(shipmentItemSource.quantity).multiply(-1)
-                    addToMap(curOrderItem.orderItemSeqId, shippedQuantity, quantityNotShippedByItem)
-                    addToMap(curOrderItem.orderPartSeqId, shippedQuantity, quantityNotShippedByPart)
+            <script><![CDATA[
+                const shippedByItem = {}
+                for (const shipmentItemSource of shipmentItemSourceList) {
+                    if (!shipmentIdSet.includes(shipmentItemSource.shipmentId)) shipmentIdSet.push(shipmentItemSource.shipmentId)
+                    addToMap(shipmentItemSource.orderItemSeqId, shipmentItemSource.quantity, shippedByItem)
                 }
-            ]]></script></iterate>
-            <script>shipmentIdSet.sort()</script>
+                shipmentIdSet.sort()
+                // shipped in the product's stock unit, ordered in the line's
+                const lineUnits = ec.resource.script('component://mr-mantle/service/mantle/order/LineUnits.js')
+                for (const orderItem of orderItemList) {
+                    if (shippedByItem[orderItem.orderItemSeqId] == null) continue
+                    const shippedQuantity = lineUnits.of(orderItem).line(shippedByItem[orderItem.orderItemSeqId]).multiply(-1)
+                    addToMap(orderItem.orderItemSeqId, shippedQuantity, quantityNotShippedByItem)
+                    addToMap(orderItem.orderPartSeqId, shippedQuantity, quantityNotShippedByPart)
+                }
+            ]]></script>
 
             <!-- get OrderItemBilling list and derived data -->
             <!-- TODO: exclude OrderItemBilling records for cancelled invoices -->
@@ -685,7 +690,9 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="shipmentStatusId" operator="not-in" value="ShipRejected,ShipCancelled"/>
                 <econdition field-name="statusId" operator="not-equals" value="SisCancelled"/>
             </entity-find>
-            <set field="itemQuantityShipped" from="Array.from(shipmentItemSourceList).reduce((sum, it) =&gt; sum.add(it.quantity ?? 0), toDecimal(0))"/>
+            <!-- shipped in the product's stock unit, ordered in the line's -->
+            <set field="itemQuantityShipped" from="ec.resource.script('component://mr-mantle/service/mantle/order/LineUnits.js').of(orderItem)
+                    .line(Array.from(shipmentItemSourceList).reduce((sum, it) =&gt; sum.add(it.quantity ?? 0), toDecimal(0)))"/>
             <set field="itemQuantityNotShipped" from="toDecimal(orderItemQuantity ?? 0).subtract(itemQuantityShipped)"/>
 
             <entity-find entity-name="mantle.order.OrderItemBilling" list="orderItemBillingList">

@@ -1175,32 +1175,34 @@ along with this software (see the LICENSE.md file). If not, see
                     <order-by field-name="orderItemSeqId"/></entity-find>
             </else></if>
 
+            <set field="lineUnits" from="ec.resource.script('component://mr-mantle/service/mantle/order/LineUnits.js')"/>
             <iterate list="orderItemList" entry="orderItem">
                 <set field="oibBaseMap" from="{orderId:orderId, orderItemSeqId:orderItem.orderItemSeqId}"/>
                 <entity-find entity-name="mantle.order.OrderItemBilling" list="orderItemBillingList" disable-authz="true">
                     <econdition-object field="oibBaseMap"/></entity-find>
-                <set field="quantityNotBilled" from="toDecimal(orderItem.quantity != null ? orderItem.quantity : 1).multiply(toDecimal(orderItem.selectedAmount ?? 0).isZero() ? 1 : orderItem.selectedAmount)"/>
-                <iterate list="orderItemBillingList" entry="orderItemBilling">
-                    <set field="quantityNotBilled" from="quantityNotBilled.subtract(orderItemBilling.quantity ?? 0)"/></iterate>
+                <set field="units" from="lineUnits.of(orderItem)"/>
+                <set field="billedQuantity" from="Array.from(orderItemBillingList).reduce((total, it) =&gt; total.add(it.quantity ?? 0), toDecimal(0))"/>
+                <set field="quantityNotBilled" from="units.quantity.subtract(billedQuantity)"/>
                 <if condition="quantityNotBilled.compare(0) &gt; 0">
+                    <set field="bill" from="units.bill(billedQuantity, units.quantity, orderItem.unitAmount, orderHeader.currencyUomId)"/>
                     <!-- create InvoiceItem -->
                     <!-- is prorate by quantity needed? -->
                     <service-call name="create#mantle.account.invoice.InvoiceItem"
                             in-map="{invoiceId:invoiceId, costCenterId:orderItem.costCenterId, invoiceItemSeqId:orderItem.orderItemSeqId,
                                 parentItemSeqId:orderItem.parentItemSeqId, itemTypeEnumId:orderItem.itemTypeEnumId || 'ItemSales',
-                                amount:orderItem.unitAmount, description:orderItem.itemDescription, quantity:quantityNotBilled,
+                                amount:bill.amount, description:orderItem.itemDescription, quantity:bill.quantity,
                                 quantityUomId:orderItem.quantityUomId, otherPartyProductId:orderItem.otherPartyProductId,
                                 productId:orderItem.productId,
                                 finAccountId:orderItem.finAccountId, finAccountTransId:orderItem.finAccountTransId}"/>
 
-                    <!-- for ShipmentItemSource set the invoiceId/invoiceItemSeqId on it -->
-                    <set field="quantityNotShipSourced" from="quantityNotBilled"/>
+                    <!-- for ShipmentItemSource, in stock units, set the invoiceId/invoiceItemSeqId on it -->
+                    <set field="quantityNotShipSourced" from="units.stock(quantityNotBilled)"/>
                     <set field="curShipmentId" from="null"/>
                     <entity-find entity-name="mantle.shipment.ShipmentItemSource" list="shipmentItemSourceList">
                         <econdition field-name="orderId"/><econdition field-name="orderItemSeqId" from="orderItem.orderItemSeqId"/>
                     </entity-find>
                     <iterate list="shipmentItemSourceList" entry="shipmentItemSource">
-                        <if condition="!shipmentItemSource.invoiceId &amp;&amp; quantityNotShipSourced.compare(shipmentItemSource.quantity ?? 0) &gt;= 0">
+                        <if condition="!shipmentItemSource.invoiceId &amp;&amp; units.covers(quantityNotShipSourced, shipmentItemSource.quantity)">
                             <set field="shipmentItemSource.invoiceId" from="invoiceId"/>
                             <set field="shipmentItemSource.invoiceItemSeqId" from="orderItem.orderItemSeqId"/>
                             <entity-update value-field="shipmentItemSource"/>
@@ -1275,10 +1277,13 @@ along with this software (see the LICENSE.md file). If not, see
             <order-map-list list="shipmentItemSourceList"><order-by field-name="orderId"/><order-by field-name="orderItemSeqId"/></order-map-list>
 
             <set field="orderHeaderMap" from="{}"/>
+            <set field="lineUnits" from="ec.resource.script('component://mr-mantle/service/mantle/order/LineUnits.js')"/>
             <iterate list="shipmentItemSourceList" entry="shipmentItemSource">
                 <set field="orderItem" from="shipmentItemSource['mantle.order.OrderItem']"/>
                 <if condition="orderItem == null"><continue/></if>
-                <set field="orderItemQty" from="toDecimal(orderItem.quantity != null ? orderItem.quantity : 1).multiply(toDecimal(orderItem.selectedAmount ?? 0).isZero() ? 1 : orderItem.selectedAmount)"/>
+                <!-- sources, issuances and receipts are in stock units; what is billed is in the line's unit (LineUnits.js) -->
+                <set field="units" from="lineUnits.of(orderItem)"/>
+                <set field="orderItemQty" from="units.quantity"/>
                 <!-- invoice even if unitAmount is zero, otherwise no record of sales for inventory/etc purposes (sales invoice analysis)
                 <set field="itemAmount" from="(orderItem.unitAmount || 0) * (orderItemQty)"/>
                 <if condition="itemAmount == 0"><continue/></if>
@@ -1290,10 +1295,10 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="billedQuantity" from="Array.from(billingList).reduce((total, it) => total.add(it.quantity ?? 0), toDecimal(0))"/>
                 <set field="allItemSources" from="orderItem.shipmentSources"/>
                 <set field="allShippedQuantity" from="Array.from(allItemSources).reduce((total, it) => total.add(it.quantity ?? 0), toDecimal(0))"/>
-                <!-- get shippedNotBilled from this OrderItem's quantity on all shipments, including this one, minus billedQuantity -->
-                <!-- only bill up to the quantity on this shipment -->
-                <set field="shippedNotBilled" from="allShippedQuantity.subtract(billedQuantity)"/>
-                <set field="quantityToBill" from="toDecimal(shipmentItemSource.quantity).compare(shippedNotBilled) &gt; 0 ? shippedNotBilled : shipmentItemSource.quantity"/>
+                <!-- this OrderItem's quantity on all shipments, including this one, minus billedQuantity, -->
+                <!-- and only up to the quantity on this shipment -->
+                <set field="billing" from="units.due(allShippedQuantity, billedQuantity, shipmentItemSource.quantity)"/>
+                <set field="quantityToBill" from="billing.stock"/>
                 <if condition="toDecimal(quantityToBill).isZero()"><continue/></if>
 
                 <set field="sourceVendorPartyId" from="shipmentItemSource.vendorPartyId || orderItem['mantle.order.OrderPart']?.vendorPartyId"/>
@@ -1362,10 +1367,11 @@ along with this software (see the LICENSE.md file). If not, see
                             <if condition="issuanceQuantityToBill.compare(0) &lt;= 0"><continue/></if>
                             <!-- should we make sure the total quantity on all AssetIssuance records matches the
                                 quantity on the ShipmentItemSource record? that should be handled when they are created... -->
+                            <set field="bill" from="billing.take(issuanceQuantityToBill, orderItem.unitAmount, orderHeader?.currencyUomId)"/>
                             <service-call name="create#mantle.account.invoice.InvoiceItem" out-map="iiOut"
                                     in-map="{invoiceId:invoiceId, costCenterId:orderItem.costCenterId, itemTypeEnumId:orderItem.itemTypeEnumId || 'ItemProduct',
-                                        amount:orderItem.unitAmount, description:orderItem.itemDescription,
-                                        quantity:issuanceQuantityToBill, assetId:assetIssuance.assetId,
+                                        amount:bill.amount, description:orderItem.itemDescription,
+                                        quantity:bill.quantity, assetId:assetIssuance.assetId,
                                         quantityUomId:orderItem.quantityUomId, productId:orderItem.productId,
                                         otherPartyProductId:orderItem.otherPartyProductId,
                                         finAccountId:orderItem.finAccountId, finAccountTransId:orderItem.finAccountTransId}"/>
@@ -1374,7 +1380,7 @@ along with this software (see the LICENSE.md file). If not, see
                                     in-map="{orderId:orderItem.orderId, orderItemSeqId:orderItem.orderItemSeqId,
                                         invoiceId:invoiceId, invoiceItemSeqId:iiOut.invoiceItemSeqId,
                                         assetIssuanceId:assetIssuance.assetIssuanceId, shipmentId:shipmentId,
-                                        amount:orderItem.unitAmount, quantity:issuanceQuantityToBill}"/>
+                                        amount:orderItem.unitAmount, quantity:bill.share}"/>
 
                             <!-- set invoiceId and invoiceItemSeqId on AssetIssuance -->
                             <set field="assetIssuance.invoiceId" from="invoiceId"/>
@@ -1432,10 +1438,11 @@ along with this software (see the LICENSE.md file). If not, see
                             <if condition="receiptQuantityToBill.compare(0) &lt;= 0"><continue/></if>
                             <!-- should we make sure the total quantity on all AssetReceipt records matches the
                                 quantity on the ShipmentItemSource record? that should be handled when they are created... -->
+                            <set field="bill" from="billing.take(receiptQuantityToBill, orderItem.unitAmount, orderHeader?.currencyUomId)"/>
                             <service-call name="create#mantle.account.invoice.InvoiceItem" out-map="iiOut"
                                     in-map="{invoiceId:invoiceId, costCenterId:orderItem.costCenterId, itemTypeEnumId:orderItem.itemTypeEnumId || 'ItemInventory',
-                                        amount:orderItem.unitAmount, description:orderItem.itemDescription,
-                                        quantity:receiptQuantityToBill, assetId:assetReceipt.assetId,
+                                        amount:bill.amount, description:orderItem.itemDescription,
+                                        quantity:bill.quantity, assetId:assetReceipt.assetId,
                                         quantityUomId:orderItem.quantityUomId, productId:orderItem.productId,
                                         otherPartyProductId:orderItem.otherPartyProductId,
                                         finAccountId:orderItem.finAccountId, finAccountTransId:orderItem.finAccountTransId}"/>
@@ -1444,7 +1451,7 @@ along with this software (see the LICENSE.md file). If not, see
                                     in-map="{orderId:orderItem.orderId, orderItemSeqId:orderItem.orderItemSeqId,
                                         invoiceId:invoiceId, invoiceItemSeqId:iiOut.invoiceItemSeqId,
                                         assetReceiptId:assetReceipt.assetReceiptId, shipmentId:shipmentId,
-                                        amount:orderItem.unitAmount, quantity:receiptQuantityToBill}"/>
+                                        amount:orderItem.unitAmount, quantity:bill.share}"/>
                             <!-- set invoiceId and invoiceItemSeqId on AssetReceipt -->
                             <set field="assetReceipt.invoiceId" from="invoiceId"/>
                             <set field="assetReceipt.invoiceItemSeqId" from="iiOut.invoiceItemSeqId"/>
@@ -1480,10 +1487,11 @@ along with this software (see the LICENSE.md file). If not, see
                     </if>
                     <if condition="quantityNotBilled.compare(0) &gt; 0">
                         <!-- NOTE: in this case we don't have an assetId -->
+                        <set field="bill" from="billing.take(quantityNotBilled, orderItem.unitAmount, orderHeader?.currencyUomId)"/>
                         <service-call name="create#mantle.account.invoice.InvoiceItem" out-map="mainIiOut" out-map-add-to-existing="false"
                                 in-map="{invoiceId:invoiceId, costCenterId:orderItem.costCenterId, itemTypeEnumId:orderItem.itemTypeEnumId || 'ItemProduct',
-                                    amount:orderItem.unitAmount, description:orderItem.itemDescription,
-                                    quantity:quantityNotBilled, quantityUomId:orderItem.quantityUomId,
+                                    amount:bill.amount, description:orderItem.itemDescription,
+                                    quantity:bill.quantity, quantityUomId:orderItem.quantityUomId,
                                     productId:orderItem.productId, otherPartyProductId:orderItem.otherPartyProductId,
                                     finAccountId:orderItem.finAccountId, finAccountTransId:orderItem.finAccountTransId}"/>
                         <if condition="!parentInvoiceItemSeqId"><set field="parentInvoiceItemSeqId" from="mainIiOut.invoiceItemSeqId"/></if>
@@ -1491,7 +1499,7 @@ along with this software (see the LICENSE.md file). If not, see
                         <service-call name="create#mantle.order.OrderItemBilling"
                                 in-map="{orderId:orderItem.orderId, orderItemSeqId:orderItem.orderItemSeqId,
                                     invoiceId:invoiceId, invoiceItemSeqId:mainIiOut.invoiceItemSeqId,
-                                    shipmentId:shipmentId, amount:orderItem.unitAmount, quantity:quantityNotBilled}"/>
+                                    shipmentId:shipmentId, amount:orderItem.unitAmount, quantity:bill.share}"/>
                         <!-- update ShipmentItemSource -->
                         <if condition="shipmentItemSource.invoiceItemSeqId"><then>
                             <!-- will have to split the ShipmentItemSource -->
@@ -1544,16 +1552,19 @@ along with this software (see the LICENSE.md file). If not, see
                             <!-- if child qty == parent qty then handle by quantity, otherwise prorate by total -->
                             <set field="childQtyToBill" from="toDecimal(0)"/>
                             <set field="childAmountToBill" from="toDecimal(0)"/>
+                            <set field="childShare" from="null"/>
                             <if condition="childQty.compare(orderItemQty) == 0"><then>
-                                <set field="childQtyToBill" from="quantityToBill"/>
-                                <set field="childAmountToBill" from="childOrderItem.unitAmount"/>
+                                <set field="childBill" from="billing.whole(childOrderItem.unitAmount, orderHeader?.currencyUomId)"/>
+                                <set field="childShare" from="childBill.share"/>
+                                <set field="childQtyToBill" from="childBill.quantity"/>
+                                <set field="childAmountToBill" from="childBill.amount"/>
                             </then><else>
                                 <set field="childQtyToBill" from="toDecimal(1)"/>
                                 <!-- if full order item qty now shipped (last shipment) use childTotalNotBilled, otherwise prorate based on childTotal -->
-                                <if condition="allShippedQuantity.compare(orderItemQty) &gt;= 0"><then>
+                                <if condition="units.isAll(allShippedQuantity)"><then>
                                     <set field="childAmountToBill" from="childTotalNotBilled"/>
                                 </then><else>
-                                    <set field="parentRatio" from="toDecimal(quantityToBill).divide(orderItemQty).setScale(6, 'HALF_EVEN')"/>
+                                    <set field="parentRatio" from="billing.share().divide(orderItemQty).setScale(6, 'HALF_EVEN')"/>
                                     <set field="childAmountToBill" from="ec.l10n.roundCurrency(childTotal.multiply(parentRatio), orderHeader?.currencyUomId || null)"/>
                                 </else></if>
                             </else></if>
@@ -1567,7 +1578,7 @@ along with this software (see the LICENSE.md file). If not, see
                             <service-call name="create#mantle.order.OrderItemBilling"
                                     in-map="{orderId:childOrderItem.orderId, orderItemSeqId:childOrderItem.orderItemSeqId,
                                         invoiceId:invoiceId, invoiceItemSeqId:childIiOut.invoiceItemSeqId,
-                                        shipmentId:shipmentId, amount:childAmountToBill, quantity:childQtyToBill}"/>
+                                        shipmentId:shipmentId, amount:childAmountToBill, quantity:childShare ?? childQtyToBill}"/>
                         </if>
                     </iterate>
                 </if>
@@ -1652,19 +1663,13 @@ along with this software (see the LICENSE.md file). If not, see
                             <!-- if child qty == parent qty then handle by quantity, otherwise prorate by total -->
                             <set field="childQtyToBill" from="toDecimal(0)"/>
                             <set field="childAmountToBill" from="toDecimal(0)"/>
-                            <if condition="childQty.compare(orderItemQty) == 0"><then>
-                                <set field="childQtyToBill" from="quantityToBill"/>
+                            <!-- the line is billed whole, so its child is: as it is when nothing of it is billed yet, else what is left -->
+                            <if condition="childBilledQuantity.isZero()"><then>
+                                <set field="childQtyToBill" from="childQty"/>
                                 <set field="childAmountToBill" from="childOrderItem.unitAmount"/>
                             </then><else>
                                 <set field="childQtyToBill" from="toDecimal(1)"/>
-                                <!-- if full order item qty now shipped (last shipment) use childTotalNotBilled, otherwise prorate based on childTotal -->
-                                <if condition="allShippedQuantity.compare(orderItemQty) &gt;= 0"><then>
-                                    <set field="childAmountToBill" from="childTotalNotBilled"/>
-                                </then><else>
-                                    <!-- NOTE: all of this is the same as the code section above for product type parent order items, except the parentRatio right here -->
-                                    <set field="parentRatio" from="toDecimal(otherTotalToBill).divide(otherItemTotal).setScale(6, 'HALF_EVEN')"/>
-                                    <set field="childAmountToBill" from="ec.l10n.roundCurrency(childTotal.multiply(parentRatio), orderHeader?.currencyUomId || null)"/>
-                                </else></if>
+                                <set field="childAmountToBill" from="childTotalNotBilled"/>
                             </else></if>
 
                             <service-call name="create#mantle.account.invoice.InvoiceItem" out-map="childIiOut"
@@ -2845,6 +2850,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="invoiceQtyRemaining" from="invoiceQtyRemaining.subtract(invoiceBilledQuantity)"/>
             <if condition="invoiceQtyRemaining.compare(0) &lt;= 0"><return message="Invoice ${invoiceId} item ${invoiceItemSeqId} already fully applied to orders"/></if>
 
+            <set field="lineUnits" from="ec.resource.script('component://mr-mantle/service/mantle/order/LineUnits.js')"/>
             <iterate list="orderItemList" entry="orderItem">
                 <entity-find entity-name="mantle.order.OrderItemBillingQuantity" list="oibqList">
                     <econdition field-name="orderId"/><econdition field-name="orderItemSeqId" from="orderItem.orderItemSeqId"/>
@@ -2852,8 +2858,8 @@ along with this software (see the LICENSE.md file). If not, see
                 </entity-find>
                 <set field="orderBilledQuantity" from="toDecimal(oibqList?.[0]?.quantity ?? 0)"/>
 
-                <set field="quantityNotBilled" from="toDecimal(orderItem.quantity != null ? orderItem.quantity : 1).multiply(toDecimal(orderItem.selectedAmount ?? 0).isZero() ? 1 : orderItem.selectedAmount)"/>
-                <set field="quantityNotBilled" from="quantityNotBilled.subtract(orderBilledQuantity)"/>
+                <set field="units" from="lineUnits.of(orderItem)"/>
+                <set field="quantityNotBilled" from="units.quantity.subtract(orderBilledQuantity)"/>
                 <if condition="quantityNotBilled.compare(0) &lt;= 0"><continue/></if>
 
                 <set field="quantityToBill" from="quantityNotBilled.compare(invoiceQtyRemaining) &gt; 0 ? invoiceQtyRemaining : quantityNotBilled"/>
@@ -2871,15 +2877,17 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="curAssetIssuanceId" from="null"/>
                 <set field="curAssetReceiptId" from="null"/>
                 <if condition="productItemTypes.includes(invoiceItem.itemTypeEnumId)">
+                    <!-- sources, issuances and receipts are in stock units (LineUnits.js) -->
+                    <set field="stockToBill" from="units.stock(quantityToBill)"/>
                     <!-- for ShipmentItemSource set the invoiceId/invoiceItemSeqId on it -->
-                    <set field="quantityNotShipSourced" from="quantityToBill"/>
+                    <set field="quantityNotShipSourced" from="stockToBill"/>
                     <entity-find entity-name="mantle.shipment.ShipmentItemSource" list="shipmentItemSourceList">
                         <econdition field-name="orderId"/>
                         <econdition field-name="orderItemSeqId" from="orderItem.orderItemSeqId"/>
                         <order-by field-name="-quantity"/>
                     </entity-find>
                     <iterate list="shipmentItemSourceList" entry="shipmentItemSource">
-                        <if condition="!shipmentItemSource.invoiceId &amp;&amp; quantityNotShipSourced.compare(shipmentItemSource.quantity ?? 0) &gt;= 0">
+                        <if condition="!shipmentItemSource.invoiceId &amp;&amp; units.covers(quantityNotShipSourced, shipmentItemSource.quantity)">
                             <set field="shipmentItemSource.invoiceId" from="invoiceId"/>
                             <set field="shipmentItemSource.invoiceItemSeqId" from="invoiceItemSeqId"/>
                             <entity-update value-field="shipmentItemSource"/>
@@ -2898,13 +2906,13 @@ along with this software (see the LICENSE.md file). If not, see
                     </if>
 
                     <!-- lookup and fill in assetIssuanceId -->
-                    <set field="quantityNotIssuance" from="quantityToBill"/>
+                    <set field="quantityNotIssuance" from="stockToBill"/>
                     <entity-find entity-name="mantle.product.issuance.AssetIssuance" list="assetIssuanceList">
                         <econdition field-name="orderId"/>
                         <econdition field-name="orderItemSeqId" from="orderItem.orderItemSeqId"/>
                     </entity-find>
                     <iterate list="assetIssuanceList" entry="assetIssuance">
-                        <if condition="!assetIssuance.invoiceId &amp;&amp; quantityNotIssuance.compare(assetIssuance.quantity ?? 0) &gt;= 0">
+                        <if condition="!assetIssuance.invoiceId &amp;&amp; units.covers(quantityNotIssuance, assetIssuance.quantity)">
                             <set field="assetIssuance.invoiceId" from="invoiceId"/>
                             <set field="assetIssuance.invoiceItemSeqId" from="invoiceItemSeqId"/>
                             <entity-update value-field="assetIssuance"/>
@@ -2923,13 +2931,13 @@ along with this software (see the LICENSE.md file). If not, see
                     </if>
 
                     <!-- lookup and fill in assetReceiptId -->
-                    <set field="quantityNotReceipt" from="quantityToBill"/>
+                    <set field="quantityNotReceipt" from="stockToBill"/>
                     <entity-find entity-name="mantle.product.receipt.AssetReceipt" list="assetReceiptList">
                         <econdition field-name="orderId"/>
                         <econdition field-name="orderItemSeqId" from="orderItem.orderItemSeqId"/>
                     </entity-find>
                     <iterate list="assetReceiptList" entry="assetReceipt">
-                        <if condition="!assetReceipt.invoiceId &amp;&amp; quantityNotReceipt.compare(assetReceipt.quantityAccepted ?? 0) &gt;= 0">
+                        <if condition="!assetReceipt.invoiceId &amp;&amp; units.covers(quantityNotReceipt, assetReceipt.quantityAccepted)">
                             <set field="assetReceipt.invoiceId" from="invoiceId"/>
                             <set field="assetReceipt.invoiceItemSeqId" from="invoiceItemSeqId"/>
                             <entity-update value-field="assetReceipt"/>
@@ -2953,6 +2961,9 @@ along with this software (see the LICENSE.md file). If not, see
                         invoiceId:invoiceId, invoiceItemSeqId:invoiceItemSeqId, quantity:quantityToBill, amount:invoiceItem.amount,
                         shipmentId:curShipmentId, assetReceiptId:curAssetReceiptId, assetIssuanceId:curAssetIssuanceId}"/>
                 <set field="invoiceQtyRemaining" from="invoiceQtyRemaining.subtract(quantityToBill)"/>
+                <!-- the quantity of a part of a line may be rounded to its money (LineUnits.js) -->
+                <if condition="units.converted &amp;&amp; lineUnits.billsSame(invoiceQtyRemaining, 0, invoiceItem.amount, invoice.currencyUomId)">
+                    <set field="invoiceQtyRemaining" from="toDecimal(0)"/></if>
             </iterate>
 
             <if condition="invoiceQtyRemaining.isZero()"><then>
@@ -3023,8 +3034,9 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="shipment.fromPartyId != invoice.fromPartyId">
                 <return error="true" message="Shipment from party ${shipment.fromPartyId} does not match invoice from party ${invoice.fromPartyId}"/></if>
 
-            <!-- ShipmentItemSource -->
-            <set field="invoiceQtyOrig" from="toDecimal(invoiceItem.quantity != null ? invoiceItem.quantity : 1)"/>
+            <!-- ShipmentItemSource, in stock units: the invoice's quantity is in the unit of its line (LineUnits.js) -->
+            <set field="units" from="ec.resource.script('component://mr-mantle/service/mantle/order/LineUnits.js').of(invoiceItem)"/>
+            <set field="invoiceQtyOrig" from="units.stockQuantity"/>
             <set field="invoiceQtyRemaining" from="invoiceQtyOrig"/>
             <entity-find entity-name="mantle.shipment.ShipmentItemSource" list="invoiceSisList">
                 <econdition field-name="invoiceId"/>
@@ -3040,7 +3052,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <order-by field-name="-quantity"/>
                 </entity-find>
                 <iterate list="shipmentItemSourceList" entry="shipmentItemSource">
-                    <if condition="!shipmentItemSource.invoiceId &amp;&amp; invoiceQtyRemaining.compare(shipmentItemSource.quantity ?? 0) &gt;= 0">
+                    <if condition="!shipmentItemSource.invoiceId &amp;&amp; units.covers(invoiceQtyRemaining, shipmentItemSource.quantity)">
                         <set field="shipmentItemSource.invoiceId" from="invoiceId"/>
                         <set field="shipmentItemSource.invoiceItemSeqId" from="invoiceItemSeqId"/>
                         <entity-update value-field="shipmentItemSource"/>

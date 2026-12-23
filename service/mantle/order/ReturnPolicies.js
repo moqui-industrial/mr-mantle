@@ -412,9 +412,10 @@ function saveReason(p) {
 
 // ===== eligibility (F21) =====
 const shippableTypes = ["PtAsset", "PtDigitalAsset", "PtAssetUse", "PtPickAssembly"]
-// What a source order line allows now: what was shipped (issued) and invoiced, what returns not cancelled already take (drafts
-// included; exceptItem leaves out the line being changed), and what is left. A line that ships nothing (a service) counts what
-// was invoiced. Locked (forUpdate) when the caller changes a return of it, so two returns at once cannot exceed it.
+// What a source order line allows now, in stock units: what was shipped (issued) and invoiced, what returns not cancelled
+// already take (drafts included; exceptItem leaves out the line being changed), and what is left. A line that ships nothing
+// (a service) counts what was invoiced. Locked (forUpdate) when the caller changes a return of it, so two returns at once
+// cannot exceed it.
 function lineFacts(orderId, orderItemSeqId, exceptItem = null, lock = false) {
     const item = lock
         ? find("mantle.order.OrderItem", {orderId, orderItemSeqId}).forUpdate(true).one()
@@ -424,9 +425,12 @@ function lineFacts(orderId, orderItemSeqId, exceptItem = null, lock = false) {
     const shippable = !!product && shippableTypes.includes(product.productTypeEnumId)
     const issuances = rows("mantle.product.issuance.AssetIssuance", {orderId, orderItemSeqId})
     const shipped = issuances.reduce((sum, row) => sum.add(dec(row.quantity)), zero())
-    const invoiced = rows("mantle.order.OrderItemBilling", {orderId, orderItemSeqId}).reduce(
-        (sum, row) => sum.add(dec(row.quantity ?? 1)),
-        zero()
+    const units = ec.resource.script("component://mr-mantle/service/mantle/order/LineUnits.js").of(item)
+    const invoiced = units.stock(
+        rows("mantle.order.OrderItemBilling", {orderId, orderItemSeqId}).reduce(
+            (sum, row) => sum.add(dec(row.quantity ?? 1)),
+            zero()
+        )
     )
     const returned = rows(ITEM, {orderId, orderItemSeqId})
         .filter(row => row.statusId !== "ReturnCancelled")
@@ -439,7 +443,7 @@ function lineFacts(orderId, orderItemSeqId, exceptItem = null, lock = false) {
         item,
         product,
         shippable,
-        ordered: dec(item.quantity ?? 1),
+        ordered: units.converted ? units.stockQuantity : dec(item.quantity ?? 1),
         shipped,
         invoiced,
         returned,

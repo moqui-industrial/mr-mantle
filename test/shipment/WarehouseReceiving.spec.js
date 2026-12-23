@@ -336,14 +336,17 @@ feature("a PO line in dozens is received in each: Mantle counts it in stock unit
             eaches,
             closed,
             receipts: receiptsOf(shipmentId, "WHR_DOZ"),
+            asset: rows("mantle.product.asset.Asset", {acquireOrderId: orderId})[0],
             item: one("mantle.order.OrderItem", {orderId, orderItemSeqId: "01"}),
             order: one("mantle.order.OrderHeader", {orderId}),
             shipment: one("mantle.shipment.Shipment", {shipmentId}),
             dozens: call("mantle.order.OrderServices.get#OrderItemStockFactor", {orderId, orderItemSeqId: "01"})
         }
     },
-    then({expected, received, afterDozen, eaches, closed, receipts, item, order, shipment, dozens}) {
+    then({expected, received, afterDozen, eaches, closed, receipts, asset, item, order, shipment, dozens}) {
         expected == 24
+        // bought at 5.00 a dozen
+        n(asset.acquireCost) == 0.4167
         received.error == ""
         received.result.quantityAccepted == "12"
         received.result.enteredQuantityUomId == "WHR_dz"

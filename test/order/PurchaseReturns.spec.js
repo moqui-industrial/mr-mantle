@@ -68,8 +68,9 @@ function as(kind, name, p) {
         login("john.doe")
     }
 }
-// F-P8-4: an approved order of eight at 5.00, received and accepted; its order line and receipt.
-function received(quantity) {
+// F-P8-4: an approved order of eight at 5.00, received and accepted; its order line and receipt. Bought in another unit
+// (quantityUomId), its stock received is the pieces given.
+function received(quantity, {productId = product, unitAmount = 5, quantityUomId = null, pieces = quantity} = {}) {
     const order = svc("mantle.order.OrderServices.create#Order", {
         customerPartyId: org,
         vendorPartyId: supplier,
@@ -79,11 +80,13 @@ function received(quantity) {
     const item = svc("mantle.order.OrderServices.add#OrderProductQuantity", {
         orderId: order.orderId,
         orderPartSeqId: order.orderPartSeqId,
-        productId: product,
+        productId,
         quantity,
-        unitAmount: 5,
+        unitAmount,
         itemTypeEnumId: "ItemInventory"
     })
+    if (quantityUomId)
+        svc("update#mantle.order.OrderItem", {orderId: order.orderId, orderItemSeqId: item.orderItemSeqId, quantityUomId})
     svc("mantle.order.OrderServices.place#Order", {orderId: order.orderId})
     svc("mantle.order.OrderServices.approve#Order", {orderId: order.orderId})
     const shipment = svc("mantle.shipment.ShipmentServices.create#OrderPartShipment", {
@@ -93,8 +96,8 @@ function received(quantity) {
     })
     svc("mantle.shipment.ShipmentServices.receive#ShipmentProduct", {
         shipmentId: shipment.shipmentId,
-        productId: product,
-        quantityAccepted: quantity,
+        productId,
+        quantityAccepted: pieces,
         quantityRejected: 0,
         facilityId: facility
     })
@@ -134,7 +137,7 @@ function sentBack(source, quantity, response) {
     }
 }
 // The supplier's bill of one product line, taken in by AP.
-function supplierBill(quantity) {
+function supplierBill(quantity, productId = product, amount = 5) {
     const invoiceId = as("ap", "mantle.account.InvoiceServices.import#Bill", {
         organizationPartyId: org,
         supplierPartyId: supplier,
@@ -143,9 +146,9 @@ function supplierBill(quantity) {
     svc("mantle.account.InvoiceServices.create#InvoiceItem", {
         invoiceId,
         itemTypeEnumId: "ItemInventory",
-        productId: product,
+        productId,
         quantity,
-        amount: 5
+        amount
     })
     return invoiceId
 }
@@ -429,5 +432,55 @@ feature("a billed return credited and an unbilled return replaced leave their bi
         r.replacement.error == ""
         r.after.resultEnumId == "ImrMatched"
         String(r.after.sourceRows[0].supplierReturnedQuantity) == "0"
+    }
+})
+
+feature("two of three dozen received by the piece match a bill of two dozen, not of three; pieces sent back are credited in dozens", {
+    when() {
+        const pieces = prefix + "_PIECE", dozen = prefix + "_dz"
+        svc("create#mantle.product.Product", {productId: pieces, productName: "Piece", productTypeEnumId: "PtAsset",
+            assetTypeEnumId: "AstTpInventory", amountUomId: "OTH_ea"})
+        svc("create#moqui.basic.Uom", {uomId: dozen, description: "Dozen", abbreviation: "dz", uomTypeEnumId: "UT_OTHER_MEASURE"})
+        svc("create#moqui.basic.UomConversion", {uomId: dozen, toUomId: "OTH_ea", conversionFactor: 12})
+        const source = received(3, {productId: pieces, unitAmount: 60, quantityUomId: dozen, pieces: 24})
+        const tooMuch = supplierBill(3, pieces, 60)
+        const refused = as("ap", M + "evaluate#InvoiceMatch", {
+            invoiceId: tooMuch,
+            allocationList: allocations(tooMuch, source, 3)
+        })
+        const billId = supplierBill(2, pieces, 60)
+        const applied = as("ap", M + "apply#InvoiceMatch", {invoiceId: billId, allocationList: allocations(billId, source, 2)})
+        for (const statusId of ["InvoiceReceived", "InvoiceApproved"])
+            if (one("mantle.account.invoice.InvoiceAndOrganization", {invoiceId: billId, direction: "payable"}).statusId != statusId)
+                ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js").set({invoiceId: billId, direction: "payable", statusId})
+        const back = sentBack(source, 6, "RrspCredit")
+        const request = {returnId: back.returnId, lineList: [{returnItemSeqId: back.returnItemSeqId, quantity: 3}]}
+        const preview = as("ap", R + "preview#ReturnSettlement", request)
+        const settled = as("ap", R + "settle#Return", {...request, previewVersion: preview.previewVersion, operationKey: key()})
+        const replaced = as("buyer", R + "create#ReplacementOrder", {operationKey: key(), returnId: back.returnId,
+            lineList: [{returnItemSeqId: back.returnItemSeqId}]})
+        svc(M + "run#MatchReevaluation", {})
+        return {
+            refused, applied, holds: openHolds(billId), back, preview, settled, replaced,
+            credits: rows("mantle.order.return.ReturnItemBilling", {returnId: back.returnId}),
+            memo: one("mantle.account.invoice.Invoice", {invoiceId: settled.creditInvoiceIds?.[0] || "_NA_"}),
+            item: one("mantle.order.return.ReturnItem", {returnId: back.returnId, returnItemSeqId: back.returnItemSeqId}),
+            match: appliedMatch(billId)
+        }
+    },
+    then(r) {
+        r.refused.sourceRows[0].refusedReason == "QUANTITY_EXCESS"
+        r.applied.error == ""
+        r.applied.resultEnumId == "ImrMatched"
+        r.holds.length == 0
+        r.back.errors == ""
+        String(r.preview.itemRows[0].eligibleQuantity) == "6"
+        r.settled.error == ""
+        r.credits.length == 1 && toDecimal(r.credits[0].quantity).eq(0.25)
+        toDecimal(r.memo.invoiceTotal).eq(15)
+        r.replaced.error == ""
+        toDecimal(r.item.replacedQuantity).eq(3)
+        r.item.statusId == "ReturnCompleted"
+        r.match.resultEnumId == "ImrMatched"
     }
 })

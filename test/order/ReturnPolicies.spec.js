@@ -19,7 +19,9 @@ const org = prefix + "_ORG",
     customer = prefix + "_CUST",
     facility = prefix + "_WH",
     productA = "DEMO_1_1",
-    productB = "DEMO_3_1"
+    // stocked by the piece and sold by the pair
+    productB = prefix + "_PIECE",
+    pair = prefix + "_pr"
 const users = {}
 const ids = {}
 let keySeq = 0
@@ -81,14 +83,16 @@ function sale(lines) {
         customerPartyId: customer,
         facilityId: facility
     })
-    for (const [productId, quantity, unitAmount] of lines)
-        svc("mantle.order.OrderServices.add#OrderProductQuantity", {
+    for (const [productId, quantity, unitAmount, quantityUomId] of lines) {
+        const {orderItemSeqId} = svc("mantle.order.OrderServices.add#OrderProductQuantity", {
             orderId: order.orderId,
             orderPartSeqId: order.orderPartSeqId,
             productId,
             quantity,
             unitAmount
         })
+        if (quantityUomId) svc("update#mantle.order.OrderItem", {orderId: order.orderId, orderItemSeqId, quantityUomId})
+    }
     svc("mantle.order.OrderServices.place#Order", {orderId: order.orderId})
     svc("mantle.order.OrderServices.approve#Order", {orderId: order.orderId})
     svc("mantle.shipment.ShipmentServices.ship#OrderPart", {orderId: order.orderId, orderPartSeqId: order.orderPartSeqId})
@@ -123,6 +127,15 @@ spec({
         // the organization keeps Mantle's default (returnSettlementRequired N): Mantle answers an immediate item at approval
         party(customer, "Return policy customer", "Customer")
         svc("create#mantle.facility.Facility", {facilityId: facility, facilityTypeEnumId: "FcTpWarehouse", ownerPartyId: org})
+        svc("create#mantle.product.Product", {
+            productId: productB,
+            productName: "Piece",
+            productTypeEnumId: "PtAsset",
+            assetTypeEnumId: "AstTpInventory",
+            amountUomId: "OTH_ea"
+        })
+        svc("create#moqui.basic.Uom", {uomId: pair, abbreviation: "pr", uomTypeEnumId: "UT_OTHER_MEASURE"})
+        svc("create#moqui.basic.UomConversion", {uomId: pair, toUomId: "OTH_ea", conversionFactor: 2})
         for (const productId of [productA, productB])
             svc("mantle.product.AssetServices.receive#Asset", {
                 productId,
@@ -153,7 +166,7 @@ spec({
         })
         ids.orderId = sale([
             [productA, 4, 20],
-            [productB, 2, 10]
+            [productB, 1, 20, pair]
         ])
         // productB's two were unpacked and packed again: the issuance keeps the two put back beside the two sent
         const repacked = rows("mantle.product.issuance.AssetIssuance", {orderId: ids.orderId, productId: productB})[0]

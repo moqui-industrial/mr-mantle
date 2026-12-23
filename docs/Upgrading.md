@@ -4,6 +4,25 @@ The table check adds new tables and columns on start, but never changes a primar
 `docs/Run-Deploy.md`, Upgrading). A Mantle entity whose key changed needs its table rebuilt once on a database made
 before the change. A new database needs nothing.
 
+## A line sold or bought in another unit is billed in that unit (December 2026)
+
+An order line whose unit is not the product's stock unit (a box of four of a product stocked by the piece) is shipped,
+reserved and received in stock units, and now billed, matched, credited and costed in the line's unit: two boxes at 5.00 are
+billed 10.00, where the shipment's invoice billed eight at 5.00. A line in the stock unit, or in a unit with no
+`UomConversion` to it, changes nothing.
+
+Records made before are not changed. In a database with such lines (`OrderItem.quantityUomId` set and not the product's
+`amountUomId`, with a conversion between them):
+
+- **An invoice made from a shipment** has the stock quantity at the line's price. Credit or cancel it and bill the shipment
+  again before anything is returned: its order line counts as billed beyond what was ordered, a later shipment bills
+  nothing, and a return is credited at the price of the boxes that came back, not at what was billed.
+- **An asset received on such a purchase line** has the price of the line's unit as its cost for each stock unit.
+  `mantle.ledger.AssetBookServices.repair#AcquireCost` rewrites it and posts its movements again, in open periods.
+- **A reservation of an approved order** is for the line's quantity, not its stock quantity:
+  `mantle.product.AssetServices.reserve#AssetForOrderItem` with `resetReservations` reserves the line again.
+- **A credit of a return** has the stock quantity at the line's price, and counts as more than was returned.
+
 ## The test carrier answers nothing on a production instance (December 2026)
 
 On an instance whose `instance@purpose` is `production` the test carrier (`TEST_SHIPPING`,
