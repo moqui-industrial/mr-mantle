@@ -1,8 +1,9 @@
 // What a user under a filtered grant (MANTLE_USER_ORG; write-filters at refuse) does with records that rightly name no
 // organization of theirs, or a sister company's, once the service has answered for the record: a support request filed by one
 // outside the support team becomes a case of the team's queue; a file goes on a request of no organization, on a shared
-// contact and on a message; a sister company's order is packed at our facility, and part of its stock is moved within it; a
-// member of a sister company's project asks for a milestone's approval, which its manager gives, and records a requirement.
+// contact and on a message, is taken off with its comment, and goes on a sister company's asset at our facility; a sister
+// company's order is packed at our facility, and part of its stock is moved within it; a member of a sister company's project
+// asks for a milestone's approval, which its manager gives, and records a requirement.
 // Each service is granted by name, with the filters, as an application's screens grant it. Standalone: spec-local
 // organizations, users, facility, product and project. Run: ./moq test mr-mantle --spec FilteredGrantWrites
 const org = "FGW_ORG",
@@ -10,6 +11,7 @@ const org = "FGW_ORG",
     customer = "FGW_CUST",
     contact = "FGW_CONTACT",
     facilityId = "FGW_FAC",
+    sharedFacilityId = "FGW_SHARED",
     productId = "FGW_PART",
     project = "FGWP",
     since = "2000-01-01T00:00:00Z"
@@ -89,8 +91,12 @@ spec({
                 REQUESTS + "create#Request",
                 REQUESTS + "create#RequestContent",
                 REQUESTS + "update#RequestContent",
+                REQUESTS + "add#RequestComment",
+                REQUESTS + "delete#RequestComment",
                 "mantle.party.PartyServices.create#PartyContent",
                 COMMS + "create#CommunicationEventContent",
+                "mantle.product.AssetRecordServices.create#AssetContent",
+                "mantle.product.EquipmentServices.create#AssetMaintenanceContent",
                 MOVE,
                 PROJECTS + "request#MilestoneApproval",
                 STORE_REQUIREMENT
@@ -104,6 +110,19 @@ spec({
             [SHIPMENTS + "create#OrderPartShipment", SHIPMENTS + "create#ShipmentPackage"],
             [org, sister]
         )
+        call("create#mantle.facility.Facility", {
+            facilityId: sharedFacilityId,
+            facilityName: "Filtered Writes Shared Warehouse",
+            facilityTypeEnumId: "FcTpWarehouse",
+            ownerPartyId: org
+        })
+        call("create#mantle.product.Product", {
+            productId,
+            productName: "Filtered Writes Part",
+            productTypeEnumId: "PtAsset",
+            assetTypeEnumId: "AstTpInventory",
+            amountUomId: "OTH_ea"
+        })
     },
     setup() {
         login("john.doe")
@@ -193,6 +212,66 @@ feature("a file goes on a request of no organization, on a shared contact and on
     }
 })
 
+feature("a comment is deleted with its file by the one who wrote it", {
+    when() {
+        const {requestId} = as("FGW_WORKER", REQUESTS + "create#Request", {
+            requestName: "A lamp for the meeting room",
+            statusId: "ReqSubmitted",
+            filedByPartyId: "FGW_WORKER"
+        })
+        const {communicationEventId} = as("FGW_WORKER", REQUESTS + "add#RequestComment", {requestId, body: "This one, as pictured"})
+        as("FGW_WORKER", COMMS + "create#CommunicationEventContent", {
+            communicationEventId,
+            contentFile: uploadedFile("lamp.txt", "the lamp")
+        })
+        const before = files(communicationEventId).length
+        as("FGW_WORKER", REQUESTS + "delete#RequestComment", {requestId, communicationEventId})
+        return {
+            before,
+            after: files(communicationEventId).length,
+            comment: one("mantle.party.communication.CommunicationEvent", {communicationEventId})
+        }
+    },
+    then({before, after, comment}) {
+        before == 1 && after == 0
+        comment == null || comment.statusId == "CeCancelled"
+    }
+})
+
+feature("a photograph goes on a sister company's asset at our facility and on its maintenance record", {
+    when() {
+        const {assetId} = call("create#mantle.product.asset.Asset", {
+            assetTypeEnumId: "AstTpEquipment",
+            assetName: "The sister's press",
+            facilityId: sharedFacilityId,
+            ownerPartyId: sister,
+            statusId: "AstInUse"
+        })
+        const {assetMaintenanceId} = call("create#mantle.product.maintenance.AssetMaintenance", {
+            assetId,
+            statusId: "AsMntInProcess",
+            description: "Yearly service"
+        })
+        as("FGW_WORKER", "mantle.product.AssetRecordServices.create#AssetContent", {
+            assetId,
+            contentFile: uploadedFile("press.txt", "the press")
+        })
+        as("FGW_WORKER", "mantle.product.EquipmentServices.create#AssetMaintenanceContent", {
+            assetMaintenanceId,
+            contentFile: uploadedFile("report.txt", "all in order")
+        })
+        const of = (recordEntityName, recordId) => rows("mantle.record.RecordContent", {recordEntityName, recordId})
+        return {
+            onAsset: of("mantle.product.asset.Asset", assetId),
+            onMaintenance: of("mantle.product.maintenance.AssetMaintenance", assetMaintenanceId)
+        }
+    },
+    then({onAsset, onMaintenance}) {
+        onAsset.length == 1 && onAsset[0].organizationPartyId == sister
+        onMaintenance.length == 1
+    }
+})
+
 feature("a sister company's order is packed at our facility, and part of its stock is moved within it", {
     when() {
         call("create#mantle.facility.Facility", {
@@ -207,13 +286,6 @@ feature("a sister company's order is packed at our facility, and part of its sto
                 locationSeqId,
                 locationTypeEnumId: locationSeqId === "PICK1" ? "FltPick" : "FltBulk"
             })
-        call("create#mantle.product.Product", {
-            productId,
-            productName: "Filtered Writes Part",
-            productTypeEnumId: "PtAsset",
-            assetTypeEnumId: "AstTpInventory",
-            amountUomId: "OTH_ea"
-        })
         const {assetId} = call("mantle.product.AssetServices.receive#Asset", {
             productId,
             quantity: 10,

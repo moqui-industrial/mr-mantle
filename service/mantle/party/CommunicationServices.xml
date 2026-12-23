@@ -4459,12 +4459,12 @@ along with this software (see the LICENSE.md file). If not, see
             }
             // the attachments: a file of the event's own content folder goes with its row (save#CommunicationEventContentFile)
             const folder = `/CommunicationEvent/${communicationEventId}/`
-            for (const content of ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')
-                    .find('mantle.party.communication.CommunicationEvent', communicationEventId, true).forUpdate(true).list()) {
+            const files = ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')
+            for (const content of files.find(COMM_EVENT, communicationEventId, true).forUpdate(true).list()) {
                 const location = content.contentLocation ? String(content.contentLocation) : null
                 if (content.isImmutable === 'Y' || content.contentUseId || content.importedEvidenceStatus)
                     throw new Error('CONTENT_RETAINED: This message has retained evidence')
-                content.delete()
+                files.remove(content)
                 const roots = ['dbresource://mantle/content', ec.factory.getConfValue('mantle@content-root'), ec.factory.getConfValue('mantle@content-large-root')]
                 const name = location?.split('/').pop()
                 if (!name || name === '.' || name === '..' || /[%?#\\]/.test(name) ||
