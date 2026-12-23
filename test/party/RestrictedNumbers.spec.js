@@ -94,23 +94,45 @@ feature("a tax registration's number, tax account numbers and a door code are ci
     }
 })
 
-feature("a change of an address keeps its door code, and a save of the same address makes no new one", {
-    when() {
-        const saved = values =>
-            call(contacts + "update#PartyPostalAddress", {partyId: PARTY, contactMechPurposeId: "PostalPrimary", ...values})
-                .contactMechId
-        const same = saved({contactMechId, address1: "1 Gate Rd", accessCode: CODE})
-        const moved = saved({contactMechId, address1: "3 Gate Rd"})
-        const before = contactMechId
-        contactMechId = moved
-        return {before, same, moved, code: address(moved).accessCode}
-    },
-    then({before, same, moved, code}) {
-        same == before
-        moved != before
-        code == CODE
+// A door code belongs to a place, and whoever changes the address is not shown it: it stays with the place, and goes when the
+// address becomes another one.
+feature(
+    "a door code stays with the same place, goes with another street, city or postal code, and is replaced or cleared unseen",
+    {
+        when() {
+            const before = contactMechId
+            const save = values => {
+                contactMechId = call(contacts + "update#PartyPostalAddress", {
+                    partyId: PARTY,
+                    contactMechPurposeId: "PostalPrimary",
+                    contactMechId,
+                    ...values
+                }).contactMechId
+                return address(contactMechId).accessCode
+            }
+            const same = [save({address1: "1 Gate Rd", accessCode: CODE}), contactMechId == before]
+            const kept = [
+                save({address2: "Dock 2", accessCode: ""}),
+                save({address1: "1 GATE RD.", postalCode: "84057-1234", accessCode: null})
+            ]
+            const moves = [{address1: "3 Gate Rd"}, {city: "Provo"}, {postalCode: "84604"}].map(change => {
+                save({accessCode: CODE})
+                return save(change)
+            })
+            const replaced = save({address1: "3 Gate Road", city: "Orem", postalCode: "84057", accessCode: "NEW-1"})
+            const cleared = save({clearAccessCode: true})
+            save({address1: "3 Gate Rd", accessCode: CODE})
+            return {same, kept, moves, replaced, cleared}
+        },
+        then({same, kept, moves, replaced, cleared}) {
+            same == [CODE, true]
+            kept == [CODE, CODE]
+            moves == [null, null, null]
+            replaced == "NEW-1"
+            cleared == null
+        }
     }
-})
+)
 
 feature("a read of an address leaves its door code out, from a service, service REST and a list of the same address", {
     when() {
@@ -127,6 +149,22 @@ feature("a read of an address leaves its door code out, from a service, service 
             facilityId,
             postalContactMechPurposeId: "PostalPrimary"
         })
+        // a facility's address, by the same rule
+        const edit = values => {
+            call("mantle.facility.FacilityServices.update#Facility", {facilityId, address1: "3 Gate Rd", ...values})
+            const link = ec.entity
+                .find("mantle.facility.FacilityContactMech")
+                .condition({facilityId})
+                .conditionDate("fromDate", "thruDate", null)
+                .one()
+            return address(link.contactMechId).accessCode
+        }
+        const facilityCodes = [
+            edit({address2: "Dock 3"}),
+            edit({address1: "9 Yard Ln"}),
+            edit({address1: "9 Yard Ln", accessCode: "YARD-1"}),
+            edit({address1: "9 Yard Ln", clearAccessCode: true})
+        ]
         const duplicates = call("mantle.party.DuplicateServices.find#PostalAddresses", {toPartyId: PARTY, address1: "3 Gate Rd"})
         const rest = path =>
             screenTest("rest").render(
@@ -142,10 +180,12 @@ feature("a read of an address leaves its door code out, from a service, service 
                 duplicates.postalAddressList[0]
             ].map(row => [row.address1, row.accessCode ?? null]),
             rest: [rest("info"), rest("infoList"), rest("postalAddresses")],
-            stored: address(contactMechId).accessCode
+            stored: address(contactMechId).accessCode,
+            facilityCodes
         }
     },
-    then({read, rest, stored}) {
+    then({read, rest, stored, facilityCodes}) {
+        facilityCodes == [CODE, null, "YARD-1", null]
         read == Array(4).fill(["3 Gate Rd", null])
         rest.every(output => output.includes("3 Gate Rd") && !output.includes(CODE))
         stored == CODE

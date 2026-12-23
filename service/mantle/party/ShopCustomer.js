@@ -603,7 +603,8 @@ function storeAddress(p) {
         city: field("city"),
         postalCode: field("postalCode"),
         countryGeoId: field("countryGeoId") || "USA",
-        stateProvinceGeoId: field("stateProvinceGeoId") || null
+        stateProvinceGeoId: field("stateProvinceGeoId") || null,
+        accessCode: field("accessCode") || null
     }
     for (const [name, label, max] of [
         ["address1", "street address", 255],
@@ -611,6 +612,7 @@ function storeAddress(p) {
         ["postalCode", "postal code", 60]
     ])
         if (!values[name] || values[name].length > max) invalid(name, "Enter the " + label)
+    if (values.accessCode?.length > 60) invalid("accessCode", "Enter a door or gate code of at most 60 characters")
     const country = one("moqui.basic.Geo", {geoId: values.countryGeoId})
     if (!country || country.geoTypeEnumId !== "GEOT_COUNTRY") invalid("countryGeoId", "Choose a country")
     if (values.stateProvinceGeoId && !lib.regionOfCountry(values.stateProvinceGeoId, values.countryGeoId))
@@ -629,6 +631,7 @@ function storeAddress(p) {
         if (!first) notAvailable()
         contactMechId = call("mantle.party.ContactServices.update#PartyPostalAddress", {
             ...values,
+            clearAccessCode: field("clearAccessCode") === "true",
             partyId,
             partyContactMechId: first.partyContactMechId,
             contactMechId: first.contactMechId,

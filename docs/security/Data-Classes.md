@@ -39,7 +39,7 @@ a shared calendar's password (`CalendarShare.passwordHash`), a registration's cr
 | The rows of `EmploymentLeave` and `LeaveRequest` | Leave and its reason, which can tell of health | Not encrypted | By the caller's People scope |
 | The rows of `PeopleCase`, `PerformanceReview`, `PerformanceNote` and `UnemploymentClaim` | Confidential cases, reviews and claims about a worker | Not encrypted | A case, who holds `PEOPLE_CASE_HANDLE` for the employer; a review, the people in it and `PEOPLE_DEVELOP_VIEW`; a note, its author |
 | `Person.birthDate`, `Person.gender`, `Person.maritalStatusEnumId`, `Person.residenceStatusEnumId` | About a person | Not encrypted | As the person's record |
-| `PostalAddress.accessCode` | A door or gate code | Encrypted, and kept from AI | Who ships to the address, with the shipment; every other read of the address leaves it out |
+| `PostalAddress.accessCode` | A door or gate code | Encrypted, and kept from AI | Who ships to the address, with the shipment; every other read of the address leaves it out. Who may change the address sets, replaces or removes it unseen, and a new street, city or postal code removes it |
 | `PostalAddress.directions` | The way to a home | Not encrypted | As the address |
 | The rows of `PartyGeoPoint` | Where a person lives or is | Not encrypted | As the person's record |
 | `CommunicationEvent.subject`, `CommunicationEvent.body`, `CommunicationEvent.note`; `Request.description`; `ForumHeldMail.body`; forum posts that not everyone may read, with their `ForumPostRevision` rows | The content of messages: mail, notes, cases, private conversations | Not encrypted | The people it was sent to or shared with, by the service that owns it |

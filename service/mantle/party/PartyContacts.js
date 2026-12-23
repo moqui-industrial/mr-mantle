@@ -197,6 +197,26 @@ function withoutAccessCode(address) {
     return address
 }
 
+// The door or gate code of an address as an edit leaves it (update#PartyPostalAddress, update#FacilityPostalAddress): a new one when it is
+// given, none when it is asked to be cleared, else the one it has, which the one who edits is not shown. That one stays only while
+// the address is the same place: at another street, city or postal code it would tell the code of the old door to whoever delivers
+// to the new one. A carrier's correction, of case, spaces and punctuation or a longer postal code, leaves the place the same.
+const placeText = value =>
+    String(value ?? "")
+        .toLowerCase()
+        .replace(/[\s.,#-]/g, "")
+function samePlace(a, b) {
+    if (["address1", "city"].some(field => placeText(a[field]) !== placeText(b[field]))) return false
+    const [shorter, longer] = [placeText(a.postalCode), placeText(b.postalCode)].sort((x, y) => x.length - y.length)
+    return shorter === longer || (shorter.length >= 5 && longer.startsWith(shorter))
+}
+function doorCode(changed, original, p) {
+    const code = String(p.accessCode ?? "").trim()
+    if (code) return code
+    const clear = [true, "true", "Y"].includes(p.clearAccessCode)
+    return clear || !samePlace(changed, original) ? null : original.accessCode
+}
+
 // The state or province of an address that is saved is one of its country (EntityLib.js regionOfCountry), for whoever saves it: a page,
 // an import, service REST or an agent. An address without either is taken.
 function checkRegion({stateProvinceGeoId, countryGeoId}) {
@@ -208,4 +228,4 @@ function checkRegion({stateProvinceGeoId, countryGeoId}) {
     )
 }
 
-;({withoutAccessCode, checkRegion, guard, lock, contactOf, store, expire, restore, resolve, current, replace})
+;({withoutAccessCode, doorCode, checkRegion, guard, lock, contactOf, store, expire, restore, resolve, current, replace})
