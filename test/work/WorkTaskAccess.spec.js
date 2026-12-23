@@ -1417,7 +1417,7 @@ feature(
                 }).workEffortId,
                 own: call(create + "SimpleTask", {workEffortName: "Assigned to Pat", assignToPartyId: parties.Pat}).workEffortId,
                 forMia: call(create + "Task", {workEffortName: "Mia's own", ownerPartyId: parties.Mia}).workEffortId
-            }), "moqui1!!")
+            }), "Lantern-quartz-41!")
             login("john.doe")
             const items = ec.entity.find("mantle.work.effort.WorkEffort").condition("rootWorkEffortId", "WTACP").list()
             return {pat, items: Array.from(items, row => row.workEffortName), copy: we("WTACP"), own: we(pat.own), forMia: we(pat.forMia)}

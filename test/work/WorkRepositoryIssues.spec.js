@@ -165,7 +165,7 @@ feature("one who writes to a repository files in each of its linked projects, by
         grants.services("RIQ_FILERS", [`${GIT}.create#RepositoryIssue`], ["MANTLE_USER_ORG", "MANTLE_PROJECT_STAFF"])
         try {
             return grants.granted("riq.member", () => call(`${GIT}.create#RepositoryIssue`, {repositoryId, workEffortName: "Filed in the second",
-                rootWorkEffortId: "RIQB"}), "moqui1!!")
+                rootWorkEffortId: "RIQB"}), "Lantern-quartz-41!")
         } finally {
             login("john.doe")
         }
