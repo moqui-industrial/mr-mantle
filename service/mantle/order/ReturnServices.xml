@@ -505,6 +505,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="productId" from="orderItem.productId"/>
             <if condition="!description"><set field="description" from="orderItem.itemDescription"/></if>
             <service-call name="create#mantle.order.return.ReturnItem" in-map="context" out-map="context"/>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js').noteLineAuthor(returnId)</script>
 
             <!-- =========== from here down handling of child items, skip for replace response since no refund/credit/etc -->
             <if condition="returnResponseEnumId == 'RrspReplace'"><return/></if>
@@ -1345,6 +1346,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- cancel this item -->
             <service-call name="update#mantle.order.return.ReturnItem" out-map="context"
                     in-map="{returnId:returnId, returnItemSeqId:returnItemSeqId, statusId:statusId}"/>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js').noteLineAuthor(returnId)</script>
         </actions>
     </service>
 
@@ -1415,6 +1417,7 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
 
             <service-call name="update#mantle.order.return.ReturnItem" in-map="context"/>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js').noteLineAuthor(returnId)</script>
         </actions>
     </service>
     <service verb="delete" noun="ReturnItem">
@@ -1446,6 +1449,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- delete the item -->
             <service-call name="delete#mantle.order.return.ReturnItem" in-map="{returnId:returnId, returnItemSeqId:returnItemSeqId}"/>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js').noteLineAuthor(returnId)</script>
         </actions>
     </service>
 
