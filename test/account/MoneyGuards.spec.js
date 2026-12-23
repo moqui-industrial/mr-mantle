@@ -10,6 +10,7 @@
 // The legacy invoice edits (update#Invoice, create#, update# and delete#InvoiceItem) check the side's permission and organization and refuse a
 // posted invoice to a person; a call with no user is not refused by the posting check. A line's split (create#, update# and
 // delete#InvoiceItemDetail) is a clerk's of the organization, on a draft. A settlement's effective date in a closed period is refused (preview#Settlement).
+// A stored-value account's movements are the finance clerk's of the organization.
 // Run: ./moq test mr-mantle --spec MoneyGuards
 const settle = () => ec.resource.script("component://mr-mantle/test/account/AccountingSettlementFixtures.js")
 const I = "mantle.account.InvoiceServices."
@@ -527,6 +528,33 @@ feature("a clerk of the invoice's side reverses its draft: the parties swapped, 
         before.statusId == "InvoiceInProcess" && after.statusId == "InvoiceIncoming"
         after.fromPartyId == before.toPartyId && after.toPartyId == before.fromPartyId
         amountsAfter.join() == amountsBefore.map(amount => -amount).join()
+    }
+})
+
+feature("a clerk with payment edit moves the balance of the organization's stored-value account, and a reader of payments does not", {
+    when() {
+        const F = "mantle.account.FinancialAccountServices."
+        const {finAccountId} = settle().call(F + "create#FinancialAccount", {
+            finAccountTypeId: "CustomerCredit",
+            finAccountName: "Spec store credit",
+            organizationPartyId: f.org,
+            ownerPartyId: f.customer,
+            currencyUomId: "USD"
+        })
+        login(clerk)
+        settle().call(F + "deposit#FinancialAccount", {finAccountId, amount: "50"})
+        settle().call(F + "withdraw#FinancialAccount", {finAccountId, amount: "15"})
+        settle().call(F + "adjust#FinancialAccount", {finAccountId, amount: "5", comments: "Goodwill"})
+        const {finAccountAuthId} = settle().call(F + "authorize#FinancialAccount", {finAccountId, amount: "10"})
+        settle().call(F + "expire#FinancialAccountAuth", {finAccountAuthId})
+        login(reader)
+        const byReader = settle().rejected(F + "adjust#FinancialAccount", {finAccountId, amount: "5"})
+        login("john.doe")
+        return {byReader, account: settle().lib.one("mantle.account.financial.FinancialAccount", {finAccountId})}
+    },
+    then({byReader, account}) {
+        toDecimal(account.actualBalance).toNumber() == 40
+        byReader.includes("PERMISSION_DENIED")
     }
 })
 

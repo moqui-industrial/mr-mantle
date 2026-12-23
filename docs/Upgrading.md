@@ -408,3 +408,9 @@ its `invoiceItemDetailId`.
 
 `capture#`, `release#` and `refund#SinglePayment` need `PAYMENT_EDIT` in the payment's organization, or for an order's payment the
 order's edit permission, as `authorize#SinglePayment` does.
+
+A person's or a REST client's own call of these older services needs a permission too:
+
+- the movements and holds of a stored-value account (`FinancialAccountServices` `adjust#`, `deposit#`, `withdraw#`, `transfer#`,
+  `disburse#`, `replenish#`, `authorize#`, `reverse#FinancialAccountTrans`, `expire#FinancialAccountAuth`): `PAYMENT_EDIT` and
+  `PAYMENT_VIEW` in the account's organization.
