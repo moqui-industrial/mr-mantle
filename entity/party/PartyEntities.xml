@@ -1114,7 +1114,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- hemp: mr-mantle:data-statement/Party#dzl4a -->
     <entity entity-name="Organization" package="mantle.party">
         <field name="partyId" type="id" is-pk="true"/>
-        <field name="organizationName" type="text-medium"/>
+        <field name="organizationName" type="text-medium" enable-audit-log="update"/>
         <field name="officeSiteName" type="text-medium"/>
         <field name="annualRevenue" type="currency-amount"/>
         <field name="numEmployees" type="number-integer"/>
@@ -1128,7 +1128,7 @@ along with this software (see the LICENSE.md file). If not, see
     <entity entity-name="Person" package="mantle.party">
         <field name="partyId" type="id" is-pk="true"/>
         <field name="salutation" type="text-medium"/>
-        <field name="firstName" type="text-medium"/>
+        <field name="firstName" type="text-medium" enable-audit-log="update"/>
         <field name="middleName" type="text-medium"/>
         <field name="lastName" type="text-medium" enable-audit-log="update"/>
         <field name="personalTitle" type="text-medium"/>

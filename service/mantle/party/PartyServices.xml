@@ -1316,7 +1316,8 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="update" noun="PartyDetail">
         <description>The descriptive fields of a party, its person or its organization. A person's call needs the right to change
-            the party, as its contact information (PartyNotes.js requirePartyEdit), and changes neither whose personal contact
+            the party, as its contact information (PartyNotes.js requirePartyEdit), or for a shared customer or supplier that is
+            nothing else the edit permission of its roles, and changes neither whose personal contact
             it is, its owner organization, its kind, whether it is hidden, what it was merged into nor its gateway id
             (PARTY_FIELD_RESTRICTED; PartyDetails.js says which service does), nor an employee's birth date or gender, unless
             the caller is shown them.</description>
