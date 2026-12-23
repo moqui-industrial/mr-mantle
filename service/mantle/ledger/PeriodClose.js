@@ -570,14 +570,18 @@ function checklistRows(c) {
     return out
 }
 // Whether the server that has a run's close is gone, by the rule the framework takes a job's lock over with: this server
-// started again after the run did, or another member of the cluster has no heartbeat for three minutes (or no row).
-const SILENT_MILLIS = 3 * 60000
+// started again after the run did, or another member of the cluster is not live. That is the framework's own answer (three
+// times service-facade@scheduled-job-check-time without a heartbeat, by the database's clock): get#LocalCluster has it from
+// the function the job lock asks, for the members of this server's own cluster, on any server.
 function serverGone(run) {
-    if (!run.serverInstanceId) return false
-    if (run.serverInstanceId === ec.factory.getInstanceId())
+    const instanceId = run.serverInstanceId
+    if (!instanceId) return false
+    if (instanceId === ec.factory.getInstanceId())
         return ms(run.startedDate || run.closedDate) < ms(ec.factory.getStatusMap(false).Runtime.Start)
-    const heartbeat = one("moqui.server.ClusterMember", {instanceId: run.serverInstanceId})?.heartbeat
-    return !heartbeat || ms(heartbeat) < Date.now() - SILENT_MILLIS
+    const members = Array.from(call("org.moqui.edge.EdgeServices.get#LocalCluster").memberList || [])
+    const member = members.find(row => row.instanceId === instanceId)
+    // the list may leave a member out (when it could not be read): gone is only one without a row
+    return member ? !member.live : !one("moqui.server.ClusterMember", {instanceId})
 }
 // A close in the background is lost with its server. What one member cannot see is that another one started again (it does see
 // it, and ends the run, end#LostCloses); a run that has said nothing for an hour is lost in any case: a period's close may take
@@ -814,6 +818,7 @@ function close(p) {
             for (const org of c.organizations) carryForward(innerScope, org, snapshot(innerScope, org).endings)
         }
     const own = summaries[s.organizationPartyId]
+    if (p.yearCloseRunId) countInYear(p.yearCloseRunId, c.period)
     call("update#mantle.ledger.transaction.AccountingCloseRun", {
         accountingCloseRunId: run.accountingCloseRunId,
         statusId: "CrnClosed",
@@ -830,14 +835,30 @@ function close(p) {
     return answer
 }
 
-// The run start#PeriodClose keeps of the close it asked for, given back to close by run#PeriodClose: of this period, still
-// requested, and asked for by this user.
+// The run of a close in the background, while it is still this server's to work for: requested, by this user, and not ended as
+// lost (endLost) nor taken over by another server meanwhile. Its row stays locked to the end of the caller's transaction, so
+// what that transaction does is done before the run can end.
+const isOurs = run =>
+    run?.statusId === "CrnRequested" && run.closedByUserId === ec.user.userId && run.serverInstanceId === ec.factory.getInstanceId()
+function heldRun(accountingCloseRunId) {
+    const run = find(RUN, {accountingCloseRunId}).forUpdate(true).one()
+    if (!isOurs(run)) runUnavailable()
+    return run
+}
+const runUnavailable = () => denied("RUN_UNAVAILABLE", "This close was not asked for, or has ended")
+// The run start#PeriodClose keeps of the close it asked for, given back to close by run#PeriodClose: of this period.
 function requestedRun(p, c) {
     if (!p.closeRunId) return null
-    const run = find(RUN, {accountingCloseRunId: p.closeRunId}).forUpdate(true).one()
-    if (run?.statusId !== "CrnRequested" || run.timePeriodId !== c.period.timePeriodId || run.closedByUserId !== ec.user.userId)
-        denied("RUN_UNAVAILABLE", "This close was not asked for, or has ended")
+    const run = heldRun(p.closeRunId)
+    if (run.timePeriodId !== c.period.timePeriodId) runUnavailable()
     return {accountingCloseRunId: run.accountingCloseRunId}
+}
+// A period that is closed for its year's run closes only while that run goes on, and is counted in it, both in the period's own
+// transaction: a year told as lost closes no further period, and it says how many it had closed.
+function countInYear(yearCloseRunId, period) {
+    const run = heldRun(yearCloseRunId)
+    if (run.wholeYear !== "Y" || !periodsAround(period).some(row => row.timePeriodId === run.timePeriodId)) runUnavailable()
+    call("update#" + RUN, {accountingCloseRunId: yearCloseRunId, closedPeriodCount: (run.closedPeriodCount || 0) + 1})
 }
 
 // The periods a period is in, by parent period, the nearest first; and those within one, each with its depth
@@ -969,15 +990,20 @@ function runRequested(p) {
         ec.message.clearErrors()
         ec.message.popErrors()
     }
-    if (failure)
-        ec.transaction.runRequireNew(null, "Error keeping how the close ended", () =>
-            call("update#" + RUN, {
-                accountingCloseRunId: run.accountingCloseRunId,
-                statusId: "CrnFailed",
-                failureMessage: failure.slice(0, 4000)
-            })
-        )
-    return {closed: tellEnd(run, !failure)}
+    if (!failure) return {closed: tellEnd(run, true)}
+    const kept = ec.transaction.runRequireNew(null, "Error keeping how the close ended", () => {
+        if (!isOurs(find(RUN, {accountingCloseRunId: run.accountingCloseRunId}).forUpdate(true).one())) return false
+        call("update#" + RUN, {
+            accountingCloseRunId: run.accountingCloseRunId,
+            statusId: "CrnFailed",
+            failureMessage: failure.slice(0, 4000)
+        })
+        return true
+    })
+    if (kept) return {closed: tellEnd(run, false)}
+    // ended as lost meanwhile: the run says so, and the user was told then
+    ec.logger.warn("Close " + run.accountingCloseRunId + " of " + run.timePeriodId + " stopped here, as it had ended: " + failure)
+    return {closed: one(PERIOD, {timePeriodId: run.timePeriodId})?.isClosed === "Y"}
 }
 // Tells who asked for a close how it ended. A period that another close closed meanwhile (its year's) is closed, whatever
 // became of this one.
@@ -1007,10 +1033,15 @@ function endLost(accountingCloseRunId) {
     const run = ec.transaction.runRequireNew(null, "Error ending a lost close", () => {
         const found = find(RUN, {accountingCloseRunId}).forUpdate(true).one()
         if (found?.statusId !== "CrnRequested" || isRunning(found)) return null
+        const closedBefore = found.closedPeriodCount || 0
         call("update#" + RUN, {
             accountingCloseRunId,
             statusId: "CrnFailed",
-            failureMessage: "The server stopped before the close ended. What it had not finished was not kept: close the period again."
+            failureMessage:
+                "The server stopped before the close ended. " +
+                (found.wholeYear === "Y"
+                    ? "Periods of the year closed before that, which stay closed: " + closedBefore + ". Close the year again for the rest."
+                    : "What it had not finished was not kept: close the period again.")
         })
         return map(found)
     })
@@ -1090,12 +1121,20 @@ function closeYear(p) {
             changeReason: reason,
             netIncomeGlAccountId: period.timePeriodId === c.period.timePeriodId ? p.netIncomeGlAccountId || null : null,
             operationKey: p.operationKey ? "yc:" + lib.hash([p.operationKey, period.timePeriodId]).slice(0, 37) : null,
-            closeRunId: (period.timePeriodId === c.period.timePeriodId && p.closeRunId) || null
+            closeRunId: (period.timePeriodId === c.period.timePeriodId && p.closeRunId) || null,
+            yearCloseRunId: (period.timePeriodId !== c.period.timePeriodId && p.closeRunId) || null
         }
         let refusal = null,
             out = null
         ec.message.pushErrors()
         try {
+            // a year in the background goes on only while its run does (the period asks again as it commits), and says how far it is,
+            // which also says that it is not lost
+            if (p.closeRunId)
+                ec.transaction.runRequireNew(null, "Error counting the closed periods", () => {
+                    heldRun(p.closeRunId)
+                    call("update#" + RUN, {accountingCloseRunId: p.closeRunId, closedPeriodCount: results.length})
+                })
             out = ec.service
                 .sync()
                 .name("mantle.ledger.CloseServices.close#Period")
@@ -1121,11 +1160,6 @@ function closeYear(p) {
             message: refusal || ""
         })
         if (refusal) break
-        // a year in the background says how far it is, which also says that it is not lost
-        if (p.closeRunId && period.timePeriodId !== c.period.timePeriodId)
-            ec.transaction.runRequireNew(null, "Error counting the closed periods", () =>
-                call("update#" + RUN, {accountingCloseRunId: p.closeRunId, closedPeriodCount: results.length})
-            )
     }
     const closedCount = results.filter(row => row.closed).length
     const refused = results.find(row => !row.closed) || null

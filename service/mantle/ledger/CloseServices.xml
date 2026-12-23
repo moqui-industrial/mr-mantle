@@ -221,6 +221,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="operationKey"/>
             <parameter name="closeRunId"><description>The requested run of this close (start#PeriodClose), from
                 run#PeriodClose</description></parameter>
+            <parameter name="yearCloseRunId"><description>The requested run of the year this period is closed for, from
+                close#Year: the period closes only while that run is requested and this server's, and is counted in it, in
+                the period's own transaction (else RUN_UNAVAILABLE)</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="closeRunId"/>
@@ -253,7 +256,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="netIncomeGlAccountId"/>
             <parameter name="operationKey"/>
             <parameter name="closeRunId"><description>The requested run of the year's close (start#PeriodClose), from
-                run#PeriodClose: it counts the periods closed so far</description></parameter>
+                run#PeriodClose: it counts the periods closed so far, and once it has ended (as lost with its server) no
+                further period closes</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="results" type="List"><description>Each period tried, in order: timePeriodId, periodName,

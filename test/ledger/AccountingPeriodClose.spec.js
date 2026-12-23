@@ -749,6 +749,8 @@ feature("a close is lost at once with its server, ends as failed and is told; on
         const member = (instanceId, heartbeat) => call("create#moqui.server.ClusterMember", {instanceId, heartbeat})
         member("P11_LIVE", now)
         member("P11_SILENT", now - 10 * 60000)
+        // no member writes one ahead of the database's clock: not live by the framework's rule (SEC-CLU-89)
+        member("P11_AHEAD", now + 10 * 60000)
         const own = ec.factory.getInstanceId()
         const started = Number(ec.factory.getStatusMap(false).Runtime.Start)
         const ask = (month, serverInstanceId, startedDate) => {
@@ -767,7 +769,8 @@ feature("a close is lost at once with its server, ends as failed and is told; on
             silent: ask(2, "P11_SILENT", now),
             gone: ask(3, "P11_NONE", now),
             here: ask(4, own, now),
-            live: ask(5, "P11_LIVE", now)
+            live: ask(5, "P11_LIVE", now),
+            ahead: ask(6, "P11_AHEAD", now)
         }
         const each = fn => Object.fromEntries(Object.entries(asked).map(([name, one]) => [name, fn(one)]))
         const capture = ec.factory.getTool("NotificationCapture")
@@ -782,7 +785,11 @@ feature("a close is lost at once with its server, ends as failed and is told; on
             const refused = asUser(closer, () =>
                 rejected(close + "start#PeriodClose", {organizationPartyId: g.org, timePeriodId: asked.live.timePeriodId, changeReason: "Again"}))
             ec.factory.waitWorkerPoolEmpty(600)
+            // as the job runs it, with no user
+            logout()
             const ended = call(close + "end#LostCloses").endedCount
+            login("john.doe")
+            ec.artifactExecution.disableAuthz()
             const row = one => ec.entity.find("mantle.ledger.transaction.AccountingCloseRun").condition("accountingCloseRunId", one.closeRunId).useCache(false).disableAuthz().one()
             return {
                 before, refused, ended,
@@ -799,18 +806,78 @@ feature("a close is lost at once with its server, ends as failed and is told; on
         } finally {
             capture.disable()
             capture.clear()
-            for (const instanceId of ["P11_LIVE", "P11_SILENT"]) call("delete#moqui.server.ClusterMember", {instanceId})
+            for (const instanceId of ["P11_LIVE", "P11_SILENT", "P11_AHEAD"]) call("delete#moqui.server.ClusterMember", {instanceId})
         }
     },
     then({before, refused, ended, closedAgain, after, why, audited, told, asked, closer}) {
-        before == {restarted: [true, true], silent: [true, true], gone: [true, true], here: [false, false], live: [false, false]}
+        before == {restarted: [true, true], silent: [true, true], gone: [true, true], here: [false, false], live: [false, false], ahead: [true, true]}
         refused.includes("CLOSE_RUNNING")
         closedAgain
-        ended == 2
-        after == {restarted: "CrnFailed", silent: "CrnFailed", gone: "CrnFailed", here: "CrnRequested", live: "CrnRequested"}
+        ended == 3
+        after == {restarted: "CrnFailed", silent: "CrnFailed", gone: "CrnFailed", here: "CrnRequested", live: "CrnRequested", ahead: "CrnFailed"}
         why.includes("server stopped")
         audited == 1
-        told == [asked.restarted, asked.silent, asked.gone].map(one => [closer, one.closeRunId]).sort()
+        told == [asked.restarted, asked.silent, asked.gone, asked.ahead].map(one => [closer, one.closeRunId]).sort()
+    }
+})
+// The server goes silent while it closes February: its user is told that the year was not closed, so nothing may close after that.
+// Does not prove: the instant between the period's look at the run and its commit, in which the run's row is locked (a server
+// that ends the run waits for that lock).
+feature("a year's close that ends as lost during a month closes neither that month nor another, and says how many it had closed", {
+    when() {
+        const h = fixtures()
+        const g = h.fixtures("ACCT_P11_SILENT")
+        const closer = h.user(g, "CLOSER", ["ACCOUNTING_VIEW", "FISCAL_CLOSE"])
+        ec.resource.script("component://mr-mantle/test/ServiceGrants.js").services(closer, [close + "run#PeriodClose"])
+        const make = (timePeriodTypeId, fromDate, thruDate, more) =>
+            call("mantle.party.TimeServices.create#TimePeriod", {partyId: g.org, timePeriodTypeId, fromDate, thruDate, ...more}).timePeriodId
+        const yearId = make("FiscalYear", "2021-01-01", "2021-12-31")
+        const month = (number, periodName) =>
+            make("FiscalMonth", `2021-0${number}-01`, `2021-0${number}-28`, {parentPeriodId: yearId, periodName})
+        const months = [month(1, "January"), month(2, "Lost here"), month(3, "March")]
+        const enumId = "PccSpecLoses"
+        call("create#moqui.basic.Enumeration", {
+            enumId, enumTypeId: "PeriodCloseCheck", sequenceNum: 999, description: "Loses the close",
+            enumCode: "mantle.closetest.CloseTestServices.lose#YearClose"
+        })
+        const runs = by => Array.from(ec.entity.find("mantle.ledger.transaction.AccountingCloseRun").condition(by).useCache(false).disableAuthz().list())
+        const capture = ec.factory.getTool("NotificationCapture")
+        capture.enable()
+        capture.clear()
+        try {
+            const asked = asUser(closer, () =>
+                call(close + "start#PeriodClose", {organizationPartyId: g.org, timePeriodId: yearId, changeReason: "Year end", wholeYear: true}))
+            ec.factory.waitWorkerPoolEmpty(600)
+            const [run] = runs({accountingCloseRunId: asked.closeRunId})
+            // a run that another server has: no period closes for it here
+            const other = call("create#mantle.ledger.transaction.AccountingCloseRun", {
+                organizationPartyId: g.org, timePeriodId: yearId, statusId: "CrnRequested", closedByUserId: closer, wholeYear: "Y",
+                closedDate: ec.user.nowTimestamp, serverInstanceId: "P11_OTHER"
+            }).accountingCloseRunId
+            call("delete#moqui.basic.Enumeration", {enumId})
+            const notHere = asUser(closer, () => rejected(close + "close#Period", {
+                organizationPartyId: g.org, timePeriodId: months[1], changeReason: "Year end", yearCloseRunId: other}))
+            return {
+                states: [...months, yearId].map(id => period(id).isClosed),
+                run: [run.statusId, Number(run.closedPeriodCount)],
+                why: run.failureMessage,
+                notHere,
+                left: [runs({timePeriodId: months[1]}).length, runs({timePeriodId: months[2]}).length],
+                told: Array.from(capture.getMessages("PeriodClose")).filter(one => one.message.progressKey === asked.closeRunId).map(one => one.message.closed)
+            }
+        } finally {
+            call("delete#moqui.basic.Enumeration", {enumId})
+            capture.disable()
+            capture.clear()
+        }
+    },
+    then({states, run, why, notHere, left, told}) {
+        states == ["Y", "N", "N", "N"]
+        run == ["CrnFailed", 1]
+        why.includes("which stay closed: 1.")
+        notHere.includes("RUN_UNAVAILABLE")
+        left == [0, 0]
+        told == [false]
     }
 })
 // Does not prove: two requests in the same instant, which the lock on the year holds apart.
