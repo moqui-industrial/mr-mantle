@@ -222,6 +222,24 @@ function respond(response, answer) {
     response.setContentType('application/json')
     response.write(JSON.stringify(answer.result))
 }
+/* The end of a write that a frontend's credential signed in: its visit ends, which a record it made may name (an order), and
+   the session made for it starts over with nobody in it. So the call leaves no sign-in, and its cookie opens nothing. */
+function endBorrowed() {
+    const wasDisabled = ec.artifactExecution.disableAuthz()
+    try {
+        const visit = ec.user.visitId && ec.entity.find('moqui.server.Visit').condition('visitId', ec.user.visitId).one()
+        if (visit && !visit.thruDate) {
+            visit.set('thruDate', ec.user.nowTimestamp)
+            visit.update()
+        }
+        ec.web.renewSession?.()
+    } catch (error) {
+        // the answer is already given
+        ec.logger.error("The session of a frontend's call did not end: " + error.message)
+    } finally {
+        if (!wasDisabled) ec.artifactExecution.enableAuthz()
+    }
+}
 ;({
     // Shop P4: the list PassAuthority.js and PASS's Transport.js keep equal
     TOKEN_WRITES,
@@ -231,7 +249,9 @@ function respond(response, answer) {
         const authority = ec.resource.script(
             'component://mr-mantle/script/PassAuthority.js',
         )
-        let borrowed = false
+        let borrowed = false,
+            accountAction = false
+        const reading = ['GET', 'HEAD'].includes(request.method.toUpperCase())
         try {
             const parts = request.requestURI.split('/').filter(Boolean)
             if (
@@ -250,10 +270,11 @@ function respond(response, answer) {
                     ) || [])[1] || '',
                 clientId = request.getHeader('x-pass-client') || '',
                 clientSecret = request.getHeader('x-pass-client-secret') || ''
-            // a frontend's call carries its credential each time: it gets no session here, and the one it was made for the
-            // request keeps nobody signed in after it (an account action goes on in the session of its sign-in)
+            // a frontend's call carries its credential each time, so it leaves no session here: a read declines it, a write
+            // ends it (endBorrowed), as a record may name its visit. An account action goes on in the session of its sign-in.
             borrowed = !!bearer && !ec.user.userId
-            if (borrowed && path[0] !== 'account') ec.web.declineSession?.()
+            accountAction = path[0] === 'account'
+            if (borrowed && reading && !accountAction) ec.web.declineSession?.()
             const account = ec.resource.script(
                 'component://framework/service/org/moqui/public/Account.js',
             )
@@ -418,6 +439,7 @@ function respond(response, answer) {
             const siteId = String(request.requestURI || '').split('/').filter(Boolean)[5]
             respond(response, { error: authority.envelope(error, { siteId, clientId: request.getHeader('x-pass-client') }) })
         } finally {
+            if (borrowed && !reading && !accountAction && ec.user.userId) endBorrowed()
             if (borrowed) ec.user.logoutLocal()
         }
     },
