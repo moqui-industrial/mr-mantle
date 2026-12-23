@@ -1,6 +1,7 @@
 // Who bills time through create#ProjectInvoiceItems, create#WorkerInvoiceItems and create#TimeEntryInvoiceItems, asked by each
 // for a person's call (EntityLib.personCall; Mantle's billing services beneath check their own, and a call with no user
-// passes): a project the user sees, the permission to bill in the organization that bills it, and a draft invoice of its.
+// passes): a project the user sees or whose organization they bill for, the permission to bill in that organization, and a draft
+// invoice of its.
 // hemp: mr-mantle:process/BillApprovedTime
 const lib = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceWorkflowLib.js")
 const {personCall} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
@@ -15,13 +16,35 @@ const partiesOf = (workEffortId, roles) =>
             .conditionDate("fromDate", "thruDate", null)
             .list()
     ).map(row => row.partyId)
+// The organizations the user bills for with one of the permissions: null for every one, none without it
+function billingOrganizations(permissions) {
+    return permissions.some(lib.has) ? access.scope("ACCOUNTING").ids : []
+}
+// The projects those organizations bill, as their vendor (create#InvoiceFromApprovedTime takes a project by it), for a picker
+function billedProjectIds() {
+    const ids = billingOrganizations(["RECEIVABLE_EDIT", "PAYABLE_EDIT"])
+    if (ids && !ids.length) return []
+    const projects = find("mantle.work.effort.WorkEffortAndParty", {workEffortTypeEnumId: "WetProject"})
+        .condition("roleTypeId", "in", VENDORS)
+        .conditionDate("fromDate", "thruDate", null)
+        .selectField("workEffortId")
+    if (ids) projects.condition("partyId", "in", ids)
+    return Array.from(new Set(Array.from(projects.list(), row => row.workEffortId)))
+}
 const projectIdOf = effort => (effort?.workEffortTypeEnumId === "WetProject" ? effort.workEffortId : effort?.rootWorkEffortId)
-// The project of a work effort, one the user sees, or a work effort of no project the user sees (PROJECT_UNAVAILABLE)
-function projectOf(workEffortId) {
+// The project of a work effort, one the user sees or one this organization bills when the user bills for it (the permission),
+// or a work effort of no project the user sees (PROJECT_UNAVAILABLE)
+function projectOf(workEffortId, organizationPartyId, permission) {
     const projectId = projectIdOf(one(WORK, {workEffortId}))
     if (projectId) {
         const {canView, canManage} = call("mantle.work.ProjectServices.get#ProjectAccess", {workEffortId: projectId, need: "none"})
         if (canView) return {projectId, canManage: canManage === true}
+        const billedFor = billingOrganizations([permission])
+        if (
+            partiesOf(projectId, VENDORS).includes(organizationPartyId) &&
+            (!billedFor || billedFor.includes(organizationPartyId))
+        )
+            return {projectId, canManage: false}
     } else if (ec.resource.script("component://mr-mantle/service/mantle/search/SearchScope.js").recordSeen("MantleTask", workEffortId))
         return {projectId: workEffortId, canManage: false}
     denied("PROJECT_UNAVAILABLE", "Choose an available project")
@@ -53,12 +76,13 @@ function requireBilling(p) {
     if (!personCall()) return
     const {organizationPartyId, workerPartyId, invoiceId} = p
     const forWorker = p.ratePurposeEnumId !== "RaprClient"
-    const project = p.workEffortId ? projectOf(p.workEffortId) : null
+    const permission = forWorker ? "PAYABLE_EDIT" : "RECEIVABLE_EDIT"
+    const project = p.workEffortId ? projectOf(p.workEffortId, organizationPartyId, permission) : null
     if (!organizationPartyId) denied("PROJECT_SCOPE_INVALID", "The project has no organization that bills it")
     if (project) requireVendor(project.projectId, organizationPartyId)
     const own = !!workerPartyId && workerPartyId === ec.user.userAccount?.partyId
     const byProject = forWorker && !!project && (own || (project.canManage && access.managesMoney()))
-    if (!byProject) lib.organization(organizationPartyId, forWorker ? "PAYABLE_EDIT" : "RECEIVABLE_EDIT")
+    if (!byProject) lib.organization(organizationPartyId, permission)
     if (!invoiceId) return
     const target = byProject
         ? one(lib.invoiceEntity, {invoiceId})
@@ -73,13 +97,17 @@ function requireBilling(p) {
 // create#TimeEntryInvoiceItems: the invoice names the organization, which is answered, its time alone being billed.
 function requireEntryBilling(p) {
     if (!personCall()) return p.vendorPartyId
+    const forWorker = p.ratePurposeEnumId === "RaprVendor"
     const {record, organizationPartyId} = lib.writeInvoice({
         invoiceId: p.invoiceId,
         organizationPartyId: p.vendorPartyId || null,
-        direction: p.ratePurposeEnumId === "RaprVendor" ? "payable" : "receivable"
+        direction: forWorker ? "payable" : "receivable"
     })
     requireDraft(record, {fromPartyIds: [], toPartyIds: []})
-    if (p.workEffortId) requireVendor(projectOf(p.workEffortId).projectId, organizationPartyId)
+    if (p.workEffortId) {
+        const {projectId} = projectOf(p.workEffortId, organizationPartyId, forWorker ? "PAYABLE_EDIT" : "RECEIVABLE_EDIT")
+        requireVendor(projectId, organizationPartyId)
+    }
     return organizationPartyId
 }
 // The entries an organization bills among those found for no one project: an entry that names no vendor is its project's
@@ -92,4 +120,4 @@ function billedBy(entries, organizationPartyId) {
         return !list.length || list.includes(organizationPartyId)
     })
 }
-;({requireBilling, requireEntryBilling, billedBy})
+;({requireBilling, requireEntryBilling, billedBy, billedProjectIds})
