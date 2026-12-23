@@ -155,7 +155,7 @@ feature("an item completed with a token leaves a duplicate that the token may no
     }
 })
 
-feature("an app that opens work items but has no organization filter tells of none, and is reported when it is listed", {
+feature("an app whose grant has no organization filter tells of no work item, and is reported unless a filter set stands in", {
     when() {
         const readers = () => ec.resource.script("component://mr-mantle/service/mantle/record/RecordReaders.js")
         const opens = () =>
@@ -174,6 +174,12 @@ feature("an app that opens work items but has no organization filter tells of no
         grants.workItemScreen("WIAU_SCREEN", [])
         call("create#moqui.security.UserGroupMember", {userGroupId: "WIAU_SCREEN", userId: state.rita, fromDate: 0})
         const problems = ["WIAN_SCREEN", "WIAU_SCREEN"].map(id => readers().problemOf(screen(id)))
+        for (const organizationScope of ["Other", null]) {
+            const entityFilterSetId = "WIA_" + organizationScope
+            call("create#moqui.security.EntityFilterSet", {entityFilterSetId, organizationScope, description: "Spec filters"})
+            grants.workItemScreen("WIAF_" + organizationScope, [entityFilterSetId])
+            problems.push(readers().problemOf(screen("WIAF_" + organizationScope)))
+        }
         change("WIAU_SCREEN", {sequenceNum: 1})
         const first = opens()
         change("WIAU_SCREEN", {disabled: "Y"})
@@ -193,6 +199,8 @@ feature("an app that opens work items but has no organization filter tells of no
         alone == ["WIAN1"]
         problems[0] == null
         problems[1].includes("a grant with no organization filter (WIAU_SCREEN)")
+        problems[2] == null
+        problems[3].includes("a grant with no organization filter (WIAF_null)")
         first == []
         disabled == ["WIAN1"]
         quiet == null

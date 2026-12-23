@@ -81,7 +81,8 @@ function limited() {
     return false
 }
 // What is wrong with a RecordLinkScreen row as loaded (the RecordLinkScreenUnfiltered EECA logs it), or null: a grant of the
-// screen, for what it calls too, has no organization filter.
+// screen, for what it calls too, has no organization filter, nor a filter set that declares it stands in for one
+// (EntityFilterSet.organizationScope Other), whose users are told of no record on purpose.
 function problemOf({screenLocation, disabled}) {
     if (disabled === "Y") return null
     const find = name =>
@@ -100,7 +101,7 @@ function problemOf({screenLocation, disabled}) {
     )
     if (!groups.length) return null
     const filterSets = valuesOf(
-        find("EntityFilterSet").condition("organizationScope", "in", ["Member", "Active"]),
+        find("EntityFilterSet").condition("organizationScope", "in", ["Member", "Active", "Other"]),
         "entityFilterSetId"
     )
     const open = valuesOf(

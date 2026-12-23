@@ -27,7 +27,8 @@ along with this software (see the LICENSE.md file). If not, see
         </script></actions>
     </eeca>
     <!-- An app listed with a grant that has no organization filter is no app to ask under (RecordReaders.js limited): the error
-        names it so its component filters the grant or takes the row away. -->
+        names it so its component filters the grant, declares the filter set that stands in for the organization's, or takes the
+        row away. -->
     <eeca id="RecordLinkScreenUnfiltered" entity="mantle.record.RecordLinkScreen" on-create="true" on-update="true"
             run-on-error="false" get-entire-entity="true">
         <actions><script>
