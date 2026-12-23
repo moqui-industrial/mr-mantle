@@ -2029,6 +2029,32 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <service verb="record" noun="LostAuthorization" allow-remote="false">
+        <description>Record that a payment was sent for authorization and the answer is not known, once the transaction that sent it
+            is rolled back and the answer with it (SalesOrderEdits.js authorizePayment). No other operation of the payment is sent
+            (begin#PaymentGatewayOperation) until get#SinglePaymentGatewayDetails asks the gateway, by the key it was sent
+            with.</description>
+        <in-parameters>
+            <parameter name="paymentId" required="true"/>
+            <parameter name="paymentGatewayConfigId" required="true"/>
+            <parameter name="operationKey" required="true"/>
+            <parameter name="idempotencyKey" required="true"/>
+        </in-parameters>
+        <out-parameters><parameter name="paymentGatewayResponseId"/></out-parameters>
+        <actions>
+            <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/>
+            <if condition="payment == null"><return error="true" message="Payment ${paymentId} not found"/></if>
+            <service-call name="create#mantle.account.method.PaymentGatewayResponse" out-map="context"
+                    in-map="{paymentGatewayConfigId:paymentGatewayConfigId, paymentOperationEnumId:'PgoAuthorize',
+                        paymentId:paymentId, paymentMethodId:payment.paymentMethodId, finAccountId:payment.finAccountId,
+                        amount:payment.amount, amountUomId:payment.amountUomId, operationKey:operationKey,
+                        idempotencyKey:idempotencyKey, transactionDate:ec.user.nowTimestamp, reasonCode:'ANSWER_LOST',
+                        reasonMessage:'Another change was saved while the payment was with its gateway', resultSuccess:'N',
+                        resultDeclined:'N', resultError:'N', resultUnknown:'Y', resultNsf:'N', resultBadExpire:'N',
+                        resultBadCardNumber:'N'}"/>
+        </actions>
+    </service>
+
     <service verb="record" noun="PaymentAuthorized" allow-remote="false">
         <description>What an approved authorization does to its payment, from authorize#SinglePayment's answer or from
             a lookup that found a lost one: Authorized with its approval code and gateway reference, Delivered at once for
@@ -2726,8 +2752,8 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <if condition="!payment.paymentRefNum &amp;&amp; unknownResponse == null &amp;&amp; !hostedPending"><return message="Payment ${paymentId} does not have a transaction ID (reference number)"/></if>
 
-            <!-- use paymentGatewayConfigId from Payment if present -->
-            <if condition="!paymentGatewayConfigId"><set field="paymentGatewayConfigId" from="payment.paymentGatewayConfigId"/></if>
+            <!-- a lost answer is asked of the gateway it was sent to; else use paymentGatewayConfigId from Payment if present -->
+            <set field="paymentGatewayConfigId" from="unknownResponse?.paymentGatewayConfigId || payment.paymentGatewayConfigId"/>
             <!-- see if associated PaymentMethod has a paymentGatewayConfigId -->
             <if condition="!paymentGatewayConfigId &amp;&amp; payment.paymentMethodId">
                 <set field="paymentMethod" from="payment.method"/>

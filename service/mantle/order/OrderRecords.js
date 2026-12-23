@@ -471,7 +471,9 @@ function paymentRows(facts, audience, editor) {
                       ? "Declined"
                       : row.resultError === "Y"
                         ? "Error"
-                        : "Refused"
+                        : ["resultNsf", "resultBadExpire", "resultBadCardNumber"].some(name => row[name] === "Y")
+                          ? "Refused"
+                          : "No answer yet"
             ),
             message: row.reasonMessage || "",
             referenceNum: audience.finance ? row.referenceNum || "" : "",

@@ -641,7 +641,8 @@ function updatePayment(p) {
 }
 // authorize#SalesOrderPayment: the payment sent to its gateway for authorization. The gateway's answer is the outcome, never an error,
 // so what was sent stays recorded: authorized, declined, pending (its review or an answer not known yet) or failed. The same operation
-// key answers the first outcome.
+// key answers the first outcome. When the database ends the transaction after the payment was sent, its answer goes with it: it is
+// recorded as not known, which stops another authorization until the gateway is asked what it did.
 function authorizePayment(p) {
     const operation = operationOf(p, "SalesOrderPaymentAuthorize", ["orderId", "paymentId"])
     if (operation?.old) return lib.previous(operation)
@@ -649,11 +650,46 @@ function authorizePayment(p) {
     const {facts} = edit
     const payment = paymentOf(edit, p)
     refuse(authorizeRefusal(facts, payment))
-    const out = call("mantle.account.PaymentServices.authorize#SinglePayment", {
+    const gateway = gatewayOf(facts, payment)
+    const sending = {
         paymentId: payment.paymentId,
-        paymentGatewayConfigId: gatewayOf(facts, payment).paymentGatewayConfigId,
-        operationKey: text(p.operationKey)
-    })
+        paymentGatewayConfigId: gateway.paymentGatewayConfigId,
+        operationKey: text(p.operationKey) || "authorize-" + ec.user.randomString(20)
+    }
+    const {idempotencyKey} = call(
+        "mantle.account.PaymentServices.make#GatewayIdempotencyKey",
+        Object.assign({payment, operation: "authorize", amount: payment.amount}, sending)
+    )
+    return lib.refuseConflict(
+        () => sendPayment(edit, sending, operation),
+        () => {
+            if (gateway.detailsServiceName) recordLost(Object.assign({idempotencyKey}, sending))
+            return denied(
+                "GATEWAY_OUTCOME_UNKNOWN",
+                "Another change was saved while payment " +
+                    payment.paymentId +
+                    " was with its gateway, so the answer is not known; look at the payment's gateway details before you try again"
+            )
+        }
+    )
+}
+// As the system, which asks the ended transaction for nothing; recorded once it is rolled back, as the payment's row is locked in it.
+// The refusal goes out whatever comes of it.
+function recordLost(payment) {
+    try {
+        ec.artifactExecution.runAsSystem(() =>
+            ec.service
+                .special()
+                .name("mantle.account.PaymentServices.record#LostAuthorization")
+                .parameters(payment)
+                .registerOnRollback()
+        )
+    } catch (error) {
+        ec.logger.error("Payment " + payment.paymentId + " was sent to its gateway and its lost answer is not recorded: " + error)
+    }
+}
+function sendPayment(edit, payment, operation) {
+    const out = call("mantle.account.PaymentServices.authorize#SinglePayment", payment)
     const answer = out.paymentGatewayResponse
     const {statusId} = one(PAYMENT, {paymentId: payment.paymentId})
     const outcome = ["PmntAuthorized", "PmntDelivered", "PmntConfirmed"].includes(statusId)

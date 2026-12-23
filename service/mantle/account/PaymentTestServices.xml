@@ -187,6 +187,13 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <service verb="alwaysConflict" noun="PaymentAuthorization">
+        <description>The gateway approves, then the database ends the transaction for another one, and the answer goes with it
+            (alwaysApprove#PaymentDetails finds it approved).</description>
+        <implements service="mantle.account.PaymentServices.authorize#Payment"/>
+        <actions><return error="true" message="deadlock detected"/></actions>
+    </service>
+
     <service verb="alwaysUnknown" noun="PaymentAuthorization">
         <description>The answer is lost after the request went out (a timeout): resultUnknown, no reference, so only a details
             lookup by the idempotency key tells what the gateway did (alwaysApprove#PaymentDetails finds it approved,

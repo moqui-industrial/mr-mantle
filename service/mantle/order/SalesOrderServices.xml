@@ -308,7 +308,9 @@ along with this software (see the LICENSE.md file). If not, see
             method (PAYMENT_METHOD_REQUIRED) or gateway (GATEWAY_UNAVAILABLE), one made on the customer's payment page
             (PAYMENT_ATTEMPT), one that with the order's other live payments is over its total, as a declined one that another
             replaced is (PAYMENT_EXCEEDS_ORDER), and a gateway that takes the money at once unless the caller has PAYMENT_EDIT
-            (CAPTURE_DENIED). Capture, void and refund are Accounting's.</description>
+            (CAPTURE_DENIED). Refused with GATEWAY_OUTCOME_UNKNOWN when another change ended the transaction while the payment was
+            with its gateway: the answer is recorded as not known, and nothing more is sent (outcome pending) until the gateway is
+            asked for its details. Capture, void and refund are Accounting's.</description>
         <in-parameters>
             <parameter name="orderId" required="true"/>
             <parameter name="orderRevision" required="true"/>
