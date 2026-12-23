@@ -299,6 +299,10 @@ part's own (0.333334). `create#SalesShipmentInvoices` and `create#EntireOrderPar
 while they bill it, so two invoices of it made at the same moment are made one after the other. A line in the product's own
 unit, or in a unit with no conversion to it, is billed as moved, with no lock.
 
+A discount, charge or tax under a line that does not have the line's quantity is billed with each part as a share of its
+total, in a quantity of 1. What is left of it is therefore counted in money, not in quantity, by the last shipment and by an
+invoice of the whole order (`LineUnits.js` `leftOf`, which `create#InvoiceFromSource` also asks whether anything is left).
+
 The stock checks of an order (`check#AvailableInventory` for a line that is added or changed, `place#Order` for the order,
 `check#ProductUsable` for a discontinued product) compare the stock a line needs, not its quantity in its own unit.
 

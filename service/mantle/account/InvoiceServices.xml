@@ -1176,6 +1176,7 @@ along with this software (see the LICENSE.md file). If not, see
             </else></if>
 
             <set field="lineUnits" from="ec.resource.script('component://mr-mantle/service/mantle/order/LineUnits.js')"/>
+            <set field="billedSeqIds" from="[]"/>
             <iterate list="orderItemList" entry="orderItem">
                 <set field="oibBaseMap" from="{orderId:orderId, orderItemSeqId:orderItem.orderItemSeqId}"/>
                 <set field="units" from="lineUnits.of(orderItem)"/>
@@ -1186,22 +1187,21 @@ along with this software (see the LICENSE.md file). If not, see
                     </entity-find-one></if>
                 <entity-find entity-name="mantle.order.OrderItemBilling" list="orderItemBillingList" disable-authz="true">
                     <econdition-object field="oibBaseMap"/></entity-find>
-                <set field="standing" from="units.standing(orderItemBillingList, orderHeader.currencyUomId)"/>
-                <set field="quantityNotBilled" from="units.quantity.subtract(standing.quantity)"/>
-                <if condition="quantityNotBilled.compare(0) &gt; 0">
-                    <set field="bill" from="units.bill(standing, units.quantity, orderItem.unitAmount, orderHeader.currencyUomId)"/>
-                    <!-- create InvoiceItem -->
-                    <!-- is prorate by quantity needed? -->
+                <set field="bill" from="lineUnits.leftOf(orderItem, orderItemBillingList, orderHeader.currencyUomId)"/>
+                <if condition="bill">
+                    <!-- create InvoiceItem, under its line when that is on this invoice too -->
+                    <script>billedSeqIds.push(orderItem.orderItemSeqId)</script>
                     <service-call name="create#mantle.account.invoice.InvoiceItem"
                             in-map="{invoiceId:invoiceId, costCenterId:orderItem.costCenterId, invoiceItemSeqId:orderItem.orderItemSeqId,
-                                parentItemSeqId:orderItem.parentItemSeqId, itemTypeEnumId:orderItem.itemTypeEnumId || 'ItemSales',
-                                amount:bill.amount, description:orderItem.itemDescription, quantity:bill.quantity,
+                                parentItemSeqId:billedSeqIds.includes(orderItem.parentItemSeqId) ? orderItem.parentItemSeqId : null,
+                                itemTypeEnumId:orderItem.itemTypeEnumId || 'ItemSales', amount:bill.amount,
+                                description:orderItem.itemDescription, quantity:bill.quantity,
                                 quantityUomId:orderItem.quantityUomId, otherPartyProductId:orderItem.otherPartyProductId,
                                 productId:orderItem.productId,
                                 finAccountId:orderItem.finAccountId, finAccountTransId:orderItem.finAccountTransId}"/>
 
                     <!-- for ShipmentItemSource, in stock units, set the invoiceId/invoiceItemSeqId on it -->
-                    <set field="quantityNotShipSourced" from="units.stock(quantityNotBilled)"/>
+                    <set field="quantityNotShipSourced" from="units.stock(bill.share)"/>
                     <set field="curShipmentId" from="null"/>
                     <entity-find entity-name="mantle.shipment.ShipmentItemSource" list="shipmentItemSourceList">
                         <econdition field-name="orderId"/><econdition field-name="orderItemSeqId" from="orderItem.orderItemSeqId"/>
@@ -1220,7 +1220,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <!-- now create OrderItemBilling with shipmentId if available -->
                     <service-call name="create#mantle.order.OrderItemBilling"
                             in-map="Object.assign({}, oibBaseMap, {invoiceId:invoiceId, invoiceItemSeqId:orderItem.orderItemSeqId,
-                                amount:orderItem.unitAmount, quantity:quantityNotBilled, shipmentId:curShipmentId})"/>
+                                amount:bill.price, quantity:bill.share, shipmentId:curShipmentId})"/>
                 </if>
             </iterate>
 

@@ -201,6 +201,28 @@ function creditedOf(items, billings) {
     }
     return item => unitsOf(item).stock(shares.get(item.returnId + ":" + item.returnItemSeqId))
 }
+// What is left to bill of an order line after what stands of it by its billing links: null for nothing, else {share, quantity,
+// amount} as bill() answers, and price, the billing link's amount. A line is counted by quantity. A discount, charge or tax
+// under a line, whose parts are billed as shares of its total in a quantity of 1, is counted in money.
+function leftOf(orderItem, links, currencyUomId) {
+    const units = of(orderItem),
+        stands = units.standing(links, currencyUomId),
+        price = orderItem.unitAmount
+    const open = units.quantity.subtract(stands.quantity)
+    const under = orderItem.parentItemSeqId &&
+        !ec.entity.find("moqui.basic.EnumGroupMember").condition("enumGroupEnumId", "EngItemsProduct")
+            .condition("enumId", orderItem.itemTypeEnumId).useCache(true).disableAuthz().one()
+    if (!under || stands.quantity.isZero())
+        return units.exceeds(units.quantity, stands.quantity)
+            ? Object.assign(units.bill(stands, units.quantity, price, currencyUomId), {price})
+            : null
+    const money = value => ec.l10n.roundCurrency(value, currencyUomId || null)
+    const left = money(units.quantity.multiply(dec(price))).subtract(standingOf(Array.from(links), currencyUomId).money)
+    if (left.isZero()) return null
+    if (open.compare(0) > 0 && money(open.multiply(dec(price))).eq(left)) return {share: open, quantity: open, amount: price, price}
+    const one = toDecimal(1)
+    return {share: one, quantity: one, amount: left, price: left}
+}
 // Whether an invoice line's quantity bills the same as the billing links' (see part): they differ by less than the
 // currency's smallest amount at the line's price.
 function billsSame(quantity, share, price, currencyUomId) {
@@ -208,4 +230,4 @@ function billsSame(quantity, share, price, currencyUomId) {
     return apart.isZero() || apart.multiply(dec(price)).abs().compare(smallest(currencyUomId)) < 0
 }
 
-;({of, ofReturnItems, creditedOf, billsSame})
+;({of, ofReturnItems, creditedOf, leftOf, billsSame})

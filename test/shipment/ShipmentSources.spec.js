@@ -141,7 +141,7 @@ const totals = orderId => [...new Set(billed(orderId).map(row => row.invoiceId))
     .filter(invoice => invoice.statusId != "InvoiceCancelled").map(invoice => String(invoice.invoiceTotal))
 const total = orderId => totals(orderId).reduce((all, value) => all.add(value), toDecimal(0)).toNumber()
 // what the standing invoices bill of each line of the order
-const byLine = orderId => ["01", "02", "03"].map(seq => billed(orderId)
+const byLine = (orderId, count = 3) => ["01", "02", "03", "04"].slice(0, count).map(seq => billed(orderId)
     .filter(row => row.orderItemSeqId == seq && !toDecimal(row.quantity).isZero())
     .map(({invoiceId, invoiceItemSeqId}) => rows("mantle.account.invoice.InvoiceItem", {invoiceId, invoiceItemSeqId})[0])
     .reduce((all, item) => all.add(toDecimal(item.quantity).multiply(item.amount).setScale(2, "HALF_UP")), toDecimal(0)).toNumber())
@@ -266,6 +266,32 @@ feature("a box of three shipped a piece at a time is billed at the price of one 
         again == [10, -1, 1]
         prepaid.length == 1 && toDecimal(prepaid[0].quantity).eq(2)
         toDecimal(prepaidTotals[0]).eq(20)
+    }
+})
+feature("a line of ten partly shipped and then invoiced whole is billed with all of its discount and charges, and only once", {
+    when() {
+        call("mantle.product.AssetServices.receive#Asset", {productId, quantity: 10, facilityId, ownerPartyId: seller,
+            assetTypeEnumId: "AstTpInventory", receivedDate: ec.user.nowTimestamp})
+        const key = approved(seller, "JoeDist", "JoeDistAddr", 10)
+        // a discount and a charge for the line, billed as a share of their total, and one for each piece
+        for (const [itemTypeEnumId, quantity, unitAmount] of [["ItemDiscount", 1, -10], ["ItemMiscCharge", 1, 7], ["ItemDiscount", 10, -0.1]])
+            call("create#mantle.order.OrderItem", {...key, parentItemSeqId: "01", itemTypeEnumId, quantity, unitAmount})
+        bill(ship(key, 3))
+        call(invoices + "create#EntireOrderPartInvoice", key)
+        let again = ""
+        try { call(invoices + "create#FulfillmentInvoice", key) } catch (e) { ec.message.clearErrors(); again = String(e.message) }
+        const all = byLine(key.orderId, 4)
+        // the charge raised after its line is billed: what is left of it is billed alone
+        call("update#mantle.order.OrderItem", {...key, orderItemSeqId: "03", unitAmount: 9})
+        const {invoiceId} = call(invoices + "create#FulfillmentInvoice", key)
+        return {parts: totals(key.orderId).map(Number).sort((a, b) => a - b), all, again,
+            alone: rows("mantle.account.invoice.InvoiceItem", {invoiceId}).map(item => item.parentItemSeqId)}
+    },
+    then({parts, all, again, alone}) {
+        alone == [null]
+        parts == [2, 13.8, 32.2]
+        all == [50, -10, 7, -1]
+        again.includes("NOTHING_TO_BILL")
     }
 })
 feature("two parts of a box invoiced at the same moment come to the price of the box with the part before them", {
