@@ -52,6 +52,16 @@ function legacyEdit(p) {
     if (person && !p.closed) recordChange(p)
     return {}
 }
+// The split of a line by facility, asset or party (create#, update#, delete# and distribute#InvoiceItemDetail): the checks
+// of create# and delete#InvoiceItem, the invoice locked, legacyEdit's for a person, and for anyone a status in which lines change.
+function splitEdit(p) {
+    const invoice = p.invoiceId ? ec.entity.find(I).condition("invoiceId", p.invoiceId).forUpdate(true).one() : null
+    if (!invoice) denied("INVOICE_UNAVAILABLE", "Invoice " + (p.invoiceId || "") + " not found")
+    legacyEdit({invoiceId: p.invoiceId, organizationPartyId: p.organizationPartyId, personOnly: true})
+    if (!books.editable(invoice))
+        denied("INVOICE_NOT_EDITABLE", "Invoice " + p.invoiceId + " is not in a status that allows change")
+    return {}
+}
 // create#Invoice as a person calls it: the side's edit permission in an organization the user works in, the books' one.
 function creation(p) {
     if (!lib.entityLib.personCall()) return {}
@@ -1111,6 +1121,7 @@ function batch(p) {
 const operations = {
     scope,
     legacyEdit,
+    splitEdit,
     creation,
     serviceKept,
     application,

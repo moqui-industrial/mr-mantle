@@ -2761,11 +2761,16 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="createNoQuantity" type="Boolean" default="true"/>
         </in-parameters>
         <out-parameters><parameter name="invoiceItemDetailId"/></out-parameters>
+        <description>A part of an invoice line for one facility, asset or party. With createNoQuantity false a row with no
+            quantity is passed over. Called by a person, the checks of create#InvoiceItem: the side's edit permission in an
+            organization the user works in, no posting that stands (INVOICE_POSTED), and an invoice in a status in which its
+            lines change (INVOICE_NOT_EDITABLE; InvoiceWorkflow.js splitEdit).</description>
         <actions>
             <if condition="!createNoQuantity &amp;&amp; (quantity == null || toDecimal(quantity).isZero())"><return/></if>
             <if condition="!assetId &amp;&amp; !facilityId &amp;&amp; !partyId">
                 <return error="true" message="Must specify one of facility, asset, or party"/></if>
             <if condition="assetId &amp;&amp; facilityId"><return error="true" message="Both asset and facility specified, choose only one"/></if>
+            <parameter name="organizationPartyId"/>
             <if condition="assetId &amp;&amp; partyId"><return error="true" message="Both asset and party specified, choose only one"/></if>
             <if condition="facilityId &amp;&amp; partyId"><return error="true" message="Both facility and party specified, choose only one"/></if>
 
@@ -2775,6 +2780,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <if condition="(iidList?.length > 0)"><return message="Detail already exists for item ${invoiceItemSeqId} and asset ${assetId}"/></if>
             </then><else-if condition="facilityId">
                 <entity-find entity-name="mantle.account.invoice.InvoiceItemDetail" list="iidList">
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('splitEdit',
+                {invoiceId:invoiceId, organizationPartyId:organizationPartyId})</script>
                     <econdition field-name="invoiceId"/><econdition field-name="invoiceItemSeqId"/><econdition field-name="facilityId"/></entity-find>
                 <if condition="(iidList?.length > 0)"><return message="Detail already exists for item ${invoiceItemSeqId} and facility ${facilityId}"/></if>
             </else-if><else-if condition="partyId">
@@ -2792,12 +2799,50 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <actions>
             <entity-find-one entity-name="mantle.account.invoice.InvoiceItem" value-field="invoiceItem"/>
+    <service verb="update" noun="InvoiceItemDetail">
+        <description>The quantity of a part of an invoice line (none clears it); the part keeps its line and its facility,
+            asset or party. The checks of create#InvoiceItemDetail, for the invoice the part is on.</description>
+        <in-parameters>
+            <parameter name="invoiceItemDetailId" required="true"/>
+            <parameter name="quantity" type="BigDecimal"/>
+            <parameter name="organizationPartyId"/>
+        </in-parameters>
+        <actions>
+            <entity-find-one entity-name="mantle.account.invoice.InvoiceItemDetail" value-field="detail"/>
+            <if condition="detail == null">
+                <return error="true" message="DETAIL_UNAVAILABLE: Invoice line detail ${invoiceItemDetailId} not found"/></if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('splitEdit',
+                {invoiceId:detail.invoiceId, organizationPartyId:organizationPartyId})</script>
+            <service-call name="update#mantle.account.invoice.InvoiceItemDetail"
+                    in-map="{invoiceItemDetailId:invoiceItemDetailId, quantity:quantity ?? null}"/>
+        </actions>
+    </service>
+    <service verb="delete" noun="InvoiceItemDetail">
+        <description>Remove a part of an invoice line. The checks of update#InvoiceItemDetail.</description>
+        <in-parameters>
+            <parameter name="invoiceItemDetailId" required="true"/>
+            <parameter name="organizationPartyId"/>
+        </in-parameters>
+        <actions>
+            <entity-find-one entity-name="mantle.account.invoice.InvoiceItemDetail" value-field="detail"/>
+            <if condition="detail == null">
+                <return error="true" message="DETAIL_UNAVAILABLE: Invoice line detail ${invoiceItemDetailId} not found"/></if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('splitEdit',
+                {invoiceId:detail.invoiceId, organizationPartyId:organizationPartyId})</script>
+            <service-call name="delete#mantle.account.invoice.InvoiceItemDetail" in-map="{invoiceItemDetailId:invoiceItemDetailId}"/>
+        </actions>
+    </service>
             <entity-find entity-name="mantle.account.invoice.InvoiceItemDetail" list="detailList">
+        <description>Divide what is left of an invoice line's quantity over its facility parts that have none, by the size of
+            each facility. The checks of create#InvoiceItemDetail.</description>
                 <econdition field-name="invoiceId"/><econdition field-name="invoiceItemSeqId"/></entity-find>
             <set field="quantityRemaining" from="invoiceItem.quantity"/>
             <set field="totalFacilitySize" from="toDecimal(0)"/>
+            <parameter name="organizationPartyId"/>
             <set field="detailsToUpdate" from="[]"/>
             <set field="facilityMap" from="{}"/>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('splitEdit',
+                {invoiceId:invoiceId, organizationPartyId:organizationPartyId})</script>
             <set field="facilitySizeMap" from="{}"/>
             <iterate list="detailList" entry="detail">
                 <if condition="detail.facilityId == null"><continue/></if>

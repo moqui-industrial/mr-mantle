@@ -8,7 +8,8 @@
 // fields kept and the buyer's approval in the status's audit record; refused to the seller's approver, a third organization's
 // approver, a user without INVOICE_APPROVE, its drafter (self-approval), and for an organization its issue did not post.
 // The legacy invoice edits (update#Invoice, create#, update# and delete#InvoiceItem) check the side's permission and organization and refuse a
-// posted invoice to a person; a call with no user is not refused by the posting check. A settlement's effective date in a closed period is refused (preview#Settlement).
+// posted invoice to a person; a call with no user is not refused by the posting check. A line's split (create#, update# and
+// delete#InvoiceItemDetail) is a clerk's of the organization, on a draft. A settlement's effective date in a closed period is refused (preview#Settlement).
 // Run: ./moq test mr-mantle --spec MoneyGuards
 const settle = () => ec.resource.script("component://mr-mantle/test/account/AccountingSettlementFixtures.js")
 const I = "mantle.account.InvoiceServices."
@@ -481,6 +482,35 @@ feature(
         }
     }
 )
+
+feature("a clerk of the organization divides a draft's line over facilities and parties, and changes and removes a part", {
+    when() {
+        const {invoiceId} = settle().base.draft(f)
+        const D = "mantle.account.invoice.InvoiceItemDetail"
+        const lines = settle().lib.rows("mantle.account.invoice.InvoiceItem", {invoiceId})
+        const itemKey = {invoiceId, invoiceItemSeqId: lines[0].invoiceItemSeqId}
+        settle().call("create#mantle.facility.Facility", {facilityId: "SPEC_MGD_FAC", facilityName: "Spec split", ownerPartyId: f.org})
+        login(f.users.ar)
+        const add = extra => settle().call(I + "create#InvoiceItemDetail", Object.assign({}, itemKey, extra)).invoiceItemDetailId
+        const party = add({partyId: f.org, quantity: "0.25"})
+        const facility = add({facilityId: "SPEC_MGD_FAC", quantity: "0.5"})
+        // a row of the add form left with no quantity
+        const none = add({partyId: buyer.org, createNoQuantity: false})
+        settle().call(I + "update#InvoiceItemDetail", {invoiceItemDetailId: party, quantity: "0.75"})
+        const changed = settle().lib.one(D, {invoiceItemDetailId: party})
+        settle().call(I + "delete#InvoiceItemDetail", {invoiceItemDetailId: facility})
+        const contributors = settle().lib.rows("mantle.approval.ApprovalContributor", {recordId: invoiceId}).map(entry => entry.userId)
+        login("john.doe")
+        return {itemKey, party, none, changed, contributors, left: settle().lib.rows(D, itemKey)}
+    },
+    then({itemKey, party, none, changed, contributors, left}) {
+        none == null
+        toDecimal(changed.quantity).toNumber() == 0.75 && changed.partyId == f.org
+        changed.invoiceId == itemKey.invoiceId && changed.invoiceItemSeqId == itemKey.invoiceItemSeqId
+        left.length == 1 && left[0].invoiceItemDetailId == party
+        contributors.includes(f.users.ar)
+    }
+})
 
 feature("a settlement dated in a closed period is refused", {
     when() {

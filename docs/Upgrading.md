@@ -397,3 +397,8 @@ older services counts as its author, so another user approves it, unless the org
 price is at most what was billed for its order line; the price of an item of no order line is not changed. A payment term another
 organization uses is changed by the finance administration of every organization. A payment or shipping gateway is made and renamed in
 Marble with `ADMIN_CONNECTION_MANAGE`, which `MarbleErpFull` does not have.
+
+The split of an invoice line by facility, asset or party is changed as the draft's lines are, by that permission: `create#`,
+`update#`, `delete#` and `distribute#InvoiceItemDetail` of `InvoiceServices` need an invoice in a status in which its lines change,
+with no posting. A client that changed a part by the entity's own operations calls `update#` and `delete#InvoiceItemDetail` with
+its `invoiceItemDetailId`.
