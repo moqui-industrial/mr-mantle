@@ -131,10 +131,10 @@ feature("the bank file services refuse a caller without finance authority in the
                 userGroupId: "BOF_SPEC_NOFIN", authzTypeEnumId: "AUTHZT_ALLOW", authzActionEnumId: "AUTHZA_ALL" })
         const partyId = call("mantle.party.PartyServices.create#Person", { firstName: "No", lastName: "Finance" }).partyId
         call("mantle.party.PartyServices.create#PartyUserAccount", { partyId, username: "bof.nofinance", emailAddress: "bof.nofinance@example.com",
-                newPassword: "moqui1!!", newPasswordVerify: "moqui1!!" })
+                newPassword: "Lantern-quartz-41!", newPasswordVerify: "Lantern-quartz-41!" })
         const userId = ec.entity.find("moqui.security.UserAccount").condition("username", "bof.nofinance").one().userId
         call("create#moqui.security.UserGroupMember", { userGroupId: "BOF_SPEC_NOFIN", userId, fromDate: since })
-        login("bof.nofinance", "moqui1!!")
+        login("bof.nofinance", "Lantern-quartz-41!")
         ec.artifactExecution.enableAuthz()
         try {
             return {

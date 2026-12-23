@@ -3,6 +3,7 @@ const lib = ec.resource.script("component://mr-mantle/service/mantle/account/Inv
 const books = ec.resource.script("component://mr-mantle/service/mantle/account/PaymentOrganizations.js")
 const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
 const {find, one, rows, call, denied, has} = lib
+const {masked} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const I = "mantle.account.invoice.Invoice",
     P = "mantle.account.payment.Payment",
     A = "mantle.account.payment.PaymentApplication"
@@ -894,7 +895,7 @@ function methodRows(records) {
         const bank = banks.find(row => row.paymentMethodId === method.paymentMethodId),
             card = cards.find(row => row.paymentMethodId === method.paymentMethodId),
             number = bank?.accountNumber || card?.cardNumber,
-            lastFour = number ? String(number).slice(-4) : null,
+            maskedNumber = number ? masked(number) : null,
             typeDescription =
                 types.find(row => row.enumId === method.paymentMethodTypeEnumId)?.description || method.paymentMethodTypeEnumId
         return {
@@ -904,8 +905,8 @@ function methodRows(records) {
             typeDescription,
             description: method.description,
             currencyUomId: method.currencyUomId,
-            maskedNumber: lastFour ? "•••• " + lastFour : null,
-            label: [method.description || typeDescription, lastFour ? "•••• " + lastFour : null].filter(Boolean).join(" · "),
+            maskedNumber,
+            label: [method.description || typeDescription, maskedNumber].filter(Boolean).join(" · "),
             version: methodVersion(method, {bank, card}),
             gatewayManaged: Boolean(method.paymentGatewayConfigId)
         }

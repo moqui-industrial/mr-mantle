@@ -1111,12 +1111,17 @@ kit => {
             invalid("A review that only comments needs some text")
         if (text(p.operationId).length > 56) invalid("operationId is at most 56 characters here")
         return receipt(p, "submitReview", () => {
+            // an approval is of the commit its reviewer read, never of one pushed since
+            const moved = () => fail("Conflict", "The source has new commits since you read it; reload and look at them")
+            if (p.decision === "approve" && p.expectedHeadCommitId && p.expectedHeadCommitId !== mr.headCommitId) moved()
             comments.forEach((comment, index) => lineComment(p.siteId, held, comment || {}, p.operationId + "-" + index))
             const made = summary.trim() ? post(p.siteId, row, summary, p.sourceFormat, p.operationId, null) : null
             const {out, problem} = hosted(REVIEW + "submit#MergeRequestReview", {
                 mergeRequestId: mr.mergeRequestId,
-                decision: p.decision
+                decision: p.decision,
+                expectedHeadCommitId: p.expectedHeadCommitId || null
             })
+            if (problem != null && codeOf(problem) === "GitStaleRef") moved()
             if (problem != null) invalid(problem.slice(0, 200))
             if (p.decision !== "comment") eventLine(row, p.decision === "approve" ? "approved" : "requested changes", partyId)
             return {

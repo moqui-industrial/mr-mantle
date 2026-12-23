@@ -57,7 +57,7 @@ feature("a project with a member who has a user, and work items", {
     when() {
         const partyId = call("mantle.party.PartyServices.create#Person", { firstName: "Hana", lastName: "Hub" }).partyId
         call("mantle.party.PartyServices.create#PartyUserAccount", { partyId, emailAddress: "ph.hana@example.com", username: "ph.hana",
-                newPassword: "moqui1!!", newPasswordVerify: "moqui1!!" })
+                newPassword: "Lantern-quartz-41!", newPasswordVerify: "Lantern-quartz-41!" })
         parties.Hana = partyId
         call(`${PROJECT}.create#Project`, { workEffortId: "PHA", workEffortName: "Hub project", visibilityEnumId: "WevWorkGroup",
                 assignToPartyId: partyId, assignRoleTypeId: "Programmer" })
@@ -128,9 +128,9 @@ feature("get#ProjectActivity leaves out a Restricted item for a member who is no
     when() {
         const partyId = call("mantle.party.PartyServices.create#Person", { firstName: "Ivo", lastName: "Hub" }).partyId
         call("mantle.party.PartyServices.create#PartyUserAccount", { partyId, emailAddress: "ph.ivo@example.com", username: "ph.ivo",
-                newPassword: "moqui1!!", newPasswordVerify: "moqui1!!" })
+                newPassword: "Lantern-quartz-41!", newPasswordVerify: "Lantern-quartz-41!" })
         call("mantle.work.WorkEffortServices.add#WorkEffortParty", { workEffortId: "PHA", partyId, roleTypeId: "Programmer", statusId: "WeptAssigned" })
-        login("ph.ivo", "moqui1!!")
+        login("ph.ivo", "Lantern-quartz-41!")
         try {
             const out = call(`${PROJECT}.get#ProjectActivity`, { workEffortId: "PHA", pageSize: 50 })
             return { ids: Array.from(out.activityList).map((entry) => entry.workEffortId) }
@@ -158,7 +158,7 @@ feature("get#ProjectHomeCounts: my open, due this week and overdue items, my hou
         call(`${PROJECT}.create#Project`, {workEffortId: "PHCNTT", workEffortName: "Counter template", isTemplate: "Y",
             assignToPartyId: parties.Hana, assignRoleTypeId: "Programmer"})
         const hanaCounts = () => {
-            login("ph.hana", "moqui1!!")
+            login("ph.hana", "Lantern-quartz-41!")
             ec.user.setEffectiveTime(effectiveTime)
             try { return homeCounts(false).counts }
             finally { login("john.doe"); ec.user.setEffectiveTime(effectiveTime) }
@@ -184,7 +184,7 @@ feature("get#ProjectHomeCounts: my open, due this week and overdue items, my hou
         assigned("PHCNT", "Recently closed counter control", {statusId: "WeClosed", actualCompletionDate: effectiveTime - dayMillis})
         assigned("PHCNT", "Old completion counter control", {statusId: "WeComplete", actualCompletionDate: effectiveTime - 8 * dayMillis})
         // the window is calendar days in the user's zone: the first minute of the day six days ago counts, the minute before does not
-        login("ph.hana", "moqui1!!")
+        login("ph.hana", "Lantern-quartz-41!")
         ec.user.setEffectiveTime(effectiveTime)
         const recentStart = Number(String(ec.user.getPeriodRange("day", "-6")[0]))
         login("john.doe")

@@ -33,6 +33,10 @@ const ids = {
     case1: prefix + "_K1",
     case2: prefix + "_K2",
     loose: prefix + "_K3",
+    // in a restricted queue, whose team the operator joins
+    teamCase: prefix + "_K4",
+    queue: prefix + "_Q",
+    team: prefix + "_T",
     change: prefix + "_X1"
 }
 
@@ -283,6 +287,22 @@ spec({
                 recordId: ids.placed2
             })
             storeCase(ids.loose)
+            party(ids.team, true, "Billing disputes", "OrgTeam", orgA)
+            make("mantle.request.RequestCategory", {requestCategoryId: ids.queue, description: "Billing disputes", ownerPartyId: orgA})
+            make("mantle.request.support.ServiceQueue", {
+                requestCategoryId: ids.queue,
+                fromDate: 0,
+                responsibleTeamPartyId: ids.team,
+                visibilityEnumId: "SqvRestricted"
+            })
+            make("mantle.party.PartyRelationship", {
+                partyRelationshipId: ids.team,
+                fromPartyId: users.operator,
+                toPartyId: ids.team,
+                relationshipTypeEnumId: "PrtServiceTeam",
+                fromDate: 0
+            })
+            storeCase(ids.teamCase, {productStoreId: ids.storeA, organizationPartyId: orgA, requestCategoryId: ids.queue})
         })
     }
 })
@@ -360,6 +380,7 @@ feature("carts, returns, cases and customers are the stores' own: abandoned and 
             staffRequests: run(users.staff, O + "find#StoreRequests", {}),
             staffCase: run(users.staff, O + "get#StoreRequest", {requestId: ids.case2}),
             looseCase: run(users.operator, O + "get#StoreRequest", {requestId: ids.loose}),
+            teamCase: run(users.operator, O + "get#StoreRequest", {requestId: ids.teamCase}),
             note: run(users.operator, O + "add#StoreRequestNote", {requestId: ids.case1, body: "Customer asked about delivery"}),
             customers: run(users.operator, O + "find#StoreCustomers", {}),
             staffCustomers: run(users.staff, O + "find#StoreCustomers", {}),
@@ -377,7 +398,9 @@ feature("carts, returns, cases and customers are the stores' own: abandoned and 
         r.otherReturns.returns == []
         code(r.otherReturn) == "RECORD_UNAVAILABLE"
         code(r.wrongReturn) == "RECORD_UNAVAILABLE"
-        idsOf(r.requests.requests, "requestId").sort() == [ids.case1, ids.case2].sort()
+        // a restricted queue's case is for its team: the operator is on it, the other store worker not
+        idsOf(r.requests.requests, "requestId").sort() == [ids.case1, ids.case2, ids.teamCase].sort()
+        r.teamCase.request.requestId == ids.teamCase
         idsOf(r.staffRequests.requests, "requestId") == [ids.case1]
         code(r.staffCase) == "RECORD_UNAVAILABLE"
         code(r.looseCase) == "RECORD_UNAVAILABLE"

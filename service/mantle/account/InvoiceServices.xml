@@ -2732,11 +2732,15 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="unpay" noun="Invoice">
+        <description>Take back what each payment applied to the invoice and set it back to unpaid, or cancel it with statusId
+            InvoiceCancelled (cancel#Invoice). Refused before anything changes for a user who is not shown one of the
+            payments (payroll's, PAYMENT_UNAVAILABLE).</description>
         <in-parameters>
             <parameter name="invoiceId" required="true"/>
             <parameter name="statusId"/>
         </in-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/PayrollOrigin.js').requireUnpay(invoiceId)</script>
             <!-- check/update the status -->
             <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="invoice" for-update="true"/>
             <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceOrganizations.js').unpay(invoiceId, statusId)</script>

@@ -132,6 +132,7 @@ spec({
                 acquireCost: 5
             })
         user("agent", ["SUPPORT_CASE_EDIT"])
+        user("editor", ["SUPPORT_CASE_EDIT"])
         user("authorizer", ["RETURN_AUTHORIZE"])
         // a buyer: a supplier return's authorizer, refused a customer return's authorization
         user("buyer", ["SUPPLIER_RETURN_AUTHORIZE"])
@@ -501,7 +502,21 @@ feature("an exception: the reason the policy does not allow, approved through th
         // the return changes after the approval: it no longer holds, and the manager approves it again at its new revision
         svc("update#mantle.order.return.ReturnHeader", {returnId: submitted.returnId, customerReference: "Changed after"})
         const changed = run(users.authorizer, P + "authorize#Return", {operationKey: key(), returnId: submitted.returnId})
+        // who saves a line of the return is an author of it too, and as an approver leaves its exception to another
+        const edited = run(users.editor, P + "save#ReturnItem", {
+            returnId: submitted.returnId,
+            returnItemSeqId: items(submitted.returnId)[0].returnItemSeqId,
+            returnReasonEnumId: "RrsnDidNotWant"
+        })
         const revision = ec.resource.script("component://mr-mantle/service/mantle/order/ReturnPolicies.js").revisionOf(submitted.returnId)
+        const editorApproves = {userGroupId: users.editor, userPermissionId: "RETURN_EXCEPTION_APPROVE"}
+        svc("create#moqui.security.UserGroupPermission", {...editorApproves, fromDate: 0})
+        const byEditor = run(users.editor, P + "approve#ReturnException", {
+            recordEntityName: "mantle.order.return.ReturnHeader",
+            recordId: submitted.returnId,
+            message: {sourceRevision: revision}
+        })
+        ec.entity.find("moqui.security.UserGroupPermission").condition(editorApproves).disableAuthz().deleteAll()
         const approved = run(users.manager, P + "approve#ReturnException", {
             recordEntityName: "mantle.order.return.ReturnHeader",
             recordId: submitted.returnId,
@@ -521,6 +536,8 @@ feature("an exception: the reason the policy does not allow, approved through th
             selfRows,
             asked,
             changed,
+            edited,
+            byEditor,
             approved,
             authorized
         }
@@ -538,6 +555,8 @@ feature("an exception: the reason the policy does not allow, approved through th
         r.asked.exceptionText.length > 0
         code(r.again) == ""
         code(r.changed) == "EXCEPTION_REQUIRED"
+        r.edited.error == ""
+        code(r.byEditor) == "SELF_APPROVAL"
         submitted.outcome == "ExceptionRequired"
         submitted.exceptions.includes("REASON_NOT_ALLOWED")
         submitted.exceptionNotified == 1

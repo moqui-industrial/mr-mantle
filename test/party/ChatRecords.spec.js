@@ -45,7 +45,7 @@ spec({
 
 // run as one of the spec's users (authz stays disabled, so only the services' own checks apply)
 function as(first, run) {
-    login(`ch.${first.toLowerCase()}`, "moqui1!!")
+    login(`ch.${first.toLowerCase()}`, "Lantern-quartz-41!")
     try { return run() } finally { login("john.doe") }
 }
 const send = (first, chatRoomId, body, fields) => as(first, () => call(`${CHAT}.send#Message`, Object.assign({ chatRoomId, body }, fields || {})))
@@ -70,7 +70,7 @@ feature("three users, a request, a private room of all three and a room bound to
             const username = `ch.${first.toLowerCase()}`
             party[first] = call("mantle.party.PartyServices.create#Person", { firstName: first, lastName: "Chatspec" }).partyId
             user[first] = call("mantle.party.PartyServices.create#PartyUserAccount", { partyId: party[first], emailAddress: `${username}@example.com`,
-                    username, newPassword: "moqui1!!", newPasswordVerify: "moqui1!!", timeZone: "America/Chicago" }).userId
+                    username, newPassword: "Lantern-quartz-41!", newPasswordVerify: "Lantern-quartz-41!", timeZone: "America/Chicago" }).userId
         }
         call("create#mantle.request.Request", { requestId: "CH-REQ", requestName: "Chat request", requestTypeEnumId: "RqtSupport",
                 statusId: "ReqSubmitted", requestDate: ec.user.nowTimestamp })

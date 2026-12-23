@@ -22,7 +22,7 @@
 // - customers: the parties with an order or a signed-in cart in the user's stores, never a party directory;
 // - requests: support cases by Request.productStoreId (Customer Service's contactCase sets it from the order's store, the
 //   owner contract of Shop P6), linked to one of the store's orders (StoreRequestOrderView) or filed in its checkout
-//   support queue;
+//   support queue, but a restricted queue's only for its team;
 // - deliveries: the delivery ledger's notices of the store (MessageDelivery.productStoreId), exceptions by default
 //   (impl-shop F91); their resolution stays MESSAGE_DELIVERY_REVIEW's (resolve#Delivery), which no Commerce group holds.
 const ownership = ec.resource.script("component://mr-mantle/service/mantle/product/StoreOwnership.js")
@@ -1142,6 +1142,19 @@ function customerSubscriptions(storeIds, partyId) {
 }
 
 // ===== requests =====
+// The cases of these requests in a restricted queue whose team the user is not on (request/QueueAccess.js), which only that
+// team reads: their ids. Any other case of the store is its staff's to read.
+function teamOnlyIds(requests) {
+    const queues = ec.resource.script("component://mr-mantle/service/mantle/request/QueueAccess.js")
+    const restricted = queues.currentQueues().filter(queue => queue.visibilityEnumId === "SqvRestricted")
+    if (!restricted.length) return []
+    return requests
+        .filter(request => {
+            const queue = restricted.find(row => row.requestCategoryId === request.requestCategoryId)
+            return !!queue && !queues.canWork(queue, request.organizationPartyId)
+        })
+        .map(request => request.requestId)
+}
 // The support cases of the stores: Request.productStoreId, linked to one of their orders, or filed in a store's checkout
 // support queue (PsstCheckoutSupportQueue), optionally of one customer; ids only, at most limits.ids.
 function requestIdsOf(s, storeIds, customerPartyId) {
@@ -1177,6 +1190,8 @@ function requestIdsOf(s, storeIds, customerPartyId) {
               find("mantle.request.support.CaseProfile").condition("requestId", "in", ids).selectField("requestId").list()
           ).map(row => row.requestId)
         : []
+    const hidden = teamOnlyIds(rowsIn(REQUEST, "requestId", ids))
+    if (hidden.length) ids = ids.filter(id => !hidden.includes(id))
     if (customerPartyId && ids.length)
         ids = unique(
             Array.from(
@@ -1236,9 +1251,8 @@ function findStoreRequests(p) {
     }
     return Object.assign(lib.pageList(requestRows(ids), p, "requests"), {truncated: ids.length >= limits.ids})
 }
-// a case of the user's stores
 // a case of the user's stores, checked on the case itself (the lists' rule: its store, a link to a store order, or a store's
-// support queue)
+// support queue, and not another team's)
 function storeRequest(s, requestId) {
     const request = requestId ? one(REQUEST, {requestId}) : null
     const isCase = !!request && !!one("mantle.request.support.CaseProfile", {requestId})
@@ -1252,7 +1266,7 @@ function storeRequest(s, requestId) {
                 settingTypeEnumId: "PsstCheckoutSupportQueue",
                 settingValue: request.requestCategoryId
             }).some(row => lib.active(row)))
-    if (!isCase || !ofStore()) unavailable("Case", requestId)
+    if (!isCase || !ofStore() || teamOnlyIds([request]).length) unavailable("Case", requestId)
     return request
 }
 // get#StoreRequest (RequestDetail's Commerce branch): a case of the user's stores, read only, with its conversation (its

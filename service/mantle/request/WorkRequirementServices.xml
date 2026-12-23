@@ -100,12 +100,14 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="find" noun="WorkRequirements" allow-remote="false">
         <description>The work requirements of one subject (assetId, productId or rootWorkEffortId; a product's in the user's
             organizations), or those a work effort meets (workEffortId: a maintenance work order, a production run or a
-            project's work item), at most 200, each with its status, its subject's name and its linked work (name, status,
-            done, how it meets it). For a work effort also the requirements it may still be linked to (candidateList: of
+            project's work item), at most 200, each with its status, its subject's name and its linked work (linkList: name,
+            status, done, how it meets it; a work item of a project that the user may not open is only counted, in
+            hiddenWorkCount). For a work effort also the requirements it may still be linked to (candidateList: of
             the work order's equipment first, then of its organization; of the run's output products; of the item's project)
             and how it meets one by default, and the subjects a new requirement may be of. maySave and mayLink tell
             whether the user may add requirements and link work.
-            Requires the subject's or the work's read right (PERMISSION_DENIED, RECORD_UNAVAILABLE).</description>
+            Requires the subject's or the work's read right (PERMISSION_DENIED, RECORD_UNAVAILABLE); a project's are its
+            team's, not its client's contacts'.</description>
         <in-parameters>
             <parameter name="assetId"/>
             <parameter name="productId"/>

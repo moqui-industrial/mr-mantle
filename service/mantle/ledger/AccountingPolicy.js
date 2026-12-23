@@ -123,12 +123,13 @@ function organization(p, need = "read") {
     if (!s.organizationPartyId) denied("ORGANIZATION_REQUIRED", "Choose an internal organization")
     return s
 }
-// A person's own call on a fiscal period (a screen, REST) needs this authority in the period's organization; a Mantle service's
-// and one with no user are their caller's to check (EntityLib.js personCall). Ask it before the period is locked.
+// A person's own call on a fiscal period (a screen, REST) needs this authority in the period's organization, and is refused for a
+// period of none; a Mantle service's call and one with no user are their caller's to check (EntityLib.js personCall). Ask it
+// before the period is locked.
 function requirePeriod(timePeriodId, need) {
     if (!lib.personCall()) return
     const period = timePeriodId ? one("mantle.party.time.TimePeriod", {timePeriodId}) : null
-    if (!period) denied("RECORD_UNAVAILABLE", "Accounting record is not available")
+    if (!period?.partyId) denied("RECORD_UNAVAILABLE", "Accounting record is not available")
     organization({organizationPartyId: period.partyId}, need)
 }
 // The organizations whose books a person's own call works on: the one given or active, else every one the user may work in.

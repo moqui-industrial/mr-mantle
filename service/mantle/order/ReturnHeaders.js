@@ -272,6 +272,14 @@ function requirePersonWriteOf(returnId, options = {}) {
     requirePersonWrite(blank(returnId) ? null : one(HEADER, {returnId}), options)
 }
 
+// Who adds, changes or removes a line of an open customer return, noted as an author of it beside who entered it: an author
+// does not decide the return's exception (ReturnPolicies.js answerKind). Every service that writes a line calls it.
+function noteLineAuthor(returnId) {
+    const header = one(HEADER, {returnId})
+    if (header && customerSideOf(header) && ["ReturnCreated", "ReturnRequested"].includes(header.statusId))
+        ec.resource.script("component://mr-mantle/service/mantle/approval/Approvals.js").contribute(HEADER, returnId)
+}
+
 // ===== a return item's price given by a person (add#OrderItemToReturn, update#ReturnItem) =====
 // At most what was billed for one of a product line (before it is billed, the line's unit amount), and for a charge line its
 // billed amount in all: what the item credits, as a settlement caps it (ReturnSettlement.js). None given is the line's own.
@@ -322,6 +330,7 @@ const operations = {update}
     requirePersonStatus,
     requirePersonWrite,
     requirePersonWriteOf,
+    noteLineAuthor,
     priceOf,
     requirePersonPrice,
     authorizes

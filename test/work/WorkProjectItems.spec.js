@@ -167,13 +167,13 @@ feature("a Work group project's tree is not seen by a user who is not on it", {
         const partyId = call("mantle.party.PartyServices.create#Person", { firstName: "Wendy", lastName: "Items" }).partyId
         parties.Wendy = partyId
         call("mantle.party.PartyServices.create#PartyUserAccount", { partyId, emailAddress: "pwi.wendy@example.com", username: "pwi.wendy",
-                newPassword: "moqui1!!", newPasswordVerify: "moqui1!!" })
-        login("pwi.wendy", "moqui1!!")
+                newPassword: "Lantern-quartz-41!", newPasswordVerify: "Lantern-quartz-41!" })
+        login("pwi.wendy", "Lantern-quartz-41!")
         const outside = { top: tree({ rootWorkEffortId: "PWI", topLevel: true }), level: tree({ parentWorkEffortId: "PWI-1" }),
             found: tree({ workEffortIds: ["PWI-3"], withAncestors: true }) }
         login("john.doe")
         call("mantle.work.WorkEffortServices.add#WorkEffortParty", { workEffortId: "PWI", partyId, roleTypeId: "Programmer", statusId: "WeptAssigned" })
-        login("pwi.wendy", "moqui1!!")
+        login("pwi.wendy", "Lantern-quartz-41!")
         const member = tree({ rootWorkEffortId: "PWI", topLevel: true })
         login("john.doe")
         return { outside, member }

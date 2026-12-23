@@ -137,17 +137,25 @@ feature("a viewer's review is a comment; a decision is a Developer's and never t
             reporterApproves: review("SMQ_REPORTER", "approve"),
             authorApproves: review("SMQ_DEV", "approve"),
             unconfirmed: review("SMQ_UNCONFIRMED_NONE", "comment", {body: "x"}),
-            maintainerApproves: review("SMQ_MAINT", "approve", {body: "Good"}),
+            ofAnotherHead: review("SMQ_MAINT", "approve", {
+                expectedHeadCommitId: "0".repeat(40),
+                operationId: "smq-review-other-head"
+            }),
+            maintainerApproves: review("SMQ_MAINT", "approve", {
+                body: "Good",
+                expectedHeadCommitId: request("SMQ_MAINT", 1).mergeRequest.headCommitId
+            }),
             read: request("SMQ_STRANGER", 1)
         }
     },
-    then({comment, strangerApproves, strangerAsks, reporterApproves, authorApproves, maintainerApproves, read}) {
+    then({comment, strangerApproves, strangerAsks, reporterApproves, authorApproves, ofAnotherHead, maintainerApproves, read}) {
         comment.state == "published"
         comment.reviewerState == "commented"
         strangerApproves.reason == "accessDenied"
         strangerAsks.reason == "accessDenied"
         reporterApproves.reason == "accessDenied"
         authorApproves.reason == "accessDenied"
+        ofAnotherHead.kind == "Conflict"
         maintainerApproves.reviewerState == "approved"
         maintainerApproves.approvalCount == 1
         read.mergeRequest.approvalCount == 1
