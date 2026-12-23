@@ -354,6 +354,34 @@ const isInternal = partyId => !!partyId && !!one("mantle.party.PartyRole", {part
 // and the methods given, through PaymentRuns.requireMethods: a paying method or financial account of the part's customer or
 // a bill-to party (CustomerBillTo), a receiving method of its seller (for a purchase, the supplier's current bank account),
 // and only while the payment is proposed, promised or authorized.
+// What the sales approval rules read of a line a person prices (SalesApprovals.js), for create# and update#OrderItem and
+// add#OrderProductQuantity: the calculated price it replaces, that it was entered, by whom and when; never the caller's word
+// for them. A price the resolver gave (priceResolved) and one that stays keep their own. item: the stored line of an update.
+function personPrice(p, item, isProductItem) {
+    if (p.priceResolved) return {}
+    const kept = {calculatedUnitAmount: item?.calculatedUnitAmount ?? null, priceSource: item?.priceSource ?? null}
+    const same = item && (p.unitAmount == null || (item.unitAmount != null && toDecimal(p.unitAmount).eq(toDecimal(item.unitAmount))))
+    if (p.unitAmount == null || (same && (blank(p.productId) || p.productId === item.productId))) return kept
+    const entered = {
+        priceSource: toDecimal(p.unitAmount).isZero() && isProductItem ? "free" : "manual",
+        priceOverrideUserId: ec.user.userId,
+        priceOverrideDate: ec.user.nowTimestamp
+    }
+    if (!isProductItem) return Object.assign(kept, entered)
+    const {orderId, orderPartSeqId, productId, quantity, quantityUomId, priceListId} = p
+    const found = call("mantle.product.PriceServices.get#OrderProductPrice", {
+        orderId,
+        orderPartSeqId,
+        productId,
+        quantity,
+        quantityUomId: quantityUomId || item?.quantityUomId,
+        priceListId
+    })
+    const calculatedUnitAmount = found?.priceAvailable ? found.price : null
+    if (!item && calculatedUnitAmount != null && toDecimal(calculatedUnitAmount).eq(toDecimal(p.unitAmount)))
+        return {calculatedUnitAmount, priceSource: found.priceSource || "product-price"}
+    return Object.assign({calculatedUnitAmount}, entered)
+}
 function requirePayer(part, changes) {
     if (!["paymentMethodId", "toPaymentMethodId", "finAccountId"].some(name => changes[name] != null)) return
     const ofPart = row => row && row.orderId === part.orderId && row.orderPartSeqId === part.orderPartSeqId
@@ -482,6 +510,7 @@ const entry = {createNote, updateNote, deleteNote, addPartParty, removePartParty
     inScope,
     requirePersonEdit,
     requirePersonCopy,
+    personPrice,
     requirePersonPurchase,
     requirePersonPart,
     requirePersonStock,

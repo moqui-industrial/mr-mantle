@@ -725,7 +725,29 @@ function costOf(productId, organizationPartyId, currencyUomId) {
     return average ? toDecimal(average.price) : null
 }
 const unitOf = item => toDecimal(item.unitAmount ?? 0)
+// The lines the rules judge: the product lines, and what a person entered beside them (a product under another line, a
+// discount), which lowers what the customer pays as a line's own price does. Never the tax.
+const wasEntered = item => ["manual", "free"].includes(item.priceSource)
+const isDiscount = item => unitOf(item).compare(0) < 0
+const besideLines = orderId =>
+    rows(ITEM, {orderId}).filter(
+        item =>
+            !taxTypes.includes(item.itemTypeEnumId) &&
+            wasEntered(item) &&
+            (item.parentItemSeqId || !item.productId) &&
+            (isDiscount(item) || (item.productId && item.itemTypeEnumId === "ItemProduct"))
+    )
 const lineLabel = item => L("Line") + " " + item.orderItemSeqId
+const amountOf = item => unitOf(item).multiply(toDecimal(item.quantity ?? 1))
+// An entered discount against what it reduces, its line or the order's product lines: {amount, base, unit: its line's unit
+// price after it}.
+function reduced(item, lines) {
+    const on = lines.filter(row => !isDiscount(row) && (!item.parentItemSeqId || row.orderItemSeqId === item.parentItemSeqId))
+    const base = on.reduce((sum, row) => sum.add(amountOf(row)), toDecimal(0))
+    const quantity = item.parentItemSeqId && on.length ? toDecimal(on[0].quantity ?? 1) : toDecimal(0)
+    const amount = amountOf(item).negate()
+    return {amount, base, line: on[0], unit: quantity.compare(0) > 0 ? base.subtract(amount).divide(quantity) : null}
+}
 // What a rule finds on a line: null, or {lineText, author} (the inputs of the requirement, never a cost).
 function lineFinding(rule, item, context) {
     const unit = unitOf(item)
@@ -734,6 +756,14 @@ function lineFinding(rule, item, context) {
         case "SarFreeLine":
             return unit.isZero() ? {lineText: lineLabel(item) + ": " + L("free of charge")} : null
         case "SarDiscount": {
+            if (isDiscount(item)) {
+                const {amount, base} = reduced(item, context.lines)
+                if (base.compare(0) > 0 && amount.multiply(100).divide(base).compare(toDecimal(rule.discountPercent)) < 0) return null
+                return {lineText: lineLabel(item) + ": " + L("a discount of") + " " + moneyText(amount, context.currencyUomId)}
+            }
+            // an entered price with no calculated one to hold it against is for the approver to judge
+            if (basis == null && wasEntered(item))
+                return {lineText: lineLabel(item) + ": " + L("entered") + " " + moneyText(unit, context.currencyUomId)}
             if (basis == null || basis.compare(0) <= 0 || unit.compare(basis) >= 0) return null
             const percent = basis.subtract(unit).multiply(100).divide(basis)
             if (percent.compare(toDecimal(rule.discountPercent)) < 0) return null
@@ -752,14 +782,17 @@ function lineFinding(rule, item, context) {
             }
         }
         case "SarPriceFloor": {
-            const cost = costOf(item.productId, context.organizationPartyId, context.currencyUomId)
+            const after = isDiscount(item) ? reduced(item, context.lines) : null
+            // an order's own discount is the discount and amount rules'
+            if (after && !(after.unit && after.line.productId)) return null
+            const cost = costOf((after?.line || item).productId, context.organizationPartyId, context.currencyUomId)
             if (cost == null) return {lineText: lineLabel(item) + ": " + L("the product's cost is not known")}
             const margin = rule.floorMarginPercent == null ? toDecimal(0) : toDecimal(rule.floorMarginPercent)
             const floor = cost.multiply(toDecimal(100).add(margin)).divide(toDecimal(100))
-            return unit.compare(floor) < 0 ? {lineText: lineLabel(item) + ": " + L("under its price floor")} : null
+            return (after?.unit || unit).compare(floor) < 0 ? {lineText: lineLabel(item) + ": " + L("under its price floor")} : null
         }
         case overrideRule:
-            return ["manual", "free"].includes(item.priceSource)
+            return wasEntered(item)
                 ? {
                       lineText:
                           lineLabel(item) +
@@ -806,7 +839,8 @@ function requirementsOf(order, part, purposeEnumId) {
     const configured = rules.length > 0
     if (!configured && purposeEnumId === purposes.quote)
         rules = [{approvalPolicyId: null, purposeEnumId, ruleTypeEnumId: overrideRule, selfApprovalAllowed: "N"}]
-    const lines = linesOf(order.orderId)
+    const lines = linesOf(order.orderId).concat(besideLines(order.orderId))
+    context.lines = lines
     const found = []
     for (const rule of rules) {
         const inputs = []
