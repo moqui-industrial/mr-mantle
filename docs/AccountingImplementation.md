@@ -853,7 +853,8 @@ caller are scoped (F6), and answers `asOf` with `complete` and the reasons a fig
   periods; `childOrgPeriods` reads only the organizations the user works in.
 - **`get#PeriodSeriesSummary`** totals the same rows by period and class; `get#AccountLedgerInfo` opens from the period's
   summary row and reads its entries by book day; a reader without `PAYROLL_VIEW` gets payroll's as one "Payroll" line after
-  the opening balance, so the account adds up.
+  the opening balance, so the account adds up. `run#GeneralLedger` does the same for each account and currency
+  (`FinanceReports.js ledger`): the line comes before the account's other lines, whose running balances go on from it.
 - **What is stored is everyone's.** A balance, total or count that is stored, or that decides a change, is made from every
   record, whatever its user is shown (payroll's, `PayrollOrigin.js`): the recalculations of an account's balances
   (`recalculate#GlAccountOrgSummaries`, `recalculate#GlAccountOrgTimePeriodAmounts`), the unposted transactions a period or
