@@ -3189,10 +3189,11 @@ General Order Placement and eCommerce Usage
                 <iterate list="valueList" entry="value"><set field="value.orderId" from="orderId"/><entity-create value-field="value"/></iterate>
             </if>
             <if condition="copyContent">
-                <!-- but for its confirmations, which tell the base order's customer of the base order -->
+                <!-- but for the files its own services issued or took (OrderFiles.js), which tell of the base order -->
                 <entity-find entity-name="mantle.order.OrderContent" list="valueList">
                     <econdition field-name="orderId" from="baseOrderId"/>
-                    <econdition field-name="orderContentTypeEnumId" operator="not-equals" value="OctOrderConfirmation" or-null="true"/></entity-find>
+                    <econdition field-name="orderContentTypeEnumId" operator="not-in" or-null="true"
+                            from="ec.resource.script('component://mr-mantle/service/mantle/order/OrderFiles.js').issuedTypeIds"/></entity-find>
                 <iterate list="valueList" entry="value">
                     <set field="value.orderId" from="orderId"/>
                     <set field="value.orderContentId" from="null"/>

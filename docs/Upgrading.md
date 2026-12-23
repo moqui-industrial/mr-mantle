@@ -40,8 +40,9 @@ An order's confirmation, issued quote and purchase order, applied change, a supp
 accepted service work are files its own services store (`order/OrderFiles.js` names their types). A person no longer adds a file as one
 of these types (`CONTENT_TYPE_RESERVED`) nor replaces, retypes or removes one (`CONTENT_KEPT`), in `create#`, `update#` and
 `save#OrderContent...`, on the entity and in BOSS's files of a record; its description may change. A file of the type that a person added
-before stays, and is kept too. The order's confirmation that the customer, staff and a resend get is the first one generated for the order
-that is still as it was stored; one that is not is left out, with a warning in the log, and a confirmation is made again.
+before stays, and is kept too. The order's confirmation that the customer, staff and a resend get is the newest one generated for the
+order that is still as it was stored; one that is not is left out, with a warning in the log, and a confirmation is made again. A copy
+of an order (`clone#Order`) has none of these files.
 
 These changes now write audit rows: an own bank account's routing and account number and bank-assigned identifiers changed in place (the
 account number encrypted, also in the audit log), a `RateAmount`'s amount, currency, unit and dates, and the person of a user account
