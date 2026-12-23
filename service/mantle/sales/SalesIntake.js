@@ -51,11 +51,12 @@ const limited = (value, length) => (blank(value) ? null : String(value).trim().s
 const isSystem = () => !ec.user.userId || ec.artifactExecution.authzDisabled()
 // HTML mail as plain text, for a lead's description
 const plainText = html =>
-    String(html || "")
-        .replace(/<(style|script)[^>]*>[\s\S]*?<\/\1>/gi, " ")
-        .replace(/<br\s*\/?>/gi, "\n")
-        .replace(/<\/(p|div|li|h\d)>/gi, "\n")
-        .replace(/<[^>]*>/g, " ")
+    StringUtilities.stripTags(
+        StringUtilities.stripStyleScript(String(html || ""), " ")
+            .replace(/<br\s*\/?>/gi, "\n")
+            .replace(/<\/(p|div|li|h\d)>/gi, "\n"),
+        " "
+    )
         .replace(/&nbsp;/g, " ")
         .replace(/&lt;/g, "<")
         .replace(/&gt;/g, ">")
@@ -75,9 +76,10 @@ function sourceKindOf(value) {
 }
 function emailOf(value) {
     const email = lower(value)
-    if (email && !/^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]+$/.test(email))
+    // the length first: the pattern's work grows with the square of it
+    if (email && (email.length > 254 || !/^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]+$/.test(email)))
         denied("EMAIL_INVALID", "The submitted email is not an address")
-    return email ? email.substring(0, 254) : null
+    return email
 }
 // The lead source of a tracked link's UTM pair in the organization: its current row for the source and medium, else for the source
 // alone (no medium), else null (the caller's default stands).

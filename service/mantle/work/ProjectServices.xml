@@ -2967,7 +2967,7 @@ along with this software (see the LICENSE.md file). If not, see
                     if (clientShared && (!isUpdate || !['RecExternal', 'RecPublic'].includes(event.audienceEnumId) ||
                             !clientUpdateIds.has(event.communicationEventId) || !ec.resource.script('component://mr-mantle/service/mantle/request/CaseAudience.js')
                                 .allows(event, ec.user.userAccount?.partyId))) continue
-                    const plain = String(event.body || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()
+                    const plain = StringUtilities.stripTags(String(event.body || ''), ' ').replace(/\s+/g, ' ').trim()
                     const itemId = byEvent.get(event.communicationEventId)
                     entries.push({kind: isUpdate ? 'update' : 'comment', date: millis(event.entryDate), workEffortId: itemId, workEffortName: items.get(itemId),
                         title: isUpdate ? (event.subject || ec.l10n.localize('Status update')) : (event.communicationEventTypeId === 'Comment' ? ec.l10n.localize('Note') : ec.l10n.localize('Message')),

@@ -213,9 +213,10 @@ function quoteView(q) {
     const changed = changedSinceAccepted(q)
     const offer = changed ? noOffer : issues.offerOf(q.order)
     const map = issues.textMap(q.order, q.part, q.issue, "terms", "")
-    const termsText = String(issues.storedText("quote", q.organizationPartyId, map) || "")
-        .replace(/<\/p>|<br\s*\/?>/gi, "\n")
-        .replace(/<[^>]*>/g, "")
+    const termsText = StringUtilities.stripTags(
+        String(issues.storedText("quote", q.organizationPartyId, map) || "")
+            .replace(/<\/p>|<br\s*\/?>/gi, "\n")
+    )
         .replace(/&nbsp;/g, " ")
         .replace(/\n{3,}/g, "\n\n")
         .trim()

@@ -44,10 +44,11 @@ const listOf = value =>
               .filter(Boolean)
 const language = locale => (blank(locale) ? null : String(locale).split(/[_-]/)[0].toLowerCase())
 const plain = html =>
-    String(html || "")
-        .replace(/<br\s*\/?>/gi, "\n")
-        .replace(/<\/(p|div|li|h[1-6])>/gi, "\n")
-        .replace(/<[^>]*>/g, "")
+    StringUtilities.stripTags(
+        String(html || "")
+            .replace(/<br\s*\/?>/gi, "\n")
+            .replace(/<\/(p|div|li|h[1-6])>/gi, "\n")
+    )
         .replace(/&nbsp;/g, " ")
         .replace(/&amp;/g, "&")
         .replace(/&lt;/g, "<")

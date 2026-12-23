@@ -402,8 +402,7 @@ function splitEvidence(source, p) {
                 typeText: enumText(event.communicationEventTypeId) || event.communicationEventTypeId || "",
                 fromName: cases.partyName(event.fromPartyId),
                 subject: event.subject || "",
-                snippet: String(event.body || "")
-                    .replace(/<[^>]*>/g, " ")
+                snippet: StringUtilities.stripTags(String(event.body || ""), " ")
                     .replace(/\s+/g, " ")
                     .trim()
                     .substring(0, 140),
@@ -725,8 +724,7 @@ function followUpReply(p) {
         communicationEventId: p.communicationEventId,
         receivedMs: receiptOf(event),
         senderPartyId: event.fromPartyId,
-        description: String(event.body || "")
-            .replace(/<[^>]*>/g, " ")
+        description: StringUtilities.stripTags(String(event.body || ""), " ")
             .trim()
             .substring(0, 20000)
     })

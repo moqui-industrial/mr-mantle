@@ -1112,8 +1112,7 @@ function mailSettings(siteId) {
 }
 /* Sanitized HTML as plain text; templates escape it once. */
 function plainText(html) {
-    return StringUtilities.cleanHtml(html || '')
-        .replace(/<[^>]*>/g, ' ')
+    return StringUtilities.stripTags(StringUtilities.cleanHtml(html || ''), ' ')
         .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
         .replace(/&#x([0-9a-f]+);/gi, (_, n) =>
             String.fromCodePoint(parseInt(n, 16)),

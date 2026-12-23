@@ -360,7 +360,7 @@ function buildVerification(p) {
         esc(L("The link opens a page where you confirm; opening it alone changes nothing.")) +
         "</small></p>"
     const bodyText =
-        (rendered.bodyText || String(rendered.body || "").replace(/<[^>]*>/g, "")).trim() +
+        (rendered.bodyText || StringUtilities.stripTags(String(rendered.body || ""))).trim() +
         "\n\n" +
         L("Confirm my subscription") +
         ": " +

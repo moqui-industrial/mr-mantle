@@ -61,8 +61,7 @@ const L = words => ec.l10n.localize(words)
 const dateText = value => (value == null || value === "" ? "" : ec.l10n.format(new Date(Number(ms(value))), "d MMM yyyy HH:mm"))
 const dayText = value => (value == null || value === "" ? "" : ec.l10n.format(new Date(Number(ms(value))), "d MMM yyyy"))
 const plain = value =>
-    String(value ?? "")
-        .replace(/<[^>]*>/g, " ")
+    StringUtilities.stripTags(String(value ?? ""), " ")
         .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "")
         .trim()
 const fail = (kind, message) => {
@@ -575,7 +574,7 @@ function rateArticle(p) {
         wikiPageId: article.wikiPageId,
         versionName: article.versionName,
         helpful,
-        comments: text(plain(p.comment))?.substring(0, 2000) || null,
+        comments: text(plain(String(p.comment ?? "").substring(0, 8000)))?.substring(0, 2000) || null,
         organizationPartyId: source.organizationPartyId,
         serviceKnowledgeSourceId: source.serviceKnowledgeSourceId,
         sourceEnumId: "AfsCustomer",
@@ -1053,14 +1052,20 @@ function postMessage(theCase, body, subject) {
     call("create#mantle.request.RequestCommEvent", {requestId: theCase.requestId, communicationEventId})
     return communicationEventId
 }
+// A customer's message as plain text, null for none: at most 20,000 characters, and no more than twice that as it was sent.
+function messageText(value) {
+    const sent = String(value ?? "")
+    const words = sent.length > 40000 ? null : text(plain(sent))
+    if (sent.length > 40000 || words?.length > 20000) fail("Unprocessable", "Your message is too long")
+    return words
+}
 function replyCustomerCase(p) {
     throttle("support-reply")
     const organizationPartyId = served(p.siteId)
     const theCase = caseFor(p, organizationPartyId)
     const key = operationKey(p)
-    const body = text(plain(p.body))
+    const body = messageText(p.body)
     if (!body) fail("Unprocessable", "Write your message")
-    if (body.length > 20000) fail("Unprocessable", "Your message is too long")
     const operation = lib.operation({operationKey: key}, "SupportCaseReply", organizationPartyId, {
         requestId: theCase.requestId,
         body
@@ -1097,7 +1102,7 @@ function requestCaseReopen(p) {
     const organizationPartyId = served(p.siteId)
     const theCase = caseFor(p, organizationPartyId)
     const key = operationKey(p)
-    const reason = text(plain(p.reason))
+    const reason = messageText(p.reason)
     if (!reason) fail("Unprocessable", "Tell us why the request is not resolved")
     const operation = lib.operation({operationKey: key}, "SupportCaseReopen", organizationPartyId, {
         requestId: theCase.requestId,
@@ -1132,7 +1137,7 @@ function cancelCustomerCase(p) {
         return {statusText: statusLabel(theCase.profile, locked.statusId), alreadyApplied: true}
     requireRevision(p, cases.revisionOf(theCase.requestId), "request")
     if (!caseCapabilities(theCase).canCancel) fail("Unprocessable", "This request can no longer be cancelled here")
-    const reason = text(plain(p.reason))
+    const reason = messageText(p.reason)
     if (reason)
         postMessage(
             theCase,

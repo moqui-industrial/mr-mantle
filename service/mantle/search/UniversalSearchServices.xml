@@ -272,7 +272,7 @@ along with this software (see the LICENSE.md file). If not, see
                         if (found.t.unlisted === 'Y' && !access.canModerate) continue
                         results.push({entityType:hit.documentId,entityTypeName:document.name,key,id:hit.id,
                             title:current.subject,subtitle:null,code:null,category:null,
-                            snippet:StringUtilities.cleanHtml(current.body || '').replace(/<[^>]*>/g,' ').slice(0,240),
+                            snippet:StringUtilities.stripTags(StringUtilities.cleanHtml(current.body || ''), ' ').slice(0,240),
                             highlights:{},score:hit.score,url:null,linkLabel:null,
                             attributes:{contactListId:current.contactListId,rootCommEventId:state.rootCommEventId}})
                         continue

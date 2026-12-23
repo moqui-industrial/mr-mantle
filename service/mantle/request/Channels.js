@@ -59,11 +59,12 @@ const listOf = value =>
               .map(s => s.trim())
               .filter(Boolean)
 const plain = html =>
-    String(html || "")
-        .replace(/<(style|script)[^>]*>[\s\S]*?<\/\1>/gi, " ")
-        .replace(/<br\s*\/?>/gi, "\n")
-        .replace(/<\/p>/gi, "\n\n")
-        .replace(/<[^>]*>/g, " ")
+    StringUtilities.stripTags(
+        StringUtilities.stripStyleScript(String(html || ""), " ")
+            .replace(/<br\s*\/?>/gi, "\n")
+            .replace(/<\/p>/gi, "\n\n"),
+        " "
+    )
         .replace(/&nbsp;/g, " ")
         .replace(/&lt;/g, "<")
         .replace(/&gt;/g, ">")

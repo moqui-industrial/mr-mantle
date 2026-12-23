@@ -61,11 +61,12 @@ function quietly(name, parameters, withCallerAuthz = false) {
 }
 // The plain text of HTML (a chat message's or a mail's body).
 function htmlText(html) {
-    return String(html || "")
-        .replace(/<(style|script)[^>]*>[\s\S]*?<\/\1>/gi, " ")
-        .replace(/<br\s*\/?>/gi, "\n")
-        .replace(/<\/(p|div|li|h\d)>/gi, "\n")
-        .replace(/<[^>]*>/g, " ")
+    return StringUtilities.stripTags(
+        StringUtilities.stripStyleScript(String(html || ""), " ")
+            .replace(/<br\s*\/?>/gi, "\n")
+            .replace(/<\/(p|div|li|h\d)>/gi, "\n"),
+        " "
+    )
         .replace(/&nbsp;/g, " ")
         .replace(/&lt;/g, "<")
         .replace(/&gt;/g, ">")

@@ -1141,8 +1141,8 @@ along with this software (see the LICENSE.md file). If not, see
                         .parameters({emailAccountId: emailAccountId || message.emailAccountId}).call()?.organizationPartyId || null)}).call()?.settings || {}
                 // a sender the gateway did not authenticate names no party (SEC-BAP-84): the request has no customer, with why
                 const sender = ec.service.sync().name('mantle.request.RequestServices.findOrCreate#EmailSender').parameters({emailMessageId: emailMessageId}).call() || {}
-                const text = String(message.bodyText || String(message.body || '').replace(/<(style|script)[^>]*>[\s\S]*?<\/\1>/gi, ' ').replace(/<br\s*\/?>/gi, '\n')
-                        .replace(/<\/p>/gi, '\n\n').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')).trim()
+                const text = String(message.bodyText || StringUtilities.stripTags(StringUtilities.stripStyleScript(String(message.body || ''), ' ').replace(/<br\s*\/?>/gi, '\n')
+                        .replace(/<\/p>/gi, '\n\n'), ' ').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')).trim()
                 const out = ec.service.sync().name('mantle.request.RequestServices.create#Request').parameters({requestName: String(message.subject || '').trim().substring(0, 255)
                         || ec.l10n.localize('(no subject)'), description: text.substring(0, 20000), statusId: 'ReqSubmitted', requestTypeEnumId: settings.defaultType || 'RqtSupport',
                     rootWorkEffortId: project?.workEffortId || null, salesChannelEnumId: 'ScEmail', requestDate: message.receivedDate || message.messageDate || ec.user.nowTimestamp,
@@ -1211,7 +1211,7 @@ along with this software (see the LICENSE.md file). If not, see
                 const member = account && ec.entity.find('mantle.work.effort.WorkEffortParty').condition('workEffortId', project.workEffortId)
                         .condition('partyId', account.partyId).conditionDate('fromDate', 'thruDate', null).count() > 0
                 if (!member) return asRequest()
-                const text = String(message.bodyText || String(message.body || '').replace(/<[^>]*>/g, ' ')).trim()
+                const text = String(message.bodyText || StringUtilities.stripTags(String(message.body || ''), ' ')).trim()
                 const out = ec.service.sync().name('mantle.work.TaskServices.create#Task').parameters({rootWorkEffortId: project.workEffortId,
                     workEffortName: String(message.subject || '').trim().substring(0, 255) || ec.l10n.localize('(no subject)'), description: text.substring(0, 20000),
                     purposeEnumId: 'WepTask', ownerPartyId: account.partyId, statusFlowId: project.statusFlowId || null}).call()
@@ -1506,7 +1506,7 @@ along with this software (see the LICENSE.md file). If not, see
                 const escapedVars = Object.fromEntries(Object.entries(vars).map(([key, value]) => [key, escape(value)]))
                 const blockHtml = block?.bodyHtml ? String(block.bodyHtml).replace(/\$\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}/g,
                         (all, name) => Object.hasOwn(escapedVars, name) ? escapedVars[name] : all) : null
-                const blockText = blockHtml ? blockHtml.replace(/<br\s*\/?>/gi, '\n').replace(/<\/p>/gi, '\n\n').replace(/<[^>]*>/g, '')
+                const blockText = blockHtml ? StringUtilities.stripTags(blockHtml.replace(/<br\s*\/?>/gi, '\n').replace(/<\/p>/gi, '\n\n'))
                         .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
                         .replace(/&amp;/g, '&').trim() : null
                 const drafts = Array.from(ec.entity.find('moqui.basic.email.EmailFolder').condition('emailAccountId', emailAccountId).condition('folderKindEnumId', 'EfkDrafts').list())[0] || null

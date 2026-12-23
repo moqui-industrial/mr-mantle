@@ -976,8 +976,7 @@ function productReviews(shop, productId) {
     }
 }
 const plainText = html =>
-    String(html || "")
-        .replace(/<[^>]*>/g, " ")
+    StringUtilities.stripTags(String(html || ""), " ")
         .replace(/\s+/g, " ")
         .trim()
 function withQuery(path, params) {

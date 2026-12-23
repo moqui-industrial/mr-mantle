@@ -249,8 +249,7 @@ function sourceOf(p) {
             channel: null,
             name: String(message.subject || thread.subject || "").trim() || null,
             description:
-                String(message.body || "")
-                    .replace(/<[^>]*>/g, " ")
+                StringUtilities.stripTags(String(message.body || ""), " ")
                     .trim()
                     .substring(0, 20000) || null,
             address: null,

@@ -898,7 +898,7 @@ along with this software (see the LICENSE.md file). If not, see
                 return find.selectField('communicationEventId').selectField('rootCommEventId').selectField('entryDate')
             }
 
-            const textOf = (body) => body ? String(body).replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim() : ''
+            const textOf = (body) => body ? StringUtilities.stripTags(String(body), ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim() : ''
             const summarize = (thread, sortDate) => {
                 const messages = thread.messageList
                 const deliveryRows = messages.flatMap((message) => message.myRowList.filter((row) => DELIVERY.includes(row.roleTypeId)))
@@ -1810,7 +1810,7 @@ along with this software (see the LICENSE.md file). If not, see
             notifiedUserIds = []
             coalescedUserIds = []
             newCount = 0
-            const textOf = (body) => body ? String(body).replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim() : ''
+            const textOf = (body) => body ? StringUtilities.stripTags(String(body), ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim() : ''
             const summaryOf = (subjectText, body) => {
                 const text = textOf(body)
                 return subjectText || (text.length > 120 ? text.substring(0, 117) + '...' : text)
@@ -4308,7 +4308,7 @@ along with this software (see the LICENSE.md file). If not, see
                 recordEntityName: recordEntityName, recordId: recordId, communicationEventId: communicationEventId, action: 'update'}).call()
             if (ec.message.hasError()) return
             const old = access.commEvent
-            const text = String(body || '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').trim()
+            const text = StringUtilities.stripTags(String(body || ''), ' ').replace(/&nbsp;/g, ' ').trim()
             if (!text) { ec.message.addError('A note needs its text: delete it instead'); return }
             const newSubject = subject != null && String(subject).trim() !== '' ? subject : (old.subject ?? null)
             const newType = contentType || old.contentType || 'text/plain'
@@ -4800,7 +4800,7 @@ along with this software (see the LICENSE.md file). If not, see
             let recordTypeName = recordEntityName.substring(recordEntityName.lastIndexOf('.') + 1)
             try { recordTypeName = ec.entity.makeValue(recordEntityName).getEntityNamePretty() } catch (err) { /* the short name */ }
             const author = authorUserId ? ec.entity.find('moqui.security.UserAccount').condition('userId', authorUserId).disableAuthz().one() : null
-            const text = body ? String(body).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim() : ''
+            const text = body ? StringUtilities.stripTags(String(body), ' ').replace(/\s+/g, ' ').trim() : ''
             message = {recordEntityName: recordEntityName, recordId: recordId, recordName: `${recordTypeName} ${recordId}`,
                 communicationEventId: communicationEventId ?? null, authorUserId: authorUserId ?? null,
                 authorName: author ? (author.userFullName || author.username) : 'Someone', subject: subject ?? null,

@@ -115,7 +115,7 @@ function firstPost(siteId, rootCommEventId) {
         if (ec.message.hasError()) return null
         const post = Array.from(out?.result?.postList || [])[0]
         if (!post || post.postId !== rootCommEventId || post.visibility !== "approved") return null
-        return String(post.body || "").replace(/<[^>]*>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"')
+        return StringUtilities.stripTags(String(post.body || "")).replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"')
             .replace(/&#39;/g, "'").replace(/&amp;/g, "&").trim() || null
     } finally {
         ec.message.clearErrors()

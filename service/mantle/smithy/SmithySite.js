@@ -189,7 +189,7 @@ kit => {
         const html = StringUtilities.cleanHtml(ec.resource.markdownHtml(String(source || ""))).replace(
             /<h([1-6])>([\s\S]*?)<\/h\1>/g,
             (whole, level, inner) => {
-                const label = unescape(inner.replace(/<[^>]*>/g, "")).trim()
+                const label = unescape(StringUtilities.stripTags(inner)).trim()
                 const first = anchorOf(label).replace(/^h-$/, "") || "h-section"
                 const count = used.get(first) || 0
                 used.set(first, count + 1)
