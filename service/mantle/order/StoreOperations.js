@@ -482,13 +482,15 @@ const changesOf = orderId =>
             requestedText: dateText(row.requestDate),
             cancel: row.orderChangeKindEnumId === "OckCancel"
         }))
-// the cases linked to an order
+// the cases linked to an order that the user may read (teamOnlyIds)
 function casesOf(orderId) {
     const links = rows("mantle.request.RequestRecord", {recordEntityName: ORDER, recordId: orderId})
     const caseIds = unique(links.map(row => row.requestId))
     const profiled = new Set(rowsIn("mantle.request.support.CaseProfile", "requestId", caseIds).map(row => row.requestId))
-    return rowsIn(REQUEST, "requestId", caseIds)
-        .filter(row => profiled.has(row.requestId))
+    const cases = rowsIn(REQUEST, "requestId", caseIds).filter(row => profiled.has(row.requestId))
+    const hidden = teamOnlyIds(cases)
+    return cases
+        .filter(row => !hidden.includes(row.requestId))
         .map(row => ({
             requestId: row.requestId,
             requestName: row.requestName || "",

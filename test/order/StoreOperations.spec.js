@@ -303,6 +303,12 @@ spec({
                 fromDate: 0
             })
             storeCase(ids.teamCase, {productStoreId: ids.storeA, organizationPartyId: orgA, requestCategoryId: ids.queue})
+            for (const requestId of [ids.case1, ids.teamCase])
+                make("mantle.request.RequestRecord", {
+                    requestId,
+                    recordEntityName: "mantle.order.OrderHeader",
+                    recordId: ids.placed
+                })
         })
     }
 })
@@ -324,6 +330,7 @@ feature(
                 foreignDetail: run(users.operator, O + "get#StoreOrder", {orderId: ids.foreign}),
                 staff: run(users.staff, O + "find#StoreOrders", {pageSize: 100}),
                 staffDetail: run(users.staff, O + "get#StoreOrder", {orderId: ids.placed2}),
+                staffPlaced: run(users.staff, O + "get#StoreOrder", {orderId: ids.placed}),
                 staffStore: run(users.staff, O + "find#StoreOrders", {productStoreId: ids.storeA2}),
                 summary: run(users.reader, O + "get#StoreWorkSummary", {productStoreId: ids.storeA}),
                 // Home's Unpaid count is the Unpaid list's: the same orders
@@ -347,6 +354,9 @@ feature(
             r.detail.holds[0].payment == true
             r.detail.changes[0].cancel == true
             idsOf(r.detail.returns, "returnId") == [ids.return1]
+            // a case of a restricted queue is its team's: the operator is on it, the store's other staff are not
+            idsOf(r.detail.cases, "requestId").sort() == [ids.case1, ids.teamCase].sort()
+            idsOf(r.staffPlaced.cases, "requestId") == [ids.case1]
             code(r.cartAsOrder) == "RECORD_UNAVAILABLE"
             code(r.reader) == "PERMISSION_DENIED"
             idsOf(r.other.orders, "orderId") == [ids.otherOrder]
