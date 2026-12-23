@@ -573,10 +573,7 @@ function updatePart(p) {
 }
 function requirePhone(part, contactMechId) {
     const isPhone = !!one("mantle.party.contact.TelecomNumber", {contactMechId})
-    const owned = rows("mantle.party.contact.PartyContactMech", {partyId: part.customerPartyId, contactMechId}).some(row =>
-        lib.active(row)
-    )
-    if (!isPhone || !owned) denied("PHONE_INVALID", "The phone number is not one of the customer's")
+    if (!isPhone || !orderFacts.contactIdsOf(part.customerPartyId).includes(contactMechId)) denied("PHONE_INVALID", "The phone number is not one of the customer's")
 }
 
 // ===== payments =====
@@ -797,13 +794,7 @@ function editOptions(p) {
     const orderId = order.orderId
     const part = blank(p.orderPartSeqId) ? parts[0] : parts.find(row => row.orderPartSeqId === String(p.orderPartSeqId))
     if (!part) denied("PART_REQUIRED", "Choose the part of order " + orderId)
-    const mechIds = Array.from(
-        new Set(
-            rows("mantle.party.contact.PartyContactMech", {partyId: part.customerPartyId})
-                .filter(row => lib.active(row))
-                .map(row => row.contactMechId)
-        )
-    )
+    const mechIds = orderFacts.contactIdsOf(part.customerPartyId)
     const phones = rowsIn("mantle.party.contact.TelecomNumber", "contactMechId", mechIds)
     const shipping = call("mantle.product.StoreServices.get#StoreShippingOptions", {
         productStoreId: order.productStoreId || null,

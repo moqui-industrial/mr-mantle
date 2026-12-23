@@ -540,3 +540,46 @@ feature("a line on a shipment, billed or returned takes no edit, and a part on a
         r.part.otherPartyOrderId === "PO 7"
     }
 })
+feature("the home address of a customer who is an employee is no choice for their order, and no edit or proposal takes it", {
+    when() {
+        const orderId = salesOrder([[productA, 1, 5]])
+        const homeId = call("mantle.party.ContactServices.create#PostalAddress", {
+            partyId: customer,
+            address1: "9 Home Lane",
+            city: "Springfield",
+            postalCode: "11111",
+            countryGeoId: "USA",
+            contactMechPurposeId: "PostalHome"
+        }).contactMechId
+        const listed = () =>
+            run(state.desk, S + "get#SalesOrderEditOptions", {orderId}).addressOptions.map(option => option.value)
+        const before = listed()
+        call("create#mantle.party.PartyRelationship", {
+            relationshipTypeEnumId: "PrtEmployee",
+            fromPartyId: customer,
+            toPartyId: org,
+            fromDate: since
+        })
+        const after = listed()
+        const proposed = run(state.agent, "mantle.order.OrderChangeServices.propose#OrderChange", {
+            orderId,
+            orderChangeKindEnumId: "OckAddress",
+            reason: "Asked",
+            addressContactMechId: homeId
+        })
+        return {
+            before: before.includes(homeId),
+            after: after.includes(homeId),
+            others: before.length - after.length,
+            edited: code(edit("update#SalesOrderPart", orderId, {postalContactMechId: homeId})),
+            proposed: code(proposed)
+        }
+    },
+    then(r) {
+        r.before === true
+        r.after === false
+        r.others === 1
+        r.edited === "ADDRESS_INVALID"
+        r.proposed === "ADDRESS_INVALID"
+    }
+})

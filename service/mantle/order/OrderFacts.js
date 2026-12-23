@@ -6,6 +6,7 @@
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const kinds = ec.resource.script("component://mr-mantle/service/mantle/order/OrderItemKinds.js")
 const orderGroups = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderGroups.js")
+const personPrivacy = () => ec.resource.script("component://mr-mantle/service/mantle/party/PersonPrivacy.js")
 const gatewaySends = () => ec.resource.script("component://mr-mantle/service/mantle/account/GatewaySends.js")
 const {find, one, rows, ms} = lib
 const {blank, enumText, statusText, rowsIn, unique} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
@@ -419,6 +420,14 @@ function trackingOf(shipmentIds) {
 }
 
 // ===== the ship-to =====
+// The ids of a customer's current addresses and phone numbers, as the user may see them: without the private ones of a customer who is
+// an employee (PersonPrivacy.js).
+const contactIdsOf = partyId =>
+    unique(
+        personPrivacy()
+            .shownContacts(rows("mantle.party.contact.PartyContactMech", {partyId}).filter(row => lib.active(row)))
+            .map(row => row.contactMechId)
+    )
 const geoName = geoId => (blank(geoId) ? null : one("moqui.basic.Geo", {geoId})?.geoName || geoId)
 // An address in words.
 function addressText(contactMechId) {
@@ -492,6 +501,7 @@ function shipToOf(part) {
     methodTexts,
     shipmentsText,
     trackingOf,
+    contactIdsOf,
     addressText,
     correctionOf,
     shipToOf

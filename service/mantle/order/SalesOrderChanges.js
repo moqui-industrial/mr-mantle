@@ -143,22 +143,16 @@ function validateSave(so, kind, lines, p) {
 function requireCustomerAddress(part, contactMechId) {
     if (!contactMechId) denied("ADDRESS_REQUIRED", "Choose the new ship-to address")
     const isAddress = !!one("mantle.party.contact.PostalAddress", {contactMechId})
-    const customerOwns = rows("mantle.party.contact.PartyContactMech", {partyId: part.customerPartyId, contactMechId}).some(row =>
-        lib.active(row)
-    )
-    if (!isAddress || !customerOwns) denied("ADDRESS_INVALID", "The address is not one of the customer's")
+    if (!isAddress || !orderFacts().contactIdsOf(part.customerPartyId).includes(contactMechId)) denied("ADDRESS_INVALID", "The address is not one of the customer's")
 }
 // What a proposed change of a part's delivery is chosen from, each what the checks here take: {value, label}.
 function deliveryOptions(so, orderPartSeqId) {
     const part = partOf(so, orderPartSeqId)
-    const ids = rows("mantle.party.contact.PartyContactMech", {partyId: part.customerPartyId})
-        .filter(row => lib.active(row))
-        .map(row => row.contactMechId)
     const carrierIds = unique(rows("mantle.party.PartyRole", {roleTypeId: "Carrier"}).map(row => row.partyId))
     const names = lib.partyNames(carrierIds)
     return {
         orderPartSeqId: part.orderPartSeqId,
-        addressOptions: rowsIn("mantle.party.contact.PostalAddress", "contactMechId", unique(ids)).map(row => ({
+        addressOptions: rowsIn("mantle.party.contact.PostalAddress", "contactMechId", orderFacts().contactIdsOf(part.customerPartyId)).map(row => ({
             value: row.contactMechId,
             label: orderFacts().addressText(row.contactMechId)
         })),
