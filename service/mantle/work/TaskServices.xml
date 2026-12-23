@@ -435,11 +435,15 @@ along with this software (see the LICENSE.md file). If not, see
             memberships of the subtree in the old project's milestones, releases, sprints and components end. A parent given is a
             task (PARENT_NOT_TASK). A user (authorization on) moves a task only into a project (WetProject) they see
             (get#VisibleProjectInfo, PROJECT_UNAVAILABLE). A user (authorization on, not through another Mantle service) changes only
-            a task they may update (get#TaskAccess), keeps it a task, and puts it under another task, or a root that is no project,
-            only when they may change that one too (WorkAccess.js requireTaskUpdate).</description>
+            a task they may update (get#TaskAccess), keeps it a task, gives it another owner as update#WorkEffort does, and puts it
+            under another task, or a root that is no project, only when they may change that one too (WorkAccess.js
+            requireTaskUpdate).</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <auto-parameters entity-name="mantle.work.effort.WorkEffort" include="nonpk"/>
+            <!-- text as written, encoded where it is shown -->
+            <parameter name="workEffortName" allow-html="any"/>
+            <parameter name="description" allow-html="any"/>
             <parameter name="milestoneWorkEffortId"/>
             <parameter name="estimatedStartDate" type="Timestamp" format="yyyy-MM-dd"/>
             <parameter name="estimatedCompletionDate" type="Timestamp" format="yyyy-MM-dd"/>

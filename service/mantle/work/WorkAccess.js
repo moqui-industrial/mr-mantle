@@ -105,9 +105,9 @@ function requireWorkUpdate(row, p) {
         field => !p[field] || p[field] === row[field] || p[field] === row.workEffortId || requireChange(p[field])
     )
 }
-/* a task changed field by field (p: update#Task's parameters): one the user may update, which stays a task; a new parent is a task
- * they may update too, and a new root a project (update#Task asks that they see it), the new parent's own root, or other work
- * they may change */
+/* a task changed field by field (p: update#Task's parameters): one the user may update, which stays a task and gets another
+ * owner only as takesOwner says; a new parent is a task they may update too, and a new root a project (update#Task asks that they
+ * see it), the new parent's own root, or other work they may change */
 function requireTaskUpdate(p) {
     if (systemCall()) return true
     if (!requireTask(p.workEffortId)) return false
@@ -116,6 +116,7 @@ function requireTaskUpdate(p) {
     const parent = changed("parentWorkEffortId")
     // a parent that is no task is update#Task's own refusal (PARENT_NOT_TASK)
     if (!keepsKind(row, p) || (parent?.workEffortTypeEnumId === "WetTask" && !requireTask(parent.workEffortId))) return false
+    if (!takesOwner(row, p.ownerPartyId)) return false
     const root = changed("rootWorkEffortId")
     if (!root || root.workEffortTypeEnumId === "WetProject" || root.workEffortId === row.workEffortId) return true
     return parent?.rootWorkEffortId === root.workEffortId || requireChange(root.workEffortId)

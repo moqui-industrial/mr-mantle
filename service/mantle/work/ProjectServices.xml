@@ -73,7 +73,7 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="mantle.work.WorkEffortServices.clone#WorkEffort" in-map="context" out-map="context"/>
             <if condition="copyParty &amp;&amp; !ec.message.hasError()"><script><![CDATA[
                 const count = ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').partiesLeftOut(baseWorkEffortId, workEffortId)
-                if (count) ec.message.addMessage(ec.resource.expand('${count} on ${baseWorkEffortId} are not on the copy: one of their own organization puts them on a project',
+                if (count) ec.message.addMessage(ec.resource.expand('${count} on ${baseWorkEffortId} are not on the copy: you may not put them on a project',
                         '', {count, baseWorkEffortId}), 'warning')
             ]]></script></if>
             <!-- the base's own settings come along (not its public form token, mail plus tag, docs space or Estimate milestone, which

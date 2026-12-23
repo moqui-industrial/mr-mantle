@@ -443,6 +443,16 @@ feature("a new task and a task's parties by either rule: the projects rule or th
         const patForMia = errorOfAs("wta.pat", T, {workEffortName: "For Mia", ownerPartyId: parties.Mia})
         const nateForMia = made("wta.nate", {workEffortName: "Managed for Mia", ownerPartyId: parties.Mia})
         const olgaForMia = errorOfAs("wta.olga", T, {workEffortName: "Other organization", ownerPartyId: parties.Mia})
+        // a task's text is what was written, and it is handed to a colleague, not to another organization
+        const U = "mantle.work.TaskServices.update#Task"
+        const errand = made("wta.pat", {workEffortName: "Pat's errand"})
+        const text = {workEffortName: "Keep cost < budget", description: "See <https://example.com/costs>"}
+        const handed = [
+            errorOfAs("wta.pat", U, Object.assign({workEffortId: errand}, text)),
+            errorOfAs("wta.pat", U, {workEffortId: errand, ownerPartyId: "WTA_ORG2"}),
+            errorOfAs("wta.pat", U, {workEffortId: errand, ownerPartyId: parties.Quinn})
+        ]
+        const errandRow = we(errand)
         // an all-users project Pat sees and is not on, and Mia a client contact on it: neither adds a task to it
         call("mantle.work.ProjectServices.create#Project", {
             workEffortId: "WTAGEN",
@@ -496,6 +506,9 @@ feature("a new task and a task's parties by either rule: the projects rule or th
             patForMia,
             nateForMia,
             olgaForMia,
+            text,
+            handed,
+            errandRow,
             nonMember,
             client,
             otherParent,
@@ -517,6 +530,9 @@ feature("a new task and a task's parties by either rule: the projects rule or th
         patForMia,
         nateForMia,
         olgaForMia,
+        text,
+        handed,
+        errandRow,
         nonMember,
         client,
         otherParent,
@@ -538,6 +554,10 @@ feature("a new task and a task's parties by either rule: the projects rule or th
         patForMia.includes("PERMISSION_DENIED")
         we(nateForMia).ownerPartyId == parties.Mia
         olgaForMia.includes("PERMISSION_DENIED")
+        handed[0] == null && handed[2] == null
+        handed[1].includes("PERMISSION_DENIED: Work is given to organization WTA_ORG2 by one who works for it")
+        errandRow.workEffortName == text.workEffortName && errandRow.description == text.description
+        errandRow.ownerPartyId == parties.Quinn
         nonMember.includes("PERMISSION_DENIED") && client.includes("PERMISSION_DENIED")
         otherParent.includes("PERMISSION_DENIED") && simpleUnder.includes("PERMISSION_DENIED")
         patWatcher.includes("PERMISSION_DENIED")
