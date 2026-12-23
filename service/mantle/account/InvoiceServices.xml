@@ -2642,7 +2642,22 @@ along with this software (see the LICENSE.md file). If not, see
             </iterate>
             <entity-find entity-name="mantle.order.return.ReturnItemBilling" list="ribList">
                 <econdition field-name="invoiceId"/></entity-find>
+            <if condition="ribList?.length"><entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="creditInvoice"/></if>
             <iterate list="ribList" entry="rib">
+                <!-- what the credit's line came to comes off what its return item was responded with; an item with nothing left
+                    counts at its price again, as one not responded to (ReturnServices.calculate#OrderItemReturnable) -->
+                <entity-find-one entity-name="mantle.order.return.ReturnItem" value-field="creditedItem" for-update="true">
+                    <field-map field-name="returnId" from="rib.returnId"/>
+                    <field-map field-name="returnItemSeqId" from="rib.returnItemSeqId"/></entity-find-one>
+                <if condition="creditedItem?.responseAmount != null &amp;&amp; !toDecimal(rib.quantity ?? 0).isZero()">
+                    <entity-find-one entity-name="mantle.account.invoice.InvoiceItem" value-field="creditLine">
+                        <field-map field-name="invoiceId" from="rib.invoiceId"/>
+                        <field-map field-name="invoiceItemSeqId" from="rib.invoiceItemSeqId"/></entity-find-one>
+                    <set field="amountLeft" from="toDecimal(creditedItem.responseAmount).subtract(ec.l10n.roundCurrency(
+                            toDecimal(creditLine?.quantity ?? 1).multiply(creditLine?.amount ?? 0), creditInvoice.currencyUomId))"/>
+                    <set field="creditedItem.responseAmount" from="amountLeft.isZero() ? null : amountLeft"/>
+                    <entity-update value-field="creditedItem"/>
+                </if>
                 <set field="rib.quantity" from="toDecimal(0)"/>
                 <set field="rib.partAmount" from="null"/>
                 <entity-update value-field="rib"/>

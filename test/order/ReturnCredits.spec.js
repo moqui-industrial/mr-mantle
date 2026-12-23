@@ -235,3 +235,28 @@ feature("what an invoice billed of a line with a discount or a charge is credite
         five == [[59.8, 59.79, 179.39], [[59.8, -0.19], [59.79, -0.19]]]
     }
 })
+
+// two with 1.00 off beside another line: one credited, that credit cancelled and made again, then the other
+feature("a cancelled credit is taken off what the return's items were responded with, so the next return has its own share", {
+    when() {
+        const orderId = sale([[whole, 2, 10], [piece, 1, 100]], 1)
+        ship(orderId, {[whole]: 2, [piece]: 1})
+        const first = returned(orderId, {[whole]: 1})
+        receive(first, whole, 1)
+        const totals = [settle(first, whole).total]
+        const responded = () => rows("mantle.order.return.ReturnItem", {returnId: first}).sort((a, b) => (a.returnItemSeqId < b.returnItemSeqId ? -1 : 1))
+            .map(row => row.responseAmount == null ? null : number(row.responseAmount))
+        svc("mantle.account.InvoiceServices.cancel#Invoice", {invoiceId: billings(first)[0].invoiceId})
+        const cancelled = responded()
+        totals.push(settle(first, whole).total)
+        const second = returned(orderId, {[whole]: 1})
+        receive(second, whole, 1)
+        totals.push(settle(second, whole).total)
+        return {totals, cancelled, again: responded()}
+    },
+    then({totals, cancelled, again}) {
+        totals == [9.5, 9.5, 9.5]
+        cancelled == [null, null]
+        again == [10, -0.5]
+    }
+})
