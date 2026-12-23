@@ -2730,6 +2730,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>
             Get the latest transaction details for a Payment from the gateway.
             If automatically handled status found and matches current Payment status paymentGatewayResponseId may be null.
+            A person's call needs what capture#SinglePayment needs, since the answer may change the payment.
         </description>
         <in-parameters>
             <parameter name="paymentId" required="true"/>
@@ -2742,9 +2743,12 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="paymentGatewayResponseId"/>
         </out-parameters>
         <actions>
-            <!-- a person's call asks about the payment its id names -->
+            <!-- a person's call asks about the payment its id names, found as the user, before anything of it is recorded -->
             <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()">
-                <set field="payment" from="null"/></if>
+                <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/>
+                <if condition="payment == null"><return message="Payment ${paymentId} not found"/></if>
+                <script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentRuns.js').personGateway(payment)</script>
+            </if>
             <!-- a send whose transaction did not end well is an operation to look up, unless the gateway's answer to it is kept -->
             <set field="gatewaySends" from="ec.resource.script('component://mr-mantle/service/mantle/account/GatewaySends.js')"/>
             <if condition="gatewaySends.unrecorded(paymentId)">

@@ -1292,8 +1292,8 @@ function personAuthorize(payment) {
     requirePersonEdit(payment)
     return ec.resource.script("component://mr-mantle/service/mantle/party/Identity.js").scope().all === true
 }
-// capture# and release#SinglePayment's check for a person's call, of the payment found as the user: as authorize#'s,
-// PAYMENT_EDIT, or for an order's payment who may edit the order.
+// The check of capture# and release#SinglePayment and get#SinglePaymentGatewayDetails for a person's call, of the payment found as
+// the user: as authorize#'s, PAYMENT_EDIT, or for an order's payment who may edit the order.
 function personGateway(payment) {
     if (ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js").personCall()) requirePersonEdit(payment)
 }
