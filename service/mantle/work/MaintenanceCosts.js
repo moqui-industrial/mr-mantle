@@ -458,7 +458,7 @@ function outsideOf(roots, p, rootsById, projectWanted) {
         // goods are counted when issued, as parts
         if (product && product.productTypeEnumId !== "PtService") continue
         const description = item.itemDescription || product?.productName || key.orderId
-        const ordered = dec(item.quantity).subtract(dec(item.quantityCancelled))
+        const ordered = dec(item.quantity)
         const unit = dec(item.unitAmount)
         const base = {
             component: "outside",

@@ -285,7 +285,8 @@ feature(
                 quantityAccepted: 1,
                 receivedDate: hoursAgo(6)
             })
-            // the rewind: a purchase order line in euros linked to the work, accepted, and billed at 320
+            // the rewind: a purchase order line in euros linked to the work, two left of the three ordered, one of them
+            // accepted and billed at 320, the other pending
             write("mantle.order.OrderHeader", {
                 orderId: prefix + "_PO",
                 statusId: "OrderPlaced",
@@ -304,7 +305,8 @@ feature(
                 orderPartSeqId: "01",
                 productId: prefix + "_REWIND",
                 itemDescription: "Motor rewind",
-                quantity: 1,
+                quantity: 2,
+                quantityCancelled: 1,
                 unitAmount: 300
             })
             write("mantle.product.maintenance.AssetMaintenanceOrderItem", {
@@ -362,9 +364,11 @@ feature(
             usd.total.compare(160) == 0
             eur.outside.compare(320) == 0
             eur.total.compare(320) == 0
-            eur.pending.compare(0) == 0
-            read.sourceList.filter(row => row.component == "outside").length == 1
-            read.sourceList.find(row => row.component == "outside").sourceType == "bill"
+            eur.pending.compare(300) == 0
+            read.sourceList
+                .filter(row => row.component == "outside")
+                .map(row => row.sourceType)
+                .sort() == ["bill", "order"]
             read.sourceList.find(row => row.sourceType == "return").amount.compare(-20) == 0
             // each part's issue and return names its stock, whose ledger shows it (MNT-UI-002)
             read.sourceList.filter(row => row.component == "parts").every(row => !!row.assetId)

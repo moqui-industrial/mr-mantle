@@ -30,6 +30,7 @@ const catalog = () => ec.resource.script("component://mr-mantle/service/mantle/p
 const carts = () => ec.resource.script("component://mr-mantle/service/mantle/order/ShopCart.js")
 const checkouts = () => ec.resource.script("component://mr-mantle/service/mantle/order/ShopCheckout.js")
 const attempts = () => ec.resource.script("component://mr-mantle/service/mantle/account/PaymentAttempts.js")
+const gatewaySends = () => ec.resource.script("component://mr-mantle/service/mantle/account/GatewaySends.js")
 const settings = () => ec.resource.script("component://mr-mantle/service/mantle/product/StoreCheckout.js")
 const admin = () => ec.resource.script("component://mr-mantle/service/mantle/product/StoreAdmin.js")
 const publicApps = () => ec.resource.script("component://mr-mantle/service/mantle/public/PublicApps.js")
@@ -1303,7 +1304,9 @@ function stopRenewal(contract, reason, refuseInFlight = true) {
         refuse("Conflict", "RENEWAL_IN_PROGRESS", "A renewal payment is being processed. Try again in a few minutes")
     for (const row of occurrences.filter(row => !inFlight(row))) {
         const payment = row.paymentId ? one(P, {paymentId: row.paymentId}) : null
-        if (payment?.statusId === "PmntPromised") call("update#" + P, {paymentId: payment.paymentId, statusId: "PmntCancelled"})
+        // one the gateway has not answered stays for its lookup
+        if (payment?.statusId === "PmntPromised" && !gatewaySends().unanswered(payment))
+            call("update#" + P, {paymentId: payment.paymentId, statusId: "PmntCancelled"})
         if (row.orderId) {
             const order = one(ORDER, {orderId: row.orderId})
             if (order?.statusId === "OrderOpen") call("mantle.order.OrderServices.cancel#Order", {orderId: row.orderId})

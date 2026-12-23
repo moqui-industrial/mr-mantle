@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Change a sales order not approved yet" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>A placed, processing or held order is changed at once by who may edit it; an approved one, on hold too, takes
+        a proposed change.</description>
+    <link type="designs" ref="story/ManageOrders#aw3ed"/>
+    <link type="designs" ref="story/ManageOrders#a0c8p"/>
+    <link type="implements" artifact="service:mantle.order.SalesOrderServices.store#SalesOrderLine"/>
+    <link type="implements" artifact="service:mantle.order.SalesOrderServices.add#SalesOrderLines"/>
+    <link type="implements" artifact="service:mantle.order.SalesOrderServices.delete#SalesOrderLine"/>
+    <link type="implements" artifact="service:mantle.order.SalesOrderServices.close#SalesOrderLine"/>
+    <link type="implements" artifact="service:mantle.order.SalesOrderServices.update#SalesOrder"/>
+    <link type="implements" artifact="service:mantle.order.SalesOrderServices.update#SalesOrderPart"/>
+    <link type="implements" artifact="service:mantle.order.SalesOrderServices.add#SalesOrderPayment"/>
+    <link type="implements" artifact="service:mantle.order.SalesOrderServices.update#SalesOrderPayment"/>
+    <link type="implements" artifact="service:mantle.order.SalesOrderServices.authorize#SalesOrderPayment"/>
+    <link type="implements" artifact="service:mantle.order.SalesOrderServices.add#SalesOrderPromoCode"/>
+    <link type="implements" artifact="service:mantle.order.SalesOrderServices.remove#SalesOrderPromoCode"/>
+    <link type="implements" artifact="service:mantle.order.SalesOrderServices.cancel#SalesOrder"/>
+    <trigger>The customer wants something else before the order is approved, or a clerk corrects it.</trigger>
+    <step id="t4mzc"><text>Let someone of Sales change an order they may change there, and the order desk one of its own
+        organizations.</text></step>
+    <step id="tq8vd"><text>Refuse when the order changed since the clerk read it, so that of two people the second reads it
+        again.</text></step>
+    <step id="t2hby"><text>Refuse a line that is on a shipment, was shipped, invoiced or returned, and say what to do
+        instead.</text></step>
+    <step id="tk5xw"><text>Work out the prices, discounts, shipping, tax and total again, and reserve or free stock to
+        match.</text></step>
+    <step id="tz1ru"><text>Treat an order, or a part of one, that was approved before its hold as approved: it changes and is
+        cancelled only by a proposed change.</text></step>
+    <step id="tn7kc"><text>Check the customer's credit when the total of an order in processing goes up, on hold too.</text></step>
+    <step id="t6fnp"><text>Never authorize, charge or refund a payment by itself: show by how much the payments differ from
+        the total, let a person act, and never authorize more than the total.</text></step>
+</process-outline>

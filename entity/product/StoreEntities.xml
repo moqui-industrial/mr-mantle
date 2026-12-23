@@ -18,7 +18,8 @@ along with this software (see the LICENSE.md file). If not, see
     <!--  - mantle.product.store -->
     <!-- ========================================================= -->
     <!-- hemp: mr-mantle:data-statement/Store#danxx -->
-    <entity entity-name="ProductStore" package="mantle.product.store" short-alias="productStores" cache="true">
+    <entity entity-name="ProductStore" package="mantle.product.store" short-alias="productStores" cache="true"
+            custom-fields="true">
         <field name="productStoreId" type="id" is-pk="true"/>
         <field name="storeName" type="text-medium"/>
         <field name="organizationPartyId" type="id" enable-audit-log="true">

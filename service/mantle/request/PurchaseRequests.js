@@ -773,9 +773,7 @@ function orderLinesOf(requestId, requestItemSeqId) {
         if (!part || !isPurchasePart(part)) continue
         const order = one(ORDER, {orderId: link.orderId})
         const item = one(ORDER_ITEM, {orderId: link.orderId, orderItemSeqId: link.orderItemSeqId})
-        const ordered = deadOrderStatuses.includes(order.statusId)
-            ? zero()
-            : dec(item?.quantity).subtract(dec(item?.quantityCancelled))
+        const ordered = deadOrderStatuses.includes(order.statusId) ? zero() : dec(item?.quantity)
         const received = rows("mantle.product.receipt.AssetReceipt", {
             orderId: link.orderId,
             orderItemSeqId: link.orderItemSeqId
@@ -1385,7 +1383,7 @@ function convertOrderCommitments(po, revision, overrideReason) {
     for (const link of links) {
         const item = one(ORDER_ITEM, {orderId: po.orderId, orderItemSeqId: link.orderItemSeqId})
         if (!item) continue
-        const amount = dec(item.quantity).subtract(dec(item.quantityCancelled)).multiply(dec(item.unitAmount))
+        const amount = dec(item.quantity).multiply(dec(item.unitAmount))
         if (amount.compare(0) <= 0) continue
         const glAccountId =
             item.overrideGlAccountId ||

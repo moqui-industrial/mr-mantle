@@ -168,7 +168,7 @@ spec({
             ["RPL_NOHIST", {minimumStock: 1}]
         ])
             call("create#mantle.facility.ProductFacility", Object.assign({productId, facilityId: warehouse}, fields))
-        // 180 issued from the warehouse over the last 90 days: an average daily demand of 2
+        // 180 issued from the warehouse over the last 90 days (30 more were put back): an average daily demand of 2
         const histAssetId = receive("RPL_HIST", 0)
         for (const days of [10, 40, 70])
             call("create#mantle.product.issuance.AssetIssuance", {
@@ -176,7 +176,8 @@ spec({
                 productId: "RPL_HIST",
                 facilityId: warehouse,
                 issuedDate: new Date(Date.now() - days * dayMs),
-                quantity: 60
+                quantity: 60,
+                quantityCancelled: days === 70 ? 30 : null
             })
         ec.artifactExecution.enableAuthz()
     },
@@ -263,6 +264,7 @@ feature("a buyer converts buys to one draft order per supplier; a retry answers 
         const competing = convert("rpl_buyer2", [state.RPL_A])
         const snoozedAutomatic = convert("rpl_buyer", [state.RPL_SNZ], {automatic: true})
         const first = resultOf(converted, state.RPL_A)
+        state.draftA = {orderId: first.orderId, orderItemSeqId: first.orderItemSeqId}
         const header = one("mantle.order.OrderHeader", {orderId: first.orderId || "_NA_"})
         const parts = rows("mantle.order.OrderPart", {orderId: first.orderId || "_NA_"})
         const items = rows("mantle.order.OrderItem", {orderId: first.orderId || "_NA_"})
@@ -297,12 +299,17 @@ feature("a buyer converts buys to one draft order per supplier; a retry answers 
     }
 })
 
-feature("the next plan counts the converted draft lines as supply", {
+feature("the next plan counts the converted draft lines as supply, and suggests what is cancelled of one again", {
     when() {
         plan("rpl_planner")
-        return {answer: read("rpl_planner")}
+        const answer = read("rpl_planner")
+        // 3 of the draft's 7 cancelled: 4 are still coming
+        call("mantle.order.OrderServices.cancel#OrderItem", Object.assign({cancelQuantity: 3}, state.draftA))
+        plan("rpl_planner")
+        return {answer, partly: read("rpl_planner")}
     },
-    then({answer}) {
+    then({answer, partly}) {
+        byProduct(partly, "RPL_A").quantity == "3"
         byProduct(answer, "RPL_A").productId == null
         byProduct(answer, "RPL_B").productId == null
         byProduct(answer, "RPL_MAX").quantity == "46"

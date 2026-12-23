@@ -172,6 +172,26 @@ function requireRepository(workEffortId, repositoryId, linking) {
             : "RECORD_UNAVAILABLE: Repository " + repositoryId + " is not available"
     )
 }
+/* true when the user may see the task, by the projects rule or Commons' (get#TaskAccess), or the project (get#ProjectAccess),
+ * which a comment on it needs; else, and for a work effort of another kind, an error that does not say whether there is one is
+ * added and false is answered. Mantle's own callers pass, as above. */
+function requireView(workEffortId) {
+    if (!workEffortId || systemCall()) return true
+    const row = ec.entity
+        .find("mantle.work.effort.WorkEffort")
+        .condition("workEffortId", String(workEffortId))
+        .disableAuthz()
+        .one()
+    const sees = app => quiet("mantle.work.TaskServices.get#TaskAccess", {workEffortId, need: "check", app}).visible
+    if (row?.workEffortTypeEnumId === "WetTask" && (sees("projects") || sees("commons"))) return true
+    if (
+        row?.workEffortTypeEnumId === "WetProject" &&
+        quiet("mantle.work.ProjectServices.get#ProjectAccess", {workEffortId, need: "none"}).canView
+    )
+        return true
+    ec.message.addError(ec.resource.expand("Task ${workEffortId} is not available", "", {workEffortId}))
+    return false
+}
 /* true when the user manages money (ProjectBillingServices.check#Money: TIME_ENTRY_RATE or ADMIN, never a client), for a
  * client billing rate or a contractor's worker rate (humanres.RateServices create#RateAmount, update#RateAmount; an employee's
  * pay rate is PAYROLL_EDIT's there); else an error is added and false is answered. Mantle's own callers pass, as above. */
@@ -688,6 +708,7 @@ function requireCopy(workEffortId, p) {
 }
 ;({
     requireChange,
+    requireView,
     requireTask,
     requireTaskUpdate,
     requireWork,

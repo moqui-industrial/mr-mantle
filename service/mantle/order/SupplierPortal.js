@@ -870,25 +870,22 @@ function orderView(checked) {
                       quantity: was.quantity,
                       unitAmount: was.unitAmount,
                       quantityUomId: was.quantityUomId,
-                      quantityCancelled: was.quantityCancelled,
                       requiredByDate: was.requiredByDate
                   })
                 : row
-            sentTotal = sentTotal.add(dec(item.quantity).subtract(dec(item.quantityCancelled)).multiply(dec(item.unitAmount)))
+            const amount = dec(item.quantity).multiply(dec(item.unitAmount))
+            sentTotal = sentTotal.add(amount)
             const delivered = shipTo ? dropShip().deliveredQuantity(row) : null
             return {
                 orderItemSeqId: item.orderItemSeqId,
                 productText: productText(item),
                 otherPartyProductId: item.otherPartyProductId || null,
                 description: item.productId && item.itemDescription !== productText(item) ? item.itemDescription || "" : "",
-                quantity: String(dec(item.quantity).subtract(dec(item.quantityCancelled))),
-                quantityText: quantityText(dec(item.quantity).subtract(dec(item.quantityCancelled))),
+                quantity: String(dec(item.quantity)),
+                quantityText: quantityText(dec(item.quantity)),
                 unitText: uomText(item.quantityUomId),
                 priceText: moneyText(item.unitAmount, currency),
-                totalText: moneyText(
-                    dec(item.quantity).subtract(dec(item.quantityCancelled)).multiply(dec(item.unitAmount)),
-                    currency
-                ),
+                totalText: moneyText(amount, currency),
                 requiredText: day(item.requiredByDate),
                 promisedDate: dayValue(item.promisedDate),
                 promisedQuantity: item.promisedQuantity == null ? null : String(item.promisedQuantity),
@@ -1082,9 +1079,7 @@ function reportDropShipDelivery(p) {
         } catch (_) {}
         if (quantity == null || quantity.compare(0) < 0) fail("Unprocessable", "Enter each quantity shipped as a number")
         if (quantity.compare(0) === 0) continue
-        const open = dec(item.quantity)
-            .subtract(dec(item.quantityCancelled))
-            .subtract(dec(dropShip().deliveredQuantity(item)))
+        const open = dec(item.quantity).subtract(dec(dropShip().deliveredQuantity(item)))
         if (quantity.compare(open) > 0)
             fail("Unprocessable", "Line " + item.orderItemSeqId + " has " + quantityText(open) + " left to ship")
         lines.push({orderItemSeqId: item.orderItemSeqId, productText: productText(item), quantity: String(quantity)})
