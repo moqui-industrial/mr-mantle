@@ -373,11 +373,11 @@ along with this software (see the LICENSE.md file). If not, see
                 <if condition="parentTask?.workEffortTypeEnumId != 'WetTask'">
                     <return error="true" message="PARENT_NOT_TASK: ${parentWorkEffortId} is not a task, so no task goes under it"/></if>
             </if>
-            <if condition="!workEffortId &amp;&amp; rootWorkEffortId">
-                <!-- a bank of 1: the numbers have no gaps (create#Project starts them at 1) -->
-                <set field="seqName" value="Project_${rootWorkEffortId}"/>
-                <set field="workEffortId" value="${rootWorkEffortId}-${ec.entity.sequencedIdPrimary(seqName, null, 1)}"/>
-            </if>
+            <if condition="workEffortId"><then>
+                <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkNumbers.js').free(workEffortId)"><return/></if>
+            </then><else-if condition="rootWorkEffortId">
+                <set field="workEffortId" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkNumbers.js').next(rootWorkEffortId)"/>
+            </else-if></if>
             <service-call name="create#mantle.work.effort.WorkEffort" out-map="context" in-map="Object.assign({}, context, {workEffortTypeEnumId:'WetTask'})"/>
             <if condition="assignToPartyId">
                 <service-call name="create#mantle.work.effort.WorkEffortParty" in-map="{workEffortId:workEffortId, partyId:assignToPartyId,

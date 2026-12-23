@@ -328,6 +328,27 @@ feature("a task moved to another project takes its subtree, leaves its parent an
     },
 })
 
+feature("a number given by hand is passed over, an id that is taken is refused, and a project copied by clone#WorkEffort numbers from 1", {
+    when() {
+        const CLONE = "mantle.work.WorkEffortServices.clone#WorkEffort"
+        call(`${PROJECT}.create#Project`, { workEffortId: "PWN", workEffortName: "Numbers", description: "When a < b" })
+        const made = [task("PWN", "By hand", { workEffortId: "PWN-2" }), task("PWN", "First"), task("PWN", "Third"), task("PWN", "By hand too", { workEffortId: "PWN-5" })]
+        made.push(call(CLONE, { baseWorkEffortId: "PWN-1" }).workEffortId, call(CLONE, { baseWorkEffortId: "PWN-1" }).workEffortId)
+        const taken = [errorOf(`${TASK}.create#Task`, { rootWorkEffortId: "PWN", workEffortId: "PWN-1", workEffortName: "Again" }),
+            errorOf(CLONE, { baseWorkEffortId: "PWN-3", workEffortId: "PWN-1" })]
+        call(CLONE, { baseWorkEffortId: "PWN", workEffortId: "PWNC", deepClone: true })
+        const copies = Array.from(ec.entity.find("mantle.work.effort.WorkEffort").condition("rootWorkEffortId", "PWNC").orderBy("workEffortId").list()).map((row) => row.workEffortId)
+        return { made, taken, copies, first: we("PWN-1").workEffortName, next: task("PWNC", "New") }
+    },
+    then({ made, taken, copies, first, next }) {
+        made == ["PWN-2", "PWN-1", "PWN-3", "PWN-5", "PWN-4", "PWN-6"]
+        taken.every((error) => error.includes("The ID PWN-1 is already used"))
+        first == "First"
+        copies == ["PWNC-1", "PWNC-2", "PWNC-3", "PWNC-4", "PWNC-5", "PWNC-6"]
+        next == "PWNC-7"
+    },
+})
+
 feature("a recurring task: the next is made when one completes, on the rule's next date, and when one is skipped; none after the rule stops", {
     when() {
         const due = Date.UTC(2026, 10, 2, 17, 0, 0)

@@ -71,7 +71,8 @@ along with this software (see the LICENSE.md file). If not, see
 
     <service verb="clone" noun="WorkEffort">
         <description>A copy of a work effort with the fields given in place of its own. A task or an event of a project takes the
-            project's next number (KEY-n), as a new one does, when neither a workEffortId nor an idPrefix is given.</description>
+            project's next number (KEY-n), as a new one does, when neither a workEffortId nor an idPrefix is given, and so do the
+            items copied with a project. An id that is taken is refused.</description>
         <in-parameters>
             <parameter name="workEffortId"><description>The new workEffortId unless no baseWorkEffortId is specified then this is
                 the base and a sequenced ID will be generated for the new ID</description></parameter>
@@ -130,8 +131,7 @@ along with this software (see the LICENSE.md file). If not, see
                         <if condition="idRest &amp;&amp; idRest.charAt(0) === '-'"><set field="idRest" from="idRest.substring(1)"/></if>
                         <set field="workEffort.workEffortId" value="${idPrefix}-${idRest}"/>
                     </then><else>
-                        <set field="seqName" value="Project_${idPrefix}"/>
-                        <set field="workEffort.workEffortId" value="${idPrefix}-${ec.entity.sequencedIdPrimary(seqName, null, 1)}"/>
+                        <set field="workEffort.workEffortId" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkNumbers.js').next(idPrefix)"/>
                     </else></if>
                 </then><else>
                     <set field="workEffort.workEffortId" from="null"/>
@@ -141,9 +141,13 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen"
                     in-map="{rootWorkEffortId:workEffort.rootWorkEffortId, parentWorkEffortId:workEffort.parentWorkEffortId}"/>
             <if condition="ec.message.hasError()"><return/></if>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkNumbers.js').free(workEffort.workEffortId)"><return/></if>
             <!-- <log level="warn" message="Cloning ${baseWorkEffortId} to ${workEffort.workEffortId}"/> -->
             <entity-create value-field="workEffort"/>
             <set field="workEffortId" from="workEffort.workEffortId"/>
+            <!-- the numbers of a project's copies and of its new tasks start at 1, unless clone#Project started them after the highest -->
+            <if condition="workEffort.workEffortTypeEnumId == 'WetProject'">
+                <service-call name="mantle.work.ProjectServices.init#ProjectSequence" in-map="{workEffortId:workEffortId}"/></if>
 
             <if condition="copyAssetAssign">
                 <entity-find entity-name="mantle.work.effort.WorkEffortAssetAssign" list="valueList">
