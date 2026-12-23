@@ -4,19 +4,19 @@
 // Run: ./moq test mr-mantle --spec SourceRules
 const ROOTS = ["mr-mantle/script", "mr-mantle/service", "mr-boss/service", "mr-boss/screen", "mr-boss/template", "mr-pass/script", "mr-pass/service", "mr-pass/screen"]
 // Each script and service in turn, one text held at a time (together they are past a script's memory); answers how many.
-function eachSource(work) {
+function eachSource(work, roots = ROOTS, files = /\.(?:js|xml)$/) {
     let count = 0
     const walk = (directory, path) => {
         for (const child of directory.getDirectoryEntries()) {
             const name = child.getFileName()
             if (child.isDirectory()) walk(child, path + "/" + name)
-            else if (/\.(?:js|xml)$/.test(name)) {
+            else if (files.test(name)) {
                 count++
                 work(path + "/" + name, child.getText())
             }
         }
     }
-    for (const root of ROOTS) {
+    for (const root of roots) {
         const directory = ec.resource.getLocationReference("component://" + root)
         if (directory?.getExists()) walk(directory, root)
     }
@@ -100,5 +100,48 @@ feature("v5.0.0-1.2.10: a cell of an exported CSV cannot start a formula", {
         // the control: a number, a telephone number and other text are as they were
         plain == ["-12.50", "+1 (801) 555-8123", '"Acme, Inc."', '"a ""b"""', "a-b", ""]
         quoted == ['"\'=1"', '"-3"']
+    }
+})
+
+// A page of BOSS or PASS loads its scripts, styles, frames, fonts and images from its own server: a load from another host
+// would tell that host who reads which page. This reads every screen, template, island and style of the two for one. The one
+// there is, Google's reCAPTCHA on BOSS's public request form, is loaded only when the deployment set its keys and the form
+// asks for it (RequestIntake.qvue renderCaptcha).
+// The control: the reader finds each way to write such a load.
+// Does not prove: what a theme package or a post brings (the theme's and the forum's own cleaning, ForumStaffRules
+// "SEC-PSF-81: ..."), nor the page policy that refuses such a load in the browser (the framework's V3 rows).
+const LOADS = [
+    /<(?:script|iframe|img|link|source|video|audio|embed|q-img)\b[^>]{0,200}?\b(?:src|href)\s*=\s*["'](?:https?:)?\/\/[\w.-]+/gi,
+    /\.src\s*=\s*["'`]https?:\/\/[\w.-]+/g,
+    // a style's url(), not a script's buildUrl("//App/Screen")
+    /(?<![A-Za-z.])url\(\s*["']?(?:https?:)?\/\/[\w.-]+/g,
+    /@import\s+["'](?:https?:)?\/\/[\w.-]+/gi,
+    /\b(?:import\(|importScripts\(|from )\s*["']https?:\/\/[\w.-]+/g,
+    /\b(?:fetch|sendBeacon)\(\s*["'`]https?:\/\/[\w.-]+/g
+]
+const loadsOf = text => LOADS.flatMap(load => Array.from(text.matchAll(load)).map(([found]) => found))
+feature("v5.0.0-14.2.3: a BOSS or PASS page loads nothing from another host, but the CAPTCHA a request form asks for", {
+    when() {
+        const found = []
+        const pages = eachSource((path, text) => {
+            if (!/https?:|url\(|\/\//.test(text)) return
+            for (const load of loadsOf(text)) found.push(path + " " + load)
+        }, ["mr-boss/screen", "mr-boss/template", "mr-pass/screen", "mr-pass/theme"], /\.(?:js|xml|fancy|qvue|css|html)$/)
+        return {
+            pages,
+            found: found.filter(line => !(line.startsWith("mr-boss/screen/RequestIntake.qvue") && line.endsWith("https://www.google.com"))),
+            control: [
+                '<script src="https://cdn.example/x.js">', '<link rel="stylesheet" href="//cdn.example/x.css">', "s.src = 'https://t.example/p.js'",
+                "background: url(https://t.example/p.png)", '@import "https://t.example/x.css"', "await import('https://t.example/x.js')", "fetch('https://t.example/hit')"
+            ].map(text => loadsOf(text).length),
+            own: loadsOf('<script src="/assets/pass/x.js"></script> <a href="https://moqui.org">x</a>').length
+        }
+    },
+    then({pages, found, control, own}) {
+        found.join("\n") == ""
+        // the control: both components' pages were read when they are loaded, and each way is found
+        pages == 0 || pages > 200
+        control.every(count => count == 1)
+        own == 0
     }
 })
