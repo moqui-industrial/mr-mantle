@@ -9,7 +9,7 @@
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const posting = ec.resource.script("component://mr-mantle/service/mantle/shipment/StockPosting.js")
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
-const {find, one, rows, call, denied, access, dateText} = lib
+const {find, one, rows, call, uncheckedCall, denied, access, dateText} = lib
 
 const SHIPMENT = "mantle.shipment.Shipment",
     SOURCE = "mantle.shipment.ShipmentItemSource",
@@ -653,7 +653,7 @@ function shipSupplierReturn(p) {
     call("mantle.shipment.ShipmentServices.ship#Shipment", {shipmentId: shipment.shipmentId, actualStartDate: p.actualStartDate})
     if (!blank(p.trackingCode))
         for (const row of rows("mantle.shipment.ShipmentPackageRouteSeg", {shipmentId: shipment.shipmentId}))
-            call("update#mantle.shipment.ShipmentPackageRouteSeg", {
+            uncheckedCall("update#mantle.shipment.ShipmentPackageRouteSeg", {
                 shipmentId: row.shipmentId,
                 shipmentPackageSeqId: row.shipmentPackageSeqId,
                 shipmentRouteSegmentSeqId: row.shipmentRouteSegmentSeqId,

@@ -1511,7 +1511,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <service-call name="create#mantle.shipment.ShipmentPackage" in-map="context" out-map="context"/>
             </if>
             <if condition="context.shipmentPackageSeqId &amp;&amp; context.shipmentRouteSegmentSeqId">
-                <service-call name="create#mantle.shipment.ShipmentPackageRouteSeg"
+                <service-call name="create#mantle.shipment.ShipmentPackageRouteSeg" disable-authz="true"
                         in-map="{shipmentId:shipmentId, shipmentPackageSeqId:shipmentPackageSeqId,
                                 shipmentRouteSegmentSeqId:shipmentRouteSegmentSeqId}"/>
             </if>

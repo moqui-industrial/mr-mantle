@@ -14,7 +14,7 @@
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const posting = ec.resource.script("component://mr-mantle/service/mantle/shipment/StockPosting.js")
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
-const {find, one, rows, denied, call, probe} = lib
+const {find, one, rows, denied, call, probe, uncheckedCall, uncheckedProbe} = lib
 const issuedLabels = () => ec.resource.script("component://mr-mantle/service/mantle/shipment/ShipmentLabels.js")
 
 const SHIPMENT = "mantle.shipment.Shipment",
@@ -100,12 +100,15 @@ function packagesAsked(sh, shipmentPackageSeqId) {
     if (!row) denied("PACKAGE_UNAVAILABLE", "Package " + shipmentPackageSeqId + " is not on shipment " + sh.shipmentId)
     return [row]
 }
+// The rows of a shipment's packages (route segment, label, gateway request) name its organization, and none when it is of
+// several, as a sister company's order packed at our facility: no filter has those, so once shipmentOf has answered for the
+// shipment they are written past the filters (uncheckedCall, uncheckedProbe), here and by the gateways.
 // The route segment row of a package, made when missing (create#ShipmentPackage makes one for each segment).
 function routeSegOf(shipmentId, shipmentPackageSeqId, shipmentRouteSegmentSeqId) {
     const key = {shipmentId, shipmentPackageSeqId, shipmentRouteSegmentSeqId}
     let row = one(ROUTE_SEG, key)
     if (!row) {
-        call("create#" + ROUTE_SEG, key)
+        uncheckedCall("create#" + ROUTE_SEG, key)
         row = one(ROUTE_SEG, key)
     }
     return row
@@ -585,7 +588,7 @@ const sentElsewhere = (row, target, gateway) =>
 // The row put back to Requested for another attempt: to be asked about first, or sent again.
 function requestAgain(item, row, mode, operationKey) {
     const attemptCount = number(row.attemptCount) + 1
-    call("update#" + REQUEST, {
+    uncheckedCall("update#" + REQUEST, {
         shippingGatewayRequestId: row.shippingGatewayRequestId,
         statusId: "SgrqRequested",
         requestDate: ec.user.nowTimestamp,
@@ -598,7 +601,7 @@ function requestAgain(item, row, mode, operationKey) {
 // A request the gateway cannot be asked about waits for a person (SEND_AGAIN_REQUIRED, B1).
 function sendAgainRequired(item, row) {
     if (row.statusId === "SgrqRequested")
-        call("update#" + REQUEST, {shippingGatewayRequestId: row.shippingGatewayRequestId, statusId: "SgrqUnknown"})
+        uncheckedCall("update#" + REQUEST, {shippingGatewayRequestId: row.shippingGatewayRequestId, statusId: "SgrqUnknown"})
     return Object.assign(item, {requestId: row.shippingGatewayRequestId, skipCode: "SEND_AGAIN_REQUIRED"})
 }
 // The packages whose outgoing label request waits for a person to send it again (sendAgain): no answer came, and the gateway it
@@ -626,7 +629,7 @@ function elsewhereItem(shipmentPackageSeqId, row, operationKey, sendAgain, looku
     if (!blank(sentTo?.findLabelServiceName)) return requestAgain(item, row, "ask", operationKey)
     if (!sendAgain || lookupOnly) return sendAgainRequired(item, row)
     const name = sentTo?.description || row.shippingGatewayConfigId || "no gateway"
-    call("update#" + REQUEST, {
+    uncheckedCall("update#" + REQUEST, {
         shippingGatewayRequestId: row.shippingGatewayRequestId,
         statusId: "SgrqFailed",
         reasonCode: "SENT_ELSEWHERE",
@@ -773,7 +776,7 @@ function planPackage(kindName, shipmentId, segment, gateway, packageRow, operati
         clearRefundedLabel(routeSeg)
         item.dropReturnLabel = !returnLabelServed(routeSeg, segment, gateway)
     }
-    const made = call("create#" + REQUEST, {
+    const made = uncheckedCall("create#" + REQUEST, {
         requestTypeEnumId: kind.type,
         statusId: "SgrqRequested",
         shippingGatewayConfigId: gateway.shippingGatewayConfigId,
@@ -791,7 +794,7 @@ function planPackage(kindName, shipmentId, segment, gateway, packageRow, operati
 }
 // The answer of a request written to its row, in its own transaction.
 function settleRequest(requestId, statusId, fields = {}) {
-    probe(
+    uncheckedProbe(
         "update#" + REQUEST,
         Object.assign({shippingGatewayRequestId: requestId, statusId, responseDate: ec.user.nowTimestamp}, fields)
     )
@@ -871,7 +874,7 @@ function sendOne(plan, item) {
             if (found.pending) return pendingAnswer()
             if (plan.kind === "refund" ? found.refunded : found.found && !found.refunded) {
                 if (plan.kind === "refund")
-                    probe("update#" + ROUTE_SEG, Object.assign({}, key, {gatewayRefundStatus: "refunded"}))
+                    uncheckedProbe("update#" + ROUTE_SEG, Object.assign({}, key, {gatewayRefundStatus: "refunded"}))
                 if (done()) return succeed(true)
                 // the gateway has it but did not fill it in: buying again could buy twice, so it stays without an answer
                 settleRequest(item.requestId, "SgrqUnknown", {
@@ -1032,7 +1035,7 @@ function claimRequest(p) {
     if (!row || row.statusId !== "SgrqRequested" || row.sentDate != null || number(row.attemptCount) !== number(p.attemptCount))
         return {claimed: false}
     // firstSentDate stays the first attempt's: a lookup's grace and search window and the driver's age limit run from it
-    call("update#" + REQUEST, {
+    uncheckedCall("update#" + REQUEST, {
         shippingGatewayRequestId: row.shippingGatewayRequestId,
         sentDate: ec.user.nowTimestamp,
         firstSentDate: row.firstSentDate ?? ec.user.nowTimestamp
@@ -1066,7 +1069,7 @@ function track(p) {
                 results.push({shipmentId, ok: false, reasonCode: "NO_GATEWAY", message: "No gateway tracks this shipment"})
                 continue
             }
-            const made = probe("create#" + REQUEST, {
+            const made = uncheckedProbe("create#" + REQUEST, {
                 requestTypeEnumId: "SgrTrack",
                 statusId: "SgrqRequested",
                 shippingGatewayConfigId: gateway.shippingGatewayConfigId,
@@ -1253,7 +1256,7 @@ function packageDelivery(p) {
                   )
               ]
         for (const routeSeg of targets)
-            call("update#" + ROUTE_SEG, {
+            uncheckedCall("update#" + ROUTE_SEG, {
                 shipmentId: routeSeg.shipmentId,
                 shipmentPackageSeqId: routeSeg.shipmentPackageSeqId,
                 shipmentRouteSegmentSeqId: routeSeg.shipmentRouteSegmentSeqId,

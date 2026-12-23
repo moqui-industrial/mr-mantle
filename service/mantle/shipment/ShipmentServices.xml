@@ -404,8 +404,10 @@ along with this software (see the LICENSE.md file). If not, see
 
             <entity-find entity-name="mantle.shipment.ShipmentRouteSegment" list="srsList">
                 <econdition field-name="shipmentId"/></entity-find>
+            <!-- with authorization off, here and below: the row names no organization when the shipment is of several (a sister
+                company's order packed at our facility), so no entity filter has it; the shipment is checked above -->
             <iterate list="srsList" entry="srs">
-                <service-call name="create#mantle.shipment.ShipmentPackageRouteSeg"
+                <service-call name="create#mantle.shipment.ShipmentPackageRouteSeg" disable-authz="true"
                         in-map="{shipmentId:shipmentId, shipmentPackageSeqId:shipmentPackageSeqId,
                                 shipmentRouteSegmentSeqId:srs.shipmentRouteSegmentSeqId}"/>
             </iterate>
@@ -431,7 +433,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <set field="packageFields" from="Object.assign({}, packageFields, {shipmentRouteSegmentSeqId})"/>
             <service-call name="update#mantle.shipment.ShipmentPackage" in-map="packageFields" out-map="context"/>
-            <service-call name="update#mantle.shipment.ShipmentPackageRouteSeg" in-map="packageFields" out-map="context"/>
+            <service-call name="update#mantle.shipment.ShipmentPackageRouteSeg" disable-authz="true" in-map="packageFields" out-map="context"/>
         </actions>
     </service>
     <service verb="delete" noun="ShipmentPackage">
@@ -771,7 +773,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="createPackage">
                 <service-call name="create#mantle.shipment.ShipmentPackage" in-map="context" out-map="context"/></if>
             <if condition="shipmentPackageSeqId &amp;&amp; shipmentRouteSegmentSeqId">
-                <service-call name="create#mantle.shipment.ShipmentPackageRouteSeg"
+                <service-call name="create#mantle.shipment.ShipmentPackageRouteSeg" disable-authz="true"
                         in-map="{shipmentId:shipmentId, shipmentPackageSeqId:shipmentPackageSeqId,
                                 shipmentRouteSegmentSeqId:shipmentRouteSegmentSeqId}"/>
             </if>
@@ -1843,7 +1845,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <service-call name="create#mantle.shipment.ShipmentPackage" out-map="packageOut"
                         in-map="{shipmentId:shipmentId, shipmentBoxTypeId:packageInfo.shipmentBoxTypeId,
                             weight:packageInfo.weight, weightUomId:packageInfo.weightUomId}"/>
-                <service-call name="create#mantle.shipment.ShipmentPackageRouteSeg"
+                <service-call name="create#mantle.shipment.ShipmentPackageRouteSeg" disable-authz="true"
                         in-map="{shipmentId:shipmentId, shipmentPackageSeqId:packageOut.shipmentPackageSeqId,
                                 shipmentRouteSegmentSeqId:shipmentRouteSegmentSeqId}"/>
                 <iterate list="packageInfo.quantityByProductId" entry="quantity" key="productId">
