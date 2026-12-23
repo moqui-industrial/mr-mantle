@@ -478,8 +478,11 @@ function paymentRows(facts, audience, editor) {
         const shown = editor && payment.isGroupPayment !== "Y"
         return {
             paymentId: payment.paymentId,
+        // promised again after its authorization expired or was released, or refused without a decline
+        const waits = payment.statusId === "PmntPromised" && (audience.finance || editor)
             orderPartSeqId: payment.orderPartSeqId || null,
             statusId: payment.statusId,
+            authorizationResult: waits ? orderFacts.authorizationResult(payment, answers.get(payment.paymentId) || []) : "",
             statusText: statusText(payment.statusId),
             amount: audience.amounts && payment.amount != null ? String(payment.amount) : null,
             amountText: amount(payment.amount, payment.amountUomId),
@@ -554,12 +557,13 @@ function alertsOf(facts, record, audience) {
             )
         return found
     }
-    for (const payment of record.payments)
-        if (payment.statusId === "PmntDeclined")
-            add("paymentDeclined", "warning", [L("Payment declined"), payment.gatewayText].filter(Boolean).join(" · "), {
-                action: payment.can.authorize.allowed ? "authorize" : null,
-                paymentId: payment.paymentId
-            })
+    for (const payment of record.payments) {
+        const extra = {action: payment.can.authorize.allowed ? "authorize" : null, paymentId: payment.paymentId}
+        if (payment.statusId === "PmntDeclined" || payment.authorizationResult === "refused")
+            add("paymentDeclined", "warning", [L("Payment declined"), payment.gatewayText].filter(Boolean).join(" · "), extra)
+        else if (payment.authorizationResult === "approved")
+            add("paymentLapsed", "warning", L("A payment's authorization expired or was released; authorize it again"), extra)
+    }
     const total = toDecimal(order.grandTotal ?? 0)
     // the payments promised, authorized and taken against the total; then what of them is not authorized yet
     const compared = live.compare(0) > 0 && live.compare(total) !== 0 ? live : secured.compare(0) > 0 ? secured : null

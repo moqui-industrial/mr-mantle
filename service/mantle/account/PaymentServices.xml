@@ -1707,6 +1707,9 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="orderId" required="true"/>
             <parameter name="cardSecurityCodeByPaymentId" type="Map"/>
+            <parameter name="afterHold" type="Boolean" default="false"><description>The order comes back from a hold: only a
+                payment whose authorization the gateway never approved or refused is sent. One authorized before, expired or
+                released since too, and one declined are a person's to send again.</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="authFailed" type="Boolean"/>
@@ -1734,6 +1737,14 @@ along with this software (see the LICENSE.md file). If not, see
                 <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment">
                     <field-map field-name="paymentId" from="offer.paymentId"/>
                 </entity-find-one>
+                <if condition="afterHold">
+                    <set field="authorizationResult" from="ec.resource.script('component://mr-mantle/service/mantle/order/OrderFacts.js')
+                            .authorizationResult(payment)"/>
+                    <if condition="authorizationResult">
+                        <log message="Not authorizing payment ${payment.paymentId} after the hold of order ${orderId}: it was ${authorizationResult} before"/>
+                        <continue/>
+                    </if>
+                </if>
                 <!-- a promised payment whose payment attempt (PortalPaymentAttempt: a Shop checkout's hosted page) is
                     unresolved is the provider's to decide: its lookup or callback finishes it, never a second authorization
                     here (mr-pass impl-shop P5, impl-commerce F32); a payment with no attempt is authorized as before -->

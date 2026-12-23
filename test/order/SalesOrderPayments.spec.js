@@ -101,7 +101,11 @@ feature("payments: within the order's total, by its payer's method, authorized o
         const replayed = authorize(paymentId, {operationKey: "sop-auth-1", orderRevision: 0, lastUpdated})
         const sent = rows("mantle.account.method.PaymentGatewayResponse", {paymentId, resultSuccess: "Y"}).length
         const options = run(state.desk, S + "get#SalesOrderEditOptions", {orderId})
+        // expired at the gateway: promised again, and the page says so
+        find("mantle.account.payment.Payment", {paymentId}).updateAll({statusId: "PmntPromised"})
+        const {alerts} = run(state.sales, "mantle.order.OrderRecordServices.get#OrderRecord", {orderId})
         return {
+            lapsed: alerts.filter(alert => alert.paymentId === paymentId).map(alert => [alert.key, alert.action]),
             foreign,
             over,
             added,
@@ -161,6 +165,7 @@ feature("payments: within the order's total, by its payer's method, authorized o
         r.replayed.error === ""
         r.replayed.outcome === "authorized"
         r.sent === 1
+        r.lapsed == [["paymentLapsed", "authorize"]]
         r.count === 3
         r.options.paymentMethodOptions.length === 1
         r.options.paymentMethodOptions[0].label.endsWith("1111")
@@ -282,11 +287,6 @@ feature("the second part of an order takes its own line and delivery, to its cus
             () => edit("add#SalesOrderPayment", orderId, {orderPartSeqId: "01", paymentInstrumentEnumId: "PiPersonalCheck"}),
             () => edit("cancel#SalesOrder", orderId, {reason: "Spec"})
         ])
-        return {
-            phone,
-            partApproved,
-            partHeld,
-            partReleased,
         // each part back to its own status, in whatever order the holds open together are released
         const releasing = ids =>
             ids.map(id => {
@@ -319,7 +319,7 @@ feature("the second part of an order takes its own line and delivery, to its cus
         const lastHold = hold(orderId)
         call(O + "cancel#OrderPart", {orderId, orderPartSeqId: "02"})
         const cancelled = releasing([lastHold])
-            wholeHeld,
+        return {
             returns: [kept, saved, cleared],
             wholeReleased,
             stillApproved,
@@ -329,6 +329,11 @@ feature("the second part of an order takes its own line and delivery, to its cus
             byReason,
             unknown,
             cancelled,
+            phone,
+            partApproved,
+            partHeld,
+            partReleased,
+            wholeHeld,
             noPart,
             stored,
             item: itemOf(orderId, stored.orderItemSeqId),
@@ -368,11 +373,6 @@ feature("the second part of an order takes its own line and delivery, to its cus
         r.partHeld.other === ""
         r.partReleased === "Placed Approved Placed"
         r.wholeHeld.other === ""
-    }
-})
-
-feature("the order desk takes a new order for its own organization, and none for another", {
-    when() {
         r.returns == ["OrderPlaced OrderApproved OrderPlaced", "OrderPlaced OrderApproved OrderPlaced", "  "]
         r.wholeReleased == ["Placed Approved Placed"]
         r.stillApproved.refused.every(value => value === "PART_NOT_EDITABLE")
@@ -383,6 +383,11 @@ feature("the order desk takes a new order for its own organization, and none for
         r.byReason === "Processing Processing Processing"
         r.unknown === "Placed Placed Placed"
         r.cancelled == ["Placed Placed Cancelled"]
+    }
+})
+
+feature("the order desk takes a new order for its own organization, and none for another", {
+    when() {
         const create = parameters => run(state.desk, S + "create#SalesOrder", Object.assign({currencyUomId: "USD"}, parameters))
         const foreign = create({customerPartyId: customer, organizationPartyId: otherOrg})
         const created = create({customerPartyId: customer, organizationPartyId: org})

@@ -218,6 +218,18 @@ function totalsOf(items, currencyUomId) {
 
 // ===== payments =====
 const voidPaymentStatuses = ["PmntCancelled", "PmntVoid", "PmntDeclined"]
+// What the gateway made of a payment's authorizations: "approved" once it approved one, whatever became of it since; "refused" when
+// it declined or refused them; "" when it did neither, as for a payment never sent or one that failed on the way. answers are the
+// payment's gateway responses, read unless given.
+function authorizationResult(
+    payment,
+    answers = rows("mantle.account.method.PaymentGatewayResponse", {paymentId: payment.paymentId})
+) {
+    const sent = answers.filter(row => ["PgoAuthorize", "PgoAuthAndCapture"].includes(row.paymentOperationEnumId))
+    if (payment.paymentAuthCode || sent.some(row => row.resultSuccess === "Y" || row.outcomeFound === "Y")) return "approved"
+    const refusals = ["resultDeclined", "resultNsf", "resultBadExpire", "resultBadCardNumber"]
+    return payment.statusId === "PmntDeclined" || sent.some(row => refusals.some(name => row[name] === "Y")) ? "refused" : ""
+}
 // What the order's live payments come to: captured, authorized, promised (or proposed) and all of them.
 function paymentTotals(payments) {
     const live = payments.filter(row => !voidPaymentStatuses.includes(row.statusId))
@@ -373,6 +385,7 @@ function shipToOf(part) {
     openHolds,
     approvedStatuses,
     standingStatus,
+    authorizationResult,
     lineFacts,
     lineTotal,
     totalsOf,

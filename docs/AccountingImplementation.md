@@ -969,7 +969,8 @@ Accounting's customer and supplier pages are the PASS Billing and Supplier apps 
   invoice attempts, Shop's `reconcile_StoreCheckouts` only its own. `PaymentAttempts.js` is the coordinator the other
   purposes use (create, the due attempts with backoff, the payment's state, a lookup in its own transaction under the
   posting guard). `authorize#OrderPayments` skips a promised payment whose attempt is unsettled, so a placement never
-  authorizes a payment its provider is still deciding.
+  authorizes a payment its provider is still deciding. For an order back from a hold (`afterHold`) it sends only a payment
+  whose authorization the gateway never approved or refused; one expired since or declined is authorized again by a person.
 - **Supplier bills.** `submit#SupplierBill` answers a repeat of the operation or of the supplier's bill number with the
   first `SupplierBillSubmission`, stages the file under `pass@media-root/bills`, checks its leading bytes are the PDF,
   PNG or JPEG it says (kept with that extension) and scans it (`pass@scanner-service`),

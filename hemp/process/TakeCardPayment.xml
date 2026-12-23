@@ -29,7 +29,8 @@ along with this software (see the LICENSE.md file). If not, see
     <link type="implements" artifact="seca:component://mr-mantle/service/AccountingPayment.secas.xml#OrderPlacedAuthorizePayments"/>
     <trigger>An order of a store is placed.</trigger>
     <step id="tx1n2"><text>Authorize each of the order's payments that has a payment method or a financial account
-        and is not authorized yet; an order without a store is left to people.</text></step>
+        and is not authorized yet; an order without a store is left to people. When an order comes back from a hold,
+        only a payment never authorized or declined is sent.</text></step>
     <step id="tyy7y"><text>Find the payment processor by the payment method, then by the payment itself, then by the
         store.</text></step>
     <step id="t8blh"><text>If the same request was sent before, answer with its first result; if an earlier answer

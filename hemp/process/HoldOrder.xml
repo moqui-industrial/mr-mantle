@@ -26,5 +26,6 @@ along with this software (see the LICENSE.md file). If not, see
     <step id="tcytu"><text>Set the order on hold. Its reservations stay, and no new shipment is made for
         it.</text></step>
     <step id="tsem2"><text>End a reason when it is settled, with a comment.</text></step>
-    <step id="ta1ph"><text>Bring the order back to where it was when no other reason is open.</text></step>
+    <step id="ta1ph"><text>Bring the order and each part back to where it was when no other reason holds it. A payment
+        that was authorized or declined before is not sent again.</text></step>
 </process-outline>
