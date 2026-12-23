@@ -3966,7 +3966,7 @@ methods.getFeed = (p) => {
         encodeURIComponent(slugify(t.title))
     if (p.format === 'sitemap')
         return {
-            contentType: 'application/xml',
+            contentType: 'application/xml;charset=UTF-8',
             body:
                 '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
                 topics
@@ -3976,7 +3976,7 @@ methods.getFeed = (p) => {
         }
     if (p.format === 'atom')
         return {
-            contentType: 'application/atom+xml',
+            contentType: 'application/atom+xml;charset=UTF-8',
             body:
                 '<?xml version="1.0" encoding="UTF-8"?><feed xmlns="http://www.w3.org/2005/Atom"><id>' +
                 escape(base) +
@@ -4002,7 +4002,7 @@ methods.getFeed = (p) => {
                 '</feed>',
         }
     return {
-        contentType: 'application/rss+xml',
+        contentType: 'application/rss+xml;charset=UTF-8',
         body:
             '<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>' +
             escape(scopeName || s.name) +
