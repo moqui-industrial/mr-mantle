@@ -1268,3 +1268,43 @@ feature("the staffing candidates are the people of the user's organizations and 
         olga == ["olga", "theirs", "free"]
     }
 })
+
+feature("a project's sprints and release are its team's to change, its settings and status updates its managers'", {
+    when() {
+        const PROJECT = "mantle.work.ProjectServices."
+        const release = call(PROJECT + "create#Release", {rootWorkEffortId: "WTAWG", workEffortName: "1.0"}).workEffortId
+        const steps = first => {
+            const user = `wta.${first.toLowerCase()}`
+            const sprint = errorOfAs(user, PROJECT + "create#Sprint", {rootWorkEffortId: "WTAWG", workEffortName: "Sprint of " + first})
+            const notes = errorOfAs(user, PROJECT + "store#ReleaseNotes", {workEffortId: release, notesText: "By " + first})
+            const setting = errorOfAs(user, PROJECT + "store#ProjectSetting", {
+                workEffortId: "WTAWG",
+                settingTypeEnumId: "WstSeveralSprints",
+                settingValue: "Y"
+            })
+            const update = errorOfAs(user, PROJECT + "post#ProjectUpdate", {
+                workEffortId: "WTAWG",
+                healthEnumId: "WehOnTrack",
+                body: "By " + first
+            })
+            return {sprint, notes, setting, update}
+        }
+        const answers = {nate: steps("Nate"), mia: steps("Mia"), pat: steps("Pat")}
+        const read = as("wta.mia", () => call(PROJECT + "get#ReleaseNotes", {workEffortId: release})).notesText
+        const setting = ec.entity
+            .find("mantle.work.effort.WorkEffortSetting")
+            .condition({workEffortId: "WTAWG", settingTypeEnumId: "WstSeveralSprints"})
+            .one()
+        const sprints = ec.entity.find("mantle.work.effort.WorkEffort").condition({rootWorkEffortId: "WTAWG", workEffortTypeEnumId: "WetSprint"})
+        return Object.assign(answers, {read, setting: setting?.settingValue, sprints: Number(sprints.count())})
+    },
+    then({nate, mia, pat, read, setting, sprints}) {
+        Object.values(nate).every(error => error == null)
+        mia.sprint == null && mia.notes == null
+        mia.setting.includes("Only the managers of WTAWG") && mia.update.includes("Only the managers of WTAWG")
+        Object.values(pat).every(error => String(error).includes("WTAWG is not available"))
+        read == "By Mia"
+        setting == "Y"
+        sprints == 2
+    }
+})

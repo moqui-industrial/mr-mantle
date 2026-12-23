@@ -762,7 +762,8 @@ along with this software (see the LICENSE.md file). If not, see
 
     <service verb="create" noun="IntakeToken">
         <description>Turns on a project's public request form, or rotates its link: a new random token (WstIntakeToken), so the
-            old link stops working. The form is at /r/&lt;token&gt; (IronStone's token route r). For a service queue
+            old link stops working. The form is at /r/&lt;token&gt; (IronStone's token route r); by one who manages the
+            project. For a service queue
             (requestCategoryId; Customer Service P6, F10): the token is an ExternalAccessCapability on the queue's
             RequestCategory (scope CaseIntake), its earlier tokens revoked, lasting the web form route's token days (else 60);
             needs SUPPORT_POLICY_EDIT in the queue's organization; url is the Support app's form when the organization has a
@@ -785,6 +786,7 @@ along with this software (see the LICENSE.md file). If not, see
                 return
             }
             if (!workEffortId) { ec.message.addError('Choose the project or queue of the form'); return }
+            if (!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireProject(workEffortId, 'change')) return
             const project = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', workEffortId).one()
             if (project == null || project.workEffortTypeEnumId !== 'WetProject') { ec.message.addError(ec.resource.expand('Project ${workEffortId} not found', '', {workEffortId})); return }
             token = ec.user.randomString(32).replace(/[^A-Za-z0-9_-]/g, 'x')
@@ -793,7 +795,7 @@ along with this software (see the LICENSE.md file). If not, see
         ]]></script></actions>
     </service>
     <service verb="remove" noun="IntakeToken">
-        <description>Turns off a project's public request form: its link stops working. For a service queue
+        <description>Turns off a project's public request form: its link stops working; by one who manages it. For a service queue
             (requestCategoryId; Customer Service P6) revokes the queue's intake tokens, with SUPPORT_POLICY_EDIT in its
             organization.</description>
         <in-parameters>
@@ -806,6 +808,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <return/>
             </if>
             <if condition="!workEffortId"><return error="true" message="Choose the project or queue of the form"/></if>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireProject(workEffortId, 'change')"><return/></if>
             <service-call name="mantle.work.ProjectServices.store#ProjectSetting" in-map="{workEffortId:workEffortId, settingTypeEnumId:'WstIntakeToken', settingValue:null}"/>
         </actions>
     </service>
