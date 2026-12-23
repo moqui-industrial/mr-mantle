@@ -626,6 +626,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="shipmentPackageSeqId"/>
         </out-parameters>
         <actions>
+            <!-- a person's call: a warehouse permission or the order's edit permission, in the order's organization, from and to their facilities (OrderNotes.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonStock(orderId, orderPartSeqId)
+                ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').requirePersonFacilities([originFacilityId, destinationFacilityId])</script>
             <entity-find-one entity-name="mantle.order.OrderHeader" value-field="orderHeader"/>
             <entity-find-one entity-name="mantle.order.OrderPart" value-field="orderPart"/>
             <if condition="!ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentSources.js').shippable(orderHeader, orderPart)">
@@ -787,8 +790,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="shipmentId" required="true"/>
         </in-parameters>
         <actions>
-            <!-- a person's call: a warehouse permission and a shipment of the user's organizations, not yet shipped (ShipmentRecords.js) -->
-            <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').requirePersonOpen(shipmentId)</script>
+            <!-- a person's call: a warehouse permission, a shipment not yet shipped (ShipmentRecords.js) and an order (OrderNotes.js) of the user's organizations -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').requirePersonOpen(shipmentId)
+                ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonStock(orderId, orderPartSeqId)</script>
             <entity-find-one entity-name="mantle.shipment.Shipment" value-field="shipment"/>
             <if condition="!(['ShipInput', 'ShipScheduled', 'ShipPicked'].includes(shipment.statusId))">
                 <return error="true" message="Cannot add Order Part to Shipment in status ${shipment.statusId}"/></if>

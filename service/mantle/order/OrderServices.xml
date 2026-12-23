@@ -160,6 +160,8 @@ General Order Placement and eCommerce Usage
                 <exclude field-name="grandTotal"/></auto-parameters>
         </in-parameters>
         <actions>
+            <!-- a person's call: the order's organization and the edit permission of its direction, or their own cart (OrderNotes.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonEdit(orderId)</script>
             <!-- a person's change of an approved order waits for its revision (ApprovedOrders.js) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/order/ApprovedOrders.js').requireChange(orderId)</script>
             <entity-find-one entity-name="mantle.order.OrderHeader" value-field="orderHeader"/>
@@ -183,6 +185,8 @@ General Order Placement and eCommerce Usage
             <parameter name="orderPartSeqId" required="true"/>
         </out-parameters>
         <actions>
+            <!-- a person's call: the order's organization and the edit permission of the order's and the new part's direction (OrderNotes.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonPart(context)</script>
             <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()">
                 <script>ec.resource.script('component://mr-mantle/service/mantle/order/ApprovedOrders.js').requireChange(orderId)</script>
                 <!-- its total is of its lines (update#OrderPartTotal) -->
@@ -368,6 +372,8 @@ General Order Placement and eCommerce Usage
             <parameter name="orderItemSeqId" required="true"/>
         </out-parameters>
         <actions>
+            <!-- a person's call: the order's organization and the edit permission of its direction, or their own cart (OrderNotes.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonEdit(orderId, orderPartSeqId)</script>
             <!-- a sales quote not yet placed is its own verbs' (SalesQuoteGuard.js; MR Upgrade round 2) -->
             <set field="quoteRefusal" from="ec.resource.script('component://mr-mantle/service/mantle/order/SalesQuoteGuard.js').refusalOf(orderId)"/>
             <if condition="quoteRefusal"><return error="true" message="${quoteRefusal}"/></if>
@@ -462,6 +468,8 @@ General Order Placement and eCommerce Usage
                 another is refused (REVISION_CHANGED).</description></parameter>
         </in-parameters>
         <actions>
+            <!-- a person's call: the order's organization and the edit permission of its direction, or their own cart (OrderNotes.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonEdit(orderId)</script>
             <!-- a sales quote not yet placed is its own verbs' (SalesQuoteGuard.js; MR Upgrade round 2) -->
             <set field="quoteRefusal" from="ec.resource.script('component://mr-mantle/service/mantle/order/SalesQuoteGuard.js').refusalOf(orderId)"/>
             <if condition="quoteRefusal"><return error="true" message="${quoteRefusal}"/></if>
@@ -661,6 +669,8 @@ General Order Placement and eCommerce Usage
     <service verb="delete" noun="OrderItem">
         <in-parameters><auto-parameters include="pk" required="true"/></in-parameters>
         <actions>
+            <!-- a person's call: the order's organization and the edit permission of its direction, or their own cart (OrderNotes.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonEdit(orderId)</script>
             <!-- a sales quote not yet placed is its own verbs' (SalesQuoteGuard.js; MR Upgrade round 2) -->
             <set field="quoteRefusal" from="ec.resource.script('component://mr-mantle/service/mantle/order/SalesQuoteGuard.js').refusalOf(orderId)"/>
             <if condition="quoteRefusal"><return error="true" message="${quoteRefusal}"/></if>
@@ -723,6 +733,8 @@ General Order Placement and eCommerce Usage
             <parameter name="orderPartSeqId" required="true"/>
         </in-parameters>
         <actions>
+            <!-- a person's call: the order's organization and the edit permission of its direction, or their own cart (OrderNotes.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonEdit(orderId, orderPartSeqId)</script>
             <entity-find-one entity-name="mantle.order.OrderPart" value-field="orderPart" for-update="true"/>
 
             <entity-find entity-name="moqui.basic.EnumGroupMember" list="productItemTypeEgms" cache="true">
@@ -833,6 +845,8 @@ General Order Placement and eCommerce Usage
             <parameter name="orderItemSeqId" required="true"/>
         </out-parameters>
         <actions>
+            <!-- a person's call: the order's organization and the edit permission of its direction, or their own cart (OrderNotes.js) -->
+            <script>if (orderId) ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonEdit(orderId, orderPartSeqId)</script>
             <!-- a sales quote not yet placed is its own verbs' (SalesQuoteGuard.js; MR Upgrade round 2) -->
             <set field="quoteRefusal" from="ec.resource.script('component://mr-mantle/service/mantle/order/SalesQuoteGuard.js').refusalOf(orderId)"/>
             <if condition="quoteRefusal"><return error="true" message="${quoteRefusal}"/></if>
@@ -1015,6 +1029,8 @@ General Order Placement and eCommerce Usage
             <parameter name="quantity" type="BigDecimal" required="true"/>
         </in-parameters>
         <actions>
+            <!-- a person's call: the order's organization and the edit permission of its direction, or their own cart (OrderNotes.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonEdit(orderId)</script>
             <!-- a person's change of an approved order's lines waits for its revision (ApprovedOrders.js) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/order/ApprovedOrders.js').requireChange(orderId)</script>
             <entity-find-one entity-name="mantle.order.OrderHeader" value-field="orderHeader" for-update="true"/>
@@ -1316,6 +1332,8 @@ General Order Placement and eCommerce Usage
         </in-parameters>
         <out-parameters><parameter name="oldStatusId"/><parameter name="statusChanged" type="Boolean"/></out-parameters>
         <actions>
+            <!-- a person's call: the order's organization and the edit permission of its direction, or their own cart (OrderNotes.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonEdit(orderId, orderPartSeqId)</script>
             <entity-find-one entity-name="mantle.order.OrderHeader" value-field="orderHeader" for-update="true"/>
             <!-- a Sales quote template (purpose SalesQuoteTemplate, impl-sales P12) is never placed and never leaves Open: a quote
                 is a copy of it -->
@@ -2490,6 +2508,8 @@ General Order Placement and eCommerce Usage
             <parameter name="quantityCancelled" type="BigDecimal"/>
         </out-parameters>
         <actions>
+            <!-- a person's call: the order's organization and the edit permission of its direction, or their own cart (OrderNotes.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonEdit(orderId)</script>
             <if condition="orderItem == null"><entity-find-one entity-name="mantle.order.OrderItem" value-field="orderItem"/></if>
             <if condition="orderItem == null"><return error="true" message="Order Item ${orderId}:${orderItemSeqId} not found"/></if>
 
@@ -3133,6 +3153,8 @@ General Order Placement and eCommerce Usage
             <parameter name="lastOrderedDate" type="Timestamp"/>
         </in-parameters>
         <actions>
+            <!-- a person's call: the order's organization and the edit permission of its direction, or their own cart (OrderNotes.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonEdit(orderId)</script>
             <!-- make sure order has no associated shipments or invoices -->
             <entity-find-count entity-name="mantle.order.OrderItemBilling" count-field="itemBillingCount" disable-authz="true">
                 <econdition field-name="orderId"/></entity-find-count>
@@ -3688,6 +3710,8 @@ General Order Placement and eCommerce Usage
         </in-parameters>
         <out-parameters><parameter name="orderContentId"/></out-parameters>
         <actions>
+            <!-- a person's call: an order of the user's organizations (OrderNotes.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonFile(orderId)</script>
             <service-call name="create#mantle.order.OrderContent" in-map="context" out-map="context"/>
             <if condition="contentFile != null &amp;&amp; contentFile.size &gt; 0">
                 <service-call name="mantle.order.OrderServices.save#OrderContentFile" in-map="context"/></if>
@@ -3701,6 +3725,8 @@ General Order Placement and eCommerce Usage
             <parameter name="contentFile" type="FileItem"/>
         </in-parameters>
         <actions>
+            <!-- a person's call: a file of an order of the user's organizations, their own or with the edit permission (OrderNotes.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonFile(null, orderContentId)</script>
             <if condition="contentFile != null &amp;&amp; contentFile.size &gt; 0">
                 <entity-find-one entity-name="mantle.order.OrderContent" value-field="orderContent"/>
                 <service-call name="mantle.order.OrderServices.save#OrderContentFile" out-map="context"
@@ -3718,6 +3744,8 @@ General Order Placement and eCommerce Usage
         </in-parameters>
         <out-parameters><parameter name="contentLocation"/><parameter name="contentHash"/></out-parameters>
         <actions>
+            <!-- a person's call: a file of an order of the user's organizations, their own or with the edit permission (OrderNotes.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonFile(orderId, orderContentId)</script>
             <set field="filename" from="contentFile.getName()"/>
             <if condition="ec.resource.isTextFilename(filename)"><then>
                 <set field="contentRoot" from="ec.factory.getConfValue('mantle@content-root') || 'dbresource://mantle/content'"/>

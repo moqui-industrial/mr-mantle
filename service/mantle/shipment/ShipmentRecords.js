@@ -272,6 +272,12 @@ function incoming(shipment) {
     const type = blank(shipment.shipmentTypeEnumId) ? null : one("moqui.basic.Enumeration", {enumId: shipment.shipmentTypeEnumId})
     return !!type && (type.enumId === "ShpTpIncoming" || type.parentEnumId === "ShpTpIncoming")
 }
+// The facilities given for an order's shipment, of the user's organizations
+function requirePersonFacilities(facilityIds) {
+    if (!lib.personCall()) return
+    const userScope = posting.scope()
+    for (const facilityId of facilityIds) if (!blank(facilityId)) posting.facility(userScope, String(facilityId))
+}
 // The same for a shipment not yet shipped (put on a picklist)
 function requirePersonOpen(shipmentId, permission = WORK) {
     const shipment = requirePersonWork(shipmentId, permission)
@@ -433,6 +439,7 @@ function wasUndelivered(shipmentId) {
     requirePersonCreate,
     requirePersonWork,
     requirePersonOpen,
+    requirePersonFacilities,
     requirePersonItems,
     requirePersonShip,
     requirePersonContent,

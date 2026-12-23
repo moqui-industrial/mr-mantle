@@ -36,6 +36,44 @@ function inScope(orderId, orderPartSeqId = null, edit = false) {
     if (edit) orderBatch().requireEdit(orderId, parts)
     return parts
 }
+// ===== a person's call of the older order services (EntityLib.personCall; Mantle's own services beneath check their own) =====
+// A customer's own cart: open, and every part of it bought by the user's own party
+function ownCart(orderId) {
+    const partyId = ec.user.userAccount?.partyId
+    const order = blank(orderId) || !partyId ? null : one(ORDER, {orderId})
+    if (order?.statusId !== "OrderOpen") return false
+    const parts = rows(PART, {orderId})
+    return parts.length > 0 && parts.every(part => part.statusId === "OrderOpen" && part.customerPartyId === partyId)
+}
+// An edit of the order: its lines, header, codes, amounts and status, by the edit permission of its direction in its
+// organization (inScope), or of a customer's own cart
+function requirePersonEdit(orderId, orderPartSeqId = null) {
+    if (lib.personCall() && !ownCart(orderId)) inScope(orderId, text(orderPartSeqId), true)
+}
+// A part added: the order's others as above, and the edit permission of the new part's own direction
+function requirePersonPart(p) {
+    if (!lib.personCall() || ownCart(p.orderId)) return
+    if (rows(PART, {orderId: p.orderId}).length) inScope(p.orderId, null, true)
+    orderBatch().requireEdit(p.orderId, [p])
+}
+// Stock reserved for a line or let go, and a part's shipment made: who edits the order, or who picks, packs, ships and moves
+// the stock of its organization
+const WAREHOUSE = ["SHIPMENT_PICK", "SHIPMENT_PACK", "SHIPMENT_SHIP", "SHIPMENT_LOAD_EDIT", "STOCK_RECEIVE", "STOCK_MOVE"]
+function requirePersonStock(orderId, orderPartSeqId = null) {
+    if (!lib.personCall()) return
+    const parts = inScope(orderId, text(orderPartSeqId))
+    if (!WAREHOUSE.some(lib.access.has)) orderBatch().requireEdit(orderId, parts)
+}
+// An order's file, as its notes: added by anyone who works for the order's organization, changed by who added it or by the
+// edit permission. A changed one is found by its own id, with its order.
+function requirePersonFile(orderId, orderContentId = null) {
+    if (!lib.personCall()) return
+    if (blank(orderContentId)) return void inScope(orderId)
+    const content = one("mantle.order.OrderContent", {orderContentId})
+    if (!content || (!blank(orderId) && content.orderId !== String(orderId)))
+        denied("RECORD_UNAVAILABLE", "File " + orderContentId + " is not available")
+    inScope(content.orderId, null, content.userId !== ec.user.userId)
+}
 // Called after the order's own access check. Clones get independent event ids. A drop ship
 // copies only explicitly external notes to the supplier and never copies other correspondence.
 function list(orderId) {
@@ -375,6 +413,10 @@ const entry = {createNote, updateNote, deleteNote, addPartParty, removePartParty
     copy,
     editableStatusIds,
     requirePartChange,
+    requirePersonEdit,
+    requirePersonPart,
+    requirePersonStock,
+    requirePersonFile,
     coversParty,
     coversAddress,
     execute: (op, parameters) => {
