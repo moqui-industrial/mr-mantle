@@ -306,21 +306,25 @@ feature("plan items and labels: a release of the project, not of another; a labe
     },
 })
 
-feature("a task moved to another project takes its subtree, leaves its parent and the old project's plan items", {
+feature("a task moved to another project takes its subtree, leaves its parent and the old project's plan items; a copy takes the project's next number", {
     when() {
         // PWI-3 (top level now, in the release) with a child; PWI-7 under PWI-4
         task("PWI", "Child of A", { parentWorkEffortId: "PWI-3", workEffortId: "PWI-3A" })
         call(`${TASK}.update#Task`, { workEffortId: "PWI-3", rootWorkEffortId: "PWX" })
         call(`${TASK}.update#Task`, { workEffortId: "PWI-7", rootWorkEffortId: "PWX" })
-        return { a: we("PWI-3"), child: we("PWI-3A"), seven: we("PWI-7"), release: assocs("PWI-3", "WeatRelease") }
+        const copyId = call("mantle.work.WorkEffortServices.clone#WorkEffort", { baseWorkEffortId: "PWI-3", deepClone: true }).workEffortId
+        const copied = ec.entity.find("mantle.work.effort.WorkEffort").condition("parentWorkEffortId", copyId).list()[0]?.workEffortId
+        return { a: we("PWI-3"), child: we("PWI-3A"), seven: we("PWI-7"), release: assocs("PWI-3", "WeatRelease"), copies: [copyId, copied] }
     },
-    then({ a, child, seven, release }) {
+    then({ a, child, seven, release, copies }) {
         a.rootWorkEffortId == "PWX"
         child.rootWorkEffortId == "PWX"
         child.parentWorkEffortId == "PWI-3"
         seven.rootWorkEffortId == "PWX"
         seven.parentWorkEffortId == null
         release == []
+        // a copy is numbered in its project, its sub-item too
+        copies.every((id) => /^PWX-\d+$/.test(id))
     },
 })
 

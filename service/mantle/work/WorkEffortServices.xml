@@ -70,6 +70,8 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <service verb="clone" noun="WorkEffort">
+        <description>A copy of a work effort with the fields given in place of its own. A task or an event of a project takes the
+            project's next number (KEY-n), as a new one does, when neither a workEffortId nor an idPrefix is given.</description>
         <in-parameters>
             <parameter name="workEffortId"><description>The new workEffortId unless no baseWorkEffortId is specified then this is
                 the base and a sequenced ID will be generated for the new ID</description></parameter>
@@ -117,6 +119,11 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="workEffortId &amp;&amp; workEffortId != baseWorkEffortId"><then>
                 <set field="workEffort.workEffortId" from="workEffortId"/>
             </then><else>
+                <if condition="!idPrefix &amp;&amp; workEffort.rootWorkEffortId &amp;&amp; ['WetTask', 'WetEvent'].includes(workEffort.workEffortTypeEnumId)">
+                    <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="project" disable-authz="true">
+                        <field-map field-name="workEffortId" from="workEffort.rootWorkEffortId"/></entity-find-one>
+                    <if condition="project?.workEffortTypeEnumId == 'WetProject'"><set field="idPrefix" from="workEffort.rootWorkEffortId"/></if>
+                </if>
                 <if condition="idPrefix"><then>
                     <if condition="baseIdPrefix &amp;&amp; baseWorkEffortId.startsWith(baseIdPrefix)"><then>
                         <set field="idRest" from="baseWorkEffortId.substring(baseIdPrefix.length + 1)"/>
