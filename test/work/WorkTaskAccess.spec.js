@@ -900,7 +900,8 @@ feature(
                         rateTypeEnumId: "RatpNoCharge"
                     }).timeEntryId
             )
-            // a holder of TIME_ENTRY_RATE: the rate with an invoice or another timesheet is no change of the rate alone
+            // a holder of TIME_ENTRY_RATE: the rate with another timesheet or the task's hours is no change of the rate alone; an
+            // entry's invoice is the billing's to set, so one named here is not taken
             const patSheet = ec.entity
                 .find("mantle.work.time.TimeEntry")
                 .condition("partyId", parties.Pat)
@@ -965,7 +966,7 @@ feature(
             nateForPat.includes("PERMISSION_DENIED")
             nateClocksPat.includes("PERMISSION_DENIED")
             after.olga == before.olga && after.pat == before.pat
-            rateAndInvoice.includes("PERMISSION_DENIED")
+            rateAndInvoice == null
             rateAndSheet.includes("PERMISSION_DENIED")
             rateAndTask.includes("PERMISSION_DENIED")
             miaEntry.invoiceId == null
@@ -977,6 +978,31 @@ feature(
         }
     }
 )
+
+feature("time entries' rates are found again for a person or a work item, by one who manages money and keeps their rates", {
+    when() {
+        const ENTRIES = "mantle.work.TimeServices.resetAndGet#TimeEntryRates",
+            PROJECT = "mantle.work.TimeServices.resetAndGet#ProjectTimeEntryRates"
+        const mia = {partyId: parties.Mia, workEffortId: "WTAWG-1"}
+        const reset = (first, name, params) => errorOfAs(`wta.${first}`, name, params)
+        return {
+            entries: reset("nate", ENTRIES, mia),
+            project: reset("nate", PROJECT, {rootWorkEffortId: "WTAWG"}),
+            unlimited: reset("nate", ENTRIES, {}),
+            member: reset("mia", ENTRIES, mia),
+            otherEntries: reset("olga", ENTRIES, mia),
+            otherProject: reset("olga", PROJECT, {rootWorkEffortId: "WTAWG"})
+        }
+    },
+    then({entries, project, unlimited, member, otherEntries, otherProject}) {
+        entries == null
+        project == null
+        unlimited.includes("Choose a person or a work item")
+        member.includes("manage money")
+        otherEntries.includes("PERMISSION_DENIED")
+        otherProject != null
+    }
+})
 
 feature("an entry goes only on its own person's timesheet: one who may record the time is refused another person's", {
     when() {

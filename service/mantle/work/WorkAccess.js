@@ -179,6 +179,25 @@ function requireMoney() {
     ec.service.sync().name("mantle.work.ProjectBillingServices.check#Money").call()
     return !ec.message.hasError()
 }
+/* true when the user keeps the rates of the time entries (rows of TimeEntry; TimeServices get#TimeEntryRate, the rates found again):
+ * one who manages money (requireMoney), and may change the rate of each entry's person (check#TimeEntryPerson rateOnly) */
+function requireRates(entries) {
+    if (systemCall()) return true
+    if (!requireMoney()) return false
+    const day = row => String(row.fromDate ?? row.thruDate ?? "")
+    const asks = new Map(Array.from(entries, row => [[row.partyId, row.workEffortId, day(row)].join("|"), row]))
+    return Array.from(asks.values()).every(
+        row =>
+            !row.partyId ||
+            asked("mantle.work.TimeServices.check#TimeEntryPerson", {
+                partyId: row.partyId,
+                date: row.fromDate ?? row.thruDate,
+                workEffortId: row.workEffortId,
+                storedOnItem: true,
+                rateOnly: true
+            })
+    )
+}
 /* A new task (create#Task) or a party added to a work item (add#WorkEffortParty), checked by either rule (mr-marble
  * plan/MR-Upgrade.md §11, the user's decision of Dec 9): the projects rule (ADMIN, or PROJECT_MANAGE in the organization of
  * a task of no project; in a project, one who works in it: get#ProjectAccess update, as get#TaskAccess app projects) or BOSS
@@ -568,6 +587,8 @@ function requireCopy(workEffortId, p) {
     requireContentChange,
     requireRepository,
     requireMoney,
+    requireRates,
+    systemCall,
     requireCreate,
     requirePartyAdd,
     requireParty,

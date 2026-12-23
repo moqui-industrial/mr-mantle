@@ -692,6 +692,58 @@ feature("an employee's worker pay rate is created and changed only with PAYROLL_
     }
 })
 
+// a clock-in takes the work and its rate type; its rates are found when it ends, from the rates. One who does not manage money
+// gets the rates found for the entry, one who does may set them
+feature("a time entry's rates are found from the rates unless one who manages money sets them; a clock-in has none until it ends", {
+    when() {
+        const rate = (partyId, rateAmount) =>
+            call("mantle.humanres.RateServices.create#RateAmount", {
+                ratePurposeEnumId: "RaprClient",
+                rateTypeEnumId: "RatpStandard",
+                partyId,
+                rateAmount,
+                rateCurrencyUomId: "USD",
+                fromDate: at(1, 0)
+            }).rateAmountId
+        const person = call("mantle.party.PartyServices.create#Person", {firstName: "Tess", lastName: "Timekeeper"}).partyId
+        call("mantle.party.PartyServices.create#PartyUserAccount", {
+            partyId: person,
+            emailAddress: "tem.tess@example.com",
+            username: "tem.tess",
+            newPassword: PASSWORD,
+            newPasswordVerify: PASSWORD
+        })
+        const own = rate(person, 120)
+        const other = rate(made.contractor, 45)
+        const stored = timeEntryId => one("mantle.work.time.TimeEntry", {timeEntryId})
+        const work = {partyId: person, workEffortId: made.task1}
+        const byPerson = as(
+            "tem.tess",
+            () => entry({...work, fromDate: at(9, 13), thruDate: at(9, 14), hours: 1, rateAmountId: other, clientHourRateIncrement: 5}),
+            PASSWORD
+        )
+        const byMoney = as(
+            "tem.rates",
+            () => entry({...work, fromDate: at(9, 14), thruDate: at(9, 15), hours: 1, clientHourRate: 90}),
+            PASSWORD
+        )
+        const clocked = as(
+            "tem.tess",
+            () => call(`${TIME}.create#TimeEntryClockIn`, {...work, fromDate: at(10, 8), rateTypeEnumId: "RatpStandard"}).timeEntryId,
+            PASSWORD
+        )
+        const running = stored(clocked).getMap()
+        as("tem.tess", () => call(`${TIME}.store#TimeEntry`, {timeEntryId: clocked, thruDate: at(10, 9)}), PASSWORD)
+        return {own, byPerson: stored(byPerson), byMoney: stored(byMoney), running, ended: stored(clocked)}
+    },
+    then({own, byPerson, byMoney, running, ended}) {
+        byPerson.rateAmountId == own && byPerson.hasModifiedRates == "N"
+        Number(String(byMoney.clientHourRate)) == 90 && byMoney.hasModifiedRates == "Y"
+        running.rateTypeEnumId == "RatpStandard" && running.clientHourRate == null && running.invoiceId == null
+        ended.rateAmountId == own && ended.hasModifiedRates == "N"
+    }
+})
+
 // R:B2-6: line approval reads the live reporting lines (PeopleServices.get#LineManagers over People.js linesOf), never a
 // PrtManager row alone. Rena is employed by Line A (internal, its policy line approval) and Line B; Max managed her at both,
 // was replaced at A by an assignment naming Mia, and keeps the line at B: he no longer approves her week, Mia does. Bea, a member

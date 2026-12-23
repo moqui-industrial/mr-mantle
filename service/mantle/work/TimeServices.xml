@@ -18,8 +18,10 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="store" noun="TimeEntry">
         <description>Creates or updates a time entry: its times and hours, its week's timesheet (check#TimeEntryTimesheet and the
             policy's lock), the person's position class and work type, the client and the vendor, then its rates
-            (get#TimeEntryRate). Rates given by hand (clientHourRate, vendorHourRate, the piece rates; hasModifiedRates) are kept
-            only for a holder of TIME_ENTRY_RATE; for anyone else they are found from the rates. The vendor rates of an employee's
+            (get#TimeEntryRate). Rates given by hand (clientHourRate, vendorHourRate, the piece rates; hasModifiedRates), the rate
+            amounts named (rateAmountId and its like) and the increments are kept
+            only for a holder of TIME_ENTRY_RATE; for anyone else they are found from the rates. Its invoices are set by the
+            billing, not here. The vendor rates of an employee's
             time (a person with a PrtEmployee relationship on the entry's date or now, mantle.humanres.EmploymentServices
             get#PayRateAccess) are the employee's pay: setting or changing them (vendorHourRate, vendorPieceRate, vendorRateAmountId,
             vendorPieceRateAmountId, the vendor increments) also needs PAYROLL_EDIT, and is refused without it; left empty, they
@@ -28,7 +30,9 @@ along with this software (see the LICENSE.md file). If not, see
             mantle.humanres.PayrollInputServices release#Sources).</description>
         <in-parameters>
             <parameter name="timeEntryId"><description>If specified updates the record, if not creates a new one</description></parameter>
-            <auto-parameters entity-name="mantle.work.time.TimeEntry" include="nonpk"/>
+            <auto-parameters entity-name="mantle.work.time.TimeEntry" include="nonpk">
+                <exclude field-name="invoiceId"/><exclude field-name="invoiceItemSeqId"/>
+                <exclude field-name="vendorInvoiceId"/><exclude field-name="vendorInvoiceItemSeqId"/></auto-parameters>
             <parameter name="partyId" default="(!timeEntryId &amp;&amp; !partyId)?ec.user.userAccount.partyId:null"/>
             <parameter name="rateTypeEnumId"><description>Default RatpStandard for a new entry; an edit that names none keeps the
                 entry's</description></parameter>
@@ -385,6 +389,13 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="clientHourRate" from="null"/><set field="vendorHourRate" from="null"/>
                 <set field="clientPieceRate" from="null"/><set field="vendorPieceRate" from="null"/>
                 <set field="hasModifiedRates" value="N"/>
+                <!-- the rate amounts stay the stored ones; get#TimeEntryRate finds those not there -->
+                <set field="rateAmountId" from="timeEntry?.rateAmountId ?? null"/>
+                <set field="vendorRateAmountId" from="timeEntry?.vendorRateAmountId ?? null"/>
+                <set field="pieceRateAmountId" from="timeEntry?.pieceRateAmountId ?? null"/>
+                <set field="vendorPieceRateAmountId" from="timeEntry?.vendorPieceRateAmountId ?? null"/>
+                <set field="clientHourRateIncrement" from="null"/><set field="vendorHourRateIncrement" from="null"/>
+                <set field="clientPieceRateIncrement" from="null"/><set field="vendorPieceRateIncrement" from="null"/>
             </else></if>
 
             <service-call name="store#mantle.work.time.TimeEntry" out-map="context" in-map="context"/>
@@ -470,11 +481,18 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="create" noun="TimeEntryClockIn">
         <description>Starts a person's time now (a running entry: a start and no end), on this week's timesheet. Another person's
             only by one who approves their week (check#TimeEntryPerson). One runs per person: with one running the clock-in is
-            refused (TIMER_RUNNING), naming it; start#Timer and the badge scan stop it first.</description>
+            refused (TIMER_RUNNING), naming it; start#Timer and the badge scan stop it first. Its rates are found when it ends
+            (store#TimeEntry), by its rate type, and its invoices are the billing's to set: none of them is taken here.</description>
         <in-parameters>
             <auto-parameters entity-name="mantle.work.time.TimeEntry" include="nonpk">
                 <exclude field-name="hours"/><exclude field-name="breakHours"/><exclude field-name="thruDate"/>
-                <exclude field-name="pieceCount"/></auto-parameters>
+                <exclude field-name="pieceCount"/><exclude field-name="parentEntryId"/><exclude field-name="hasModifiedRates"/>
+                <exclude field-name="rateAmountId"/><exclude field-name="clientHourRate"/>
+                <exclude field-name="vendorRateAmountId"/><exclude field-name="vendorHourRate"/>
+                <exclude field-name="pieceRateAmountId"/><exclude field-name="clientPieceRate"/>
+                <exclude field-name="vendorPieceRateAmountId"/><exclude field-name="vendorPieceRate"/>
+                <exclude field-name="invoiceId"/><exclude field-name="invoiceItemSeqId"/>
+                <exclude field-name="vendorInvoiceId"/><exclude field-name="vendorInvoiceItemSeqId"/></auto-parameters>
             <parameter name="partyId" default="ec.user.userAccount.partyId"/>
             <parameter name="rateTypeEnumId" default-value="RatpStandard"/>
             <parameter name="fromDate" default="ec.user.nowTimestamp"/>
@@ -1096,7 +1114,9 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <service verb="resetAndGet" noun="TimeEntryRates">
-        <description>Reset and get the various RateAmount fields for TimeEntry records matching constraints and with no invoiceId and no vendorInvoiceId. A worker rate payroll read changes only as get#TimeEntryRate allows (impl-people P24 review).</description>
+        <description>Reset and get the various RateAmount fields for TimeEntry records matching constraints and with no invoiceId and no vendorInvoiceId. A worker rate payroll read changes only as get#TimeEntryRate allows (impl-people P24 review).
+            In a person's call for a person or a work item, by one who manages money and keeps the rates of each entry (WorkAccess.js
+            requireRates).</description>
         <in-parameters>
             <parameter name="timePeriodId"/>
             <parameter name="workEffortId"/>
@@ -1106,6 +1126,10 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="thruTimestamp" type="Timestamp"/>
         </in-parameters>
         <actions>
+            <set field="workAccess" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js')"/>
+            <if condition="!partyId &amp;&amp; !workEffortId &amp;&amp; !workAccess.systemCall()">
+                <return error="true" message="Choose a person or a work item whose rates are found again"/></if>
+            <if condition="!workAccess.requireMoney()"><return/></if>
             <if condition="timePeriodId">
                 <service-call name="mantle.party.TimeServices.get#TimePeriodInfo" in-map="{timePeriodId:timePeriodId}" out-map="periodInfo"/>
                 <set field="fromTimestamp" from="periodInfo.fromTimestamp"/>
@@ -1120,19 +1144,23 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="thruDate" operator="less-equals" from="thruTimestamp" ignore-if-empty="true"/>
                 <econdition field-name="invoiceId" from="null"/>
                 <econdition field-name="vendorInvoiceId" from="null"/>
-                <select-field field-name="timeEntryId"/>
+                <select-field field-name="timeEntryId,partyId,workEffortId,fromDate,thruDate"/>
             </entity-find>
+            <if condition="!workAccess.requireRates(timeEntryList)"><return/></if>
             <iterate list="timeEntryList" entry="timeEntry">
                 <service-call name="mantle.work.TimeServices.get#TimeEntryRate" in-map="{timeEntryId:timeEntry.timeEntryId, resetRates:true}"/>
             </iterate>
         </actions>
     </service>
     <service verb="resetAndGet" noun="ProjectTimeEntryRates">
-        <description>Reset and get the various RateAmount fields for TimeEntry records matching constraints and with no invoiceId and no vendorInvoiceId. A worker rate payroll read changes only as get#TimeEntryRate allows (impl-people P24 review).</description>
+        <description>Reset and get the various RateAmount fields for TimeEntry records matching constraints and with no invoiceId and no vendorInvoiceId. A worker rate payroll read changes only as get#TimeEntryRate allows (impl-people P24 review).
+            In a person's call by one who manages money and the project, as create#ProjectInvoice asks.</description>
         <in-parameters>
             <parameter name="rootWorkEffortId"/>
         </in-parameters>
         <actions>
+            <set field="workAccess" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js')"/>
+            <if condition="!workAccess.requireMoney() || !workAccess.requireProject(rootWorkEffortId, 'manage')"><return/></if>
             <entity-find entity-name="mantle.work.time.TimeEntryAndWorkEffort" list="timeEntryList">
                 <econdition field-name="rootWorkEffortId"/>
                 <econdition field-name="invoiceId" from="null"/>
@@ -1149,7 +1177,8 @@ along with this software (see the LICENSE.md file). If not, see
             A worker rate (vendorHourRate, vendorPieceRate) payroll read is changed only as payroll allows (impl-people P24 review,
             owner contract): one a finalized pay input paid stays as it was paid (the client rates still found again), and a change of
             one a pay input not finalized consumed voids that input (mantle.humanres.PayrollInputServices release#Sources), so payroll
-            prepares it again. resetAndGet#TimeEntryRates and resetAndGet#ProjectTimeEntryRates reach it.</description>
+            prepares it again. resetAndGet#TimeEntryRates and resetAndGet#ProjectTimeEntryRates reach it. Called by a person (not
+            through another Mantle service), by one who manages money and keeps the entry's rates (WorkAccess.js requireRates).</description>
         <in-parameters>
             <parameter name="timeEntryId" required="true"/>
             <!-- TODO: where to get currency... project setting? client or internal org setting? -->
@@ -1168,6 +1197,8 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions>
             <entity-find-one entity-name="mantle.work.time.TimeEntry" value-field="timeEntry" for-update="true"/>
+            <if condition="timeEntry == null"><return error="true" message="Time entry ${timeEntryId} is not available"/></if>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireRates([timeEntry])"><return/></if>
             <!-- the worker rates payroll may have read (impl-people P24 review), compared before the update -->
             <set field="payRatesBefore" from="{vendorRateAmountId:timeEntry.vendorRateAmountId, vendorPieceRateAmountId:timeEntry.vendorPieceRateAmountId,
                     vendorHourRate:timeEntry.vendorHourRate, vendorPieceRate:timeEntry.vendorPieceRate}"/>
