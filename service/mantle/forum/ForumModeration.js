@@ -1805,7 +1805,7 @@
                 // own text, never a nested call's internal text, which stays in the log under the correlation id
                 const shown = ec.resource
                     .script('component://mr-mantle/script/PassAuthority.js')
-                    .envelope(e)
+                    .envelope(e, { siteId: p.siteId, operation: 'decideReview' })
                 results.push({
                     reviewId,
                     ok: false,

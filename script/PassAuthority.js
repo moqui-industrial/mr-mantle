@@ -330,20 +330,27 @@ function keyKind(key) {
 const callService = (name, input) =>
     ec.service.sync().throwOnError(true).name(name).parameters({ input }).call()
         .result
-/* The error envelope of a failure, logged under a correlation id; the detail stays in the log. */
-function envelope(error) {
+/* The log line of a failure: which request, whose (the account's id, or a visitor), at which site, for which operation and
+   from which registered client, and why. A name the caller sent is cut to a plain word. */
+const word = (value) =>
+    String(value || '-')
+        .replace(/[^\w.-]/g, '_')
+        .slice(0, 64)
+function failureLine(correlationId, kind, error, p) {
+    return (
+        `PASS request ${correlationId} failed (${kind}) user ${ec.user.userId || 'visitor'} site ${word(p?.siteId)}` +
+        ` operation ${word(p?.operation)} client ${word(p?.clientId)}: ` +
+        String(error?.message || 'Request failed').split('\n')[0]
+    )
+}
+/* The error envelope of a failure, logged under a correlation id; the detail stays in the log. p: the request, as handle
+   takes it. */
+function envelope(error, p) {
     // a refusal with no kind of its own (EntityLib.denied()'s moquiRefusal, mr-moqui MD5-5) is a Conflict, not Unavailable
     const kind = error?.moquiErrorKind || (error?.moquiRefusal ? 'Conflict' : 'Unavailable')
     const status = STATUS[kind] || 503
     const correlationId = ec.user.randomString(24)
-    ec.logger.warn(
-        'PASS request ' +
-            correlationId +
-            ' failed (' +
-            kind +
-            '): ' +
-            String(error?.message || 'Request failed').split('\n')[0],
-    )
+    ec.logger.warn(failureLine(correlationId, kind, error, p))
     ec.message.clearErrors()
     // the refusal's reason, and for a request's own fault (Unprocessable, Conflict) its text, as a local page shows them
     // (F4, Purchasing F170); any other kind keeps its fixed message
@@ -378,15 +385,16 @@ function handle(p) {
     ec.user.context.remove('passRequester')
     ec.user.context.remove('passVerifiedClient')
     ec.user.context.remove('passSignedInAt')
+    ec.user.context.remove('passDelegationId')
     try {
         return run(p || {})
     } catch (error) {
-        return { error: envelope(error) }
+        return { error: envelope(error, p) }
     } finally {
         ec.user.context.remove('passRequester')
         ec.user.context.remove('passVerifiedClient')
-    ec.user.context.remove('passDelegationId')
         ec.user.context.remove('passSignedInAt')
+        ec.user.context.remove('passDelegationId')
     }
 }
 function run(p) {
@@ -394,7 +402,6 @@ function run(p) {
         siteId = String(p.siteId || ''),
         clientId = String(p.clientId || ''),
         input = { ...(p.input || {}) }
-        ec.user.context.remove('passDelegationId')
     if (!siteId) fail('NotFound', 'Resource not found')
     // A user who came by a login key calls only the installed app's operations, and only with a device's key: an access
     // token is for git and the framework's REST (design-smithy §5.5), and a session a key made carries no more
@@ -442,6 +449,7 @@ function run(p) {
         // SEC-PFS-63): the account's login history is anyone's sign-in, not this session's
         if (delegation.createdDate)
             ec.user.context.passSignedInAt = ec.user.timestampMillis(delegation.createdDate)
+        ec.user.context.passDelegationId = delegation.delegatedSessionId
     }
     const action = operation.startsWith('account.') ? operation.slice(8) : null
     const route =
@@ -449,7 +457,6 @@ function run(p) {
     // A write needs the visitor's session: the servlet's CSRF check, a delegation, or a write a registered deployment
     // makes with none (an account action, an opt-out, a bearer link's token).
     if (!p.sessionChecked) {
-        ec.user.context.passDelegationId = delegation.delegatedSessionId
         const write = action != null || (route && route[0] !== 'GET')
         if (
             write &&
@@ -585,6 +592,7 @@ function accountAction(action, p, raw, siteId, registered, delegation) {
 ;({
     handle,
     envelope,
+    failureLine,
     refusal,
     internal,
     REASONS,

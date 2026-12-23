@@ -441,6 +441,30 @@ feature("a refusal's listed reason, its field and the text of a request's own fa
 })
 // Shop F55: a theme release's asset by digest is a registered frontend's read only, and the immutable Cache-Control goes
 // only with that download (a product image naming it is answered no-store)
+// OWASP ASVS 5.0.0 16.2.1 and 16.3.2 (mr-pass docs/ASVS-Matrix.md): the line of each refusal a remote frontend or a REST
+// client gets, which handle and the servlet log as a warning. On a site that calls Mantle in this server the service call
+// logs its own failure, with the user (the framework's log line).
+// Does not prove: that the line reaches the file (the framework's rows of V16).
+feature("v5.0.0-16.3.2: a refusal's log line names the user, the site, the operation and the client", {
+    when() {
+        const line = (error, p) => authority().failureLine("correlation-1", "Unauthorized", error, p)
+        logout()
+        const visitor = line(new Error("accessDenied: Members only\nat somewhere"), {siteId: SITE, operation: "getTopic"})
+        login("john.doe")
+        const {userId} = ec.user
+        const member = line(new Error("accessDenied: Members only"), {siteId: SITE, operation: "getTopic", clientId: CLIENT})
+        const forged = line(new Error("x"), {siteId: "A\nPASS request 2 failed", operation: "b user admin"})
+        logout()
+        return {visitor, member, forged, userId}
+    },
+    then({visitor, member, forged, userId}) {
+        visitor == `PASS request correlation-1 failed (Unauthorized) user visitor site ${SITE} operation getTopic client -: accessDenied: Members only`
+        member.includes(` user ${userId} site ${SITE} operation getTopic client ${CLIENT}: `)
+        // what the caller sent adds no line and no words of its own
+        !forged.includes("\n")
+        forged.includes(" site A_PASS_request_2_failed operation b_user_admin client -: x")
+    }
+})
 feature("a theme asset by digest is a registered frontend's download, and only it may be immutable", {
     when() {
         const input = {releaseId: "R1", path: "assets/hero.png", digest: "0".repeat(64)}
