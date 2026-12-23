@@ -72,8 +72,11 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="clone" noun="WorkEffort">
         <description>A copy of a work effort, with its items when deepClone is true. A person's call copies one the user sees
             (RECORD_UNAVAILABLE): a project by get#ProjectAccess, a template by get#ProjectTemplates, a task by get#TaskAccess, an
-            event by check#EventAccess and a production run by its organization. Notes and restricted items the user may not see
-            are not copied. Mantle's services beneath check their own.</description>
+            event by check#EventAccess and a production run by its organization; and the copy is of the same kind, and one the
+            user may make, for its owner and organization and in its project (WorkAccess.js requireCopy: the rules of
+            create#Project, create#Task, create#Event and create#ProductionRun; a copy beside a work effort the user may change
+            needs no more). Notes and restricted items the user may not see are not copied, nor to another project or its tasks a
+            party the user may not put on it (copiedParties). Mantle's services beneath check their own.</description>
         <in-parameters>
             <parameter name="workEffortId"><description>The new workEffortId unless no baseWorkEffortId is specified then this is
                 the base and a sequenced ID will be generated for the new ID</description></parameter>
@@ -110,7 +113,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="workEffort?.workEffortTypeEnumId == 'WetGoal' || workEffortTypeEnumId == 'WetGoal'">
                 <return error="true" message="GOAL_NOT_WORK: A goal is changed in Goals, not as work"/></if>
             <set field="workAccess" value="component://mr-mantle/service/mantle/work/WorkAccess.js"/>
-            <if condition="!ec.resource.script(workAccess).requireBase(baseWorkEffortId)"><return/></if>
+            <if condition="!ec.resource.script(workAccess).requireCopy(baseWorkEffortId, context)"><return/></if>
 
             <entity-set value-field="workEffort" include="nonpk" set-if-empty="false"/>
             <if condition="clearDates">
@@ -204,7 +207,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="copyParty">
                 <entity-find entity-name="mantle.work.effort.WorkEffortParty" list="valueList">
                     <date-filter/><econdition field-name="workEffortId" from="baseWorkEffortId"/></entity-find>
-                <iterate list="valueList" entry="value">
+                <iterate list="ec.resource.script(workAccess).copiedParties(valueList, baseWorkEffortId, workEffortId)" entry="value">
                     <set field="value.workEffortPartyId" from="null"/>
                     <entity-sequenced-id-primary value-field="value"/>
                     <set field="value.workEffortId" from="workEffortId"/>
@@ -500,7 +503,8 @@ along with this software (see the LICENSE.md file). If not, see
             Puts a work effort (an activity: a call, email, to-do or meeting) on a record, its full entity name and
             single primary key value. The link is the record's own join when it has one (mantle.request.RequestWorkEffort,
             WikiPageWorkEffort), else a WorkEffortRecord. Linking again changes nothing. With notifyFollowers a new link
-            notifies the record's followers of activities.
+            notifies the record's followers of activities. The record is one the user sees (get#RecordLinkInfo), and the work effort,
+            in a person's call, of a project they work in or one they may change (WorkAccess.js requireWork), as for unlink#.
         </description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
@@ -515,6 +519,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="created" type="Boolean"><description>True when this call wrote the link</description></parameter>
         </out-parameters>
         <actions>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireWork(workEffortId)"><return/></if>
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
             <if condition="ec.message.hasError()"><return/></if>
             <script><![CDATA[
@@ -554,6 +559,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="unlinked" type="Boolean"><description>True when a link row was removed</description></parameter></out-parameters>
         <actions>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireWork(workEffortId)"><return/></if>
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
             <if condition="ec.message.hasError()"><return/></if>
             <script><![CDATA[

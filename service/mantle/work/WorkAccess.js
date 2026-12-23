@@ -64,6 +64,13 @@ function requireChange(workEffortId) {
     }
     return refused("PERMISSION_DENIED: Work effort " + row.workEffortId + " is changed by the services of its kind")
 }
+/* work joined to a work effort (a commit, a branch, a merge request, a record it is on): by one who works in the project, or who
+ * may change another work effort */
+function requireWork(workEffortId) {
+    if (!workEffortId || systemCall()) return true
+    const row = workRow(workEffortId)
+    return row?.workEffortTypeEnumId === "WetProject" ? projectNeed(row.workEffortId, "update") : requireChange(workEffortId)
+}
 /* whether a work effort (row) stays of its kind with the fields given (p): its type, and no production run or routing made of
  * other work, or other work of one */
 const production = work => work.purposeEnumId === "WepProductionRun" || isRouting(work)
@@ -80,6 +87,21 @@ function requireWorkUpdate(row, p) {
     return ["rootWorkEffortId", "parentWorkEffortId"].every(
         field => !p[field] || p[field] === row[field] || p[field] === row.workEffortId || requireChange(p[field])
     )
+}
+/* a task changed field by field (p: update#Task's parameters): one the user may update, which stays a task; a new parent is a task
+ * they may update too, and a new root a project (update#Task asks that they see it), the new parent's own root, or other work
+ * they may change */
+function requireTaskUpdate(p) {
+    if (systemCall()) return true
+    if (!requireTask(p.workEffortId)) return false
+    const row = workRow(p.workEffortId)
+    const changed = field => (p[field] && String(p[field]) !== row[field] ? workRow(p[field]) : null)
+    const parent = changed("parentWorkEffortId")
+    // a parent that is no task is update#Task's own refusal (PARENT_NOT_TASK)
+    if (!keepsKind(row, p) || (parent?.workEffortTypeEnumId === "WetTask" && !requireTask(parent.workEffortId))) return false
+    const root = changed("rootWorkEffortId")
+    if (!root || root.workEffortTypeEnumId === "WetProject" || root.workEffortId === row.workEffortId) return true
+    return parent?.rootWorkEffortId === root.workEffortId || requireChange(root.workEffortId)
 }
 /* an administrator of Projects, for every organization or the one selected (ProjectScope.js) */
 function administers(row) {
@@ -317,7 +339,7 @@ function requireProjectUpdate(p) {
     }
     return Object.keys(parties).every(roleTypeId => requireProjectParty(row.workEffortId, parties[roleTypeId], roleTypeId))
 }
-/* true when the user may make the project (p: create#Project's parameters); else an error is added and
+/* true when the user may make the project (p: create#Project's parameters, or what a copy will have); else an error is added and
  * false is answered: one who manages projects (ADMIN's scope or PROJECT_MANAGE, never a client contact), a project and no other
  * kind, its organization, owner and vendor of the user's own organizations (or no internal organization), under a project or
  * parent the user may change, with parties the user may put on a project. */
@@ -441,9 +463,74 @@ function copiedItems(items) {
         (info.isClient || hidden.includes(row.workEffortId) || ["WevRestricted", "WevConfidential"].includes(row.visibilityEnumId))
     return rows.filter(row => !restricted(row) || taskSeen(row.workEffortId))
 }
+/* the parties (rows of WorkEffortParty) of a work effort (baseWorkEffortId) that come with its copy (workEffortId): on a project
+ * and the work in it those already on the project and those the user may put on it (mayPutOn); the others are left out. All of
+ * them in a copy within the same project or of other work, and in a call with no user. */
+function copiedParties(rows, baseWorkEffortId, workEffortId) {
+    const row = workRow(workEffortId)
+    const project = row?.workEffortTypeEnumId === "WetProject" ? row : workRow(row?.rootWorkEffortId)
+    const same = project?.workEffortId === workRow(baseWorkEffortId)?.rootWorkEffortId
+    if (project?.workEffortTypeEnumId !== "WetProject" || same || !ec.user.userId || ec.artifactExecution.authzDisabled())
+        return Array.from(rows)
+    const {workEffortId: projectId, organizationPartyId} = project
+    return Array.from(rows).filter(
+        ({partyId}) => partyId === me() || isOn(projectId, partyId) || !keptOff(partyId, organizationPartyId)
+    )
+}
+/* true when the user may make the event (p: create#Event's parameters, or what a copy will have): an event and no other kind (a
+ * production run as requireRunCreate says), in a project or under other work only by one who works in it, its organizer the
+ * user, an organization of theirs or no one, but for an administrator of Projects */
+function requireEventCreate(p) {
+    if (systemCall()) return true
+    if (p.workEffortTypeEnumId && p.workEffortTypeEnumId !== "WetEvent")
+        return refused("PERMISSION_DENIED: A work effort of another kind is made by the services of its kind")
+    if (p.purposeEnumId === "WepProductionRun") requireRunCreate(p)
+    else if (p.ownerPartyId && p.ownerPartyId !== me()) {
+        const user = projects.scope()
+        if (!user.admin && !user.orgIds.includes(p.ownerPartyId))
+            return refused("PERMISSION_DENIED: An event is made by its organizer")
+    }
+    return [p.rootWorkEffortId, p.parentWorkEffortId].every(requireWork)
+}
+/* true when the user may make the copy (p: the parameters of clone#WorkEffort, clone#Project or create#ProjectTemplate): of a
+ * work effort they see (requireBase), of the same kind, and as a new one of that kind is made, by what the copy will have: p's
+ * owner, organization, project and parent, else the base's. A copy beside its base and with its owner, or the user as the owner,
+ * needs no more than the right to change the base. A kind no copy is made of here (leave, a goal) is refused. */
+function requireCopy(workEffortId, p) {
+    if (systemCall()) return true
+    if (!requireBase(workEffortId)) return false
+    const base = workRow(workEffortId)
+    if (!keepsKind(base, p)) return false
+    const type = base.workEffortTypeEnumId
+    const kept = ["ownerPartyId", "organizationPartyId", "rootWorkEffortId", "parentWorkEffortId", "purposeEnumId", "facilityId"]
+    const copy = Object.assign({}, p, {workEffortTypeEnumId: type})
+    for (const field of kept) copy[field] = p[field] || (base[field] === base.workEffortId ? null : base[field])
+    if (type === "WetProject") return requireProjectCreate(copy)
+    const above = [copy.rootWorkEffortId, copy.parentWorkEffortId].filter(id => id)
+    if (production(base)) {
+        if (isRouting(base)) return requireChange(base.workEffortId)
+        requireRunCreate(copy)
+        return above.every(requireWork)
+    }
+    const beside =
+        ["organizationPartyId", "rootWorkEffortId", "parentWorkEffortId"].every(field => !p[field] || p[field] === base[field]) &&
+        (!p.ownerPartyId || [me(), base.ownerPartyId].includes(p.ownerPartyId))
+    if (type === "WetTask") {
+        const access = {workEffortId: base.workEffortId, need: "check", app: "projects"}
+        if (beside && quiet("mantle.work.TaskServices.get#TaskAccess", access).canUpdate) return true
+        // under a project or parent the organization is theirs, as create#Task's
+        return requireCreate(above.length ? Object.assign(copy, {organizationPartyId: p.organizationPartyId}) : copy)
+    }
+    if (type === "WetEvent" && (!beside || copy.ownerPartyId === me())) return requireEventCreate(copy)
+    if (projectParts.includes(type) && workRow(copy.rootWorkEffortId)?.workEffortTypeEnumId === "WetProject")
+        return above.every(requireWork)
+    return requireChange(base.workEffortId)
+}
 ;({
     requireChange,
     requireTask,
+    requireTaskUpdate,
+    requireWork,
     requireWorkUpdate,
     requireProject,
     requireContent,
@@ -456,8 +543,10 @@ function copiedItems(items) {
     requireProjectParty,
     requireProjectCreate,
     requireProjectUpdate,
+    requireEventCreate,
+    requireCopy,
     managesUnprojected,
-    requireBase,
     requireRunCreate,
-    copiedItems
+    copiedItems,
+    copiedParties
 })

@@ -19,8 +19,9 @@ along with this software (see the LICENSE.md file). If not, see
         <description>Meant for copying projects setup as template for copy then use, but can be used for any project. The copy's
             task numbers (Project_KEY sequence) go on after the highest number copied from the base project, so a template
             numbered from 1 gives a project numbered from 1; the copy is not a template unless isTemplate is Y. A person's call
-            copies one the user sees, or a template offered to the user's organizations (RECORD_UNAVAILABLE), as
-            clone#WorkEffort.</description>
+            copies one the user sees, or a template offered to the user's organizations (RECORD_UNAVAILABLE), and is asked what
+            create#Project asks of a new project: who makes one, for which organization (ownerPartyId, else the base's) and under
+            which parent (WorkAccess.js requireCopy).</description>
         <in-parameters>
             <parameter name="baseWorkEffortId" required="true"/>
             <parameter name="workEffortId" required="true"><matches regexp="[A-Za-z0-9]{1,8}"
@@ -55,7 +56,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="workEffortId"/></out-parameters>
         <actions>
-            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireBase(baseWorkEffortId)">
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireCopy(baseWorkEffortId, context)">
                 <return/></if>
             <!-- the copies keep the numbers after the key (BASE-12 becomes KEY-12): new tasks start after the highest -->
             <script><![CDATA[
@@ -3528,7 +3529,8 @@ along with this software (see the LICENSE.md file). If not, see
         <description>A project template (design-projects.md §12 Templates NewTemplate, §4 ProjectSettings TemplateBox): a copy of
             baseWorkEffortId kept as a template (clone#Project with isTemplate Y: its tree, members, settings and files, the
             dates cleared and the items back in planning), or with no base a blank one (create#Project, isTemplate Y). The
-            template has the base's owner, else ownerPartyId.</description>
+            template has the base's owner, else ownerPartyId. A person's call is asked what clone#Project and create#Project
+            ask.</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"><matches regexp="[A-Za-z0-9]{1,8}"
                     message="Project ID must be only letters and digits and between 1 and 8 characters long"/></parameter>
@@ -3542,14 +3544,16 @@ along with this software (see the LICENSE.md file). If not, see
             if (ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', workEffortId).one() != null) {
                 ec.message.addError(ec.resource.expand('The key ${workEffortId} is taken', '', {workEffortId})); return }
             if (baseWorkEffortId) {
-                // the base as clone#Project asks for a person's call
-                if (!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireBase(baseWorkEffortId)) return
                 const base = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', baseWorkEffortId).one()
+                // the base and the copy as clone#Project asks for a person's call
+                if (!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireCopy(baseWorkEffortId,
+                        {workEffortId, ownerPartyId: base?.ownerPartyId || ownerPartyId})) return
                 if (base == null || base.workEffortTypeEnumId !== 'WetProject') { ec.message.addError(ec.resource.expand('Project ${baseWorkEffortId} not found', '', {baseWorkEffortId})); return }
                 ec.service.sync().name('mantle.work.ProjectServices.clone#Project').parameters({baseWorkEffortId: baseWorkEffortId, workEffortId: workEffortId,
                     workEffortName: workEffortName, isTemplate: 'Y', ownerPartyId: base.ownerPartyId || ownerPartyId || null,
                     description: description || base.description || null}).call()
             } else {
+                if (!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireProjectCreate({workEffortId, ownerPartyId})) return
                 ec.service.sync().name('mantle.work.ProjectServices.create#Project').parameters({workEffortId: workEffortId, workEffortName: workEffortName,
                     isTemplate: 'Y', ownerPartyId: ownerPartyId || null, description: description || null, visibilityEnumId: 'WevGeneral'}).call()
             }

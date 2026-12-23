@@ -371,7 +371,9 @@ along with this software (see the LICENSE.md file). If not, see
 
     <service verb="store" noun="TaskCommit">
         <description>Link a commit (a map as org.moqui.git.GitServices.get#GitCommit gives it) to a work effort,
-            unless it is linked already.</description>
+            unless it is linked already. This service and the others here that a person joins a commit, branch, tag or merge
+            request to work with, or takes it off, are for one who works in the project, or who may change another work effort
+            (WorkAccess.js requireWork).</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="repositoryId" required="true"/>
@@ -381,6 +383,8 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="created" type="Boolean"/></out-parameters>
         <actions>
+            <!-- who may join work to it (WorkAccess.js requireWork; Mantle's own callers and Git events pass) -->
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireWork(workEffortId)"><return/></if>
             <entity-find-one entity-name="mantle.work.effort.WorkEffortGitCommit" value-field="existing">
                 <field-map field-name="workEffortId"/><field-map field-name="repositoryId"/>
                 <field-map field-name="commitId" from="commit.commitId"/></entity-find-one>
@@ -406,6 +410,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="commitId" required="true"/>
         </in-parameters>
         <actions>
+            <!-- who may join work to it (WorkAccess.js requireWork; Mantle's own callers and Git events pass) -->
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireWork(workEffortId)"><return/></if>
             <service-call name="org.moqui.git.GitServices.get#GitCommit" out-map="found"
                     in-map="{repositoryId:repositoryId, commitId:commitId.trim(), stats:false}"/>
             <if condition="!found.commit"><return error="true" message="No commit ${commitId} in repository ${repositoryId}"/></if>
@@ -420,6 +426,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="commitId" required="true"/>
         </in-parameters>
         <actions>
+            <!-- who may join work to it (WorkAccess.js requireWork; Mantle's own callers and Git events pass) -->
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireWork(workEffortId)"><return/></if>
             <service-call name="delete#mantle.work.effort.WorkEffortGitCommit" in-map="context"/>
         </actions>
     </service>
@@ -477,6 +485,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="linkSourceEnumId" default-value="WglsExplicit"/>
         </in-parameters>
         <actions>
+            <!-- who may join work to it (WorkAccess.js requireWork; Mantle's own callers and Git events pass) -->
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireWork(workEffortId)"><return/></if>
             <set field="refType" from="refName.startsWith('refs/tags/') ? 'tag' : 'branch'"/>
             <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkPeriods.js').lockWork(workEffortId)</script>
             <entity-find entity-name="mantle.work.effort.WorkEffortGitRef" list="currentRefs">
@@ -510,6 +520,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="refName" required="true"/>
         </in-parameters>
         <actions>
+            <!-- who may join work to it (WorkAccess.js requireWork; Mantle's own callers and Git events pass) -->
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireWork(workEffortId)"><return/></if>
             <service-call name="org.moqui.git.GitServices.get#GitRefs" in-map="{repositoryId:repositoryId}" out-map="refsOut"/>
             <set field="found" from="(refsOut.refList ?? []).find(ref => ref.refName == refName.trim() || ref.shortName == refName.trim())"/>
             <if condition="!found"><return error="true" message="No branch or tag ${refName} in repository ${repositoryId}"/></if>
@@ -526,6 +538,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="workEffortGitRefId" required="true"/>
         </in-parameters>
         <actions>
+            <!-- who may join work to it (WorkAccess.js requireWork; Mantle's own callers and Git events pass) -->
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireWork(workEffortId)"><return/></if>
             <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkPeriods.js').lockWork(workEffortId)</script>
             <entity-find entity-name="mantle.work.effort.WorkEffortGitRef" list="linkList">
                 <date-filter from-field-name="linkedDate" thru-field-name="thruDate"/>
@@ -687,6 +701,8 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="completed" type="Boolean"/></out-parameters>
         <actions>
+            <!-- who may change it (WorkAccess.js requireTask; Mantle's own callers and Git events pass) -->
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireTask(workEffortId)"><return/></if>
             <set field="completed" from="false"/>
             <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="task"/>
             <if condition="task == null || ['WeComplete', 'WeClosed', 'WeCancelled'].includes(task.statusId)"><return/></if>
@@ -796,6 +812,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="completeOnMerge" default-value="N"/>
         </in-parameters>
         <actions><script><![CDATA[
+            // who may join work to it (WorkAccess.js requireWork; Mantle's own callers pass)
+            if (!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireWork(workEffortId)) return
             const mr = ec.entity.find('moqui.resource.GitMergeRequest').condition('mergeRequestId', mergeRequestId).disableAuthz().one()
             const access = mr ? ec.service.sync().name('org.moqui.git.GitServices.get#GitRepositoryAccess').parameters({repositoryId: mr.repositoryId}).call() : null
             if (!mr || !access?.canView) { ec.message.addError(ec.resource.expand('Merge request ${mergeRequestId} not found', '', {mergeRequestId})); return }
@@ -815,6 +833,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="workEffortId" required="true"/>
         </in-parameters>
         <actions><script><![CDATA[
+            // who may join work to it (WorkAccess.js requireWork; Mantle's own callers pass)
+            if (!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireWork(workEffortId)) return
             const mr = ec.entity.find('moqui.resource.GitMergeRequest').condition('mergeRequestId', mergeRequestId).disableAuthz().one()
             const access = mr ? ec.service.sync().name('org.moqui.git.GitServices.get#GitRepositoryAccess').parameters({repositoryId: mr.repositoryId}).call() : null
             if (!mr || !access?.canView) { ec.message.addError(ec.resource.expand('Merge request ${mergeRequestId} not found', '', {mergeRequestId})); return }
@@ -1475,6 +1495,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="commitId"/>
         </out-parameters>
         <actions><script><![CDATA[
+            // who may join work to it (WorkAccess.js requireWork; Mantle's own callers pass)
+            if (!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireWork(workEffortId)) return
             const task = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', workEffortId).one()
             if (task == null || task.workEffortTypeEnumId !== 'WetTask') { ec.message.addError(ec.resource.expand('Work item ${workEffortId} not found', '', {workEffortId})); return }
             const linked = task.rootWorkEffortId ? Array.from(ec.entity.find('mantle.work.effort.WorkEffortGitRepository').condition('workEffortId', task.rootWorkEffortId)
