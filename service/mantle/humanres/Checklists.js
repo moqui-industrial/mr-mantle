@@ -689,7 +689,9 @@ function getChecklistTask(p) {
                               ": " +
                               (step.statusId === "UlstWaiting" && step.reasonCode === "OPERATOR_REQUIRED"
                                   ? "waiting for an identity operator"
-                                  : (stepNames[step.statusId] || step.statusId).toLowerCase())
+                                  : step.statusId === "UlstFailed" && step.reasonCode === "IDENTITY_PRIVILEGED"
+                                    ? "waiting for an operator who may act on the account"
+                                    : (stepNames[step.statusId] || step.statusId).toLowerCase())
                       )
                       .join("; ")
               }

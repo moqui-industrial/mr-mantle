@@ -20,8 +20,8 @@ const ids = {}
 let repositoryId, member, outsider, client
 
 const account = (name) => call("mantle.party.PartyServices.create#Account", {firstName: "Issue", lastName: name,
-    emailAddress: "riq." + name.toLowerCase() + "@test.com", username: "riq." + name.toLowerCase(), newPassword: "moqui1!!",
-    newPasswordVerify: "moqui1!!", loginAfterCreate: false})
+    emailAddress: "riq." + name.toLowerCase() + "@test.com", username: "riq." + name.toLowerCase(), newPassword: "Lantern-quartz-41!",
+    newPasswordVerify: "Lantern-quartz-41!", loginAfterCreate: false})
 
 spec({
     requires: ["git"],

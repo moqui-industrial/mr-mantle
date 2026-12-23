@@ -46,7 +46,9 @@ along with this software (see the LICENSE.md file). If not, see
             from now on at the earliest (endedProspectively), so what they started keeps its gateway for reconciliation
             and the reason says who still names it. Enabling a binding that had ended starts a new period now. Refused, with
             the reason: a stale revision (STALE_REVISION), an end before the start (DATES_INVALID), a later start for a
-            binding in use (IN_USE), removing what is not bound (NOT_BOUND). Accounting's payment methods and Commerce's
+            binding in use (IN_USE), removing what is not bound (NOT_BOUND), and permitting a gateway that another
+            organization the caller does not administer uses (RECORD_UNAVAILABLE; an instance administrator permits a shared
+            one, and an organization ends its own binding always). Accounting's payment methods and Commerce's
             checkout offer only the enabled, current bindings and change neither this nor a credential. The audit log keeps
             each change with its reason. Needs ADMIN_CONNECTION_MANAGE and an organization the caller
             administers.</description>

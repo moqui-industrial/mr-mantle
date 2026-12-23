@@ -831,6 +831,8 @@ along with this software (see the LICENSE.md file). If not, see
                 expiryDate.</description></parameter>
         </out-parameters>
         <actions>
+            <!-- a person's call: a warehouse permission or the order's edit permission, in the order's organization (OrderNotes.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonStock(orderId)</script>
             <set field="nowTimestamp" from="ec.user.nowTimestamp"/>
 
             <!-- do a FOR UPDATE query on OrderItem as a semaphore (will also need on Asset records, done below) -->
@@ -1326,8 +1328,11 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="orderItemSeqId" required="true"/>
         </in-parameters>
         <actions>
+            <!-- a person's call: a warehouse permission or the order's edit permission, in the order's organization (OrderNotes.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonStock(orderId)</script>
             <!-- do a FOR UPDATE query on OrderItem as a semaphore -->
             <entity-find-one entity-name="mantle.order.OrderItem" value-field="orderItem" for-update="true"/>
+            <if condition="orderItem == null"><return message="Order Item ${orderId}:${orderItemSeqId} not found"/></if>
 
             <entity-find entity-name="mantle.product.issuance.AssetReservation" list="existingResList" for-update="true">
                 <econdition field-name="orderId"/><econdition field-name="orderItemSeqId"/></entity-find>
@@ -1342,6 +1347,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="orderId" required="true"/>
         </in-parameters>
         <actions>
+            <!-- a person's call: a warehouse permission or the order's edit permission, in the order's organization (OrderNotes.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonStock(orderId)</script>
             <!-- do a FOR UPDATE query on OrderItem as a semaphore -->
             <entity-find entity-name="mantle.order.OrderItem" list="orderItemList" for-update="true">
                 <econdition field-name="orderId"/></entity-find>

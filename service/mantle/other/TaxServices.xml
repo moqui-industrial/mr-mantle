@@ -308,8 +308,9 @@ along with this software (see the LICENSE.md file). If not, see
             (TaxAuthorityParty). An authority is shared by every organization, so changing an existing one's name, level,
             region, party or registration rules needs system administration; its changes are audit-logged. A nexus or
             registration change ends the organization's current TaxAuthorityParty row and starts a new one (an empty
-            partyTaxId clears the number). Refuses a user without finance administration in the organization, a missing
-            name, an unknown geo or authority party, an account not assigned to the organization, a shared change
+            partyTaxId clears the number, and one given as it is shown, masked, keeps it). A new number has the authority's
+            format (taxIdFormatPattern, a regular expression the whole number matches: TAX_ID_FORMAT). Refuses a user without finance administration in the organization, a missing
+            name, a format that is no regular expression, an unknown geo or authority party, an account not assigned to the organization, a shared change
             without system administration (AUTHORITY_SHARED) and a missing change reason.</description>
         <in-parameters>
             <parameter name="organizationPartyId"/>
@@ -358,6 +359,10 @@ along with this software (see the LICENSE.md file). If not, see
                     'taxIdFormatPattern', 'requireTaxIdForExemption'].map(field =&gt;
                         [field, (field in context ? context[field] : existing?.[field]) || null]))"/>
             <set field="authorityFields.description" from="description.trim()"/>
+            <set field="taxIds" from="ec.resource.script('component://mr-mantle/service/mantle/other/TaxIds.js')"/>
+            <if condition="authorityFields.taxIdFormatPattern !== (existing?.taxIdFormatPattern || null)">
+                <script>taxIds.checkPattern(authorityFields.taxIdFormatPattern)</script>
+            </if>
             <if condition="existing"><then>
                 <set field="headerChanged" from="Object.keys(authorityFields)
                         .some(field =&gt; String(existing[field] ?? '') !== String(authorityFields[field] ?? ''))"/>
@@ -412,7 +417,8 @@ along with this software (see the LICENSE.md file). If not, see
                     <return error="true" message="STALE_REVISION: The registration changed. Reload before saving"/></if>
                 <set field="taxAuthorityPartyId" from="registration?.taxAuthorityPartyId || null"/>
                 <set field="registrationFields" from="{isNexus:isNexus || registration?.isNexus || 'N',
-                        partyTaxId:('partyTaxId' in context ? partyTaxId : registration?.partyTaxId) || null}"/>
+                        partyTaxId:'partyTaxId' in context ? taxIds.given(partyTaxId, registration?.partyTaxId,
+                            Object.assign({taxAuthorityId:taxAuthorityId}, authorityFields)) : registration?.partyTaxId || null}"/>
                 <set field="registrationChanged" from="!registration ||
                         registration.isNexus !== registrationFields.isNexus ||
                         (registration.partyTaxId || null) !== registrationFields.partyTaxId"/>
@@ -431,6 +437,40 @@ along with this software (see the LICENSE.md file). If not, see
                     <set field="taxAuthorityPartyId" from="newRegistration.taxAuthorityPartyId"/>
                 </if>
             </if>
+        </actions>
+    </service>
+    <service verb="get" noun="TaxRegistrationNumber" allow-remote="false">
+        <description>The whole number of one tax registration, which every other read answers by its last four characters: for a
+            tax form or an exemption certificate. The registration is the organization's own, or a customer's or supplier's
+            (side) of the organization. Needs TAX_STATEMENT_EDIT in the organization, and for its own registration
+            ACCOUNTING_ADMIN does as well. Refuses a registration of anyone else.</description>
+        <in-parameters>
+            <parameter name="organizationPartyId"/>
+            <parameter name="taxAuthorityPartyId" required="true"/>
+            <parameter name="side" default-value="customer"><description>customer or supplier</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="partyTaxId"/>
+            <parameter name="taxAuthorityId"/>
+            <parameter name="authorityName"/>
+        </out-parameters>
+        <actions>
+            <set field="policy" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/AccountingPolicy.js')"/>
+            <set field="organizationPartyId" from="policy.organization(context,
+                    policy.capabilities().taxEdit ? 'taxEdit' : 'admin').organizationPartyId"/>
+            <entity-find-one entity-name="mantle.other.tax.TaxAuthorityParty" value-field="registration" disable-authz="true"/>
+            <if condition="registration == null">
+                <return error="true" message="RECORD_UNAVAILABLE: No such tax registration"/></if>
+            <if condition="registration.partyId !== organizationPartyId">
+                <service-call name="mantle.account.CustomerFinanceServices.check#CustomerScope" disable-authz="true"
+                        in-map="{organizationPartyId:organizationPartyId, customerPartyId:registration.partyId,
+                            permission:'TAX_STATEMENT_EDIT', side:side}"/>
+            </if>
+            <set field="partyTaxId" from="registration.partyTaxId"/>
+            <set field="taxAuthorityId" from="registration.taxAuthorityId"/>
+            <entity-find-one entity-name="mantle.other.tax.TaxAuthority" value-field="taxAuthority" cache="true"
+                    disable-authz="true"/>
+            <set field="authorityName" from="taxAuthority?.description || taxAuthorityId"/>
         </actions>
     </service>
     <service verb="store" noun="Rate" allow-remote="false">

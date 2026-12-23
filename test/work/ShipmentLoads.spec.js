@@ -147,10 +147,11 @@ feature("ship the packed shipment and close the load", {
         const out = call("mantle.work.ShipmentWorkServices.close#ShipmentLoadShip", { workEffortId: loadId })
         const closed = effort(loadId).statusId
         const again = call("mantle.work.ShipmentWorkServices.close#ShipmentLoadShip", { workEffortId: loadId })
-        const other = call("mantle.work.ShipmentWorkServices.close#ShipmentLoadShip", { workEffortId: "NO_SUCH_LOAD" })
-        return { afterShip, closed, out, again }
+        const missing = errorOf("mantle.work.ShipmentWorkServices.close#ShipmentLoadShip", { workEffortId: "NO_SUCH_LOAD" })
+        return { afterShip, closed, out, again, missing }
     },
-    then({ afterShip, closed }) {
+    then({ afterShip, closed, missing }) {
+        missing.includes("Picklist NO_SUCH_LOAD is not available")
         ["WeClosed", "WeComplete"].includes(afterShip)
         closed == "WeClosed"
     },

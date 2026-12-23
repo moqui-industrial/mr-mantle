@@ -639,3 +639,285 @@ feature("a close that fails midway leaves the period open, with no run and no su
         runs == 0 && summaries == 0
     }
 })
+// A close may take longer than a request is let to (mr-boss docs/security/Controls.md, Heavy work): start#PeriodClose answers at once
+// and the close runs on as the user, with how it ends kept in its run and told by a notification.
+feature("a close in the background ends closed or failed with the reason, and tells who asked for it; what can be refused at once is", {
+    when() {
+        const h = fixtures()
+        const g = h.fixtures("ACCT_P11_BACK")
+        const closer = h.user(g, "CLOSER", ["ACCOUNTING_VIEW", "FISCAL_CLOSE"])
+        const second = h.user(g, "SECOND", ["ACCOUNTING_VIEW", "FISCAL_CLOSE"])
+        const reader = h.user(g, "READER", ["ACCOUNTING_VIEW"])
+        ec.resource.script("component://mr-mantle/test/ServiceGrants.js").services(closer, [close + "run#PeriodClose"])
+        const make = (timePeriodTypeId, fromDate, thruDate, parentPeriodId = null) =>
+            call("mantle.party.TimeServices.create#TimePeriod", {partyId: g.org, timePeriodTypeId, fromDate, thruDate, parentPeriodId}).timePeriodId
+        const yearId = make("FiscalYear", "2021-01-01", "2021-12-31")
+        const monthId = make("FiscalMonth", "2021-01-01", "2021-01-31", yearId)
+        const blockedId = make("FiscalMonth", "2021-03-01", "2021-03-31", yearId)
+        draftInvoice(g.org, g.customer, {mid: "2021-03-15", noon: ec.l10n.parseTimestamp("2021-03-15 12:00:00", "yyyy-MM-dd HH:mm:ss")})
+        const p = {organizationPartyId: g.org, timePeriodId: monthId, changeReason: "Month end", operationKey: "p11-back-1"}
+        const run = closeRunId =>
+            ec.entity.find("mantle.ledger.transaction.AccountingCloseRun").condition("accountingCloseRunId", closeRunId).useCache(false).disableAuthz().one()
+        const capture = ec.factory.getTool("NotificationCapture")
+        capture.enable()
+        capture.clear()
+        try {
+            const denied = asUser(reader, () => rejected(close + "start#PeriodClose", p))
+            const blocked = asUser(closer, () => rejected(close + "start#PeriodClose", {...p, timePeriodId: blockedId, operationKey: null}))
+            const notYear = asUser(closer, () => rejected(close + "start#PeriodClose", {...p, wholeYear: true}))
+            const asked = asUser(closer, () => call(close + "start#PeriodClose", p))
+            ec.factory.waitWorkerPoolEmpty(600)
+            const again = asUser(closer, () => call(close + "start#PeriodClose", p))
+            // the months are closed with their year, up to the first that has work open
+            const secondId = make("FiscalMonth", "2021-02-01", "2021-02-28", yearId)
+            const year = {organizationPartyId: g.org, timePeriodId: yearId, changeReason: "Year end"}
+            const failed = asUser(closer, () => call(close + "start#PeriodClose", {...year, wholeYear: true}))
+            ec.factory.waitWorkerPoolEmpty(600)
+            // one asked for and not begun: no second one, and no one else runs it
+            const waiting = call("create#mantle.ledger.transaction.AccountingCloseRun", {
+                organizationPartyId: g.org, timePeriodId: yearId, statusId: "CrnRequested", closedByUserId: closer, closedDate: ec.user.nowTimestamp
+            }).accountingCloseRunId
+            const running = asUser(closer, () => rejected(close + "start#PeriodClose", {...year, wholeYear: true}))
+            const notMine = asUser(second, () => rejected(close + "run#PeriodClose", {closeRunId: waiting}))
+            const checklist = asUser(closer, () => call(close + "get#Checklist", year))
+            return {
+                denied, blocked, notYear, asked, again, running, notMine, secondId, failed,
+                closed: run(asked.closeRunId),
+                failedRun: run(failed.closeRunId),
+                states: [monthId, secondId, yearId].map(id => period(id).isClosed),
+                runs: Array.from(checklist.closeRuns).map(row => [row.closeRunId === waiting, row.statusId, row.running]),
+                told: Array.from(capture.getMessages("PeriodClose")).map(row => [Array.from(row.userIds), row.message.progressKey, row.message.closed, row.message.finished]),
+                closer
+            }
+        } finally {
+            capture.disable()
+            capture.clear()
+        }
+    },
+    then({denied, blocked, notYear, asked, again, running, notMine, failed, closed, failedRun, states, runs, told, closer}) {
+        denied.includes("PERMISSION_DENIED")
+        blocked.includes("CLOSE_BLOCKED")
+        notYear.includes("YEAR_REQUIRED")
+        closed.statusId == "CrnClosed" && closed.closedByUserId == closer && closed.operationKey == "p11-back-1"
+        // the period's one run: asked for and closed
+        again.closeRunId == asked.closeRunId && again.alreadyApplied
+        failedRun.statusId == "CrnFailed" && Number(failedRun.closedPeriodCount) == 1
+        failedRun.failureMessage.includes("1 closed before it") && failedRun.failureMessage.includes("CLOSE_BLOCKED")
+        states == ["Y", "Y", "N"]
+        running.includes("CLOSE_RUNNING")
+        notMine.includes("RUN_UNAVAILABLE")
+        runs == [[true, "CrnRequested", true], [false, "CrnFailed", false]]
+        told == [[[closer], asked.closeRunId, true, true], [[closer], failed.closeRunId, false, true]]
+    }
+})
+// The checks take a while, and a close may end meanwhile: here one of them closes the period, as Mantle's close does.
+feature("a period that closes while its checklist is read is answered as closed, with no checks and no close", {
+    when() {
+        const h = fixtures()
+        const g = h.fixtures("ACCT_P11_MEANWHILE")
+        const closer = h.user(g, "CLOSER", ["ACCOUNTING_VIEW", "FISCAL_CLOSE", "FISCAL_REOPEN"])
+        const timePeriodId = call("mantle.party.TimeServices.create#TimePeriod", {
+            partyId: g.org, timePeriodTypeId: "FiscalMonth", fromDate: "2021-01-01", thruDate: "2021-01-31"
+        }).timePeriodId
+        const enumId = "PccSpecCloses"
+        call("create#moqui.basic.Enumeration", {
+            enumId, enumTypeId: "PeriodCloseCheck", sequenceNum: 999, description: "Closes the period",
+            enumCode: "mantle.ledger.LedgerServices.close#FinancialTimePeriod"
+        })
+        try {
+            return asUser(closer, () => call(close + "get#Checklist", {organizationPartyId: g.org, timePeriodId}))
+        } finally {
+            call("delete#moqui.basic.Enumeration", {enumId})
+        }
+    },
+    then(checklist) {
+        checklist.period.isClosed == "Y"
+        checklist.checkRows.length == 0
+        !checklist.canClose && checklist.canReopen
+    }
+})
+// A close in the background ends with its server: the run of a server that is gone, or that started again since, is lost at
+// once, not when an hour has passed. Does not prove: that another member sees that a live one started again, which only that one
+// sees (it ends the run, the job end_LostCloses).
+feature("a close is lost at once with its server, ends as failed and is told; one whose server is there still runs", {
+    when() {
+        const h = fixtures()
+        const g = h.fixtures("ACCT_P11_LOST")
+        const closer = h.user(g, "CLOSER", ["ACCOUNTING_VIEW", "FISCAL_CLOSE"])
+        ec.resource.script("component://mr-mantle/test/ServiceGrants.js").services(closer, [close + "run#PeriodClose"])
+        const now = Number(ec.user.nowTimestamp)
+        const member = (instanceId, heartbeat) => call("create#moqui.server.ClusterMember", {instanceId, heartbeat})
+        member("P11_LIVE", now)
+        member("P11_SILENT", now - 10 * 60000)
+        // no member writes one ahead of the database's clock: not live by the framework's rule (SEC-CLU-89)
+        member("P11_AHEAD", now + 10 * 60000)
+        const own = ec.factory.getInstanceId()
+        const started = Number(ec.factory.getStatusMap(false).Runtime.Start)
+        const ask = (month, serverInstanceId, startedDate) => {
+            const day = String(month).padStart(2, "0")
+            const timePeriodId = call("mantle.party.TimeServices.create#TimePeriod", {
+                partyId: g.org, timePeriodTypeId: "FiscalMonth", fromDate: `2021-${day}-01`, thruDate: `2021-${day}-28`
+            }).timePeriodId
+            const closeRunId = call("create#mantle.ledger.transaction.AccountingCloseRun", {
+                organizationPartyId: g.org, timePeriodId, statusId: "CrnRequested", closedByUserId: closer,
+                closedDate: startedDate, startedDate, serverInstanceId
+            }).accountingCloseRunId
+            return {timePeriodId, closeRunId}
+        }
+        const asked = {
+            restarted: ask(1, own, started - 1000),
+            silent: ask(2, "P11_SILENT", now),
+            gone: ask(3, "P11_NONE", now),
+            here: ask(4, own, now),
+            live: ask(5, "P11_LIVE", now),
+            ahead: ask(6, "P11_AHEAD", now)
+        }
+        const each = fn => Object.fromEntries(Object.entries(asked).map(([name, one]) => [name, fn(one)]))
+        const capture = ec.factory.getTool("NotificationCapture")
+        capture.enable()
+        capture.clear()
+        try {
+            const state = one => asUser(closer, () => call(close + "get#CloseState", {closeRunId: one.closeRunId}))
+            const before = each(one => [state(one).finished, state(one).failed])
+            // one lost is asked for again at once; the job ends the others
+            const again = asUser(closer, () =>
+                call(close + "start#PeriodClose", {organizationPartyId: g.org, timePeriodId: asked.gone.timePeriodId, changeReason: "Again"}))
+            const refused = asUser(closer, () =>
+                rejected(close + "start#PeriodClose", {organizationPartyId: g.org, timePeriodId: asked.live.timePeriodId, changeReason: "Again"}))
+            ec.factory.waitWorkerPoolEmpty(600)
+            // as the job runs it, with no user
+            logout()
+            const ended = call(close + "end#LostCloses").endedCount
+            login("john.doe")
+            ec.artifactExecution.disableAuthz()
+            const row = one => ec.entity.find("mantle.ledger.transaction.AccountingCloseRun").condition("accountingCloseRunId", one.closeRunId).useCache(false).disableAuthz().one()
+            return {
+                before, refused, ended,
+                closedAgain: period(asked.gone.timePeriodId).isClosed == "Y" && row(again).serverInstanceId == own,
+                after: each(one => row(one).statusId),
+                why: row(asked.restarted).failureMessage,
+                audited: ec.entity.find("moqui.entity.EntityAuditLog").condition({
+                    changedEntityName: "mantle.ledger.transaction.AccountingCloseRun", changedFieldName: "statusId",
+                    pkPrimaryValue: asked.silent.closeRunId, newValueText: "CrnFailed"}).disableAuthz().count(),
+                told: Array.from(capture.getMessages("PeriodClose")).filter(one => one.message.failed)
+                    .map(one => [Array.from(one.userIds).join(), one.message.progressKey]).sort(),
+                asked, closer
+            }
+        } finally {
+            capture.disable()
+            capture.clear()
+            for (const instanceId of ["P11_LIVE", "P11_SILENT", "P11_AHEAD"]) call("delete#moqui.server.ClusterMember", {instanceId})
+        }
+    },
+    then({before, refused, ended, closedAgain, after, why, audited, told, asked, closer}) {
+        before == {restarted: [true, true], silent: [true, true], gone: [true, true], here: [false, false], live: [false, false], ahead: [true, true]}
+        refused.includes("CLOSE_RUNNING")
+        closedAgain
+        ended == 3
+        after == {restarted: "CrnFailed", silent: "CrnFailed", gone: "CrnFailed", here: "CrnRequested", live: "CrnRequested", ahead: "CrnFailed"}
+        why.includes("server stopped")
+        audited == 1
+        told == [asked.restarted, asked.silent, asked.gone, asked.ahead].map(one => [closer, one.closeRunId]).sort()
+    }
+})
+// The server goes silent while it closes February: its user is told that the year was not closed, so nothing may close after that.
+// Does not prove: the instant between the period's look at the run and its commit, in which the run's row is locked (a server
+// that ends the run waits for that lock).
+feature("a year's close that ends as lost during a month closes neither that month nor another, and says how many it had closed", {
+    when() {
+        const h = fixtures()
+        const g = h.fixtures("ACCT_P11_SILENT")
+        const closer = h.user(g, "CLOSER", ["ACCOUNTING_VIEW", "FISCAL_CLOSE"])
+        ec.resource.script("component://mr-mantle/test/ServiceGrants.js").services(closer, [close + "run#PeriodClose"])
+        const make = (timePeriodTypeId, fromDate, thruDate, more) =>
+            call("mantle.party.TimeServices.create#TimePeriod", {partyId: g.org, timePeriodTypeId, fromDate, thruDate, ...more}).timePeriodId
+        const yearId = make("FiscalYear", "2021-01-01", "2021-12-31")
+        const month = (number, periodName) =>
+            make("FiscalMonth", `2021-0${number}-01`, `2021-0${number}-28`, {parentPeriodId: yearId, periodName})
+        const months = [month(1, "January"), month(2, "Lost here"), month(3, "March")]
+        const enumId = "PccSpecLoses"
+        call("create#moqui.basic.Enumeration", {
+            enumId, enumTypeId: "PeriodCloseCheck", sequenceNum: 999, description: "Loses the close",
+            enumCode: "mantle.closetest.CloseTestServices.lose#YearClose"
+        })
+        const runs = by => Array.from(ec.entity.find("mantle.ledger.transaction.AccountingCloseRun").condition(by).useCache(false).disableAuthz().list())
+        const capture = ec.factory.getTool("NotificationCapture")
+        capture.enable()
+        capture.clear()
+        try {
+            const asked = asUser(closer, () =>
+                call(close + "start#PeriodClose", {organizationPartyId: g.org, timePeriodId: yearId, changeReason: "Year end", wholeYear: true}))
+            ec.factory.waitWorkerPoolEmpty(600)
+            const [run] = runs({accountingCloseRunId: asked.closeRunId})
+            // a run that another server has: no period closes for it here
+            const other = call("create#mantle.ledger.transaction.AccountingCloseRun", {
+                organizationPartyId: g.org, timePeriodId: yearId, statusId: "CrnRequested", closedByUserId: closer, wholeYear: "Y",
+                closedDate: ec.user.nowTimestamp, serverInstanceId: "P11_OTHER"
+            }).accountingCloseRunId
+            call("delete#moqui.basic.Enumeration", {enumId})
+            const notHere = asUser(closer, () => rejected(close + "close#Period", {
+                organizationPartyId: g.org, timePeriodId: months[1], changeReason: "Year end", yearCloseRunId: other}))
+            return {
+                states: [...months, yearId].map(id => period(id).isClosed),
+                run: [run.statusId, Number(run.closedPeriodCount)],
+                why: run.failureMessage,
+                notHere,
+                left: [runs({timePeriodId: months[1]}).length, runs({timePeriodId: months[2]}).length],
+                told: Array.from(capture.getMessages("PeriodClose")).filter(one => one.message.progressKey === asked.closeRunId).map(one => one.message.closed)
+            }
+        } finally {
+            call("delete#moqui.basic.Enumeration", {enumId})
+            capture.disable()
+            capture.clear()
+        }
+    },
+    then({states, run, why, notHere, left, told}) {
+        states == ["Y", "N", "N", "N"]
+        run == ["CrnFailed", 1]
+        why.includes("which stay closed: 1.")
+        notHere.includes("RUN_UNAVAILABLE")
+        left == [0, 0]
+        told == [false]
+    }
+})
+// Does not prove: two requests in the same instant, which the lock on the year holds apart.
+feature("a month is not closed beside its year nor a year beside one of its months, and one its year closed first is told as closed", {
+    when() {
+        const h = fixtures()
+        const g = h.fixtures("ACCT_P11_BESIDE")
+        const closer = h.user(g, "CLOSER", ["ACCOUNTING_VIEW", "FISCAL_CLOSE"])
+        ec.resource.script("component://mr-mantle/test/ServiceGrants.js").services(closer, [close + "run#PeriodClose"])
+        const make = (timePeriodTypeId, fromDate, thruDate, parentPeriodId = null) =>
+            call("mantle.party.TimeServices.create#TimePeriod", {partyId: g.org, timePeriodTypeId, fromDate, thruDate, parentPeriodId}).timePeriodId
+        const yearId = make("FiscalYear", "2021-01-01", "2021-12-31")
+        const quarterId = make("FiscalQuarter", "2021-01-01", "2021-03-31", yearId)
+        const monthId = make("FiscalMonth", "2021-01-01", "2021-01-31", quarterId)
+        const requested = (timePeriodId, wholeYear) => call("create#mantle.ledger.transaction.AccountingCloseRun", {
+            organizationPartyId: g.org, timePeriodId, statusId: "CrnRequested", closedByUserId: closer, closedDate: ec.user.nowTimestamp, wholeYear
+        }).accountingCloseRunId
+        const start = (timePeriodId, more) => ({organizationPartyId: g.org, timePeriodId, changeReason: "Beside", ...more})
+        const yearRun = requested(yearId, "Y")
+        const month = asUser(closer, () => rejected(close + "start#PeriodClose", start(monthId)))
+        call("delete#mantle.ledger.transaction.AccountingCloseRun", {accountingCloseRunId: yearRun})
+        const monthRun = requested(monthId, "N")
+        const year = asUser(closer, () => rejected(close + "start#PeriodClose", start(yearId, {wholeYear: true})))
+        // the month closed by another close before its own runs
+        asUser(closer, () => call(close + "close#Period", start(monthId)))
+        const capture = ec.factory.getTool("NotificationCapture")
+        capture.enable()
+        capture.clear()
+        try {
+            const late = asUser(closer, () => call(close + "run#PeriodClose", {closeRunId: monthRun}))
+            return {month, year, late, told: Array.from(capture.getMessages("PeriodClose")).map(one => [one.message.closed, one.message.failed])}
+        } finally {
+            capture.disable()
+            capture.clear()
+        }
+    },
+    then({month, year, late, told}) {
+        month.includes("YEAR_CLOSING") && month.includes("year is being closed")
+        year.includes("CLOSE_RUNNING")
+        late.closed
+        told == [[true, false]]
+    }
+})

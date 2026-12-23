@@ -392,7 +392,17 @@
                 .getLocationReference(staging + '/dump.sql')
                 .putText(ec.resource.getLocationText(source))
         else {
-            const out = ec.resource.extractArchive(source, staging, { maxBytes, maxEntries })
+            let out
+            try {
+                out = ec.resource.extractArchive(source, staging, { maxBytes, maxEntries })
+            } catch (error) {
+                // refused whole: say which settings hold the limits
+                fail(
+                    'Unprocessable',
+                    'The archive was not unpacked (limits: pass@import-max-bytes, pass@import-max-entries): ' +
+                        (error?.message ?? error),
+                )
+            }
             skipped = out.skipped
             const dump = out.entries.find((e) =>
                 /(^|\/)dump\.sql(\.gz)?$/.test(e.path),

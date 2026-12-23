@@ -319,7 +319,7 @@ function endBorrowed() {
                 !tokenWrite &&
                 !bearer &&
                 !headerKey &&
-                request.getHeader('x-csrf-token') !== ec.web.sessionToken
+                !System.secretEquals(request.getHeader('x-csrf-token'), ec.web.sessionToken)
             )
                 fail('Unauthorized', 'Invalid session token')
             response.setHeader('Cache-Control', 'no-store')

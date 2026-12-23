@@ -4,6 +4,25 @@ The table check adds new tables and columns on start, but never changes a primar
 `docs/Run-Deploy.md`, Upgrading). A Mantle entity whose key changed needs its table rebuilt once on a database made
 before the change. A new database needs nothing.
 
+## Organization filters: which ones hold some records only, and a party's files (December 2026)
+
+`EntityFilter` has a new field, `someRecordsOnly`, which the table check adds. It is `Y` on the filters that limit some kinds of an
+entity's records only (`NoteWriter`, `NoteOrder`, `ContactBook` and `9P` of `MANTLE_USER_ORG` and `MANTLE_ACTIVE_ORG`), so that a data
+document is not taken as limited to the user's organizations because of one of them. `MANTLE_PRIVATE_CONTACT` also has a new filter,
+`MANTLE_PRIVATE_PCNT`, by which a party's payment signatures and employment papers are listed for who may read them.
+
+A seed load brings the `NoteWriter` rows only; the others are initial data. On a database made before, load their file too, with
+the server stopped:
+
+```
+moqui load types=seed
+moqui load location=runtime/components/addon/mr-mantle/data/15-seed-initial/OrganizationFilters.xml
+```
+
+Until then reports that list messages, contacts or parties are offered as before to a user limited to their organizations, and the lists of
+a party's files are not filtered. The file writes the rows of the filter sets as shipped, so redo a deployment's own changes to those
+sets afterwards. With MR Marble load its groups' file as well (mr-marble `docs/Upgrading.md`).
+
 ## The test carrier answers nothing on a production instance (December 2026)
 
 On an instance whose `instance@purpose` is `production` the test carrier (`TEST_SHIPPING`,
@@ -377,4 +396,32 @@ A person's call of `LedgerServices` `recalculate#GlAccountOrgTimePeriodAmounts` 
 `FISCAL_CLOSE` in the period's organization, `reopen#FinancialTimePeriod` `FISCAL_REOPEN` there, and
 `recalculate#GlAccountOrgSummaries` `FISCAL_CLOSE`: with no organization given it recalculates the active one, else each of
 the user's; the hourly job still recalculates every one. `post#GlJournal` with `closeJournal` leaves a journal open that has
-a transaction not posted.
+a transaction not posted. A transaction and its entries are entered, changed and deleted by `LedgerServices` in an organization the
+user works for, and a posted transaction stays in its organization's books.
+
+A person's call of `OrderServices`, `OrderBulkServices.store#Order` and `PromotionServices`' code services needs the edit
+permission of the order's direction in an organization of theirs (`service/mantle/order/OrderNotes.js`): `SALES_ORDER_EDIT` where
+it sells, `PURCHASE_ORDER_EDIT` where it buys. Stock reserved for a line and a part's shipment go with a warehouse permission
+too. A customer's own call changes the shipping and payment of their cart only; a shop changes its lines through `ShopCart.js`. An
+approved order's lines, parties and terms wait for its revision where the organization has orders approved
+(`ApprovedOrders.js`), and `calculatedUnitAmount` and `priceSource` of a line are the server's. So the user of a REST client
+that enters or changes orders needs that permission and an organization of theirs as the seller or buyer; the status and totals it
+sends are dropped, and a new order starts open.
+
+Where a sales approval rule on a discount is in effect, a line with an entered price of a product that has no calculated price waits
+for the approver, whatever the rule's percent; so do an entered discount line and a product entered under another line that meet the
+rule. This holds for the quotes and orders open at the upgrade too: an organization that prices products by hand gives them a list
+price, or expects these approvals.
+
+The older `ShipmentServices` and `CarrierServices` ask the step's permission (`SHIPMENT_PACK`, `SHIPMENT_SHIP`, for an incoming
+shipment `STOCK_RECEIVE`) and a shipment of the user's organizations. `create#ProductionRun` needs `PRODUCTION_PLAN`, and
+`issue#AssetToWorkEffort` and `issue#AnyAssetToWorkEffort` `STOCK_ISSUE`.
+
+An invoice made from an order or a shipment part, and one made or changed by `create#Invoice` and `update#Invoice`, needs
+`RECEIVABLE_EDIT` or `PAYABLE_EDIT` in its organization, so Order Detail's Invoice button is accounting's. A customer credit memo
+that names no invoice is finalized or applied with `INVOICE_APPROVE`; give it to who issues such credits. `update#Payment` needs
+`PAYMENT_EDIT`, or the order's edit permission for its payment not yet authorized. Who adds or changes a line of a draft by the
+older services counts as its author, so another user approves it, unless the organization allows self-approval. A return item's
+price is at most what was billed for its order line; the price of an item of no order line is not changed. A payment term another
+organization uses is changed by the finance administration of every organization. A payment or shipping gateway is made and renamed in
+Marble with `ADMIN_CONNECTION_MANAGE`, which `MarbleErpFull` does not have.

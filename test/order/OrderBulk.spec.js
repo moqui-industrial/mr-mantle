@@ -100,6 +100,22 @@ feature("a same or older revision is refused; a newer one updates items, adds no
     },
 })
 
+feature("a revision that names no seller keeps its order's", {
+    when() {
+        const customerPartyId = Array.from(ec.entity.find("mantle.party.PartyIdentification").condition("idValue", "BULK-CUST-1").list())[0].partyId
+        const revised = call("mantle.order.OrderBulkServices.store#Order", purchaseOrder({
+            header: { externalId: "EXT-PO-1", otherPartyOrderId: "PO-1001", externalRevision: "3", customerPartyId }, notes: [],
+            items: [{ productId: "DEMO_1_1", itemTypeEnumId: "ItemProduct", externalItemSeqId: "1", quantity: 4, unitAmount: 10 }],
+        }))
+        return { revised, part: ec.entity.find("mantle.order.OrderPart").condition("orderId", orderId).one(), list: items(orderId) }
+    },
+    then({ revised, part, list }) {
+        revised.orderId == orderId
+        part.vendorPartyId == vendorId
+        list.length == 1 && n(list[0].quantity) == 4
+    },
+})
+
 feature("change the status of order parts in bulk: place, approve and cancel", {
     when() {
         const { orderId: second } = (() => {

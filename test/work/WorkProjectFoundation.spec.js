@@ -29,7 +29,7 @@ const task = (rootWorkEffortId, workEffortName, more) =>
     call("mantle.work.TaskServices.create#Task", Object.assign({ rootWorkEffortId, workEffortName }, more || {})).workEffortId
 // get#VisibleProjectInfo as the user, with only this spec's projects (other specs' projects may be visible too)
 function visibleAs(username) {
-    login(username, username === "john.doe" ? "moqui" : "moqui1!!")
+    login(username, username === "john.doe" ? "moqui" : "Lantern-quartz-41!")
     try {
         const info = call(`${PROJECT}.get#VisibleProjectInfo`, {})
         const mine = (ids) => Array.from(ids || []).filter((id) => String(id).startsWith("PFV")).sort()
@@ -95,7 +95,7 @@ feature("projects of two organizations, members and others, and a restricted tas
         for (const [first, username, orgId] of [["Mia", "pfv.mia", "PFV_ORG"], ["Nate", "pfv.nate", "PFV_ORG"], ["Olga", "pfv.olga", "PFV_ORG2"]]) {
             const partyId = call("mantle.party.PartyServices.create#Person", { firstName: first, lastName: "Foundation" }).partyId
             users[first] = call("mantle.party.PartyServices.create#PartyUserAccount", { partyId, emailAddress: `${username}@example.com`, username,
-                    newPassword: "moqui1!!", newPasswordVerify: "moqui1!!" }).userId
+                    newPassword: "Lantern-quartz-41!", newPasswordVerify: "Lantern-quartz-41!" }).userId
             parties[first] = partyId
             call("create#mantle.party.PartyRelationship", { relationshipTypeEnumId: "PrtEmployee", fromPartyId: partyId,
                     fromRoleTypeId: "Employee", toPartyId: orgId, toRoleTypeId: "OrgInternal", fromDate: past })

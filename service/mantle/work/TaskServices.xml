@@ -228,7 +228,8 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <service verb="get" noun="FullCalendarData">
-        <description>Get data to display WorkEffort tasks by due date (estimatedCompletionDate) with the FullCalender JS library (see http://fullcalendar.io/)</description>
+        <description>Get data to display WorkEffort tasks by due date (estimatedCompletionDate) with the FullCalender JS library (see http://fullcalendar.io/).
+            Of another party's tasks those the user sees (WorkAccess.js seenWork).</description>
         <in-parameters>
             <parameter name="partyId"/>
             <parameter name="partyIdList" type="List"><parameter name="partyId"/></parameter>
@@ -289,8 +290,9 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- (P21: a task linked to a confidential case too, PeopleCases.js protectedTaskIds) -->
             <set field="protectedIds" from="workEffortList.length ? ec.resource.script('component://mr-mantle/service/mantle/request/PeopleCases.js')
                     .protectedTaskIds(Array.from(workEffortList).map((row) => row.workEffortId)) : []"/>
+            <set field="seenIds" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').seenWork(Array.from(workEffortList, (row) =&gt; row.workEffortId))"/>
             <iterate list="workEffortList" entry="workEffortDef">
-                <if condition="protectedIds.includes(workEffortDef.workEffortId)"><continue/></if>
+                <if condition="protectedIds.includes(workEffortDef.workEffortId) || !seenIds.has(workEffortDef.workEffortId)"><continue/></if>
                 <set field="workEffort" from="workEffortDef"/><!-- put it in the context -->
                 <set field="title" from="ec.resource.expand(titleGString, '')"/>
 
@@ -314,7 +316,7 @@ along with this software (see the LICENSE.md file). If not, see
             through another Mantle service), by either rule (WorkAccess.js requireCreate): the projects rule (in a project one
             who works in it; of no project ADMIN or PROJECT_MANAGE in its owner's organization) or BOSS Commons' (a task the
             user owns or is assigned, outside a project); in a project one who works in it, under a parent one who may change
-            the parent.</description>
+            the parent. A request it is for (requestId) is one the user sees (WorkAccess.js requireRequest).</description>
         <in-parameters>
             <auto-parameters entity-name="mantle.work.effort.WorkEffort" include="nonpk"/>
             <parameter name="rootWorkEffortId"><description>The ID of the Project</description></parameter>
@@ -437,11 +439,15 @@ along with this software (see the LICENSE.md file). If not, see
             memberships of the subtree in the old project's milestones, releases, sprints and components end. A parent given is a
             task (PARENT_NOT_TASK). A user (authorization on) moves a task only into a project (WetProject) they see
             (get#VisibleProjectInfo, PROJECT_UNAVAILABLE). A user (authorization on, not through another Mantle service) changes only
-            a task they may update (get#TaskAccess), keeps it a task, and puts it under another task, or a root that is no project,
-            only when they may change that one too (WorkAccess.js requireTaskUpdate).</description>
+            a task they may update (get#TaskAccess), keeps it a task, gives it another owner as update#WorkEffort does, and puts it
+            under another task, or a root that is no project, only when they may change that one too (WorkAccess.js
+            requireTaskUpdate).</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <auto-parameters entity-name="mantle.work.effort.WorkEffort" include="nonpk"/>
+            <!-- text as written, encoded where it is shown -->
+            <parameter name="workEffortName" allow-html="any"/>
+            <parameter name="description" allow-html="any"/>
             <parameter name="milestoneWorkEffortId"/>
             <parameter name="estimatedStartDate" type="Timestamp" format="yyyy-MM-dd"/>
             <parameter name="estimatedCompletionDate" type="Timestamp" format="yyyy-MM-dd"/>
@@ -1636,7 +1642,7 @@ along with this software (see the LICENSE.md file). If not, see
                         <if condition="ec.message.hasError()"><return/></if>
                     </if>
                 </if>
-                <if condition="partyId">
+                <if condition="partyId &amp;&amp; (partyId != checkedEntry?.partyId || workEffortId != checkedEntry?.workEffortId)">
                     <service-call name="mantle.work.TimeServices.check#TimeEntryPerson" in-map="{partyId:partyId, date:fromDate, workEffortId:workEffortId}"/>
                     <if condition="ec.message.hasError()"><return/></if>
                 </if>

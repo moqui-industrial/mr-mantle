@@ -117,6 +117,25 @@ function privateClause() {
         : notPrivate
 }
 
+// Whether a task is kept from the user by a rule of its own, whichever project or organization it is in: a protected People
+// task, the task of a confidential Smithy issue, a maintenance work order outside the user's reach (hitHidden, and
+// work/WorkAccess.js seenWork)
+function taskKept(workEffortId, userPartyId) {
+    const script = location => ec.resource.script("component://mr-mantle/service/mantle/" + location)
+    if (
+        script("request/PeopleCases.js").protectedTaskIds([workEffortId]).length > 0 &&
+        script("humanres/Checklists.js").hiddenTaskIds([workEffortId], userPartyId).length > 0
+    )
+        return true
+    const smithy = ec.service
+        .sync()
+        .name("mantle.smithy.SmithyIssueServices.check#TaskHidden")
+        .parameter("workEffortId", workEffortId)
+        .disableAuthz()
+        .call()
+    return smithy?.hidden !== false || script("work/MaintenanceAccess.js").workHidden(workEffortId, userPartyId)
+}
+
 // Whether a hit's record is kept from the user inside their organizations, by the record's own rule as get#RecordLinkInfo
 // has it: a confidential HR case and a message filed on one (PeopleCases.js), a person who is only an applicant the user does
 // not recruit (Recruiting.js hiddenApplicants), a protected People task (Checklists.js hiddenTaskIds), the task of a
@@ -147,19 +166,7 @@ function hitHidden(documentId, current, userPartyId) {
     )
         return true
     if (documentId === "MantleTask") {
-        if (
-            script("request/PeopleCases.js").protectedTaskIds([current.workEffortId]).length > 0 &&
-            script("humanres/Checklists.js").hiddenTaskIds([current.workEffortId], userPartyId).length > 0
-        )
-            return true
-        const smithy = ec.service
-            .sync()
-            .name("mantle.smithy.SmithyIssueServices.check#TaskHidden")
-            .parameter("workEffortId", current.workEffortId)
-            .disableAuthz()
-            .call()
-        if (smithy?.hidden !== false) return true
-        if (script("work/MaintenanceAccess.js").workHidden(current.workEffortId, userPartyId)) return true
+        if (taskKept(current.workEffortId, userPartyId)) return true
         // a task the user may not name by the record's own rule: sharing the organization does not open a members-only
         // project's task, nor a restricted or confidential one to more than its parties and its project's managers; so no
         // count of a search tells that one matches (Big-Reviews1 small faults 2)
@@ -263,6 +270,7 @@ function hideClauses(type) {
     findOrganizations,
     scopeClauses,
     privateClause,
+    taskKept,
     hitHidden,
     recordSeen,
     financeHidden,

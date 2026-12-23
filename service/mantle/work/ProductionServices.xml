@@ -2267,7 +2267,8 @@ along with this software (see the LICENSE.md file). If not, see
             quantities through record#ProductionQuantity under this operation's key, so the operation that receives the
             output receives its good and pending output with the loss, scrap and rework coupled to it (any other operation
             records only its loss), then the user's person timer on it stopped (unless stopTimer is false), the pieces on
-            its entry (TimeEntry.pieceCount = good) under the piece-rate policy, and the operation Complete with its good and
+            its entry (TimeEntry.pieceCount = good) under the piece-rate policy, but not on a locked week or on time payroll
+            has paid (the message says so), and the operation Complete with its good and
             lost quantity. A failed posting leaves nothing completed. Beyond the target and tolerance only an overproduction
             request is recorded and the operation stays open (APPROVAL_REQUESTED). A retry with the same operation key
             answers the first. Requires PRODUCTION_OPERATE, and STOCK_ISSUE when it receives output (PERMISSION_DENIED,
