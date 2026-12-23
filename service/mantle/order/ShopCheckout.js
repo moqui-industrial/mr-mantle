@@ -803,7 +803,8 @@ function addressFields(p, prefix, policy) {
         invalid(key("stateProvinceGeoId"), "Choose a state or province of the country")
     return values
 }
-// An address of the signed-in account's own (a postal address of its party), else refused.
+// An address of the signed-in account's own (a postal address of its party), else refused; so is one whose state is not of its
+// country, as one typed here is (it was saved before that rule, or by an import).
 function ownAddress(checkout, contactMechId) {
     const id = text(contactMechId)
     const owned =
@@ -812,8 +813,17 @@ function ownAddress(checkout, contactMechId) {
         rows("mantle.party.contact.PartyContactMech", {partyId: checkout.customerPartyId, contactMechId: id}).some(row =>
             lib.active(row)
         ) &&
-        !!one("mantle.party.contact.PostalAddress", {contactMechId: id})
+        one("mantle.party.contact.PostalAddress", {contactMechId: id})
     if (!owned) invalid("contactMechId", "Choose one of your addresses")
+    if (
+        owned.stateProvinceGeoId &&
+        owned.countryGeoId &&
+        !lib.regionOfCountry(owned.stateProvinceGeoId, owned.countryGeoId)
+    )
+        invalid(
+            "contactMechId",
+            "The state or province of this address is not in its country. Correct it in your addresses, or enter the address here"
+        )
     return id
 }
 // A carrier's corrected address for the delivery address, through the store's shipping gateway that validates addresses

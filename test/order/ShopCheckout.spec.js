@@ -407,8 +407,6 @@ feature("a guest checks out a physical item through the hosted page; the return'
     }
 })
 
-// Shop P6 (F83, F85): an amount the provider reports that differs is an exception, the order placed and held with its money
-// for Accounting; a signed-in buyer who asked keeps the card through the gateway's hosted profile
 // OWASP ASVS 5.0.0 2.2.3 at checkout (ShopCustomer's feature proves the rule itself, EntityLib.js regionOfCountry).
 feature("v5.0.0-2.2.3: a checkout's delivery and billing state is one of the country chosen", {
     when() {
@@ -444,6 +442,49 @@ feature("v5.0.0-2.2.3: a checkout's delivery and billing state is one of the cou
     }
 })
 
+// The same for an address the buyer saved before that rule, or that an import left.
+feature("v5.0.0-2.2.3: a saved address whose state is not in its country is refused at checkout, with what to do", {
+    when() {
+        login("john.doe")
+        const partyId = ec.user.userAccount.partyId
+        const address = stateProvinceGeoId => system(() => call("mantle.party.ContactServices.create#PostalAddress", {
+            partyId, contactMechPurposeId: "PostalShippingDest", address1: "1 Region Way", city: "Springfield", postalCode: "62701", countryGeoId: "USA", stateProvinceGeoId
+        }).contactMechId)
+        const wrong = address("CAN_ON"), right = address("USA_IL")
+        const own = (name, input) => {
+            login("john.doe")
+            ec.message.pushErrors()
+            try {
+                return {result: call(name, {input: {siteId: ids.site, ...input}}).result}
+            } catch (error) {
+                return {error: String(error.message)}
+            } finally {
+                ec.message.clearErrors()
+                ec.message.popErrors()
+            }
+        }
+        const mine = own(CART + "add#CartItem", {productId: ids.mug, quantity: "1"}).result.token
+        own(CHECKOUT + "begin#Checkout", {token: mine})
+        own(CHECKOUT + "set#CheckoutContact", {token: mine, name: "John Doe"})
+        const choose = contactMechId => own(CHECKOUT + "set#CheckoutAddresses", {
+            token: mine, contactMechId,
+            expectedRevision: own(CHECKOUT + "get#Checkout", {token: mine}).result.checkout.revision
+        })
+        const answers = {wrong: choose(wrong), right: choose(right)}
+        // the account's next cart is a new one
+        system(() => call("update#mantle.order.OrderHeader", {orderId: checkoutRow(mine).orderId, statusId: "OrderCancelled"}))
+        return answers
+    },
+    then({wrong, right}) {
+        wrong.error.includes("VALUE_INVALID[contactMechId]: The state or province of this address is not in its country")
+        // the control: a saved address that fits
+        !right.error
+        !!right.result.checkout
+    }
+})
+
+// Shop P6 (F83, F85): an amount the provider reports that differs is an exception, the order placed and held with its money
+// for Accounting; a signed-in buyer who asked keeps the card through the gateway's hosted profile
 feature("an amount mismatch holds the placed order; a signed-in buyer's kept card is saved after the approval", {
     when() {
         const {token, view} = readyCart(ids.book, 1)

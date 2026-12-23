@@ -399,7 +399,10 @@ feature("v5.0.0-2.2.3: an address's state is one of the country chosen; one with
             country: store("CAN", "USA"),
             none: store("", "CAN"),
             noneOnFile: store("", "FRA"),
-            stale: store("USA_IL", "FRA")
+            stale: store("USA_IL", "FRA"),
+            territory: store("USA_PR", "PRI"),
+            notItsOwn: store("USA_GU", "PRI"),
+            notTerritory: store("USA_NY", "PRI")
         }
         for (const contactMechId of saved) op(ids.buyer, A + "end#Address", {contactMechId})
         return answers
@@ -409,11 +412,15 @@ feature("v5.0.0-2.2.3: an address's state is one of the country chosen; one with
         !!r.own.result?.contactMechId
         !!r.none.result?.contactMechId
         !!r.noneOnFile.result?.contactMechId
+        // a US territory chosen as the country, with its US state
+        !!r.territory.result?.contactMechId
         r.other.error.includes("VALUE_INVALID[stateProvinceGeoId]")
         r.otherWay.error.includes("VALUE_INVALID[stateProvinceGeoId]")
         r.unknown.error.includes("VALUE_INVALID[stateProvinceGeoId]")
         r.country.error.includes("VALUE_INVALID[stateProvinceGeoId]")
         r.stale.error.includes("VALUE_INVALID[stateProvinceGeoId]")
+        r.notItsOwn.error.includes("VALUE_INVALID[stateProvinceGeoId]")
+        r.notTerritory.error.includes("VALUE_INVALID[stateProvinceGeoId]")
     }
 })
 
