@@ -387,7 +387,8 @@ price, or expects these approvals.
 
 The older `ShipmentServices` and `CarrierServices` ask the step's permission (`SHIPMENT_PACK`, `SHIPMENT_SHIP`, for an incoming
 shipment `STOCK_RECEIVE`) and a shipment of the user's organizations. `create#ProductionRun` needs `PRODUCTION_PLAN`, and
-`issue#AssetToWorkEffort` and `issue#AnyAssetToWorkEffort` `STOCK_ISSUE`.
+`issue#AssetToWorkEffort` and `issue#AnyAssetToWorkEffort` `STOCK_ISSUE`. A planned product of a run is changed or ended by
+`WorkEffortServices.update#WorkEffortProduct`, which asks what `add#WorkEffortProduct` does.
 
 An invoice made from an order or a shipment part, and one made or changed by `create#Invoice` and `update#Invoice`, needs
 `RECEIVABLE_EDIT` or `PAYABLE_EDIT` in its organization, so Order Detail's Invoice button is accounting's. A customer credit memo
