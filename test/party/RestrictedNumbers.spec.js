@@ -97,7 +97,7 @@ feature("a tax registration's number, tax account numbers and a door code are ci
 // A door code belongs to a place, and whoever changes the address is not shown it: it stays with the place, and goes when the
 // address becomes another one.
 feature(
-    "a door code stays with the same place, goes with another street, city or postal code, and is replaced or cleared unseen",
+    "a door code stays with the same place, goes with another street, unit, city, postal code or country, and is replaced or cleared unseen",
     {
         when() {
             const before = contactMechId
@@ -110,29 +110,98 @@ feature(
                 }).contactMechId
                 return address(contactMechId).accessCode
             }
-            const same = [save({address1: "1 Gate Rd", accessCode: CODE}), contactMechId == before]
+            const same = [save({address1: "1 Gate Rd", accessCode: ""}), contactMechId == before]
+            // each from the place it names first to the other
+            const place = {address1: "1 23rd Street", address2: "Apt 4", city: "Orem", postalCode: "84057"}
+            const changed = (from, to) => {
+                save({...place, ...from, accessCode: CODE})
+                return save({...place, ...from, ...to})
+            }
             const kept = [
-                save({address2: "Dock 2", accessCode: ""}),
-                save({address1: "1 GATE RD.", postalCode: "84057-1234", accessCode: null})
+                changed({}, {address1: "1  23RD ST.", city: "OREM", postalCode: "84057-1234"}),
+                changed({}, {address2: "", unitNumber: "Apartment #4"}),
+                changed({unitNumber: null, address1: "9 O'Brien Avenue N.W."}, {address1: "9 OBrien Ave NW"})
             ]
-            const moves = [{address1: "3 Gate Rd"}, {city: "Provo"}, {postalCode: "84604"}].map(change => {
-                save({accessCode: CODE})
-                return save(change)
-            })
-            const replaced = save({address1: "3 Gate Road", city: "Orem", postalCode: "84057", accessCode: "NEW-1"})
+            const moves = [
+                [{}, {address1: "12 3rd St"}],
+                [{}, {address1: "123rd St"}],
+                [{}, {address1: "1 23rd Ave"}],
+                [{}, {address2: "Apt 5"}],
+                [{}, {address2: null}],
+                [{address1: "5 E Street"}, {address1: "5 East Street"}],
+                [{}, {city: "Provo"}],
+                [{}, {postalCode: "84604"}],
+                [{countryGeoId: "CAN", stateProvinceGeoId: null, postalCode: "K1A 0B1"}, {postalCode: "K1A 0B2"}],
+                [{countryGeoId: "CAN", stateProvinceGeoId: null}, {countryGeoId: "MEX"}]
+            ].map(([from, to]) => changed({countryGeoId: "USA", stateProvinceGeoId: "USA_UT", ...from}, to))
+            const replaced = save({accessCode: "NEW-1"})
             const cleared = save({clearAccessCode: true})
-            save({address1: "3 Gate Rd", accessCode: CODE})
+            save({
+                address1: "3 Gate Rd",
+                address2: null,
+                unitNumber: null,
+                city: "Orem",
+                postalCode: "84057",
+                stateProvinceGeoId: "USA_UT",
+                countryGeoId: "USA",
+                accessCode: CODE
+            })
             return {same, kept, moves, replaced, cleared}
         },
         then({same, kept, moves, replaced, cleared}) {
             same == [CODE, true]
-            kept == [CODE, CODE]
-            moves == [null, null, null]
+            kept == [CODE, CODE, CODE]
+            moves == [null, null, null, null, null, null, null, null, null, null]
             replaced == "NEW-1"
             cleared == null
         }
     }
 )
+
+// Whoever may write an address may try codes on it: what they are answered is the same for the right one and a wrong one.
+feature("a right guess of a door code is answered as a wrong one, by the change of an address and by a merge", {
+    when() {
+        const person = (partyId, accessCode) => {
+            call("create#mantle.party.Party", {partyId, partyTypeEnumId: "PtyPerson"})
+            call("create#mantle.party.Person", {partyId, firstName: "Gus", lastName: "Guess"})
+            return call(contacts + "create#PostalAddress", {
+                partyId,
+                contactMechPurposeId: "PostalPrimary",
+                toName: "Gus Guess",
+                address1: "8 Gate Rd",
+                city: "Orem",
+                postalCode: "84057",
+                accessCode
+            }).contactMechId
+        }
+        const current = partyId =>
+            Array.from(
+                ec.entity
+                    .find("mantle.party.contact.PartyContactMech")
+                    .condition({partyId})
+                    .conditionDate("fromDate", "thruDate", null)
+                    .list()
+            )
+        const tried = ["GATE-RIGHT", "GATE-WRONG"].map((guess, index) => {
+            const [partyId, other] = ["SPEC_GUESS_" + index, "SPEC_GUESS_OF_" + index]
+            const made = person(partyId, "GATE-RIGHT")
+            const answered = call(contacts + "update#PartyPostalAddress", {
+                partyId,
+                contactMechId: made,
+                contactMechPurposeId: "PostalPrimary",
+                accessCode: guess
+            }).contactMechId
+            person(other, "GATE-RIGHT")
+            call("mantle.party.DuplicateServices.merge#Parties", {toPartyId: partyId, fromPartyId: other})
+            return {another: answered != made, addresses: current(partyId).length}
+        })
+        return {tried}
+    },
+    then({tried}) {
+        tried[0] == {another: true, addresses: 2}
+        tried[1] == tried[0]
+    }
+})
 
 feature("a read of an address leaves its door code out, from a service, service REST and a list of the same address", {
     when() {
@@ -160,11 +229,13 @@ feature("a read of an address leaves its door code out, from a service, service 
             return address(link.contactMechId).accessCode
         }
         const facilityCodes = [
-            edit({address2: "Dock 3"}),
+            edit({address1: "3 Gate Road"}),
             edit({address1: "9 Yard Ln"}),
             edit({address1: "9 Yard Ln", accessCode: "YARD-1"}),
-            edit({address1: "9 Yard Ln", clearAccessCode: true})
+            // the code alone
+            edit({address1: null, clearAccessCode: true})
         ]
+        const isSet = call("mantle.facility.FacilityServices.get#Facility", {facilityId}).accessCodeIsSet
         const duplicates = call("mantle.party.DuplicateServices.find#PostalAddresses", {toPartyId: PARTY, address1: "3 Gate Rd"})
         const rest = path =>
             screenTest("rest").render(
@@ -181,10 +252,12 @@ feature("a read of an address leaves its door code out, from a service, service 
             ].map(row => [row.address1, row.accessCode ?? null]),
             rest: [rest("info"), rest("infoList"), rest("postalAddresses")],
             stored: address(contactMechId).accessCode,
-            facilityCodes
+            facilityCodes,
+            isSet
         }
     },
-    then({read, rest, stored, facilityCodes}) {
+    then({read, rest, stored, facilityCodes, isSet}) {
+        isSet === false
         facilityCodes == [CODE, null, "YARD-1", null]
         read == Array(4).fill(["3 Gate Rd", null])
         rest.every(output => output.includes("3 Gate Rd") && !output.includes(CODE))

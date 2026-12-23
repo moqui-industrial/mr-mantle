@@ -382,6 +382,7 @@ feature("reorder rebuilds the lines in a cart at today's price; addresses are th
         r.ended.result.addresses.length == 0
         // the door code is stored, answered to nobody, and does not follow the address to another street
         r.codes == ["GATE-7755", null]
+        r.stored.result.addresses.map(row => row.accessCodeIsSet) == [true]
         !JSON.stringify([r.stored, r.changed]).includes("GATE-7755")
     }
 })

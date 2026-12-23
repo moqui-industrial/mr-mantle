@@ -556,6 +556,7 @@ function addressList(partyId) {
         if (row.contactMechPurposeId) was.purposes.push(row.contactMechPurposeId)
         byMech.set(row.contactMechId, was)
     }
+    const coded = ec.resource.script("component://mr-mantle/service/mantle/party/PartyContacts.js").withAccessCode([...byMech.keys()])
     return Array.from(byMech.values())
         .slice(0, limits.addresses)
         .map(({row, address, purposes}) => ({
@@ -568,6 +569,8 @@ function addressList(partyId) {
             stateProvinceGeoId: address.stateProvinceGeoId || "",
             postalCode: address.postalCode || "",
             countryGeoId: address.countryGeoId || "",
+            // a door or gate code is on file: never which
+            accessCodeIsSet: coded.has(address.contactMechId),
             purposes: purposes.map(id => ({
                 contactMechPurposeId: id,
                 text:

@@ -227,8 +227,7 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <auto-parameters entity-name="mantle.party.contact.PostalAddress" include="nonpk"/>
             <parameter name="clearAccessCode" type="Boolean" default="false"><description>Removes the door or gate code. An
-                empty accessCode keeps it, or removes it with a new street, city or postal code (PartyContacts.js
-                doorCode).</description></parameter>
+                empty accessCode keeps it, or removes it when the address is another place (PartyContacts.js samePlace).</description></parameter>
             <auto-parameters entity-name="moqui.basic.GeoPoint" include="nonpk"/>
 
             <parameter name="facilityId" required="true"/>
@@ -281,7 +280,8 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-set value-field="newPostalAddress" include="nonpk" set-if-empty="true"/>
             <set field="newPostalAddress.accessCode" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js')
                     .doorCode(newPostalAddress, origPostalAddress, context)"/>
-            <if condition="newPostalAddress.equals(origPostalAddress)">
+            <if condition="ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js')
+                    .unchanged(newPostalAddress, origPostalAddress, context)">
                 <log message="No fields were different for Postal Address with ID [${contactMechId}], not updating."/>
                 <return/>
             </if>
