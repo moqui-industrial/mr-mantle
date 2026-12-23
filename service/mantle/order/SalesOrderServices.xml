@@ -203,10 +203,11 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- hemp: mr-mantle:process/EditOrder -->
     <service verb="update" noun="SalesOrderPart" allow-remote="false">
         <description>Where, how and when a part ships: a current address of its customer or a new one, the phone number, carrier and
-            method, the dates, instructions and gift. A field not given stays, and a blank one is cleared. A new address, phone,
+            method, the dates, the priority, instructions and gift. A field not given stays, and a blank one is cleared (a blank
+            priority is the usual one). A new address, phone,
             carrier or method is refused once the part is on a shipment (PART_ON_SHIPMENT) or an invoice (PART_BILLED); the shipping
             charge and tax of a store's order follow it. Refuses as store#SalesOrderLine does, and ADDRESS_INVALID, PHONE_INVALID,
-            METHOD_INVALID, CARRIER_INVALID and DATE_INVALID.</description>
+            METHOD_INVALID, CARRIER_INVALID, DATE_INVALID and PRIORITY_INVALID.</description>
         <in-parameters>
             <parameter name="orderId" required="true"/>
             <parameter name="orderRevision" required="true"/>
@@ -221,6 +222,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="shipBeforeDate" type="Timestamp"/>
             <parameter name="estimatedShipDate" type="Timestamp"/>
             <parameter name="estimatedDeliveryDate" type="Timestamp"/>
+            <parameter name="priority"><description>Its place in line for short stock, 1 the first to 9 the last, 5 the usual: stock reserved again goes by it before the date the order was placed, and the shipment takes it</description></parameter>
             <parameter name="shippingInstructions"/>
             <parameter name="giftMessage"/>
             <parameter name="isGift"/>

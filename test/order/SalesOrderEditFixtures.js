@@ -256,4 +256,24 @@ function fixtures(prefix) {
     }
 }
 
-;({S, O, since, find, one, rows, n, code, user, run, orderOf, partOf, itemOf, revisionOf, reserved, hold, release, fixtures})
+;({
+    S,
+    O,
+    since,
+    find,
+    one,
+    rows,
+    n,
+    code,
+    party,
+    user,
+    run,
+    orderOf,
+    partOf,
+    itemOf,
+    revisionOf,
+    reserved,
+    hold,
+    release,
+    fixtures
+})

@@ -41,8 +41,10 @@ feature("the second part of an order takes its own line and delivery, to its cus
             carrierAndShipmentMethod: "_NA_:ShMthNextDay",
             shipBeforeDate: "2030-01-01 00:00:00",
             isGift: "Y",
-            giftMessage: "Enjoy"
+            giftMessage: "Enjoy",
+            priority: 1
         })
+        const priority = edit("update#SalesOrderPart", orderId, {orderPartSeqId: "02", priority: 12})
         const read = revisionOf(orderId)
         const typed = edit("update#SalesOrderPart", orderId, {
             orderPartSeqId: "02",
@@ -117,6 +119,7 @@ feature("the second part of an order takes its own line and delivery, to its cus
             unknown,
             cancelled,
             phone,
+            priority,
             partApproved,
             partHeld,
             partReleased,
@@ -151,6 +154,8 @@ feature("the second part of an order takes its own line and delivery, to its cus
         r.part1.postalContactMechId === state.address
         r.part1.shipmentMethodEnumId === "ShMthGround"
         code(r.phone) === "PHONE_INVALID"
+        n(r.part2.priority) === 1
+        code(r.priority) === "PRIORITY_INVALID"
         r.partApproved.statusId === "OrderPlaced"
         r.wholeHeld.statusId === "OrderHold"
         r.partApproved.refused.every(value => value === "PART_NOT_EDITABLE")
@@ -274,6 +279,160 @@ feature("the order record has every part with its lines, totals, holds, payments
         code(r.commerce) === "PERMISSION_DENIED"
     }
 })
+
+feature(
+    "a part is late the day after it was due in the seller's time zone, with what holds it back, first what the reader can act on",
+    {
+        when() {
+            const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
+            const zone = "Pacific/Pago_Pago"
+            const setting = {partyId: org, partySettingTypeId: "OrganizationTimeZone", settingValue: zone}
+            call("create#mantle.party.PartySetting", setting)
+            const today = Number(zones.dayStart(zones.dayIn(Number(ec.user.nowTimestamp), zone), zone))
+            const lateIn = (orderId, username = state.sales) =>
+                (run(username, "mantle.order.OrderRecordServices.get#OrderRecord", {orderId}).alerts || []).filter(
+                    row => row.key === "late"
+                )
+            const due = (orderId, shipBeforeDate) =>
+                call("update#mantle.order.OrderPart", {orderId, orderPartSeqId: "01", shipBeforeDate})
+            const orderId = salesOrder([[productA, 1, 5]], {part2: [[productB, 150, 6]]})
+            const undated = lateIn(orderId)
+            due(orderId, today)
+            const onTheDay = lateIn(orderId)
+            due(orderId, today - 1000)
+            const nothing = lateIn(orderId)
+            const reader = lateIn(orderId, state.reader)
+            const manual = hold(orderId)
+            const change = call(O + "hold#Order", {orderId, holdTypeEnumId: "OhtChange", holdComment: "Spec"}).orderHoldReasonId
+            const held = lateIn(orderId)
+            release(manual)
+            release(change)
+            // a line's own date, on the part that waits for stock
+            due(orderId, null)
+            call("update#mantle.order.OrderItem", {orderId, orderItemSeqId: "02", requiredByDate: today - 1000})
+            const short = lateIn(orderId)
+            call(O + "cancel#Order", {orderId})
+            const cancelled = lateIn(orderId)
+            call("delete#mantle.party.PartySetting", setting)
+            return {
+                undated,
+                onTheDay,
+                nothing,
+                reader,
+                held,
+                short,
+                cancelled,
+                dueText: ec.l10n.format(new Date(today - 1000), "d MMM yyyy", null, zone)
+            }
+        },
+        then(r) {
+            r.undated.length === 0
+            r.onTheDay.length === 0
+            r.nothing.length === 1
+            r.nothing[0].text === "Part 01: Late, due " + r.dueText + ": nothing holds it back"
+            // who may not see the payments is not told that nothing holds it back
+            r.reader.length === 1
+            r.reader[0].text === "Part 01: Late, due " + r.dueText
+            r.held[0].causes.length === 2
+            r.held[0].action === "release"
+            r.held[0].causes[0].text.includes("Change")
+            r.held[0].causes[1].action === null
+            r.short.length === 1
+            r.short[0].orderPartSeqId === "02"
+            r.short[0].text.includes("stock is short: ")
+            r.short[0].text.endsWith(" " + productB)
+
+            r.cancelled.length === 0
+        }
+    }
+)
+
+feature(
+    "the order record tells a first order, a possible duplicate and the confirmation's address, answers one line, and prints",
+    {
+        when() {
+            const buyer = fx.otherCustomer
+            const reference = (orderId, otherPartyOrderId) =>
+                call("update#mantle.order.OrderPart", {orderId, orderPartSeqId: "01", otherPartyOrderId})
+            const record = (orderId, parameters = {}, username = state.sales) =>
+                run(username, "mantle.order.OrderRecordServices.get#OrderRecord", Object.assign({orderId}, parameters))
+            const print = (orderId, username = state.sales) =>
+                run(username, "mantle.order.OrderRecordServices.get#OrderPrint", {orderId})
+            const email = (partyId, emailAddress, contactMechPurposeId) =>
+                call("mantle.party.ContactServices.create#EmailAddress", {partyId, emailAddress, contactMechPurposeId})
+            const first = salesOrder([[productA, 1, 5]], {buyer})
+            const orderId = salesOrder(
+                [
+                    [productA, 2, 5],
+                    [productB, 3, 6]
+                ],
+                {buyer}
+            )
+            const other = salesOrder([[productA, 1, 5]])
+            for (const id of [first, orderId, other]) reference(id, "SOT-PO-7")
+            email(buyer, "orders@sot.example.com", "EmailBilling")
+            const placed = record(orderId)
+            const contact = "SOT_CONTACT"
+            lib.party(contact, "Contact", null, "PtyPerson")
+            email(contact, "contact@sot.example.com", "EmailPrimary")
+            call("create#mantle.order.OrderPartParty", {
+                orderId,
+                orderPartSeqId: "01",
+                partyId: contact,
+                roleTypeId: "Contact"
+            })
+            edit("store#SalesOrderLine", orderId, {orderItemSeqId: "01", quantity: 4})
+            const printed = print(orderId)
+            const revision = revisionOf(orderId)
+            const contents = rows("mantle.order.OrderContent", {orderId}).length
+            const line = record(orderId, {orderItemSeqId: "02"})
+            call(O + "approve#Order", {orderId})
+            const approved = record(orderId)
+            return {
+                orderId,
+                first,
+                firstRecord: record(first),
+                placed,
+                printed,
+                contents,
+                revision,
+
+                line,
+                noLine: record(orderId, {orderItemSeqId: "77"}),
+                approved,
+                foreign: print(orderId, state.desk),
+                draft: print(
+                    run(state.sales, S + "create#SalesOrder", {organizationPartyId: org, customerPartyId: buyer}).orderId
+                )
+            }
+        },
+        then(r) {
+            r.firstRecord.order.firstOrder === true
+            r.placed.order.firstOrder === false
+            r.placed.duplicates.map(row => row.orderId) == [r.first]
+            r.placed.alerts.some(row => row.key === "duplicate" && row.text.includes(r.first))
+            r.approved.duplicates.length === 1
+            r.approved.alerts.some(row => row.key === "duplicate") === false
+            r.placed.order.emailAddress === "orders@sot.example.com"
+            r.placed.order.emailName === ""
+            r.approved.order.emailAddress === "contact@sot.example.com"
+            r.approved.order.emailName !== ""
+            r.line.parts.length === 1
+            r.line.parts[0].lines.map(row => row.orderItemSeqId) == ["02"]
+            r.line.parts[0].lines[0].can.edit.allowed === true
+            r.line.order.orderRevision === r.revision
+            r.line.payments == null
+            r.noLine.orderFound === false
+            // the order as it is now, and nothing stored
+            r.printed.error === ""
+            r.printed.printHtml.includes("<h1>Order " + r.orderId)
+            r.printed.printHtml.includes("$38.00")
+            r.contents === 0
+            code(r.foreign) === "RECORD_UNAVAILABLE"
+            code(r.draft) === "ORDER_NOT_PLACED"
+        }
+    }
+)
 
 feature(
     "a proposed change is approved and applied in one step only where the service policy and the user's permissions allow it",

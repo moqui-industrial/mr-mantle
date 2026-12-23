@@ -510,8 +510,16 @@ const dateFields = {
     estimatedDeliveryDate: "Estimated delivery"
 }
 const noteFields = ["shippingInstructions", "giftMessage", "isGift", "maySplit", "signatureRequiredEnumId"]
+// A part's place in line for short stock (reReserve#Assets, the shipment's priority), 1 the first and 9 the last; blank is the usual 5.
+function priorityOf(value) {
+    const priority = blank(value) ? 5 : Number(String(value))
+    if (!Number.isInteger(priority) || priority < 1 || priority > 9)
+        denied("PRIORITY_INVALID", "Give a priority from 1, first in line for short stock, to 9")
+    return priority
+}
 // update#SalesOrderPart: where, how and when a part ships: a current address of its customer or a new one (address: the postal
-// fields and a phone number, no other contact of the customer), the carrier and method, the dates, instructions and gift.
+// fields and a phone number, no other contact of the customer), the carrier and method, the dates, its priority, instructions and
+// gift.
 function updatePart(p) {
     const edit = open(p)
     const {facts} = edit
@@ -524,6 +532,7 @@ function updatePart(p) {
         Object.assign(values, {carrierPartyId, shipmentMethodEnumId: shipmentMethodEnumId || null})
     }
     for (const name of given(p, Object.keys(dateFields))) values[name] = dateOf(p[name], dateFields[name])
+    if (p.priority != null) values.priority = priorityOf(p.priority)
     const next = Object.assign({}, lib.map(part), values)
     if (next.shipAfterDate && next.shipBeforeDate && ms(next.shipBeforeDate) < ms(next.shipAfterDate))
         denied("DATE_INVALID", "Ship by is before ship after")

@@ -30,7 +30,7 @@ const amountPermissions = ["PRICE_VIEW", "ACCOUNTING_VIEW", "ORDER_APPROVE", "SA
 const contactRelationships = ["PrtContact", "PrtEmployee", "PrtRepresentative"]
 const emailPattern = /^[^\s<>@,;]+@[^\s<>@,;]+\.[^\s<>@,;]+$/
 
-const {blank} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {blank, statusText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const partyName = partyId => (partyId ? lib.partyNames([partyId])[partyId] || partyId : "")
 const isInternal = partyId => !!partyId && !!one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
 const quantityText = value => (value == null ? "" : ec.l10n.format(toDecimal(value), "#,##0.###"))
@@ -148,8 +148,9 @@ function deliveryText(part) {
         .join(", ")
 }
 // The confirmation's print: the order as placed, or with asNow as it is now, changedDate when it replaces one stored before: its
-// HTML, a hash of it and the file name.
-function printOf(so, {asNow = false, changedDate = null} = {}) {
+// HTML, a hash of it and the file name. With copy it is no confirmation: the order with its status, every address it ships to and
+// when it was printed.
+function printOf(so, {asNow = false, changedDate = null, copy = false} = {}) {
     if (!so.order.placedDate) denied("ORDER_NOT_PLACED", "Order " + so.orderId + " has not been placed")
     const currencyUomId = so.order.currencyUomId
     let total = toDecimal(0)
@@ -173,11 +174,20 @@ function printOf(so, {asNow = false, changedDate = null} = {}) {
         }
     })
     const part = so.parts[0]
-    const shipTo = part.postalContactMechId
-        ? one("mantle.party.contact.PostalAddress", {contactMechId: part.postalContactMechId})
-        : null
+    const shipToText = contactMechId => {
+        const shipTo = contactMechId ? one("mantle.party.contact.PostalAddress", {contactMechId}) : null
+        return shipTo
+            ? [shipTo.toName, shipTo.address1, shipTo.address2, [shipTo.city, shipTo.postalCode].filter(Boolean).join(" ")]
+                  .filter(Boolean)
+                  .join(", ")
+            : ""
+    }
+    const shipTos = new Set((copy ? so.parts : [part]).map(row => shipToText(row.postalContactMechId)).filter(Boolean))
     const printHtml = ec.resource.template("component://mr-mantle/template/order/OrderConfirmation.print.html.fancy", {
         orderId: so.orderId,
+        titleText: ec.l10n.localize(copy ? "Order" : "Order confirmation"),
+        copyText: copy ? lib.dateText(ec.user.nowTimestamp) : "",
+        statusText: copy ? statusText(so.order.statusId) : "",
         orderName: so.order.orderName || "",
         organizationName: partyName(so.organizationPartyId),
         customerName: so.customerPartyIds.map(partyName).join(", "),
@@ -185,11 +195,7 @@ function printOf(so, {asNow = false, changedDate = null} = {}) {
         placedText: lib.dateText(so.order.placedDate),
         changedText: lib.dateText(changedDate),
         deliveryText: asNow ? deliveryText(part) : "",
-        shipToText: shipTo
-            ? [shipTo.toName, shipTo.address1, shipTo.address2, [shipTo.city, shipTo.postalCode].filter(Boolean).join(" ")]
-                  .filter(Boolean)
-                  .join(", ")
-            : "",
+        shipToText: Array.from(shipTos).join("; "),
         currencyText: currencyUomId || "",
         totalText: ec.l10n.formatCurrency(ec.l10n.roundCurrency(total, currencyUomId), currencyUomId),
         lines
@@ -198,8 +204,17 @@ function printOf(so, {asNow = false, changedDate = null} = {}) {
         printHtml,
         placedDate: so.order.placedDate,
         contentHash: ec.user.singleUseCodeHash(printHtml),
-        fileName: "OrderConfirmation-" + so.orderId + ".pdf"
+        fileName: (copy ? "Order-" : "OrderConfirmation-") + so.orderId + ".pdf"
     }
+}
+// A copy of the order as it is now, for its page (OrderRecords.js printOf, which has checked who asks): {printHtml, fileName}.
+function printNow(orderId) {
+    const order = one(ORDER, {orderId})
+    const parts = rows(PART, {orderId}).sort((a, b) => String(a.orderPartSeqId).localeCompare(String(b.orderPartSeqId)))
+    const customerPartyIds = Array.from(new Set(parts.map(part => part.customerPartyId).filter(Boolean)))
+    const so = {order, parts, orderId: String(orderId), organizationPartyId: parts[0]?.vendorPartyId, customerPartyIds}
+    const {printHtml, fileName} = printOf(so, {asNow: true, copy: true})
+    return {printHtml, fileName}
 }
 
 // ===== the stored confirmation =====
@@ -454,6 +469,7 @@ function cancelFailedSend(p) {
 const operations = {print, store, resend, storeOnPlace, cancelFailed}
 ;({
     allowedRecipients,
+    printNow,
     // P10: the order-change confirmation's sender (OrderChanges.js confirm)
     senderAccount,
     // Sales P11: the storeless confirmation's build (SalesOrders.js), after its own order checks: the stored confirmation of the

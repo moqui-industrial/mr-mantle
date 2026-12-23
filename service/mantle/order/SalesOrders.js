@@ -1186,6 +1186,7 @@ const operations = {
     salesOwned,
     warningsOf,
     confirmable,
+    recipientOf,
     execute: (op, parameters) => {
         if (!operations[op]) throw new Error("Unknown sales order operation " + op)
         return lib.refuseConflict(() => operations[op](parameters || {}))

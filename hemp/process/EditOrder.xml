@@ -41,7 +41,9 @@ along with this software (see the LICENSE.md file). If not, see
         match.</text></step>
     <step id="tz1ru"><text>Treat an order, or a part of one, that was approved before its hold as approved: it changes and is
         cancelled only by a proposed change.</text></step>
-    <step id="tn7kc"><text>Check the customer's credit when the total of an order in processing goes up, on hold too.</text></step>
+    <step id="t5gvh"><text>Let a part of the order go first, or last, in line for short stock.</text></step>
+    <step id="tn7kc">
+<text>Check the customer's credit when the total of an order in processing goes up, on hold too.</text></step>
     <step id="t6fnp"><text>Never authorize, charge or refund a payment by itself: show by how much the payments differ from
         the total, let a person act, and never authorize more than the total.</text></step>
 </process-outline>
