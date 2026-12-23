@@ -696,7 +696,8 @@ along with this software (see the LICENSE.md file). If not, see
             If partyId and contactMechPurposeId are specified will create a PartyContactMech record.
             If facilityId and contactMechPurposeId are specified will create a FacilityContactMech record.
             It changes no order or shipment: an order's ship-to is set by OrderServices.set#OrderPartAddress, a shipment's
-            address by ShipmentServices.set#ShipmentAddress, each with its own checks.
+            address by ShipmentServices.set#ShipmentAddress, each with its own checks. The state or province is one of the
+            country (ADDRESS_STATE_COUNTRY), here and in the update services; an address without either is taken.
         </description>
         <in-parameters>
             <auto-parameters entity-name="mantle.party.contact.PostalAddress" include="nonpk"/>
@@ -720,6 +721,7 @@ along with this software (see the LICENSE.md file). If not, see
                 plans/Big-Reviews1.md 2.1) -->
             <script>if (ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall())
                 ec.resource.script('component://mr-mantle/service/mantle/party/PartyNotes.js').requireContactEdit(partyId, facilityId)</script>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js').checkRegion({stateProvinceGeoId, countryGeoId})</script>
             <if condition="!toName">
                 <if condition="partyId"><then>
                     <entity-find-one entity-name="mantle.party.PartyDetail" value-field="partyDetail"/>
@@ -810,6 +812,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <log message="No fields were different for Postal Address ${contactMechId}, not updating."/>
                 <return/>
             </if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js').checkRegion(newPostalAddress)</script>
 
             <if condition="contactMechPurposeId &amp;&amp; !origPcm">
                 <entity-find entity-name="mantle.party.contact.PartyContactMech" list="origPcmList">

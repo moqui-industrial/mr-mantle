@@ -55,11 +55,11 @@ The text of a post or of a file has no other rule of form.
 
 | Values | Rule | Where |
 | --- | --- | --- |
-| State or province, and country | The state is one of the country; one without either is taken, and so is a country with no states on file | `ledger/EntityLib.js` `regionOfCountry`: a shop customer's addresses and a checkout's |
+| State or province, and country | The state is one of the country; one without either is taken, and so is a country with no states on file | `ledger/EntityLib.js` `regionOfCountry`: every service that saves the address of a party or a facility (`party/PartyContacts.js` `checkRegion`), so a page, an import, REST and an agent alike; a shop customer's addresses and a checkout's |
 | Start and end | The end is after the start | People's offers, positions, pay terms, training sessions and approval rules (`DATES_INVALID`) |
 | Pay date and period | From 31 days before to 62 days after the period's last day | `humanres/PayrollConfiguration.js` |
 | Posting date and accounting period | The period is open | The ledger's posting services |
 | A record and its organization | The record is of an organization the caller works in | Each application's own scope check |
 | A form and what was read | A change names the revision it was read at; another since is a conflict | Records with a revision |
 
-An address saved by a BOSS contact form is not checked for state and country.
+A data load, which writes the row itself, is not checked.

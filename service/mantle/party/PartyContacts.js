@@ -1,6 +1,8 @@
 // A party may have several phone numbers and a number may have several purposes. Serialize changes
 // on the party, including creation of its first link. Unfiltered reads are for integrity checks only.
-const {denied, find, ms, active} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const {denied, find, one, ms, active, regionOfCountry} = ec.resource.script(
+    "component://mr-mantle/service/mantle/ledger/EntityLib.js"
+)
 const periods = ec.resource.script("component://mr-mantle/service/mantle/PeriodGuard.js")
 const entity = "mantle.party.contact.PartyContactMech"
 const links = ({partyId, contactMechId}) => ec.entity.find(entity).condition({partyId, contactMechId})
@@ -195,4 +197,15 @@ function withoutAccessCode(address) {
     return address
 }
 
-;({withoutAccessCode, guard, lock, contactOf, store, expire, restore, resolve, current, replace})
+// The state or province of an address that is saved is one of its country (EntityLib.js regionOfCountry), for whoever saves it: a page,
+// an import, service REST or an agent. An address without either is taken.
+function checkRegion({stateProvinceGeoId, countryGeoId}) {
+    if (!stateProvinceGeoId || !countryGeoId || regionOfCountry(stateProvinceGeoId, countryGeoId)) return
+    const nameOf = geoId => one("moqui.basic.Geo", {geoId})?.geoName || geoId
+    denied(
+        "ADDRESS_STATE_COUNTRY",
+        "State or province: " + nameOf(stateProvinceGeoId) + " is not in " + nameOf(countryGeoId) + ". Change it or the country"
+    )
+}
+
+;({withoutAccessCode, checkRegion, guard, lock, contactOf, store, expire, restore, resolve, current, replace})

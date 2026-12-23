@@ -280,6 +280,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <log message="No fields were different for Postal Address with ID [${contactMechId}], not updating."/>
                 <return/>
             </if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js').checkRegion(newPostalAddress)</script>
 
             <!-- at this point we have at least one FCM, so create the updated PostalAddress and then expire/update the FCMs -->
             <entity-find-one entity-name="mantle.party.contact.ContactMech" value-field="newContactMech"/>
