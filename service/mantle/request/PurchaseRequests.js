@@ -127,14 +127,16 @@ function requireEdit(pr) {
         )
 }
 // Whether these rules are a request's: a purchase request of an organization. The general request pages (mr-marble) send its
-// lines here (store#, delete#PurchaseRequestItem) and ask requirePeople of its parties; another request's are their own.
+// lines here (store#, delete#PurchaseRequestItem) and ask requirePeople of its parties, as the general request services and BOSS's
+// triage do; another request's are their own.
 function governs(requestId) {
     const request = blank(requestId) ? null : one(REQUEST, {requestId})
     return request?.requestTypeEnumId === purchaseType && !!request.organizationPartyId
 }
-// A change of a purchase request's people by those pages, before it is made. A party of the request may edit its lines, so its
-// people change as its lines do: by its requester or a buyer, and no more once it is approved, but for its assignee, who works
-// on it until it is closed. newPartyId: the one party the role is given (replace#RequestParty), no change when it holds it.
+// A change of a purchase request's people, before it is made: one rule for every page, service and REST. A party of the request may
+// edit its lines, so its people change as its lines do: by its requester or a buyer, and no more once it is approved, but for its
+// assignee, who works on it until it is closed. newPartyId: the one party the role is given (replace#RequestParty), no change when
+// it holds it.
 function requirePeople({requestId, roleTypeId, newPartyId}) {
     if (!governs(requestId)) return
     const holds = row => row.roleTypeId === roleTypeId && row.partyId === newPartyId && lib.active(row)
@@ -145,13 +147,29 @@ function requirePeople({requestId, roleTypeId, newPartyId}) {
     if (editableStatuses.includes(status) || (roleTypeId === "Assignee" && !closedStatuses.includes(status))) return
     denied("REQUEST_CLOSED", "Purchase request " + pr.requestId + " is " + requestText(status) + "; its parties are fixed")
 }
+// requirePeople for the one party a person's call of update#Request or replace#RequestParty gives a role; none given changes nothing.
+function requireParty(requestId, roleTypeId, newPartyId) {
+    if (lib.personCall() && !blank(newPartyId)) requirePeople({requestId, roleTypeId, newPartyId})
+}
+// Whether the user may give a request its assignee, for a page that offers it: requirePeople's answer, always for another request.
+function mayAssign(requestId) {
+    if (!governs(requestId)) return true
+    try {
+        requirePeople({requestId, roleTypeId: "Assignee"})
+        return true
+    } catch (error) {
+        if (error?.moquiRefusal) return false
+        throw error
+    }
+}
 // A change by update#Request of what a purchase request asked its approval for: by its requester or a buyer, and no more once it
-// is approved, as its lines; it stays a purchase request while it has lines (as an RFQ keeps its type). fields: those given.
+// is approved, as its lines; it stays a purchase request while it has lines (as an RFQ keeps its type). fields: those given, an
+// empty one of them cleared.
 const askedFields = {currencyUomId: "currency", facilityId: "facility", rootWorkEffortId: "project"}
 function requireFields(requestId, fields) {
     if (!lib.personCall() || !governs(requestId)) return
     const pr = purchaseRequest(requestId)
-    const changed = name => fields[name] != null && String(fields[name]) !== String(pr.request[name] ?? "")
+    const changed = name => name in fields && String(fields[name] ?? "") !== String(pr.request[name] ?? "")
     const type = !!fields.requestTypeEnumId && changed("requestTypeEnumId")
     const names = Object.keys(askedFields).filter(changed)
     if (!type && !names.length) return
@@ -1506,6 +1524,8 @@ const operations = {create, storeItem, removeItem, submit, decide, cancel, compl
     purchaseRequest,
     governs,
     requirePeople,
+    requireParty,
+    mayAssign,
     requireFields,
     cancelReleases,
     // Maintenance's get#PurchaseRequestWork reads a request under this rule (impl-maintenance P10 review)

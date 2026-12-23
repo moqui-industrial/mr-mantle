@@ -161,9 +161,10 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="update" noun="Request">
         <description>Changes a request's fields as given. Who filed it and its organization stay. An organization's purchase or
             stock request is moved to or from approved (In Progress, Completed) by a person only with the permission that
-            approves it (RequestApproval.js). A purchase request's type, currency, facility and project are changed by its
-            requester or a buyer until it is approved, its type only while it has no line, and an approved one's cancel is
-            cancel#PurchaseRequest's, which releases its demand and budget (PurchaseRequests.js).</description>
+            approves it (RequestApproval.js). A purchase request's type, currency, facility, project and customer are changed by its
+            requester or a buyer until it is approved, its type only while it has no line, its assignee by them until it is closed,
+            and an approved one's cancel is cancel#PurchaseRequest's, which releases its demand and budget
+            (PurchaseRequests.js).</description>
         <in-parameters>
             <auto-parameters include="nonpk"><exclude field-name="organizationPartyId"/><exclude field-name="filedByPartyId"/></auto-parameters>
             <parameter name="description" allow-html="any"><description>Text or markdown, so it may have a &lt;: what shows it escapes
@@ -221,7 +222,13 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <!-- an organization's purchase request: what was asked and approved stays, and a cancel lets go of what it holds -->
             <set field="purchaseRequests" from="ec.resource.script('component://mr-mantle/service/mantle/request/PurchaseRequests.js')"/>
-            <script>purchaseRequests.requireFields(requestId, {requestTypeEnumId, currencyUomId, facilityId, rootWorkEffortId})</script>
+            <script><![CDATA[
+                const asked = {}
+                for (const name of ['requestTypeEnumId', 'currencyUomId', 'facilityId', 'rootWorkEffortId']) if (name in context) asked[name] = context[name]
+                purchaseRequests.requireFields(requestId, asked)
+                purchaseRequests.requireParty(requestId, 'Assignee', assignToPartyId)
+                for (const partyId of [customerPartyId, clientPartyId]) purchaseRequests.requireParty(requestId, 'Customer', partyId)
+            ]]></script>
             <if condition="statusId == 'ReqCancelled' &amp;&amp; purchaseRequests.cancelReleases(caseRequest)">
                 <service-call name="mantle.request.PurchaseRequestServices.cancel#PurchaseRequest"
                         in-map="{requestId:requestId, reason:changeReason || ec.l10n.localize('Cancelled')}"/></if>
@@ -413,6 +420,9 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="roleTypeId == 'Assignee' &amp;&amp; ec.entity.find('mantle.request.support.CaseProfile').condition('requestId', requestId)
                     .disableAuthz().count() &gt; 0">
                 <return error="true" message="CASE_IN_CUSTOMER_SERVICE: Request ${requestId} is a support case: it is assigned in Customer Service"/></if>
+            <!-- an organization's purchase request: a person's call by its requester or a buyer -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/request/PurchaseRequests.js')
+                .requireParty(requestId, roleTypeId, newPartyId)</script>
             <set field="requestPartyId" from="ec.resource.script('component://mr-mantle/service/mantle/request/RequestPartyPeriods.js').replace(context)"/>
         </actions>
     </service>

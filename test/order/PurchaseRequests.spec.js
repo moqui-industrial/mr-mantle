@@ -631,6 +631,33 @@ feature("a purchase request's people change by its requester or a buyer until it
     }
 })
 
+feature("the general request services give a purchase request its assignee by the same rule, an approved one too until it is closed", {
+    when() {
+        const requestId = submittedRequest("Lamps", [[supplierA, 2, 30]])
+        approve(requestId)
+        const assignees = () =>
+            rows("mantle.request.RequestParty", {requestId, roleTypeId: "Assignee"})
+                .filter(row => row.thruDate == null)
+                .map(row => row.partyId)
+        const give = (username, name, fields) => run(username, R + name, Object.assign({requestId}, fields)).error
+        const byRequester = give(state.requester, "update#Request", {assignToPartyId: state.requester})
+        const first = assignees()
+        const byBuyer = give(state.buyer, "replace#RequestParty", {roleTypeId: "Assignee", newPartyId: state.buyer})
+        const second = assignees()
+        const byAnother = give(state.otherRequester, "replace#RequestParty", {roleTypeId: "Assignee", newPartyId: state.otherRequester})
+        const third = assignees()
+        const period = rows("mantle.request.RequestParty", {requestId, roleTypeId: "Assignee"}).find(row => row.thruDate == null)
+        const ended = give(state.buyer, "end#RequestPartyPeriod", {requestPartyId: period.requestPartyId})
+        return {byRequester, first, byBuyer, second, byAnother, third, ended, last: assignees()}
+    },
+    then(r) {
+        r.byRequester == "" && r.first == [state.requester]
+        r.byBuyer == "" && r.second == [state.buyer]
+        r.byAnother.includes("PERMISSION_DENIED") && r.third == [state.buyer]
+        r.ended == "" && r.last == []
+    }
+})
+
 feature("the general request services file, name, submit and cancel a purchase request for its requester; its approval is its approvers'", {
     when() {
         // the services granted to both, as an app grants them

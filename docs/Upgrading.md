@@ -25,6 +25,15 @@ REST client too: keep it promised, ask with `request#PaymentApproval` and have a
 changed it call `approve#Payment`. A refund above the amount stays promised, asked for, and is delivered by `deliver#RefundPayment`. What
 the amount does not cover is in [AccountingImplementation](AccountingImplementation.md) (Payment approval).
 
+## A purchase request's assignee (December 2026)
+
+An organization's purchase request is given its assignee, and its other parties, by its requester or a holder of `PURCHASE_ORDER_EDIT`
+everywhere (the owner's decision of December 2026). Marble asked this before; now `RequestServices.replace#RequestParty`,
+`update#Request` (`assignToPartyId`, `customerPartyId`), and by REST `update#` and `end#RequestPartyPeriod`
+(`requests/{requestId}/parties/{requestPartyId}`) do too, in place of the project team's or `PROJECT_MANAGE`'s right. The assignee may
+change until the request is closed, another party until it is approved. A request of another type is as before. A page of a component
+offers the assignee by `PurchaseRequests.js` `mayAssign`, and asks `requirePeople` before it ends one itself.
+
 ## An order's issued files are kept, and more changes are audited (December 2026)
 
 An order's confirmation, issued quote and purchase order, applied change, a supplier's quote, acknowledgement and delivery report and
@@ -514,7 +523,7 @@ A person's or a REST client's own call of these older services needs a permissio
 - Marble's request pages change the lines of an organization's purchase request by `store#` and `delete#PurchaseRequestItem`, and
   its parties by the same rule: its requester or a holder of `PURCHASE_ORDER_EDIT`, until it is approved. A buyer still chooses an
   approved line's supplier, and an approved request's assignee may change until it is closed. `RequestServices.update#Request` (those
-  pages, REST) changes such a request's currency, facility and project by the same rule, keeps its type while it has lines
+  pages, REST) changes or clears such a request's currency, facility and project by the same rule, keeps its type while it has lines
   (`REQUEST_TYPE_FIXED`), and cancels an approved one as `cancel#PurchaseRequest` does, with its demand and budget released; give
   the reason as `changeReason`.
 - `EquipmentServices.create#AssetMaintenance` and `update#AssetMaintenance` (new, in place of the entity's own update):
