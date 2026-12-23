@@ -305,9 +305,19 @@ the credits of a return. It is empty for a line in the product's own unit, for a
 quantity times its amount, rounded, and for one that is cancelled or unapplied. A match that is unapplied gives a link the
 quantity and the `partAmount` it had before.
 
-`create#SalesShipmentInvoices` and `create#EntireOrderPartInvoice` lock the `OrderItem` of all such lines that they bill
-before anything else of them (`LineUnits.js` `lock`), so two invoices of a line made at the same moment are made one after the
-other. A line in the product's own unit, or in a unit with no conversion to it, is billed as moved, with no lock.
+A line in the product's own unit, or in a unit with no conversion to it, is billed as moved.
+
+Whatever bills an order line, in any unit, locks the `OrderItem` of all the lines it bills before it reads what stands billed
+of them (`LineUnits.js` `lock`), so two invoices of a line made at the same moment are made one after the other, and the
+second bills only what the first left: the invoices of a shipment (its lines and the charges of their order parts), of an
+order and of a project's milestones, `apply#InvoiceToOrder`, `apply#InvoiceItemToOrder` and a supplier bill's match. So does
+`unapply#InvoiceItemFromOrder`. The order of the locks is the invoice or the shipment, when there is one already, then the
+lines by order and line, then their shipment sources, issuances and receipts. A service that bills lines in more than one call
+locks them all before the first (`create#ProjectInvoice`, `create#InvoiceFromSource` for several deliveries), and one that
+packs a shipment's sources and then the shipment in one transaction locks the shipment and its lines before the first source
+(`finalize#DropShipPurchaseOrder`). The lock is `for-no-key-update`, so it does not
+wait for a transaction that issued stock of the line, which may be about to bill it too; a match, which issues nothing and
+must see every receipt, locks for update.
 
 A discount, charge or tax under a line that does not have the line's quantity is billed with each part as a share of its
 total, in a quantity of 1. What is left of it is therefore counted in money, not in quantity, by the last shipment and by an

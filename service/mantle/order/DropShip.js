@@ -596,6 +596,11 @@ function salesShipments(po, moved, lines, p) {
                     .shipmentId || null
         if (!shipmentId)
             denied("SALES_SHIPMENT", "Order " + salesOrderId + " part " + orderPartSeqId + " has nothing left to ship")
+        // packed and billed in this transaction: the shipment and the part's lines are locked before the sources change
+        // (LineUnits.js)
+        find("mantle.shipment.Shipment", {shipmentId}).forUpdate(true).one()
+        ec.resource.script("component://mr-mantle/service/mantle/order/LineUnits.js")
+            .lock(rows(ITEM, {orderId: salesOrderId, orderPartSeqId}))
         const packageSeqId = call("mantle.shipment.ShipmentServices.create#ShipmentPackage", {shipmentId}).shipmentPackageSeqId
         for (const entry of entries) {
             const source = Array.from(

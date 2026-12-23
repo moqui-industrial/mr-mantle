@@ -497,6 +497,42 @@ feature(
     }
 )
 
+feature("confirming a delivery waits for an invoice of the order, which locks its lines and then its shipment's sources", {
+    when() {
+        const {orderId, parts} = salesOrder(org, [[dropProduct, 1, facility]])
+        const purchaseOrderId = purchaseOrdersAfter(orderId)[0].orderId
+        statusAfterSend(purchaseOrderId)
+        login("john.doe")
+        ec.artifactExecution.disableAuthz()
+        call("mantle.shipment.ShipmentServices.create#OrderPartShipment", {orderId, orderPartSeqId: parts[facility]})
+        const errors = parallel(2, (threadNum, args) => {
+            login(threadNum ? args.buyer : "john.doe")
+            ec.artifactExecution.disableAuthz()
+            try {
+                if (threadNum) {
+                    sleep(100)
+                    call("mantle.order.OrderServices.finalize#DropShipPurchaseOrder", {purchaseOrderId: args.purchaseOrderId})
+                } else ec.transaction.runRequireNew(30, "Not done", () => {
+                    const locked = entity => ec.entity.find(entity).condition("orderId", args.orderId).forUpdate(true).disableAuthz().list()
+                    locked("mantle.order.OrderItem")
+                    sleep(700)
+                    locked("mantle.shipment.ShipmentItemSource")
+                    return 1
+                })
+            } catch (e) {
+                ec.message.clearErrors()
+                return String(e.message)
+            }
+            return ""
+        }, {orderId, purchaseOrderId, buyer: state.buyer}, {timeout: 30, transaction: false})
+        return {errors, billed: rows("mantle.order.OrderItemBilling", {orderId}).length}
+    },
+    then({errors, billed}) {
+        errors == ["", ""]
+        billed == 1
+    }
+})
+
 feature("the supplier's bill for the drop-ship order matches against the confirmed delivery", {
     when() {
         login("john.doe")

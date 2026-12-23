@@ -492,6 +492,9 @@ function invoiceSource(p, {part, header, payable, organizationPartyId}) {
         // skipped (named when it is the one given), so each new delivery can be billed
         const shipmentIds = p.shipmentId ? [p.shipmentId] : deliveredShipments(p.orderId)
         let billedAs = null
+        // the order lines of all the deliveries, locked before the first of them is billed (LineUnits.js)
+        ec.resource.script("component://mr-mantle/service/mantle/order/LineUnits.js")
+            .lock(shipmentIds.flatMap(shipmentId => rows("mantle.shipment.ShipmentItemSource", {shipmentId})))
         for (const shipmentId of shipmentIds) {
             const shipment = one("mantle.shipment.Shipment", {shipmentId})
             if (!shipment || shipment.toPartyId !== organizationPartyId || shipment.statusId !== "ShipDelivered")

@@ -965,12 +965,9 @@ function apply(p) {
         })
     }
     if (!allocations.length) denied("NOTHING_TO_MATCH", "Give a quantity to match for at least one line")
-    // lock the order lines in a fixed order, so two bills cannot both take the same remaining quantity
-    const orderKeys = [...new Set(allocations.map(row => row.orderId + "\u0000" + row.orderItemSeqId))].sort()
-    for (const key of orderKeys) {
-        const [orderId, orderItemSeqId] = key.split("\u0000")
-        find("mantle.order.OrderItem", {orderId, orderItemSeqId}).forUpdate(true).one()
-    }
+    // lock the order lines, so two bills cannot both take the same remaining quantity, and a receipt of a line that is recorded
+    // meanwhile is either counted here or marks this match stale
+    lineUnits.lock(allocations, {alone: true})
     const policies = {}
     const policyOf = line =>
         policies[line.invoiceItemSeqId] ||
@@ -1515,7 +1512,10 @@ function applyLegacyBill(p) {
     const scope = bill({invoiceId: p.invoiceId, organizationPartyId: p.organizationPartyId}, true)
     if (appliedMatch(scope.invoiceId, true)) return {invoiceId: scope.invoiceId, resultText: "Already matched", skipped: true}
     const lines = billLines(scope.invoiceId).filter(isProductLine)
-    const evidence = lines.map(line => [line, lineEvidence(scope, line)])
+    // the lines the evidence names are locked, as apply locks its own, and the evidence read again
+    const read = () => lines.map(line => [line, lineEvidence(scope, line)])
+    lineUnits.lock(read().flatMap(([, row]) => row.links || []), {alone: true})
+    const evidence = read()
     const linkCount = evidence.reduce((sum, [, row]) => sum + (row.result === "link" ? row.links.length : 0), 0)
     const ambiguous = evidence.filter(([, row]) => row.result === "ambiguous")
     if (!linkCount && !ambiguous.length) return {invoiceId: scope.invoiceId, resultText: "No evidence; not linked", skipped: true}

@@ -1177,7 +1177,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <set field="lineUnits" from="ec.resource.script('component://mr-mantle/service/mantle/order/LineUnits.js')"/>
             <set field="billedSeqIds" from="[]"/>
-            <!-- the parts of a converted line are counted from what stands billed: one invoice of it at a time (LineUnits.js) -->
+            <!-- what is left to bill is counted from what stands billed: one invoice of a line at a time (LineUnits.js) -->
             <script>lineUnits.lock(orderItemList)</script>
             <iterate list="orderItemList" entry="orderItem">
                 <set field="oibBaseMap" from="{orderId:orderId, orderItemSeqId:orderItem.orderItemSeqId}"/>
@@ -1271,15 +1271,30 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="enumGroupEnumId" value="EngItemsProduct"/></entity-find>
             <set field="productItemTypes" from="Array.from(productItemTypeEgms).map((it) => it.enumId)"/>
 
-            <!-- the parts of a converted line are counted from what stands billed: one invoice of it at a time, the lines
-                locked before their sources, as an invoice of the whole order does (LineUnits.js) -->
+            <!-- what is left to bill is counted from what stands billed: one invoice of a line at a time, the lines locked
+                before their sources, as an invoice of the whole order does (LineUnits.js). With the lines shipped, the charges of
+                their order parts, which the first invoice of a part bills -->
             <set field="lineUnits" from="ec.resource.script('component://mr-mantle/service/mantle/order/LineUnits.js')"/>
             <entity-find entity-name="mantle.shipment.ShipmentItemSource" list="billedLineList" distinct="true">
                 <econdition field-name="shipmentId"/>
                 <econdition field-name="orderId" operator="not-equals" from="null"/>
                 <select-field field-name="orderId,orderItemSeqId"/>
             </entity-find>
-            <script>lineUnits.lock(billedLineList)</script>
+            <set field="lockLineList" from="Array.from(billedLineList)"/>
+            <if condition="!acceptedOnly &amp;&amp; billedLineList.length">
+                <entity-find entity-name="mantle.order.OrderItem" list="orderLineList">
+                    <econdition field-name="orderId" operator="in" from="[...new Set(lockLineList.map((row) =&gt; row.orderId))]"/>
+                    <select-field field-name="orderId,orderItemSeqId,orderPartSeqId,parentItemSeqId,itemTypeEnumId"/>
+                </entity-find>
+                <script><![CDATA[
+                    const lineOf = (row) => row.orderId + ':' + row.orderItemSeqId, partOf = (row) => row.orderId + ':' + row.orderPartSeqId
+                    const shipped = new Set(lockLineList.map(lineOf))
+                    const parts = new Set(Array.from(orderLineList).filter((row) => shipped.has(lineOf(row))).map(partOf))
+                    lockLineList = lockLineList.concat(Array.from(orderLineList).filter((row) => parts.has(partOf(row)) &&
+                        !row.parentItemSeqId && !productItemTypes.includes(row.itemTypeEnumId)))
+                ]]></script>
+            </if>
+            <script>lineUnits.lock(lockLineList)</script>
             <entity-find entity-name="mantle.shipment.ShipmentItemSource" list="shipmentItemSourceList" for-update="true">
                 <econdition field-name="shipmentId"/>
                 <econdition field-name="orderId" operator="not-equals" from="null"/><!-- only include item sources from orders -->
@@ -1988,9 +2003,14 @@ along with this software (see the LICENSE.md file). If not, see
             invoiceItemCreatedCount = 0
             amount = toDecimal(0)
             const L = (text) => ec.l10n.localize(text)
+            const asked = (share) => !orderId || (share.orderId === orderId && (!orderItemSeqId || share.orderItemSeqId === orderItemSeqId))
+            // of two invoices of a share at the same moment the second waits here, and then finds it billed (LineUnits.js)
+            if (invoiceId) ec.entity.find('mantle.account.invoice.Invoice').condition('invoiceId', invoiceId).forUpdate(true).disableAuthz().one()
+            ec.resource.script('component://mr-mantle/service/mantle/order/LineUnits.js').lock(Array.from(ec.entity.find('mantle.order.OrderItemWorkEffort')
+                .condition('workEffortId', workEffortId).disableAuthz().list()).filter(asked))
             const billing = ec.service.sync().name('mantle.work.ProjectServices.get#MilestoneBilling').parameters({workEffortId: workEffortId}).call() || {}
             if (ec.message.hasError()) return
-            const shares = Array.from(billing.shareList || []).filter((share) => !orderId || (share.orderId === orderId && (!orderItemSeqId || share.orderItemSeqId === orderItemSeqId)))
+            const shares = Array.from(billing.shareList || []).filter(asked)
             if (!shares.length) { ec.message.addError(ec.resource.expand('Milestone ${workEffortId} has no billing share', '', {workEffortId})); return }
             const due = shares.filter((share) => share.due)
             if (!due.length) {
@@ -2825,6 +2845,14 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="orderPartSeqId"/>
         </in-parameters>
         <actions>
+            <!-- the invoice, then every line its items may bill, before the first of them is applied (LineUnits.js) -->
+            <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="lockedInvoice" for-update="true"/>
+            <entity-find entity-name="mantle.order.OrderItem" list="orderItemList">
+                <econdition field-name="orderId"/>
+                <econdition field-name="orderPartSeqId" ignore-if-empty="true"/>
+                <select-field field-name="orderId,orderItemSeqId"/>
+            </entity-find>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/LineUnits.js').lock(orderItemList)</script>
             <entity-find entity-name="mantle.account.invoice.InvoiceItem" list="invoiceItemList">
                 <econdition field-name="invoiceId"/></entity-find>
             <iterate list="invoiceItemList" entry="invoiceItem">
@@ -2841,7 +2869,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="orderPartSeqId"/>
         </in-parameters>
         <actions>
-            <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="invoice"/>
+            <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="invoice" for-update="true"/>
             <entity-find-one entity-name="mantle.account.invoice.InvoiceItem" value-field="invoiceItem"/>
 
             <!-- make sure parties match on Invoice and OrderPart -->
@@ -2867,6 +2895,10 @@ along with this software (see the LICENSE.md file). If not, see
                 <!-- TODO: other matching constraints? just warn about price diff (done below in loop) -->
             </entity-find>
 
+            <!-- the lines are locked before what is billed of them and of the invoice's line is counted (LineUnits.js) -->
+            <set field="lineUnits" from="ec.resource.script('component://mr-mantle/service/mantle/order/LineUnits.js')"/>
+            <script>lineUnits.lock(orderItemList)</script>
+
             <set field="invoiceQtyOrig" from="toDecimal(invoiceItem.quantity != null ? invoiceItem.quantity : 1)"/>
             <set field="invoiceQtyRemaining" from="invoiceQtyOrig"/>
             <entity-find entity-name="mantle.order.OrderItemBillingQuantity" list="oibqList">
@@ -2875,7 +2907,6 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="invoiceQtyRemaining" from="invoiceQtyRemaining.subtract(invoiceBilledQuantity)"/>
             <if condition="invoiceQtyRemaining.compare(0) &lt;= 0"><return message="Invoice ${invoiceId} item ${invoiceItemSeqId} already fully applied to orders"/></if>
 
-            <set field="lineUnits" from="ec.resource.script('component://mr-mantle/service/mantle/order/LineUnits.js')"/>
             <iterate list="orderItemList" entry="orderItem">
                 <entity-find entity-name="mantle.order.OrderItemBillingQuantity" list="oibqList">
                     <econdition field-name="orderId"/><econdition field-name="orderItemSeqId" from="orderItem.orderItemSeqId"/>
@@ -3008,6 +3039,10 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="orderItemBillingId" required="true"/>
         </in-parameters>
         <actions>
+            <!-- the link's order line first, as whatever bills the line locks it (LineUnits.js) -->
+            <entity-find-one entity-name="mantle.order.OrderItemBilling" value-field="appliedBilling"/>
+            <if condition="appliedBilling?.invoiceId == invoiceId">
+                <script>ec.resource.script('component://mr-mantle/service/mantle/order/LineUnits.js').lock([appliedBilling])</script></if>
             <entity-find-one entity-name="mantle.order.OrderItemBilling" value-field="orderItemBilling" for-update="true"/>
             <if condition="orderItemBilling?.invoiceId != invoiceId"><return error="true" message="Invoice ID did not match, not unapplying"/></if>
 
