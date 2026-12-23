@@ -428,8 +428,8 @@ along with this software (see the LICENSE.md file). If not, see
         no credential or schedule brought back). Each step is independent: a failed one leaves the others, and the revocation, in
         place and is retried with retry#LifecycleStep. Reads need ADMIN_IDENTITY_VIEW, requests and retries ADMIN_IDENTITY_MANAGE;
         a global operation, or a removal that ends memberships, is account-wide (ADMIN_IDENTITY_GLOBAL for a shared identity; never
-        an account holding a privileged group or sealed permission the caller lacks); nothing that leaves no administration path;
-        never the caller's own account. -->
+        an account holding a privileged group, a group only wider administrators assign or a sealed permission the caller lacks);
+        nothing that leaves no administration path; never the caller's own account. -->
     <!-- hemp: mr-mantle:process/GiveAccess -->
     <service verb="preview" noun="Lifecycle" allow-remote="false">
         <description>What a lifecycle operation of an identity in scope would do, without doing it: the relationships and
