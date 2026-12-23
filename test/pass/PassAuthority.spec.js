@@ -441,28 +441,50 @@ feature("a refusal's listed reason, its field and the text of a request's own fa
 })
 // Shop F55: a theme release's asset by digest is a registered frontend's read only, and the immutable Cache-Control goes
 // only with that download (a product image naming it is answered no-store)
-// OWASP ASVS 5.0.0 16.2.1 and 16.3.2 (mr-pass docs/ASVS-Matrix.md): the line of each refusal a remote frontend or a REST
-// client gets, which handle and the servlet log as a warning. On a site that calls Mantle in this server the service call
-// logs its own failure, with the user (the framework's log line).
+// The lines the script log takes while work runs, as "level text"; they go on to the log too.
+function logged(work) {
+    const lines = []
+    const warn = ec.logger.warn
+    ec.logger.warn = text => {
+        lines.push("warn " + text)
+        warn.call(ec.logger, text)
+    }
+    try {
+        work()
+    } finally {
+        ec.logger.warn = warn
+    }
+    return lines
+}
+// OWASP ASVS 5.0.0 16.2.1 and 16.3.2 (mr-pass docs/ASVS-Matrix.md): each refusal a remote frontend or a REST client gets is a
+// warning in the log, from the authority (handle) and from the servlet, for what it refuses before an operation runs. On a
+// site that calls Mantle in this server the service call logs its own failure, with the user (the framework's log line).
 // Does not prove: that the line reaches the file (the framework's rows of V16).
-feature("v5.0.0-16.3.2: a refusal's log line names the user, the site, the operation and the client", {
+feature("v5.0.0-16.3.2: a refusal is logged with the user, the site, the operation and the client", {
     when() {
-        const line = (error, p) => authority().failureLine("correlation-1", "Unauthorized", error, p)
         logout()
-        const visitor = line(new Error("accessDenied: Members only\nat somewhere"), {siteId: SITE, operation: "getTopic"})
-        login("john.doe")
+        const visitor = logged(() => handle({operation: "createSite"}))
+        const route = logged(() => servlet("GET", "no/such/route", {"x-pass-client": CLIENT}))
+        const member = logged(() => {
+            login("john.doe")
+            handle({operation: "createSite", clientId: CLIENT, clientVerified: true})
+        })
         const {userId} = ec.user
-        const member = line(new Error("accessDenied: Members only"), {siteId: SITE, operation: "getTopic", clientId: CLIENT})
-        const forged = line(new Error("x"), {siteId: "A\nPASS request 2 failed", operation: "b user admin"})
+        const forged = logged(() => handle({siteId: "A\nPASS request 2 failed", operation: "b user admin"}))
         logout()
-        return {visitor, member, forged, userId}
+        // the control: what is answered logs no refusal
+        const answered = logged(() => servlet("GET", "site"))
+        return {visitor, route, member, forged, answered, userId}
     },
-    then({visitor, member, forged, userId}) {
-        visitor == `PASS request correlation-1 failed (Unauthorized) user visitor site ${SITE} operation getTopic client -: accessDenied: Members only`
-        member.includes(` user ${userId} site ${SITE} operation getTopic client ${CLIENT}: `)
+    then({visitor, route, member, forged, answered, userId}) {
+        visitor.length == 1 && route.length == 1 && member.length == 1 && forged.length == 1
+        /^warn PASS request [\w-]+ failed \(NotFound\) user visitor site PASS_AUTHORITY_SPEC operation createSite client -: /.test(visitor[0])
+        route[0].includes(` user visitor site ${SITE} operation - client ${CLIENT}: Resource not found`)
+        member[0].includes(` user ${userId} site ${SITE} operation createSite client ${CLIENT}: `)
         // what the caller sent adds no line and no words of its own
-        !forged.includes("\n")
-        forged.includes(" site A_PASS_request_2_failed operation b_user_admin client -: x")
+        !forged[0].includes("\n")
+        forged[0].includes(" site A_PASS_request_2_failed operation b_user_admin client -: ")
+        answered.length == 0
     }
 })
 feature("a theme asset by digest is a registered frontend's download, and only it may be immutable", {

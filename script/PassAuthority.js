@@ -592,7 +592,6 @@ function accountAction(action, p, raw, siteId, registered, delegation) {
 ;({
     handle,
     envelope,
-    failureLine,
     refusal,
     internal,
     REASONS,

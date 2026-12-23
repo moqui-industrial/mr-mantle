@@ -410,7 +410,7 @@ function respond(response, answer) {
             fail('NotFound', 'Resource not found')
         } catch (error) {
             // refused before an operation ran: the log line names the site and the client asked for
-            const siteId = String(request.requestURI || '').split('/')[5]
+            const siteId = String(request.requestURI || '').split('/').filter(Boolean)[5]
             respond(response, { error: authority.envelope(error, { siteId, clientId: request.getHeader('x-pass-client') }) })
         }
     },
