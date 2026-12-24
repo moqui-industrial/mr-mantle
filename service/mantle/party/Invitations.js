@@ -393,6 +393,9 @@ function inviteUser(p) {
     const proposed = invitationProposal(p)
     if (proposed.refusal) return proposed.refusal
     const {emailAddress, partyId, organizationPartyId, relationshipTypeEnumId, ids} = proposed
+    // access given later, when it is accepted: whoever gives it confirms who they are now, as at any grant (mr-moqui
+    // docs/security/Recent-Auth.md); accepting it asks nobody
+    UserSecurityChecks.assertRecentAuth()
     const value = ec.entity.makeValue(INVITATION)
     value.setSequencedIdPrimary()
     value.setFields(
@@ -982,7 +985,8 @@ function acceptInvitation(p) {
             const create = () => {
                 const value = ec.entity.makeValue(MEMBER)
                 value.setFields({...principal, fromDate: iso(now), thruDate: iso(period.thruDate)}, true, null, null)
-                value.create()
+                // who invited confirmed who they are then (inviteUser); the person accepting gives nothing
+                UserSecurityChecks.recentAuthAnswered(() => value.create())
             }
             if (grantsSealed(groupId)) {
                 // A fresh context keeps the invitee's session intact. Only the stored proposal's
