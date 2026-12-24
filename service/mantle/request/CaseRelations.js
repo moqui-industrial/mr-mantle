@@ -223,7 +223,12 @@ function opens(request) {
     if (!request) return false
     const assigneePartyId = cases.roleParty(cases.partiesOf(request.requestId), "Assignee")
     return (
-        queueAccess.canWork(cases.queueOf(request.requestCategoryId)?.queue, request.organizationPartyId, assigneePartyId) &&
+        queueAccess.canWork(
+            cases.queueOf(request.requestCategoryId)?.queue,
+            request.organizationPartyId,
+            assigneePartyId,
+            request.requestCategoryId
+        ) &&
         ec.resource.script("component://mr-mantle/service/mantle/request/RequestScope.js").visible(request)
     )
 }

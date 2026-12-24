@@ -454,7 +454,7 @@ function caseOf(requestId, lock = false) {
     if (!organizationPartyId || !facilityScope.owns(facilityScope.requestScope(), organizationPartyId)) unavailable()
     const current = queueOf(request.requestCategoryId)
     if ((current && current.organizationPartyId !== organizationPartyId) ||
-        !queueAccess.canWork(current?.queue, organizationPartyId, roleParty(parties, "Assignee"))) unavailable()
+        !queueAccess.canWork(current?.queue, organizationPartyId, roleParty(parties, "Assignee"), request.requestCategoryId)) unavailable()
     return {
         request,
         profile,

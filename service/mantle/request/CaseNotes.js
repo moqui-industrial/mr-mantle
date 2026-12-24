@@ -45,7 +45,7 @@ function mayWork(requestId) {
     const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
     if (!request || !facilityScope.owns(facilityScope.requestScope(), request.organizationPartyId)) return false
     const assignee = assignees(requestId).limit(1).list()[0]
-    return queueAccess().canWork(queueOf(request), request.organizationPartyId, assignee?.partyId || null)
+    return queueAccess().canWork(queueOf(request), request.organizationPartyId, assignee?.partyId || null, request.requestCategoryId)
 }
 // Whether the user handles the support case now: a member of its queue's service team, or its assignee (QueueAccess.js handles).
 function handles(requestId) {
