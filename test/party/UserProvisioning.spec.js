@@ -695,7 +695,7 @@ const endsOf = (who, groupKey, now) =>
         .sort()
         .join()
 
-feature("a hire's groups are given to an account at once: to their own people by an operator of one organization, to a person of two by an operator of both", {
+feature("a hire's groups are given to an account at once: to their own people by an operator of one organization, to a person of two, now or later, by an operator of both, who is told", {
     when() {
         const operatorA = person("OperatorA", [state.orgA], "uprov.operatora", "PrtAgent")
         member(prefix + "_OPERATORS", operatorA.userId)
@@ -710,14 +710,31 @@ feature("a hire's groups are given to an account at once: to their own people by
                 rows("moqui.security.UserGroupMember", {userId: hired.userId, userGroupId: prefix + "_STAFF"}).length
             ].join("|")
         }
+        // starts at the other organization in three days
+        const starter = person("LaterHire", [state.orgA], "uprov.laterhire")
+        call("create#mantle.party.PartyRelationship", {
+            relationshipTypeEnumId: "PrtEmployee",
+            fromPartyId: starter.partyId,
+            toPartyId: state.orgB,
+            toRoleTypeId: "OrgInternal",
+            fromDate: new Date(ec.user.timestampMillis(ec.user.nowTimestamp) + 3 * day).toISOString()
+        })
+        const later = [given(operatorA, starter)]
+        const {userLifecycleOperationId: operationId} = one("mantle.party.UserLifecycleOperation", {userId: starter.userId})
+        const {stepSeqId, reasonCode} = one("mantle.party.UserLifecycleOperationStep", {userLifecycleOperationId: operationId, stepKind: "grants"})
+        later.push(reasonCode, toldOf(operationId).join())
+        later.push(as(state.operator.username, S + "retry#LifecycleStep", {operationId, stepSeqId}).applied, steps(operationId))
         return {
             own: given(operatorA, person("OwnHire", [state.orgA], "uprov.ownhire")),
-            both: given(state.operator, person("BothHire", [state.orgA, state.orgB], "uprov.bothhire"))
+            both: given(state.operator, person("BothHire", [state.orgA, state.orgB], "uprov.bothhire")),
+            later
         }
     },
-    then({own, both}) {
+    then({own, both, later}) {
         own === "|membership:Done,invite:Skipped,grants:Done,notify:Skipped|1"
         both === own
+        later.slice(0, 2).join(" ") === "|membership:Done,invite:Skipped,grants:Failed,notify:Skipped|0 IDENTITY_GLOBAL"
+        later.slice(2).join(" ") === "An account to set up Provision Spec A true membership:Done,invite:Skipped,grants:Done,notify:Skipped"
     }
 })
 

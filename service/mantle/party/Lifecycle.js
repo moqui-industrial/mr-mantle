@@ -519,8 +519,14 @@ const identitySteps = {
         if (!account) return "Given when the invitation is accepted"
         const mine = identityLib.scope().organizationIds
         if (identityLib.partyOrganizations(operation.partyId, true).some(id => !mine.includes(id)) && !ec.user.hasPermission(GLOBAL))
-            throw new Error(
-                partyName(operation.partyId) + " also works for an organization you do not administer: giving them access needs " + GLOBAL
+            throw Object.assign(
+                new Error(
+                    partyName(operation.partyId) +
+                        " also works, or starts later, for an organization you do not administer: giving them access needs " +
+                        GLOBAL +
+                        ", and those who may give it are told"
+                ),
+                {stepCode: "IDENTITY_GLOBAL"}
             )
         const ids = proposalOf(operation)
         const give = (bundleGroupIdList, fromDate = null) => {
@@ -570,7 +576,11 @@ function runIdentityStep(operation, stepKind, reasonText, previousEnds = null) {
     } catch (error) {
         ec.logger.error("Lifecycle " + operation.userLifecycleOperationId + " step " + stepKind + " failed: " + error.message)
         ec.message.clearErrors()
-        outcome = {statusId: "UlstFailed", reasonCode: "STEP_FAILED", reason: String(error.message).slice(0, 1000)}
+        outcome = {
+            statusId: "UlstFailed",
+            reasonCode: error.stepCode || "STEP_FAILED",
+            reason: String(error.message).slice(0, 1000)
+        }
     }
     if (earlierEnd != null && outcome.statusId === "UlstDone") outcome.resourceId = String(earlierEnd)
     // A failed step may already have shortened some periods. Preserve those across retries.
@@ -954,6 +964,9 @@ function retryLifecycleStep(p) {
         value.update()
         return refreshStatus(operation.userLifecycleOperationId)
     })
+    // a hire's groups its operator may not give wait for one who may, told once
+    if (outcome.reasonCode === "IDENTITY_GLOBAL" && step.reasonCode !== "IDENTITY_GLOBAL")
+        notifyOperators(operation.userLifecycleOperationId, "provision")
     return {
         applied: outcome.statusId === "UlstDone",
         reasonCode: outcome.statusId === "UlstDone" ? null : outcome.reasonCode || "STEP_FAILED",
@@ -1183,14 +1196,17 @@ function earlierAnswer(change, operationKey) {
 }
 // ===== the identity operators told (the user's call, Nov 11) =====
 // A People request whose steps wait for an identity operator (OPERATOR_REQUIRED), or for one who may act on an account the requester
-// may not (IDENTITY_PRIVILEGED), notifies the employer's operators on the IdentityOperatorRequest topic
+// may not (waitsForAnother: IDENTITY_PRIVILEGED, or IDENTITY_GLOBAL for a hire's groups), notifies the employer's operators on the IdentityOperatorRequest topic
 // (data/10-seed/PartyAndIdentity.xml), so they act from the tray or LifecycleOperations: each user holding ADMIN_IDENTITY_MANAGE
 // through a group granted it (not ADMIN's every permission), whose account is usable and whose organizations
 // (PartyServices.get#PartyInternalOrgIds, as the MANTLE_USER_ORG filter has them) include the employer, never the requester or the
-// person. An access end tells those who may act on the account, members of ADMIN among them for an administrator's (accessEnders).
+// person. An access end tells those who may act on the account, members of ADMIN among them for an administrator's (accessEnders),
+// and a hire of a person with an account those who may give it groups (granters).
 // The title names the person and the employer only, which an operator reads on the operation; no email, reason or terms. The
 // operation keeps whom it told (waitsForUserIds, accessEndWaits). A failure is logged and never the request's.
 const OPERATOR_TOPIC = "IdentityOperatorRequest"
+// the codes of a failed step that another operator can run
+const waitsForAnother = ["IDENTITY_PRIVILEGED", "IDENTITY_GLOBAL"]
 // the accounts of the groups' members that can sign in
 const usable = (account, at) => account.disabled !== "Y" && (ms(account.terminateDate) ?? Infinity) > at
 function usableMembers(groupIds, exceptUserIds, at) {
@@ -1214,20 +1230,35 @@ function identityOperators(organizationPartyId, exceptUserIds) {
                 .map(row => row.userGroupId)
         )
     )
-    const operators = []
-    for (const account of usableMembers(groupIds, exceptUserIds, at)) {
-        if (!account.partyId) continue
-        const orgIds = Array.from(
-            ec.service
-                .sync()
-                .name("mantle.party.PartyServices.get#PartyInternalOrgIds")
-                .parameters({partyId: account.partyId})
-                .disableAuthz()
-                .call()?.userOrgIds || []
-        )
-        if (orgIds.includes(organizationPartyId)) operators.push(account.userId)
-    }
-    return operators
+    return usableMembers(groupIds, exceptUserIds, at)
+        .filter(account => organizationsOf(account).includes(organizationPartyId))
+        .map(account => account.userId)
+}
+// The organizations an account administers, as the MANTLE_USER_ORG filter has them
+function organizationsOf(account) {
+    if (!account?.partyId) return []
+    const out = ec.service
+        .sync()
+        .name("mantle.party.PartyServices.get#PartyInternalOrgIds")
+        .parameters({partyId: account.partyId})
+        .disableAuthz()
+        .call()
+    return Array.from(out?.userOrgIds || [])
+}
+// Whom the groups of a person with an account wait for: the employer's operators who may give them (the grants step's rule: of
+// every organization the person works for or starts at later, or holding ADMIN_IDENTITY_GLOBAL), else the members of ADMIN.
+function granters(operation, exceptUserIds) {
+    const operators = identityOperators(operation.organizationPartyId, exceptUserIds)
+    const organizations = identityLib.partyOrganizations(operation.partyId, true)
+    const global = new Set(access.heldBy(operators, [GLOBAL]))
+    const able = operators.filter(userId => {
+        if (global.has(userId)) return true
+        const mine = organizationsOf(one(ACCOUNT, {userId}))
+        return organizations.every(id => mine.includes(id))
+    })
+    if (able.length) return able
+    const administrators = usableMembers(["ADMIN"], exceptUserIds, nowMs()).map(account => account.userId)
+    return administrators.length ? administrators : operators
 }
 // Those of operatorIds who may act on the account, asked as each of them: what retry#LifecycleStep asks of the one who runs it
 const mayActOn = (userId, operatorIds) =>
@@ -1282,24 +1313,24 @@ function notifyOperators(operationId, kind, failedToo = false) {
     const waiting = rows(STEP, {userLifecycleOperationId: operationId}).some(
         step =>
             (step.statusId === "UlstWaiting" && step.reasonCode === "OPERATOR_REQUIRED") ||
-            (step.statusId === "UlstFailed" && (failedToo || step.reasonCode === "IDENTITY_PRIVILEGED"))
+            (step.statusId === "UlstFailed" && (failedToo || waitsForAnother.includes(step.reasonCode)))
     )
     if (!operation || !waiting) return 0
     const actionText = kind === "provision" ? "An account to set up" : "Access to end"
     return tellOperators(operation, operation.organizationPartyId, {kind, actionText}, true)
 }
 // The operators of the organization told of the operation: what for (actionText), the person and the organization. waits: the
-// operation waits for those told, so an access end tells those who may act on the account (accessEnders) and the operation keeps
-// whom; not for a notice about the person's account at another organization.
+// operation waits for those told, so an access end tells those who may act on the account (accessEnders), a hire of a person with
+// an account those who may give it groups (granters), and the operation keeps whom; not for a notice about the person's account at another organization.
 function tellOperators(operation, organizationPartyId, fields, waits = false) {
     const operationId = operation.userLifecycleOperationId
     try {
         const person = operation.partyId ? one(ACCOUNT, {partyId: operation.partyId}) : null
         const exceptUserIds = [ec.user.userId, operation.userId, person?.userId].filter(Boolean)
-        const userIds =
-            waits && fields.kind === "accessEnd" && operation.userId
-                ? accessEnders(operation, exceptUserIds)
-                : identityOperators(organizationPartyId, exceptUserIds)
+        const waitsFor = waits && operation.userId ? {accessEnd: accessEnders, provision: granters}[fields.kind] : null
+        const userIds = waitsFor
+            ? waitsFor(operation, exceptUserIds)
+            : identityOperators(organizationPartyId, exceptUserIds)
         if (!userIds.length) {
             ec.logger.warn("Lifecycle operation " + operationId + ": no identity operator to tell")
             return 0
