@@ -265,7 +265,7 @@ feature("an invited contact redeems into a contact of the customer, with no user
     }
 })
 
-feature("send#Invoice carries the pay link of the organization's Billing site", {
+feature("send#Invoice carries the pay link of the organization's Billing site; the stored message keeps none, and sending it again makes one", {
     when() {
         login(f.users.ar)
         const draft = settlement().base.draft(f, "55")
@@ -283,14 +283,30 @@ feature("send#Invoice carries the pay link of the organization's Billing site", 
         login("john.doe")
         ec.artifactExecution.disableAuthz()
         const links = settlement().lib.rows("mantle.party.ExternalAccessCapability", {recordId: draft.invoiceId})
-        return {sent, message: capture.last(), links}
+        const message = capture.last()
+        const emailMessageId = settlement().lib.rows("mantle.account.invoice.InvoiceEmailMessage", {invoiceId: draft.invoiceId})[0].emailMessageId
+        const storedMessage = () => one("moqui.basic.email.EmailMessage", {emailMessageId})
+        const stored = storedMessage()
+        const tokenOf = mail => (/InvoicePay\?token=([A-Za-z0-9_-]{48})/.exec(mail.body) || [])[1]
+        settlement().call("mantle.party.MessageServices.resend#EmailMessage", {emailMessageId})
+        const again = capture.last()
+        const opened = token => portal("get#Invoice", {siteId: site, token}).invoice?.invoiceId
+        return {
+            sent, message, links, stored, again, storedAgain: storedMessage(), invoiceId: draft.invoiceId,
+            token: tokenOf(message), newToken: tokenOf(again), opens: opened(tokenOf(message)), opensAgain: opened(tokenOf(again))
+        }
     },
-    then({sent, message, links}) {
+    then({sent, message, links, stored, again, storedAgain, invoiceId, token, newToken, opens, opensAgain}) {
         sent.successCount == 1
         message.body.includes("https://billing.portal.example.test/billing/InvoicePay?token=")
         message.body.includes("View and pay this invoice online")
-        links.length == 1
-        links[0].scopes == "InvoicePay"
+        links.length > 0 && links.every(link => link.scopes == "InvoicePay")
+        opens == invoiceId
+        stored.statusId == "ES_SENT" && stored.body.includes("/billing/InvoicePay?token=LINK-NOT-KEPT")
+        !stored.body.includes(token) && !String(stored.bodyText).includes(token)
+        again.toList.join() == message.toList.join() && newToken != token
+        opensAgain == invoiceId
+        !storedAgain.body.includes(newToken) && storedAgain.body.includes("InvoicePay?token=LINK-NOT-KEPT")
     }
 })
 

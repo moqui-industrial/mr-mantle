@@ -28,6 +28,8 @@ along with this software (see the LICENSE.md file). If not, see
     <link type="implements" artifact="service:mantle.party.MessageServices.store#Suppression"/>
     <link type="implements" artifact="eeca:component://mr-mantle/entity/EmailMessage.eecas.xml#DeliveryReportEdgeBounce"/>
     <link type="code" file="service/mantle/party/MessageDeliveries.js"/>
+    <link type="code" file="service/mantle/party/MessageLinks.js"/>
+    <link type="implements" artifact="service:mantle.party.MessageServices.resend#EmailMessage"/>
     <link type="code" file="service/mantle/party/MessageDeliveryReports.js"/>
     <trigger>Something happened that a person is to hear of.</trigger>
     <step id="t5f5p"><text>Keep one delivery for each event, recipient, channel and template; asked for again,

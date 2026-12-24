@@ -653,3 +653,38 @@ feature("a stalled first attempt that resumes after reconciliation does not send
         sent == 1
     }
 })
+
+feature("the stored copy of a sent or refused message keeps no link's token; the attempt's evidence stays", {
+    when() {
+        const token = ec.user.randomString(48)
+        const title = "Open https://ledger.example.test/u/" + token + "?verifyCode=" + token.slice(0, 22) + " to confirm"
+        const stored = (eventKey, templateKey) => {
+            const queued = queue({eventKey, templateKey, recipientPartyId: ids.buyer, toAddress: "links@ledger.example.test",
+                bodyParameters: {title}, sendNow: true})
+            const attempt = one("mantle.party.MessageDeliveryAttempt", {messageDeliveryId: queued.deliveryId, attemptSeqId: "001"})
+            return {statusId: queued.statusId, attempt, message: one("moqui.basic.email.EmailMessage", {emailMessageId: attempt.emailMessageId})}
+        }
+        const sent = stored("spec:links-1", ids.sent)
+        const captured = Array.from(capture.getMessages()).find(m => Array.from(m.toList || []).includes("links@ledger.example.test"))
+        capture.disable()
+        const refused = stored("spec:links-2", ids.down)
+        capture.enable()
+        let again = ""
+        try {
+            call(M + "resend#EmailMessage", {emailMessageId: sent.message.emailMessageId})
+        } catch (error) {
+            again = String(error.message)
+            ec.message.clearErrors()
+        }
+        return {token, sent, refused, captured, again}
+    },
+    then({token, sent, refused, captured, again}) {
+        captured.body.includes("/u/" + token + "?verifyCode=" + token.slice(0, 22))
+        sent.statusId == "MdsSent" && refused.statusId == "MdsRetry"
+        [sent, refused].every(row => row.message.body.includes("/u/LINK-NOT-KEPT?verifyCode=LINK-NOT-KEPT"))
+        [sent, refused].every(row => !row.message.body.includes(token.slice(0, 22)) && !String(row.message.bodyText).includes(token.slice(0, 22)))
+        [sent, refused].every(row => row.message.headersString.includes("X-Mantle-Delivery: " + row.attempt.attemptKey))
+        // a link made for that sending only is not made again here
+        again.includes("LINK_NOT_KEPT")
+    }
+})

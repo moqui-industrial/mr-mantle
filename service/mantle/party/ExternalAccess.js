@@ -340,6 +340,31 @@ function create(p) {
     const url = siteId ? apps.pageUrl(siteId, page.app, page.path + encodeURIComponent(token)) : null
     return {capabilityId: out.externalAccessCapabilityId, token, url, thruDate, organizationPartyId: record.organizationPartyId}
 }
+// A new token for what a capability in effect allows, as a capability of its own with the same record, scopes, revision, issuer
+// and end: a stored message sent again (MessageLinks.js), whose own token is not kept. The token, or null for a capability
+// that ended or was revoked and for a record that may not be reached now. The caller has checked who may send the message.
+function renew(capabilityId) {
+    const row = capabilityId ? one(C, {externalAccessCapabilityId: capabilityId}) : null
+    if (!row || row.revokedDate || row.boundCapabilityId || !lib.entityLib.active(row)) return null
+    const record = recordOf(row.recordType, row.recordId, scopeList(row.scopes)[0])
+    if (!record || record.organizationPartyId !== row.organizationPartyId || record.partyId !== row.partyId) return null
+    const token = ec.user.randomString(48)
+    uncheckedCall("create#" + C, {
+        organizationPartyId: row.organizationPartyId,
+        partyId: row.partyId,
+        recordType: row.recordType,
+        recordEntityName: row.recordEntityName,
+        recordId: row.recordId,
+        scopes: row.scopes,
+        tokenHash: ec.user.singleUseCodeHash(token),
+        issuerKind: row.issuerKind,
+        recordRevision: row.recordRevision ?? null,
+        fromDate: ec.user.nowTimestamp,
+        thruDate: row.thruDate,
+        createdByUserId: ec.user.userId || null
+    })
+    return token
+}
 // The capability a token names while it is in effect, or null. Every lookup counts against the requester's limit
 // before the lookup, so a requester over it is refused whether its token is good or not.
 // The requester as the framework's sign-in limits know it: a registered PASS deployment's browser address, else the
@@ -879,6 +904,7 @@ function endRelated(p) {
     recordOf,
     requireIssuer,
     create,
+    renew,
     check,
     tokenCapability,
     // Shop P4 (F16): the capability digest and the lookup throttle, for StoreCartAccess

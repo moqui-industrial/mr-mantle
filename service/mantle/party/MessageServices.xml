@@ -156,6 +156,28 @@
             <set field="statusId" from="ec.resource.script('component://mr-mantle/service/mantle/party/MessageDeliveries.js').execute('resolveDelivery', context).statusId"/>
         </actions>
     </service>
+    <!-- ===== the links of stored messages (MessageLinks.js) ===== -->
+    <service verb="strike" noun="StoredLinks" allow-remote="false">
+        <description>Strikes the tokens of the links out of a stored message that has gone out (the StoredMessageLinks entity rule),
+            in the transaction that marks it sent: the record of a link keeps only its digest, and so does the message. A message of a
+            mail account is left. Never fails the send it follows: a failure is logged.</description>
+        <in-parameters><parameter name="emailMessageId" required="true"/></in-parameters>
+        <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/party/MessageLinks.js').strikeStored(emailMessageId, [], true)</script>
+        </actions>
+    </service>
+    <!-- hemp: mr-mantle:process/DeliverMessage -->
+    <service verb="resend" noun="EmailMessage" allow-remote="false">
+        <description>Sends a stored message again, to its own addresses (org.moqui.mail.EmailServices.send#EmailMessage). A link in it
+            whose token was not kept gets a new one, for the same record, scopes and end; a message with a link that has ended,
+            or that was made for that sending only (an unsubscribe, a sign-up), is refused (LINK_NOT_KEPT): its record sends a
+            new message. The caller checks that the user may send the message.</description>
+        <in-parameters><parameter name="emailMessageId" required="true"/></in-parameters>
+        <out-parameters><parameter name="messageId"/></out-parameters>
+        <actions>
+            <set field="messageId" from="ec.resource.script('component://mr-mantle/service/mantle/party/MessageLinks.js').resend(context).messageId"/>
+        </actions>
+    </service>
     <!-- The framework's mail queue (org.moqui.admin.OperationServices, moqui.server.MailOutcomeOwner; mr-boss impl-admin P12):
         the ledger answers for the stored messages its attempts made, so none is retried or settled beside it. Every user
         may call both (MantleOperationOwners, data/10-seed/PartyAndIdentity.xml), as the mail queue's services call them as the

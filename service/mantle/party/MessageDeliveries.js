@@ -42,6 +42,9 @@
  *   last attempt's stored message (the provider's evidence: the framework's EmailMessage of the key, written before the
  *   transport and marked sent with its Message-ID after), else keeps it uncertain for an authorized review. An expired lease
  *   alone never proves the provider refused it. No message of the key: the transport was never reached, tried again.
+ * - The stored message keeps no link's token and none of the codes its source names (secretList): struck out after each attempt,
+ *   whatever its outcome (MessageLinks.js); the attempt's key in its header, the evidence, stays. The next attempt's message is
+ *   made again by its source, with links of its own.
  * - Fair runs: run#Deliveries takes the due deliveries an organization or site at a time in turn, so one sender's backlog does
  *   not hold every other's behind it (as the forum's worker, SEC-PFS-107).
  * - A caller's transaction (inTransaction): the delivery is queued in it, so the business change, its result and the work for
@@ -71,6 +74,8 @@ const ATTEMPT = "mantle.party.MessageDeliveryAttempt"
 const limits = {tries: 5, batch: 200, maxBackoffMinutes: 60, leaseMinutes: 10}
 // the header an email attempt carries its attemptKey in, which the stored message keeps (its evidence)
 const ATTEMPT_HEADER = "X-Mantle-Delivery"
+// the links and codes struck out of the stored copy of what an attempt sent
+const links = () => ec.resource.script("component://mr-mantle/service/mantle/party/MessageLinks.js")
 const newAttemptKey = () =>
     ec.user
         .randomString(24)
@@ -363,9 +368,18 @@ function attempt(p) {
     )
     if (!fenced.allowed) return {statusId: fenced.statusId || null}
     const out = handoff.channelEnumId === "MdcSms" ? handOffSms(handoff) : handOffEmail(handoff)
-    return ec.transaction.runRequireNew(null, "Message delivery " + p.deliveryId + " outcome was not recorded", () =>
-        recordStep(handoff, out)
-    )
+    try {
+        return ec.transaction.runRequireNew(null, "Message delivery " + p.deliveryId + " outcome was not recorded", () =>
+            recordStep(handoff, out)
+        )
+    } finally {
+        // no stored message with the attempt's link or code, sent or not
+        if (!out.sms && handoff.built.storeMessage !== false)
+            links().strikeStored(
+                out.emailMessageId || storedMessage(handoff.templateKey, handoff.attemptKey)?.emailMessageId,
+                Array.from(handoff.built.secretList || [])
+            )
+    }
 }
 // A customer who placed an order cannot edit the delivery ledger. Only the internal, immediate
 // confirmation attempt records its claim and outcome for that delivery on the customer's behalf.
@@ -741,15 +755,17 @@ function recordOutcome(attempts, out, record) {
 // queue sees it as the ledger's; {neverReached} when there is no message of the key. The key is in the message's header block,
 // which has no index: the find runs only for a delivery past its lease or a hand-off whose call failed, and is narrowed by the
 // delivery's template.
-function storedEvidence(delivery, attemptKey) {
-    if (!attemptKey || (delivery.channelEnumId || "MdcEmail") !== "MdcEmail") return null
-    const message = Array.from(
-        find("moqui.basic.email.EmailMessage", {emailTemplateId: delivery.templateKey})
+const storedMessage = (emailTemplateId, attemptKey) =>
+    Array.from(
+        find("moqui.basic.email.EmailMessage", {emailTemplateId})
             .condition("headersString", "like", "%" + ATTEMPT_HEADER + ": " + attemptKey + "%")
             .orderBy("-messageDate,-emailMessageId")
             .limit(1)
             .list()
     )[0]
+function storedEvidence(delivery, attemptKey) {
+    if (!attemptKey || (delivery.channelEnumId || "MdcEmail") !== "MdcEmail") return null
+    const message = storedMessage(delivery.templateKey, attemptKey)
     if (!message) return {neverReached: true}
     if (message.statusId === "ES_SENT" && message.messageId)
         return {messageId: message.messageId, emailMessageId: message.emailMessageId}
@@ -868,6 +884,12 @@ function runDeliveries(p) {
             ec.transaction.runRequireNew(null, "Message delivery " + row.messageDeliveryId + " was not reconciled", () =>
                 reconcileStep({deliveryId: row.messageDeliveryId})
             )
+            // the message the stopped worker left, as after an attempt
+            const last = one(ATTEMPT, {
+                messageDeliveryId: row.messageDeliveryId,
+                attemptSeqId: seqOf(Number(row.attemptCount || 0))
+            })
+            if (last?.emailMessageId) links().strikeStored(last.emailMessageId)
             reconciled++
         } catch (error) {
             ec.message.clearErrors()
