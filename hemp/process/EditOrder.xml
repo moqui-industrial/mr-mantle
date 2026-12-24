@@ -51,7 +51,7 @@ along with this software (see the LICENSE.md file). If not, see
     <step id="tw9dq"><text>Refuse a new payment when another one was made since the clerk read what is open, so that two people
         do not take the same amount.</text></step>
     <step id="tc4nk"><text>Let a customer's new card be typed at the payment gateway, never here, for a payer of the order, and keep what
-        the customer agreed to: a card for this order alone pays for no other and is removed afterwards.</text></step>
+        the customer agreed to: a card for this order alone pays for no other and is removed when the order is done with it.</text></step>
     <step id="t6fnp"><text>Never authorize, charge or refund a payment by itself: show by how much the payments differ from
         the total, let a person act, and never authorize more than the total.</text></step>
 </process-outline>

@@ -122,9 +122,17 @@ function send(gw, requestName, body) {
             body
         )
     }
+    // what is read within a time of its own (find#EnteredCards withinSeconds) shares it among its requests
+    const seconds = gw.until == null ? 40 : Math.min(40, Math.ceil((gw.until - Date.now()) / 1000))
+    if (seconds <= 0) return {unknown: "Authorize.Net was not asked: the time to read it was over"}
     let response
     try {
-        const client = ec.service.rest().method("POST").uri(gw.remote.sendUrl).timeout(40).jsonObject(JSON.stringify(request))
+        const client = ec.service
+            .rest()
+            .method("POST")
+            .uri(gw.remote.sendUrl)
+            .timeout(seconds)
+            .jsonObject(JSON.stringify(request))
         // the gateway's credentials reach an internal address only when its connection allows the private network (Y),
         // on any instance (SEC-BAP-03)
         if (gw.remote.allowPrivateNetwork === "Y") client.allowInternal()
@@ -757,16 +765,9 @@ function storeProfile(p) {
         return G.notStored(base, message, !!sent?.unknown, sent?.unknown ? asked : fields)
     }
     // a card the customer profile has already is the party's method there is
-    const kept = method
-        ? null
-        : G.keptMethod(partyId, gw.id, {gatewayCimId: paymentProfileId, gatewayCustomerId: customerProfileId})
-    if (kept)
-        return {
-            paymentMethodId: kept.paymentMethodId,
-            gatewayCimId: paymentProfileId,
-            gatewayCustomerId: customerProfileId,
-            before: true
-        }
+    const references = {gatewayCimId: paymentProfileId, gatewayCustomerId: customerProfileId}
+    const kept = method ? null : G.keptMethod(partyId, gw.id, references)
+    if (kept) return Object.assign({paymentMethodId: kept.paymentMethodId, before: true}, references)
     // the masked card for display (failure tolerant: the profile is kept either way)
     const shown = send(gw, "getCustomerPaymentProfileRequest", {
         customerProfileId,
@@ -774,19 +775,22 @@ function storeProfile(p) {
         unmaskExpirationDate: true
     })
     const card = shown.data && resultOf(shown.data).ok ? shown.data.paymentProfile?.payment?.creditCard || {} : {}
-    let paymentMethodId = method?.paymentMethodId
-    const references = {paymentGatewayConfigId: gw.id, gatewayCimId: paymentProfileId, gatewayCustomerId: customerProfileId}
-    if (method) {
-        call("update#" + PM, Object.assign({paymentMethodId}, references))
-    } else {
-        paymentMethodId = G.createCardMethod(
+    if (method)
+        call("update#" + PM, Object.assign({paymentMethodId: method.paymentMethodId, paymentGatewayConfigId: gw.id}, references))
+    const {paymentMethodId} =
+        method ||
+        G.keepCard(
             partyId,
-            references,
-            G.last4Of(card.cardNumber),
-            cardTypes[card.cardType],
-            expiryOf(card.expirationDate)
+            gw.id,
+            Object.assign(
+                {
+                    lastFour: G.last4Of(card.cardNumber),
+                    creditCardTypeEnumId: cardTypes[card.cardType],
+                    expireDate: expiryOf(card.expirationDate)
+                },
+                references
+            )
         )
-    }
     const paymentGatewayResponseId = record(Object.assign(base, {paymentMethodId}), {
         resultSuccess: "Y",
         responseCode: "Ok",
@@ -1141,7 +1145,7 @@ const DUPLICATES_CHECKED = "DUPLICATES_CHECKED"
 // customer payment profile (when the page made one), else one made from the transaction
 // (createCustomerProfileFromTransactionRequest, onto the party's customer profile when it has one); the method keeps the
 // references and the masked card, and the payment names it. A card kept here already is the method there is (GatewayLib.js
-// keptMethod).
+// keepCard).
 function hostedProfile(p) {
     const payment = one(P, {paymentId: p.paymentId})
     if (!payment || !["PmntAuthorized", "PmntDelivered", "PmntConfirmed"].includes(payment.statusId) || !payment.paymentRefNum)
@@ -1167,15 +1171,12 @@ function hostedProfile(p) {
     }
     if (!customerProfileId || !paymentProfileId) throw new Error("PROFILE_NOT_STORED: No payment profile was made")
     const card = tx.payment?.creditCard || {}
-    const references = {gatewayCimId: paymentProfileId, gatewayCustomerId: customerProfileId}
-    const paymentMethodId =
-        G.keptMethod(payment.fromPartyId, gw.id, references)?.paymentMethodId ||
-        G.createCardMethod(
-            payment.fromPartyId,
-            Object.assign({paymentGatewayConfigId: gw.id}, references),
-            G.last4Of(card.cardNumber),
-            cardTypes[card.cardType]
-        )
+    const {paymentMethodId} = G.keepCard(payment.fromPartyId, gw.id, {
+        gatewayCimId: paymentProfileId,
+        gatewayCustomerId: customerProfileId,
+        lastFour: G.last4Of(card.cardNumber),
+        creditCardTypeEnumId: cardTypes[card.cardType]
+    })
     call("update#" + P, {paymentId: payment.paymentId, paymentMethodId})
     return {paymentMethodId}
 }
@@ -1327,6 +1328,7 @@ function prepareCard(p) {
 // find#EnteredCards: the cards of the entry's profile, or without a label those of the customer's own.
 function findCards(p) {
     const gw = gateway(p.paymentGatewayConfigId)
+    if (p.withinSeconds != null) gw.until = Date.now() + p.withinSeconds * 1000
     const found = gw.problem ? {problem: gw.problem} : p.entryLabel ? cardsIn(gw, recordOf(p)) : profileCards(gw, p.partyId)
     if (!found.problem) return {known: true, cards: found.cards}
     ec.logger.warn("Authorize.Net customer profile of party " + p.partyId + " not read: " + clip(found.problem, 200))

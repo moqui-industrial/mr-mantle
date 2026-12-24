@@ -487,8 +487,11 @@ feature("a card is added through the gateway's hosted setup once; ending one nam
         // a card staff added for one order alone is not in the list
         const listed = system(() => {
             const {partyId} = one("moqui.security.UserAccount", {username: ids.buyer}) || {}
+            const stored = one("mantle.account.method.PaymentMethod", {paymentMethodId: method.paymentMethodId})
             const key = call("create#mantle.account.method.PaymentCardEntry", {
                 partyId,
+                paymentGatewayConfigId: stored.paymentGatewayConfigId,
+                gatewayCustomerId: stored.gatewayCustomerId,
                 paymentMethodId: method.paymentMethodId,
                 orderId: "SPEC",
                 keepCard: "N",

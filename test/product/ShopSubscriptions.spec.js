@@ -907,9 +907,12 @@ feature("review: retries run out, then a changed card's consent charges the rene
         const offered = () =>
             op(ids.buyer, R + "get#Subscription", {contractId}).result.subscription.methods.map(row => row.paymentMethodId)
         const before = offered()
+        const stored = one("mantle.account.method.PaymentMethod", {paymentMethodId: contract.paymentMethodId})
         const entry = system(() =>
             call("create#mantle.account.method.PaymentCardEntry", {
                 partyId: current.customerPartyId,
+                paymentGatewayConfigId: stored.paymentGatewayConfigId,
+                gatewayCustomerId: stored.gatewayCustomerId,
                 paymentMethodId: contract.paymentMethodId,
                 orderId: failing.orderId,
                 keepCard: "N",

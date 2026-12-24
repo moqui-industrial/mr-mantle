@@ -73,7 +73,9 @@ function store({paymentGatewayConfigId, partyId, entryLabel, paymentToken}) {
 }
 function findCards({paymentGatewayConfigId, partyId, entryLabel}) {
     configOf(paymentGatewayConfigId)
-    return {known: true, cards: rows(CARD, {paymentGatewayConfigId, partyId, entryLabel: entryLabel || null}).map(cardOf)}
+    // an entry's record is known by its label alone, whoever the customer is by now
+    const record = entryLabel ? {entryLabel} : {partyId, entryLabel: null}
+    return {known: true, cards: rows(CARD, Object.assign({paymentGatewayConfigId}, record)).map(cardOf)}
 }
 function removeCards({paymentGatewayConfigId, entryLabel}) {
     configOf(paymentGatewayConfigId)

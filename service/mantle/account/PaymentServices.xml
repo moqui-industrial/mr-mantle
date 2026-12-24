@@ -1732,6 +1732,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="gatewayCustomerId"><description>The reference of the label's record, when it is known</description></parameter>
             <parameter name="sentDate" type="Timestamp"><description>When the card of the label was sent: one just sent may not be
                 found yet</description></parameter>
+            <parameter name="withinSeconds" type="Integer"><description>For a caller that waits: the longest the whole read takes, else
+                it does not say</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="known" type="Boolean"><description>Whether the list is all there is; absent when the gateway could not

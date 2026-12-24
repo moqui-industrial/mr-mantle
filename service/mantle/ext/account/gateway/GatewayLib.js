@@ -218,18 +218,52 @@ function keptMethod(partyId, paymentGatewayConfigId, references) {
 // Whether a card at the gateway has a payment method here, whosever.
 const isKept = (paymentGatewayConfigId, {gatewayCustomerId, gatewayCimId}) =>
     find(PM, {paymentGatewayConfigId, gatewayCustomerId, gatewayCimId}).count() > 0
+// Holds a customer's own record at a gateway until the transaction ends, so a card in it that a payment, the customer's page and the job
+// find at once becomes one payment method. Take it once the gateway has answered, never over a request to it.
+const CUSTOMER = "mantle.account.method.PaymentGatewayCustomer"
+function lockCustomer(partyId, paymentGatewayConfigId) {
+    const key = {partyId, paymentGatewayConfigId}
+    if (!find(CUSTOMER, key).count())
+        try {
+            ec.transaction.runRequireNew(null, "Error keeping a customer of a gateway", () => call("create#" + CUSTOMER, key))
+        } catch (error) {
+            // another made it at the same moment, or it cannot be made and the lock below says so
+            ec.message.clearErrors()
+        }
+    if (!find(CUSTOMER, key).forUpdate(true).one())
+        throw new Error("CUSTOMER_NOT_LOCKED: The cards of customer " + partyId + " are not kept now")
+}
+const underLock = (partyId, paymentGatewayConfigId, work) =>
+    ec.transaction.runRequireNew(null, "Error keeping a card", () => {
+        lockCustomer(partyId, paymentGatewayConfigId)
+        return work()
+    })
+const newMethod = (partyId, paymentGatewayConfigId, card) =>
+    createCardMethod(
+        partyId,
+        {paymentGatewayConfigId, gatewayCimId: card.gatewayCimId, gatewayCustomerId: card.gatewayCustomerId},
+        card.lastFour,
+        card.creditCardTypeEnumId,
+        card.expireDate
+    )
+// The payment method of a card in the customer's own record, made now when there is none: {paymentMethodId, before}, before true when
+// there was one. It stays, whatever becomes of the caller's transaction, as the card does at the gateway.
+const keepCard = (partyId, paymentGatewayConfigId, card) =>
+    underLock(partyId, paymentGatewayConfigId, () => {
+        const {gatewayCimId, gatewayCustomerId} = card
+        const kept = keptMethod(partyId, paymentGatewayConfigId, {gatewayCimId, gatewayCustomerId})
+        return kept
+            ? {paymentMethodId: kept.paymentMethodId, before: true}
+            : {paymentMethodId: newMethod(partyId, paymentGatewayConfigId, card), before: false}
+    })
 // The cards of a customer's own record at the gateway that have no payment method yet, kept as the customer's: how many.
 function keepOwnCards(partyId, paymentGatewayConfigId, cards) {
-    const added = cards.filter(card => !isKept(paymentGatewayConfigId, card))
-    for (const {gatewayCimId, gatewayCustomerId, lastFour, creditCardTypeEnumId, expireDate} of added)
-        createCardMethod(
-            partyId,
-            {paymentGatewayConfigId, gatewayCimId, gatewayCustomerId},
-            lastFour,
-            creditCardTypeEnumId,
-            expireDate
-        )
-    return added.length
+    if (cards.every(card => isKept(paymentGatewayConfigId, card))) return 0
+    return underLock(partyId, paymentGatewayConfigId, () => {
+        const added = cards.filter(card => !isKept(paymentGatewayConfigId, card))
+        for (const card of added) newMethod(partyId, paymentGatewayConfigId, card)
+        return added.length
+    })
 }
 // The end of a store of a card that has no profile: what was tried stays on record, whatever becomes of the caller's transaction.
 // lost says that the answer is not known, so the gateway may have the card.
@@ -295,6 +329,12 @@ function operationIdOf(value) {
 //   s: {paymentId, gatewayOf, operationPrefix, operationId, paymentToken, savePaymentMethod, storeProfile(token, payment,
 //       gw, entryLabel) -> {paymentMethodId, before: whether the payer had it before}, deleteProfile(paymentMethodId)}
 function submitBrowserToken(s) {
+    const asked = s.savePaymentMethod === true || s.savePaymentMethod === "true"
+    // which cards the payer has there is read before the payment is locked, as others may wait for it
+    const seen = asked ? browserPayment(s.paymentId, false, s.gatewayOf) : null
+    const known = seen?.payer
+        ? cardEntries().knownReferences({paymentGatewayConfigId: seen.gw.id, partyId: seen.payment.fromPartyId})
+        : null
     const {payment, gw, payer} = browserPayment(s.paymentId, true, s.gatewayOf)
     const operationId = operationIdOf(s.operationId)
     const operationKey = operationId ? s.operationPrefix + "-" + payment.paymentId + "-" + operationId : null
@@ -322,9 +362,10 @@ function submitBrowserToken(s) {
     })
     // a replay answers the first response; a pending or unknown one sends nothing; neither makes a profile
     if (begun.replay || begun.blocked) return answer(authorize(null))
-    const save = payer && (s.savePaymentMethod === true || s.savePaymentMethod === "true")
-    if (!save) return answer(authorize(s.paymentToken))
-    const stored = cardEntries().payerCard(payment, gw.id, entryLabel => s.storeProfile(s.paymentToken, payment, gw, entryLabel))
+    if (!payer || !asked) return answer(authorize(s.paymentToken))
+    const stored = cardEntries().payerCard(payment, gw.id, known, entryLabel =>
+        s.storeProfile(s.paymentToken, payment, gw, entryLabel)
+    )
     call("update#" + P, {paymentId: payment.paymentId, paymentMethodId: stored.paymentMethodId})
     const result = answer(authorize(null))
     if (["declined", "error"].includes(result.state) && stored.paymentMethodId !== payment.paymentMethodId) {
@@ -375,6 +416,8 @@ function dispatch(label, operations, op, input) {
     createCardMethod,
     keptMethod,
     isKept,
+    lockCustomer,
+    keepCard,
     keepOwnCards,
     notStored,
     last4Of,

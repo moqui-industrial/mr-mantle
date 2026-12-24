@@ -1417,6 +1417,10 @@ feature(
             answer("priorAuthCaptureTransaction", transaction("1", "60300"))
             answer("deleteCustomerPaymentProfileRequest", {messages: ok})
             call(P + "capture#SinglePayment", {paymentId})
+            // the order is paid in full, so the job removes the card, and then the entry's profile as a whole
+            answer("deleteCustomerProfileRequest", {messages: ok})
+            call("mantle.account.CardEntryServices.finish#CardEntries", {})
+            const removedProfile = sent().find(body => body.deleteCustomerProfileRequest)?.deleteCustomerProfileRequest
             const removal = sent()
                 .slice(before)
                 .find(body => body.deleteCustomerPaymentProfileRequest)?.deleteCustomerPaymentProfileRequest
@@ -1429,10 +1433,6 @@ feature(
             const refund = requestOf(
                 sent().find(body => requestOf(body)?.transactionRequest?.transactionType === "refundTransaction")
             )
-            // then the job removes the entry's profile as a whole
-            answer("deleteCustomerProfileRequest", {messages: ok})
-            call("mantle.account.CardEntryServices.finish#CardEntries", {})
-            const removedProfile = sent().find(body => body.deleteCustomerProfileRequest)?.deleteCustomerProfileRequest
             return {
                 lost,
                 made,
@@ -1498,7 +1498,6 @@ feature(
             done.state == "done"
             card.cardNumber == "XXXX4242" && card.expireDate == "08/2031"
             method.firstNameOnAccount == "Stella" && method.lastNameOnAccount == "Holder"
-            method.thruDateSetAuto == "Y"
             removal.customerProfileId == "70200" && removal.customerPaymentProfileId == "80200"
             after.thruDate != null && after.gatewayCimId == null
             refund.profile == null && refund.payment.creditCard.cardNumber.length == 4 && refund.refTransId == "60300"
@@ -1641,6 +1640,62 @@ feature("a declined card that the payer had on file already stays, with its prof
         after.paymentMethodId == null
         sent.includes("createCustomerPaymentProfileRequest") && !sent.includes("deleteCustomerPaymentProfileRequest")
         method.gatewayCimId == "80700" && method.thruDate == null
+    }
+})
+
+feature("the cards a payer has are read before their payment is locked, and within the time given", {
+    when() {
+        const partyId = "CustJqp"
+        call("create#mantle.account.method.PaymentMethod", {
+            paymentMethodTypeEnumId: "PmtCreditCard",
+            ownerPartyId: partyId,
+            fromDate: ec.user.nowTimestamp,
+            paymentGatewayConfigId: "ANET_SPEC",
+            gatewayCimId: "80750",
+            gatewayCustomerId: "70750"
+        })
+        const before = sent().length
+        const none = call(A + "find#EnteredCards", {partyId, paymentGatewayConfigId: "ANET_SPEC", withinSeconds: 0})
+        const askedInNoTime = sent().length - before
+        const paymentId = cardPayment(48, "ANET_SPEC", {fromPartyId: partyId})
+        answer("getCustomerProfileRequest", {profile: {customerProfileId: "70750"}, messages: ok}, 9)
+        answer("createCustomerPaymentProfileRequest", {customerPaymentProfileId: "80751", messages: ok})
+        answer("getCustomerPaymentProfileRequest", {
+            paymentProfile: {payment: {creditCard: {cardNumber: "XXXX0751"}}},
+            messages: ok
+        })
+        answer("authOnlyTransaction", transaction("1", "60751"))
+        const [released, state] = parallel(
+            2,
+            (index, {paymentId, service, paymentToken}) => {
+                if (index === 0) {
+                    ec.artifactExecution.disableAuthz()
+                    ec.transaction.runRequireNew(60, "Error", () => {
+                        ec.entity.find("mantle.account.payment.Payment").condition({paymentId}).forUpdate(true).one()
+                        sleep(1500)
+                    })
+                    return Date.now()
+                }
+                sleep(300)
+                login("joe@public.com")
+                ec.artifactExecution.disableAuthz()
+                const values = {paymentId, paymentToken, savePaymentMethod: true, operationId: "spec-unlocked-1"}
+                return ec.service.sync().name(service).parameters(values).call().state
+            },
+            {paymentId, service: A + "submit#BrowserPaymentToken", paymentToken: token()},
+            {transaction: false}
+        )
+        const at = name => {
+            const row = Array.from(http.requests()).findLast(request => request.body.includes(name))
+            return row ? new Date(row.at).getTime() : null
+        }
+        const [read, stored] = [at("getCustomerProfileRequest"), at("createCustomerPaymentProfileRequest")]
+        return {known: none.known, askedInNoTime, state, readEarly: read < released - 500, storedAfter: stored >= released - 50}
+    },
+    then(r) {
+        r.known == null && r.askedInNoTime == 0
+        r.state == "approved"
+        r.readEarly && r.storedAfter
     }
 })
 

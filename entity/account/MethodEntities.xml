@@ -586,7 +586,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="postalContactMechId" type="id"><description>The billing address given to the gateway with the card, when its own
             page does not ask for one.</description></field>
         <field name="keepCard" type="text-indicator"><description>Y: the customer agreed that the card is kept for later. N: it is for
-            the order alone, and is removed here and at the gateway once the order's payments are done.</description></field>
+            the order alone, and is removed here and at the gateway once the order is done with it (CardEntries.js
+            doneWith).</description></field>
         <field name="consentText" type="text-medium"><description>The words of the choice as the user read them.</description></field>
         <field name="openedDate" type="date-time"/>
         <field name="expiresDate" type="date-time"><description>Until when the gateway's page or fields take a card.</description></field>
@@ -598,6 +599,8 @@ along with this software (see the LICENSE.md file). If not, see
             to.</description></field>
         <field name="lookupDate" type="date-time"><description>When the job last looked at it.</description></field>
         <field name="finishedDate" type="date-time"/>
+        <field name="pageOverDate" type="date-time"><description>When the gateway said what its page saved in all, asked once the page
+            could save no more.</description></field>
         <field name="removedDate" type="date-time"><description>For a card of one order: when the gateway no longer had
             it.</description></field>
         <field name="entryLabel" type="text-short"><description>The label of the entry's own record at the gateway, which only this
@@ -625,6 +628,12 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.StatusItem statusId="PceDone" statusTypeId="PaymentCardEntry" sequenceNum="8" description="Card added"/>
             <moqui.basic.StatusItem statusId="PceEnded" statusTypeId="PaymentCardEntry" sequenceNum="9" description="No card added"/>
         </seed-data>
+    </entity>
+    <entity entity-name="PaymentGatewayCustomer" package="mantle.account.method" cache="never" generic-access="none">
+        <description>A customer whose own record at a gateway has cards kept here. The row is only there to be locked while a card of it
+            gets its payment method (GatewayLib.js lockCustomer).</description>
+        <field name="partyId" type="id" is-pk="true"/>
+        <field name="paymentGatewayConfigId" type="id" is-pk="true"/>
     </entity>
     <entity entity-name="PaymentGatewayTestCard" package="mantle.account.method" cache="never" generic-access="none">
         <description>A card the local test gateway keeps, as a gateway's vault does (PaymentTestCards.js): under an entry's label, or

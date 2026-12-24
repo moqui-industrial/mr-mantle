@@ -232,19 +232,29 @@ for fields that give a token, `cardStoreServiceName` (`store#EnteredCard`), or f
 is for opens the entry (`PaymentCardEntry`), which keeps what the customer agreed to: a sales order does by
 `open#SalesOrderCardEntry` (`SalesOrderCards.js`), for its editor and a payer of the part, at the gateway its store
 takes cards through, or for an order of no store at the organization's only one that takes them. Its page is BOSS's
-(mr-boss `OrderCards.js`). A card for one order alone pays for nothing else and is removed at the gateway once the
-order's payments are done, a day after it was added when none names it, or 30 days after when the order is not placed
-and no payment is authorized with it. A payment promised with a removed card stays: placing the order says to add a card
-again and does not send it, and authorizing it is refused (`CARD_REMOVED`). The job `finish_CardEntries` (every five minutes) does that and looks
-for a card whose answer was lost or whose window was closed early.
+(mr-boss `OrderCards.js`). A card for one order alone pays for nothing else.
+
+That card is removed here and at the gateway when its order is done with it: the order is cancelled or rejected; or it is
+paid in full with no payment of it promised, authorized or without its gateway's answer; or it is not placed 30 days after
+the card was added and no payment is authorized with it; or it was completed 60 days ago, whatever it still owes; or no
+payment names the card a day after it was added. A deposit does not end it. A payment promised with a removed card stays:
+placing the order says to add a card again and does not send it, and authorizing it is refused (`CARD_REMOVED`). The
+agreement is of the card's record at the gateway (`gatewayCustomerId`), so a card edited here, which is a new payment
+method, stays under it; moving a kept card to another gateway needs `PAYMENT_EDIT`, as its references do.
+
+The job `finish_CardEntries` (every five minutes) removes these and looks for a card whose answer was lost or whose window
+was closed early. A gateway that cannot be read is asked on, after 30 days once a week, and those who handle the
+organization's payments are told once (`PaymentFoundLate`).
 
 Each entry has a record of its own at the gateway, under its `entryLabel`: a customer record made for it alone, whose page
 the window shows, or the vault customer its token is stored as. A card in it is the entry's, with the entry's agreement,
 however late it is found, so any number of people add cards for one customer at once. Another choice for the same order is
 another entry. The record of a one-order card is removed as a whole; so is one with no card, a day after its page's time.
 What a customer adds themselves, in the Shop or with a payment they keep the card of (`payerCard`), is in their own record
-there, which staff never add to. When such a payment's answer was lost, only a card that was not in that record before is
-kept. A card typed a second time is a second method; the order's page says that one like it is on file.
+there, which staff never add to. A card in it gets its payment method in a transaction of its own under a lock of the
+customer and gateway (`GatewayLib.js` `keepCard`), so it stays when the payment is rolled back and is never two methods.
+Which cards are there is read before such a payment is locked, for five seconds at most; when its answer was lost, only a
+card that was not there before is kept, and none when that was not read. A card typed a second time is a second method; the order's page says that one like it is on file.
 
 **Searches and shared payments.** `find#PaymentGatewayTransactions` and `find#PaymentGatewayProviders` search the
 responses. Real gateways (Braintree, PayTrace, Authorize.Net) implement the same interfaces. Only a payment shared by a

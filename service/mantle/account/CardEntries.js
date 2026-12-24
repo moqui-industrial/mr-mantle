@@ -18,7 +18,8 @@
 // - open is for a service that has decided who may add a card for whom (SalesOrderCards.js): it is no service itself.
 //   page, store and status are for the user who opened the entry, and for no agent.
 // - An entry (PaymentCardEntry) keeps what the customer agreed to. A card that is for its order alone is used for nothing else
-//   (requireFor), and is removed here and at the gateway once the order's payments are done (removeDone).
+//   (requireFor), and is removed here and at the gateway once the order is done with it (doneWith). The agreement is of the entry's
+//   record at the gateway, not of a payment method's id: a card edited here is a new payment method of the same record.
 // - Each entry has a record of its own at the gateway, under a label nobody else has (entryLabel): a customer record made for it alone,
 //   whose page is given out, or the vault customer that its token is stored as. Whatever card is in it is the entry's, with the
 //   entry's agreement, whenever it is found and whoever else adds a card. The party's own customer record there is the customer's:
@@ -26,7 +27,7 @@
 // - An answer that is lost, a window closed too early and a card saved at the last moment are found by the job (finishAll), which asks
 //   the gateway again.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {blank, rowsIn, textOrNull: text, yes} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {blank, rowsIn, textOrNull: text, unique, yes} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const G = ec.resource.script("component://mr-mantle/service/mantle/ext/account/gateway/GatewayLib.js")
 const gatewaySends = () => ec.resource.script("component://mr-mantle/service/mantle/account/GatewaySends.js")
 const testGateways = () => ec.resource.script("component://mr-mantle/service/mantle/account/TestGateways.js")
@@ -36,6 +37,7 @@ const ENTRY = "mantle.account.method.PaymentCardEntry"
 const CONFIG = "mantle.account.method.PaymentGatewayConfig"
 const METHOD = "mantle.account.method.PaymentMethod"
 const PAYMENT = "mantle.account.payment.Payment"
+const ORDER = "mantle.order.OrderHeader"
 const OPEN = "PceOpen",
     SENT = "PceSent",
     UNKNOWN = "PceUnknown",
@@ -53,14 +55,16 @@ const PAGE_OVER = DAY
 const STORING = MINUTE
 // a page that waits for an answer that is not known has the gateway asked this often at most
 const ASKED = MINUTE / 6
-// a card of one order that no payment names is removed after this
+// a card of one order that no payment names is removed after this, one of an order that is not placed after NOT_PLACED, and one of a
+// completed order that still owes after COMPLETED
 const UNUSED = DAY
-// and one of an order that is not placed after this
 const NOT_PLACED = 30 * DAY
+const COMPLETED = 60 * DAY
+// how long the cards a customer has at the gateway are read for before a payment goes on without
+const READ_SECONDS = 5
 const unplacedOrders = ["OrderOpen", "OrderRequested", "OrderProposed"]
 const waitingPayments = ["PmntProposed", "PmntPromised", "PmntDeclined"]
-const activePayments = ["PmntProposed", "PmntPromised", "PmntAuthorized", "PmntDeclined"]
-const finishedOrders = ["OrderCompleted", "OrderCancelled", "OrderRejected"]
+const voidPayments = ["PmntCancelled", "PmntVoid"]
 
 const now = () => ms(ec.user.nowTimestamp)
 const past = (date, wait = 0) => date != null && now() - ms(date) >= wait
@@ -128,19 +132,23 @@ function availability(p) {
 // The two things a customer may agree to, in the words staff read and the entry keeps.
 const consentTexts = partyId => ({
     keep: L("Keep it for later orders.") + " " + lib.partyName(partyId) + " " + L("agreed."),
-    order: L("Use it for this order only. It is removed once the order is paid.")
+    order: L(
+        "Use it for this order only. It is removed when the order is paid in full or cancelled, after a day if no payment uses it, " +
+            "after 30 days if the order is not placed, and at the latest 60 days after the order is completed."
+    )
 })
 
 // ===== the gateway's cards =====
 // {known, cards} of the entry's own record there, or of the customer's when it has none; known false when the gateway could not say.
-function cardsOf(config, {partyId, entryLabel, gatewayCustomerId, sentDate}) {
+function cardsOf(config, {partyId, entryLabel, gatewayCustomerId, sentDate}, withinSeconds = null) {
     try {
         const out = call(config.cardFindServiceName, {
             paymentGatewayConfigId: config.paymentGatewayConfigId,
             partyId,
             entryLabel,
             gatewayCustomerId,
-            sentDate
+            sentDate,
+            withinSeconds
         })
         return {known: out.known === true, cards: Array.from(out.cards || [])}
     } catch (error) {
@@ -159,6 +167,8 @@ function removeRecord(config, {partyId, entryLabel, gatewayCustomerId}) {
 // The payment methods of the cards that have none yet, each with the entry's agreement: the first on the entry itself, any other, from
 // the same page, on a copy of it. How many.
 function keepCards(config, entry, cards) {
+    // in the customer's own record, their page may be keeping the same card now
+    if (!entry.entryLabel && cards.length) G.lockCustomer(entry.partyId, config.paymentGatewayConfigId)
     const added = cards.filter(card => !G.isKept(config.paymentGatewayConfigId, card))
     for (const card of added) {
         const paymentMethodId = G.createCardMethod(
@@ -170,8 +180,7 @@ function keepCards(config, entry, cards) {
                 firstNameOnAccount: card.firstNameOnAccount,
                 lastNameOnAccount: card.lastNameOnAccount,
                 companyNameOnAccount: card.companyNameOnAccount,
-                postalContactMechId: entry.postalContactMechId,
-                thruDateSetAuto: entry.keepCard === "Y" ? null : "Y"
+                postalContactMechId: entry.postalContactMechId
             },
             lib.lastFour(card.lastFour),
             card.creditCardTypeEnumId,
@@ -183,11 +192,19 @@ function keepCards(config, entry, cards) {
         )
         const values = {statusId: DONE, paymentMethodId, finishedDate: ec.user.nowTimestamp, reasonText: null}
         if (entry.entryLabel) values.gatewayCustomerId = card.gatewayCustomerId
+        // the vault customer of a token has one card, so nothing more is looked for
+        if (labelled(config)) values.pageOverDate = values.finishedDate
         if (entry.statusId !== DONE) change(entry, values)
         else
             ec.entity
                 .makeValue(ENTRY)
-                .setAll(Object.assign(lib.map(entry), values, {paymentCardEntryId: null, lastUpdatedStamp: null}))
+                .setAll(
+                    Object.assign(lib.map(entry), values, {
+                        paymentCardEntryId: null,
+                        lastUpdatedStamp: null,
+                        pageOverDate: values.finishedDate
+                    })
+                )
                 .setSequencedIdPrimary()
                 .create()
     }
@@ -419,17 +436,27 @@ function ordinary(methods) {
     const only = orderOnly(methods.map(row => row.paymentMethodId))
     return methods.filter(row => !only.has(row.paymentMethodId))
 }
-// The payment methods among these that are for one order alone: a map of the method to its order.
+// The payment methods among these that are for one order alone, by the record at the gateway they are of: a map of the method to its
+// order.
 function orderOnly(paymentMethodIds) {
-    const ids = Array.from(paymentMethodIds || []).filter(Boolean)
+    const methods = rowsIn(METHOD, "paymentMethodId", unique(paymentMethodIds)).filter(row => row.gatewayCustomerId)
+    const entries = rowsIn(ENTRY, "gatewayCustomerId", unique(methods.map(row => row.gatewayCustomerId)), {keepCard: "N"})
     return new Map(
-        (ids.length ? rowsIn(ENTRY, "paymentMethodId", ids, {keepCard: "N"}) : []).map(row => [row.paymentMethodId, row.orderId])
+        methods.flatMap(method => {
+            const entry = entries.find(row =>
+                ["gatewayCustomerId", "paymentGatewayConfigId"].every(name => row[name] === method[name])
+            )
+            return entry ? [[method.paymentMethodId, entry.orderId]] : []
+        })
     )
 }
 const removedText = "The card the customer gave for this order only was removed. Add a card again"
-const isRemoved = paymentMethodId => {
+// Whether a card is gone: an ended method whose card has a newer one here, as after an edit, is not.
+function isRemoved(paymentMethodId) {
     const method = one(METHOD, {paymentMethodId})
-    return !!method && (!active(method) || !method.gatewayCimId)
+    if (!method || (active(method) && method.gatewayCimId)) return false
+    const {paymentGatewayConfigId, gatewayCustomerId, gatewayCimId} = method
+    return !gatewayCimId || !rows(METHOD, {paymentGatewayConfigId, gatewayCustomerId, gatewayCimId}).some(row => active(row))
 }
 // The order's payments that wait for a card of it that was removed, for its placing: each is said, and not sent. One that the others
 // leave no room for, as when another card took its place, needs none.
@@ -439,7 +466,7 @@ function removedCards(orderId) {
     if (!only.size) return []
     const {exceedsOrder} = ec.resource.script("component://mr-mantle/service/mantle/order/OrderFacts.js")
     const {displayPayments} = ec.resource.script("component://mr-mantle/service/mantle/order/OrderGroups.js")
-    const order = one("mantle.order.OrderHeader", {orderId})
+    const order = one(ORDER, {orderId})
     const payments = displayPayments(orderId)
     const removed = waiting.filter(
         row => only.has(row.paymentMethodId) && isRemoved(row.paymentMethodId) && !exceedsOrder(order, payments, row.paymentId)
@@ -454,73 +481,90 @@ function requireFor(paymentMethodId, orderId) {
         denied("CARD_OF_ONE_ORDER", "The customer gave this card for order " + only.get(paymentMethodId) + " only")
     if (only.size && isRemoved(paymentMethodId)) denied("CARD_REMOVED", removedText)
 }
-// A card of one order whose payments are done, that no payment names a day after it was added, or whose order was not placed in 30
-// days, removed here and at the gateway. One that is not placed keeps it while a payment is authorized with it, or may be at the
-// gateway; a payment only promised with it waits for another card (requireFor, removedCards).
-// Its payment method keeps the gateway's reference until the gateway confirmed it is gone (each gateway's rule after
-// delete#PaymentMethod), and is asked again until then; then the entry's own record there goes, with any card in it that nobody saw.
-// True once all is gone.
+// Whether the cards of a one-order entry are done with: its order is cancelled or rejected; it is paid in full, and no payment of it
+// is promised, authorized or without its gateway's answer; it was completed COMPLETED ago, whatever it still owes; it is not placed
+// NOT_PLACED after the entry, and none of the cards' payments is at the gateway; or no payment names them after UNUSED. A deposit ends
+// nothing, as the rest may be taken with the card.
+function doneWith(entry, paymentMethodIds) {
+    const {orderId} = entry
+    const order = one(ORDER, {orderId})
+    if (!order || ["OrderCancelled", "OrderRejected"].includes(order.statusId)) return true
+    if (order.statusId === "OrderCompleted" && past(order.completedDate ?? order.lastUpdatedStamp, COMPLETED)) return true
+    const atGateway = row =>
+        row.statusId === "PmntAuthorized" || !!gatewaySends().standing(row) || !!gatewaySends().unanswered(row)
+    const uses = rowsIn(PAYMENT, "paymentMethodId", paymentMethodIds).filter(row => !voidPayments.includes(row.statusId))
+    if (unplacedOrders.includes(order.statusId) && past(entry.openedDate, NOT_PLACED) && !uses.some(atGateway)) return true
+    const {paymentTotals} = ec.resource.script("component://mr-mantle/service/mantle/order/OrderFacts.js")
+    const {displayPayments} = ec.resource.script("component://mr-mantle/service/mantle/order/OrderGroups.js")
+    const payments = displayPayments(orderId)
+    const {captured} = paymentTotals(payments)
+    const paid = captured.compare(0) > 0 && captured.compare(order.grandTotal ?? 0) >= 0
+    const open = payments.some(row => ["PmntProposed", "PmntPromised", "PmntAuthorized"].includes(row.statusId))
+    if (paid && !open && !rows(PAYMENT, {orderId}).some(atGateway)) return true
+    return !uses.length && past(entry.finishedDate, UNUSED)
+}
+// The payment methods of a one-order entry's record at the gateway: its cards, and what became of them by an edit.
+const methodsOf = ({paymentGatewayConfigId, gatewayCustomerId}) =>
+    gatewayCustomerId ? rows(METHOD, {paymentGatewayConfigId, gatewayCustomerId}) : []
+// The cards of a one-order entry removed here and at the gateway once they are done with. A payment method keeps the gateway's
+// reference until the gateway confirmed that the card is gone (each gateway's rule after delete#PaymentMethod), and is asked again until
+// then; then the entry's own record there goes, with any card in it that nobody saw. True once all is gone.
 function removeDone(paymentCardEntryId) {
     const entry = locked(paymentCardEntryId)
     if (entry.removedDate) return true
-    const {paymentMethodId} = entry
-    const method = () => one(METHOD, {paymentMethodId})
-    const kept = method()
-    if (kept?.gatewayCimId) {
-        const waiting = rows(PAYMENT, {paymentMethodId}).filter(row => activePayments.includes(row.statusId))
-        const {statusId} = one("mantle.order.OrderHeader", {orderId: entry.orderId}) || {}
-        const authorized = waiting.some(row => row.statusId === "PmntAuthorized")
-        const orderDone = finishedOrders.includes(statusId) && !authorized
-        const neverPlaced =
-            unplacedOrders.includes(statusId) &&
-            past(entry.openedDate, NOT_PLACED) &&
-            !authorized &&
-            !waiting.some(row => gatewaySends().standing(row) || gatewaySends().unanswered(row))
-        if (waiting.length ? !orderDone && !neverPlaced : active(kept) && !past(entry.finishedDate, UNUSED)) return false
-        // delete#PaymentMethod waits for every payment that is not done, which a declined one of such an order never is: the
-        // method is ended before it, and the gateway's rule after it removes the card of an ended method
-        if (waiting.length) call("update#" + METHOD, {paymentMethodId, thruDate: ec.user.nowTimestamp})
-        call("mantle.account.PaymentMethodServices.delete#PaymentMethod", {paymentMethodId})
-    }
-    // the last card of the record takes it along
-    const others = entry.entryLabel
-        ? rows(ENTRY, {paymentGatewayConfigId: entry.paymentGatewayConfigId, entryLabel: entry.entryLabel})
-        : []
-    const cardsLeft = others.some(
-        row => row.paymentCardEntryId !== paymentCardEntryId && one(METHOD, {paymentMethodId: row.paymentMethodId})?.gatewayCimId
+    const {paymentGatewayConfigId, gatewayCustomerId} = entry
+    const kept = methodsOf(entry)
+    if (
+        kept.some(row => row.gatewayCimId && active(row)) &&
+        !doneWith(
+            entry,
+            kept.map(row => row.paymentMethodId)
+        )
     )
-    const gone = !method()?.gatewayCimId && (cardsLeft || removeRecord(configOf(entry.paymentGatewayConfigId), entry))
-    if (!gone) {
-        if (past(entry.finishedDate, 2 * DAY))
+        return false
+    for (const {paymentMethodId, thruDate} of kept.filter(row => row.gatewayCimId)) {
+        const ending = {paymentMethodId, thruDate: thruDate || ec.user.nowTimestamp}
+        // delete#PaymentMethod waits for every payment that is not done, which one of such an order may never be: the method is ended
+        // before it, and the gateway's rule after it removes the card of an ended method
+        call("update#" + METHOD, ending)
+        call("mantle.account.PaymentMethodServices.delete#PaymentMethod", ending)
+    }
+    if (methodsOf(entry).some(row => row.gatewayCimId) || !removeRecord(configOf(paymentGatewayConfigId), entry)) {
+        if (past(entry.finishedDate, COMPLETED))
             ec.logger.error(
-                "The card of payment method " +
-                    paymentMethodId +
-                    " (customer " +
+                "The card of customer " +
                     entry.partyId +
-                    ", card entry " +
+                    " for order " +
+                    entry.orderId +
+                    " (card entry " +
                     paymentCardEntryId +
                     ") is not removed at gateway " +
-                    entry.paymentGatewayConfigId
+                    paymentGatewayConfigId
             )
         return false
     }
     change(entry, {removedDate: ec.user.nowTimestamp})
+    // the entries of the other cards of its record
+    if (gatewayCustomerId)
+        find(ENTRY, {paymentGatewayConfigId, gatewayCustomerId, removedDate: null}).updateAll({removedDate: ec.user.nowTimestamp})
     return true
 }
 
 // ===== the job =====
-// Looked at again after a quarter of the time since it began, most at the most.
-const turn = (row, since, most) => row.lookupDate == null || past(row.lookupDate, Math.min((now() - ms(row[since])) / 4, most))
+// Looked at again after a quarter of the time since it began, at most a day, and a week once the gateway was silent for SILENT.
+const SILENT = 30 * DAY
+const turn = (row, since, most = past(row[since], SILENT) ? 7 * DAY : DAY) =>
+    row.lookupDate == null || past(row.lookupDate, Math.min((now() - ms(row[since])) / 4, most))
 const due = row =>
     row.statusId === OPEN
         ? past(row.expiresDate) || row.closedDate != null
-        : turn(row, "sentDate", DAY) &&
+        : turn(row, "sentDate") &&
           (row.statusId === UNKNOWN ||
               past(row.expiresDate, LATE) ||
               past(row.closedDate, LATE) ||
               (past(row.sentDate, STORING) && labelled(configOf(row.paymentGatewayConfigId) || {})))
-// An entry whose gateway cannot say goes on for GIVE_UP; an administrator reads of it after two days.
-const GIVE_UP = 30 * DAY
+// An entry whose gateway cannot say goes on until it does: an administrator reads of it after two days, and those who handle the
+// organization's payments are told once, after SILENT.
 function settleLate(paymentCardEntryId) {
     const entry = settle(paymentCardEntryId)
     if (!live.includes(entry.statusId)) return entry.statusId === DONE
@@ -535,28 +579,50 @@ function settleLate(paymentCardEntryId) {
                 " has not said whether it keeps a card of it" +
                 (entry.entryLabel ? ", label " + entry.entryLabel : "")
         )
-    if (past(entry.openedDate, GIVE_UP)) ended(entry, "The gateway never said whether it keeps the card")
+    if (past(entry.openedDate, SILENT) && (entry.lookupDate == null || ms(entry.lookupDate) < ms(entry.openedDate) + SILENT))
+        tellFinance(entry)
     return false
 }
-// A card typed in a page whose first card is kept already: looked for once, when the page can save no more. A card of one order needs
-// no look, as its record is removed as a whole.
-const LOOKED_FOR = 7 * DAY
+function tellFinance({paymentCardEntryId, organizationPartyId, paymentGatewayConfigId, partyId, entryLabel}) {
+    if (!organizationPartyId) return
+    const said = L("The gateway has not said for 30 days whether it keeps a new card; look for it there")
+    ec.resource.script("component://mr-mantle/service/mantle/account/Payables.js").execute("notify", {
+        topic: "PaymentFoundLate",
+        permission: ["PAYMENT_VIEW", "PAYMENT_EDIT"],
+        organizationPartyId,
+        recordEntityName: ENTRY,
+        recordId: paymentCardEntryId,
+        message: {
+            organizationPartyId,
+            // it opens the gateway's transactions, as there is no payment
+            unsaved: true,
+            paymentId: "",
+            text:
+                said +
+                ": " +
+                [nameOf(configOf(paymentGatewayConfigId) || {paymentGatewayConfigId}), lib.partyName(partyId), entryLabel]
+                    .filter(Boolean)
+                    .join(" · ")
+        }
+    })
+}
+// A card typed in a page whose first card is kept already: looked for when the page can save no more, until the gateway has said. A card
+// of one order needs no look, as its record is removed as a whole.
 const pagesOver = () =>
     Array.from(
-        find(ENTRY, {statusId: DONE, keepCard: "Y"})
+        find(ENTRY, {statusId: DONE, keepCard: "Y", pageOverDate: null})
             .condition("gatewayCustomerId", "is-not-null", null)
             .condition("expiresDate", "less-than", new Date(now() - PAGE_OVER))
-            .condition("expiresDate", "greater-than", new Date(now() - LOOKED_FOR))
+            .orderBy("lookupDate NULLS FIRST")
             .list()
-    ).filter(
-        row =>
-            !labelled(configOf(row.paymentGatewayConfigId) || {}) &&
-            (row.lookupDate == null || ms(row.lookupDate) < ms(row.expiresDate) + PAGE_OVER)
-    )
+    ).filter(row => turn(row, "expiresDate"))
 function lookOnceMore(paymentCardEntryId) {
     const entry = locked(paymentCardEntryId)
     const config = configOf(entry.paymentGatewayConfigId)
-    return keepCards(config, entry, cardsOf(config, entry).cards) > 0
+    const found = cardsOf(config, entry)
+    const added = keepCards(config, entry, found.cards)
+    if (found.known) change(entry, {pageOverDate: ec.user.nowTimestamp})
+    return added > 0
 }
 // finish#CardEntries: the entries nobody waits for any more, and the cards of one order whose order is done, each in a transaction of
 // its own: {added, removed, failed}. Each row looked at goes to the end, one that failed or still waits too, so every row has its turn.
@@ -595,11 +661,10 @@ function finishAll(p) {
 // The payment method of a card the payer keeps at a gateway by their own agreement (GatewayLib.js submitBrowserToken): work(entryLabel)
 // stores it and answers {paymentMethodId}. Its entry is there before, so when the answer is lost, or the payment method is rolled back
 // with the rest of the payment, the job finds the card at the gateway: by its label, or as one that was not in the customer's record
-// before. A gateway that lists no cards has no entry.
-function payerCard(payment, paymentGatewayConfigId, work) {
+// before (knownReferences, read before the payment was locked). A gateway that lists no cards has no entry.
+function payerCard(payment, paymentGatewayConfigId, knownReferences, work) {
     const config = configOf(paymentGatewayConfigId)
     if (!config.cardFindServiceName) return work(null)
-    const before = labelled(config) ? null : cardsOf(config, {partyId: payment.fromPartyId})
     const at = ec.user.nowTimestamp
     const entry = apart(() => {
         const value = ec.entity.makeValue(ENTRY).setAll({
@@ -616,7 +681,7 @@ function payerCard(payment, paymentGatewayConfigId, work) {
             expiresDate: at,
             sentDate: at,
             closedDate: at,
-            knownReferences: before?.known ? JSON.stringify(before.cards.map(card => card.gatewayCimId)) : null
+            knownReferences
         })
         value.setSequencedIdPrimary()
         if (labelled(config)) value.set("entryLabel", newLabel(value.paymentCardEntryId))
@@ -641,6 +706,14 @@ function payerCard(payment, paymentGatewayConfigId, work) {
         finishedDate: ec.user.nowTimestamp
     })
     return stored
+}
+// The references of the cards a customer has in their own record at a gateway, for payerCard: a JSON list, or null when they were not
+// read in time or have no part in it, as at a gateway with a label for each card.
+function knownReferences(paymentGatewayConfigId, partyId) {
+    const config = configOf(paymentGatewayConfigId)
+    if (!config?.cardFindServiceName || labelled(config)) return null
+    const {known, cards} = cardsOf(config, {partyId}, READ_SECONDS)
+    return known ? JSON.stringify(cards.map(card => card.gatewayCimId)) : null
 }
 // The entries of an organization's customers whose card the gateway may have and has not said, sent before a time: for the list of
 // what its gateways owe an answer about (GatewaySends.js openOf).
@@ -683,6 +756,7 @@ const operations = {page, cameBack, store, status, finishAll, addTestCard}
     ordinary,
     requireFor,
     removedCards,
+    knownReferences: trusted(({paymentGatewayConfigId, partyId}) => knownReferences(paymentGatewayConfigId, partyId)),
     payerCard,
     unanswered,
     execute: (op, p) => {

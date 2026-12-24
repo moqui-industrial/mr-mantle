@@ -264,7 +264,7 @@ along with this software (see the LICENSE.md file). If not, see
         <implements service="mantle.account.PaymentServices.find#EnteredCards"/>
         <actions><script>ec.context.putAll(ec.resource
             .script('component://mr-mantle/service/mantle/ext/account/gateway/AuthorizeNet.js')
-            .execute('findCards', {paymentGatewayConfigId, partyId, entryLabel, gatewayCustomerId}))</script></actions>
+            .execute('findCards', {paymentGatewayConfigId, partyId, entryLabel, gatewayCustomerId, withinSeconds}))</script></actions>
     </service>
     <!-- hemp: mr-mantle:interface/AuthorizeNet -->
     <service verb="remove" noun="EnteredCards" allow-remote="false">
