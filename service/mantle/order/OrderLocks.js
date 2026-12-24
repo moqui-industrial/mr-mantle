@@ -8,9 +8,11 @@
 //   4. order lines (LineUnits.js lock)
 //   5. returns, then their items
 //   6. what moves for a line: shipment sources, reservations, issuances, receipts, lots, stock
-//   7. the organizations whose books it comes to (Party): a posting locks its organization, and so does each finance operation
+//   7. the organizations whose books it comes to (Party): a posting locks its organization, and so does each finance operation.
+//      Also the customer whose credit limit an approval asks (Credit.js), alone and before any organization
 //   8. invoices
 //   9. payments
+//   10. financial accounts, as an invoice or a payment posts to them
 //
 // Several of a kind by their ids. A kind that is not needed is left out, one locked already is locked again at no cost, and a
 // record made in the transaction needs no lock. The organization comes late, as all of its postings and finance operations wait
