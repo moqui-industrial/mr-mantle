@@ -122,6 +122,42 @@ const asksOf = (name, params) => {
     return refused
 }
 
+// its job has no session to ask, so the person who starts it or changes it is asked (recent-auth-job in MoquiConf.xml)
+feature("starting or changing the job that processes a period's pay asks for a recent sign-in, its schedule too; another job of Mantle's does not", {
+    when() {
+        const jobs = { pay: "ProcessTimePeriodPay", other: "expire_SubscriptionAccess" }
+        const asks = Object.fromEntries(Object.entries(jobs).map(([key, jobName]) => [key, UserSecurityChecks.jobAsksRecentAuth(jobName)]))
+        const tried = (minutes, jobName, action) => {
+            login("john.doe")
+            signedInAgo(minutes)
+            ec.message.pushErrors()
+            try {
+                action(jobName)
+                return ec.message.hasError() ? ec.message.getErrorsString() : ""
+            } catch (error) {
+                return String(error.message || error)
+            } finally {
+                ec.message.clearErrors()
+                ec.message.popErrors()
+            }
+        }
+        ec.resource.script("component://mr-mantle/test/ServiceGrants.js").services("ADMIN", ["mantle.humanres.PayrollServices.process#TimePeriodPay"], [])
+        const start = (jobName) => ec.service.job(jobName).parameters({ timePeriodId: "NONE" }).run()
+        const schedule = (jobName) => call("update#moqui.service.job.ServiceJob", { jobName, paused: "Y" })
+        const refused = [start, schedule].map((action) => tried(6, jobs.pay, action))
+        const taken = [tried(6, jobs.other, schedule), tried(1, jobs.pay, schedule)]
+        login("john.doe")
+        ec.artifactExecution.disableAuthz()
+        ec.user.setEffectiveTime(effectiveTime)
+        return { asks, refused, taken }
+    },
+    then({ asks, refused, taken }) {
+        asks.pay === true && asks.other === false
+        refused.every((error) => error.includes("Confirm it is you"))
+        taken == ["", ""]
+    },
+})
+
 feature("processing, approving and paying a period, one employment's pay and its adjustments ask for a recent sign-in; dates and reads do not", {
     when() {
         const asked = [

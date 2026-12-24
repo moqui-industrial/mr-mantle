@@ -641,6 +641,23 @@ feature("above the amount a run's payment goes by the run's approval; one change
     }
 })
 
+// A person's execution that takes longer than their sign-in is recent for: it starts 1.5 seconds before the five minutes are
+// over and waits for the run, which another transaction has for 3 seconds, before it pays anybody.
+function agedExecution(username, parameters) {
+    return parallel(2, (threadNum, args) => {
+        if (threadNum) {
+            sleep(100)
+            return ec.resource.script("component://mr-mantle/test/RecentAuthCalls.js")
+                .as(args.username, 298.5 / 60, "mantle.account.PaymentRunServices.execute#Run", args.parameters)
+        }
+        ec.transaction.runRequireNew(30, "The run was not held", () => {
+            ec.entity.find("mantle.account.payment.PaymentRun").condition("paymentRunId", args.parameters.paymentRunId).forUpdate(true).disableAuthz().one()
+            sleep(3000)
+        })
+        return null
+    }, {username, parameters}, {timeout: 60, transaction: false})[1]
+}
+
 // RecentAuthCalls.js: a person's own calls, with authorization on
 feature("approving a run, executing it and each step of that ask for a recent sign-in; making, sending and reading one do not", {
     when() {
@@ -676,7 +693,7 @@ feature("approving a run, executing it and each step of that ask for a recent si
         const claimed = as(users.treasury, 1, S + "claim#RunExecution", {paymentRunId, operationKey})
         const payStale = as(users.treasury, 6, S + "pay#RunSupplier", {paymentRunId, supplierPartyId: supplierD})
         const unpaid = runItem(paymentRunId, billD).paymentId
-        const executed = as(users.treasury, 1, S + "execute#Run", {paymentRunId, operationKey})
+        const executed = agedExecution(users.treasury, {paymentRunId, operationKey})
         // what is done already is only read
         const again = as(users.treasury, 6, S + "execute#Run", {paymentRunId, operationKey})
         const read = as(users.treasury, 6, S + "get#Run", {paymentRunId})
