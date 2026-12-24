@@ -33,7 +33,6 @@ const approvals = () => ec.resource.script("component://mr-mantle/service/mantle
 const quotes = () => ec.resource.script("component://mr-mantle/service/mantle/order/SalesQuotes.js")
 const edits = () => ec.resource.script("component://mr-mantle/service/mantle/order/SalesOrderEdits.js")
 const approvedOrders = () => ec.resource.script("component://mr-mantle/service/mantle/order/ApprovedOrders.js")
-const orderChanges = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderChanges.js")
 const confirmations = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderConfirmations.js")
 const productPolicy = () => ec.resource.script("component://mr-mantle/service/mantle/product/ProductPolicy.js")
 const notices = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderNotices.js")
@@ -303,12 +302,8 @@ function updateFacility(p) {
     return {orderId, facilityId, orderRevision: revisionOf(one(ORDER, {orderId}))}
 }
 
-// The order under its lock, taken after its shipments and parts as every change of an order takes them (OrderChanges.js
-// lockShipmentsOf): one that waits for another sees what it did, and the two never wait for each other.
-function lockOrder(orderId) {
-    orderChanges().lockShipmentsOf(orderId)
-    return find(ORDER, {orderId}).forUpdate(true).one()
-}
+// The order under its locks (OrderLocks.js): one that waits for another sees what it did.
+const lockOrder = orderId => ec.resource.script("component://mr-mantle/service/mantle/order/OrderLocks.js").order(orderId)
 
 // ===== approve#SalesOrder =====
 // The approval of a placed sales order the caller sees, at the revision they read: SALES_ORDER_APPROVE where the seller's setting

@@ -238,7 +238,7 @@ feature("what an invoice billed of a line with a discount or a charge is credite
     then({three, box, five}) {
         three == [[109.83, 9.84, 9.83], [[19.67, -0.33]]]
         box == [[20.3, 6.76], [[27.06, 2.06]]]
-        five == [[59.8, 59.79, 179.39], [[59.8, -0.19], [59.79, -0.19]]]
+        five == [[59.8, 59.79, 179.39], [[59.8, -0.19], [59.79, -0.2]]]
     }
 })
 

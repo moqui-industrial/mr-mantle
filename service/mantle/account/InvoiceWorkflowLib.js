@@ -256,6 +256,25 @@ function creditsOf(invoiceId) {
     return [...credits.values()].filter(({record}) => record.statusId !== "InvoiceCancelled")
 }
 const creditedTotal = invoiceId => creditsOf(invoiceId).reduce((sum, {amount}) => sum.add(amount), toDecimal(0))
+// Before an invoice is cancelled: a credit of it that stands would be left as the customer's for nothing billed (a supplier's, ours for
+// no bill), so it is cancelled first. One paid out as a refund has given the money back, and the invoice stays with it.
+function requireNoCredit(invoiceId) {
+    const credits = creditsOf(invoiceId).map(({record}) => record.invoiceId).sort()
+    if (!credits.length) return
+    const paid = Array.from(
+        find("mantle.account.payment.Payment", {paymentTypeEnumId: "PtRefund"})
+            .condition("forInvoiceId", "in", credits)
+            .condition("statusId", "in", ["PmntDelivered", "PmntConfirmed"])
+            .orderBy("paymentId")
+            .list()
+    )[0]
+    denied(
+        "INVOICE_CREDITED",
+        paid
+            ? `Credit ${paid.forInvoiceId} of invoice ${invoiceId} was paid out as refund ${paid.paymentId}, so the invoice is not cancelled`
+            : `Invoice ${invoiceId} has a credit that stands; cancel credit ${credits.join(", ")} first`
+    )
+}
 // What the refunds that pay a credit out and are not done yet, except one of them, take of it: their gateway may have paid them.
 const refunding = (invoiceId, exceptPaymentId = null) =>
     Array.from(
@@ -492,6 +511,7 @@ function writeOffTolerated(organizationPartyId, amount, currencyUomId, originalI
     lineTotal,
     creditsOf,
     creditedTotal,
+    requireNoCredit,
     refunding,
     requireRefundLeft,
     creditUnapplied,

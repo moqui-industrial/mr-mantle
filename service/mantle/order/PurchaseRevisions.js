@@ -22,7 +22,6 @@ const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/Enti
 const orders = ec.resource.script("component://mr-mantle/service/mantle/order/PurchaseOrders.js")
 const policy = ec.resource.script("component://mr-mantle/service/mantle/order/PurchasePolicy.js")
 const remainders = ec.resource.script("component://mr-mantle/service/mantle/order/PurchaseRemainders.js")
-const receiving = () => ec.resource.script("component://mr-mantle/service/mantle/shipment/Receiving.js")
 const approvals = () => ec.resource.script("component://mr-mantle/service/mantle/order/PurchaseApprovals.js")
 const documents = () => ec.resource.script("component://mr-mantle/service/mantle/order/PurchaseOrderDocuments.js")
 // P13 review: a line released from a purchase agreement (PurchaseAgreements.js)
@@ -602,16 +601,6 @@ function preview(p) {
 // apply#PurchaseRevision: the reviewed changes, in one transaction with their effects (the module's comment above).
 function apply(p) {
     orders.requirePermission("PURCHASE_ORDER_EDIT")
-    // the open receipts first, as the receive guard locks them (receipt, then order), so a receive in progress finishes first
-    const unlocked = orders.purchaseOrder(p.orderId)
-    const receiptIds = [
-        ...new Set(
-            rows(PART, {orderId: unlocked.orderId})
-                .map(part => receiving().openReceipt(unlocked.orderId, part.orderPartSeqId, null))
-                .filter(Boolean)
-        )
-    ].sort()
-    for (const shipmentId of receiptIds) find("mantle.shipment.Shipment", {shipmentId}).forUpdate(true).one()
     const po = orders.purchaseOrder(p.orderId, true)
     const request = {
         orderId: po.orderId,
@@ -677,8 +666,7 @@ function apply(p) {
 
     // the open receipts to the new remainders (Warehouse's contract, in this transaction)
     let adjustedSources = []
-    // a receipt opened since the receipts were locked is on a line's facts too (read under the order's lock)
-    if (quantityChanged && (receiptIds.length || Object.values(reviewed.facts).some(fact => fact.onReceipt))) {
+    if (quantityChanged && Object.values(reviewed.facts).some(fact => fact.onReceipt)) {
         const adjusted = call("mantle.shipment.WarehouseTaskServices.adjust#ExpectedReceipt", {
             operationKey: "rev-" + po.orderId + "-" + revision,
             orderId: po.orderId,
