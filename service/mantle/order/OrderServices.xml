@@ -3143,6 +3143,14 @@ General Order Placement and eCommerce Usage
                 <entity-create value-field="value"/>
             </iterate>
 
+            <!-- before the lines, whose totals are figured by the caller: a sales representative reads the orders assigned to them -->
+            <if condition="copyPartParty">
+                <entity-find entity-name="mantle.order.OrderPartParty" list="valueList">
+                    <econdition field-name="orderId" from="baseOrderId"/>
+                    <econdition field-name="orderPartSeqId" operator="not-in" from="leftOutParts" ignore-if-empty="true"/></entity-find>
+                <iterate list="valueList" entry="value"><set field="value.orderId" from="orderId"/><entity-create value-field="value"/></iterate>
+            </if>
+
             <entity-find entity-name="moqui.basic.EnumGroupMember" list="productItemTypeEgms" cache="true">
                 <econdition field-name="enumGroupEnumId" value="EngItemsProduct"/></entity-find>
             <set field="productItemTypes" from="Array.from(productItemTypeEgms).map((it) =&gt; it.enumId)"/>
@@ -3185,12 +3193,6 @@ General Order Placement and eCommerce Usage
             </if>
             <if condition="copyNote">
                 <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').copy(baseOrderId, orderId)</script>
-            </if>
-            <if condition="copyPartParty">
-                <entity-find entity-name="mantle.order.OrderPartParty" list="valueList">
-                    <econdition field-name="orderId" from="baseOrderId"/>
-                    <econdition field-name="orderPartSeqId" operator="not-in" from="leftOutParts" ignore-if-empty="true"/></entity-find>
-                <iterate list="valueList" entry="value"><set field="value.orderId" from="orderId"/><entity-create value-field="value"/></iterate>
             </if>
             <if condition="copyTerm">
                 <entity-find entity-name="mantle.order.OrderPartTerm" list="valueList">
