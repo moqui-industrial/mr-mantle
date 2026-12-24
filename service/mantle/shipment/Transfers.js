@@ -55,7 +55,8 @@ function openFacility(userScope, facilityId) {
     return facility
 }
 function productOf(productId) {
-    const product = blank(productId) ? null : one("mantle.product.Product", {productId})
+    // a person names it (create#Transfer)
+    const product = blank(productId) ? null : lib.checkedOne("mantle.product.Product", {productId})
     if (!product) denied("PRODUCT_REQUIRED", "Choose a product")
     if (!stockProductTypes.includes(product.productTypeEnumId))
         denied("NOT_STOCK", "Product " + productId + " is not a stocked product")

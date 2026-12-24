@@ -101,7 +101,7 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <!-- if not specifically configured look for a default account -->
             <if condition="!receiptGlAccountId">
-                <service-call name="mantle.ledger.LedgerServices.get#DefaultGlAccountByType" out-map="creditGlAccountOut"
+                <service-call name="mantle.ledger.LedgerServices.get#DefaultGlAccountByType" disable-authz="true" out-map="creditGlAccountOut"
                         in-map="{glAccountTypeEnumId:receiptGlAccountTypeEnumId, acctgTransTypeEnumId:acctgTransTypeEnumId,
                             organizationPartyId:organizationPartyId, otherPartyId:null,
                             asOfDate:assetReceipt.receivedDate}"/>
@@ -116,7 +116,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- determine assetGlAccountId (debit) -->
             <set field="assetGlAccountId" from="assetTypeGlAccount?.assetGlAccountId"/>
             <if condition="!assetGlAccountId">
-                <service-call name="mantle.ledger.LedgerServices.get#DefaultGlAccountByType" out-map="assetGlAccountOut"
+                <service-call name="mantle.ledger.LedgerServices.get#DefaultGlAccountByType" disable-authz="true" out-map="assetGlAccountOut"
                         in-map="{glAccountTypeEnumId:assetGlAccountTypeEnumId, acctgTransTypeEnumId:acctgTransTypeEnumId,
                             organizationPartyId:organizationPartyId, otherPartyId:null,
                             asOfDate:assetReceipt.receivedDate}"/>
@@ -314,7 +314,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- determine assetGlAccountId (credit) -->
             <set field="assetGlAccountId" from="assetTypeGlAccount?.assetGlAccountId"/>
             <if condition="!assetGlAccountId">
-                <service-call name="mantle.ledger.LedgerServices.get#DefaultGlAccountByType" out-map="assetGlAccountOut"
+                <service-call name="mantle.ledger.LedgerServices.get#DefaultGlAccountByType" disable-authz="true" out-map="assetGlAccountOut"
                         in-map="{glAccountTypeEnumId:assetGlAccountTypeEnumId, acctgTransTypeEnumId:acctgTransTypeEnumId,
                             organizationPartyId:organizationPartyId, otherPartyId:null,
                             asOfDate:assetIssuance.issuedDate}"/>
@@ -339,7 +339,7 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <!-- if not specifically configured look for a default account -->
             <if condition="!issuanceGlAccountId">
-                <service-call name="mantle.ledger.LedgerServices.get#DefaultGlAccountByType" out-map="issuanceGlAccountOut"
+                <service-call name="mantle.ledger.LedgerServices.get#DefaultGlAccountByType" disable-authz="true" out-map="issuanceGlAccountOut"
                         in-map="{glAccountTypeEnumId:issuanceGlAccountTypeEnumId, acctgTransTypeEnumId:acctgTransTypeEnumId,
                             organizationPartyId:organizationPartyId, otherPartyId:null,
                             asOfDate:assetIssuance.issuedDate}"/>
@@ -647,9 +647,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="transactionDate" from="periodInfo.thruTimestampLate"/>
             </if>
 
-            <service-call name="mantle.ledger.LedgerServices.find#PartyAcctgPreference" out-map="papOut"
-                    in-map="{organizationPartyId:organizationPartyId}"/>
-            <set field="partyAcctgPreference" from="papOut.partyAcctgPreference"/>
+            <set field="partyAcctgPreference" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/OrganizationPolicies.js')
+                    .postingPreference(organizationPartyId)"/>
             <!-- if no preference we shouldn't post anything -->
             <if condition="!partyAcctgPreference">
                 <log level="info" message="Not posting Depreciation for Asset [${assetId}], could not find PartyAcctgPreference for Owner Party [${organizationPartyId}]"/>
@@ -664,14 +663,14 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
 
             <!-- get assetTypeGlAccount -->
-            <service-call name="mantle.ledger.AssetAutoPostServices.get#AssetTypeGlAccount" out-map="context"
+            <service-call name="mantle.ledger.AssetAutoPostServices.get#AssetTypeGlAccount" out-map="context" disable-authz="true"
                     in-map="{organizationPartyId:organizationPartyId, assetTypeEnumId:asset.assetTypeEnumId,
                         classEnumId:asset.classEnumId, assetId:asset.assetId, asOfDate:transactionDate}"/>
 
             <!-- determine accDepreciationGlAccountId (credit; GatFaAccumDepreciation) -->
             <set field="accDepreciationGlAccountId" from="assetTypeGlAccount?.accDepreciationGlAccountId"/>
             <if condition="!accDepreciationGlAccountId">
-                <service-call name="mantle.ledger.LedgerServices.get#DefaultGlAccountByType" out-map="accDepreciationGlAccountOut"
+                <service-call name="mantle.ledger.LedgerServices.get#DefaultGlAccountByType" disable-authz="true" out-map="accDepreciationGlAccountOut"
                         in-map="{glAccountTypeEnumId:'GatFaAccumDepreciation', acctgTransTypeEnumId:acctgTransTypeEnumId,
                             organizationPartyId:organizationPartyId, otherPartyId:null, asOfDate:transactionDate}"/>
                 <set field="accDepreciationGlAccountId" from="accDepreciationGlAccountOut.glAccountId"/>
@@ -685,7 +684,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- determine depreciationGlAccountId (debit; GatFaDepreciation) -->
             <set field="depreciationGlAccountId" from="assetTypeGlAccount?.depreciationGlAccountId"/>
             <if condition="!depreciationGlAccountId">
-                <service-call name="mantle.ledger.LedgerServices.get#DefaultGlAccountByType" out-map="depreciationGlAccountOut"
+                <service-call name="mantle.ledger.LedgerServices.get#DefaultGlAccountByType" disable-authz="true" out-map="depreciationGlAccountOut"
                         in-map="{glAccountTypeEnumId:'GatFaDepreciation', acctgTransTypeEnumId:acctgTransTypeEnumId,
                             organizationPartyId:organizationPartyId, otherPartyId:null, asOfDate:transactionDate}"/>
                 <set field="depreciationGlAccountId" from="depreciationGlAccountOut.glAccountId"/>
@@ -926,7 +925,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="varianceGlAccountId"
                         from="isFound ? assetTypeGlAccount?.foundGlAccountId : assetTypeGlAccount?.shrinkageGlAccountId"/></if>
             <if condition="!varianceGlAccountId">
-                <service-call name="mantle.ledger.LedgerServices.get#DefaultGlAccountByType" out-map="creditGlAccountOut"
+                <service-call name="mantle.ledger.LedgerServices.get#DefaultGlAccountByType" disable-authz="true" out-map="creditGlAccountOut"
                         in-map="{glAccountTypeEnumId:varianceGlAccountTypeEnumId, acctgTransTypeEnumId:acctgTransTypeEnumId,
                             organizationPartyId:organizationPartyId, otherPartyId:null, asOfDate:transactionDate}"/>
                 <set field="varianceGlAccountId" from="creditGlAccountOut.glAccountId"/>
@@ -940,7 +939,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- determine assetGlAccountId (debit) -->
             <set field="assetGlAccountId" from="assetTypeGlAccount?.assetGlAccountId"/>
             <if condition="!assetGlAccountId">
-                <service-call name="mantle.ledger.LedgerServices.get#DefaultGlAccountByType" out-map="assetGlAccountOut"
+                <service-call name="mantle.ledger.LedgerServices.get#DefaultGlAccountByType" disable-authz="true" out-map="assetGlAccountOut"
                         in-map="{glAccountTypeEnumId:assetGlAccountTypeEnumId, acctgTransTypeEnumId:acctgTransTypeEnumId,
                             organizationPartyId:organizationPartyId, otherPartyId:null, asOfDate:transactionDate}"/>
                 <set field="assetGlAccountId" from="assetGlAccountOut.glAccountId"/>

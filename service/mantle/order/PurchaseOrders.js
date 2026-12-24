@@ -276,7 +276,7 @@ function storeItem(p) {
         return {orderId: po.orderId, orderItemSeqId: item.orderItemSeqId}
     }
     const productId = text(p.productId)
-    if (!productId || !one("mantle.product.Product", {productId})) denied("PRODUCT_REQUIRED", "Choose a product")
+    if (!productId || !lib.checkedOne("mantle.product.Product", {productId})) denied("PRODUCT_REQUIRED", "Choose a product")
     const quantity = decimal(blank(p.quantity) ? 1 : p.quantity, "quantity", false)
     const usable = call("mantle.product.ProductServices.check#ProductUsable", {
         productId,

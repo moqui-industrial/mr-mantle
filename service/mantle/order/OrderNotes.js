@@ -243,6 +243,17 @@ function requireOwnSide(p) {
     if (!scopes.owns(scopes.scope("SALES"), text(p.vendorPartyId)) && !scopes.owns(scopes.scope("PURCHASING"), text(p.customerPartyId)))
         denied("ORGANIZATION_DENIED", "Choose an organization you work for as the seller or the buyer")
 }
+// Where a person's new part ships from or is received: as update#OrderPart takes it, a facility of the user's organizations, or
+// what is there already: that of another part of the order, or one its store ships from, a store the user finds.
+function requireFacility(p, parts) {
+    const facilityId = text(p.facilityId)
+    if (!facilityId || ownFacility(facilityId) || parts.some(part => part.facilityId === facilityId)) return
+    const productStoreId = parts.length ? one(ORDER, {orderId: p.orderId})?.productStoreId : text(p.productStoreId)
+    const store = productStoreId ? lib.checkedOne("mantle.product.store.ProductStore", {productStoreId}) : null
+    const ofStore = () => rows("mantle.product.store.ProductStoreFacility", {productStoreId, facilityId}).some(row => lib.active(row))
+    if (!store || (store.inventoryFacilityId !== facilityId && !ofStore()))
+        denied("FACILITY_UNAVAILABLE", "Facility " + facilityId + " is not available")
+}
 // A person's new part (create#OrderPart, and a new order's first: create#Order): the order's other parts in the user's
 // organizations with the edit permission of their direction, and the new part's own direction's; the address and phone
 // given are of its customer, a party the user reads, or of its facility, one of the user's, or those another part of the
@@ -253,6 +264,7 @@ function requirePersonPart(p) {
     if (parts.length) inScope(p.orderId, null, true)
     else requireOwnSide(p)
     orderBatch().requireEdit(p.orderId, [p])
+    requireFacility(p, parts)
     if (blank(p.postalContactMechId) && blank(p.telecomContactMechId)) return
     if (!blank(p.customerPartyId)) partyNotes().readable(p.customerPartyId)
     const part = {

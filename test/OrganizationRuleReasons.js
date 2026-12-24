@@ -163,5 +163,9 @@
         "mantle.order.OrderFindView", "mantle.order.OrderItemSalesSummary",
         "mantle.order.OrderPartFindView", "mantle.shipment.ShipmentPackageSummary",
         "mantle.work.effort.WorkItemFindView", "mantle.work.effort.WorkItemTotalsView"
-    ]
+    ],
+    // the views that find nothing for a user under the filters; read by ClosedViews.spec.js
+    closed: {
+        "OrderFinds.js alone reads it, past the filters, with its callers' own scope": ["mantle.order.OrderFindView"]
+    }
 })

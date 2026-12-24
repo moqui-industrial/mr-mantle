@@ -330,6 +330,39 @@ feature("with several captures each late one is recorded at its own amount, and 
         last.asked === 2
     }
 })
+feature("whoever ships for the second seller, and does not find the first one's payment, has its capture looked up", {
+    when() {
+        const {run, answer, money, docs, paymentId} = late("multiple_ship", "alwaysApprove")
+        run(0)
+        const userId = helper().user(other, "SHIPPER", ["SHIPMENT_PACK", "SHIPMENT_SHIP"])
+        const grants = ec.resource.script("component://mr-mantle/test/ServiceGrants.js")
+        const settle = "mantle.account.PaymentServices.apply#OrderPaymentsToInvoice"
+        ec.transaction.runRequireNew(null, "The shipper's grant was not made", () => grants.services(userId, [settle]))
+        // beneath the service that settles the invoice of what was shipped, which has checked the shipment (GroupPayment.js)
+        const capture = () => {
+            try {
+                return grants.granted(userId, () => {
+                    ec.artifactExecution.push(settle, "AT_SERVICE", "AUTHZA_ALL", true)
+                    try {
+                        return ec.transaction.runUseOrBegin(null, "Capture for the shipment", () => captures().captureGroup({...docs[1], paymentId}))
+                    } finally {
+                        ec.artifactExecution.pop()
+                    }
+                })
+            } finally {
+                login("john.doe")
+                ec.artifactExecution.disableAuthz()
+            }
+        }
+        answer("alwaysUnknown")
+        const lost = {...capture(), ...money()}
+        return {lost, found: {...capture(), ...money()}}
+    },
+    then({lost, found}) {
+        lost.held && lost.charges === "60" && lost.asked === 2
+        !found.held && found.charges === "40,60" && found.asked === 2 && found.cash === "40,60"
+    }
+})
 feature("a capture with no answer is looked up before another amount is asked for", {
     when() {
         const results = ["alwaysApprove", "notFound"].map(details => {
