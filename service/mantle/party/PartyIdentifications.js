@@ -9,6 +9,7 @@
 // lists of a party's identifications have their services' rules (CustomerFinance.js, Employees.js). CC0 plus patent grant.
 const {has} = ec.resource.script("component://mr-mantle/service/mantle/Access.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const {denied} = lib
 const ENTITY = "mantle.party.PartyIdentification"
 const OPEN = ["PtidGln", "PtidDuns", "PtidDuns4", "PtidCust", "PtidVend"]
 const READERS = [
@@ -58,4 +59,10 @@ function current(partyId, partyIdTypeEnumId) {
     const rows = Array.from(ec.entity.find(ENTITY).disableAuthz().condition({partyId, partyIdTypeEnumId}).useCache(false).list())
     return rows.sort(compare)[0] || null
 }
-;({current, ordered, compare, readable, filterMap})
+// What is decided by whether a party has a number, such as an employee's wage form, asks this first: current answers null for
+// no number and for one that is not the user's to read.
+function requireReader() {
+    if (!ec.artifactExecution.authzDisabled() && !readsAll())
+        denied("PERMISSION_DENIED", "Reading tax numbers needs one of " + READERS.join(", "))
+}
+;({current, requireReader, ordered, compare, readable, filterMap})

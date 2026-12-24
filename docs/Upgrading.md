@@ -95,6 +95,8 @@ but who has it. Before, a find of these records by itself was not limited. What 
   `TAX_STATEMENT_EDIT`, `PAYROLL_VIEW`, `PAYROLL_EDIT`, `PEOPLE_HR_VIEW` or `PEOPLE_HR_EDIT`.
 - Orders brought in in bulk with a customer's number match a customer the user finds; for a number only another organization's customer has
   they make a new customer.
+- `create#PeriodWageAndTaxRecords`, which chooses each employee's wage form by whether they have a tax number, needs one of the same
+  permissions.
 
 A document keeps the name and address of its party (orders, shipments, invoices, facilities, transactions, comments), whichever
 organization has the party. `PartyRole` and `PartyRelationship` have no filter: whose a record is gets decided by them.
