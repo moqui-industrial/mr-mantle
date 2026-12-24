@@ -4,6 +4,7 @@ const WORK = "mantle.work.effort.WorkEffort"
 const REQUEST = "mantle.request.Request"
 const REQUIREMENT = "mantle.request.requirement.Requirement"
 const ADOPT_EVENT = "adoptRegistrationEvent"
+const TASK_ORGANIZATION = "WorkTaskOrganization"
 const internal = id =>
     id && id !== "_NA_" && one("mantle.party.PartyRole", {partyId: id, roleTypeId: "OrgInternal"}) ? id : null
 function facilityOwner(facilityId) {
@@ -78,13 +79,14 @@ function requirement(row, original) {
     assign(row, original, REQUIREMENT, "requirementId", facility)
 }
 // What a new work effort of no parent takes its organization from (work below): its owner, when an internal organization;
-// its facility's (FacilityScope.facilityOrganization), for a maintenance task, a production run or a task with no owner
+// its facility's (FacilityScope.facilityOrganization), for a maintenance task, a production run, or a task or a shipment load
+// with no owner
 function workSources(row) {
     const owner = internal(row.ownerPartyId)
     const facility =
         row.purposeEnumId === "WepMaintenance" ||
         row.purposeEnumId === "WepProductionRun" ||
-        (!row.ownerPartyId && row.workEffortTypeEnumId === "WetTask")
+        (!row.ownerPartyId && (row.workEffortTypeEnumId === "WetTask" || /^WepShipment/.test(row.purposeEnumId || "")))
             ? facilityOwner(row.facilityId)
             : null
     return {owner, facility}
@@ -122,6 +124,14 @@ function work(row, original) {
         return
     }
     const {owner, facility} = workSources(row)
+    // a task made for a record of an organization, by the service that has checked it (WorkAccess.js forOrganization), once
+    const shared = ec.context.sharedMap
+    if (!owner && !facility && !row.organizationPartyId && row.workEffortTypeEnumId === "WetTask" && shared[TASK_ORGANIZATION]) {
+        const record = internal(shared[TASK_ORGANIZATION])
+        shared[TASK_ORGANIZATION] = null
+        assign(row, original, WORK, "workEffortId", record)
+        return
+    }
     if (!owner && !facility && ["WetEvent", "WetTask"].includes(row.workEffortTypeEnumId) && row.organizationPartyId) refused()
     assign(row, original, WORK, "workEffortId", owner, facility)
 }
@@ -169,5 +179,15 @@ function inherit(row, original, parent, key) {
     if (row.organizationPartyId && row.organizationPartyId !== owner) refused()
     if (owner) row.organizationPartyId = owner
 }
+// A person's week is the organization's they worked for in it (ProjectPeople.weekOrganization): set as it is made, or later on
+// one that has none (TimesheetServices.fill#TimesheetOrganizations), and then it stays.
+function timesheet(row, original) {
+    if (original && row.organizationPartyId === original.organizationPartyId) return
+    if (original?.organizationPartyId) refused()
+    const people = ec.resource.script("component://mr-mantle/service/mantle/work/ProjectPeople.js")
+    const organizationPartyId = row.partyId ? people.weekOrganization(row.partyId, row.fromDate, row.thruDate) : null
+    if (row.organizationPartyId && row.organizationPartyId !== organizationPartyId) refused()
+    row.organizationPartyId = organizationPartyId
+}
 
-;({request, orderChange, requirement, work, newWorkOrganization, registration, inherit, internal, checkRequestOwner})
+;({request, orderChange, requirement, work, newWorkOrganization, registration, inherit, internal, checkRequestOwner, timesheet})

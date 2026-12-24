@@ -270,26 +270,28 @@ function orgsOf(partyId) {
         : []
 }
 const projects = ec.resource.script("component://mr-mantle/service/mantle/work/ProjectScope.js")
-/* the projects rule for a work item of no project, by its organization (organizationPartyId) else its owner: every
- * organization's (allOrganizations), or PROJECT_MANAGE (never a client contact) when that is one of the user's organizations,
- * or none (get#TaskAccess's rule) */
-function managesUnprojected(ownerPartyId, organizationPartyId) {
+/* one who manages projects: false for no such user, true for one of every organization, else their organizations (a list) */
+function managedOrganizations() {
     if (ec.user.hasPermission("PROJECT_CLIENT")) return false
     const user = projects.scope()
-    if (user.all) return true
-    if (!user.admin && !ec.user.hasPermission("PROJECT_MANAGE")) return false
-    const owner =
-        !organizationPartyId && ownerPartyId
-            ? ec.entity.find("mantle.party.Party").condition("partyId", String(ownerPartyId)).disableAuthz().one()
-            : null
-    const taskOrgs = organizationPartyId
-        ? [String(organizationPartyId)]
-        : !owner
-          ? []
-          : owner.partyTypeEnumId === "PtyOrganization"
-            ? [owner.partyId]
-            : orgsOf(owner.partyId)
-    return !taskOrgs.length || taskOrgs.some(id => user.orgIds.includes(id))
+    return user.all || ((user.admin || ec.user.hasPermission("PROJECT_MANAGE")) && user.orgIds)
+}
+const managesProjects = () => !!managedOrganizations()
+/* the projects rule for a work item of no project, by its organization (get#TaskAccess's rule): one who manages projects, when it
+ * is of one of their organizations. Work of no organization is its own people's: only an administrator of every organization
+ * manages it besides, as the filters find it. */
+function managesUnprojected(organizationPartyId) {
+    const managed = managedOrganizations()
+    return managed === true || (!!managed && !!organizationPartyId && managed.includes(String(organizationPartyId)))
+}
+/* whether one who manages projects may make a task of no project for its owner (ownerPartyId, or none): an organization of theirs
+ * or a person who works for one, or for none. The task is its owner's then (managesUnprojected). */
+function makesTaskFor(ownerPartyId) {
+    const managed = managedOrganizations()
+    if (managed === true || !managed || !ownerPartyId) return !!managed
+    const owner = ec.entity.find("mantle.party.Party").condition("partyId", String(ownerPartyId)).disableAuthz().one()
+    const organizations = !owner ? [] : owner.partyTypeEnumId === "PtyOrganization" ? [owner.partyId] : orgsOf(owner.partyId)
+    return !organizations.length || organizations.some(id => managed.includes(id))
 }
 /* the organization a new task is in, as OrganizationScope.js assigns it (newWorkOrganization: the one named, else its owner
  * when an internal organization, else its facility's for a maintenance task, a production run or a task with no owner); a
@@ -305,7 +307,7 @@ function taskOrganization(p) {
  * false is answered. A task in an organization (taskOrganization) only of one of the user's organizations, but for
  * allOrganizations.
  * In a project, one who works in it (requireTaskProject); of no project, a personal task (the user its owner or its
- * assignee), or ADMIN or PROJECT_MANAGE in its organization (managesUnprojected); under a parent, a task the user may
+ * assignee), or ADMIN or PROJECT_MANAGE in its or its owner's organization (makesTaskFor); under a parent, a task the user may
  * change (get#TaskAccess, the projects or the Commons rule); for a request (requestId), one they see and change
  * (requireRequest). */
 function requireCreate(p) {
@@ -329,7 +331,7 @@ function requireCreate(p) {
     const self = me()
     if (
         (!!self && (p.ownerPartyId === self || p.assignToPartyId === self)) ||
-        managesUnprojected(p.ownerPartyId, p.organizationPartyId)
+        (organization ? managesUnprojected(organization) : makesTaskFor(p.ownerPartyId))
     )
         return true
     return refuse("A task of no project is made by its owner or assignee, or by one who manages projects")
@@ -348,6 +350,28 @@ function making(fields, action) {
     } finally {
         context[MAKING] = before
     }
+}
+/* Runs a service's call of create#Task or create#SimpleTask for a record of an organization (a deal, a subscription, a customer's
+ * account), which the caller has checked: a task of no project is then the organization's, beside its own people's
+ * (OrganizationScope.js work). */
+const TASK_ORGANIZATION = "WorkTaskOrganization"
+function forOrganization(organizationPartyId, action) {
+    const context = ec.context.sharedMap
+    const before = context[TASK_ORGANIZATION]
+    context[TASK_ORGANIZATION] = organizationPartyId || null
+    try {
+        return action()
+    } finally {
+        context[TASK_ORGANIZATION] = before
+    }
+}
+/* The row create#Task and create#SimpleTask make: for a request (requestId) which requireCreate has answered for, a task of no
+ * project is of the request's organization. A confidential case has none. */
+function createTask(parameters) {
+    const fields = Object.assign({}, parameters, {workEffortTypeEnumId: "WetTask"})
+    if (!parameters.requestId) return create(fields)
+    const request = ec.entity.find("mantle.request.Request").condition("requestId", String(parameters.requestId)).disableAuthz().one()
+    return forOrganization(request?.organizationPartyId, () => create(fields))
 }
 /* The row create#Task, create#SimpleTask and create#Event make, within the user's filters but for the one named by making, once,
  * and a person's task of no project, which requireCreate has answered for by what the row does not say (its assignee, its
@@ -643,7 +667,7 @@ function seenByUser(workEffortIds) {
         return (
             row.visibilityEnumId === "WevAllUsers" ||
             [row, roots.get(row.rootWorkEffortId)].some(one => ofTheirs(one, theirs)) ||
-            managesUnprojected(row.ownerPartyId, row.organizationPartyId)
+            managesUnprojected(row.organizationPartyId)
         )
     }
     return new Set(rows.filter(sees).map(row => row.workEffortId))
@@ -780,7 +804,9 @@ function requireCopy(workEffortId, p) {
     systemCall,
     requireCreate,
     making,
+    forOrganization,
     create,
+    createTask,
     requirePartyAdd,
     requireParty,
     requireProjectParty,
@@ -789,6 +815,7 @@ function requireCopy(workEffortId, p) {
     requireEventCreate,
     requireCopy,
     managesUnprojected,
+    managesProjects,
     requireRunCreate,
     copiedItems,
     createCopy,

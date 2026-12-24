@@ -1260,13 +1260,15 @@ along with this software (see the LICENSE.md file). If not, see
                 const link = ec.entity.find('mantle.work.calendar.CalendarWorkEffort').condition('calendarId', calendarId)
                         .condition('workEffortId', row.workEffortId).one()
                 if (link != null) link.delete()
+                // out of the calendar the event is not one the user finds, so its rows are ended past their filters
                 // An omitted override leaves the generated occurrence in its place. Free its slot if the
                 // override belongs to this calendar alone, so the feed may supply it again on a later read.
                 const instance = linkOf.get(row.workEffortId)
                 if (instance && !ec.entity.find('mantle.work.calendar.CalendarWorkEffort').condition('workEffortId', row.workEffortId).count())
-                    instance.delete()
-                const event = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', row.workEffortId).one()
-                if (event != null && event.statusId !== 'WeCancelled') { event.set('statusId', 'WeCancelled'); event.update() }
+                    ec.service.sync().name('delete#mantle.work.effort.WorkEffortRecurrenceInstance').parameters({workEffortId: row.workEffortId}).disableAuthz().call()
+                const event = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', row.workEffortId).disableAuthz().one()
+                if (event != null && event.statusId !== 'WeCancelled') ec.service.sync().name('update#mantle.work.effort.WorkEffort')
+                        .parameters({workEffortId: event.workEffortId, statusId: 'WeCancelled'}).disableAuthz().call()
                 removedCount++
             }
         ]]></script></actions>

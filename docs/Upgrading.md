@@ -629,3 +629,25 @@ project's items (`service/mantle/work/WorkLabels.js`). Anyone else makes labels 
 `get#FullCalendarData` of EventServices and TaskServices fills two places in `titleGString` and `urlGString`,
 `${workEffort.workEffortName}` and `${workEffort.workEffortId}`, each with the other one or a quoted text after `||` for when it is
 empty. A caller that gave another expression there puts its titles together from the answer instead.
+
+## Weeks and tasks name their organization (December 2026)
+
+`Timesheet` has a new field, `organizationPartyId`, which the table check adds: the organization the person works for, set when
+the week is made. The daily job `fill_TimesheetOrganizations` (`data/15-seed-initial/ServicesAndJobs.xml`; it runs
+`mantle.work.TimesheetServices.fill#TimesheetOrganizations`) gives weeks made before theirs, so load that file, or run the
+service once. A contractor of no organization has weeks without one.
+
+A task of no project that is made for a request, an order, a sales opportunity or a collection case takes the record's organization,
+and an article's task its case's or its owner's, never for an HR case. When the record has none, the task has none.
+Tasks made before stay as they are.
+
+What some people notice:
+
+- Work of no project and no organization, such as a colleague's own task, is changed by its owner, its people and administrators who
+  are not limited to an organization. A project manager who used to change it by `PROJECT_MANAGE` is put on the task instead, or
+  the task is given a project or an organization.
+- A request's or an opportunity's task that has an organization does not move into another organization's project.
+- A calendar shows the bookings of another organization's rooms and equipment as busy times, without their title and people.
+- `store#TimeEntryWorkEffort` (REST too) asks a person's call for the right to change the work, or for new work to make it; the
+  organizer of new work is the user when none is given.
+- `delete#TimeEntry` of an entry the user may not change answers an error; before it did nothing.

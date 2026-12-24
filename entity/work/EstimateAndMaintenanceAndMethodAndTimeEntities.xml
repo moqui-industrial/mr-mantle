@@ -660,6 +660,9 @@ along with this software (see the LICENSE.md file). If not, see
     <entity entity-name="Timesheet" package="mantle.work.time" cache="never">
         <field name="timesheetId" type="id" is-pk="true"/>
         <field name="partyId" type="id"/>
+        <field name="organizationPartyId" type="id"><description>The internal organization the person worked for in the week, set as
+            the week is made (mantle.work.TimesheetServices.fill#TimesheetOrganizations for one made before it was known); none for
+            a person who worked for none, such as a contractor</description></field>
         <field name="clientPartyId" type="id"/>
         <field name="fromDate" type="date-time"/>
         <field name="thruDate" type="date-time"/>
@@ -667,6 +670,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="statusId" type="id" enable-audit-log="true"/>
         <field name="comments" type="text-medium"/>
         <relationship type="one" related="mantle.party.Party"/>
+        <relationship type="one" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId"/></relationship>
         <relationship type="one" title="Client" related="mantle.party.Party">
             <key-map field-name="clientPartyId"/></relationship>
         <relationship type="one" title="Timesheet" related="moqui.basic.StatusItem"/>

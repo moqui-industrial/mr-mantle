@@ -806,13 +806,16 @@ function addSubscriptionFollowUp(p) {
     const assignee = text(p.assignToPartyId) || userScope.partyId
     if (!assignee || !salesSettings().worksFor(assignee, row.organizationPartyId))
         denied("OWNER_INVALID", "The follow-up goes to a person who works for the organization")
-    const workEffortId = call("mantle.work.TaskServices.create#SimpleTask", {
-        workEffortName,
-        description: text(p.description),
-        estimatedCompletionDate:
-            dateOf(p.estimatedCompletionDate, "The due date") == null ? null : new Date(ms(p.estimatedCompletionDate)),
-        assignToPartyId: assignee
-    }).workEffortId
+    const {forOrganization} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkAccess.js")
+    const {workEffortId} = forOrganization(row.organizationPartyId, () =>
+        call("mantle.work.TaskServices.create#SimpleTask", {
+            workEffortName,
+            description: text(p.description),
+            estimatedCompletionDate:
+                dateOf(p.estimatedCompletionDate, "The due date") == null ? null : new Date(ms(p.estimatedCompletionDate)),
+            assignToPartyId: assignee
+        })
+    )
     if (row.customerPartyId)
         call("mantle.work.WorkEffortServices.link#WorkEffortRecord", {
             workEffortId,

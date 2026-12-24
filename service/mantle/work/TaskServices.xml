@@ -21,7 +21,7 @@ along with this software (see the LICENSE.md file). If not, see
             Whether the current user may see and change a task: found (a WetTask), visible (get#RecordLinkInfo with
             checkOnly), the user's current roles on it (not declined or unassigned), isOwner, isAssignee, isWatcher (the Watcher
             role or a RecordFollower row) and canUpdate (owner or assignee; with app projects, of a task of no project also ADMIN, and a
-            holder of PROJECT_MANAGE when the task is of one of the user's organizations or of none; never in a closed project or for a production run's operation, F38, which is not found in Projects; a maintenance work order and its steps are not
+            holder of PROJECT_MANAGE when the task is of one of the user's organizations; one of no organization is its own people's; never in a closed project or for a production run's operation, F38, which is not found in Projects; a maintenance work order and its steps are not
             found at all, MANAGED_WORK naming the work order to open in Maintenance, impl-maintenance P3). need: check answers without an error, view adds
             "not available" when it is not found or not visible, update adds an error also when the user may not change it.</description>
         <in-parameters>
@@ -140,12 +140,12 @@ along with this software (see the LICENSE.md file). If not, see
             canUpdate = isOwner || isAssignee
             // a task of no project, by the projects rule (Mantle's own checks, WorkAccess.js, and Marble): projects administrator access
             // (ADMIN's by seed), and a holder of
-            // PROJECT_MANAGE (never a client contact) when the task is of one of the user's organizations (its owner, an
-            // organization or a person of one) or of none, change it too (an app's full group, mr-marble plan/impl-projects.md);
+            // PROJECT_MANAGE (never a client contact) when the task is of one of the user's organizations, change it too (an app's
+            // full group, mr-marble plan/impl-projects.md); one of no organization is its own people's;
             // the commons rule (a person's own tasks, IronStone Commons) stays the owner's and the assignees'
             if (app === 'projects' && !row.rootWorkEffortId && !canUpdate && ec.user.userId && !ec.user.hasPermission('PROJECT_CLIENT')) {
                 canUpdate = ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js')
-                        .managesUnprojected(row.ownerPartyId, row.organizationPartyId)
+                        .managesUnprojected(row.organizationPartyId)
             }
             if (app === 'projects' && row.rootWorkEffortId) {
                 if (!projectInfo) projectInfo = ec.service.sync().name('mantle.work.ProjectServices.get#VisibleProjectInfo').call() || {}
@@ -321,7 +321,8 @@ along with this software (see the LICENSE.md file). If not, see
             through another Mantle service), by either rule (WorkAccess.js requireCreate): the projects rule (in a project one
             who works in it; of no project ADMIN or PROJECT_MANAGE in its owner's organization) or BOSS Commons' (a task the
             user owns or is assigned, outside a project); in a project one who works in it, under a parent one who may change
-            the parent. A request it is for (requestId) is one the user sees (WorkAccess.js requireRequest).</description>
+            the parent. A request it is for (requestId) is one the user sees (WorkAccess.js requireRequest), and a task of no
+            project and no organization of its own is then of the request's organization; else it is its own people's.</description>
         <in-parameters>
             <auto-parameters entity-name="mantle.work.effort.WorkEffort" include="nonpk"/>
             <parameter name="description" allow-html="any"><description>Markdown, so it may have a &lt;: what shows it escapes or
@@ -382,16 +383,16 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="workEffortId" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkNumbers.js').next(rootWorkEffortId)"/>
             </else-if></if>
             <set field="workEffortId" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js')
-                    .create(Object.assign({}, context, {workEffortTypeEnumId:'WetTask'}))?.workEffortId"/>
+                    .createTask(context)?.workEffortId"/>
             <if condition="ec.message.hasError()"><return/></if>
             <if condition="assignToPartyId">
-                <service-call name="create#mantle.work.effort.WorkEffortParty" in-map="{workEffortId:workEffortId, partyId:assignToPartyId,
+                <service-call name="create#mantle.work.effort.WorkEffortParty" disable-authz="true" in-map="{workEffortId:workEffortId, partyId:assignToPartyId,
                         roleTypeId:assignRoleTypeId, fromDate:ec.user.nowTimestamp, statusId:assignStatusId}"/>
             </if>
             <if condition="milestoneWorkEffortId"><service-call name="mantle.work.TaskServices.set#TaskMilestone" in-map="context"/></if>
-            <if condition="requestId"><service-call name="create#mantle.request.RequestWorkEffort"
+            <if condition="requestId"><service-call name="create#mantle.request.RequestWorkEffort" disable-authz="true"
                     in-map="{workEffortId:workEffortId, requestId:requestId}"/></if>
-            <if condition="assetId"><service-call name="create#mantle.work.effort.WorkEffortAssetAssign"
+            <if condition="assetId"><service-call name="create#mantle.work.effort.WorkEffortAssetAssign" disable-authz="true"
                     in-map="{workEffortId:workEffortId, assetId:assetId, fromDate:ec.user.nowTimestamp, statusId:'WeaaAssigned'}"/></if>
             <if condition="createOperation"><script>ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
                 .complete(createOperation, 'mantle.work.effort.WorkEffort', workEffortId, {workEffortId:workEffortId})</script></if>
@@ -434,13 +435,14 @@ along with this software (see the LICENSE.md file). If not, see
                     <return error="true" message="PARENT_NOT_TASK: ${parentWorkEffortId} is not a task, so no task goes under it"/></if>
             </if>
             <set field="workEffortId" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js')
-                    .create(Object.assign({}, context, {workEffortTypeEnumId:'WetTask'}))?.workEffortId"/>
+                    .createTask(context)?.workEffortId"/>
             <if condition="ec.message.hasError()"><return/></if>
             <if condition="assignToPartyId">
-                <service-call name="create#mantle.work.effort.WorkEffortParty" in-map="{workEffortId:workEffortId, partyId:assignToPartyId,
+                <service-call name="create#mantle.work.effort.WorkEffortParty" disable-authz="true" in-map="{workEffortId:workEffortId, partyId:assignToPartyId,
                         roleTypeId:assignRoleTypeId, fromDate:ec.user.nowTimestamp, statusId:assignStatusId}"/>
             </if>
-            <if condition="requestId"><service-call name="create#mantle.request.RequestWorkEffort" in-map="{workEffortId:workEffortId, requestId:requestId}"/></if>
+            <if condition="requestId"><service-call name="create#mantle.request.RequestWorkEffort" disable-authz="true"
+                    in-map="{workEffortId:workEffortId, requestId:requestId}"/></if>
         </actions>
     </service>
     <service verb="update" noun="Task">

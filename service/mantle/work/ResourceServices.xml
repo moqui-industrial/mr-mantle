@@ -185,8 +185,9 @@ capacityList = []
                     try {
                         const cf = ec.entity.conditionFactory
                         const hasAvailable = ec.entity.find('mantle.work.effort.WorkEffortAndParty').condition('workEffortTypeEnumId', 'WetAvailable')
-                                .condition('partyId', person).condition(cf.makeConditionDate('fromDate', 'thruDate', null)).count() > 0
-                                || ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortTypeEnumId', 'WetAvailable').condition('ownerPartyId', person).count() > 0
+                                .condition('partyId', person).condition(cf.makeConditionDate('fromDate', 'thruDate', null)).disableAuthz().count() > 0
+                                || ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortTypeEnumId', 'WetAvailable').condition('ownerPartyId', person)
+                                    .disableAuthz().count() > 0
                         if (hasAvailable) {
                             const hours = days.map(() => 0)
                             for (const event of calendar(person, 'WetAvailable')) {

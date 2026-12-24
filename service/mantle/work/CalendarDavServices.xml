@@ -31,7 +31,8 @@ along with this software (see the LICENSE.md file). If not, see
         <description>The objects of a calendar for CalDAV: each event series (not cancelled) by its name (the davName a
             client stored it under, else workEffortId.ics) with an entity tag over the rows that make its iCalendar text (the
             event, its recurrence, parties, the user's reminders and its changed instances), its time span for a time-range
-            query, and the calendar's ctag over them all. No access check: the callers check the calendar.</description>
+            query, and the calendar's ctag over them all. No access check: the callers check the calendar, and call it past
+            the user's filters, so that an event they do not find is there as Busy (mantle.work.EventServices.get#EventIcsMaps).</description>
         <in-parameters><parameter name="calendarId" required="true"/></in-parameters>
         <out-parameters>
             <parameter name="objectList" type="List"/>
@@ -337,7 +338,7 @@ along with this software (see the LICENSE.md file). If not, see
             if (ec.message.hasError()) return
             if (access.userPermissionEnumId === 'CalpFreeBusy') { ec.message.addError(`Calendar ${collectionId} not found`); return }
             if (componentType && componentType !== 'VEVENT') return
-            const tags = ec.service.sync().name('mantle.work.CalendarDavServices.get#CalendarObjectTags').parameters({calendarId: collectionId}).call()
+            const tags = ec.service.sync().name('mantle.work.CalendarDavServices.get#CalendarObjectTags').parameters({calendarId: collectionId}).disableAuthz().call()
             const wanted = Array.from(tags.objectList || []).filter((object) => (!names || names.has(object.name))
                     && (object.recurring || start == null || object.end == null || object.end >= start) && (object.recurring || end == null || object.start == null || object.start < end))
             const groups = new Map()
@@ -476,7 +477,7 @@ along with this software (see the LICENSE.md file). If not, see
             const events = Array.from(parsed?.events || [])
             const uids = new Set(events.map((event) => event.uid).filter((uid) => uid))
             if (!events.length || uids.size !== 1) { status = 400; return }
-            const tags = ec.service.sync().name('mantle.work.CalendarDavServices.get#CalendarObjectTags').parameters({calendarId: collectionId}).call()
+            const tags = ec.service.sync().name('mantle.work.CalendarDavServices.get#CalendarObjectTags').parameters({calendarId: collectionId}).disableAuthz().call()
             const objects = Array.from(tags.objectList || [])
             const existing = objects.find((object) => object.name === objectName)
             if (failsPreconditions(existing)) { status = 412; return }
@@ -568,7 +569,7 @@ along with this software (see the LICENSE.md file). If not, see
                     if (ec.message.hasError()) return
                 }
             }
-            const after = Array.from(ec.service.sync().name('mantle.work.CalendarDavServices.get#CalendarObjectTags').parameters({calendarId: collectionId}).call().objectList || [])
+            const after = Array.from(ec.service.sync().name('mantle.work.CalendarDavServices.get#CalendarObjectTags').parameters({calendarId: collectionId}).disableAuthz().call().objectList || [])
             const object = after.find((candidate) => candidate.uid === uid)
             if (object == null) { status = 409; return }
             created = !existing
@@ -580,7 +581,7 @@ along with this software (see the LICENSE.md file). If not, see
                 const row = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', object.workEffortId).one()
                 if (row != null && partyId && !row.ownerPartyId) { row.set('ownerPartyId', partyId); row.update() }
             }
-            etag = Array.from(ec.service.sync().name('mantle.work.CalendarDavServices.get#CalendarObjectTags').parameters({calendarId: collectionId}).call().objectList || [])
+            etag = Array.from(ec.service.sync().name('mantle.work.CalendarDavServices.get#CalendarObjectTags').parameters({calendarId: collectionId}).disableAuthz().call().objectList || [])
                     .find((candidate) => candidate.uid === uid)?.etag ?? null
         ]]></script></actions>
     </service>
@@ -622,7 +623,7 @@ along with this software (see the LICENSE.md file). If not, see
             const access = ec.service.sync().name('mantle.work.CalendarServices.check#CalendarAccess').parameters({calendarId: collectionId}).call()
             if (ec.message.hasError()) return
             if (!['CalpEdit', 'CalpManage'].includes(access.userPermissionEnumId) || access.calendar?.calendarKindEnumId === 'CalkSubscription') { status = 403; return }
-            const object = Array.from(ec.service.sync().name('mantle.work.CalendarDavServices.get#CalendarObjectTags').parameters({calendarId: collectionId}).call().objectList || [])
+            const object = Array.from(ec.service.sync().name('mantle.work.CalendarDavServices.get#CalendarObjectTags').parameters({calendarId: collectionId}).disableAuthz().call().objectList || [])
                     .find((candidate) => candidate.name === objectName)
             if (object == null) { status = 404; return }
             const eventAccess = ec.service.sync().name('mantle.work.EventServices.check#EventAccess').parameters({workEffortId: object.workEffortId, permission: 'check'}).call()

@@ -133,6 +133,7 @@ feature("the timer: joe starts it, a switch stops the first, one runs per person
         num(firstEntry.hours) == 1.5
         firstEntry.timesheetId != null
         (made.timesheetId = firstEntry.timesheetId) != null
+        sheet().organizationPartyId == made.org
         secondEntry.timesheetId == firstEntry.timesheetId
         running.timeEntryId == switched.timeEntryId
         running.workEffortId == made.task2
@@ -265,6 +266,24 @@ feature("joe fixes Monday and submits again; john.doe approves from the notice; 
         sheet().statusId == "TmshApproved"
         refused.includes("invoiced")
         approvedNotices.length == 2
+    },
+})
+
+feature("a week is of the organization its person works for in it: one made before that was recorded gets it, a contractor's has none", {
+    when() {
+        const person = (lastName) => call("mantle.party.PartyServices.create#Person", { firstName: "Week", lastName }).partyId
+        const week = (partyId) => call(`${TS}.get#PartyTimesheet`, { partyId, date: at(18, 9), make: true }).timesheet.timesheetId
+        const newcomer = person("Newcomer"), sheets = [week(newcomer), week(person("Contractor"))]
+        const organizations = () => sheets.map((timesheetId) => one("mantle.work.time.Timesheet", { timesheetId }).organizationPartyId ?? null)
+        const before = organizations()
+        call("create#mantle.party.PartyRelationship", { fromPartyId: newcomer, fromRoleTypeId: "Employee", toPartyId: made.org, toRoleTypeId: "OrgEmployer",
+            relationshipTypeEnumId: "PrtEmployee", fromDate: at(2, 0) })
+        call(`${TS}.fill#TimesheetOrganizations`)
+        return { before, after: organizations() }
+    },
+    then({ before, after }) {
+        before == [null, null]
+        after == [made.org, null]
     },
 })
 

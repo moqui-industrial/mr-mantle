@@ -148,37 +148,38 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- a project's tasks are numbered from 1 (KEY-1, KEY-2) -->
             <service-call name="mantle.work.ProjectServices.init#ProjectSequence" in-map="{workEffortId:workEffortId}"/>
 
+            <!-- the project's people, past the user's filters: a project kept to its people is not found until they are on it -->
             <!-- always assign the user who creates the project as a manager -->
             <if condition="!vendorManagerPartyId &amp;&amp; ec.user.userAccount?.partyId">
-                <service-call name="create#mantle.work.effort.WorkEffortParty"
+                <service-call name="create#mantle.work.effort.WorkEffortParty" disable-authz="true"
                         in-map="{workEffortId:workEffortId, partyId:ec.user.userAccount.partyId,
                             roleTypeId:'Manager', fromDate:ec.user.nowTimestamp, statusId:'WeptAssigned'}"/>
             </if>
 
             <if condition="clientPartyId">
-                <service-call name="create#mantle.work.effort.WorkEffortParty" in-map="{workEffortId:workEffortId,
+                <service-call name="create#mantle.work.effort.WorkEffortParty" disable-authz="true" in-map="{workEffortId:workEffortId,
                         partyId:clientPartyId, roleTypeId:'Customer', fromDate:ec.user.nowTimestamp}"/>
             </if>
             <if condition="clientBillingPartyId">
-                <service-call name="create#mantle.work.effort.WorkEffortParty" in-map="{workEffortId:workEffortId, partyId:clientBillingPartyId,
+                <service-call name="create#mantle.work.effort.WorkEffortParty" disable-authz="true" in-map="{workEffortId:workEffortId, partyId:clientBillingPartyId,
                         roleTypeId:'ClientBilling', fromDate:ec.user.nowTimestamp, statusId:'WeptAssigned'}"/>
             </if>
             <if condition="clientManagerPartyId">
-                <service-call name="create#mantle.work.effort.WorkEffortParty" in-map="{workEffortId:workEffortId, partyId:clientManagerPartyId,
+                <service-call name="create#mantle.work.effort.WorkEffortParty" disable-authz="true" in-map="{workEffortId:workEffortId, partyId:clientManagerPartyId,
                         roleTypeId:'ClientManager', fromDate:ec.user.nowTimestamp, statusId:'WeptAssigned'}"/>
             </if>
 
             <if condition="vendorPartyId">
-                <service-call name="create#mantle.work.effort.WorkEffortParty" in-map="{workEffortId:workEffortId, partyId:vendorPartyId,
+                <service-call name="create#mantle.work.effort.WorkEffortParty" disable-authz="true" in-map="{workEffortId:workEffortId, partyId:vendorPartyId,
                         roleTypeId:'Vendor', fromDate:ec.user.nowTimestamp}"/>
             </if>
             <if condition="vendorManagerPartyId &amp;&amp; vendorManagerPartyId != ec.user.userAccount.partyId">
-                <service-call name="create#mantle.work.effort.WorkEffortParty" in-map="{workEffortId:workEffortId, partyId:vendorManagerPartyId,
+                <service-call name="create#mantle.work.effort.WorkEffortParty" disable-authz="true" in-map="{workEffortId:workEffortId, partyId:vendorManagerPartyId,
                         roleTypeId:'Manager', fromDate:ec.user.nowTimestamp, statusId:'WeptAssigned'}"/>
             </if>
 
             <if condition="assignToPartyId">
-                <service-call name="create#mantle.work.effort.WorkEffortParty" in-map="{workEffortId:workEffortId, partyId:assignToPartyId,
+                <service-call name="create#mantle.work.effort.WorkEffortParty" disable-authz="true" in-map="{workEffortId:workEffortId, partyId:assignToPartyId,
                         roleTypeId:assignRoleTypeId, fromDate:ec.user.nowTimestamp, statusId:assignStatusId}"/>
             </if>
             <if condition="createOperation"><script>ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
