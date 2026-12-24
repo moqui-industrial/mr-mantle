@@ -127,7 +127,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="workEffortId"/></out-parameters>
         <actions>
-            <!-- a person's call: PRODUCTION_PLAN and the user's organizations (WorkAccess.js) -->
+            <!-- a person's call: PRODUCTION_PLAN, the user's organizations and products the user finds (WorkAccess.js) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireRunCreate(context)</script>
             <service-call name="create#mantle.work.effort.WorkEffort" in-map="context" out-map="context"/>
 
@@ -851,8 +851,9 @@ along with this software (see the LICENSE.md file). If not, see
             </parameter></parameter>
         </out-parameters>
         <actions>
+            <!-- a person's call: a product the user finds (WorkAccess.js); a run's product keeps its parts, whichever organization has it -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireProduct(productId)</script>
             <!-- BOM assoc is from Product to Produce and to its various Products to Consume -->
-            <!-- of the document's own product, whichever organization has it -->
             <entity-find entity-name="mantle.product.ProductAssoc" list="bomAssocList" cache="true" disable-authz="true">
                 <date-filter valid-date="asOfDate"/>
                 <econdition field-name="productId"/>
@@ -865,7 +866,6 @@ along with this software (see the LICENSE.md file). If not, see
 
                 <!-- see if the associated product is a variant of anything, if so include that too -->
                 <!-- Variant assoc is from virtual to variant, so search by to product -->
-                <!-- of the document's own product, whichever organization has it -->
                 <entity-find entity-name="mantle.product.ProductAssoc" list="variantAssocList" cache="true" disable-authz="true">
                     <date-filter valid-date="asOfDate"/>
                     <econdition field-name="toProductId" from="bomAssoc.toProductId"/>
@@ -880,7 +880,6 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- no BOM? also allow variant assoc for sorting setups -->
             <if condition="!bomDetailList.length">
-                <!-- of the document's own product, whichever organization has it -->
                 <entity-find entity-name="mantle.product.ProductAssoc" list="varAssocList" cache="true" disable-authz="true">
                     <date-filter valid-date="asOfDate"/>
                     <econdition field-name="toProductId" from="productId"/>

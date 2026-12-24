@@ -96,6 +96,8 @@ spec({
             grant(prefix + "_ADMIN_GRANT", "AUTHZT_ALWAYS", "MANTLE_ACTIVE_ORG")
             for (const [kind, orgs] of [["one", [orgA]], ["both", [orgA, orgB]], ["none", []]])
                 users[kind] = user(kind, orgs, [], prefix + "_USER_GRANT")
+            users.planner = user("planner", [orgA], ["PRODUCTION_PLAN", "MAINTENANCE_RESOURCE_VIEW", "MAINTENANCE_RESOURCE_EDIT"],
+                prefix + "_USER_GRANT")
             users.admin = user("admin", [orgA, orgB], [], prefix + "_ADMIN_GRANT")
             put(P + "feature.ProductFeature", {productFeatureId: prefix, ownerPartyId: "_NA_", description: "Catalog record scope"})
             for (const [ownerPartyId, id] of Object.entries(owned)) {
@@ -107,6 +109,15 @@ spec({
                     const [key, ...others] = Array.from(ec.entity.getEntityDefinition(entity).pkFieldNames)
                     put(entity, {...values, [parent]: id, ...(others.length || key === parent ? {} : {[key]: id})})
                 }
+            put("mantle.facility.Facility", {facilityId: prefix, facilityName: prefix, facilityTypeEnumId: "FcTpPlant", ownerPartyId: orgA})
+            // equipment of one organization, of a model that the other has, with its meter and maintenance plan
+            const productId = owned[orgB]
+            put("moqui.basic.Enumeration", {enumId: prefix, enumTypeId: "MaintenanceType", description: "Catalog record scope"})
+            put(P + "maintenance.ProductMeter", {productMeterId: prefix, productId, meterName: "Hours", meterUomId: "TF_hr"})
+            put(P + "maintenance.ProductMaintenance", {productMaintenanceId: prefix, productId, maintenanceTypeEnumId: prefix,
+                intervalProductMeterId: prefix, intervalQuantity: 500})
+            put(P + "asset.Asset", {assetId: prefix, assetTypeEnumId: "AstTpEquipment", statusId: "AstInUse", ownerPartyId: orgA,
+                facilityId: prefix, productId})
         })
     }
 })
@@ -142,5 +153,41 @@ feature("a user adds an identification to a shared product, and finds it", {
     then({row}) {
         row.idValue == "CRS-1"
         row.productId == owned._NA_
+    }
+})
+
+feature("a planner makes a run for a product of their organization and for a shared one, each with its parts", {
+    when() {
+        const products = [owned[orgA], owned._NA_]
+        const runs = as(users.planner, null, () => products.map(productId => {
+            const {workEffortId} = call("mantle.work.ManufacturingServices.create#ProductionRun", {facilityId: prefix, ownerPartyId: orgA,
+                workEffortName: prefix, produceProductId: productId, produceEstimatedQuantity: 3})
+            const {bomDetailList} = call("mantle.work.ManufacturingServices.get#ProductBomDetail", {productId})
+            return {workEffortId, productId, parts: Array.from(bomDetailList).map(({bomQuantity, productIdSet}) => [productIdSet[0], bomQuantity.toNumber()].join())}
+        }))
+        return {runs}
+    },
+    then({runs}) {
+        const lines = ({workEffortId}) => system(() => Array.from(ec.entity.find("mantle.work.effort.WorkEffortProduct")
+            .condition({workEffortId}).orderBy("typeEnumId").list()).map(row => [row.typeEnumId, row.productId, row.estimatedQuantity.toNumber()].join()))
+        runs.every(run => run.parts.join(" ") === owned._NA_ + ",2")
+        runs.every(run => lines(run).join(" ") === "WeptConsume," + owned._NA_ + ",6 WeptProduce," + run.productId + ",3")
+    }
+})
+
+feature("equipment keeps the maintenance plan and the meter of its model, whichever organization has the model", {
+    when() {
+        const E = "mantle.product.EquipmentServices."
+        return as(users.planner, null, () => {
+            const {nextMaintenanceInterval} = call(E + "get#AssetMaintenanceNeeded", {assetId: prefix, productMaintenanceId: prefix})
+            return {nextMaintenanceInterval, ...call(E + "create#AssetMaintenance", {assetId: prefix, productMaintenanceId: prefix, statusId: "AsMntCreated"})}
+        })
+    },
+    then({nextMaintenanceInterval, assetMaintenanceId}) {
+        const row = system(() => ec.entity.find(P + "maintenance.AssetMaintenance").condition({assetMaintenanceId}).one())
+        nextMaintenanceInterval.toNumber() == 500
+        row.maintenanceTypeEnumId == prefix
+        row.intervalProductMeterId == prefix
+        row.intervalUomId == "TF_hr"
     }
 })
