@@ -873,6 +873,11 @@ function getInvitationSummary(p) {
         factorRequired: factorRequired(ids, accountMode === "signedIn" ? current.userId : null)
     })
 }
+// Staff now: no one's personal contact, so colleagues see them by name, and their account and email are written as a colleague's
+function staffNow(partyId) {
+    if (one("mantle.party.Party", {partyId})?.privateOwnerUserId)
+        find("mantle.party.Party", {partyId}).updateAll({privateOwnerUserId: null})
+}
 // Accept an open invitation as its token's holder: the account signed in with the invited address, or a new account
 // (username, display name, password, verify; the invited address) when no account has the address. The inviter's authority
 // and the proposal are checked again; then the organization relationship, the memberships (authorization on, so the
@@ -927,6 +932,7 @@ function acceptInvitation(p) {
             }
             partyId = callService("mantle.party.PartyServices.create#Person", {firstName, lastName: lastName || null}).partyId
         }
+        staffNow(partyId)
         const userId = callService("mantle.party.PartyServices.create#PartyUserAccount", {
             partyId,
             username,
@@ -939,9 +945,7 @@ function acceptInvitation(p) {
         created = true
     }
     if (!account.partyId) return refused("NO_PERSON", "This account has no person record: ask the person who invited you")
-    // staff now: no one's personal contact, so colleagues see them by name
-    if (one("mantle.party.Party", {partyId: account.partyId})?.privateOwnerUserId)
-        find("mantle.party.Party", {partyId: account.partyId}).updateAll({privateOwnerUserId: null})
+    staffNow(account.partyId)
     const reason = ("Invitation " + row.userInvitationId).slice(0, 255)
     // the organization relationship, unless one of that kind is open
     const relationshipTypeEnumId = row.relationshipTypeEnumId || "PrtEmployee"

@@ -108,11 +108,8 @@
             "mantle.work.production.WorkCenterAlternate", "mantle.work.production.WorkCenterCapacity",
             "mantle.work.production.WorkCenterRate"
         ],
-        "its service decides, as its area has no rule through a parent yet: parties": [
-            "mantle.facility.FacilityGroupParty", "mantle.party.Organization", "mantle.party.PartyClassificationAppl",
-            "mantle.party.PartyDimension", "mantle.party.PartyGeoPoint", "mantle.party.PartyIdentification",
-            "mantle.party.PartyNotDuplicate", "mantle.party.PartyRelationship", "mantle.party.PartyRelationshipSetting",
-            "mantle.party.PartyRole", "mantle.party.PartySetting", "mantle.party.Person", "mantle.party.contact.PartyContactMech"
+        "it says what a party is and whom it works for, by which the filters and services find whose a record is": [
+            "mantle.party.PartyRelationship", "mantle.party.PartyRelationshipSetting", "mantle.party.PartyRole"
         ],
         "a forum's readers are its members and roles, not an organization's staff": [
             "mantle.forum.ForumAttachment", "mantle.forum.ForumBookmark", "mantle.forum.ForumCategory", "mantle.forum.ForumCursor",
@@ -302,7 +299,7 @@
         ],
         "held in its area's set, with no rule in the general ones yet": [
             "mantle.facility.FacilityBoxType", "mantle.facility.FacilityContactMech", "mantle.facility.FacilityLocation",
-            "mantle.humanres.rate.RateAmount", "mantle.party.PartyContent", "mantle.product.ProductPrice",
+            "mantle.humanres.rate.RateAmount", "mantle.product.ProductPrice",
             "mantle.work.effort.ProjectProfile", "mantle.work.effort.WorkEffort", "mantle.work.effort.WorkEffortAllocation",
             "mantle.work.effort.WorkEffortAssetAssign", "mantle.work.effort.WorkEffortBilling",
             "mantle.work.effort.WorkEffortContent", "mantle.work.effort.WorkEffortFacility",
@@ -341,12 +338,14 @@
         ]
     },
     views: {
+        "a filter on the view itself holds it": ["mantle.party.InternalOrganization"],
         "one lot may be in the stock of two organizations and has no owner, and a plain read of Lot gives the same rows": [
             "mantle.product.asset.LotAndMfgParty"
         ],
         "a lot has no owner and stays in the list; the stock beside it is held by Asset's rule": ["mantle.product.asset.LotAndAsset"],
         "its main record is stock or a facility, which the active organization's filters do not hold yet": [
             "mantle.facility.FacilityAndOwnerDetail", "mantle.facility.FacilityAndOwnerRoleDetail",
+            "mantle.facility.FacilityAndParty",
             "mantle.product.asset.AssetGeoPoint", "mantle.product.asset.AssetLocationDetail",
             "mantle.product.asset.AssetLocationOriginDetail", "mantle.product.asset.AssetLocationOriginProductUomDetail",
             "mantle.product.asset.AssetLocationProductUomDetail", "mantle.product.asset.AssetLocationSummary",

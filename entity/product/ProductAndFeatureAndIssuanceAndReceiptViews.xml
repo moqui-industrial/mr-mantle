@@ -59,7 +59,8 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="PDPR" entity-name="mantle.product.ProductPrice"/>
         <member-entity entity-alias="FCPTY" entity-name="mantle.facility.FacilityParty" join-from-alias="PDPR">
             <key-map field-name="vendorPartyId" related="partyId"/></member-entity>
-        <member-entity entity-alias="SPORG" entity-name="mantle.party.Organization" join-from-alias="PDPR">
+        <member-entity entity-alias="SPORG" entity-name="mantle.party.Organization" join-from-alias="PDPR"
+                filter-through="PDPR">
             <key-map field-name="vendorPartyId" related="partyId"/></member-entity>
         <alias-all entity-alias="PDPR"/>
         <alias-all entity-alias="FCPTY"><exclude field="fromDate"/><exclude field="thruDate"/></alias-all>

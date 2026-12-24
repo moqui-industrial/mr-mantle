@@ -959,8 +959,12 @@
              them, for those who may. -->
         <filters entityFilterId="MANTLE_PRIVATE_NOTE" entityName="mantle.party.communication.CommunicationEvent"
                 filterMap="({_join: 'or', _list: [{audienceEnumId: null}, {audienceEnumId: 'RecPrivate', _comp: 'not-equals'}]})"/>
-        <!-- A party's payment signatures and employment papers, by who reads them -->
-        <filters entityFilterId="MANTLE_PRIVATE_PCNT" entityName="mantle.party.PartyContent"
+        <!-- A party's payment signatures and employment papers, by who reads them, beside what holds its other content
+             (as the party) -->
+        <filters entityFilterId="MANTLE_PRIVATE_PCNT" entityName="mantle.party.PartyContent" someRecordsOnly="Y"
                 filterMap="ec.resource.script('component://mr-mantle/service/mantle/party/PartyContentReaders.js').filterMap()"/>
+        <!-- A party's tax and government numbers, by who reads them, beside what holds its other numbers (as the party) -->
+        <filters entityFilterId="MANTLE_PRIVATE_PID" entityName="mantle.party.PartyIdentification" someRecordsOnly="Y"
+                filterMap="ec.resource.script('component://mr-mantle/service/mantle/party/PartyIdentifications.js').filterMap()"/>
     </moqui.security.EntityFilterSet>
 </entity-facade-xml>

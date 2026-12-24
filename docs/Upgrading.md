@@ -63,6 +63,34 @@ These changes now write audit rows: an own bank account's routing and account nu
 account number encrypted, also in the audit log), a `RateAmount`'s amount, currency, unit and dates, and the person of a user account
 (`UserAccount.partyId`). Nothing is to do.
 
+## Organization filters: what a party has is found as the party is (December 2026)
+
+Under the organization filters a user finds the name, contact links, classifications, content, dimensions, map points, settings,
+identifications and facility group links of a party when they find the party: one of their own organizations' or a shared one. The
+decision that two parties are no duplicates is found when both are. The parts of another person's personal contact are found by nobody
+but who has it. Before, a find of these records by itself was not limited. What changes for people:
+
+- A list, look-up or REST call of one of these entities no longer has the rows of a party that belongs only to an organization the user
+  does not work for, and writes to such rows are refused.
+- Tax and government numbers of a party (`PartyIdentification`: every type but GLN, D-U-N-S and D-U-N-S+4, customer and vendor numbers,
+  a deployment's own types too) are found and written by the party itself and by who has `ACCOUNTING_VIEW`, `ACCOUNTING_ADMIN`,
+  `TAX_STATEMENT_EDIT`, `PAYROLL_VIEW`, `PAYROLL_EDIT`, `PEOPLE_HR_VIEW` or `PEOPLE_HR_EDIT`.
+- Orders brought in in bulk with a customer's number match a customer the user finds; for a number only another organization's customer has
+  they make a new customer.
+
+A document keeps the name and address of its party (orders, shipments, invoices, facilities, transactions, comments), whichever
+organization has the party. `PartyRole` and `PartyRelationship` have no filter: whose a record is gets decided by them.
+
+The marks of the entities need nothing loaded. The filter of the numbers is initial data; on a database made before, load its file with
+the server stopped, and redo a deployment's own changes to those sets afterwards:
+
+```
+moqui load location=runtime/components/addon/mr-mantle/data/15-seed-initial/OrganizationFilters.xml
+```
+
+A deployment's own view that joins `Person` or `Organization` to a document as an optional member shows an empty name where the user does
+not find the party. To keep the name, mark the member `filter-through` with the document's member.
+
 ## Organization filters: which ones hold some records only, and a party's files (December 2026)
 
 `EntityFilter` has a new field, `someRecordsOnly`, which the table check adds. It is `Y` on the filters that limit some kinds of an

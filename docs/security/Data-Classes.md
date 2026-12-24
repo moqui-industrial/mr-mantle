@@ -25,7 +25,7 @@ a shared calendar's password (`CalendarShare.passwordHash`), a registration's cr
 
 | Field | What it is | At rest | Read by |
 | --- | --- | --- | --- |
-| `PartyIdentification.idValue` | Government, tax and other identification numbers | Encrypted, with a blind index | The last four characters where shown, of a number under eight characters none; a tax identification never |
+| `PartyIdentification.idValue` | Government, tax and other identification numbers | Encrypted, with a blind index | The last four characters where shown, of a number under eight characters none; a tax identification never; under the organization filters the tax and government types are found only by the accounting, payroll, tax form and HR permissions and the party itself |
 | `PartyQualification.referenceNumber` | The number of a licence, certificate or identity document | Encrypted, and kept from AI | People, within its scope |
 | `PayrollTaxProfile.profileValues` | A worker's tax declarations | Encrypted | `PAYROLL_VIEW` of the employer |
 | `Person.mothersMaidenName` | A security answer elsewhere | Encrypted | - |

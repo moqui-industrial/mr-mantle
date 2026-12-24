@@ -1010,8 +1010,8 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- a person's call needs an account administrator's right to this party (Identity.js requireNewAccount) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/party/Identity.js').requireNewAccount({partyId:partyId, newPassword:newPassword})</script>
 
-            <!-- handle emailAddress, EmailPrimary -->
-            <entity-find entity-name="mantle.party.contact.PartyContactMech" list="primaryEmailList">
+            <!-- handle emailAddress, EmailPrimary; the party is the caller's to give an account, as checked above -->
+            <entity-find entity-name="mantle.party.contact.PartyContactMech" list="primaryEmailList" disable-authz="true">
                 <date-filter/><econdition field-name="partyId"/>
                 <econdition field-name="contactMechPurposeId" value="EmailPrimary"/>
                 <order-by field-name="-fromDate"/>
@@ -1031,7 +1031,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="emailAddress" from="primaryEmailList?.length ? primaryEmailList[0].infoString : null"/>
             </else></if>
 
-            <entity-find-one entity-name="mantle.party.Person" value-field="person"/>
+            <entity-find-one entity-name="mantle.party.Person" value-field="person" disable-authz="true"/>
             <if condition="!person"><return error="true" message="Party [${partyId}] is not a person, not creating user account."/></if>
             <set field="userFullName" value="${ec.resource.expand('PartyFullNameTemplate','',person||{})}"/>
 
@@ -1790,9 +1790,12 @@ along with this software (see the LICENSE.md file). If not, see
                     ]]></script>
                     <if condition="partyContent"><break/></if>
                 </if>
-                <entity-find entity-name="mantle.party.PartyContent" list="partyContentList">
-                    <econdition field-name="partyId"/><econdition field-name="partyContentTypeEnumId"/>
-                    <order-by field-name="-contentDate"/></entity-find>
+                <script><![CDATA[
+                    // a document of a Mantle service has its party's logo and messages, whoever may see that party
+                    const slotFind = ec.entity.find('mantle.party.PartyContent').condition({partyId, partyContentTypeEnumId})
+                        .orderBy('-contentDate')
+                    partyContentList = (isPersonCall ? slotFind : slotFind.disableAuthz()).list()
+                ]]></script>
                 <if condition="partyContentList?.length > 0 &amp;&amp; (!isPersonCall || slots.mayRead(partyContentList[0]))">
                     <set field="partyContent" from="partyContentList[0]"/>
                     <break/>
@@ -1940,7 +1943,8 @@ along with this software (see the LICENSE.md file). If not, see
 
     <service verb="get" noun="PartySettingValue">
         <description>Checks PartyRelationshipSetting first, if a partyRelationshipId is specified, then PartySetting if partyId is
-            specified, then the defaultValue on the PartySettingType.</description>
+            specified, then the defaultValue on the PartySettingType. A person's call reads the setting of a party they see; a
+            Mantle service beneath, which decides by it (a customer's order, an organization's shipment), whichever party's.</description>
         <in-parameters>
             <parameter name="partySettingTypeId" required="true"/>
             <parameter name="partyId"/>
@@ -1953,8 +1957,11 @@ along with this software (see the LICENSE.md file). If not, see
                     <field-map field-name="partyRelationshipId"/><field-map field-name="partySettingTypeId"/></entity-find-one>
             </if>
             <if condition="partyId &amp;&amp; setting == null">
-                <entity-find-one entity-name="mantle.party.PartySetting" value-field="setting">
-                    <field-map field-name="partyId"/><field-map field-name="partySettingTypeId"/></entity-find-one>
+                <script><![CDATA[
+                    const settingFind = ec.entity.find('mantle.party.PartySetting').condition({partyId, partySettingTypeId})
+                    const isPersonCall = ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()
+                    setting = (isPersonCall ? settingFind : settingFind.disableAuthz()).one()
+                ]]></script>
             </if>
             <set field="settingValue" from="setting?.settingValue"/>
             <if condition="!settingValue">

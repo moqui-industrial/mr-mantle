@@ -836,13 +836,13 @@ along with this software (see the LICENSE.md file). If not, see
                     <set field="billToPartyId" from="orderPart.customerPartyId"/>
                 </if>
                 <if condition="billToPartyId">
-                    <entity-find entity-name="mantle.party.contact.PartyContactMech" list="postalPcmList">
+                    <entity-find entity-name="mantle.party.contact.PartyContactMech" list="postalPcmList" disable-authz="true">
                         <date-filter/><econdition field-name="partyId" from="billToPartyId"/>
                         <econdition field-name="contactMechPurposeId" value="PostalBilling"/>
                         <order-by field-name="-fromDate"/>
                     </entity-find>
                     <if condition="!postalPcmList?.length">
-                        <entity-find entity-name="mantle.party.contact.PartyContactMech" list="postalPcmList">
+                        <entity-find entity-name="mantle.party.contact.PartyContactMech" list="postalPcmList" disable-authz="true">
                             <date-filter/><econdition field-name="partyId" from="billToPartyId"/>
                             <econdition field-name="contactMechPurposeId" value="PostalPrimary"/>
                             <order-by field-name="-fromDate"/>

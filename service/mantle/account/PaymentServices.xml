@@ -405,14 +405,14 @@ along with this software (see the LICENSE.md file). If not, see
 
                 <!-- find signatures for Party if no PaymentMethod signatures found -->
                 <if condition="canSign &amp;&amp; !paymentSignaturePrimaryLocation">
-                    <entity-find entity-name="mantle.party.PartyContent" list="primarySignatureList">
+                    <entity-find entity-name="mantle.party.PartyContent" list="primarySignatureList" disable-authz="true">
                         <econdition field-name="partyId" from="payment.fromPartyId"/>
                         <econdition field-name="partyContentTypeEnumId" value="PcntPaymentSignaturePrimary"/>
                     </entity-find>
                     <set field="paymentSignaturePrimaryLocation" from="primarySignatureList.length ? primarySignatureList[0].contentLocation : null"/>
                 </if>
                 <if condition="canSign &amp;&amp; !paymentSignatureSecondaryLocation">
-                    <entity-find entity-name="mantle.party.PartyContent" list="secondarySignatureList">
+                    <entity-find entity-name="mantle.party.PartyContent" list="secondarySignatureList" disable-authz="true">
                         <econdition field-name="partyId" from="payment.fromPartyId"/>
                         <econdition field-name="partyContentTypeEnumId" value="PcntPaymentSignatureSecondary"/>
                     </entity-find>
