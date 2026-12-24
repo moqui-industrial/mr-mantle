@@ -1559,6 +1559,10 @@ along with this software (see the LICENSE.md file). If not, see
             if (!newWorkEffortId || ec.message.hasError()) return
             ec.service.sync().name('create#mantle.work.effort.WorkEffortRecurrenceInstance').parameters({workEffortId: newWorkEffortId,
                 seriesWorkEffortId: seriesId, recurrenceDate: new Date(next)}).disableAuthz().call()
+            // its custom fields as they are stored, those that who completed it does not see too: the same limits hold on the new one
+            if (task.customFields) ec.resource.script('component://mr-mantle/service/mantle/work/WorkFieldRules.js').settled(newWorkEffortId, () =>
+                ec.service.sync().name('update#mantle.work.effort.WorkEffort').parameters({workEffortId: newWorkEffortId,
+                    customFields: task.customFields}).disableAuthz().call())
             // its people (assignees, team, watchers, managers; not declined), labels and component
             for (const wep of ec.entity.find('mantle.work.effort.WorkEffortParty').condition('workEffortId', workEffortId)
                     .conditionDate('fromDate', 'thruDate', null).disableAuthz().list()) {

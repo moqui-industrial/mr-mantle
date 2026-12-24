@@ -360,6 +360,7 @@ feature(
                 agreementRevision: agreementRevision(overlapping),
                 acceptanceEvidence: "Accepted on the call"
             }).refused
+            system(() => call("update#mantle.party.agreement.Agreement", {agreementId: second, customFields: {sagRebate: "Yearly"}}))
             const read = agreementRevision(second)
             const unnamed = as(t.keeper, G + "renew#SalesAgreement", {agreementId: second}).refused
             const renewed = as(t.keeper, G + "renew#SalesAgreement", {agreementId: second, agreementRevision: read})
@@ -394,6 +395,8 @@ feature(
                 overlap,
                 unnamed,
                 renewed,
+                rebate: system(() => ec.entity.find("mantle.party.agreement.Agreement").condition("agreementId", renewed.agreementId).one())
+                    ?.customFields?.sagRebate,
                 stale,
                 again,
                 renewal,
@@ -409,6 +412,7 @@ feature(
             r.overlap.includes("AGREEMENT_OVERLAP")
             r.unnamed.includes("REVISION_REQUIRED")
             r.renewed.refused == ""
+            r.rebate == "Yearly"
             r.renewed.predecessorAgreementId == r.second
             r.stale.includes("REVISION_CHANGED")
             r.again.includes("SUCCESSOR_EXISTS")

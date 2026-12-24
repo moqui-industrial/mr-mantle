@@ -379,6 +379,7 @@ feature(
             const received = at(one("mantle.party.communication.CommunicationEvent", {communicationEventId: issue}).entryDate)
             back(30 * 60000)
             const base = {requestId: source, communicationEventIds: [issue], requestName: "A second issue"}
+            call("update#" + REQUEST, {requestId: source, customFields: {relSite: "Plant 2"}})
             const preview = run(state.agent, S + "preview#SplitCase", base)
             const notOnCase = run(
                 state.agent,
@@ -422,6 +423,7 @@ feature(
                 split,
                 managed,
                 sourceRequest: one(REQUEST, {requestId: source}),
+                newRequest: one(REQUEST, {requestId: split.requestId}),
                 newProfile: one(PROFILE, {requestId: split.requestId}),
                 newFirst: clock(split.requestId, "SlcFirstResponse"),
                 newCustomer: rows("mantle.request.RequestParty", {requestId: split.requestId, roleTypeId: "Customer"})[0]
@@ -444,6 +446,7 @@ feature(
             at(r.newProfile.intakeDate) == r.received
             at(r.newFirst.startDate) == r.received
             r.newCustomer == customer
+            r.newRequest.customFields.relSite == "Plant 2"
             r.onNew.includes(r.issue)
             r.replyEvents.length == 0
             relationsFrom(r.source, "CrtSplit").length == 2

@@ -104,14 +104,19 @@ feature("a move to a status that requires a field is refused on every way in whi
         // a merge has the rights of who merged, and leaves what lacks a field
         rule("estimate", "WfrRequired", { statusId: "WeComplete" }, [["WrrProject", "ProjectManager"]])
         call("create#moqui.resource.GitRepository", { repositoryId: "wfr" })
-        const merged = ([actorUserId, more], index) => {
+        const merged = ([person, more], index) => {
             const [id, mergeRequestId] = [item("WeInProgress", more), "WFR_MR" + index]
-            call("create#moqui.resource.GitMergeRequest", { mergeRequestId, repositoryId: "wfr", mergeRequestNum: index + 1, statusId: "GmrMerged", title: "Merged" })
+            call("create#moqui.resource.GitMergeRequest", { mergeRequestId, repositoryId: "wfr", mergeRequestNum: index + 1, statusId: "GmrMerged", title: "Merged", mergedByUserId: person?.userId })
             call("create#" + WORK + "GitMergeRequest", { workEffortId: id, mergeRequestId, completeOnMerge: "Y" })
-            call("mantle.work.GitServices.handle#MergeRequestEvent", { mergeRequestId, action: "merged", actorUserId })
+            // the event is signed in as who merged; with none it is not known who did
+            person ? login(person.username, PASSWORD) : login("john.doe")
+            ec.artifactExecution.disableAuthz()
+            call("mantle.work.GitServices.handle#MergeRequestEvent", { mergeRequestId, action: "merged" })
+            login("john.doe")
+            ec.artifactExecution.disableAuthz()
             return statusOf(id)
         }
-        return { tried, filled, moved: statusOf(both), commits: [[people.Pat.userId], [null], [people.Mona.userId], [people.Pat.userId, { estimatedWorkTime: 1 }]].map(merged) }
+        return { tried, filled, moved: statusOf(both), commits: [[people.Pat], [null], [people.Mona], [people.Pat, { estimatedWorkTime: 1 }]].map(merged) }
     },
     then({ tried, filled, moved, commits }) {
         tried.filter(({ error }) => !error?.includes(NEEDED)).map(({ way, error }) => [way, error]) == []

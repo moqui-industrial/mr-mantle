@@ -47,7 +47,8 @@ const copyableFields = {
     chargeShipping: "Charge shipping",
     taxable: "Taxable",
     returnable: "Returnable",
-    originGeoId: "Origin"
+    originGeoId: "Origin",
+    customFields: "Custom fields"
 }
 const defaultCopyFields = [
     "description",
@@ -58,7 +59,8 @@ const defaultCopyFields = [
     "requireInventory",
     "chargeShipping",
     "taxable",
-    "returnable"
+    "returnable",
+    "customFields"
 ]
 const {yes: flag} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const list = value =>

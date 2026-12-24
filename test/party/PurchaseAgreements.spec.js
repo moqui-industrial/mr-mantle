@@ -165,6 +165,7 @@ feature(
                 agreementItemSeqId: "01",
                 quantity: 1
             })
+            call("update#mantle.party.agreement.Agreement", {agreementId: template.agreementId, customFields: {pagIncoterm: "DAP"}})
             const fromTemplate = run(state.buyer, A + "store#PurchaseAgreement", {
                 organizationPartyId: org,
                 templateAgreementId: template.agreementId,
@@ -217,6 +218,7 @@ feature(
             r.templateRelease.error.includes("TEMPLATE_NO_RELEASE")
             r.copy.statusId == "AgmStDraft"
             r.copy.isTemplate == "N"
+            r.copy.customFields.pagIncoterm == "DAP"
             r.copiedItems.length == 1
             r.copiedPrices.length == 1
             r.balance.balance.template == true

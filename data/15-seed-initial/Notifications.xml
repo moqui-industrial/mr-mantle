@@ -165,6 +165,11 @@
     <moqui.security.user.NotificationTopic topic="CommitCommandRefused" inboxEnumId="NinNotifications" description="Commit Command Not Done" typeString="warning"
             showAlert="Y" persistOnSend="Y" receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION"
             titleTemplate="Not done by your change to ${repositoryId}: ${summary}"/>
+    <!-- the time that the commits of a push logged, to who pushed alone (mantle.work.GitServices notify#CommitCommands): repositoryId, hours in
+        all, weekDate (a day of the last week with any), entryList (each {workEffortId, commitId, hours, day}) and summary -->
+    <moqui.security.user.NotificationTopic topic="CommitTimeLogged" inboxEnumId="NinNotifications" description="Commit Time Logged" typeString="info"
+            showAlert="Y" persistOnSend="Y" receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION"
+            titleTemplate="Your push to ${repositoryId} logged ${hours} h: ${summary}"/>
     <!-- a page to review and the decision on it: the framework seeds both topics (moqui.resource.wiki.WikiPageReview in
         framework/entity/ResourceEntities.xml), with the approval services of WikiPageReview (approveServiceName,
         refuseServiceName, refuseReasonRequired) and the message fields (wikiPageReviewId, wikiPageId, wikiSpaceId, pagePath,
