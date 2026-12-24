@@ -164,7 +164,9 @@ feature("the staffing candidates: Pat, who has the skill and the hours free in e
     when() {
         const found = call(`${RS}.find#StaffingCandidates`, { workEffortAllocationId: made.placeholder, limit: 50 })
         const byFields = call(`${RS}.find#StaffingCandidates`, { fromDate: "2027-02-01", thruDate: "2027-02-12", hoursPerWeek: 30, skillTypeEnumId: "RswSkDesign" })
-        const unfiltered = call(`${RS}.find#StaffingCandidates`, { fromDate: "2027-02-01", thruDate: "2027-02-12", hoursPerWeek: 3 })
+        const unfiltered = call(`${RS}.find#StaffingCandidates`, { fromDate: "2027-02-01", thruDate: "2027-02-12", hoursPerWeek: 3,
+            // past the twenty best, as other specs leave people who are free too
+            limit: 1000 })
         // the requester names the person (it stays requested); john, who wrote none of it, approves it
         const staffed = as("joe.developer", () => call(`${RS}.staff#Allocation`, { workEffortAllocationId: made.placeholder, partyId: "RSW_PAT" }))
         call(`${RS}.approve#Allocation`, { workEffortAllocationId: made.placeholder })
