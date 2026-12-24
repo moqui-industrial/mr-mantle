@@ -76,8 +76,10 @@ const limits = {
     placementTries: 5,
     orderLinkDays: 366,
     reconcileBatch: 200,
-    // guest orders with nothing due an address takes on a site in an hour (SEC-PSS-06)
-    freeGuestOrders: 5
+    // guest orders with nothing due an address takes on a site in an hour (SEC-PSS-06), and a requester makes in ten
+    // minutes, many enough for the people of an office behind one address
+    freeGuestOrders: 5,
+    freeRequesterOrders: 20
 }
 const openStatuses = ["ScoEditing", "ScoReady", "ScoReviewRequired", "ScoPaymentPending", "ScoPlacementPending"]
 const editableStatuses = ["ScoEditing", "ScoReady", "ScoReviewRequired"]
@@ -1132,9 +1134,10 @@ function visitorKeyHashOf(visitorKey, checkout, part) {
 // freeze: under the order's and the checkout's locks, every price, line, quote, tax, promotion limit and the terms checked
 // again; a change is recorded (the cart repriced, the quote applied, the checkout reviewRequired) and answered, else the
 // snapshot is bound to the frozen revision and committed with the payment and its attempt (nothing due: no payment).
-// Counts a guest order with nothing due against its address on its site (record#Attempt, in a transaction of its own, so a
-// refused freeze still counts); past the limit it is refused as a rate limit.
+// Counts a guest order with nothing due against its requester, and then against its address on its site (record#Attempt, in a
+// transaction of its own, so a refused freeze still counts); past either limit it is refused as a rate limit.
 function freeGuestLimit(checkout) {
+    externalAccess().throttle("shop-free-orders", limits.freeRequesterOrders, "Wait a few minutes before placing another order")
     const key = "shop-free-order:" + checkout.siteId + ":" + text(checkout.contactEmail).toLowerCase()
     const allowed = ec.service
         .sync()
