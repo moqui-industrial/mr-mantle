@@ -24,6 +24,7 @@ along with this software (see the LICENSE.md file). If not, see
     <link type="implements" artifact="service:mantle.forum.DeliveryServices.expire#HeldMail"/>
     <link type="implements" artifact="service:mantle.forum.DeliveryServices.invite#ListMembers"/>
     <link type="implements" artifact="service:mantle.smithy.SmithyIssueServices.file#MailReport"/>
+    <link type="implements" artifact="service:mantle.smithy.SmithyIssueServices.file#OwnMailReport"/>
     <link type="implements" artifact="eeca:component://mr-mantle/entity/ForumInbound.eecas.xml#ForumJunkInbound"/>
     <link type="code" file="service/mantle/forum/Forum.js"/>
     <link type="code" file="service/mantle/forum/ForumLists.js"/>

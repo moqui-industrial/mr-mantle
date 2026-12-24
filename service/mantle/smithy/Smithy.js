@@ -1477,6 +1477,7 @@ function privileged(work) {
     agreementBrought: context => privileged(() => core.withMemo(() => agreements.brought(context || {}))),
     // DG6: a report by mail filed as its confirmed sender, and the day's limit of pipeline runs
     fileMailReport: p => privileged(() => core.withMemo(() => forumScope.fileMailReport(p || {}))),
+    fileOwnMailReport: p => privileged(() => core.withMemo(() => forumScope.fileOwnMailReport(p || {}))),
     countPipelineRun: p => privileged(() => core.withMemo(() => forumScope.countPipelineRun(p || {}))),
     // DG5: the engine's hooks (SmithyPipelineServices.xml, git-ci run-check-service and run-url-service)
     checkRun: p => privileged(() => core.withMemo(() => pipelines.checkRun(p || {}))),

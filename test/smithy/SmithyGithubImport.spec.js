@@ -45,6 +45,9 @@ const step = importId =>
 function steps(importId) {
     let out = null
     for (let k = 0; k < 20; k++) {
+        // as the smithy_run_imports job does: no user, so the step runs in a scope of the starter's login with no grant of
+        // the caller beneath it
+        lib.as(null, () => lib.run("mantle.smithy.SmithyImportServices.run#Imports", {}))
         out = step(importId)
         if (out.done || out.waitingUntil) return out
     }
@@ -549,50 +552,43 @@ feature("a claim needs a GitHub sign-in of the placeholder's host, in a site the
     }
 })
 
-feature("work as an account ends its borrowed login without touching the account's sign-out flag", {
+feature("work as an account runs in a scope of its login: the caller's own sign-in and the account's sessions stay as they were", {
     when() {
-        // as a job calls it: no user, authorization off, in a transaction; logoutLocal writes nothing to the account
-        const runAs = () =>
-            lib.as(null, () =>
-                lib.privileged(() =>
-                    ec.transaction.runRequireNew(null, "spec", () => {
-                        const ran = ec.resource.script("component://mr-mantle/service/mantle/forum/ForumCore.js").asUser("SGI_OWNER", () => ec.user.userId)
-                        // nobody signed in again after: the job had no user
-                        return ran + "/" + (ec.user.userId || "nobody")
-                    })
-                )
-            )
+        const work = (caller, username) => lib.as(caller, () => lib.run("mantle.forumtest.ForumTestServices.work#AsUser", {username}))
+        const owner = fields => lib.set("moqui.security.UserAccount", {userId: "SGI_OWNER"}, fields)
         const flagNow = () => lib.row("moqui.security.UserAccount", {userId: "SGI_OWNER"}).hasLoggedOut
-        lib.set("moqui.security.UserAccount", {userId: "SGI_OWNER"}, {hasLoggedOut: "N"})
-        const ran = runAs()
+        owner({hasLoggedOut: "N"})
+        // as a job calls it: no user
+        const byJob = work(null, "SGI_OWNER")
         const stayedIn = flagNow()
-        lib.set("moqui.security.UserAccount", {userId: "SGI_OWNER"}, {hasLoggedOut: "Y"})
-        const ranOut = runAs()
+        owner({hasLoggedOut: "Y"})
+        const byJobOut = work(null, "SGI_OWNER")
         const stayedOut = flagNow()
-        lib.set("moqui.security.UserAccount", {userId: "SGI_OWNER"}, {hasLoggedOut: "N"})
-        // inside a signed-in user's work: that user again after; nobody when that account cannot sign in now
-        const forum = ec.resource.script("component://mr-mantle/service/mantle/forum/ForumCore.js")
-        // (as its callers run it: an operation's privileged scope)
-        const nested = lib.as("SGI_MAINT", () =>
-            lib.privileged(() => forum.asUser("SGI_OWNER", () => ec.user.userId) + "/" + ec.user.userId)
-        )
-        const lost = lib.as("SGI_MAINT", () =>
-            lib.privileged(() => {
-                forum.asUser("SGI_OWNER", () => lib.set("moqui.security.UserAccount", {userId: "SGI_MAINT"}, {disabled: "Y"}))
-                const after = ec.user.userId || "nobody"
-                lib.set("moqui.security.UserAccount", {userId: "SGI_MAINT"}, {disabled: "N"})
-                return after
-            })
-        )
-        return {ran, stayedIn, ranOut, stayedOut, nested, lost}
+        owner({hasLoggedOut: "N"})
+        // in a signed-in user's request
+        const byUser = work("SGI_MAINT", "SGI_OWNER")
+        // an account that cannot sign in now: refused, and nobody else is signed in or out for it
+        owner({disabled: "Y"})
+        let refused
+        try {
+            refused = work("SGI_MAINT", "SGI_OWNER")
+        } finally {
+            owner({disabled: "N"})
+        }
+        return {byJob, stayedIn, byJobOut, stayedOut, byUser, refused}
     },
-    then({ran, stayedIn, ranOut, stayedOut, nested, lost}) {
-        nested == "SGI_OWNER/SGI_MAINT"
-        lost == "nobody"
-        ran == "SGI_OWNER/nobody"
+    then({byJob, stayedIn, byJobOut, stayedOut, byUser, refused}) {
+        byJob.inside == "SGI_OWNER"
+        byJob.after == "nobody"
         stayedIn == "N"
-        ranOut == "SGI_OWNER/nobody"
+        byJobOut.inside == "SGI_OWNER"
+        byJobOut.after == "nobody"
         stayedOut == "Y"
+        byUser.inside == "SGI_OWNER"
+        byUser.after == "SGI_MAINT"
+        !refused.inside
+        refused.refusal.includes("accessDenied")
+        refused.after == "SGI_MAINT"
     }
 })
 
