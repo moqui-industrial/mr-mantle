@@ -254,7 +254,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="authorizationDate" type="date-time"/>
         <field name="expireDate" type="date-time"/>
         <field name="paymentId" type="id"/>
-        <relationship type="one" related="mantle.account.financial.FinancialAccount" short-alias="finAccount"/>
+        <relationship type="one" related="mantle.account.financial.FinancialAccount" short-alias="finAccount"
+                filter-through="all"/>
         <relationship type="one" related="mantle.account.payment.Payment" short-alias="payment"/>
     </entity>
 
@@ -307,7 +308,8 @@ along with this software (see the LICENSE.md file). If not, see
 
         <relationship type="one" title="FinancialAccountTransType" related="moqui.basic.Enumeration" short-alias="finAccountTransTypeEnum">
             <key-map field-name="finAccountTransTypeEnumId"/></relationship>
-        <relationship type="one" related="mantle.account.financial.FinancialAccount" short-alias="finAccount"/>
+        <relationship type="one" related="mantle.account.financial.FinancialAccount" short-alias="finAccount"
+                filter-through="all"/>
         <relationship type="one" related="mantle.account.financial.FinancialAccountAuth" short-alias="finAccountAuth"/>
         <!-- <relationship type="one" title="FinancialAccountTrans" related="moqui.basic.StatusItem" short-alias="status"/> -->
         <relationship type="one" title="From" related="mantle.party.Party" short-alias="fromParty">

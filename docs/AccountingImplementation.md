@@ -270,7 +270,9 @@ its seller and its internal buyer. Both sides of an invoice read its lines, part
 schedule and contact mechanisms. One book alone reads its holds, matches, schedules, landed cost, sent and received
 messages (the issuer's, unless the row names the other organization), runs, checks, reviews, payment links and fraud
 evidence (who collects), and deductions and budget allocations (who pays). A view that joins one of them needs an alias of
-its field, or `filter-through`.
+its field, or `filter-through`. A part that no such field is copied to is held as the record it hangs on, by
+`filter-through` on its relationship: a transaction's entries, a financial account's transactions, the bank account or card of a
+payment method, and that by its owner.
 
 **Paying a bill nobody approved (R39).** Money about to move may be refused; money already moved is always recorded
 (`InvoiceSettlement.js`). The `PaymentBillApproval` SECA refuses the delivery of a payment for such a bill where

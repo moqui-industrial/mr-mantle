@@ -101,12 +101,14 @@ function organizations() {
     // membership after a change in the same request. Queued calls already pinned the selection.
     const ctx = ec.user.context
     const ids = Array.from(info.filterOrgIds || [])
-    if (!ctx.filterFacilityIds || !ctx.thirdPartyFacilityIds ||
+    const activeOrgId = info.activeOrgId || null
+    if (!ctx.filterFacilityIds || !ctx.thirdPartyFacilityIds || !ctx.activeFacilityIds ||
+            (ctx.activeOrgId || null) !== activeOrgId ||
             JSON.stringify(Array.from(ctx.filterOrgIds || [])) !== JSON.stringify(ids))
-        ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js").setupFacilityFilters(ids)
+        ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js").setupFacilityFilters(ids, activeOrgId)
     ctx.filterOrgIds = ids
     ctx.userOrgIds = Array.from(info.userOrgIds || [])
-    ctx.activeOrgId = info.activeOrgId || null
+    ctx.activeOrgId = activeOrgId
     return info
 }
 // A selection in another area must never change this area's record defaults.

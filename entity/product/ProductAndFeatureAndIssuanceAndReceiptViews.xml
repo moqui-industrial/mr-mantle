@@ -506,6 +506,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="expectedEndOfLife" entity-alias="AST"/>
         <alias name="fromPartyId" entity-alias="SHP"/>
         <alias name="toPartyId" entity-alias="SHP"/>
+        <alias entity-alias="SHP" name="shpShipmentId" field="shipmentId" default-select="false"/>
         <!-- for the organization filter, only compared -->
         <alias entity-alias="AST" name="astOwnerPartyId" field="ownerPartyId" default-select="false"/>
         <alias entity-alias="AST" name="astFacilityId" field="facilityId" default-select="false"/>

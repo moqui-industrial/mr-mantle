@@ -231,7 +231,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="selfApprovalAllowed" type="text-indicator"/>
         <field name="separateApprover" type="text-indicator"/>
         <field name="requirementsJson" type="text-very-long"/>
-        <relationship type="one" related="mantle.approval.Approval" short-alias="approval"/>
+        <relationship type="one" related="mantle.approval.Approval" short-alias="approval" filter-through="all"/>
         <relationship type="one-nofk" related="mantle.approval.ApprovalPolicy" short-alias="policy"/>
         <index name="APPR_STEP_STAGE"><index-field name="approvalId"/><index-field name="sequenceNum"/></index>
     </entity>
@@ -245,7 +245,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="approvalStepId" type="id" is-pk="true"/>
         <field name="userId" type="id" is-pk="true"/>
         <field name="partyId" type="id"/>
-        <relationship type="one" related="mantle.approval.ApprovalStep" short-alias="step"/>
+        <relationship type="one" related="mantle.approval.ApprovalStep" short-alias="step" filter-through="all"/>
         <relationship type="one-nofk" related="moqui.security.UserAccount" short-alias="user"/>
         <relationship type="one-nofk" related="mantle.party.Party"/>
     </entity>
@@ -263,7 +263,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="reason" type="text-long"/>
         <field name="fromDate" type="date-time"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
-        <relationship type="one" related="mantle.approval.ApprovalStep" short-alias="step"/>
+        <relationship type="one" related="mantle.approval.ApprovalStep" short-alias="step" filter-through="all"/>
         <relationship type="one-nofk" title="Assigned" related="moqui.security.UserAccount" short-alias="assignedUser">
             <key-map field-name="assignedUserId" related="userId"/></relationship>
         <relationship type="one-nofk" title="AssignedBy" related="moqui.security.UserAccount">

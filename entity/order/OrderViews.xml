@@ -202,6 +202,7 @@ along with this software (see the LICENSE.md file). If not, see
         <!-- for the organization filter, only compared -->
         <alias entity-alias="SHMT" name="shmtFromPartyId" field="fromPartyId" default-select="false"/>
         <alias entity-alias="SHMT" name="shmtToPartyId" field="toPartyId" default-select="false"/>
+        <alias entity-alias="SHMT" name="shmtShipmentId" field="shipmentId" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="OrderHeaderAndPartSummary" package="mantle.order">
@@ -616,6 +617,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="shipmentStatusId" entity-alias="SHMT" field="statusId"/>
         <alias name="shipmentFromPartyId" entity-alias="SHMT" field="fromPartyId" default-select="false"/>
         <alias name="shipmentToPartyId" entity-alias="SHMT" field="toPartyId" default-select="false"/>
+        <alias entity-alias="SHMT" name="shmtShipmentId" field="shipmentId" default-select="false"/>
         <alias name="shipmentQuantity" entity-alias="SIS" field="quantity" function="sum"/>
         <alias name="quantityHandled" function="sum"><complex-alias operator="-">
             <complex-alias-field entity-alias="SIS" field="quantity"/>

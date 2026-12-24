@@ -37,23 +37,6 @@
             "mantle.work.calendar.CalendarProjection", "mantle.work.calendar.EventManager",
             "mantle.work.maintenance.MaintenanceLookupApplicability", "mantle.work.measurement.MeasurementType"
         ],
-        "its service decides who changes it, and whoever has a page that lists the gateways finds them all": [
-            "mantle.account.method.PaymentGatewayConfig"
-        ],
-        "its service decides, as its area has no rule through a parent yet: accounting": [
-            "mantle.account.financial.FinancialAccountAuth", "mantle.account.financial.FinancialAccountTrans",
-            "mantle.account.invoice.CollectionActivityInvoice", "mantle.account.invoice.CollectionPromiseInvoice",
-            "mantle.account.invoice.DunningNotice", "mantle.account.invoice.DunningNoticeInvoice",
-            "mantle.account.method.BankAccount", "mantle.account.method.BankReconciliationLine",
-            "mantle.account.method.CreditCard", "mantle.account.method.PaymentGatewayAuthorizeNet",
-            "mantle.account.method.PaymentGatewayPayTrace", "mantle.account.method.PaymentGatewaySend",
-            "mantle.account.method.PaymentMethod", "mantle.account.method.PaymentMethodFile",
-            "mantle.account.method.PaymentMethodFileType", "mantle.approval.ApprovalStep",
-            "mantle.approval.ApprovalStepAssignment", "mantle.approval.ApprovalStepContributor", "mantle.edi.EdiConnection",
-            "mantle.edi.EdiGroup", "mantle.edi.EdiLocation", "mantle.ledger.config.AccountingSetupBalance",
-            "mantle.ledger.transaction.AccountingPeriodRunResult", "mantle.ledger.transaction.AcctgTransEntry",
-            "mantle.ledger.transaction.AcctgTransTemplateEntry", "mantle.other.tax.TaxAuthorityParty"
-        ],
         "no page or service of a person finds it": [
             "mantle.account.method.PaymentGatewayAccessToken", "mantle.edi.EdiControlSequence",
             "mantle.humanres.attendance.KioskDeviceNotice", "mantle.marketing.tracking.MarketingTrackingToken",
@@ -63,34 +46,32 @@
             "mantle.approval.ApprovalContributor"
         ],
         "its service decides, as its area has no rule through a parent yet: its own organization or facility field": [
-            "mantle.approval.ApprovalPolicy", "mantle.edi.EdiDocument", "mantle.edi.EdiInterchange",
-            "mantle.facility.CountSchedule", "mantle.facility.FacilityCertification", "mantle.facility.FacilityFeature",
-            "mantle.facility.FacilityGlAppl", "mantle.facility.FacilityGroupMember", "mantle.facility.FacilityLocationType",
-            "mantle.facility.FacilityParty", "mantle.facility.FacilityPrinter", "mantle.facility.ProductFacility",
-            "mantle.facility.ProductFacilityLocation", "mantle.facility.PutawayRule", "mantle.facility.WarehousePolicy",
-            "mantle.humanres.employment.EmploymentApplication", "mantle.marketing.automation.AutomationEnrollment",
-            "mantle.marketing.automation.AutomationSourceEvent", "mantle.marketing.automation.MarketingAutomation",
-            "mantle.marketing.campaign.CampaignContent", "mantle.marketing.campaign.CampaignCost",
-            "mantle.marketing.campaign.CampaignExperiment", "mantle.marketing.campaign.CampaignRecipient",
-            "mantle.marketing.campaign.CampaignSend", "mantle.marketing.campaign.MarketingPolicy",
-            "mantle.marketing.campaign.MarketingVocabulary", "mantle.marketing.contact.AudienceImport",
-            "mantle.marketing.contact.SubscriptionRequest", "mantle.marketing.content.MarketingPageSpace",
-            "mantle.marketing.lead.MarketingLeadCapture", "mantle.marketing.lead.MarketingLeadRule",
-            "mantle.marketing.tracking.MarketingOutcomeLink", "mantle.marketing.tracking.MarketingTrackingEvent",
-            "mantle.other.budget.BudgetCommitment", "mantle.other.budget.BudgetControlPolicy",
-            "mantle.other.tax.TaxAuthorityRate", "mantle.party.ExternalAccessCapability", "mantle.party.ExternalAccessContact",
-            "mantle.party.FormInvitation", "mantle.party.FormPublication", "mantle.party.FormSubmission",
-            "mantle.party.MessageDelivery", "mantle.party.MessageSendingProfile", "mantle.party.MessageSuppression",
-            "mantle.party.MessageTemplate", "mantle.party.PartyBadge", "mantle.party.agreement.AgreementRelease",
-            "mantle.party.supplier.SupplierRisk", "mantle.party.supplier.SupplierScorecard",
-            "mantle.party.supplier.SupplierScorecardAction", "mantle.party.supplier.SupplierScorecardCriterion",
-            "mantle.party.supplier.SupplierScorecardPolicy", "mantle.product.ProductCatalogOperation",
-            "mantle.product.ProductCatalogSetting", "mantle.product.ProductIdentifierPolicy",
-            "mantle.product.ProductPricingSetting", "mantle.product.ProductVariantSetting",
-            "mantle.product.asset.AssetBookEvent", "mantle.product.asset.AssetRevaluationPreview",
-            "mantle.product.asset.FixedAssetClass", "mantle.product.cost.ProductCostCalculation",
-            "mantle.product.cost.ProductStandardCost", "mantle.product.quality.InspectionTemplate",
-            "mantle.product.quality.QualityInspection", "mantle.request.PeopleCase", "mantle.request.requirement.PlanSchedule",
+            "mantle.approval.ApprovalPolicy", "mantle.edi.EdiDocument", "mantle.facility.CountSchedule",
+            "mantle.facility.FacilityCertification", "mantle.facility.FacilityFeature", "mantle.facility.FacilityGlAppl",
+            "mantle.facility.FacilityGroupMember", "mantle.facility.FacilityLocationType", "mantle.facility.FacilityParty",
+            "mantle.facility.FacilityPrinter", "mantle.facility.ProductFacility", "mantle.facility.ProductFacilityLocation",
+            "mantle.facility.PutawayRule", "mantle.facility.WarehousePolicy", "mantle.humanres.employment.EmploymentApplication",
+            "mantle.marketing.automation.AutomationEnrollment", "mantle.marketing.automation.AutomationSourceEvent",
+            "mantle.marketing.automation.MarketingAutomation", "mantle.marketing.campaign.CampaignContent",
+            "mantle.marketing.campaign.CampaignCost", "mantle.marketing.campaign.CampaignExperiment",
+            "mantle.marketing.campaign.CampaignRecipient", "mantle.marketing.campaign.CampaignSend",
+            "mantle.marketing.campaign.MarketingPolicy", "mantle.marketing.campaign.MarketingVocabulary",
+            "mantle.marketing.contact.AudienceImport", "mantle.marketing.contact.SubscriptionRequest",
+            "mantle.marketing.content.MarketingPageSpace", "mantle.marketing.lead.MarketingLeadCapture",
+            "mantle.marketing.lead.MarketingLeadRule", "mantle.marketing.tracking.MarketingOutcomeLink",
+            "mantle.marketing.tracking.MarketingTrackingEvent", "mantle.other.budget.BudgetCommitment",
+            "mantle.other.budget.BudgetControlPolicy", "mantle.other.tax.TaxAuthorityRate",
+            "mantle.party.ExternalAccessCapability", "mantle.party.ExternalAccessContact", "mantle.party.FormInvitation",
+            "mantle.party.FormPublication", "mantle.party.FormSubmission", "mantle.party.MessageDelivery",
+            "mantle.party.MessageSendingProfile", "mantle.party.MessageSuppression", "mantle.party.MessageTemplate",
+            "mantle.party.PartyBadge", "mantle.party.agreement.AgreementRelease", "mantle.party.supplier.SupplierRisk",
+            "mantle.party.supplier.SupplierScorecard", "mantle.party.supplier.SupplierScorecardAction",
+            "mantle.party.supplier.SupplierScorecardCriterion", "mantle.party.supplier.SupplierScorecardPolicy",
+            "mantle.product.ProductCatalogOperation", "mantle.product.ProductCatalogSetting",
+            "mantle.product.ProductIdentifierPolicy", "mantle.product.ProductPricingSetting",
+            "mantle.product.ProductVariantSetting", "mantle.product.asset.AssetBookEvent",
+            "mantle.product.asset.AssetRevaluationPreview", "mantle.product.asset.FixedAssetClass",
+            "mantle.product.cost.ProductCostCalculation", "mantle.request.PeopleCase", "mantle.request.requirement.PlanSchedule",
             "mantle.request.requirement.PlanningRun", "mantle.request.support.ArticleFeedback",
             "mantle.request.support.CaseRelation", "mantle.request.support.CaseSlaEpisode",
             "mantle.request.support.FeedbackDeliveryPolicy", "mantle.request.support.FeedbackFollowUp",
@@ -228,17 +209,6 @@
             "mantle.product.maintenance.ProductMeter", "mantle.product.subscription.ProductSubscriptionResource"
         ],
         "its service decides, as its area has no rule through a parent yet: shipments and stock": [
-            "mantle.product.asset.AssetDepreciation", "mantle.product.asset.AssetGlAppl",
-            "mantle.product.asset.AssetIdentification", "mantle.product.asset.AssetPartyAssignment",
-            "mantle.product.asset.AssetPoolParty", "mantle.product.asset.InventoryCount",
-            "mantle.product.cost.ProductStandardCostComponent", "mantle.product.issuance.AssetIssuanceParty",
-            "mantle.product.issuance.AssetReservation", "mantle.product.maintenance.AssetMaintenance",
-            "mantle.product.maintenance.AssetMaintenanceOrderItem", "mantle.product.maintenance.AssetMeter",
-            "mantle.product.maintenance.AssetRegistration", "mantle.product.quality.InspectionReading",
-            "mantle.product.quality.InspectionTemplateItem", "mantle.product.quality.QualityInspectionDisposition",
-            "mantle.shipment.ShipmentContactMech", "mantle.shipment.ShipmentContent", "mantle.shipment.ShipmentEmailMessage",
-            "mantle.shipment.ShipmentItem", "mantle.shipment.ShipmentPackage", "mantle.shipment.ShipmentPackageContent",
-            "mantle.shipment.ShipmentParty", "mantle.shipment.ShipmentRouteSegment", "mantle.shipment.carrier.Delivery",
             "mantle.shipment.carrier.ShippingGatewayConfig"
         ],
         "one lot may be in the stock of two organizations and has no owner until stock names it": [
@@ -301,14 +271,12 @@
             "mantle.work.production.ProductionRun", "mantle.work.production.ProductionRunMethod"
         ],
         "held in its area's set, with no rule in the general ones yet": [
-            "mantle.facility.FacilityBoxType", "mantle.facility.FacilityContactMech", "mantle.facility.FacilityLocation",
             "mantle.humanres.rate.RateAmount", "mantle.party.PartyContent", "mantle.product.ProductPrice",
             "mantle.work.effort.ProjectProfile", "mantle.work.effort.WorkEffort", "mantle.work.effort.WorkEffortAllocation",
             "mantle.work.effort.WorkEffortAssetAssign", "mantle.work.effort.WorkEffortBilling",
             "mantle.work.effort.WorkEffortContent", "mantle.work.effort.WorkEffortFacility",
-            "mantle.work.effort.WorkEffortInvoice", "mantle.work.effort.WorkEffortParty",
-            "mantle.work.effort.WorkEffortSetting", "mantle.work.effort.WorkEffortUpdate", "mantle.work.time.TimeEntry",
-            "mantle.work.time.Timesheet"
+            "mantle.work.effort.WorkEffortInvoice", "mantle.work.effort.WorkEffortParty", "mantle.work.effort.WorkEffortSetting",
+            "mantle.work.effort.WorkEffortUpdate", "mantle.work.time.TimeEntry", "mantle.work.time.Timesheet"
         ],
         "MANTLE_HR_ORG holds it in People": [
             "mantle.humanres.ability.PerformanceReview", "mantle.humanres.ability.PersonGoal",
@@ -345,14 +313,6 @@
             "mantle.product.asset.LotAndMfgParty"
         ],
         "a lot has no owner and stays in the list; the stock beside it is held by Asset's rule": ["mantle.product.asset.LotAndAsset"],
-        "its main record is stock or a facility, which the active organization's filters do not hold yet": [
-            "mantle.facility.FacilityAndOwnerDetail", "mantle.facility.FacilityAndOwnerRoleDetail",
-            "mantle.product.asset.AssetGeoPoint", "mantle.product.asset.AssetLocationDetail",
-            "mantle.product.asset.AssetLocationOriginDetail", "mantle.product.asset.AssetLocationOriginProductUomDetail",
-            "mantle.product.asset.AssetLocationProductUomDetail", "mantle.product.asset.AssetLocationSummary",
-            "mantle.product.asset.AssetLotAndMfgParty", "mantle.product.asset.ContainerAndAsset",
-            "mantle.product.issuance.AssetAndReservationSummary", "mantle.work.effort.WorkEffortShipmentLoadFind"
-        ],
         "its main record is work, which the organization filters do not hold yet": [
             "mantle.work.effort.PartyTaskSummary", "mantle.work.effort.WorkEffortPartyAsset",
             "mantle.work.effort.WorkEffortProductionRunFind",
@@ -381,7 +341,8 @@
         "mantle.account.payment.PaymentLifecycleBalance", "mantle.account.payment.PaymentOrgAndApplicationSummary",
         "mantle.account.payment.PaymentOrgFindView", "mantle.account.payment.PaymentOrgGlImpactSummary",
         "mantle.account.payment.PaymentOrgSummary", "mantle.account.payment.SettlementInvoiceBalance",
-        "mantle.account.payment.SettlementPaymentBalance", "mantle.order.OrderItemSalesSummary",
+        "mantle.account.payment.SettlementPaymentBalance", "mantle.ledger.transaction.AcctgTransDebitCreditSummary",
+        "mantle.order.OrderItemSalesSummary",
         "mantle.order.OrderPartFindView", "mantle.shipment.ShipmentPackageSummary"
     ]
 })

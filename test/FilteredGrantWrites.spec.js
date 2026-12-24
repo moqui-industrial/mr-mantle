@@ -162,16 +162,10 @@ function customerReturn(returnId, vendorPartyId) {
     })
     ec.entity.find("mantle.order.return.ReturnHeader").condition({returnId}).updateAll({statusId: "ReturnApproved"})
 }
-// its shipment, sent by the customer to us, who run the warehouse, and the receipt of the parts that came
+// its shipment, from the customer to the company, at our warehouse, and the receipt of the parts that came
 function returnShipment(returnId, ownerPartyId, quantity = 2) {
     const facilityId = "FGW_RETURNS"
-    const {shipmentId} = call(SHIPMENTS + "create#Shipment", {
-        shipmentTypeEnumId: "ShpTpSalesReturn",
-        fromPartyId: customer,
-        toPartyId: org,
-        destinationFacilityId: facilityId
-    })
-    call("mantle.order.ReturnServices.add#ReturnToShipment", {returnId, shipmentId})
+    const {shipmentId} = call("mantle.order.ReturnServices.create#ReturnShipment", {returnId})
     if (quantity !== 2) call(SHIPMENTS + "update#ShipmentItem", {shipmentId, productId, quantity})
     ec.entity.find("mantle.shipment.Shipment").condition({shipmentId}).updateAll({statusId: "ShipShipped"})
     call(SHIPMENTS + "receive#ShipmentProduct", {
