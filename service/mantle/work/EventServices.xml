@@ -3058,9 +3058,9 @@ along with this software (see the LICENSE.md file). If not, see
                 }
                 nextDayDate = nextDay.toISOString().slice(0, 10)
             ]]></script>
-            <!-- see if it falls on a holiday -->
+            <!-- see if it falls on a holiday, whoever asks: those of a holiday calendar name no organization -->
             <if condition="organizationPartyId || workEffortCategoryIds?.length">
-                <entity-find-count entity-name="mantle.work.effort.WorkEffortAndCategoryAppl" count-field="holidayCount">
+                <entity-find-count entity-name="mantle.work.effort.WorkEffortAndCategoryAppl" count-field="holidayCount" disable-authz="true">
                     <econdition field-name="purposeEnumId" value="WepHoliday"/>
                     <econdition field-name="allDayStart" from="nextDayDate"/>
                     <econditions combine="or">

@@ -33,7 +33,7 @@ const apps = () => ec.resource.script("component://mr-mantle/service/mantle/publ
 const profiles = () => ec.resource.script("component://mr-mantle/service/mantle/party/MessageSendingProfiles.js")
 const publications = () => ec.resource.script("component://mr-mantle/service/mantle/party/FormPublication.js")
 const definitions = () => ec.resource.script("component://mr-mantle/service/mantle/party/FormDefinitions.js")
-const {find, one, rows, call, denied, ms} = lib
+const {find, one, rows, call, uncheckedCall, denied, ms} = lib
 
 const EVENT = "mantle.work.registration.RegistrationEvent"
 const OFFER = "mantle.work.registration.EventRegistrationOffer"
@@ -187,7 +187,7 @@ function eventAccess(workEffortId) {
 const recurrenceOf = workEffortId => one("mantle.work.effort.WorkEffortRecurrence", {workEffortId})
 const repeats = workEffort => !!recurrenceOf(workEffort.workEffortId) || !blank(workEffort.recurStartCron)
 function instancesOf(workEffort, fromMs, thruMs) {
-    const out = call("mantle.work.EventServices.get#EventInstances", {
+    const out = uncheckedCall("mantle.work.EventServices.get#EventInstances", {
         workEffortList: [workEffort.getMap ? workEffort.getMap() : workEffort],
         rangeStart: new Date(fromMs),
         rangeEnd: new Date(thruMs)

@@ -311,7 +311,7 @@ function capabilities(found, totals) {
             !canChangeExistingState &&
             (!(posted || !totals.appliedPayments.isZero()) || has("ACCOUNTING_POSTED_EDIT")) &&
             // money a gateway took is refunded first
-            !ownPayments(record.invoiceId).some(({paymentId}) => gatewaySends().moneyTaken(paymentId)),
+            !ownPayments(record.invoiceId).some(({paymentId}) => gatewaySends().staysPaid(paymentId)),
         canReinstate: canEdit && record.statusId === "InvoiceCancelled",
         canReverse:
             canEdit &&
