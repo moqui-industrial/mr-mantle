@@ -386,8 +386,8 @@ function makeStep(operationId, seq, fields) {
     value.create()
     return value
 }
-// What signs in or acts as the account. Not the links it made: a file link goes on working until it is ended
-// (end#AccountFileLinks), and a call link and an ingest key are refused while their account is disabled.
+// What signs in or acts as the account, what was mailed or handed out for it included. Not the links it made: a
+// file link goes on working until it is ended (end#AccountFileLinks), and a call link and an ingest key are refused while their account is disabled.
 const signInKinds = [
     "sessions",
     "loginKeys",
@@ -398,6 +398,7 @@ const signInKinds = [
     "fastTokens",
     "deviceCredentials",
     "passDelegations",
+    "issuedAccess",
     "agents"
 ]
 // The account's own steps, each on its own: the function that makes the change, by kind. reasonText goes to the audit log.
