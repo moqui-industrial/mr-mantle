@@ -355,14 +355,18 @@ function invoicedState(invoices) {
     return live.every(row => row.statusId === "InvoicePmtRecvd") ? L("Paid") : L("Not paid")
 }
 
-// The current payment methods of the parties as choices, each its kind and last four digits, never a number.
+// The current payment methods of the parties as choices, each its kind, last four digits and expiry, never a number.
 function methodOptions(partyIds) {
     const methods = rowsIn("mantle.account.method.PaymentMethod", "ownerPartyId", partyIds).filter(row => !row.thruDate)
-    const texts = methodTexts(methods.map(row => row.paymentMethodId))
+    const texts = methodTexts(
+        methods.map(row => row.paymentMethodId),
+        true
+    )
     return methods.map(row => ({value: row.paymentMethodId, label: texts.get(row.paymentMethodId)}))
 }
-// Payment methods in words, by id: the card's or the method's type and, for a card, "ending" and its last four digits.
-function methodTexts(paymentMethodIds) {
+// Payment methods in words, by id: the card's or the method's type and, for a card, "ending" and its last four digits; with expiry
+// also when it expires, which tells two cards of the same number apart.
+function methodTexts(paymentMethodIds, expiry = false) {
     const ids = unique(paymentMethodIds)
     const cards = new Map(
         rowsIn("mantle.account.method.CreditCard", "paymentMethodId", ids).map(row => [row.paymentMethodId, row])
@@ -372,10 +376,8 @@ function methodTexts(paymentMethodIds) {
             const card = cards.get(method.paymentMethodId)
             const last4 = card?.cardNumber ? String(card.cardNumber).replace(/\D/g, "").slice(-4) : ""
             const kind = enumText(card?.creditCardTypeEnumId || method.paymentMethodTypeEnumId)
-            return [
-                method.paymentMethodId,
-                [kind, last4 ? L("ending") + " " + last4 : ""].filter(Boolean).join(" ") || L("Payment method")
-            ]
+            const name = [kind, last4 ? L("ending") + " " + last4 : ""].filter(Boolean).join(" ") || L("Payment method")
+            return [method.paymentMethodId, expiry && card?.expireDate ? name + ", " + L("expires") + " " + card.expireDate : name]
         })
     )
 }

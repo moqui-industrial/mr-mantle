@@ -193,7 +193,8 @@ feature("payments: within the order's total, by its payer's method, authorized o
         r.nextStamp[0] === r.nextStamp[1]
         r.count === 4
         r.options.paymentMethodOptions.length === 1
-        r.options.paymentMethodOptions[0].label.endsWith("1111")
+        // two cards of one number are told apart by when they expire
+        r.options.paymentMethodOptions[0].label.endsWith("ending 1111, expires 12/2030")
         r.optionsText.includes("4111") === false
         r.options.addressOptions.length >= 2
         r.options.addressOptions.some(row => row.value === state.foreignAddress) === false
