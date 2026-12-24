@@ -121,7 +121,8 @@ function issueUnreserved(existing, base, {quantity, issuedDate, ...fields}) {
     let assetIssuanceId = existing?.assetIssuanceId
     if (existing) put("update", existing.organizationPartyId, {assetIssuanceId, quantity: toDecimal(existing.quantity).add(quantity)})
     else {
-        const created = {...fields, ...base, issuedDate, issuedByUserId: ec.user.userId, quantity}
+        const otherCompany = ec.resource.script("component://mr-mantle/service/mantle/party/OtherCompany.js")
+        const created = {...fields, ...base, issuedDate, issuedByUserId: otherCompany.userId(), quantity}
         assetIssuanceId = put("create", movement(base), created).assetIssuanceId
     }
     const quantityDiff = toDecimal(quantity).negate()
