@@ -1203,6 +1203,8 @@ along with this software (see the LICENSE.md file). If not, see
 
             <if condition="productId">
                 <!-- pack it -->
+                <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js')
+                    .requirePersonPackAsset({assetId, shipmentId, productId})</script>
                 <service-call name="mantle.shipment.ShipmentServices.pack#ShipmentProduct" in-map="context" out-map="packOut"/>
                 <!-- if a Shipment has an item product that is also a component of another item PA product
                     then see if direct shipment item product has been fully packed and instead pack#ShipmentAssemblyComponent -->
@@ -1285,6 +1287,8 @@ along with this software (see the LICENSE.md file). If not, see
                     </if>
 
                     <if condition="productId">
+                        <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js')
+                            .requirePersonPackAsset({assetId, shipmentId, productId})</script>
                         <service-call name="mantle.shipment.ShipmentServices.pack#ShipmentAssemblyComponent" in-map="context"/>
                         <return/>
                     </if>
@@ -1308,7 +1312,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="shipmentPackageSeqId"/>
             <parameter name="quantity" type="BigDecimal" required="true"/>
             <parameter name="packDate" type="Timestamp" default="ec.user.nowTimestamp"/>
-            <parameter name="assetId"><description>Specify to pack a certain asset, may or may not be reserved.</description></parameter>
+            <parameter name="assetId"><description>Specify to pack a certain asset, may or may not be reserved. One a person names
+                is reserved for the line or stock its order may take (OTHER_OWNER; StockScope.js orderMayTake).</description></parameter>
             <parameter name="refuseExcess" type="Boolean" default="false"><description>Refuse a quantity over what is left to pack
                 instead of packing what is left</description></parameter>
         </in-parameters>
@@ -1320,6 +1325,8 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- a person's call (a screen, REST, an app's service): SHIPMENT_PACK and a shipment of a facility of the user's
                 organizations (ShipmentRecords.js requirePersonPack); Mantle's own callers beneath pass -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').requirePersonPack(shipmentId)</script>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js')
+                .requirePersonPackAsset({assetId, shipmentId, productId})</script>
             <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true"/>
             <if condition="!(['PtAsset', 'PtDigitalAsset', 'PtAssetUse', 'PtPickAssembly'].includes(product.productTypeEnumId))">
                 <return message="Not packing Product ${productId}, type ${product.type?.description || product.productTypeEnumId} is not a physical product type"/></if>
@@ -1355,7 +1362,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="assetReservationId"><description>Specify to pack for a single reservation. If specified assetId is ignored.</description></parameter>
             <parameter name="assetId"><description>Specify to pack a certain asset, may or may not be reserved. Packing
                 a specific quantity of an asset assumes physical presence of the asset so other reservations are moved
-                as needed.</description></parameter>
+                as needed. One a person names is stock the line may take, as for pack#ShipmentProduct.</description></parameter>
             <parameter name="forceIssueOther" type="Boolean" default="false"/>
             <parameter name="forceAddToPackage" type="Boolean" default="true"><description>Add to new package if no shipmentPackageSeqId specified</description></parameter>
         </in-parameters>
@@ -1397,6 +1404,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <if condition="asset == null"><return error="true" message="Asset ${assetId} not found, not packing"/></if>
                 <if condition="shipmentItemSource.productId != asset.productId">
                     <return error="true" message="Asset product ${asset.productId} is not the same as shipment item product ${shipmentItemSource.productId}, not packing"/></if>
+                <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js')
+                    .requirePersonPackAsset({assetId, shipmentItemSourceId})</script>
                 <if condition="toDecimal(quantity).compare(asset.quantityOnHandTotal ?? 0) &gt; 0">
                     <return error="true" message="Quantity specified (${quantity}) is greater than asset [${assetId}] quantity on hand (${asset.quantityOnHandTotal}), not packing"/></if>
 
@@ -1607,6 +1616,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <if condition="asset == null"><return error="true" message="Asset ${assetId} not found, not packing"/></if>
                 <if condition="productId != asset.productId">
                     <return error="true" message="Asset product ${asset.productId} is not the same as shipment assembly component ${ec.resource.expand('ProductNameTemplate', null, componentProduct)}, not packing"/></if>
+                <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js')
+                    .requirePersonPackAsset({assetId, shipmentId, productId})</script>
                 <if condition="toDecimal(quantity).compare(asset.quantityOnHandTotal ?? 0) &gt; 0">
                     <return error="true" message="Quantity specified ${ec.l10n.format(quantity, null)} is greater than asset ${assetId} quantity on hand ${ec.l10n.format(asset.quantityOnHandTotal, null)}, not packing"/></if>
             </if>
@@ -1692,6 +1703,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <iterate list="sisList" entry="shipmentItemSource">
                         <set field="quantityToIssue" from="toDecimal(shipmentItemSource.quantity ?? 0).compare(assetQuantityRemaining) &gt; 0 ?
                             assetQuantityRemaining : toDecimal(shipmentItemSource.quantity ?? 0)"/>
+                        <if condition="quantityToIssue.compare(0) &lt;= 0"><continue/></if>
                         <set field="assetQuantityRemaining" from="assetQuantityRemaining.compare(quantityToIssue) &gt; 0 ? assetQuantityRemaining.subtract(quantityToIssue) : toDecimal(0)"/>
                         <set field="quantityRemaining" from="quantityRemaining.compare(quantityToIssue) &gt; 0 ? quantityRemaining.subtract(quantityToIssue) : toDecimal(0)"/>
 
