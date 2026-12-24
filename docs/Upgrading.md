@@ -42,6 +42,18 @@ Rules that change what some people can do from the day of the upgrade. No data h
 - A contact whose relationship to a customer or supplier ends loses their access to its records on the public sites, and gets
   it again by an invitation.
 
+## Accounts, invitations, approvals and generic writes (December 2026)
+
+- On their own account a person changes their name, locale, time zone, currency, username and email address
+  (`update#PartyUserAccount`). The account's person (`partyId`), its end date and the rest take `ADMIN_IDENTITY_MANAGE`.
+- When an administrator disables an account, revokes its access or gives it another email address, the open staff and site
+  invitations to it end. Whoever still wants the person sends a new one. A person who changes their own address keeps them.
+- An approval of a merge request names the commit its reviewer read: `expectedHeadCommitId` of the code and Smithy services,
+  `commit_id` of Smithy's Forgejo API (422 without it).
+- Tools › Data › Load, an entity sync, the generic REST, the entity tools and an ETL no longer write the tables that carry a
+  right (`generic-access` on the entity: invitations, approvals, calendar and contact book shares, badges and the like): their
+  services do. `moqui load` and a component's own data are not concerned.
+
 ## Searches and amounts (December 2026)
 
 `search#Universal` (Mantle's REST `search`, BOSS's Commons Search) and `search#MantleFiltered` (Marble's search) follow the user's
