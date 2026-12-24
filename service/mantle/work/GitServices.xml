@@ -1249,7 +1249,9 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="resolve" noun="ReviewThread">
         <description>Resolve a review thread, or reopen it (resolved false): its first comment, the one with the anchor, goes
             to CeResolved and back to CeSent (a direct change: the Default flow of communication events has neither move from
-            a sent comment). For a user who may view the merge request's repository; given a reply, its thread.</description>
+            a sent comment). For a user who may view the merge request's repository; given a reply, its thread. In a repository
+            Smithy keeps, for the thread's author, the merge request's author or a Developer only, as on Smithy's page
+            (mantle.smithy.SmithyReviewServices.settle#ReviewThread).</description>
         <in-parameters>
             <parameter name="communicationEventId" required="true"/>
             <parameter name="resolved" type="Boolean" default="true"/>
@@ -1268,10 +1270,11 @@ along with this software (see the LICENSE.md file). If not, see
             const access = mr ? ec.service.sync().name('org.moqui.git.GitServices.get#GitRepositoryAccess').parameters({repositoryId: mr.repositoryId}).call() : null
             if (!access?.canView || !ec.user.userId || ec.user.hasPermission('PROJECT_CLIENT')) {
                 ec.message.addError(ec.resource.expand('Review thread ${communicationEventId} not found', '', {communicationEventId})); return }
+            const settled = ec.service.sync().name('mantle.smithy.SmithyReviewServices.settle#ReviewThread').parameters({mergeRequestId: mr.mergeRequestId,
+                threadId: rootCommEventId, resolved: resolved !== false}).disableAuthz().call()
+            if (ec.message.hasError() || settled?.handled) return
             const root = ec.entity.find('mantle.party.communication.CommunicationEvent').condition('communicationEventId', rootCommEventId).disableAuthz().one()
-            // a thread whose first comment is a post of a conversation (a Smithy merge request) goes back to a post's status
-            const isPost = ec.entity.find('mantle.forum.ForumPostState').condition('communicationEventId', rootCommEventId).disableAuthz().count() > 0
-            const statusId = resolved ? 'CeResolved' : (isPost ? 'CeReceived' : 'CeSent')
+            const statusId = resolved ? 'CeResolved' : 'CeSent'
             if (root.statusId === statusId) return
             root.statusId = statusId
             root.update()
