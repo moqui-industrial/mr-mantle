@@ -156,6 +156,12 @@ function requireTakes(assetId, lines) {
     if (asset && !Array.from(lines).every(line => orderMayTake(asset, sellerOf(line)) || reserved(line)))
         denied("OTHER_OWNER", "Asset " + assetId + " is stock of another organization that is not shared in its facility")
 }
+// Refuses (OTHER_OWNER) stock a user of a facility's organization makes into other stock (a repack) when it is another internal
+// organization's that the facility does not share and the user does not work for.
+function requireHandles(asset, facilityOrganizationId) {
+    if (orderMayTake(asset, facilityOrganizationId) || ownerAllowed(scope(), asset.ownerPartyId)) return
+    denied("OTHER_OWNER", "Asset " + asset.assetId + " is stock of another organization that is not shared in its facility")
+}
 // requireTakes for an asset named or scanned to pack: for the line given, else for each line of the shipment with something left to
 // pack that takes the product, as its own or as a component of its kit.
 function requirePackTakes({assetId, shipmentId, shipmentItemSourceId, productId}) {
@@ -310,6 +316,7 @@ function requirePersonCountDate(physicalInventoryId, date) {
     orderMayTake,
     sellerOf,
     requireTakes,
+    requireHandles,
     requirePackTakes,
     requirePersonCorrection,
     personCorrectionCondition,

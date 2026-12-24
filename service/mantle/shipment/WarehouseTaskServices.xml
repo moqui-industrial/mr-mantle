@@ -1465,7 +1465,8 @@ along with this software (see the LICENSE.md file). If not, see
             received apart at the remainder's cost, so the receipts carry the issued value exactly. Refuses without
             STOCK_MOVE (PERMISSION_DENIED); as move#Stock: the user's facilities, the stock and quantity, a closed or
             missing location, a status change with
-            no flow (HELD_STOCK); stock that is not available or on hold (HELD_STOCK); stock with no owner (OWNER_REQUIRED);
+            no flow (HELD_STOCK); stock that is not available or on hold (HELD_STOCK); stock with no owner (OWNER_REQUIRED) and
+            another internal organization's that the facility does not share (OTHER_OWNER);
             stock that is not free to issue (RESERVED_STOCK); no packaging between the products (PACK_UNDEFINED); not whole packs
             (QUANTITY_NOT_WHOLE_PACKS); a closed fiscal period today (PERIOD_CLOSED).</description>
         <in-parameters>
@@ -1505,6 +1506,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <return error="true"
                         message="HELD_STOCK: Asset ${assetId} is ${asset.statusId}; only available stock is repacked"/>
             </if>
+            <!-- whose stock it is, as a pack asks (StockScope.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/product/StockScope.js').requireHandles(asset, home.ownerPartyId)</script>
             <if condition="!asset.ownerPartyId">
                 <return error="true" message="OWNER_REQUIRED: Asset ${assetId} has no owner, so its work effort would have none"/>
             </if>
