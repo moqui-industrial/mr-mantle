@@ -812,7 +812,8 @@ function createQuoteFromRequest(p) {
             requiredByDate: source.repair ? null : line.item.requiredByDate || null
         })
         orderRevision = stored.orderRevision
-        call("create#" + ITEM_ORDER, {
+        // past the seller's filters: sourceRequest has admitted the request, which may be a repair of a queue they are not in
+        uncheckedCall("create#" + ITEM_ORDER, {
             requestId,
             requestItemSeqId: line.item.requestItemSeqId,
             orderId: created.orderId,
