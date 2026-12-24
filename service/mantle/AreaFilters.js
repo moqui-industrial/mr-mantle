@@ -60,8 +60,8 @@ function sales(kind) {
     if (rules.recurrenceReader(user))
         for (const row of scope("mantle.order.OrderHeaderAndRecurrence", user.organizationPartyIds).selectField("orderId").list())
             if (rules.recurrenceOf(user, row.orderId)) allowed.push(row.orderId)
-    // While a keeper copies a checked source, line totals are calculated before the new base has
-    // its recurrence row. Admit just this base inside the clone, never the keeper's other orders.
+    // While a keeper copies a checked source, line totals are calculated and the recurrence row is written before
+    // the new base has that row. Admit just this base while it is made, never the keeper's other orders.
     const {salesRecurringSourceId, salesRecurringBaseId} = ec.context.sharedMap
     if (caps.recurrenceManage && salesRecurringSourceId && salesRecurringBaseId &&
             orders().condition({orderId: salesRecurringBaseId, parentOrderId: salesRecurringSourceId,

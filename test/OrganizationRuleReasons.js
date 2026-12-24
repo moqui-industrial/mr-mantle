@@ -97,18 +97,6 @@
             "mantle.humanres.rate.PayGradeSalary", "mantle.humanres.recruitment.JobOpeningPosition",
             "mantle.humanres.schedule.WorkingScheduleLine"
         ],
-        "its service decides, as its area has no rule through a parent yet: sales, marketing, purchasing, planning and messages": [
-            "mantle.order.OrderRecurrence", "mantle.order.purchase.PurchaseApprovalRule", "mantle.party.PartyBadgeScan",
-            "mantle.party.UserInvitationGroup", "mantle.party.UserLifecycleOperationStep",
-            "mantle.party.agreement.AgreementAssoc", "mantle.party.agreement.AgreementItem",
-            "mantle.party.agreement.AgreementParty", "mantle.party.agreement.AgreementTerm",
-            "mantle.party.supplier.SupplierScorecardEvidence", "mantle.party.supplier.SupplierScorecardMeasure",
-            "mantle.record.RecordContentVerification", "mantle.request.requirement.PlanScheduleFacility",
-            "mantle.request.requirement.PlanScheduleState", "mantle.request.requirement.PlanningRunFacility",
-            "mantle.request.requirement.PlanningSuggestion", "mantle.request.requirement.RequirementOrderItem",
-            "mantle.request.requirement.RequirementParty", "mantle.request.requirement.RequirementRequestItem",
-            "mantle.request.requirement.RequirementSupply", "mantle.request.requirement.WorkRequirementFulfillment"
-        ],
         "CommunicationEvent itself is held only for some kinds of message": [
             "mantle.party.communication.CommunicationEventGitAnchor", "mantle.party.communication.CommunicationEventProduct",
             "mantle.party.communication.CommunicationEventPurpose", "mantle.party.communication.WikiPageCommunicationEvent"

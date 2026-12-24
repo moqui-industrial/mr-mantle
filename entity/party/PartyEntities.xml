@@ -405,7 +405,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="userInvitationId" type="id" is-pk="true"/>
         <field name="userGroupId" type="id" is-pk="true"/>
         <field name="sequenceNum" type="number-integer"/>
-        <relationship type="one" related="mantle.party.UserInvitation"/>
+        <relationship type="one" related="mantle.party.UserInvitation" filter-through="all"/>
         <relationship type="one-nofk" related="moqui.security.UserGroup"/>
         <index name="USER_INVITE_GROUP"><index-field name="userGroupId"/></index>
     </entity>
@@ -491,7 +491,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="completedDate" type="date-time"/>
         <field name="membershipEndsJson" type="text-very-long"><description>The IDs and original dates of the memberships
             a separation ends. A withdrawal restores only the periods this step shortened (shortened true).</description></field>
-        <relationship type="one" related="mantle.party.UserLifecycleOperation"/>
+        <relationship type="one" related="mantle.party.UserLifecycleOperation" filter-through="all"/>
         <relationship type="one" related="moqui.basic.StatusItem"/>
         <relationship type="one" title="NewOwner" related="moqui.security.UserAccount">
             <key-map field-name="toUserId" related="userId"/></relationship>
@@ -1209,12 +1209,12 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="scanResultEnumId" type="id"/>
         <field name="facilityId" type="id"/>
         <field name="timeEntryId" type="id"/>
-        <relationship type="one" related="mantle.party.PartyBadge"/>
+        <relationship type="one" related="mantle.party.PartyBadge" filter-through="any"/>
         <relationship type="one" title="PartyBadgeScanPurpose" related="moqui.basic.Enumeration">
             <key-map field-name="scanPurposeEnumId"/></relationship>
         <relationship type="one" title="PartyBadgeScanResult" related="moqui.basic.Enumeration">
             <key-map field-name="scanResultEnumId"/></relationship>
-        <relationship type="one" related="mantle.facility.Facility"/>
+        <relationship type="one" related="mantle.facility.Facility" filter-through="any"/>
         <relationship type="one" related="mantle.work.time.TimeEntry"/>
         <index name="PARTY_BADGE_SCAN_AT">
             <index-field name="partyBadgeId"/><index-field name="scanDate"/>
