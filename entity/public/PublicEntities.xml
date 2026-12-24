@@ -170,6 +170,9 @@ along with this software (see the LICENSE.md file). If not, see
     <index name="PASS_INVITE_HASH" unique="true">
       <index-field name="tokenHash"/>
     </index>
+    <index name="PASS_INVITE_EMAIL">
+      <index-field name="emailHash"/>
+    </index>
   </entity>
 
   <!-- hemp: mr-mantle:data-statement/Site#d5cwt -->

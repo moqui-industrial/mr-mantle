@@ -752,6 +752,38 @@ function revokeInvitation(p) {
         revision: stamp(one(INVITATION, {userInvitationId: row.userInvitationId}))
     }
 }
+// The open invitations to an account (by its address, or the person it is of), or to anyone with allAccounts: staff ones are
+// revoked, a site's ended. For the change of the account that its rule or service made (framework end#IssuedAccess), so no
+// permission is asked here; whoever still wants the person invites again.
+function endInvitationsOf(p) {
+    const account = !p.allAccounts && p.userId ? one(ACCOUNT, {userId: p.userId}) : null
+    const address = text(p.emailAddress) || text(account?.emailAddress)
+    if (!p.allAccounts && !address && !account?.partyId) return
+    const factory = ec.entity.conditionFactory
+    const open = find(INVITATION, {statusId: "UinvPending"}).condition("expireDate", "greater", ec.user.nowTimestamp)
+    if (!p.allAccounts)
+        open.condition(
+            factory.makeCondition(
+                [
+                    address ? factory.makeCondition("emailAddress", "equals", address).ignoreCase() : null,
+                    account?.partyId ? factory.makeCondition("partyId", "equals", account.partyId) : null
+                ].filter(Boolean),
+                "or"
+            )
+        )
+    for (const row of Array.from(open.list())) {
+        update(INVITATION, {
+            userInvitationId: row.userInvitationId,
+            statusId: "UinvRevoked",
+            revokedDate: ec.user.nowTimestamp,
+            revokedByUserId: ec.user.userId
+        })
+        ec.logger.info("Invitation " + row.userInvitationId + " revoked: its account was closed, revoked or given another address")
+    }
+    if (!p.allAccounts && !address) return
+    const site = find("mantle.public.PublicSiteInvitation", p.allAccounts ? {} : {emailHash: ec.user.singleUseCodeHash(address.toLowerCase())})
+    site.condition("redeemedDate", null).condition("revokedDate", null).updateAll({revokedDate: ec.user.nowTimestamp})
+}
 // The acceptance link of an invitation whose token could not be mailed (no mail server), once, to whoever issued it, within
 // fifteen minutes: a new token is made now and only its hash kept, and linkShownDate (audited) records the showing.
 function revealInvitationLink(p) {
@@ -1051,6 +1083,7 @@ const operations = {
     findInvitations,
     resendInvitation,
     revokeInvitation,
+    endInvitationsOf,
     revealInvitationLink,
     buildMessage,
     checkInvitationToken,
