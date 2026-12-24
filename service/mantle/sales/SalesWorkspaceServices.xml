@@ -267,9 +267,12 @@ along with this software (see the LICENSE.md file). If not, see
             customer's reference), paged in the query. Each row's customer (unnamed when the caller may not see the account),
             seller, kind, state, total, open holds and progress (shipped of ordered by line unit, billed of the total by currency;
             never summed across units), and on the awaiting list its pre-approval warnings. Needs a Sales read
-            (PERMISSION_DENIED); an organization outside the scope is refused (ORGANIZATION_DENIED).</description>
+            (PERMISSION_DENIED); an organization outside the scope is refused (ORGANIZATION_DENIED). With withCounts, counts is how
+            many orders each saved list has within the filters given; more says that lines in a unit other than their product's were
+            left out of a comparison (OrderFinds.js).</description>
         <in-parameters>
             <parameter name="list"/>
+            <parameter name="withCounts" type="Boolean"/>
             <parameter name="organizationPartyId"/>
             <parameter name="customerPartyId"/>
             <parameter name="salesOpportunityId"/>
@@ -284,6 +287,8 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters>
             <parameter name="orderList" type="List"/>
+            <parameter name="counts" type="Map"/>
+            <parameter name="more" type="Boolean"/>
             <parameter name="orderListCount" type="Integer"/>
             <parameter name="orderListPageIndex" type="Integer"/>
             <parameter name="orderListPageSize" type="Integer"/>
@@ -294,6 +299,8 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <set field="found" from="ec.resource.script('component://mr-mantle/service/mantle/order/SalesOrders.js').execute('findOrders', context)"/>
             <set field="orderList" from="found.orderList"/>
+            <set field="counts" from="found.counts"/>
+            <set field="more" from="!!found.more"/>
             <set field="orderListCount" from="found.orderListCount"/>
             <set field="orderListPageIndex" from="found.orderListPageIndex"/>
             <set field="orderListPageSize" from="found.orderListPageSize"/>

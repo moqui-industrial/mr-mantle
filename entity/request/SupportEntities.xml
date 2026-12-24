@@ -817,6 +817,8 @@ along with this software (see the LICENSE.md file). If not, see
                     description="Ship method"/>
             <moqui.basic.Enumeration enumId="OckCarrier" enumTypeId="OrderChangeKind" enumCode="owner" sequenceNum="8"
                     description="Carrier"/>
+            <moqui.basic.Enumeration enumId="OckCharge" enumTypeId="OrderChangeKind" enumCode="owner" sequenceNum="9"
+                    description="Charge"/>
             <!-- the stored PDF of an applied order change (apply#OrderChange) -->
             <moqui.basic.Enumeration enumId="OctOrderChangeApplied" description="Applied order change"
                     enumTypeId="OrderContentType"/>
@@ -829,6 +831,7 @@ along with this software (see the LICENSE.md file). If not, see
                     description="New quantity"/>
             <moqui.basic.Enumeration enumId="OclShipDate" enumTypeId="OrderChangeAction" sequenceNum="5"
                     description="New ship date"/>
+            <moqui.basic.Enumeration enumId="OclCharge" enumTypeId="OrderChangeAction" sequenceNum="6" description="New charge"/>
             <!-- an order change's approval (the one approval model, mantle.approval): its hook is OrderChanges.js's
                 (answer#ApprovalKind); with no rule one holder of the kind's permission decides it (ORDER_CHANGE_APPROVE for cancel
                 and substitute, SALES_APPROVE for the commercial kinds: the hook names the candidates), another than who

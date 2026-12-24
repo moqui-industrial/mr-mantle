@@ -636,7 +636,6 @@ function findOrders(p) {
     }
     if (text(p.customerPartyId)) add("customerPartyId", "equals", text(p.customerPartyId))
     if (text(p.productStoreId)) add("productStoreId", "equals", text(p.productStoreId))
-    if (lists[list]) add("statusId", "in", lists[list])
     const term = text(p.text)
     if (term)
         conditions.push(
@@ -648,7 +647,12 @@ function findOrders(p) {
             )
         )
     if (none) conditions.push(factory.makeCondition("orderId", "equals", "_NONE_"))
-    const search = orderFinds.search(lineLists[list] || "all", conditions)
+    const within = name =>
+        orderFinds.search(
+            lineLists[name] || "all",
+            lists[name] ? conditions.concat(factory.makeCondition("statusId", "in", lists[name])) : conditions
+        )
+    const search = within(list)
     // the order's own fields and its first part's, so an order is one row whatever its parts name
     const fields =
         "orderId,orderName,statusId,entryDate,placedDate,grandTotal,currencyUomId,orderRevision,productStoreId,orderPurposeEnumId," +
@@ -718,6 +722,11 @@ function findOrders(p) {
     const result = Object.assign({}, paged)
     delete result.rows
     result.orderList = orderList
+    result.more = search.more
+    // how many each saved list has of what is asked for
+    result.counts = flag(p.withCounts)
+        ? Object.fromEntries(Object.keys(lists).map(name => [name, name === list ? paged.orderListCount : within(name).count()]))
+        : null
     return result
 }
 // The kind of an order for its row: direct, an accepted quote, a store's, or another app's.
@@ -733,7 +742,20 @@ function progressOf(orderIds) {
     if (!orderIds.length) return found
     const items = Array.from(find(ITEM).condition("orderId", "in", orderIds).condition("itemTypeEnumId", "ItemProduct").list())
     const shipped = {}
-    for (const row of Array.from(find(SOURCE).condition("orderId", "in", orderIds).list())) {
+    const sources = Array.from(find(SOURCE).condition("orderId", "in", orderIds).list())
+    // packed is not shipped yet
+    const shipmentIds = Array.from(new Set(sources.map(row => row.shipmentId)))
+    const gone = new Set(
+        shipmentIds.length
+            ? Array.from(
+                  find("mantle.shipment.Shipment")
+                      .condition("shipmentId", "in", shipmentIds)
+                      .condition("statusId", "in", orderFacts.shippedStatuses)
+                      .list()
+              ).map(row => row.shipmentId)
+            : []
+    )
+    for (const row of sources.filter(row => gone.has(row.shipmentId))) {
         const key = row.orderId + "/" + row.orderItemSeqId
         shipped[key] = toDecimal(shipped[key] ?? 0).add(toDecimal(row.quantity ?? 0))
     }
@@ -813,8 +835,11 @@ function getOrder(p) {
     const facts = orderFacts.factsOf(orderId)
     const shippedBy = {}
     const shipmentIds = []
+    // only goods that have left are shipped, not those packed
+    const left = facts.shipments.filter(row => orderFacts.shippedStatuses.includes(row.statusId)).map(row => row.shipmentId)
     for (const row of facts.sources) {
-        shippedBy[row.orderItemSeqId] = toDecimal(shippedBy[row.orderItemSeqId] ?? 0).add(toDecimal(row.quantity ?? 0))
+        if (left.includes(row.shipmentId))
+            shippedBy[row.orderItemSeqId] = toDecimal(shippedBy[row.orderItemSeqId] ?? 0).add(toDecimal(row.quantity ?? 0))
         if (!shipmentIds.includes(row.shipmentId)) shipmentIds.push(row.shipmentId)
     }
     const billedBy = {}

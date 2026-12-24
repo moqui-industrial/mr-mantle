@@ -182,6 +182,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="orderName"/>
             <parameter name="currencyUomId"/>
             <parameter name="facilityId"/>
+            <parameter name="estimatedDeliveryDate" type="Timestamp"/>
             <parameter name="operationKey"><description>At most 40 characters, one for each order wanted</description></parameter>
         </in-parameters>
         <out-parameters>
@@ -227,8 +228,11 @@ along with this software (see the LICENSE.md file). If not, see
         <description>A draft purchase order's line. A new line names a product usable for buying (check#ProductUsable,
             usage Purchase; PRODUCT_NOT_USABLE with its reason) at the supplier's price from the resolver unless a price is
             given (PRICE_UNAVAILABLE when there is none the user may read); a pack is ordered as its pack product. A line
-            given by orderItemSeqId changes its quantity, unit, price, description, required date or cost centre. The cost
-            centre is the organization or one that rolls up to it (COST_CENTER_INVALID). Requires PURCHASE_ORDER_EDIT
+            given by orderItemSeqId changes its quantity, unit, price, type, description, required date or cost centre. Its type is
+            goods or a service, a fixed asset or supplies (ItemProduct when empty, ItemServiceProduct, ItemInventory, ItemAsset,
+            ItemExpSupplies). Without a product and with the type ItemShipping, ItemFee or ItemMiscCharge the line is a charge, with an amount above zero (AMOUNT_INVALID) and what it
+            is for (DESCRIPTION_REQUIRED): it is not received, does not keep the order open, and its bill is matched by its money.
+            Another type is refused (ITEM_TYPE_INVALID). The cost centre is the organization or one that rolls up to it (COST_CENTER_INVALID). Requires PURCHASE_ORDER_EDIT
             (PERMISSION_DENIED); refuses an order outside the user's organizations (RECORD_UNAVAILABLE), one that is not a
             draft (ORDER_NOT_DRAFT), a line not on it (ITEM_UNAVAILABLE), no product (PRODUCT_REQUIRED) and a quantity or
             price that is not a number (QUANTITY_INVALID).</description>

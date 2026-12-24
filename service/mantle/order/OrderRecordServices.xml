@@ -58,8 +58,8 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
     </service>
     <service verb="get" noun="OrderRecord" allow-remote="false" read-only="true">
-        <description>A sales order for its page in Sales (as get#SalesOrder lets the caller see it) or in Commerce (as get#StoreOrder
-            does: COMMERCE_VIEW and COMMERCE_ORDER_VIEW, an order of the user's stores), all its parts: the facts, delivery, lines
+        <description>A sales order for its page in Sales (as get#SalesOrder lets the caller see it) or in Commerce (COMMERCE_VIEW
+            and COMMERCE_ORDER_VIEW, an order of the user's stores), all its parts: the facts, delivery, lines
             with prices, reservations, shipped, billed and returned quantities, totals by kind, holds, approval, payments with
             their gateway history, shipments with tracking, invoices, returns, cases, changes, child orders, confirmations, history,
             alerts, counts and what the user may do now. Customer Service reads the same record through its own service

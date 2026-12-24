@@ -69,6 +69,8 @@ function issuing(invoiceId, action) {
     const ar = organizations.forInvoice(invoiceId).find(side => side.direction === "receivable")
     return ar && worksFor(ar.organizationPartyId) ? within(ISSUE, invoiceId, action) : action()
 }
+// Whether the running work is that settlement: who may issue the invoice may have its payments taken
+const isIssuing = () => !!ec.context.sharedMap[ISSUE]
 const returning = (invoiceId, action) => within(RETURN, invoiceId, action)
 // The side of an invoice between two internal organizations a payment is made in: the caller names it (organizationPartyId or
 // direction), else it is the active organization's; null when neither tells it.
@@ -196,8 +198,9 @@ function waits({paymentId, organizationPartyId, direction}) {
     return doing(TAKEN, paymentId) && guard.cashFindings(paymentId, {invoiceId}).length ? unposted(paymentId, invoiceId) : null
 }
 const unposted = (paymentId, invoiceId) => "PAYMENT_UNPOSTED: Payment " + paymentId + " waits: its posting is in the error journal. Post it, " +
-    "then apply it to invoice " + invoiceId
-// Why an invoice's issue or approval leaves a delivered payment unapplied, or null: its own posting is still in the error journal,
+    "then apply it to " + (invoiceId ? "invoice " + invoiceId : "the order's invoices")
+// Why an invoice's issue or approval, or of no invoice given any, leaves a delivered payment unapplied, or null: its own posting is still
+// in the error journal,
 // or, at the buyer's approval of a sale between two internal organizations, the application would post in the book of an
 // organization the approver does not work in.
 function leaves(paymentId, invoiceId) {
@@ -207,6 +210,7 @@ function leaves(paymentId, invoiceId) {
         .condition("postingFailureCode", "is-not-null", null)
         .count()
     if (held) return unposted(paymentId, invoiceId)
+    if (!invoiceId) return null
     const sides = organizations.forInvoice(invoiceId)
     if (sides.length < 2 || doing(ISSUE, invoiceId)) return null
     return sides.some(side => !postsFor(side.organizationPartyId)) ? "PAYMENT_WAITS: Payment " + paymentId + " waits: a user of both organizations applies it to invoice " +
@@ -300,5 +304,5 @@ function check(invoiceId) {
     if (toDecimal(totals.invoiceTotal ?? 0).compare(0) < 0) throw new Error("Invoice total cannot be negative (less than zero)")
     paid(invoiceId, totals.unpaidTotal)
 }
-;({seller, issue, issuing, returning, status, payable, finalizes, approve, delivering, waits, leaves, recording, taken, charged, requireSide,
+;({seller, issue, issuing, isIssuing, returning, status, payable, finalizes, approve, delivering, waits, leaves, recording, taken, charged, requireSide,
     requireCash, requireApplicable, requireReleasable, requireChargeable, busyOrChargeable, incoming, checked, paid, reopened, check})

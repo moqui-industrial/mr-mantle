@@ -74,8 +74,8 @@ function contentOf(orderId) {
 }
 
 // What is the base order's alone, by record: its ids in other systems and its number for people, where and in which visit's
-// checkout it was entered, its work in process, its shipment's tracking number, what its supplier acknowledged and promised, and
-// that it was its customer's first.
+// checkout it was entered, its work in process, its shipment's tracking number, what its supplier acknowledged and promised, that
+// it was its customer's first, and the customer's order line a drop-ship purchase line is for.
 const ownFields = {
     header: [
         "externalId",
@@ -98,11 +98,18 @@ const ownFields = {
         "isNewCustomer",
         "dontCancelSetUserId"
     ],
-    line: ["externalItemSeqId", "promisedDate", "promisedQuantity"]
+    line: ["externalItemSeqId", "promisedDate", "promisedQuantity", "salesOrderId", "salesOrderItemSeqId"]
 }
+// A purchase order's other party is its supplier, whose number and date for the order are the base's; a customer's purchase order
+// may cover many orders.
+const supplierFields = ["otherPartyOrderId", "otherPartyOrderDate"]
+const isPurchase = part =>
+    ec.resource.script("component://mr-mantle/service/mantle/order/PurchaseOrders.js").isPurchasePart(part)
 // Clears them on a row about to be copied. A copy is entered by who makes it; one a job with no such user makes keeps the base's.
 function leaveOut(kind, row) {
     for (const field of ownFields[kind]) row.set(field, null)
+    if (kind === "part" && supplierFields.some(field => row[field] != null) && isPurchase(row))
+        for (const field of supplierFields) row.set(field, null)
     if (kind === "header") row.set("enteredByPartyId", ec.user.userAccount?.partyId || row.enteredByPartyId)
 }
 

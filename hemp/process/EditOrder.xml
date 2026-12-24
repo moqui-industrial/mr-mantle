@@ -24,6 +24,7 @@ along with this software (see the LICENSE.md file). If not, see
     <link type="implements" artifact="service:mantle.order.SalesOrderServices.close#SalesOrderLine"/>
     <link type="implements" artifact="service:mantle.order.SalesOrderServices.update#SalesOrder"/>
     <link type="implements" artifact="service:mantle.order.SalesOrderServices.update#SalesOrderPart"/>
+    <link type="implements" artifact="service:mantle.order.SalesOrderServices.move#SalesOrderLines"/>
     <link type="implements" artifact="service:mantle.order.SalesOrderServices.add#SalesOrderPayment"/>
     <link type="implements" artifact="service:mantle.order.SalesOrderServices.update#SalesOrderPayment"/>
     <link type="implements" artifact="service:mantle.order.SalesOrderServices.authorize#SalesOrderPayment"/>
@@ -46,6 +47,9 @@ along with this software (see the LICENSE.md file). If not, see
     <step id="tz1ru"><text>Treat an order, or a part of one, that was approved before its hold as approved: it changes and is
         cancelled only by a proposed change.</text></step>
     <step id="t5gvh"><text>Let a part of the order go first, or last, in line for short stock.</text></step>
+    <step id="t8mvl"><text>Send lines of the order to another address, or move them to another part of it: discounts, shipping and
+        tax are worked out again for each part, the payment still to be sent follows, what an authorized
+        one has left over pays the invoices of the other parts, and a part left without a line is cancelled.</text></step>
     <step id="tn7kc">
 <text>Check the customer's credit when the total of an order in processing goes up, on hold too.</text></step>
     <step id="tw9dq"><text>Refuse a new payment when another one was made since the clerk read what is open, so that two people

@@ -45,7 +45,8 @@ const groupBy = (list, field) => {
 // The order's rows, each kind read when it is first asked for and kept: order, parts and items (in their order), sources
 // (shipment item sources), shipments, issuances, reservations, billings, invoiceIds, returnItems, holds, payments
 // (OrderGroups.js displayPayments), lines (lineFacts of every line) and recordedLines (the ids of the lines another record names,
-// which keeps them from being deleted). With an orderItemSeqId, the rows of that line alone.
+// which keeps them from being deleted), and dropShipped (the lines a supplier's purchase order is for, DropShip.js linkedLines). With
+// an orderItemSeqId, the rows of that line alone.
 function factsOf(orderId, orderItemSeqId = null) {
     const facts = {orderId: String(orderId)}
     const key = orderItemSeqId == null ? {orderId} : {orderId, orderItemSeqId: String(orderItemSeqId)}
@@ -68,6 +69,9 @@ function factsOf(orderId, orderItemSeqId = null) {
     lazy("returnItems", () => rows("mantle.order.return.ReturnItem", key))
     lazy("holds", () => rows(HOLD, {orderId}))
     lazy("payments", () => orderGroups().displayPayments(facts.orderId))
+    lazy("dropShipped", () =>
+        ec.resource.script("component://mr-mantle/service/mantle/order/DropShip.js").linkedLines(facts.orderId)
+    )
     lazy("invoiceIds", () => unique(facts.billings.map(row => row.invoiceId)))
     lazy("shipments", () =>
         rowsIn(SHIPMENT, "shipmentId", unique(facts.sources.map(row => row.shipmentId))).sort(
@@ -99,6 +103,8 @@ function cancelledAfter(item, quantity) {
 }
 // A line with nothing left of it: all that was ordered is cancelled.
 const cancelledWhole = item => number(item.quantity) <= 0 && number(item.quantityCancelled) > 0
+// The parts of an order that are not cancelled or rejected: the first of them is the one meant when none is named.
+const liveParts = parts => parts.filter(part => !cancelledStatuses.includes(part.statusId))
 // The parts a change of the whole order's status moves with it.
 const movedParts = (parts, statusId) => {
     const left = statusId === "OrderHold" ? finishedStatuses : cancelledStatuses
@@ -329,8 +335,24 @@ function followingPayment(orderId, orderPartSeqId, partTotal) {
     const locked = find("mantle.account.payment.Payment", {paymentId}).forUpdate(true).one()
     return locked?.statusId === statusId && !gatewaySends().unanswered(locked) ? {paymentId, amount} : null
 }
+// What the issued invoices leave unpaid, and what the money taken of the payments has applied to nothing: {unpaid, unapplied}.
+const issuedUnpaid = ["InvoiceFinalized", "InvoiceSent", "InvoiceAcked"]
+function openMoney(invoices, payments) {
+    const sum = (list, field) => list.reduce((total, row) => total.add(row[field] ?? 0), toDecimal(0))
+    return {
+        unpaid: sum(
+            invoices.filter(row => issuedUnpaid.includes(row.statusId)),
+            "unpaidTotal"
+        ),
+        unapplied: sum(
+            payments.filter(row => ["PmntDelivered", "PmntConfirmed"].includes(row.statusId) && !row.refundForPaymentId),
+            "unappliedTotal"
+        )
+    }
+}
 // The order's payment state, computed (never a guessed order status): held when a Payment hold is open; paid when its invoices
-// (reads.invoices: those billing it, of its seller) are all paid or its captured payments (reads.payments) cover the total;
+// (reads.invoices: those billing it, of its seller) are all paid, or its captured payments (reads.payments) cover the total and
+// leave no invoice of it unpaid;
 // authorized when captured and authorized payments cover it; promised; no charge; else unpaid: {key, text}. reads are read only
 // when the order and its holds do not say.
 function paymentState(order, holds, reads) {
@@ -342,7 +364,8 @@ function paymentState(order, holds, reads) {
     const total = toDecimal(order.grandTotal ?? 0)
     const {captured, authorized, promised} = paymentTotals(reads.payments)
     if (total.compare(0) <= 0) return {key: "none", text: "No charge"}
-    if (captured.compare(total) >= 0) return {key: "paid", text: "Paid"}
+    if (captured.compare(total) >= 0)
+        return openMoney(live, []).unpaid.compare(0) > 0 ? {key: "unpaid", text: "Unpaid"} : {key: "paid", text: "Paid"}
     if (captured.add(authorized).compare(total) >= 0) return {key: "authorized", text: "Authorized"}
     if (promised.compare(0) > 0) return {key: "promised", text: "Promised"}
     return {key: "unpaid", text: "Unpaid"}
@@ -493,6 +516,7 @@ function shipToOf(part) {
     approvedStatuses,
     cancelledWhole,
     cancelledAfter,
+    liveParts,
     movedParts,
     finishedRefusal,
     standingStatus,
@@ -504,6 +528,8 @@ function shipToOf(part) {
     exceedsOrder,
     followingPayment,
     paymentState,
+    openMoney,
+    shippedStatuses,
     invoicedState,
     voidPaymentStatuses,
     methodOptions,

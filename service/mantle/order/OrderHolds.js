@@ -1,7 +1,7 @@
 // What a hold of a sent purchase order takes back first (mantle.order.OrderServices.hold#Order), and what the release of a hold
 // reason lets go of (release#OrderHold, PurchaseRevisions.js releaseRevisionHold), under the order's locks. Whether an order or a
 // part is on hold follows from its open reasons alone, in whatever order they were placed and released.
-const {one, call} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const {one, rows, call} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const orderFacts = ec.resource.script("component://mr-mantle/service/mantle/order/OrderFacts.js")
 const ORDER = "mantle.order.OrderHeader"
 const HOLD = "OrderHold"
@@ -37,6 +37,20 @@ function returnFromHold(reason, statusFor = status => status) {
     call("update#" + ORDER, values)
 }
 
+// Once an order is completed, cancelled or rejected no hold is open on it. The one a change or a revision places while it is applied
+// is released by that, which names it (recordId).
+function orderEnded(orderId) {
+    const {statusId} = one(ORDER, {orderId})
+    const {description} = one("moqui.basic.StatusItem", {statusId}) || {}
+    for (const {orderHoldReasonId, holdTypeEnumId, recordId, releasedDate} of rows("mantle.order.OrderHoldReason", {orderId}))
+        if (!releasedDate && !(holdTypeEnumId === "OhtChange" && recordId))
+            call("update#mantle.order.OrderHoldReason", {
+                orderHoldReasonId,
+                releasedDate: ec.user.nowTimestamp,
+                releaseComment: "The order is " + (description || statusId)
+            })
+}
+
 // A purchase order, or the part given, back from Sent to Approved, to which the release of its hold returns it: only what was sent.
 function unsend(orderId, orderPartSeqId, parts) {
     const statusId = "OrderApproved"
@@ -45,4 +59,4 @@ function unsend(orderId, orderPartSeqId, parts) {
     if (!orderPartSeqId) call("update#" + ORDER, {orderId, statusId})
 }
 
-;({returnFromHold, unsend})
+;({returnFromHold, orderEnded, unsend})

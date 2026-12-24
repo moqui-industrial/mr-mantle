@@ -1141,7 +1141,8 @@ function executeCorrection(n, op) {
     // Applications first: a posting with positive applications keeps its evidence until they are unapplied.
     for (const application of n.applications)
         call("mantle.account.PaymentServices.unapply#PaymentApplication", {
-            paymentApplicationId: application.paymentApplicationId
+            paymentApplicationId: application.paymentApplicationId,
+            byHand: n.request.action === "unapply"
         })
     if (n.request.action === "void") updatePayment(paymentId, {statusId: "PmntVoid"})
     n.scope.record = find(P, {paymentId}).forUpdate(true).one()
