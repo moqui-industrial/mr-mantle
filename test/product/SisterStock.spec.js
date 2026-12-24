@@ -2,7 +2,8 @@
 // (MANTLE_USER_ORG): an order of ours on the sister's stock in its warehouse is changed and cancelled, and what is let go serves
 // the sister's order that waits for it; a line of the sister's product counts in the product's stock unit; a kit of the sister's
 // product is packed from its parts; and what we receive and are paid is posted where our books are a parent organization's that
-// the person has no part in. A record a person may not see is refused to a call of their own as one that is not there.
+// the person has no part in. What a person names is another matter: no product, warehouse or stock of an unrelated organization of
+// ours comes to their order that way, and what a service tells of it is what it tells of none. A record a person may not see is refused to a call of their own as one that is not there.
 // The warehouse's own work for a sister: SisterWarehouse. Standalone: spec-local records.
 // Run: ./moq test mr-mantle --spec SisterStock
 const org = "SST_ORG",
@@ -14,10 +15,15 @@ const org = "SST_ORG",
     bolt = "SST_BOLT",
     theirPart = "SST_THEIR_PART",
     theirKit = "SST_THEIR_KIT",
+    stranger = "SST_STRANGER",
+    strangers = "SST_STRANGERS",
+    strangerPart = "SST_STRANGER_PART",
     box = "SST_BX3",
     person = "SST_PERSON",
     since = "2000-01-01T00:00:00Z"
 const ORDERS = "mantle.order.OrderServices.",
+    SALES = "mantle.order.SalesOrderServices.",
+    QUOTES = "mantle.order.SalesQuoteServices.",
     STOCK = "mantle.product.AssetServices.",
     SHIPMENTS = "mantle.shipment.ShipmentServices.",
     PICK = "mantle.shipment.ShipmentInfoServices.get#ShipmentPickPackInfo",
@@ -114,7 +120,7 @@ function approvedOrder(vendorPartyId, facilityId, productId, quantity) {
 spec({
     setupSpec() {
         fixture()
-        for (const partyId of [org, sister, parent]) party(partyId, "OrgInternal", partyId)
+        for (const partyId of [org, sister, parent, stranger]) party(partyId, "OrgInternal", partyId)
         call("mantle.ledger.LedgerServices.init#PartyAccountingConfiguration", {
             organizationPartyId: parent,
             sourcePartyId: "DefaultSettings",
@@ -133,7 +139,8 @@ spec({
         party(customer, "Customer", "_NA_")
         for (const [facilityId, ownerPartyId] of [
             [ours, org],
-            [theirs, sister]
+            [theirs, sister],
+            [strangers, stranger]
         ])
             call("create#mantle.facility.Facility", {
                 facilityId,
@@ -151,6 +158,7 @@ spec({
         call("create#moqui.basic.UomConversion", {uomId: box, toUomId: "OTH_ea", conversionFactor: 3})
         product(bolt)
         product(theirPart, {ownerPartyId: sister})
+        product(strangerPart, {ownerPartyId: stranger})
         product(theirKit, {ownerPartyId: sister, productTypeEnumId: "PtPickAssembly"})
         call("create#mantle.product.ProductAssoc", {
             productId: theirKit,
@@ -167,10 +175,34 @@ spec({
                 "SHIPMENT_VIEW",
                 "STOCK_RECEIVE",
                 "PAYMENT_EDIT",
-                "ACCOUNTING_VIEW"
+                "ACCOUNTING_VIEW",
+                "SALES_VIEW",
+                "SALES_TEAM_VIEW",
+                "SALES_QUOTE_EDIT",
+                "PRICE_VIEW",
+                "PURCHASE_ORDER_EDIT"
             ],
             [
                 ORDERS + "cancel#OrderItem",
+                ORDERS + "create#Order",
+                ORDERS + "create#OrderPart",
+                ORDERS + "create#OrderItem",
+                ORDERS + "add#OrderProductQuantity",
+                SALES + "create#SalesOrder",
+                SALES + "store#SalesOrderLine",
+                SALES + "add#SalesOrderLines",
+                QUOTES + "create#Quote",
+                QUOTES + "store#QuoteLine",
+                "mantle.order.PurchaseServices.store#PurchaseOrderItem",
+                SHIPMENTS + "create#ShipmentItem",
+                SHIPMENTS + "pack#ShipmentProduct",
+                SHIPMENTS + "convert#ProductBoxQuantity",
+                STOCK + "remove#OrderItemReservations",
+                STOCK + "change#AssetQuantity",
+                STOCK + "displace#AssetReservations",
+                STOCK + "create#ProductAssetAdHoc",
+                "update#mantle.product.asset.Asset",
+                "create#mantle.product.asset.AssetDetail",
                 ORDERS + "get#OrderItemStockFactor",
                 STOCK + "get#AvailableForOrder",
                 STOCK + "receive#Asset",
@@ -250,6 +282,14 @@ feature("our order of a sister company's kit is packed from its parts, the kit a
     when() {
         stock(org, ours, theirPart, 4)
         const {orderId, orderPartSeqId} = approvedOrder(org, ours, theirKit, 2)
+        const boxLine = call("create#mantle.order.OrderItem", {
+            orderId,
+            orderPartSeqId,
+            productId: theirPart,
+            quantityUomId: box,
+            quantity: 0,
+            itemTypeEnumId: "ItemProduct"
+        }).orderItemSeqId
         const {shipmentId} = call(SHIPMENTS + "create#OrderPartShipment", {
             orderId,
             orderPartSeqId,
@@ -262,7 +302,7 @@ feature("our order of a sister company's kit is packed from its parts, the kit a
             page,
             sources: rows("mantle.shipment.ShipmentItemSource", {shipmentId}),
             issued: rows("mantle.product.issuance.AssetIssuance", {shipmentId}),
-            boxed: number(as(ORDERS + "get#OrderItemStockFactor", {productId: theirPart, quantityUomId: box}).stockFactor)
+            boxed: number(as(ORDERS + "get#OrderItemStockFactor", {orderId, orderItemSeqId: boxLine}).stockFactor)
         }
     },
     then({page, sources, issued, boxed}) {
@@ -303,5 +343,152 @@ feature("what we receive and are paid is posted by our parent organization's set
     then({posted}) {
         // with the kit's parts, received by the administrator
         posted == ["AttIncomingPayment Y  C10 D10", "AttInventoryReceipt Y  C12 D12", "AttInventoryReceipt Y  C15 D15"]
+    }
+})
+
+feature(
+    "our stock that a sister company's order holds is counted down and put on hold; a person's own call moves no reservation of it",
+    {
+        when() {
+            const nut = product("SST_NUT").productId
+            const assetId = stock(org, ours, nut, 20)
+            const held = approvedOrder(sister, ours, nut, 18).orderId
+            const now = () => {
+                const asset = one("mantle.product.asset.Asset", {assetId})
+                const mine = rows(RESERVATION, {orderId: held, assetId})
+                return [
+                    asset.statusId,
+                    number(asset.quantityOnHandTotal),
+                    number(asset.availableToPromiseTotal),
+                    total(mine, "quantity")
+                ]
+            }
+            const all = () => total(rows(RESERVATION, {orderId: held}), "quantity")
+            const refused = refusal(() => as(STOCK + "displace#AssetReservations", {assetId, quantity: 20}))
+            const start = now()
+            as(STOCK + "change#AssetQuantity", {assetId, quantityDiff: -5})
+            const counted = [now(), all()]
+            const {lastUpdatedStamp} = one("mantle.product.asset.Asset", {assetId})
+            as("update#mantle.product.asset.Asset", {assetId, statusId: "AstOnHold", lastUpdatedStamp})
+            return {assetId, refused, start, counted, end: [now(), all()]}
+        },
+        then({assetId, refused, start, counted, end}) {
+            refused.includes("Asset " + assetId + " is reserved for an order that is not available to you")
+            start == ["AstAvailable", 20, 2, 18]
+            counted == [["AstAvailable", 15, 0, 15], 18]
+            end == [["AstOnHold", 15, 15, 0], 18]
+        }
+    }
+)
+
+feature("a line that is short gives back all that was reserved for it", {
+    when() {
+        const assetId = stock(org, ours, theirPart, 6)
+        const {orderId, orderItemSeqId} = approvedOrder(org, ours, theirPart, 10)
+        const before = total(rows(RESERVATION, {orderId}), "quantity")
+        as(STOCK + "remove#OrderItemReservations", {orderId, orderItemSeqId})
+        return {
+            before,
+            left: rows(RESERVATION, {orderId}).length,
+            free: number(one("mantle.product.asset.Asset", {assetId}).availableToPromiseTotal)
+        }
+    },
+    then({before, left, free}) {
+        before == 10 && left == 0 && free == 6
+    }
+})
+
+feature("a person names no product, warehouse or stock of an unrelated organization for their order, by whichever service", {
+    when() {
+        const assetId = stock(stranger, strangers, strangerPart, 60)
+        const parties = {vendorPartyId: org, customerPartyId: customer, currencyUomId: "USD"}
+        const draft = as(ORDERS + "create#Order", {...parties, facilityId: ours})
+        const line = {orderId: draft.orderId, orderPartSeqId: draft.orderPartSeqId, productId: strangerPart, quantity: 1}
+        const purchase = as(ORDERS + "create#Order", {
+            vendorPartyId: customer,
+            customerPartyId: org,
+            currencyUomId: "USD",
+            facilityId: ours
+        })
+        const sold = {organizationPartyId: org, customerPartyId: customer}
+        const revised = name => {
+            const {orderId} = as(name, sold)
+            return {orderId, orderRevision: one("mantle.order.OrderHeader", {orderId}).orderRevision || 1}
+        }
+        const sale = revised(SALES + "create#SalesOrder")
+        const quote = revised(QUOTES + "create#Quote")
+        const entered = {productId: strangerPart, quantity: 1, unitAmount: 9, overrideReason: "Asked"}
+        const refusals = names => names.map(([name, parameters]) => refusal(() => as(name, parameters)))
+        const lines = refusals([
+            [ORDERS + "create#OrderItem", line],
+            [ORDERS + "add#OrderProductQuantity", {...line, unitAmount: 5}],
+            [ORDERS + "create#OrderItem", {...line, requireInventory: true}],
+            [SALES + "store#SalesOrderLine", {...sale, ...entered}],
+            [SALES + "add#SalesOrderLines", {...sale, lines: [entered]}],
+            [QUOTES + "store#QuoteLine", {...quote, ...entered}],
+            ["mantle.order.PurchaseServices.store#PurchaseOrderItem", {...line, ...purchase, unitAmount: 5}]
+        ])
+        const written = [draft, purchase, sale, quote].flatMap(({orderId}) => rows("mantle.order.OrderItem", {orderId})).length
+        const facilities = refusals([
+            [ORDERS + "create#Order", {...parties, facilityId: strangers}],
+            [ORDERS + "create#OrderPart", {...parties, orderId: draft.orderId, facilityId: strangers}]
+        ])
+        fixture()
+        // an order that is there already: its line of another product reserves no part that a person names
+        const {orderId, orderPartSeqId, orderItemSeqId} = approvedOrder(org, strangers, bolt, 4)
+        const part = {orderId, orderItemSeqId, componentProductId: strangerPart, componentQuantity: 1000}
+        const parts = [
+            refusal(() => as(STOCK + "reserve#AssetForOrderItem", part)),
+            refusal(() => as(STOCK + "get#AvailableForOrder", {orderId, orderPartSeqId, productId: strangerPart}))
+        ]
+        fixture()
+        // what each says of the hidden product is what it says of none
+        const {shipmentId} = call(SHIPMENTS + "create#OrderPartShipment", {orderId, orderPartSeqId, originFacilityId: ours})
+        const told = productId => {
+            const known = [
+                refusal(() => as(STOCK + "create#ProductAssetAdHoc", {productId, facilityId: ours, ownerPartyId: org})),
+                refusal(() =>
+                    as(SHIPMENTS + "convert#ProductBoxQuantity", {productId, originalQuantity: 1, originalQuantityUomId: box})
+                ),
+                refusal(() => as(SHIPMENTS + "create#ShipmentItem", {shipmentId, productId, quantity: 1})),
+                refusal(() => as(SHIPMENTS + "pack#ShipmentProduct", {shipmentId, productId, quantity: 1})),
+                String(as(ORDERS + "get#OrderItemStockFactor", {productId, quantityUomId: box}).stockFactor)
+            ]
+            return known
+                .join("|")
+                .replaceAll(productId, "X")
+                .replace(/\s+at .*/g, "")
+        }
+        const hidden = told(strangerPart)
+        // stock we received once that is the stranger's now: a detail by our old receipt does not change it
+        const none = told("SST_NONE")
+        fixture()
+        const passedId = stock(org, ours, bolt, 9)
+        const [{assetReceiptId}] = rows("mantle.product.receipt.AssetReceipt", {assetId: passedId})
+        ec.entity
+            .find("mantle.product.asset.Asset")
+            .condition({assetId: passedId})
+            .updateAll({ownerPartyId: stranger, facilityId: strangers})
+        const passed = refusal(() =>
+            as("create#mantle.product.asset.AssetDetail", {
+                assetId: passedId,
+                assetReceiptId,
+                quantityOnHandDiff: -4,
+                availableToPromiseDiff: -4
+            })
+        )
+        const quantity = id => number(one("mantle.product.asset.Asset", {assetId: id}).availableToPromiseTotal)
+        return {lines, written, facilities, parts, hidden, none, passed, free: [quantity(assetId), quantity(passedId)]}
+    },
+    then({lines, written, facilities, parts, hidden, none, passed, free}) {
+        lines.length == 7
+        lines.filter(message => !message?.includes("Product " + strangerPart + " not found")) == []
+        written == 0
+        facilities.every(message => message.includes("FACILITY_UNAVAILABLE"))
+        parts[0].includes("COMPONENT_GIVEN")
+        parts[1].includes("Product " + strangerPart + " not found")
+        hidden == none
+        passed != null
+        free == [60, 9]
     }
 })

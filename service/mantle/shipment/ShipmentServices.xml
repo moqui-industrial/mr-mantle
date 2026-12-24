@@ -191,6 +191,9 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').requirePersonItems(shipmentId)</script>
             <entity-find-one entity-name="mantle.shipment.ShipmentItem" value-field="shipmentItem">
                 <field-map field-name="shipmentId"/><field-map field-name="productId"/></entity-find-one>
+            <!-- a product put on a shipment by a person is one they find; what is on it is then read as its own -->
+            <if condition="shipmentItem == null &amp;&amp; ec.resource.script('component://mr-mantle/service/mantle/product/ProductReads.js').named(productId) == null">
+                <return error="true" message="Product ${productId} not found"/></if>
             <if condition="shipmentItem != null"><then>
                 <set field="shipmentItem.quantity" from="toDecimal(shipmentItem.quantity ?? 0).add(quantity)"/>
                 <entity-update value-field="shipmentItem"/>
@@ -1352,7 +1355,11 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').requirePersonPack(shipmentId)</script>
             <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js')
                 .requirePersonPackAsset({assetId, shipmentId, productId})</script>
-            <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true" disable-authz="true"/>
+            <!-- the shipment's own whichever organization has it, else one the user finds -->
+            <entity-find-count entity-name="mantle.shipment.ShipmentItem" count-field="onShipmentCount" disable-authz="true">
+                <econdition field-name="shipmentId"/><econdition field-name="productId"/></entity-find-count>
+            <set field="product" from="ec.resource.script('component://mr-mantle/service/mantle/product/ProductReads.js').held(productId, onShipmentCount &gt; 0)"/>
+            <if condition="product == null"><return error="true" message="Product ${productId} is not on shipment ${shipmentId}"/></if>
             <if condition="!(['PtAsset', 'PtDigitalAsset', 'PtAssetUse', 'PtPickAssembly'].includes(product.productTypeEnumId))">
                 <return message="Not packing Product ${productId}, type ${product.type?.description || product.productTypeEnumId} is not a physical product type"/></if>
 
@@ -1608,8 +1615,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <order-by field-name="productId"/>
             </entity-find>
 
-            <entity-find-one entity-name="mantle.product.Product" value-field="componentProduct" cache="true" disable-authz="true">
-                <field-map field-name="productId"/></entity-find-one>
+            <set field="productReads" from="ec.resource.script('component://mr-mantle/service/mantle/product/ProductReads.js')"/>
+            <set field="componentProduct" from="productReads.held(productId, componentItemList.length &gt; 0) || {productId:productId}"/>
 
             <if condition="!assemblyProductId"><then>
                 <!-- if no assemblyProductId find one (for validation, for issue to work effort doesn't matter which at this point) -->
@@ -1619,13 +1626,12 @@ along with this software (see the LICENSE.md file). If not, see
                     <return error="true" message="No assembly product found for component ${ec.resource.expand('ProductNameTemplate', null, componentProduct)} on Shipment ${shipmentId}"/>
                 </else></if>
             </then><else>
-                <entity-find-one entity-name="mantle.product.Product" value-field="assemblyProduct" cache="true" disable-authz="true">
-                    <field-map field-name="productId" from="assemblyProductId"/></entity-find-one>
                 <!-- make sure assemblyProductId is on Shipment -->
                 <entity-find-one entity-name="mantle.shipment.ShipmentItem" value-field="shipmentItem">
                     <field-map field-name="shipmentId"/>
                     <field-map field-name="productId" from="assemblyProductId"/>
                 </entity-find-one>
+                <set field="assemblyProduct" from="productReads.held(assemblyProductId, shipmentItem != null) || {productId:assemblyProductId}"/>
                 <if condition="shipmentItem == null"><return error="true"
                         message="Assembly product ${ec.resource.expand('ProductNameTemplate', null, assemblyProduct)} not found on Shipment ${shipmentId}"/></if>
                 <!-- make sure productId is a component of the assemblyProductId and assemblyProductId is on the Shipment -->
@@ -2056,7 +2062,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="originalQuantityUomId" from="shipmentBoxType.capacityUomId"/>
             </if>
 
-            <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true" disable-authz="true"/>
+            <set field="product" from="ec.resource.script('component://mr-mantle/service/mantle/product/ProductReads.js').named(productId)"/>
             <if condition="!product?.amountUomId"><return error="true" message="Cannot convert quantity for product [${productId}], no amountUomId found."/></if>
 
             <service-call name="org.moqui.impl.BasicServices.convert#Uom" out-map="convertQuantityOut"

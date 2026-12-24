@@ -399,12 +399,8 @@ General Order Placement and eCommerce Usage
             <script>ec.resource.script('component://mr-mantle/service/mantle/order/ApprovedOrders.js').requireParentPart(orderId, orderPartSeqId, parentItemSeqId)</script>
             <set field="isProductItem" from="false"/>
             <if condition="productId">
-                <!-- a person adds a product they find; Mantle's services one of theirs, which may be a sister company's -->
-                <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()"><then>
-                    <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true"/>
-                </then><else>
-                    <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true" disable-authz="true"/>
-                </else></if>
+                <!-- one the user finds, also when a service of ours adds the line they asked for; a document's own by its service's word (ProductReads.js) -->
+                <set field="product" from="ec.resource.script('component://mr-mantle/service/mantle/product/ProductReads.js').held(productId, ec.resource.script('component://mr-mantle/service/mantle/product/ProductReads.js').brought(productId))"/>
                 <if condition="product == null"><return error="true" message="Product ${productId} not found"/></if>
                 <if condition="product.productTypeEnumId == 'PtVirtual'">
                     <return error="true" message="Product ${productId} is a Virtual product and may not be used on an Order"/></if>
@@ -856,9 +852,9 @@ General Order Placement and eCommerce Usage
             <if condition="!requireInventory"><return/></if>
             <!-- a digital product has no physical stock, so a store's inventory requirement does not hold it back (mr-pass
                 impl-shop P6, F76); every other product type is checked as before -->
-            <entity-find-one entity-name="mantle.product.Product" value-field="checkedProduct" cache="true">
-                <field-map field-name="productId"/></entity-find-one>
-            <if condition="checkedProduct?.productTypeEnumId == 'PtDigital'"><return/></if>
+            <set field="checkedProduct" from="ec.resource.script('component://mr-mantle/service/mantle/product/ProductReads.js').named(productId)"/>
+            <if condition="checkedProduct == null"><return error="true" message="Product ${productId} not found"/></if>
+            <if condition="checkedProduct.productTypeEnumId == 'PtDigital'"><return/></if>
             <!-- get current available inventory -->
             <service-call name="mantle.product.AssetServices.get#AvailableForOrder" out-map="availOut"
                     in-map="{productId:productId, orderId:orderId, orderPartSeqId:orderPartSeqId, orderItemSeqId:orderItemSeqId,
@@ -4147,7 +4143,8 @@ General Order Placement and eCommerce Usage
             <set field="stockFactor" from="toDecimal(1)"/>
             <set field="converted" from="false"/>
             <if condition="!productId || !quantityUomId"><return/></if>
-            <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true" disable-authz="true"/>
+            <!-- of an order's line whichever organization has it; one named by itself as the user finds it -->
+            <set field="product" from="orderItem != null ? ec.resource.script('component://mr-mantle/service/mantle/product/ProductReads.js').held(productId, true) : ec.resource.script('component://mr-mantle/service/mantle/product/ProductReads.js').named(productId)"/>
             <if condition="!product?.amountUomId || product.amountUomId == quantityUomId"><return/></if>
             <!-- the conversion in effect, not convert#Uom, which fails when there is none; a linear one only -->
             <service-call name="org.moqui.impl.BasicServices.get#UomConversionFactor" out-map="found" disable-authz="true"

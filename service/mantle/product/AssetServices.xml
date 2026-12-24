@@ -159,9 +159,12 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="availableToPromiseTotal" type="BigDecimal"/></out-parameters>
         <actions>
-            <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true" disable-authz="true"/>
+            <set field="product" from="ec.resource.script('component://mr-mantle/service/mantle/product/ProductReads.js').named(productId)"/>
             <if condition="!(['PtAsset', 'PtDigitalAsset', 'PtAssetUse', 'PtPickAssembly'].includes(product?.productTypeEnumId))">
                 <log level="warn" message="AssetServices.get#AvailableInventory called for Product ${productId} with type ${product?.productTypeEnumId}, only applicable for PtAsset, PtDigitalAsset, PtAssetUse, PtPickAssembly"/></if>
+
+            <set field="availableToPromiseTotal" from="toDecimal(0)"/>
+            <if condition="product == null"><return/></if>
 
             <set field="facilityIdSet" from="[]"/>
             <if condition="facilityId"><script>facilityIdSet.push(facilityId)</script></if>
@@ -200,7 +203,6 @@ along with this software (see the LICENSE.md file). If not, see
                     in-map="{productStoreId:productStoreId, vendorPartyId:vendorPartyId, customerPartyId:customerPartyId, ownerPartyIdList:ownerPartyIdList}"/>
             <set field="assetPoolIdSet" from="poolsOut.assetPoolIdSet"/>
 
-            <set field="availableToPromiseTotal" from="toDecimal(0)"/>
             <!-- to support assetAllowOtherOwner may need to do query per Facility... -->
             <iterate list="facilityIdSet" entry="facilityId">
                 <entity-find-one entity-name="mantle.facility.Facility" value-field="facility" cache="true"/>
@@ -267,6 +269,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="orderPart == null"><entity-find-one entity-name="mantle.order.OrderPart" value-field="orderPart"/></if>
 
             <if condition="orderHeader == null || orderPart == null"><return error="true" message="Order ${orderId} not found"/></if>
+            <if condition="ec.resource.script('component://mr-mantle/service/mantle/product/ProductReads.js').named(productId) == null"><return error="true" message="Product ${productId} not found"/></if>
             <if condition="!orderPart.facilityId &amp;&amp; !orderHeader.productStoreId">
                 <return type="warning" message="Cannot get available inventory for order ${orderId} part ${orderPartSeqId}, no facility on order part and no store on header"/></if>
 
@@ -832,8 +835,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="forceReserve" type="Boolean" default="false">
                 <description>Ignore validations on ProductStore.reservationAutoEnumId, presence of productStoreId or vendorPartyId in OrgInternal role</description></parameter>
 
-            <parameter name="componentProductId"/>
-            <parameter name="componentQuantity" type="BigDecimal"/>
+            <parameter name="componentProductId"><description>A part of the line's kit to reserve in place of the kit, for Mantle's
+                services alone (COMPONENT_GIVEN): a line of a kit reserves its parts itself.</description></parameter>
+            <parameter name="componentQuantity" type="BigDecimal"><description>At most what the line's kits need of the part</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="expiredShortfall" type="BigDecimal"><description>With the expiry gate on (WarehousePolicy
@@ -852,6 +856,18 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find-one entity-name="mantle.order.OrderItem" value-field="orderItem" for-update="true" disable-authz="true"/>
             <if condition="orderItem == null"><return error="true" message="Order Item ${orderId}:${orderItemSeqId} not found"/></if>
 
+            <set field="ownCall" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()"/>
+            <if condition="ownCall &amp;&amp; (componentProductId || componentQuantity != null)">
+                <return error="true" message="COMPONENT_GIVEN: The parts of a kit are reserved with its line"/></if>
+            <!-- the store is the order's; a person names no other -->
+            <if condition="ownCall"><set field="productStore" from="null"/></if>
+            <if condition="componentProductId">
+                <set field="componentNeed" from="ec.resource.script('component://mr-mantle/service/mantle/product/ProductReads.js').partNeed(orderItem.productId, componentProductId,
+                        ec.resource.script('component://mr-mantle/service/mantle/order/LineUnits.js').of(orderItem).needs)"/>
+                <if condition="componentNeed.isZero()"><return error="true" message="Product ${componentProductId} is no part of the product of Order Item ${orderId}:${orderItemSeqId}"/></if>
+                <if condition="componentQuantity == null || toDecimal(componentQuantity).compare(componentNeed) &gt; 0"><set field="componentQuantity" from="componentNeed"/></if>
+            </if>
+
             <if condition="componentProductId"><log level="warn" message="Component Product ${componentProductId} reserve ${componentQuantity} for OrderItem ${orderId}:${orderItemSeqId} product ${orderItem.productId}"/></if>
 
             <!-- first check the OrderItem, make sure we have a productId otherwise don't reserve -->
@@ -869,7 +885,8 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="!productItemTypes.includes(orderItem.itemTypeEnumId)"><return/></if>
 
             <entity-find-one entity-name="mantle.order.OrderHeader" value-field="orderHeader" disable-authz="true"/>
-            <entity-find-related-one value-field="orderItem" relationship-name="mantle.order.OrderPart" to-value-field="orderPart"/>
+            <entity-find-one entity-name="mantle.order.OrderPart" value-field="orderPart" disable-authz="true">
+                <field-map field-name="orderId"/><field-map field-name="orderPartSeqId" from="orderItem.orderPartSeqId"/></entity-find-one>
 
             <!-- check OrderHeader and OrderPart status, return immediately if not Input, Placed, Processing, Approved, Sent, or Hold -->
             <set field="resStatusList" from="['OrderOpen', 'OrderRequested', 'OrderProposed', 'OrderPlaced', 'OrderProcessing', 'OrderApproved', 'OrderSent', 'OrderHold']"/>
@@ -1360,7 +1377,11 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="orderId"/><econdition field-name="orderItemSeqId"/></entity-find>
             <iterate list="existingResList" entry="existingRes">
                 <service-call name="mantle.product.AssetServices.reduce#AssetReservation" disable-authz="true"
-                        in-map="{assetReservationId:existingRes.assetReservationId, reserveIncreasedAsset:true}"/>
+                        in-map="{assetReservationId:existingRes.assetReservationId, reserveIncreasedAsset:false}"/>
+            </iterate>
+            <!-- all are given back before what waits takes the stock, or one of these that waited would take it again -->
+            <iterate list="Array.from(new Set(Array.from(existingResList, it =&gt; it.assetId)))" entry="freedAssetId">
+                <service-call name="mantle.product.AssetServices.reserve#IncreasedAsset" disable-authz="true" in-map="{assetId:freedAssetId}"/>
             </iterate>
         </actions>
     </service>
@@ -1379,7 +1400,11 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="orderId"/></entity-find>
             <iterate list="existingResList" entry="existingRes">
                 <service-call name="mantle.product.AssetServices.reduce#AssetReservation" disable-authz="true"
-                        in-map="{assetReservationId:existingRes.assetReservationId, reserveIncreasedAsset:true}"/>
+                        in-map="{assetReservationId:existingRes.assetReservationId, reserveIncreasedAsset:false}"/>
+            </iterate>
+            <!-- all are given back before what waits takes the stock, or one of these that waited would take it again -->
+            <iterate list="Array.from(new Set(Array.from(existingResList, it =&gt; it.assetId)))" entry="freedAssetId">
+                <service-call name="mantle.product.AssetServices.reserve#IncreasedAsset" disable-authz="true" in-map="{assetId:freedAssetId}"/>
             </iterate>
         </actions>
     </service>
@@ -1976,6 +2001,10 @@ along with this software (see the LICENSE.md file). If not, see
                     <set field="resQuantityRemaining" from="toDecimal(resQuantityRemaining).subtract(curMoveQuantity)"/>
                 </iterate>
                 <!-- <log level="warn" message="Displace asset ${assetId} resToMoveList ${resToMoveList.collect({[assetReservationId:it.assetReservationId, assetId:it.assetId, orderId:it.orderId, quantity:it.quantity]})}"/> -->
+
+                <!-- a person moves what is reserved for orders they find; another company's stays -->
+                <if condition="ownCall &amp;&amp; resToMoveList.some(it =&gt; !entityLib.checkedOne('mantle.order.OrderHeader', {orderId:it.orderId}))">
+                    <return error="true" message="Asset ${assetId} is reserved for an order that is not available to you"/></if>
 
                 <!-- now reverse resToMoveList and move 'em -->
                 <script>resToMoveList.reverse()</script>
@@ -2602,6 +2631,8 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').requirePersonPackSource(shipmentItemSourceId)</script>
             <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js')
                 .requirePersonPackAsset({assetId, shipmentItemSourceId})</script>
+            <if condition="componentProductId &amp;&amp; ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()">
+                <return error="true" message="COMPONENT_GIVEN: The parts of a kit are packed by the pack services"/></if>
             <set field="quantityRemaining" from="quantity"/>
 
             <entity-find-one entity-name="mantle.shipment.ShipmentItemSource" value-field="shipmentItemSource"/>
@@ -2770,7 +2801,7 @@ along with this software (see the LICENSE.md file). If not, see
                         <set field="quantityRemaining" from="toDecimal(0)"/>
                     </then><else>
                         <!-- no asset... create a shell one to record the reservation and detail against -->
-                        <service-call name="mantle.product.AssetServices.create#ProductAssetAdHoc" out-map="createAssetOut"
+                        <service-call name="mantle.product.AssetServices.create#ProductAssetAdHoc" disable-authz="true" out-map="createAssetOut"
                                 in-map="{productId:productId, facilityId:facilityId, ownerPartyId:vendorPartyId,
                                     createdDate:nowTimestamp}"/>
                         <if condition="workEffortOnly"><then>
@@ -4032,7 +4063,9 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="assetId"/></out-parameters>
         <actions>
-            <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true" disable-authz="true"/>
+            <!-- one the user finds; a service that has checked the document whose product it is calls with authorization off -->
+            <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true"/>
+            <if condition="product == null"><return error="true" message="Product ${productId} not found"/></if>
             <set field="assetTypeEnumId" from="product.assetTypeEnumId || 'AstTpInventory'"/>
             <set field="statusId" from="statusId || (assetTypeEnumId == 'AstTpInventory' ? 'AstAvailable' : 'AstInStorage')"/>
             <if condition="acquireCost == null || toDecimal(acquireCost).isZero()">
