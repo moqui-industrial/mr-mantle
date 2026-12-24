@@ -92,7 +92,7 @@ const partyRow = orderId =>
         .condition({orderId, orderPartSeqId: "01", partyId: contact, roleTypeId: "CustomerPlacing"})
         .disableAuthz()
         .one()
-let seller, colleague, buyer, noteAdmin, outsider, approver, releaser
+let seller, manager, colleague, buyer, noteAdmin, outsider, approver, releaser
 
 spec({
     setupSpec() {
@@ -104,6 +104,7 @@ spec({
         party(supplier, "Supplier")
         party(contact, null, "PtyPerson")
         seller = user(prefix + "_SELLER", ["SALES_ORDER_EDIT"])
+        manager = user(prefix + "_MANAGER", ["SALES_ORDER_EDIT", "SALES_TEAM_VIEW"])
         colleague = user(prefix + "_COLLEAGUE", ["SALES_ORDER_EDIT"])
         buyer = user(prefix + "_BUYER", ["PURCHASE_ORDER_EDIT"])
         noteAdmin = user(prefix + "_NOTEADMIN", ["RECORD_NOTE_ADMIN"])
@@ -198,9 +199,13 @@ feature("a party is added to an order part once by a holder of its direction's p
         const present = partyRow(PURCHASE) != null
         const removed = as(buyer, S + "remove#OrderPartParty", Object.assign({orderId: PURCHASE}, key))
         const removedAgain = as(buyer, S + "remove#OrderPartParty", Object.assign({orderId: PURCHASE}, key))
-        return {added, again, wrongSide, otherOrder, noRole, present, removed, removedAgain, after: partyRow(PURCHASE)}
+        // who looks after a sale is said by who sees the organization's every sale
+        const owner = {orderId: SALE, orderPartSeqId: "01", partyId: contact, roleTypeId: "SalesRepresentative"}
+        const assigned = [seller, manager].map(username => as(username, S + "add#OrderPartParty", owner).error)
+        return {assigned, added, again, wrongSide, otherOrder, noRole, present, removed, removedAgain, after: partyRow(PURCHASE)}
     },
-    then({added, again, wrongSide, otherOrder, noRole, present, removed, removedAgain, after}) {
+    then({assigned, added, again, wrongSide, otherOrder, noRole, present, removed, removedAgain, after}) {
+        assigned[0].includes("PERMISSION_DENIED") && assigned[1] == ""
         added.error == "" && added.alreadyAdded == false && present
         again.error == "" && again.alreadyAdded == true
         wrongSide.error.includes("PERMISSION_DENIED")

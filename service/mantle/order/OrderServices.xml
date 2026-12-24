@@ -2096,7 +2096,7 @@ General Order Placement and eCommerce Usage
             type (ROLE_INVALID); one already in that role is answered alreadyAdded. The order's organization, as
             create#OrderNote, and the edit permission of the part's direction (PERMISSION_DENIED). On an
             approved order whose organization has its orders approved only a SalesRepresentative or SalesTeam changes
-            (ORDER_APPROVED).</description>
+            (ORDER_APPROVED). Who looks after a sale (these two roles) sees it in Sales, so they need SALES_TEAM_VIEW too.</description>
         <in-parameters>
             <parameter name="orderId" required="true"/>
             <parameter name="orderPartSeqId" required="true"/>

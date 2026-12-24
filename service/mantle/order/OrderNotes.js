@@ -133,10 +133,22 @@ function deleteNote(p) {
     return {}
 }
 
-// A part's parties (who is billed among them) are terms of an approved order; who looks after it is not
+// A part's parties (who is billed among them) are terms of an approved order; who looks after it is not. Who looks after a sale sees
+// and changes it in Sales (SalesAccess.js orderOf, quoteOf), so who sees the organization's every sale says who does.
 function requireRoleChange({orderId, orderPartSeqId, roleTypeId}) {
     const approved = approvedOrders()
-    if (!approved.ASSIGNMENT_ROLES.includes(roleTypeId)) approved.requireChange(orderId, orderPartSeqId)
+    if (!approved.ASSIGNMENT_ROLES.includes(roleTypeId)) return approved.requireChange(orderId, orderPartSeqId)
+    const part = one(PART, {orderId, orderPartSeqId})
+    if (!purchaseOrders().isPurchasePart(part)) requireAssigner()
+}
+function requireAssigner() {
+    if (!lib.access.has("SALES_TEAM_VIEW")) denied("PERMISSION_DENIED", "SALES_TEAM_VIEW is required")
+}
+// The parties a person's whole order (store#Order) gives an order there is: who looks after a sale, as above
+function requirePersonParties(orderId, orderPartSeqId, parties) {
+    for (const {partyId, roleTypeId} of parties)
+        if (approvedOrders().ASSIGNMENT_ROLES.includes(roleTypeId) && !one(PART_PARTY, {orderId, orderPartSeqId, partyId, roleTypeId}))
+            requireRoleChange({orderId, orderPartSeqId, roleTypeId})
 }
 // Another party of an order part in a role (a contact, a ship-to, an agent): an existing party and role type, once.
 function addPartParty(p) {
@@ -557,6 +569,7 @@ const entry = {createNote, updateNote, deleteNote, addPartParty, removePartParty
     entersPrices,
     requirePersonPurchase,
     requirePersonPart,
+    requirePersonParties,
     requirePersonStock,
     requirePersonShipPart,
     requirePersonFile,
