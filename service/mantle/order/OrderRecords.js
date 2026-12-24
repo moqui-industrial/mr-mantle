@@ -819,7 +819,10 @@ function record(orderId, audienceOf, {orderItemSeqId = null, approvalWarnings = 
     )
     const reservations = groupBy(facts.reservations, "orderItemSeqId")
     const context = {editor, so, draft, held, reservations, partyNames, salesRead: !!audience.sales}
-    const partRows = parts.map(part => partRow(facts, part, names, audience, children, context))
+    const allRows = parts.map(part => partRow(facts, part, names, audience, children, context))
+    // a part whose lines all moved to another is no part of the order any more
+    const liveRows = allRows.filter(row => row.statusId !== "OrderCancelled" || row.lines.length)
+    const partRows = liveRows.length ? liveRows : allRows
     const proposals = changes().proposals(orderId)
     const proposeChange = can(proposals.kinds.length > 0, because(proposals.reason), {kinds: proposals.kinds})
     const shown = {
