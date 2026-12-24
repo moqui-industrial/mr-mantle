@@ -429,6 +429,10 @@ function invoiceFromSource(p) {
     supplier(source.payable ? source.part.vendorPartyId : source.part.customerPartyId)
     return invoiceSource(p, source)
 }
+// An order's shipments and parts, locked before its header and lines (LineUnits.js) as Warehouse takes them: an invoice and a pack of
+// the order at the same moment wait for each other.
+const lockShipmentsOf = orderId =>
+    ec.resource.script("component://mr-mantle/service/mantle/order/OrderChanges.js").lockShipmentsOf(orderId)
 // create#EntireOrderPartInvoice as a person calls it (REST, a script): the source's permission and organization, a purchase
 // approved, and the order's own lines; Mantle's services, which check their callers, name the lines they bill.
 function orderPartRequest(p) {
@@ -437,6 +441,7 @@ function orderPartRequest(p) {
     requireSource(source)
     if (source.payable) requireApprovedOrder(source)
     if (p.partialOrderItemList?.length) denied("SOURCE_LINES_INVALID", "An order is invoiced on its own lines")
+    lockShipmentsOf(p.orderId)
     return {}
 }
 // create#FulfillmentInvoice (mr-pass impl-shop P6, F22): the sales invoice of an approved order part's lines on the ordered
@@ -450,9 +455,13 @@ function fulfillmentInvoice(p) {
 }
 function invoiceSource(p, {part, payable, organizationPartyId}) {
     // of two people who invoice the part at the same moment the second waits here, and is told the first one's invoice
-    const locked = find("mantle.order.OrderPart", {orderId: p.orderId, orderPartSeqId: part.orderPartSeqId}).forUpdate(true).one()
+    lockShipmentsOf(p.orderId)
     const header = find("mantle.order.OrderHeader", {orderId: p.orderId}).forUpdate(true).one()
-    requireApprovedOrder({part: locked, header, payable})
+    requireApprovedOrder({
+        part: one("mantle.order.OrderPart", {orderId: p.orderId, orderPartSeqId: part.orderPartSeqId}),
+        header,
+        payable
+    })
     // a recurring base (RecurringTemplate, X5) is the next period's template, never invoiced (mr-pass impl-shop P7)
     if (header.orderPurposeEnumId === "OrpRecurringTemplate")
         denied("RECURRING_TEMPLATE", "A recurring template is not invoiced; its renewal orders are")
