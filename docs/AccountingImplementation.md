@@ -137,7 +137,9 @@ along `StatusFlowTransition`, so the Payment SECAs post, void, unapply and clear
 (`PctPaymentDocument`) and, with a check number, check (`PctCheckImage`), each a PDF of
 `template/account/PaymentDocument.html.fancy` under the `mantle@content-large-root` setting; a transfer gets its detail only.
 `get#PaymentDocumentInfo` gives the template's values and `get#PaymentOutput` reads an issued document; a check needs
-treasury authority. The issued PDFs are retained as immutable RecordContent. Payment lifecycle events keep their
+treasury authority. A check whose bank account number could not be decrypted is not made: the delivery goes on with the
+other documents and a message names the payment method, whose number is entered again; `issue#PaymentDocuments` run
+once more for the payment then issues it. The issued PDFs are retained as immutable RecordContent. Payment lifecycle events keep their
 reviewed evidence separately, identified by the event and original attachment IDs. A check image may never become
 ordinary payment evidence. `save#PaymentContentFile` refuses to replace a file once the payment is posted.
 
