@@ -92,6 +92,9 @@ along with this software (see the LICENSE.md file). If not, see
                         modules: profile.modules, workItemTypesOffered: profile.workItemTypesOffered, intakeEmailAccountId: profile.intakeEmailAccountId,
                         intakeTriagePartyId: profile.intakeTriagePartyId, intakeTypesOffered: profile.intakeTypesOffered,
                         intakeDefaultType: profile.intakeDefaultType}).disableAuthz().call()
+                for (const row of ec.entity.find('mantle.work.effort.WorkTypeFlow').condition('workEffortId', baseWorkEffortId).disableAuthz().list())
+                    ec.service.sync().name('store#mantle.work.effort.WorkTypeFlow').parameters({workEffortId: workEffortId,
+                        purposeEnumId: row.purposeEnumId, statusFlowId: row.statusFlowId}).disableAuthz().call()
                 const base = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', baseWorkEffortId).disableAuthz().one()
                 if (base?.isTemplate === 'Y' && isTemplate !== 'Y') ec.service.sync().name('create#mantle.work.effort.WorkEffortAssoc')
                         .parameters({workEffortId: workEffortId, toWorkEffortId: baseWorkEffortId, workEffortAssocTypeEnumId: 'WeatBasedOn',
@@ -765,6 +768,43 @@ along with this software (see the LICENSE.md file). If not, see
                 fields[name] = text || null
             }
             if (Object.keys(fields).length) ec.service.sync().name('store#mantle.work.effort.ProjectProfile').parameters(Object.assign({workEffortId}, fields)).call()
+            ]]></script>
+        </actions>
+    </service>
+    <service verb="store" noun="ProjectTypeFlows">
+        <description>The status flow of the work items of a type in a project (WorkTypeFlow): typeFlows is a map of WorkEffortPurpose
+            ids to status flows, of those given alone (none only counts); an empty one has the type follow the project's flow again. By one who
+            manages the project. A flow is one that projects take (WorkRules.js choices) or the one the type has. An item keeps the
+            status it has; strandedCount says how many open ones are in a status that their flow has not, from which each goes to any
+            open one of the flow.</description>
+        <in-parameters>
+            <parameter name="workEffortId" required="true"/>
+            <parameter name="typeFlows" type="Map"/>
+        </in-parameters>
+        <out-parameters><parameter name="strandedCount" type="Integer"/></out-parameters>
+        <actions>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireProject(workEffortId, 'change')"><return/></if>
+            <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="{workEffortId:workEffortId}"/>
+            <if condition="ec.message.hasError()"><return/></if>
+            <script><![CDATA[
+                // past the user's filters: requireProject has answered for the project
+                const rules = ec.resource.script('component://mr-mantle/service/mantle/work/WorkRules.js')
+                const TYPE_FLOW = 'mantle.work.effort.WorkTypeFlow'
+                for (const [purposeEnumId, statusFlowId] of Object.entries(typeFlows || {})) {
+                    const purpose = ec.entity.find('moqui.basic.Enumeration').condition('enumId', purposeEnumId).useCache(true).one()
+                    if (purpose?.enumTypeId !== 'WorkEffortPurpose') {
+                        ec.message.addError(ec.resource.expand('${purposeEnumId} is not a type of work item', '', {purposeEnumId})); return }
+                    const key = {workEffortId, purposeEnumId}
+                    const stored = ec.entity.find(TYPE_FLOW).condition(key).disableAuthz().one()
+                    if (!statusFlowId) {
+                        if (stored) ec.service.sync().name('delete#' + TYPE_FLOW).parameters(key).disableAuthz().call()
+                        continue
+                    }
+                    if (!rules.isChoice(statusFlowId, stored?.statusFlowId)) {
+                        ec.message.addError(ec.resource.expand('${statusFlowId} is not a status flow that projects take', '', {statusFlowId})); return }
+                    ec.service.sync().name('store#' + TYPE_FLOW).parameters({...key, statusFlowId}).disableAuthz().call()
+                }
+                strandedCount = rules.strandedCount(workEffortId)
             ]]></script>
         </actions>
     </service>

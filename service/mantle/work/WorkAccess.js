@@ -100,7 +100,7 @@ function takesOwner(row, ownerPartyId) {
  * owner only as takesOwner says, and goes only into a project or under a parent they may change too (entersProject) */
 function requireWorkUpdate(row, p) {
     if (systemCall()) return true
-    if (!requireChange(row.workEffortId) || !keepsKind(row, p) || !takesOwner(row, p.ownerPartyId)) return false
+    if (!requireChange(row.workEffortId) || !keepsKind(row, p) || !takesOwner(row, p.ownerPartyId) || !takesFlow(p, row)) return false
     const changeable = ["rootWorkEffortId", "parentWorkEffortId"].every(
         field => !p[field] || p[field] === row[field] || p[field] === row.workEffortId || requireChange(p[field])
     )
@@ -115,6 +115,18 @@ function requireTaskProject(workEffortId) {
     if (access.canView && access.project?.statusId === "WeClosed")
         return refused("PROJECT_CLOSED: The project is closed; reopen it before changing its work or plan")
     return refused("PERMISSION_DENIED: You may not add a task to project " + workEffortId)
+}
+/* the status flow given for work (p; row as it is stored, none for new work): one that projects may take (WorkRules.js choices), and
+ * for an item of a project by one who manages it, since who chooses the flow of an item chooses its rules */
+function takesFlow(p, row = null) {
+    const {statusFlowId} = p
+    if (!statusFlowId || statusFlowId === row?.statusFlowId) return true
+    const rules = ec.resource.script("component://mr-mantle/service/mantle/work/WorkRules.js")
+    if (!rules.isChoice(statusFlowId, row?.statusFlowId))
+        return refused("FLOW_NOT_OFFERED: " + statusFlowId + " is not a status flow that projects take")
+    const kind = row?.workEffortTypeEnumId || p.workEffortTypeEnumId || "WetTask"
+    const project = kind === "WetTask" && (row?.rootWorkEffortId || p.rootWorkEffortId)
+    return !project || rules.manages(project) || refused("PERMISSION_DENIED: The status flow of an item is set by a manager of its project")
 }
 /* a task (row) changed by the fields given (p) goes into another project, by its root or under a parent there, only where the user
  * may make one (requireTaskProject); one that stays in its project passes */
@@ -137,7 +149,7 @@ function requireTaskUpdate(p) {
     const parent = changed("parentWorkEffortId")
     // a parent that is no task is update#Task's own refusal (PARENT_NOT_TASK)
     if (!keepsKind(row, p) || (parent?.workEffortTypeEnumId === "WetTask" && !requireTask(parent.workEffortId))) return false
-    if (!takesOwner(row, p.ownerPartyId) || !entersProject(row, p)) return false
+    if (!takesOwner(row, p.ownerPartyId) || !entersProject(row, p) || !takesFlow(p, row)) return false
     const root = changed("rootWorkEffortId")
     if (!root || root.workEffortTypeEnumId === "WetProject" || root.workEffortId === row.workEffortId) return true
     return parent?.rootWorkEffortId === root.workEffortId || requireChange(root.workEffortId)
@@ -312,7 +324,7 @@ function taskOrganization(p) {
  * (requireRequest). */
 function requireCreate(p) {
     if (systemCall()) return true
-    if (!requireRequest(p.requestId)) return false
+    if (!requireRequest(p.requestId) || !takesFlow(p)) return false
     const refuse = message => {
         ec.message.addError("PERMISSION_DENIED: " + message)
         return false
@@ -483,7 +495,7 @@ function requireProjectUpdate(p) {
     if (systemCall()) return true
     if (!requireProject(p.workEffortId, "manage")) return false
     const row = workRow(p.workEffortId)
-    if (!keepsKind(row, p) || !takesOwner(row, p.ownerPartyId)) return false
+    if (!keepsKind(row, p) || !takesOwner(row, p.ownerPartyId) || !takesFlow(p, row)) return false
     const {parentWorkEffortId: parent} = p
     if (parent && parent !== row.parentWorkEffortId && !requireChange(parent)) return false
     const parties = {
@@ -506,6 +518,7 @@ function requireProjectCreate(p) {
         return refused("PERMISSION_DENIED: A project is made by one who manages projects")
     if (p.workEffortTypeEnumId && p.workEffortTypeEnumId !== "WetProject")
         return refused("PERMISSION_DENIED: A work effort of another kind is made by the services of its kind")
+    if (!takesFlow({...p, workEffortTypeEnumId: "WetProject"})) return false
     const {internal} = ec.resource.script("component://mr-mantle/service/mantle/OrganizationScope.js")
     const owners = [p.ownerPartyId, p.vendorPartyId].filter(id => id)
     const other = othersOrganization([...owners, p.organizationPartyId])

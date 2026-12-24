@@ -13,7 +13,7 @@
 // What decides is read past the user's filters: a rule holds though its user sees neither the project nor the flow. Not inert: who
 // the user is counts at each call.
 const {find, one, blank, statusText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
-const {denied, inLogin} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const {active, denied, inLogin} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {WORK, DONE, itemOf, ownAccess} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkItems.js")
 const ASKED = "WorkRules|asked"
 const NOBODY = "_NA_"
@@ -35,6 +35,33 @@ const flowOf = task =>
         (typeFlow(task.rootWorkEffortId, task.purposeEnumId) ||
             one(WORK, {workEffortId: task.rootWorkEffortId})?.statusFlowId)) ||
     "Default"
+// The flows a project may take, {statusFlowId, description}: Default and the projects' own that have not ended, with those given that
+// a project or a type of it has now.
+function choices(...current) {
+    const own = cached("mantle.work.effort.WorkFlow", {}).filter(row => active(row))
+    const all = Array.from(new Set(["Default", ...own.map(row => row.statusFlowId), ...current.filter(id => !blank(id))]))
+    return all
+        .map(statusFlowId => ({statusFlowId, description: one("moqui.basic.StatusFlow", {statusFlowId})?.description || statusFlowId}))
+        .sort(
+            (left, right) =>
+                (right.statusFlowId === "Default") - (left.statusFlowId === "Default") || left.description.localeCompare(right.description)
+        )
+}
+const isChoice = (statusFlowId, current) => choices(current).some(flow => flow.statusFlowId === statusFlowId)
+// How many open items of a project are in a status that their flow has not.
+function strandedCount(projectId) {
+    const flows = new Map()
+    const has = (purposeEnumId, statusId) => {
+        if (!flows.has(purposeEnumId)) flows.set(purposeEnumId, statusesOf(flowOf({rootWorkEffortId: projectId, purposeEnumId})))
+        return flows.get(purposeEnumId).includes(statusId)
+    }
+    return Array.from(
+        find(WORK, {rootWorkEffortId: projectId, workEffortTypeEnumId: "WetTask", statusFlowId: null})
+            .condition("statusId", "not-in", DONE)
+            .selectField("purposeEnumId,statusId")
+            .list()
+    ).filter(row => !has(row.purposeEnumId, row.statusId)).length
+}
 const isWorkFlow = statusFlowId => cached("mantle.work.effort.WorkFlow", {statusFlowId}).length > 0
 const movesOf = statusFlowId =>
     cached(MOVE, {statusFlowId}).filter(
@@ -204,4 +231,4 @@ function guard(workEffortId, original, toStatusId) {
     if (!otherWorkMoves(original, toStatusId)) denied("STATUS_FLOW", notAllowed(original.statusId, toStatusId))
 }
 
-;({flowOf, statusesOf, movesOfUser, mayMoveAs, refusalOf, moveRefusal, asked, guard})
+;({flowOf, statusesOf, choices, isChoice, strandedCount, manages, movesOfUser, mayMoveAs, refusalOf, moveRefusal, asked, guard})

@@ -19,6 +19,9 @@ write of the entity took a move that any flow had, so an item of the Development
 - A move with rows in `WorkFlowMoveRole` is made by a holder of one of the roles on the project or the item, by the project's managers and by an
   administrator of Projects. The commit keyword and merge requests have the rights of who pushed, merged or opened (`actorUserId` of
   `complete#TaskFromCommit`, `complete#MergeRequestItems` and `move#MergeRequestItemsToReview`).
+- A person gives a project (`statusFlowId`), a type of it (`store#ProjectTypeFlows`) or an item a flow that projects take: Default or one with
+  a `WorkFlow` row that has not ended; an item's is given by a manager of its project. Marble shows a project's own status along Default, and
+  its flow as that of its tasks.
 - Who makes a restricted or confidential task of a project (`create#Task`) is its reporter, so they see what they made.
 
 ## Organization filters: people, pay and rates (December 2026)

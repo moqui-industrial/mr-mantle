@@ -199,11 +199,22 @@ feature("a type of a project has a flow of its own; a move that only the project
         const flows = [fix, task].map(flowOf)
         const back = (id) => [errorOf(() => call("update#" + WORK, { workEffortId: id, statusId: "WeInPlanning" })), statusOf(id)]
         const other = (fields) => call("create#" + WORK, { workEffortName: "Other work", statusId: "WeInProgress", ...fields }).workEffortId
-        return { flows, fix: back(fix), task: back(task), project: back(other({ workEffortTypeEnumId: "WetProject", statusFlowId: "PF_REVIEW" })),
+        // the copy of a project has its flows; and who may give an item a flow, and which
+        call("mantle.work.ProjectServices.clone#Project", { baseWorkEffortId: "PFX", workEffortId: "PFY", workEffortName: "Copy" })
+        const copied = ec.entity.find("mantle.work.effort.WorkTypeFlow").condition({ workEffortId: "PFY", purposeEnumId: "WepFix" }).one()?.statusFlowId
+        const given = item("PFR", "WeInPlanning")
+        const give = (username, statusFlowId) => grants.granted(username, () => errorOf(() => call(`${TASK}.update#Task`, { workEffortId: given, statusFlowId })), "Lantern-quartz-41!")
+        const gives = [give("pf.pat", "Default"), give("pf.mona", "WorkEffortOther"), give("pf.mona", "Default")]
+        return { copied, gives, own: row(given).statusFlowId, flows, fix: back(fix), task: back(task), project: back(other({ workEffortTypeEnumId: "WetProject", statusFlowId: "PF_REVIEW" })),
             operation: back(other({ workEffortTypeEnumId: "WetTask", purposeEnumId: "WepProductionRun" })),
             named: back(other({ workEffortTypeEnumId: "WetMilestone", statusFlowId: "PF_REVIEW" })) }
     },
-    then({ flows, fix, task, project, operation, named }) {
+    then({ copied, gives, own, flows, fix, task, project, operation, named }) {
+        copied == "PF_REVIEW"
+        gives[0].includes("The status flow of an item is set by a manager of its project")
+        gives[1].includes("WorkEffortOther is not a status flow that projects take")
+        gives[2] == null
+        own == "Default"
         flows == ["PF_REVIEW", "Default"]
         fix == [null, "WeInPlanning"]
         [task, project, operation].every(([error, status]) => error?.includes("Status change not allowed from In Progress to In Planning") && status == "WeInProgress")
