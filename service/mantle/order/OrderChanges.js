@@ -86,9 +86,15 @@ const readPermissions = [
 const ownerListPermission = "SALES_TEAM_VIEW"
 const amountPermissions = ["PRICE_VIEW", "ACCOUNTING_VIEW", "RECEIVABLE_VIEW", "ORDER_APPROVE"]
 const financePermissions = ["ACCOUNTING_VIEW", "RECEIVABLE_VIEW"]
-// a completed order may still have a package not shipped (pack#Shipment completes the part); its shipped lines are refused
-const changeableOrderStatuses = ["OrderOpen", "OrderPlaced", "OrderProcessing", "OrderApproved", "OrderHold", "OrderCompleted"]
+const changeableOrderStatuses = ["OrderOpen", "OrderPlaced", "OrderProcessing", "OrderApproved", "OrderHold"]
 const shippedStatuses = ["ShipShipped", "ShipDelivered"]
+// Whether an order takes a change of the kind. A completed one takes a commercial kind only while a package of it waits to ship, as
+// packing completes the part; what of its lines may still be cancelled or substituted their own checks say.
+const isChangeable = ({order, orderId}, kind) =>
+    changeableOrderStatuses.includes(order.statusId) ||
+    (order.statusId === "OrderCompleted" &&
+        (appliedKinds.includes(kind) ||
+            factsOf(orderId).shipments.some(row => !shippedStatuses.concat("ShipCancelled", "ShipRejected").includes(row.statusId))))
 const substituteTypes = ["PatEquivalent", "PatReplacement"]
 const defaultApprovalDays = 7
 
@@ -284,7 +290,7 @@ const openStatuses = ["ReqSubmitted", "ReqWaitingCustomer"]
 // ===== the facts of an order line =====
 // What a line has: its quantity, cancelled, reserved, picked, issued (packed on a shipment not shipped yet), shipped and
 // billed (on a finalized invoice, or one still in process from the pack), and the shipments it is on (OrderFacts.js).
-const {lineFacts, finishedRefusal} = ec.resource.script("component://mr-mantle/service/mantle/order/OrderFacts.js")
+const {factsOf, lineFacts, finishedRefusal} = ec.resource.script("component://mr-mantle/service/mantle/order/OrderFacts.js")
 // The fingerprint of the fulfillment facts a preview shows and apply compares (STOCK_CHANGED).
 const factsVersion = facts =>
     lib.hash(facts.map(f => [f.orderItemSeqId, f.quantity, f.cancelled, f.reserved, f.picked, f.issued, f.shipped, f.short]))
@@ -596,7 +602,7 @@ function save(p, ask = true) {
     if (operation?.old) return lib.previous(operation)
     if (existing && !openStatuses.includes(existing.request.statusId))
         denied("CHANGE_CLOSED", "Order change " + existing.requestId + " is " + statusText(existing.request.statusId))
-    if (!changeableOrderStatuses.includes(so.order.statusId))
+    if (!isChangeable(so, kind))
         denied("ORDER_STATE", "Order " + so.orderId + " is " + statusText(so.order.statusId) + " and cannot be changed")
     // a quote not yet placed changes by its own verbs (SalesQuoteGuard.js), never an order change
     const quoteRefusal = ec.resource.script("component://mr-mantle/service/mantle/order/SalesQuoteGuard.js").refusalOf(so.orderId)

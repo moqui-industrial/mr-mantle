@@ -397,6 +397,9 @@ feature("a commercial change waits on an active pick, a shipped and invoiced lin
         const pickApply = salesApply(picked)
         // shipped and invoiced (finalized at ship): a price change is a credit memo's, not a change's
         const shippedOrder = salesOrder([["SOC_A", 1, 5]])
+        const shipped = approvedCommercial(state.requester, shippedOrder, "OckPrice", [
+            {orderItemSeqId: "01", proposedUnitAmount: 3}
+        ])
         const out = shipmentOf(shippedOrder)
         call("mantle.shipment.ShipmentServices.pack#ShipmentProduct", {
             shipmentId: out.shipmentId,
@@ -406,10 +409,18 @@ feature("a commercial change waits on an active pick, a shipped and invoiced lin
         })
         call("mantle.shipment.ShipmentServices.pack#Shipment", {shipmentId: out.shipmentId})
         call("mantle.shipment.ShipmentServices.ship#Shipment", {shipmentId: out.shipmentId})
-        const shipped = approvedCommercial(state.requester, shippedOrder, "OckPrice", [
-            {orderItemSeqId: "01", proposedUnitAmount: 3}
-        ])
-        const shippedApply = salesApply(shipped)
+        shipped.preview = run(state.salesChange, S + "preview#OrderChange", {requestId: shipped.requestId}).preview
+        const shippedApply = salesApply(shipped, {previewVersion: shipped.preview?.previewVersion})
+        // the order is completed then, and takes no other
+        const completed = {
+            options: run(state.requester, S + "get#OrderChangeOptions", {orderId: shippedOrder}),
+            filed: run(state.requester, S + "propose#OrderChange", {
+                orderId: shippedOrder,
+                orderChangeKindEnumId: "OckPrice",
+                reason: "Spec",
+                lines: [{orderItemSeqId: "01", proposedUnitAmount: 3}]
+            })
+        }
         // a stale order: the line changed after the approval
         const staleOrder = salesOrder([["SOC_A", 2, 5]])
         const stale = approvedCommercial(state.requester, staleOrder, "OckPrice", [{orderItemSeqId: "01", proposedUnitAmount: 4}])
@@ -454,6 +465,7 @@ feature("a commercial change waits on an active pick, a shipped and invoiced lin
             pickHolds: openHolds(picking),
             shipped,
             shippedApply,
+            completed,
             shippedItem: itemOf(shippedOrder, "01"),
             staleApply,
             expired
@@ -467,6 +479,8 @@ feature("a commercial change waits on an active pick, a shipped and invoiced lin
         r.shipped.preview.conflicts.some(row => row.code === "ALREADY_SHIPPED")
         r.shipped.preview.conflicts.some(row => row.code === "BILLING_CONFLICT")
         code(r.shippedApply) === "ALREADY_SHIPPED"
+        r.completed.options.reason.endsWith("Completed and takes no change")
+        code(r.completed.filed) === "ORDER_STATE"
         n(r.shippedItem.unitAmount) === 5
         code(r.staleApply) === "STALE_ORDER"
         code(r.expired) === "APPROVAL_EXPIRED"
