@@ -60,7 +60,7 @@ function causesOf(record, part, lines) {
     if (!holds.length && [record.order.statusId, part.statusId].includes("OrderHold")) add("hold", L("on hold"))
     if (part.statusId === "OrderPlaced")
         add("approval", L("waiting for approval"), {action: record.can.approve.allowed ? "approve" : null})
-    const address = record.alerts.find(row => row.key === "address" && ofPart(row))
+    const address = record.alerts.find(row => row.key === "address" && row.orderPartSeqIds.includes(part.orderPartSeqId))
     if (address) alert("address", part.shipTo ? L("the address is not confirmed") : L("no ship-to address"), address)
     const payment = record.alerts.find(row => paymentKeys.includes(row.key) || (row.key === "paymentDifference" && row.under))
     if (payment) alert("payment", L("the payment is not authorized"), payment)
@@ -99,6 +99,11 @@ function stockShort(record, line) {
                 .join(" ")
         )
 }
+// The parts an alert is about, before what it says: "" for an order of one part.
+function partsSaid(record, orderPartSeqIds) {
+    if (record.parts.length === 1) return ""
+    return L(orderPartSeqIds.length === 1 ? "Part" : "Parts") + " " + orderPartSeqIds.join(", ") + ": "
+}
 // The alert of each part that is late, {key, level, text, action, causes, orderPartSeqId, dueText and what the action is about}: the
 // day it was due and what holds it back. record is the order's, with its other alerts.
 function alertsOf(facts, record, products) {
@@ -114,7 +119,7 @@ function alertsOf(facts, record, products) {
             Object.assign({action: null}, first, {
                 key: "late",
                 level: "warning",
-                text: (record.parts.length > 1 ? L("Part") + " " + part.orderPartSeqId + ": " : "") + said,
+                text: partsSaid(record, [part.orderPartSeqId]) + said,
                 causes,
                 orderPartSeqId: part.orderPartSeqId,
                 dueText
@@ -123,4 +128,4 @@ function alertsOf(facts, record, products) {
     })
 }
 
-;({alertsOf, shipsLine})
+;({alertsOf, partsSaid, shipsLine})

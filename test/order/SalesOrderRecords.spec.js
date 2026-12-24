@@ -95,20 +95,56 @@ feature("the order record has every part with its lines, totals, holds, payments
 })
 
 feature(
-    "only what ships is offered to ship",
+    "one alert an address names its parts, and only what ships is offered to ship",
     {
         when() {
             const service = "SOR_SERVICE"
             call("create#mantle.product.Product", {productId: service, productName: "Setup", productTypeEnumId: "PtService"})
             const orderId = salesOrder([[productA, 3, 5]], {part2: [[service, 1, 50]]})
+            const {orderPartSeqId: third} = call(O + "create#OrderPart", {
+                orderId,
+                vendorPartyId: org,
+                customerPartyId: customer,
+                facilityId: "SOR_FAC"
+            })
+            const setThird = values => find("mantle.order.OrderPart", {orderId, orderPartSeqId: third}).updateAll(values)
+            setThird({statusId: "OrderPlaced", postalContactMechId: state.address2})
             const reads = username => run(username, "mantle.order.OrderRecordServices.get#OrderRecord", {orderId})
+            const addresses = record => record.alerts.filter(row => row.key === "address")
+            const said = (contactMechId, validateMessage) =>
+                find("mantle.party.contact.ContactMech", {contactMechId}).updateAll({validateMessage})
+            for (const id of [state.address, state.address2]) said(id, "Unknown street")
+            const invalid = addresses(reads(state.sales))
+            for (const id of [state.address, state.address2]) said(id, null)
+            // one approved part of two that share an address: the other's confirmation is offered
+            const {contactMechId: corrected} = call("mantle.party.ContactServices.create#PostalAddress", {
+                partyId: customer,
+                address1: "1 Edit St",
+                city: "Springfield",
+                postalCode: "11111",
+                countryGeoId: "USA",
+                contactMechPurposeId: "PostalShippingDest"
+            })
+            const replaces = replacesContactMechId =>
+                find("mantle.party.contact.ContactMech", {contactMechId: corrected}).updateAll({replacesContactMechId})
+            replaces(state.address)
+            call(O + "approve#Order", {orderId, orderPartSeqId: "01"})
+            const correction = addresses(reads(state.sales))
+            replaces(null)
+            setThird({postalContactMechId: null})
             call(O + "approve#Order", {orderId})
             const shipper = lib.user("SOR_SHIPS", ["SALES_TEAM_VIEW", "SALES_ORDER_EDIT", "SHIPMENT_LOAD_EDIT"], org)
             const offers = () => reads(shipper).parts.map(({can}) => [can.createShipment.allowed, can.createShipment.reason])
             const offered = offers()
-            return {offered}
+            return {invalid, correction, offered, third}
         },
         then(r) {
+            r.invalid.map(row => row.text) ==
+                ["Parts 01, 02: Address: Unknown street", "Part " + r.third + ": Address: Unknown street"]
+            r.correction.map(row => [row.orderPartSeqId, row.orderPartSeqIds, row.action]) ==
+                [["02", ["01", "02"], "confirmAddress"]]
+            r.correction[0].text.startsWith("Parts 01, 02: The carrier corrected the address to") &&
+                r.correction[0].text.includes("1 Edit St")
             r.offered[0] == [true, ""]
             r.offered[1] == [false, "Nothing is left to ship"]
         }

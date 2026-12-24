@@ -51,7 +51,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="duplicates" type="List"><description>The orders of the same outside customer with the same customer reference the user sees, the newest 20 at most</description></parameter>
             <parameter name="confirmation" type="Map"/>
             <parameter name="history" type="List"/>
-            <parameter name="alerts" type="List"><description>What stands out, each {key, level, text, action (of can) and what it is about}: a part that is late with its causes first (OrderDelays.js)</description></parameter>
+            <parameter name="alerts" type="List"><description>What stands out, each {key, level, text, action (of can) and what it is about}: a part that is late with its causes first
+                (OrderDelays.js); one alert an address, with all the parts that go there (orderPartSeqIds)</description></parameter>
             <parameter name="counts" type="Map"/>
             <parameter name="can" type="Map"><description>By action: shown, allowed and the reason when not</description></parameter>
         </out-parameters>
