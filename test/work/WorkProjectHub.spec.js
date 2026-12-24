@@ -1,7 +1,7 @@
 // The project hub of IronStone Projects in mantle.work.ProjectServices and TaskServices (design-projects.md §3, §4, §12 and
 // §15, impl-projects.md P2): a status update (post#ProjectUpdate: the StatusUpdate message on the project's Chatter, the
 // WorkEffortUpdate row, the project's health, the ProjectStatusUpdate notification to the other members); the project's
-// activity (get#ProjectActivity: status changes, comments and updates, newest first and paged, a Restricted item left out
+// activity (get#ProjectActivity: changes by save, comments, updates and time, newest first and paged, a Restricted item left out
 // for a member who is not its party); the counters of Projects Home (get#ProjectHomeCounts); the labels (create#Label,
 // update#Label, merge#Labels, delete#Label); and the templates (create#ProjectTemplate from a project and blank,
 // get#ProjectTemplates with its uses, clone#Project copying the settings but not the public form token). New spec, no
@@ -101,26 +101,55 @@ feature("post#ProjectUpdate puts the update on the project's Chatter, sets its h
     },
 })
 
-feature("get#ProjectActivity: the status changes, comments and updates of the project, newest first and paged", {
+feature("get#ProjectActivity: one entry a save, with the comments, updates and time of the project, newest first and paged by time", {
     when() {
-        call("update#mantle.work.effort.WorkEffort", { workEffortId: "PHA-1", statusId: "WeInProgress" })
+        let minutes = 0
+        const later = () => ec.user.setEffectiveTime(effectiveTime + ++minutes * 60000)
+        const update = (fields) => ec.transaction.runRequireNew(null, "A save", () => call("update#mantle.work.effort.WorkEffort", fields))
+        later()
+        update({ workEffortId: "PHA-1", statusId: "WeInProgress" })
+        later()
         call(`${TASK}.add#TaskComment`, { workEffortId: "PHA-2", body: "Needs the design first." })
-        call("update#mantle.work.effort.WorkEffort", { workEffortId: "PHA-3", statusId: "WeInProgress" })
-        const all = call(`${PROJECT}.get#ProjectActivity`, { workEffortId: "PHA", pageSize: 50 })
-        const page = call(`${PROJECT}.get#ProjectActivity`, { workEffortId: "PHA", pageSize: 2 })
-        const comments = call(`${PROJECT}.get#ProjectActivity`, { workEffortId: "PHA", kinds: "comment" })
-        return { all, page, comments }
+        later()
+        // one save of two fields and a link, of an item and by its link of another
+        ec.transaction.runRequireNew(null, "A save", () => {
+            call("update#mantle.work.effort.WorkEffort", { workEffortId: "PHA-2", priority: 2, statusId: "WeInProgress" })
+            call("create#mantle.work.effort.WorkEffortAssoc", { workEffortId: "PHA-2", toWorkEffortId: "PHA-1", workEffortAssocTypeEnumId: "WeatDependsOn", fromDate: ec.user.nowTimestamp })
+        })
+        later()
+        update({ workEffortId: "PHA-3", statusId: "WeInProgress" })
+        ec.user.setEffectiveTime(effectiveTime)
+        const worked = new Date(effectiveTime + dayMillis)
+        call("create#mantle.work.time.TimeEntry", { workEffortId: "PHA-1", partyId: parties.Hana, fromDate: worked, thruDate: new Date(worked.getTime() + 9000000), hours: 2.5, comments: "Pairing" })
+        const activity = (parameters) => call(`${PROJECT}.get#ProjectActivity`, { workEffortId: "PHA", ...parameters })
+        const all = activity({ pageSize: 200 })
+        const pages = []
+        for (let before = null; pages.length < 50; ) {
+            const page = activity({ pageSize: 2, before })
+            pages.push(Array.from(page.activityList))
+            before = page.nextBefore
+            if (!page.hasMore) break
+        }
+        const kindsOf = (parameters) => Array.from(new Set(Array.from(activity(parameters).activityList, (entry) => entry.kind))).sort()
+        return { all, pages, comments: kindsOf({ kinds: "comment" }), byHana: kindsOf({ partyId: parties.Hana }), byJohn: kindsOf({ partyId: "EX_JOHN_DOE" }) }
     },
-    then({ all, page, comments }) {
+    then({ all, pages, comments, byHana, byJohn }) {
         const list = Array.from(all.activityList)
-        list.some((entry) => entry.kind === "status" && entry.workEffortId === "PHA-1" && entry.title === "In Planning to In Progress")
-        list.some((entry) => entry.kind === "comment" && entry.workEffortId === "PHA-2" && entry.text === "Needs the design first.")
-        list.some((entry) => entry.kind === "update" && entry.workEffortId === "PHA" && entry.title === "Status update: At risk")
+        const told = list.map((entry) => [entry.kind, entry.workEffortId, entry.title, entry.text].join("|"))
+        const missing = ["change|PHA-1|Status: In Planning → In Progress|", "comment|PHA-2|Note|Needs the design first.", "update|PHA|Status update: At risk|The **API** is late by a week.",
+            "time|PHA-1|2.5 h|Pairing", "change|PHA-1|Blocks: Added PHA-2 Second item|"].filter((entry) => !told.includes(entry))
+        missing == []
+        const save = list.filter((entry) => entry.kind === "change" && entry.workEffortId === "PHA-2" && entry.title !== "Added")
+        save.length == 1
+        save[0].title == "Status, Priority, Blocked by"
+        save[0].text.includes("Status: In Planning → In Progress; ")
         list.every((entry, i) => i === 0 || entry.date <= list[i - 1].date)
         Array.from(all.failedSources).length == 0
-        Array.from(page.activityList).length == 2
-        page.hasMore == true
-        Array.from(comments.activityList).every((entry) => entry.kind === "comment")
+        all.hasMore == false
+        // page after page has each entry once
+        pages.length > 2
+        pages.flat().map((entry) => entry.key) == list.map((entry) => entry.key)
+        [comments, byHana, byJohn] == [["comment"], ["time"], ["change", "comment", "update"]]
     },
 })
 

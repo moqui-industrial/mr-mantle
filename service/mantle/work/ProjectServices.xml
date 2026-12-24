@@ -2983,134 +2983,48 @@ along with this software (see the LICENSE.md file). If not, see
 
     <service verb="get" noun="ProjectActivity">
         <description>
-            What moved in a project (design-projects.md §15 Project activity), newest first and paged: the status changes of the
-            project and its work items from the entity audit log, the comments, messages and status updates on them
-            (WorkEffortCommEvent), and the commits linked to its items (WorkEffortGitCommit). A Restricted or Confidential item
-            is left out unless the user is one of its parties or manages the project (get#VisibleProjectInfo). Each source
-            stands alone: one that fails is logged, named in failedSources and left out. The caller checks that the user may
-            see the project. An entry is {kind (status, comment, update or commit), date, workEffortId and workEffortName (the
-            item, or the project), title (what changed, in words), text (a comment's start, a commit's summary), authorName,
-            userId, communicationEventId or commitId}.
+            What moved in a project the user sees, newest first (ProjectActivity.js): the changes of the project and its items
+            from the audit log, one entry for each item a save changed (WorkHistory.js); the comments, messages and status
+            updates on them; the commits linked to them; and the time on them that the user may see (find#TimeEntries). An item
+            the user may not see is left out; a client contact has the status changes of what is shared with it and the updates
+            posted for it. Each source stands alone: one that fails is logged, named in failedSources and left out.
+
+            A page is pageSize entries and the others of its last one's time; nextBefore, given as before, has the page after it.
         </description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
-            <parameter name="kinds"><description>A comma list of status, comment, update, commit; empty is all</description></parameter>
-            <parameter name="pageIndex" type="Integer" default="0"/>
-            <parameter name="pageSize" type="Integer" default="20"/>
+            <parameter name="kinds"><description>A comma list of change, comment, update, commit and time; empty is all</description></parameter>
+            <parameter name="partyId"><description>Only what this person did</description></parameter>
+            <parameter name="before" type="Timestamp"><description>Only what is before this time</description></parameter>
+            <parameter name="pageSize" type="Integer" default="50"><description>200 at most</description></parameter>
         </in-parameters>
         <out-parameters>
-            <parameter name="activityList" type="List"/>
+            <parameter name="activityList" type="List"><parameter name="entry" type="Map">
+                <parameter name="kind"/>
+                <parameter name="date" type="Long"><description>In milliseconds; of time, when it was worked</description></parameter>
+                <parameter name="workEffortId"><description>The item, or the project</description></parameter>
+                <parameter name="workEffortName"/>
+                <parameter name="title"><description>What was done, in words</description></parameter>
+                <parameter name="text"><description>The several changes of a save, the start of a comment, a commit's summary</description></parameter>
+                <parameter name="changeList" type="List"><description>Of a change, each with its label and text (get#RecordTimeline)</description></parameter>
+                <parameter name="authorName"/>
+                <parameter name="userId"/>
+                <parameter name="communicationEventId"/>
+                <parameter name="commitId"/>
+                <parameter name="repositoryId"/>
+                <parameter name="timeEntryId"/>
+                <parameter name="key"><description>Of this entry alone</description></parameter>
+            </parameter></parameter>
             <parameter name="hasMore" type="Boolean"/>
+            <parameter name="nextBefore" type="Timestamp"/>
             <parameter name="failedSources" type="List"/>
         </out-parameters>
-        <actions><script><![CDATA[
-            activityList = []; hasMore = false; failedSources = []
-            const size = Math.max(1, Math.min(Number(pageSize) || 20, 100))
-            const page = Math.max(0, Number(pageIndex) || 0)
-            const wanted = (page + 1) * size + 1
-            let want = kinds ? String(kinds).split(',').map((kind) => kind.trim()).filter((kind) => kind) : ['status', 'comment', 'update', 'commit']
-            const project = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', workEffortId).one()
-            if (project == null) return
-            const vis = ec.service.sync().name('mantle.work.ProjectServices.get#VisibleProjectInfo').call() || {}
-            // a client (impl-projects.md P10): of a project it sees, the status changes of its shared items and the status updates
-            // posted for it; never notes, messages or commits
-            const clientShared = vis.isClient ? new Set(Array.from(vis.itemVisibilityIds || [])) : null
-            if (clientShared) {
-                if (!Array.from(vis.visibleProjectIds || []).includes(workEffortId)) return
-                want = want.filter((kind) => kind === 'status' || kind === 'update')
-            }
-            const manages = !!vis.allProjects || Array.from(vis.managedProjectIds || []).includes(workEffortId)
-            const restrictedOk = new Set(Array.from(vis.restrictedItemIds || []))
-            const hiddenItems = new Set(Array.from(vis.hiddenItemIds || []))
-            // the project and its items, by id (an item it may not see is left out)
-            const items = new Map([[workEffortId, project.workEffortName || workEffortId]])
-            for (const row of ec.entity.find('mantle.work.effort.WorkEffort').condition('rootWorkEffortId', workEffortId).selectField('workEffortId')
-                    .selectField('workEffortName').selectField('visibilityEnumId').selectField('workEffortTypeEnumId').limit(5000).list()) {
-                if (clientShared && row.workEffortTypeEnumId === 'WetTask' && !clientShared.has(row.visibilityEnumId)) continue
-                if (clientShared && !['WetTask', 'WetMilestone', 'WetRelease'].includes(row.workEffortTypeEnumId)) continue
-                if (!manages && ['WevRestricted', 'WevConfidential'].includes(row.visibilityEnumId) && !restrictedOk.has(row.workEffortId)) continue
-                if (hiddenItems.has(row.workEffortId)) continue
-                items.set(row.workEffortId, row.workEffortName || row.workEffortId)
-            }
-            const ids = Array.from(items.keys())
-            const userNames = new Map()
-            const userName = (userId) => {
-                if (!userId) return ''
-                if (!userNames.has(userId)) {
-                    const account = ec.entity.find('moqui.security.UserAccount').condition('userId', userId).disableAuthz().one()
-                    userNames.set(userId, account ? (account.userFullName || account.username || userId) : userId)
-                }
-                return userNames.get(userId)
-            }
-            const partyNames = new Map()
-            const partyName = (partyId) => {
-                if (!partyId) return ''
-                if (!partyNames.has(partyId)) {
-                    const party = ec.entity.find('mantle.party.PartyDetail').condition('partyId', partyId).disableAuthz().one()
-                    partyNames.set(partyId, party ? (party.organizationName || [party.firstName, party.lastName].filter((part) => part).join(' ') || partyId) : partyId)
-                }
-                return partyNames.get(partyId)
-            }
-            const millis = (value) => value == null ? 0 : Number(String(value))
-            const entries = []
-            const source = (name, run) => {
-                try { run() } catch (err) {
-                    failedSources.push(name)
-                    ec.logger.error(`Activity of project ${workEffortId}: the ${name} source failed and is left out: ${err && err.message ? err.message : err}`)
-                }
-            }
-            const chunks = (list, n) => { const out = []; for (let i = 0; i < list.length; i += n) out.push(list.slice(i, i + n)); return out }
-
-            if (want.includes('status')) source('status', () => {
-                const statusText = (id) => id ? (ec.entity.find('moqui.basic.StatusItem').condition('statusId', id).useCache(true).one()?.description || id) : ''
-                for (const part of chunks(ids, 1000)) for (const row of ec.entity.find('moqui.entity.EntityAuditLog').condition('changedEntityName', 'mantle.work.effort.WorkEffort')
-                        .condition('changedFieldName', 'statusId').condition('pkPrimaryValue', 'in', part).orderBy('-changedDate').limit(wanted).disableAuthz().list()) {
-                    if (!row.oldValueText) continue
-                    entries.push({kind: 'status', date: millis(row.changedDate), workEffortId: row.pkPrimaryValue, workEffortName: items.get(row.pkPrimaryValue),
-                        title: ec.resource.expand('${from} to ${to}', '', {from: statusText(row.oldValueText), to: statusText(row.newValueText)}),
-                        text: '', userId: row.changedByUserId || null, authorName: userName(row.changedByUserId), key: 'audit-' + row.auditHistorySeqId})
-                }
-            })
-            // a client's status updates: those posted for the client (WorkEffortUpdate external audience)
-            const clientUpdateIds = new Set()
-            if (clientShared) for (const row of ec.entity.find('mantle.work.effort.WorkEffortUpdate').condition('workEffortId', workEffortId)
-                    .condition('audienceEnumId', 'in', ['RecExternal', 'RecPublic']).disableAuthz().list()) clientUpdateIds.add(row.communicationEventId)
-            if (want.includes('comment') || want.includes('update')) source('comment', () => {
-                const byEvent = new Map()
-                for (const part of chunks(ids, 1000)) for (const row of ec.entity.find('mantle.work.effort.WorkEffortCommEvent').condition('workEffortId', 'in', part)
-                        .selectField('workEffortId').selectField('communicationEventId').list()) byEvent.set(row.communicationEventId, row.workEffortId)
-                const eventIds = Array.from(byEvent.keys())
-                for (const part of chunks(eventIds, 1000)) for (const event of ec.entity.find('mantle.party.communication.CommunicationEvent').condition('communicationEventId', 'in', part)
-                        .condition(ec.entity.conditionFactory.makeCondition('statusId', 'not-equals', 'CeCancelled', true)).orderBy('-entryDate').limit(wanted).list()) {
-                    const isUpdate = event.communicationEventTypeId === 'StatusUpdate'
-                    if (!want.includes(isUpdate ? 'update' : 'comment')) continue
-                    if (clientShared && (!isUpdate || !['RecExternal', 'RecPublic'].includes(event.audienceEnumId) ||
-                            !clientUpdateIds.has(event.communicationEventId) || !ec.resource.script('component://mr-mantle/service/mantle/request/CaseAudience.js')
-                                .allows(event, ec.user.userAccount?.partyId))) continue
-                    const plain = StringUtilities.stripTags(String(event.body || ''), ' ').replace(/\s+/g, ' ').trim()
-                    const itemId = byEvent.get(event.communicationEventId)
-                    entries.push({kind: isUpdate ? 'update' : 'comment', date: millis(event.entryDate), workEffortId: itemId, workEffortName: items.get(itemId),
-                        title: isUpdate ? (event.subject || ec.l10n.localize('Status update')) : (event.communicationEventTypeId === 'Comment' ? ec.l10n.localize('Note') : ec.l10n.localize('Message')),
-                        text: plain.length > 160 ? plain.substring(0, 157) + '...' : plain, userId: null, authorName: partyName(event.fromPartyId),
-                        communicationEventId: event.communicationEventId, key: 'comm-' + event.communicationEventId})
-                }
-            })
-            if (want.includes('commit')) source('commit', () => {
-                const seen = new Set()
-                for (const part of chunks(ids, 1000)) for (const row of ec.entity.find('mantle.work.effort.WorkEffortGitCommit').condition('workEffortId', 'in', part)
-                        .orderBy('-commitDate').limit(wanted).list()) {
-                    const key = row.repositoryId + '/' + row.commitId + '/' + row.workEffortId
-                    if (seen.has(key)) continue
-                    seen.add(key)
-                    entries.push({kind: 'commit', date: millis(row.commitDate || row.linkedDate), workEffortId: row.workEffortId, workEffortName: items.get(row.workEffortId),
-                        title: ec.resource.expand('Commit ${commit} in ${repositoryId}', '', {commit: String(row.commitId).substring(0, 8), repositoryId: row.repositoryId}),
-                        text: row.summary || '', userId: null, authorName: row.authorName || '', commitId: row.commitId, repositoryId: row.repositoryId, key: 'commit-' + key})
-                }
-            })
-            entries.sort((a, b) => b.date - a.date || String(a.key).localeCompare(String(b.key)))
-            hasMore = entries.length > (page + 1) * size
-            activityList = entries.slice(page * size, (page + 1) * size)
-        ]]></script></actions>
+        <actions>
+            <service-call name="mantle.work.ProjectServices.get#ProjectAccess" in-map="{workEffortId, need:'view'}" out-map="access"/>
+            <if condition="ec.message.hasError()"><return/></if>
+            <script>Object.assign(context, ec.resource.script('component://mr-mantle/service/mantle/work/ProjectActivity.js').activity({projectId: workEffortId,
+                kinds, partyId, before, limit: Math.max(1, Math.min(Number(pageSize) || 50, 200))}))</script>
+        </actions>
     </service>
 
     <service verb="get" noun="ProjectHomeCounts">
