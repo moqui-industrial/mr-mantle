@@ -125,12 +125,9 @@ function aDayLater(paymentId) {
 // Two transactions: the first has the organization, and half a second later wants the payment; the call [service, parameters] starts
 // meanwhile. Each one's refusal.
 function meets(paymentId, [service, parameters], organizationPartyId) {
-    const PARTY = "mantle.party.Party",
-        GATEWAY = "mantle.testGateway"
+    const PARTY = "mantle.party.Party"
     return parallel(2, (threadNum, args) => {
         login("john.doe")
-        // the test gateway's transactions are the thread's
-        ec.context.sharedMap[args.GATEWAY] = args.held
         try {
             ec.transaction.runRequireNew(30, "Not done", () => {
                 ec.artifactExecution.disableAuthz()
@@ -146,7 +143,7 @@ function meets(paymentId, [service, parameters], organizationPartyId) {
             })
         } catch (e) { ec.message.clearErrors(); return String(e.message) }
         return ""
-    }, {PARTY, PAYMENT, GATEWAY, held: ec.context.sharedMap[GATEWAY], organizationPartyId, paymentId, service, parameters}, {timeout: 30, transaction: false})
+    }, {PARTY, PAYMENT, organizationPartyId, paymentId, service, parameters}, {timeout: 30, transaction: false})
 }
 
 function fixtures(prefix) {

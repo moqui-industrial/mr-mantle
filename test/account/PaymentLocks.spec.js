@@ -4,8 +4,7 @@
 // are guarded is locked. ReleaseLocks has the release after a cancel. Run: ./moq test mr-mantle --spec PaymentLocks
 const lib = ec.resource.script("component://mr-mantle/test/account/GatewayLedgerFixtures.js")
 const {P, PAYMENT, one, rows, books, answering, authorize, capture, undone, decide, meets} = lib
-const PARTY = "mantle.party.Party",
-    GATEWAY = "mantle.testGateway"
+const PARTY = "mantle.party.Party"
 const fx = lib.fixtures("PAYLOCK")
 
 const guarded = postingGuardEnabled =>
@@ -115,7 +114,6 @@ feature("an organization whose postings are not guarded is waited for by no capt
         return {told: [...parallel(calls.length + 1, (threadNum, args) => {
             // by no user, as a rule or a job runs them: a person's invoice is an operation of the organization
             logout()
-            ec.context.sharedMap[args.GATEWAY] = args.held
             ec.artifactExecution.disableAuthz()
             const find = (entity, key) => ec.entity.find(entity).condition(key).useCache(false)
             try {
@@ -132,7 +130,7 @@ feature("an organization whose postings are not guarded is waited for by no capt
                     return both() ? "" : "they waited"
                 })
             } catch (e) { ec.message.clearErrors(); return String(e.message) }
-        }, {calls, PARTY, PAYMENT, GATEWAY, held: ec.context.sharedMap[GATEWAY], org: fx.org, paymentId, orderId: whole.orderId}, {timeout: 40, transaction: false})]}
+        }, {calls, PARTY, PAYMENT, org: fx.org, paymentId, orderId: whole.orderId}, {timeout: 40, transaction: false})]}
     },
     then({told}) {
         told == ["", "", ""]
