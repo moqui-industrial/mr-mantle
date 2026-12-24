@@ -4247,7 +4247,13 @@ along with this software (see the LICENSE.md file). If not, see
                         <econdition field-name="changedFieldName" operator="in"
                                 value="fromPartyId,toPartyId,invoiceTypeEnumId,invoiceDate,dueDate,description,referenceNumber,invoiceTotal,appliedPaymentsTotal,unpaidTotal,currencyUomId"/>
                     </econditions>
+                    <econditions>
+                        <econdition field-name="changedEntityName" value="mantle.account.invoice.Invoice"/>
+                        <econdition field-name="changedFieldName" operator="like" value="customFields.%"/>
+                    </econditions>
                 </econditions>
+                <!-- not the changes of a custom field the user does not see -->
+                <econdition-object field="ec.entity.customFieldAuditCondition('mantle.account.invoice.Invoice')"/>
                 <econdition field-name="pkPrimaryValue" from="invoiceId"/>
                 <order-by field-name="-changedDate"/>
             </entity-find>

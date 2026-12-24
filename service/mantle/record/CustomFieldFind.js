@@ -59,4 +59,11 @@ function of(entityName, customFind) {
     }
 }
 
-;({of})
+// The name of a changed field for a history: a custom field's label, any other's as it is. The rows are those of
+// ec.entity.customFieldAuditCondition, so a field the user does not see is not among them.
+const changedText = (entityName, changedFieldName) =>
+    String(changedFieldName || "").startsWith(PREFIX)
+        ? Array.from(ec.entity.getCustomFields(entityName)).find(({name}) => name === changedFieldName)?.label || changedFieldName
+        : changedFieldName
+
+;({of, changedText})
