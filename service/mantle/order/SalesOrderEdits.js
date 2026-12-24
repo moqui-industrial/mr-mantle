@@ -212,10 +212,13 @@ function cancelRefusal(facts) {
     }
     return null
 }
-// What is left of an order (cancel#SalesOrderRemainder), by its open lines' parts. Sales closes the rest of an approved order at once;
-// the order desk only proposes it, and so does everyone for an order or a part held after its approval.
+// What is left of an order (cancel#SalesOrderRemainder), by its open lines' parts. Sales closes the rest of an approved order at once,
+// when some of it has shipped; before that it is the whole order, whose cancel is proposed. The order desk always proposes it, and so
+// does everyone for an order or a part held after its approval.
 function remainderRefusal(facts, orderDesk) {
-    const proposed = (row, standing) => approvedStatuses.includes(standing) && (orderDesk || row.statusId === "OrderHold")
+    const shipped = Array.from(facts.lines.values()).some(line => line.shipped > 0)
+    const proposed = (row, standing) =>
+        approvedStatuses.includes(standing) && (orderDesk || !shipped || row.statusId === "OrderHold")
     if (proposed(facts.order, orderFacts.standingStatus(facts))) return orderRefusal(facts)
     const open = facts.parts.filter(part =>
         itemsOfPart(facts, part).some(item => item.productId && facts.lines.get(String(item.orderItemSeqId)).open > 0)

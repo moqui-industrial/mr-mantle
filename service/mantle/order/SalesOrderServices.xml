@@ -663,8 +663,9 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="cancel" noun="SalesOrderRemainder" allow-remote="false">
         <description>Cancel what is left of an open order the caller may change (SALES_ORDER_EDIT on an assigned order): each line's
             quantity not yet issued, through cancel#OrderItem, the shipped and billed history kept (design §6). Refuses an order
-            that is not open (ORDER_NOT_OPEN), at the order desk an approved or sent one and for everyone one held after its approval
-            (ORDER_APPROVED: propose a change; PART_NOT_EDITABLE for a part of it with something left), a stale revision
+            that is not open (ORDER_NOT_OPEN), an approved or sent one at the order desk, and for everyone one of which nothing has
+            shipped or that was held after its approval (ORDER_APPROVED: propose a change; PART_NOT_EDITABLE for a part of it with
+            something left), a stale revision
             (REVISION_CHANGED) and one with nothing left (NOTHING_TO_CANCEL).</description>
         <in-parameters>
             <parameter name="orderId" required="true"/>

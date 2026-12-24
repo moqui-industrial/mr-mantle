@@ -197,6 +197,14 @@ feature("a processing order takes edits; an approved one takes none, on hold too
             ["cancel#SalesOrderRemainder", {}]
         ]
         const approved = refusedAll(directEdits.slice(0, 2))
+        // what is left of an approved order is Sales' to cancel once some of it has shipped; before that it is the whole order
+        const remainderRead = () => run(state.sales, S + "get#SalesOrder", {orderId}).can.cancelRemainder
+        const unshipped = {can: remainderRead(), refused: code(edit("cancel#SalesOrderRemainder", orderId, {}, state.sales))}
+        const {assetId} = rows("mantle.product.asset.Asset", {productId: productA, ownerPartyId: org})[0]
+        const issuance = {orderId, orderItemSeqId: "01", assetId, productId: productA, quantity: 1}
+        const {assetIssuanceId} = call("create#mantle.product.issuance.AssetIssuance", issuance)
+        const partShipped = remainderRead()
+        find("mantle.product.issuance.AssetIssuance", {assetIssuanceId}).updateAll({quantity: 0})
         const orderHoldReasonId = hold(orderId)
         const held = refusedAll(directEdits)
         const deskRelease = code(releaseAs(state.desk, orderHoldReasonId))
@@ -219,6 +227,8 @@ feature("a processing order takes edits; an approved one takes none, on hold too
         return {
             processing,
             approved,
+            unshipped,
+            partShipped,
             held,
             deskRelease,
             salesRemainder,
@@ -233,6 +243,8 @@ feature("a processing order takes edits; an approved one takes none, on hold too
         r.processing.error === ""
         r.processing.statusId === "OrderProcessing"
         r.approved.every(value => value === "ORDER_APPROVED")
+        r.unshipped == {can: false, refused: "ORDER_APPROVED"}
+        r.partShipped === true
         r.held.every(value => value === "ORDER_APPROVED")
         r.deskRelease === "PERMISSION_DENIED"
         r.salesRemainder === "ORDER_APPROVED"

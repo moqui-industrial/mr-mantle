@@ -382,7 +382,7 @@ feature(
                 orderId: changed,
                 orderRevision: revision(changed)
             })
-            // nor one who changed where it ships from or to
+            // nor one who changed where it ships from or to, or cancelled what was left of a line
             const {warehouse, correction} = system(() => {
                 const address = (address1, replacesContactMechId = null) => {
                     const {contactMechId} = make("mantle.party.contact.ContactMech", {
@@ -419,6 +419,25 @@ feature(
                             postalContactMechId: correction.old
                         })
                         return {contactMechId: correction.contactMechId}
+                    }
+                ],
+                [
+                    "cancel#SalesOrderRemainder",
+                    orderId => {
+                        const {assetId} = make("mantle.product.asset.Asset", {
+                            assetTypeEnumId: "AstTpInventory",
+                            hasQuantity: "Y",
+                            productId: f.product,
+                            ownerPartyId: f.orgA
+                        })
+                        make("mantle.product.issuance.AssetIssuance", {
+                            orderId,
+                            orderItemSeqId: "01",
+                            assetId,
+                            productId: f.product,
+                            quantity: 1
+                        })
+                        return {}
                     }
                 ]
             ].map(([service, given]) => {

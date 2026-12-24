@@ -29,6 +29,7 @@ const {addressText, correctionOf, shipToOf} = orderFacts
 const approvals = () => ec.resource.script("component://mr-mantle/service/mantle/order/SalesApprovals.js")
 const quotes = () => ec.resource.script("component://mr-mantle/service/mantle/order/SalesQuotes.js")
 const edits = () => ec.resource.script("component://mr-mantle/service/mantle/order/SalesOrderEdits.js")
+const approvedOrders = () => ec.resource.script("component://mr-mantle/service/mantle/order/ApprovedOrders.js")
 const orderChanges = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderChanges.js")
 const confirmations = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderConfirmations.js")
 const notices = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderNotices.js")
@@ -386,6 +387,7 @@ function cancelRemainder(p) {
         if (out.quantityCancelled != null && toDecimal(out.quantityCancelled).compare(0) > 0) cancelledCount++
     }
     if (!cancelledCount) denied("NOTHING_TO_CANCEL", "Order " + orderId + " has no quantity left to cancel")
+    approvedOrders().recordAuthor(one(ORDER, {orderId}), rows(PART, {orderId}))
     return Object.assign(outcomeOf(orderId), {cancelledCount})
 }
 // clone#SalesOrder: a copy as a new direct order draft of the caller (clone#Order without files, notes or payments; retaxed).
@@ -917,6 +919,7 @@ function getOrder(p) {
             cancelRemainder:
                 editable &&
                 openStatuses.includes(order.statusId) &&
+                !edits().refusals.remainder(facts, false) &&
                 lines.some(line => line.productId && facts.lines.get(String(line.orderItemSeqId)).open > 0),
             // Big-Reviews1 E:C1-9: the ship-to checked by the order's carrier gateway (check#SalesOrderAddress), and its
             // correction confirmed (confirm#SalesOrderAddress)
