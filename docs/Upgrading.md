@@ -671,5 +671,7 @@ What some people notice:
 - `store#WorkEffortPartyTime` has no `moveToTeam` any more: a person joins or leaves a team in People.
 - `create#ProjectExpenseInvoice` without `expenseClaim` is for one's own invoice, or needs `PAYABLE_EDIT` in the organization it is to,
   and the worker works on the project.
+- A label with no owner, which all organizations use, is changed, merged away or deleted only by a Projects administrator limited to no
+  organization. Others make one of their own organization.
 - `set#TaskDates` and `complete#Sprint` name the items the user sees and count the others (`otherMovedCount`, `otherFailedCount`,
   `otherCarriedCount`).

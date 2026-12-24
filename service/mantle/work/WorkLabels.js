@@ -5,6 +5,7 @@
 //
 // Not inert: it asks what the user may do.
 const {find, one, unique} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const base = "component://mr-mantle/service/mantle/work/"
 const CATEGORY = "mantle.work.effort.WorkEffortCategory"
 const LABEL = {categoryTypeEnumId: "WcatLabel"}
 
@@ -40,6 +41,27 @@ function making(rootWorkEffortId, ownerPartyId) {
 }
 // a find of labels, of a managed project's owner past the user's filters
 const labels = managed => (managed ? find(CATEGORY, LABEL) : ec.entity.find(CATEGORY).condition(LABEL))
+/* Whether the user changes, merges away or deletes the label (a row the user finds): one of their organizations', or any for an
+ * administrator of Projects limited to no organization, who alone does so to one with no owner, as every organization uses it. */
+function mayChange(label) {
+    if (ec.resource.script(base + "WorkAccess.js").systemCall()) return true
+    const user = ec.resource.script(base + "ProjectScope.js").scope()
+    return user.all || (!!label.ownerPartyId && user.orgIds.includes(label.ownerPartyId))
+}
+/* The label with the id for a change of it; null, with an error, when there is none or it is not the user's to change. */
+function changeable(workEffortCategoryId) {
+    const label = ec.entity.find(CATEGORY).condition({workEffortCategoryId}).one()
+    if (label?.categoryTypeEnumId !== "WcatLabel") {
+        ec.message.addError(ec.resource.expand("${workEffortCategoryId} is not a label", "", {workEffortCategoryId}))
+        return null
+    }
+    if (mayChange(label)) return label
+    const message = label.ownerPartyId
+        ? "PERMISSION_DENIED: Label ${name} is another organization's"
+        : "PERMISSION_DENIED: Label ${name} is shared by all organizations: make one of your own organization instead"
+    ec.message.addError(ec.resource.expand(message, "", {name: label.description || workEffortCategoryId}))
+    return null
+}
 /* The labels of a project's owner for one who manages it, by name; none for anyone else. */
 function ofManaged(rootWorkEffortId) {
     const ownerPartyId = managedOwner(rootWorkEffortId)
@@ -85,4 +107,4 @@ function onItems(items) {
     return on
 }
 
-;({making, labels, ofManaged, usable, onItems})
+;({making, labels, mayChange, changeable, ofManaged, usable, onItems})

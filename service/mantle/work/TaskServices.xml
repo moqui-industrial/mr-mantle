@@ -1307,15 +1307,17 @@ along with this software (see the LICENSE.md file). If not, see
         ]]></script></actions>
     </service>
     <service verb="update" noun="Label">
-        <description>A label's name or color.</description>
+        <description>A label's name or color: of one of the user's organizations' labels, or any for a Projects administrator limited
+            to no organization, who alone changes a label with no owner, which all organizations share (WorkLabels.js
+            mayChange; delete#Label and merge#Labels the same).</description>
         <in-parameters>
             <parameter name="workEffortCategoryId" required="true"/>
             <parameter name="description"/>
             <parameter name="colorName"/>
         </in-parameters>
         <actions><script><![CDATA[
-            const label = ec.entity.find('mantle.work.effort.WorkEffortCategory').condition('workEffortCategoryId', workEffortCategoryId).one()
-            if (label == null || label.categoryTypeEnumId !== 'WcatLabel') { ec.message.addError(ec.resource.expand('${workEffortCategoryId} is not a label', '', {workEffortCategoryId})); return }
+            const label = ec.resource.script('component://mr-mantle/service/mantle/work/WorkLabels.js').changeable(workEffortCategoryId)
+            if (!label) return
             const colors = ['grey', 'blue', 'indigo', 'purple', 'pink', 'red', 'orange', 'amber', 'green', 'teal', 'cyan', 'brown']
             if (colorName && !colors.includes(colorName)) { ec.message.addError(ec.resource.expand('${colorName} is not a label color', '', {colorName})); return }
             const name = description == null ? null : String(description).trim()
@@ -1331,8 +1333,8 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters><parameter name="workEffortCategoryId" required="true"/></in-parameters>
         <out-parameters><parameter name="itemCount" type="Integer"><description>The items it was taken off</description></parameter></out-parameters>
         <actions><script><![CDATA[
-            const label = ec.entity.find('mantle.work.effort.WorkEffortCategory').condition('workEffortCategoryId', workEffortCategoryId).one()
-            if (label == null || label.categoryTypeEnumId !== 'WcatLabel') { ec.message.addError(ec.resource.expand('${workEffortCategoryId} is not a label', '', {workEffortCategoryId})); return }
+            const label = ec.resource.script('component://mr-mantle/service/mantle/work/WorkLabels.js').changeable(workEffortCategoryId)
+            if (!label) return
             // the items of the label, found above, past the user's filters: it is taken off every item that has it
             const workRows = ec.resource.script('component://mr-mantle/service/mantle/work/WorkRows.js')
             const labelled = Array.from(ec.entity.find('mantle.work.effort.WorkEffortCategoryAppl').condition('workEffortCategoryId', workEffortCategoryId)
@@ -1355,10 +1357,9 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><script><![CDATA[
             itemCount = 0
             if (fromCategoryId === intoCategoryId) { ec.message.addError(ec.l10n.localize('Choose two different labels')); return }
-            for (const id of [fromCategoryId, intoCategoryId]) {
-                const label = ec.entity.find('mantle.work.effort.WorkEffortCategory').condition('workEffortCategoryId', id).one()
-                if (label == null || label.categoryTypeEnumId !== 'WcatLabel') { ec.message.addError(ec.resource.expand('${id} is not a label', '', {id})); return }
-            }
+            const into = ec.entity.find('mantle.work.effort.WorkEffortCategory').condition('workEffortCategoryId', intoCategoryId).one()
+            if (into?.categoryTypeEnumId !== 'WcatLabel') { ec.message.addError(ec.resource.expand('${id} is not a label', '', {id: intoCategoryId})); return }
+            if (!ec.resource.script('component://mr-mantle/service/mantle/work/WorkLabels.js').changeable(fromCategoryId)) return
             // the items of the two labels, found above, past the user's filters: a label is taken off or changed on every item that has
             // it, or one would keep a label that is gone
             const workRows = ec.resource.script('component://mr-mantle/service/mantle/work/WorkRows.js')
