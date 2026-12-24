@@ -4,6 +4,34 @@ The table check adds new tables and columns on start, but never changes a primar
 `docs/Run-Deploy.md`, Upgrading). A Mantle entity whose key changed needs its table rebuilt once on a database made
 before the change. A new database needs nothing.
 
+## Organization filters: settings, marketing, messages, plans and facilities (December 2026)
+
+A user held to their organizations finds, in lists, reports, searches and by REST, only their organizations' records of these
+kinds, as the pages already showed them: approval, booking, maintenance, warehouse, project, product and sales settings;
+campaigns, automations, lead captures and tracking; forms, their invitations and submissions; message templates, sending
+profiles and deliveries; supplier scorecards; budget commitments; planning runs; and asset book events. An administrator with an
+organization chosen finds that one's. A facility's settings, people, printers, products, putaway rules and work centers are
+found as the facility is (`filter-through`), with nothing to load for that.
+
+- **A record with no organization is nobody's**: only a user held to no organization finds it. Look for such rows of your own first: a
+  badge (`PartyBadge`), a tracking code (`TrackingCode`) or a message template made without one is no longer found by its users. A
+  scan of a badge of another organization, or of none, answers that there is no such badge.
+- A sales pipeline and a tax rate with no organization are every organization's, as before: all find them, and only a user held to
+  no organization changes them. So is a block of an address (`MessageSuppression`), which `MESSAGE_SUPPRESSION_REVIEW` changes.
+- A message sent for no organization, such as a forum's, is found in Message Deliveries by a user held to no organization only.
+- Job applications are found by who sees the recruiting (`PEOPLE_RECRUIT_VIEW`), in their organizations.
+
+The filters are initial data (`data/15-seed-initial/OrganizationFilters.xml`), which a seed load leaves out; those of the People set
+are seed data. On a database made before, load both with the server stopped:
+
+```
+moqui load types=seed
+moqui load location=runtime/components/addon/mr-mantle/data/15-seed-initial/OrganizationFilters.xml
+```
+
+The second writes the rows of the filter sets as shipped, so redo a deployment's own changes to those sets afterwards. Until it is
+loaded these records are found as before. With MR BOSS load its Projects file too (mr-boss `docs/Upgrading.md`).
+
 ## A second person for a payment above an amount (December 2026)
 
 An organization may set an amount above which a single outgoing payment is delivered only once another person approved it (the owner's
