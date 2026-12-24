@@ -31,15 +31,18 @@ const state = {}
 let keySeq = 0
 const key = () => "spl-op-" + ++keySeq
 
-function as(username, action) {
-    login(username)
+// signed in without a password: login() checks its hash, some 17 ms a time, and this spec signs in hundreds of times
+function signIn(username) {
+    if (!ec.user.internalLoginUser(username)) throw new Error("No sign-in of " + username + ": " + ec.message.getErrorsString())
     ec.artifactExecution.disableAuthz()
+}
+function as(username, action) {
+    signIn(username)
     try {
         return action()
     } finally {
         ec.message.clearErrors()
-        login("john.doe")
-        ec.artifactExecution.disableAuthz()
+        signIn("john.doe")
     }
 }
 // a call's result with its error text ("" when it succeeds), in its own transaction so a refusal rolls back only itself

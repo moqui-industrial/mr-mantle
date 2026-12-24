@@ -60,6 +60,13 @@ spec({
         ec.artifactExecution.enableAuthz()
         login("john.doe")
     },
+    cleanupSpec() {
+        // ended, so that no project of the specs after this one is offered them
+        ec.artifactExecution.disableAuthz()
+        try {
+            ec.entity.find("mantle.work.effort.WorkFlow").condition("statusFlowId", "in", ["WFR_FLOW", "WFR_TWO"]).updateAll({ thruDate: 1000 })
+        } finally { ec.artifactExecution.enableAuthz() }
+    },
 })
 
 const row = (id) => ec.entity.find(WORK).condition("workEffortId", id).disableAuthz().one()
