@@ -2805,19 +2805,19 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="invoiceId"/></entity-find>
             <iterate list="paymentApplicationList" entry="paymentApplication">
                 <if condition="paymentApplication.paymentId &amp;&amp; !paymentIdSet.includes(paymentApplication.paymentId)"><script>paymentIdSet.push(paymentApplication.paymentId)</script></if></iterate>
+            <set field="gatewaySends" from="ec.resource.script('component://mr-mantle/service/mantle/account/GatewaySends.js')"/>
             <script>paymentIdSet.sort()
-            const gatewaySends = ec.resource.script('component://mr-mantle/service/mantle/account/GatewaySends.js')
-            for (const endedId of paymentIdSet) {
-                const ended = ec.entity.find("mantle.account.payment.Payment").condition("paymentId", endedId).one()
-                if (ended.isGroupPayment !== "Y") gatewaySends.requireAnswered(ended)
-            }</script>
+            // money a gateway took is refunded, and what it holds is released first
+            ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js')
+                .execute('clearPayments', {invoiceId})</script>
 
             <!-- most of the work is done through SECA rules, so here we just have to set statuses -->
             <service-call name="update#mantle.account.invoice.Invoice" in-map="{invoiceId:invoiceId, statusId:'InvoiceCancelled'}"/>
             <iterate list="paymentIdSet" entry="paymentId">
                 <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/>
-                <!-- a seller group's shared payment stays; the cancel rule has unapplied it from this invoice -->
-                <if condition="payment.isGroupPayment == 'Y'"><continue/></if>
+                <!-- a seller group's shared payment stays; the cancel rule has unapplied it from this invoice. So does one that is
+                    given back in full -->
+                <if condition="payment.isGroupPayment == 'Y' || gatewaySends.givenBack(payment)"><continue/></if>
                 <set field="targetStatusId" from="['PmntProposed', 'PmntPromised'].includes(payment.statusId) ? 'PmntCancelled' : 'PmntVoid'"/>
                 <service-call name="update#mantle.account.payment.Payment" in-map="{paymentId:paymentId, statusId:targetStatusId}"/>
             </iterate>

@@ -1,0 +1,267 @@
+// Money a gateway took is refunded, not cancelled (mantle.account GatewaySends.js requireMoneyBack), by every way a person ends
+// or sets back a payment, and an authorized payment is released at its gateway before it ends with its invoice.
+// Standalone: GatewayLedgerFixtures. Run: ./moq test mr-mantle --spec GatewayMoneyTaken
+const lib = ec.resource.script("component://mr-mantle/test/account/GatewayLedgerFixtures.js")
+const settlement = ec.resource.script("component://mr-mantle/test/account/AccountingSettlementFixtures.js")
+const {find, one, rows, run, code, answering, atGateway, decide, books, authorize, capture, jobs, notices, update, refundsOf, P} =
+    lib
+const fx = lib.fixtures("GMT")
+const {f, orderPayment, invoice, pay, actions, lookup} = fx
+const I = "mantle.account.InvoiceServices."
+const TAKEN = "GATEWAY_MONEY_TAKEN"
+let finance
+
+spec({
+    setupSpec() {
+        fx.setup()
+        fx.setupPortal()
+        const invoices = ["RECEIVABLE_VIEW", "RECEIVABLE_EDIT", "ACCOUNTING_POSTED_EDIT"]
+        finance = settlement.user(f, "MONEY", ["PAYMENT_VIEW", "PAYMENT_EDIT", ...invoices])
+    },
+    setup() {
+        login("john.doe")
+        ec.artifactExecution.disableAuthz()
+        answering()
+    },
+    cleanup() {
+        ec.message.clearErrors()
+        login("john.doe")
+    }
+})
+
+const statusOf = invoiceId => one("mantle.account.invoice.Invoice", {invoiceId}).statusId.slice(7)
+const stampOf = (entity, key) => one(entity, key).lastUpdatedStamp
+// an invoice of 60 its customer paid by card, or whose payment only is authorized
+function paidInvoice(answers = {}) {
+    const {invoiceId, token} = invoice()
+    answering(answers)
+    const {attemptId: paymentId} = pay(token)
+    answering()
+    return {invoiceId, paymentId}
+}
+const cancelInvoice = (invoiceId, user = finance) =>
+    run(user, I + "change#InvoiceState", {
+        invoiceId,
+        organizationPartyId: f.org,
+        action: "cancelWithPayments",
+        lastUpdatedStamp: stampOf("mantle.account.invoice.Invoice", {invoiceId}),
+        changeReason: "Billed in error"
+    })
+const detail = paymentId => run(finance, P + "get#PaymentFinanceDetail", {organizationPartyId: f.org, paymentId})
+const reviewVoid = paymentId =>
+    run(finance, P + "preview#PaymentState", {
+        organizationPartyId: f.org,
+        paymentId,
+        sourceVersion: detail(paymentId).sourceVersion,
+        action: "void",
+        reason: "Entered in error"
+    })
+const offered = ({invoiceId, paymentId}) => [
+    detail(paymentId).capabilities.canVoid,
+    run(finance, I + "get#InvoiceCapabilities", {invoiceId}).capabilities.canCancelWithPayments
+]
+
+feature("no one cancels, voids or sets back a payment whose money its gateway took, by any door", {
+    when() {
+        const {invoiceId, paymentId} = paidInvoice()
+        const now = () => [books(paymentId), fx.unpaid(invoiceId), atGateway(paymentId)]
+        const before = now()
+        const doors = {
+            reviewed: code(reviewVoid(paymentId)),
+            void: code(run(finance, P + "void#Payment", {paymentId})),
+            invoice: code(cancelInvoice(invoiceId)),
+            payment: code(
+                run(finance, P + "cancel#PaymentWithInvoices", {
+                    organizationPartyId: f.org,
+                    paymentId,
+                    lastUpdatedStamp: stampOf(lib.PAYMENT, {paymentId}),
+                    changeReason: "Billed in error"
+                })
+            ),
+            plain: [P + "cancel#PaymentAndInvoices", I + "cancel#InvoiceAndPayments"].map(service =>
+                code(run("john.doe", service, {paymentId, invoiceId}))
+            ),
+            administrator: ["PmntCancelled", "PmntVoid", "PmntPromised"].map(statusId => update(paymentId, {statusId}))
+        }
+        const words = run(finance, P + "void#Payment", {paymentId}).error
+        return {before, after: now(), doors: Object.values(doors).flat(), words, offered: offered({invoiceId, paymentId})}
+    },
+    then(r) {
+        r.before == ["Delivered 60", 0, ["captured 60"]]
+        r.after == r.before
+        r.doors == Array(9).fill(TAKEN)
+        r.words.includes("refund it, do not cancel it") && r.words.includes("record a refund with its reference")
+        r.offered == [false, false]
+    }
+})
+
+feature("a refund made at the gateway is recorded by hand with its reference, and the invoice then ends without its payment", {
+    when() {
+        const {invoiceId, paymentId} = paidInvoice()
+        const [application] = rows("mantle.account.payment.PaymentApplication", {paymentId})
+        const off = code(run(finance, P + "unapply#PaymentApplication", {paymentApplicationId: application.paymentApplicationId}))
+        const stillTaken = code(cancelInvoice(invoiceId))
+        const review = run(finance, P + "preview#PaymentRefund", {
+            organizationPartyId: f.org,
+            paymentId,
+            amount: "60",
+            effectiveDate: ec.user.nowTimestamp,
+            reason: "Given back at the gateway's console",
+            referenceNumber: "CONSOLE-1",
+            organizationPaymentMethodId: call("create#mantle.account.method.PaymentMethod", {
+                paymentMethodTypeEnumId: "PmtOther",
+                ownerPartyId: f.org,
+                description: "The gateway's account",
+                fromDate: 0
+            }).paymentMethodId
+        })
+        const refunded = run(finance, P + "refund#ReviewedPayment", {
+            previewId: review.previewId,
+            inputHash: review.inputHash,
+            operationKey: "gmt-refund"
+        })
+        const cancelled = code(cancelInvoice(invoiceId))
+        return {
+            off,
+            stillTaken,
+            review: code(review),
+            refunded: [refunded.reasonCode, refundsOf(paymentId)],
+            cancelled,
+            after: [statusOf(invoiceId), books(paymentId)]
+        }
+    },
+    then(r) {
+        r.off === ""
+        r.stillTaken === TAKEN
+        r.review === ""
+        r.refunded == ["REFUND_COMPLETED", ["Delivered 60"]]
+        r.cancelled === ""
+        r.after == ["Cancelled", "Delivered 60"]
+    }
+})
+
+feature("an authorized payment is released at the gateway before it ends with its invoice, or nothing is cancelled", {
+    when() {
+        const story = release => {
+            const {invoiceId, paymentId} = paidInvoice({capture: "error"})
+            const before = books(paymentId)
+            answering({release})
+            const out = cancelInvoice(invoiceId)
+            answering()
+            const first = [code(out), out.error || "", statusOf(invoiceId), books(paymentId)]
+            jobs(paymentId)
+            return {before, first, after: [books(paymentId), atGateway(paymentId)]}
+        }
+        return {released: story("ok"), declined: story("error"), lost: story("lostDone")}
+    },
+    then({released, declined, lost}) {
+        ;[released, declined, lost].every(row => row.before === "Authorized 60")
+        released.first == ["", "", "Cancelled", "Cancelled 60"]
+        released.after == ["Cancelled 60", ["voided 60"]]
+        declined.first[0] === "GATEWAY_APPROVAL_STANDS"
+        declined.first[1].includes("did not release it, so nothing is cancelled: error")
+        declined.first.slice(2) == ["Finalized", "Authorized 60"]
+        lost.first[0] === "GATEWAY_OUTCOME_UNKNOWN"
+        lost.first.slice(2) == ["Finalized", "Authorized 60"]
+        lost.after[1] == ["voided 60"]
+    }
+})
+
+feature("a payment no gateway took is voided as before, one the gateway voided is void, and a refund it made stays", {
+    when() {
+        const {invoiceId} = invoice()
+        const byHand = settlement.payment(f, "60", "receivable", {forInvoiceId: invoiceId})
+        const reviewed = reviewVoid(byHand)
+        const voided = run(finance, P + "change#PaymentState", {
+            previewId: reviewed.previewId,
+            inputHash: reviewed.inputHash,
+            operationKey: "gmt-void"
+        })
+        const hand = [code(reviewed), code(voided), books(byHand), fx.unpaid(invoiceId)]
+        // voided at the gateway's console, found by a lookup
+        const there = paidInvoice()
+        lib.decide(there.paymentId, "captured", "voided")
+        lookup(there.paymentId)
+        const found = [books(there.paymentId), fx.unpaid(there.invoiceId), notices(there.paymentId).length]
+        // given back by a refund of here, which the gateway did as a void
+        const {paymentId} = orderPayment()
+        lib.authorize(paymentId)
+        capture(paymentId)
+        lib.send("refund#SinglePayment", {paymentId, amount: 20})
+        lib.decide(paymentId, "captured", "voided")
+        lookup(paymentId)
+        const [refund] = rows(lib.PAYMENT, {refundForPaymentId: paymentId})
+        const refundEnds = [
+            update(refund.paymentId, {statusId: "PmntVoid"}),
+            code(run("john.doe", P + "void#Payment", {paymentId: refund.paymentId}))
+        ]
+        return {hand, found, own: [books(paymentId), refundsOf(paymentId)], refundEnds}
+    },
+    then(r) {
+        r.hand == ["", "", "Void 60", 60]
+        r.found == ["Void 60", 60, 1]
+        r.own == ["Delivered 20", ["Delivered 20"]]
+        r.refundEnds == [TAKEN, TAKEN]
+    }
+})
+
+feature(
+    "a payment the bank confirmed, voided at the gateway, is told once, on the payment and its order, unless a refund says why",
+    {
+        when() {
+            // as the gateway's own notice has it asked
+            const lookup = paymentId => call(P + "get#SinglePaymentGatewayDetails", {paymentId})
+            const paid = () => {
+                const {orderId, paymentId} = orderPayment()
+                authorize(paymentId)
+                capture(paymentId)
+                return {orderId, paymentId}
+            }
+            const told = ({orderId, paymentId}) => {
+                const {alerts} = run(fx.state.finance, "mantle.order.OrderRecordServices.get#OrderRecord", {orderId})
+                return [
+                    actions(paymentId).voidedThere?.referenceNum || "",
+                    alerts.filter(row => row.key === "paymentVoidedThere").length,
+                    notices(paymentId).length
+                ]
+            }
+            const voided = paid()
+            const {ref} = lib.transactions(voided.paymentId)[0]
+            lookup(voided.paymentId)
+            const before = told(voided)
+            find("mantle.account.payment.Payment", {paymentId: voided.paymentId}).updateAll({statusId: "PmntConfirmed"})
+            decide(voided.paymentId, "captured", "voided")
+            lookup(voided.paymentId)
+            lookup(voided.paymentId)
+            const found = told(voided)
+            const status = books(voided.paymentId)
+            decide(voided.paymentId, "voided", "captured")
+            lookup(voided.paymentId)
+            const cleared = told(voided)
+            // a refund before settlement is a void there
+            const refunded = paid()
+            call(P + "refund#SinglePayment", {paymentId: refunded.paymentId})
+            decide(refunded.paymentId, "captured", "voided")
+            lookup(refunded.paymentId)
+            // an adapter is preparing from before it reads its settings
+            const {sharedMap} = ec.context
+            sharedMap["mantle.gatewaySend"] = "sent"
+            try {
+                ec.resource.script("component://mr-mantle/service/mantle/ext/account/gateway/GatewayLib.js").start({}, () => {
+                    throw new Error("settings")
+                })
+            } catch (error) {}
+            const reached = sharedMap["mantle.gatewaySend"]
+            delete sharedMap["mantle.gatewaySend"]
+            return {ref, before, found, status, cleared, refunded: told(refunded), reached}
+        },
+        then(r) {
+            r.before == ["", 0, 0]
+            r.found == [r.ref, 1, 1]
+            r.status === "Confirmed 20"
+            r.cleared == ["", 0, 1]
+            r.refunded == ["", 0, 0]
+            r.reached === "preparing"
+        }
+    }
+)

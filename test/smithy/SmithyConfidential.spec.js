@@ -217,6 +217,32 @@ feature("in Projects the task of a confidential issue is hidden from the project
             })
         const open = lib.row("mantle.smithy.SmithyIssue", {repositoryId: ids.repositoryId, issueNumber: 2}).workEffortId
         ids.timeline = {hidden: timeline(task), open: timeline(open)}
+        // a project's activity has no entry of it either, for one who manages that project
+        const {rootWorkEffortId} = lib.row("mantle.work.effort.WorkEffort", {workEffortId: task})
+        const managing = lib.make("mantle.work.effort.WorkEffortParty", {
+            workEffortId: rootWorkEffortId,
+            partyId: "SMC_PM",
+            roleTypeId: "Manager",
+            fromDate: ec.user.timestampMillis(ec.user.nowTimestamp) - 1000
+        })
+        const activityOf = username =>
+            lib.as(username, () => {
+                const {activityList, failedSources} =
+                    ec.service
+                        .sync()
+                        .name("mantle.work.ProjectServices.get#ProjectActivity")
+                        .parameters({workEffortId: rootWorkEffortId, pageSize: 200})
+                        .disableAuthz()
+                        .call() || {}
+                return [
+                    ec.message.getErrorsString() || "",
+                    Array.from(failedSources || []).length,
+                    Array.from(activityList || []).some(entry => entry.workEffortId === task),
+                    Array.from(activityList || []).some(entry => entry.workEffortId === rootWorkEffortId)
+                ]
+            })
+        ids.activity = {manager: activityOf("SMC_PM"), owner: activityOf("SMC_STAFF_OWNER")}
+        lib.run("delete#mantle.work.effort.WorkEffortParty", {workEffortPartyId: managing.workEffortPartyId})
         return {
             task,
             manager: visible("SMC_PM"),
@@ -231,6 +257,7 @@ feature("in Projects the task of a confidential issue is hidden from the project
         // its timeline (and so its Chatter) is not the manager's either; a public issue's task's is
         ids.timeline.hidden != ""
         ids.timeline.open == ""
+        ids.activity == {manager: ["", 0, false, true], owner: ["", 0, true, true]}
         // the manager manages the project and still does not see this task
         manager.managedProjectIds.includes(ids.projectId) == true
         manager.hiddenItemIds.includes(task) == true

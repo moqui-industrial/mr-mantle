@@ -673,6 +673,7 @@ A person's or a REST client's own call of these older services needs a permissio
   `set#PaymentRefundFor`, `assign#BankAccountCheckNumber`, `send#PromisedPayment` and `void#Payment`: `PAYMENT_EDIT` in the
   payment's organization (an order's payment not yet authorized: the order's edit permission). `apply#InvoicePayment` takes the
   edit permission of the invoice's side too, as a settlement does. A posted payment is voided with `ACCOUNTING_POSTED_EDIT` too.
+  One whose money a gateway took is refunded, not voided, by any of the services that end a payment (`GATEWAY_MONEY_TAKEN`).
   A payroll payment or invoice is not available there, nor changed by `update#Payment`, without `PAYROLL_VIEW`.
 - `send#PromisedPayment` delivers a receipt; for a payment from the organization it is a system administrator's. Others deliver
   one by `change#PaymentState` and apply it then (`apply#Settlement`, `apply#InvoicePayment`). One made for a bill

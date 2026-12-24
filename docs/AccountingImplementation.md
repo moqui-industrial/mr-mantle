@@ -174,10 +174,24 @@ part makes the payment that amount. A refund whose payment went with the change 
 original from the moment it is sent; what a return's credit pays out this way is not applied to an invoice meanwhile
 (`REFUND_PENDING`).
 
+**Money a gateway took** is refunded, not cancelled. No one, an administrator included, cancels, voids or sets back a payment
+whose capture or sale succeeded and is not given back in full (`GATEWAY_MONEY_TAKEN`; `GatewaySends.js` `requireMoneyBack`), nor a
+refund its gateway made: not by `change#PaymentState`, `void#Payment`, `update#Payment` or REST, nor by an invoice cancelled with
+its payments. The way is to take it off its invoice, then refund it; the invoice can then be cancelled, and the payment stays with
+its refund. An invoice cancelled with its payments first releases an authorized one at the gateway; when that is not released,
+nothing is cancelled and it says why. A payment recorded by hand that no gateway took is voided as any, and one of stored value,
+whose void gives it back. Money given back at the gateway's own console: a charge voided there before settlement is found by a
+lookup and makes the payment void, with a notice; a refund made there is a transaction of its own that no lookup finds, so a
+person records it with a reviewed refund (`preview#PaymentRefund`, `refund#ReviewedPayment`) with its reference.
+
 **Answers not known.** An operation whose answer is not known, or that the gateway holds for review, blocks every later
 operation, and a change of the payment's amount or method, until the lookup settles it. `record#PaymentGatewayOutcome`
 records by hand what the gateway did, at a gateway with no lookup or once a lookup made a day or more after the send
-could not tell; it needs the gateway's own reference of an authorization or a refund, one no other payment has there.
+could not tell; it needs the gateway's own reference of an authorization or a refund, one no other payment has there. A wrong
+record of done is not asked about: the payment shows what no one took, or the refund no one made, until a person corrects it. Of a
+capture recorded as not done the gateway tells that it took money, not how much: one sent for a part counts as that part, also
+when all of it was taken there. At a gateway with no lookup a wrong record of not done is not found either: an operation it
+still holds is waited for, and an approval that is given up is released there first.
 
 **Found late.** An authorization or a refund recorded as not done, and an approval recorded as released, is still asked
 about for `mantle@payment-not-done-days` (30), each by itself (`ask#PaymentNotDone`), and a notice of Authorize.Net
@@ -185,18 +199,20 @@ finds it by its answer's reference. An approval found is the payment's when that
 opens an invoice's attempt again, which is captured, or released if the invoice is paid; else the order and the payment
 show the reference to release at the gateway until it has ended there. Money found taken that the payment cannot have is
 a delivered payment of its own, an open credit in the Unapplied payments, and a refund found made is recorded. The
-notice `PaymentFoundLate` tells each of these to the organization's users with `PAYMENT_EDIT`, with whose it is, the
-amount and the reference; and once a send whose payment was never saved, which is kept for the same days. An open credit
-stands in payables until it is applied.
+notice `PaymentFoundLate` tells each of these to the organization's users with `PAYMENT_VIEW` and `PAYMENT_EDIT`, with
+whose it is, the amount and the reference; and once a send whose payment was never saved, which is kept for the same
+days. An open credit stands in payables until it is applied.
 
 **Sent, with no answer recorded.** `find#OpenPaymentGatewaySends` lists an organization's sends that stay
 (`PaymentGatewaySend`), also those of a payment that was never saved, and the new cards whose answer was lost, each with
-the reference to look for at the gateway. Gateway transactions in Accounting shows them above the answers.
+the reference to look for at the gateway. Gateway transactions in Accounting shows them above the answers, and the notice of
+a payment that was not saved opens it.
 
-**Taken here, voided there.** A lookup that finds the transaction of a delivered payment ended at the gateway, with no
-refund here that says why, changes nothing: the money is told as voided (`voidedThereDate` on the approval, the notice
-`PaymentFoundLate`, a warning on the payment and on its order) until a person corrects the payment or records its refund,
-or a lookup finds it there again.
+**Taken here, voided there** (`foundVoided`). A lookup that finds the transaction of a delivered payment ended at the
+gateway, with no refund here that says why, voids the payment, and what it paid is due again. One that the bank confirmed,
+or that several orders share, stays as it is: the money is told as voided (`voidedThereDate` on the approval, a warning on
+the payment and on its order) until a person records its refund, or a lookup finds it there again. The notice
+`PaymentFoundLate` tells of both.
 
 **The gateway jobs.** The job `run_PaymentGatewayLookups` (every ten minutes) asks for the lost, the held and these,
 each later than the time before and the longest not asked first, and logs which; `poll#PaymentGatewayDetails`, paused as

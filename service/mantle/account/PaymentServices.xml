@@ -1389,8 +1389,10 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/>
             <if condition="!(['PmntProposed', 'PmntPromised', 'PmntAuthorized', 'PmntDelivered'].includes(payment.statusId))">
                 <return error="true" message="Payment ${paymentId} must be in Proposed or Promised status to be cancelled, or Authorized or Delivered status to be voided"/></if>
-            <script>ec.resource.script('component://mr-mantle/service/mantle/account/GatewaySends.js').requireAnswered(payment)
-            ec.resource.script('component://mr-mantle/service/mantle/account/GroupPayment.js').checkRefund(payment)</script>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/GroupPayment.js').checkRefund(payment)
+            // money its gateway took is refunded, and what it holds is released first
+            ec.resource.script('component://mr-mantle/service/mantle/account/GatewaySends.js').releaseToEnd([payment])</script>
+            <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/>
 
             <!-- get related invoices -->
             <set field="invoiceIdSet" from="[]"/>
@@ -1444,7 +1446,8 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="void" noun="Payment">
         <description>Set to Void status if not already in Cancelled, Void or Declined. Un-apply from
-            invoice if applied. May be called directly or through SECA rule on any of these statuses.</description>
+            invoice if applied. May be called directly or through SECA rule on any of these statuses. Refuses a payment whose
+            money a gateway took and has not given back in full: it is refunded (GATEWAY_MONEY_TAKEN).</description>
         <in-parameters><parameter name="paymentId" required="true"/></in-parameters>
         <actions>
             <!-- a person's call (REST): who may change the payment, and undo its posting (PaymentRuns.js) -->
@@ -1453,6 +1456,9 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- NOTE: including PmntPromised, PmntAuthorized is funny here, but this is used when going from Delivered back to
                 Promised/Authorized; and PmntDeclined when the bank returns a delivered payment -->
             <if condition="!(['PmntCancelled', 'PmntVoid', 'PmntPromised', 'PmntAuthorized', 'PmntDeclined'].includes(payment.statusId))">
+                <!-- money its gateway took is refunded, not voided -->
+                <script>ec.resource.script('component://mr-mantle/service/mantle/account/GatewaySends.js')
+                    .requireMoneyBack(payment)</script>
                 <service-call name="update#mantle.account.payment.Payment" in-map="{paymentId:paymentId, statusId:'PmntVoid'}"/></if>
 
             <entity-find entity-name="mantle.account.payment.PaymentApplication" list="paymentApplicationList">
@@ -2847,7 +2853,8 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <actions>
             <set field="detailOut" from="details || {}"/>
-            <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/>
+            <set field="gatewaySends" from="ec.resource.script('component://mr-mantle/service/mantle/account/GatewaySends.js')"/>
+            <set field="payment" from="gatewaySends.locked(paymentId)"/>
             <if condition="lookedUpResponseId">
                 <entity-find-one entity-name="mantle.account.method.PaymentGatewayResponse" value-field="lookedUp">
                     <field-map field-name="paymentGatewayResponseId" from="lookedUpResponseId"/></entity-find-one>
@@ -2858,7 +2865,6 @@ along with this software (see the LICENSE.md file). If not, see
                 reference it found is the payment's, and a found authorization does what an approved answer does -->
             <set field="operationFound" from="detailOut.operationFound == null ? null : String(detailOut.operationFound) == 'true'"/>
             <set field="released" from="false"/>
-            <set field="gatewaySends" from="ec.resource.script('component://mr-mantle/service/mantle/account/GatewaySends.js')"/>
             <!-- an authorization of a payment that waits, lost, undecided or still standing, that has ended there leaves no reference -->
             <set field="endedThere" from="gatewaySends.endedThere(payment, unknownResponse, {operationFound,
                 gatewayStatusId:detailOut.gatewayStatusId})"/>
@@ -2880,6 +2886,10 @@ along with this software (see the LICENSE.md file). If not, see
                 <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/>
             </if>
             <set field="gatewayStatusId" from="groupCapture.partly(payment) ? null : detailOut.gatewayStatusId"/>
+            <!-- what it took voided at the gateway itself, with no refund of here that gave it back: the payment is void, or, when
+                this cannot make it so, that is told -->
+            <if condition="gatewaySends.foundVoided(payment, detailOut, lookedUp)">
+                <set field="gatewayStatusId" value="PmntVoid"/></if>
             <!-- promised is said of an authorization, held or approved, that expired there: the payment is promised again without
                 its references, as after a void, and may be authorized again; a declined one stays declined -->
             <if condition="gatewayStatusId == 'PmntPromised' &amp;&amp; payment.statusId == 'PmntDeclined'">
@@ -2975,8 +2985,6 @@ along with this software (see the LICENSE.md file). If not, see
             </then><else>
                 <message>No automatically handled status for Payment ${paymentId} found from gateway, see gateway history for details</message>
             </else></if>
-            <!-- money taken here that was voided there changes nothing by itself: it is told -->
-            <if condition="unknownResponse == null"><script>gatewaySends.noteVoided(paymentId, detailOut)</script></if>
         </actions>
     </service>
 

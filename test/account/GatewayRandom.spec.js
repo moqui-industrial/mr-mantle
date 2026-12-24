@@ -48,6 +48,8 @@ function recorded(paymentId, mistakes) {
     const doneStates = {PgoAuthorize: "authorized", PgoCapture: "captured", PgoRelease: "voided", PgoRefund: "refunded"}
     const others = last ? paymentsWith(last).filter(row => row.paymentId !== paymentId) : []
     const own = ["PgoCapture", "PgoRelease"].includes(operation) || !others.length
+    // one the gateway still holds for review is waited for
+    if (paymentGatewayConfigId === fx.BARE && last?.state === "review") return "waits"
     let done = last?.state === doneStates[operation] && own
     if (mistaken) done = operation === "PgoRelease"
     // an approval nothing can be done with here is released at the gateway first
@@ -55,6 +57,15 @@ function recorded(paymentId, mistakes) {
         changeState(state => state.tx.filter(row => row.ref === last.ref).forEach(row => (row.state = "voided")))
     return [operation, done, record(paymentId, done ? "done" : "notDone", done ? last?.ref : null)]
 }
+
+// The gateway moves its last transaction of the story that is in one of the states to the next.
+const decided = (story, next) =>
+    changeState(state => {
+        const row = state.tx.filter(tx => tx.kind === "auth" && paymentsOf(story).includes(tx.paymentId) && next[tx.state]).pop()
+        if (!row) return
+        row.state = next[row.state]
+        if (row.state === "captured") Object.assign(row, {captured: row.amount, captures: 1})
+    })
 
 // ===== the steps =====
 const steps = {
@@ -100,12 +111,19 @@ const steps = {
     },
     byHand: story => recorded(asked(story), true),
     // the gateway decides what it holds for review, or ends an approval
-    gateway(story) {
-        const next = {review: pick(["authorized", "authorized", "declined"]), authorized: "expired"}
-        changeState(state => {
-            const row = state.tx.filter(tx => paymentsOf(story).includes(tx.paymentId) && next[tx.state]).pop()
-            if (row) row.state = next[row.state]
-        })
+    gateway: story => decided(story, {review: pick(["authorized", "authorized", "declined"]), authorized: "expired"}),
+    // held, recorded as not done a day later, then approved or taken there, and looked up: a mistake only a look up finds
+    heldAfterAll(story) {
+        const paymentId = current(story)
+        if (paymentOf(paymentId).paymentGatewayConfigId === fx.BARE) return "cannot be asked"
+        answering({authorize: pick(["held", "lostHeld"]), details: "nothing"})
+        const sent = lib.authorize(paymentId)
+        aDayLater(paymentId)
+        lookup(paymentId)
+        const out = record(paymentId, "notDone")
+        answering()
+        decided(story, {review: pick(["authorized", "captured"])})
+        return [sent, out, lookup(paymentId)]
     },
     change(story) {
         const values = pick([
@@ -114,8 +132,8 @@ const steps = {
             {paymentMethodId: fx.state.otherMethod},
             {paymentRefNum: "OTHER"},
             {paymentGatewayConfigId: fx.BARE},
-            // one already paid is given back, not cancelled
-            ...(paid(paymentOf(current(story))) ? [] : [{statusId: "PmntCancelled"}])
+            {statusId: "PmntCancelled"},
+            {statusId: "PmntVoid"}
         ])
         return [JSON.stringify(values), update(current(story), values)]
     },
@@ -127,7 +145,7 @@ const steps = {
         return result
     }
 }
-const often = {send: 4, look: 1, job: 1, day: 1, byHand: 2, gateway: 1, change: 1, customer: 2}
+const often = {send: 4, look: 1, job: 1, day: 1, byHand: 2, gateway: 1, heldAfterAll: 1, change: 1, customer: 2}
 const order = Object.entries(often).flatMap(([name, times]) => Array(times).fill(name))
 
 // ===== the comparison =====

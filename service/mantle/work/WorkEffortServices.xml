@@ -1226,6 +1226,36 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="update#mantle.work.effort.WorkEffortContent" in-map="context"/>
         </actions>
     </service>
+    <service verb="copy" noun="WorkEffortContent">
+        <description>Copies a file of a work effort the user sees to another, by who may put files there (create#WorkEffortContent), with
+            its kind and description and as a file of its own, so that what is done to the one leaves the other as it is. fileMissing:
+            the file is no longer stored, and nothing was copied.</description>
+        <in-parameters>
+            <parameter name="workEffortContentId" required="true"/>
+            <parameter name="workEffortId" required="true"><description>The work effort it is copied to</description></parameter>
+        </in-parameters>
+        <out-parameters><parameter name="workEffortContentId"/><parameter name="fileMissing" type="Boolean"/></out-parameters>
+        <actions>
+            <entity-find-one entity-name="mantle.work.effort.WorkEffortContent" value-field="original"/>
+            <if condition="original?.contentLocation == null"><return error="true" message="CONTENT_UNAVAILABLE: File is not available"/></if>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireView(original.workEffortId)"><return/></if>
+            <set field="source" from="ec.resource.getLocationReference(original.contentLocation)"/>
+            <set field="fileMissing" from="!source?.getExists()"/>
+            <if condition="fileMissing"><return/></if>
+            <service-call name="mantle.work.WorkEffortServices.create#WorkEffortContent" out-map="copyOut" in-map="{workEffortId:workEffortId,
+                    contentTypeEnumId:original.contentTypeEnumId, description:original.description, contentDate:ec.user.nowTimestamp, userId:ec.user.userId}"/>
+            <if condition="ec.message.hasError()"><return/></if>
+            <set field="workEffortContentId" from="copyOut.workEffortContentId"/>
+            <script><![CDATA[
+                const filename = String(original.contentLocation).split('/').pop()
+                const root = ResourceReference.isTextFilename(filename) ? 'mantle@content-root' : 'mantle@content-large-root'
+                const contentLocation = `${ec.factory.getConfValue(root) || 'dbresource://mantle/content'}/work/${workEffortId}/content_${workEffortContentId}/${filename}`
+                const stream = source.openStream()
+                try { ec.resource.getLocationReference(contentLocation).putStream(stream) } finally { stream.close() }
+                ec.service.sync().name('update#mantle.work.effort.WorkEffortContent').parameters({workEffortContentId, contentLocation}).call()
+            ]]></script>
+        </actions>
+    </service>
     <service verb="save" noun="WorkEffortContentFile">
         <description>Stores the bytes of a file of a work effort, which must be its own (CONTENT_UNAVAILABLE). A person is checked as
             update#WorkEffortContent's is.</description>

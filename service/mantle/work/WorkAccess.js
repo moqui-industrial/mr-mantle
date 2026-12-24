@@ -481,7 +481,7 @@ function requireProjectCreate(p) {
     return Array.from(new Set(parties)).every(id => mayPutOn(id, organizationPartyId))
 }
 /* another kind of work effort: one of a project (a milestone, a project's event) by one who works in the project
- * (get#ProjectAccess update); an event of no project by its owner, a party already on it, one who may change it (an editor of
+ * (get#ProjectAccess update), a component by one who manages it; an event of no project by its owner, a party already on it, one who may change it (an editor of
  * its calendar: check#EventAccess) or ADMIN; another kind, whose own services say who changes it, by one who sees it. A watcher
  * follows a task (CommunicationServices.follow#Record), not as one of its parties, which would read as entitlement
  * (get#VisibleProjectInfo, a checklist's task party). */
@@ -491,7 +491,8 @@ function requireOtherKind(row) {
         : null
     if (root?.workEffortTypeEnumId === "WetProject") {
         const project = quiet("mantle.work.ProjectServices.get#ProjectAccess", {workEffortId: root.workEffortId, need: "none"})
-        if (project.canUpdate) return true
+        // a component's party is its lead, whom those who manage the project choose
+        if (row.workEffortTypeEnumId === "WetComponent" ? project.canManage : project.canUpdate) return true
         ec.message.addError("PERMISSION_DENIED: You may not change project " + root.workEffortId + "'s work")
         return false
     }
