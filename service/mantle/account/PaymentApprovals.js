@@ -12,9 +12,10 @@
 // delivered payment back. Who made or changed the payment is read from its audit log.
 //
 // Not held to the amount (leftOut), as what moves the money was approved, stays with the organizations or has moved already: a
-// payment run's payment, payroll's of a pay period's own services, a transfer between the organization's own accounts, a settlement
-// between two organizations, a credit to a balance the organization keeps for the payee, a payment recorded from a bank's line and
-// one a gateway has made (a refund to the method the money came from). Payments each within the amount are not added up.
+// payment run's payment while it pays what the run was approved for (byRun), payroll's of a pay period's own services, a transfer
+// between the organization's own accounts, a settlement between two organizations, a credit to a balance the organization keeps for
+// the payee, a payment recorded from a bank's line and one a gateway has made (a refund to the method the money came from). Payments each within the
+// amount are not added up.
 // hemp: mr-mantle:process/ApprovePayment
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const policy = ec.resource.script("component://mr-mantle/service/mantle/ledger/AccountingPolicy.js")
@@ -59,14 +60,29 @@ const payerOf = payment =>
         .script("component://mr-mantle/service/mantle/account/PaymentOrganizations.js")
         .forPayment(payment.paymentId)
         .find(row => row.legRole === "outgoing")?.organizationPartyId || null
+// Whether a payment is one its payment run was approved for: to the supplier and into the bank account of every bill it pays (a check
+// run's have none), in the run's currency and for no more than the bills' amounts. One changed since, as when its bank file was
+// cancelled and it is open again, is held to the amount as any other.
+function byRun(payment) {
+    const items = rows("mantle.account.payment.PaymentRunItem", {paymentId: payment.paymentId})
+    const run = items.length && one("mantle.account.payment.PaymentRun", {paymentRunId: items[0].paymentRunId})
+    const paid = items.reduce((sum, row) => sum.add(row.paymentAmount ?? 0), toDecimal(0))
+    return (
+        !!run &&
+        items.every(
+            row =>
+                row.supplierPartyId === payment.toPartyId &&
+                (row.toPaymentMethodId || null) === (payment.toPaymentMethodId || null)
+        ) &&
+        run.currencyUomId === payment.amountUomId &&
+        toDecimal(payment.amount).compare(paid) <= 0
+    )
+}
 function leftOut(payment, organizationPartyId) {
     const {paymentId, fromPartyId, toPartyId} = payment
     if (fromPartyId === toPartyId) return true
     if (payment.paymentTypeEnumId === "PtOrgSettlement" && internal(toPartyId)) return true
-    // approved with its run, for no more than the run pays
-    const items = rows("mantle.account.payment.PaymentRunItem", {paymentId})
-    const paid = items.reduce((sum, row) => sum.add(row.paymentAmount ?? 0), toDecimal(0))
-    if (items.length && toDecimal(payment.amount).compare(paid) <= 0) return true
+    if (byRun(payment)) return true
     if (payment.paymentInstrumentEnumId === "PiFinancialAccount" && payment.finAccountId) {
         const account = one("mantle.account.financial.FinancialAccount", {finAccountId: payment.finAccountId})
         if (account?.organizationPartyId === organizationPartyId && account.ownerPartyId === toPartyId) return true
