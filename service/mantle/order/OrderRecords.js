@@ -775,7 +775,32 @@ function alertsOf(facts, record, audience, invoices) {
         })
     }
     // money taken that no invoice has, while one is unpaid or once nothing more is billed
-    const {unpaid, unapplied} = orderFacts.openMoney(invoices, facts.payments)
+    const unposted = ec.resource
+        .script("component://mr-mantle/service/mantle/account/OrderSettlement.js")
+        .unposted(
+            facts.payments.filter(row => ["PmntDelivered", "PmntConfirmed"].includes(row.statusId)).map(row => row.paymentId)
+        )
+    const {unapplied: waiting} = orderFacts.openMoney(
+        invoices,
+        facts.payments.filter(row => unposted.has(row.paymentId))
+    )
+    if (waiting.compare(0) > 0)
+        add(
+            "paymentUnposted",
+            "warning",
+            [
+                L(
+                    "The posting of money taken is in the error journal, so it pays no invoice yet, and what it covers is charged to no other payment; Accounting posts it"
+                ),
+                amount(waiting)
+            ]
+                .filter(Boolean)
+                .join(": ")
+        )
+    const {unpaid, unapplied} = orderFacts.openMoney(
+        invoices,
+        facts.payments.filter(row => !unposted.has(row.paymentId))
+    )
     if (unapplied.compare(0) > 0 && (unpaid.compare(0) > 0 || order.statusId === "OrderCompleted"))
         add(
             "paymentUnapplied",
