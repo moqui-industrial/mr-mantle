@@ -366,9 +366,9 @@ function read(p) {
 }
 
 // ===== store#MaintenanceMaterial =====
-function requirePart(productId) {
+function requirePart(userScope, productId) {
     const product = productId ? one(PRODUCT, {productId}) : null
-    if (!product) denied("VALUE_INVALID", "Choose the part")
+    if (!product || !facilityScope.ownsProduct(userScope, product)) denied("VALUE_INVALID", "Choose the part")
     return product
 }
 function store(p) {
@@ -406,7 +406,7 @@ function store(p) {
         return {workEffortId: node.workEffortId, addedProductIds: added}
     }
     const productId = text(p.productId)
-    requirePart(productId)
+    requirePart(userScope, productId)
     const remove = flag(p.remove)
     const quantity = blank(p.estimatedQuantity) ? null : dec(p.estimatedQuantity)
     if (!remove && (quantity == null || quantity.compare(0) <= 0)) denied("QUANTITY_INVALID", "Give a quantity above zero")

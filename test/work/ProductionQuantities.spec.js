@@ -983,6 +983,20 @@ feature("a draft's by-product is planned, estimated by quantity and received at 
             productId: "PPQ_BY",
             quantity: 2
         })
+        call("create#mantle.product.Product", {
+            productId: "PPQ_THEIRS",
+            productName: "Theirs",
+            productTypeEnumId: "PtAsset",
+            amountUomId: "OTH_ea",
+            ownerPartyId: other
+        })
+        const theirs = run("ppq_planner", P + "store#ProductionOutput", {
+            operationKey: key(),
+            workEffortId,
+            expectedRevision: revision(workEffortId),
+            productId: "PPQ_THEIRS",
+            quantity: 1
+        })
         const reader = run("ppq_reader", P + "store#ProductionOutput", {
             operationKey: key(),
             workEffortId,
@@ -1015,6 +1029,7 @@ feature("a draft's by-product is planned, estimated by quantity and received at 
         })
         return {
             added,
+            theirs,
             reader,
             primary,
             produce,
@@ -1030,6 +1045,7 @@ feature("a draft's by-product is planned, estimated by quantity and received at 
     then(x) {
         x.added.error == ""
         x.added.result.resultCode == "ADDED"
+        x.theirs.error.includes("RECORD_UNAVAILABLE")
         x.reader.error.includes("PERMISSION_DENIED")
         x.primary.error.includes("OUTPUT_PRIMARY")
         x.produce.length == 1

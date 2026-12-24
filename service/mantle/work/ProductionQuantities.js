@@ -1259,6 +1259,8 @@ function storeOutput(p) {
         const productId = str(p.productId) || existing?.productId
         const product = productId ? one(PRODUCT, {productId}) : null
         if (!product) denied("PRODUCT_REQUIRED", "Choose the product of the output")
+        if (!facilityScope.ownsProduct(userScope, product))
+            denied("RECORD_UNAVAILABLE", "Product " + productId + " is not available")
         const quantity = blank(p.quantity) ? zero() : dec(p.quantity)
         if (quantity.compare(0) <= 0) denied("QUANTITY_INVALID", "Give a quantity above zero")
         const quantityUomId = str(p.quantityUomId) || product.amountUomId || existing?.quantityUomId || null
