@@ -73,7 +73,7 @@ spec({
             serviceRegisterId: "FlatDiscount",
             sequenceNum: 1,
             requireCode: "N",
-            useLimitPerOrder: 1, // of each part, as each is priced alone
+            useLimitPerOrder: 1,
             fromDate: since
         })
         call("create#" + P + "ProductStorePromoParameter", {
@@ -116,6 +116,9 @@ feature("a line sent to another address makes a part with its stock and a paymen
             unitAmount: -2
         })
         call(O + "update#OrderPartTotal", {orderId, orderPartSeqId: "01"})
+        const settlementTermId = "SOM_TERM"
+        call("create#mantle.account.invoice.SettlementTerm", {settlementTermId, description: "Spec"})
+        call("create#mantle.order.OrderPartTerm", {orderId, orderPartSeqId: "01", settlementTermId})
         const read = revisionOf(orderId)
         const move = toAddress2(["02"])
         const refused = {
@@ -141,6 +144,7 @@ feature("a line sent to another address makes a part with its stock and a paymen
             payments: paymentsOf(orderId),
             lines: linesOf(orderId, "02"),
             reserved: reserved(orderId, "02"),
+            terms: rows("mantle.order.OrderPartTerm", {orderId, orderPartSeqId: "02"}).length,
             parties: rows("mantle.order.OrderPartParty", {orderId, orderPartSeqId: "02"}).length,
             revision: revisionOf(orderId)
         }
@@ -171,6 +175,7 @@ feature("a line sent to another address makes a part with its stock and a paymen
         after.payments == "01 Promised 20, 02 Promised 10"
         after.lines == "ItemDiscount -2, ItemProduct 12"
         after.reserved == 2
+        after.terms == 1
         after.parties == rows("mantle.order.OrderPartParty", {orderId: split.orderId, orderPartSeqId: "01"}).length
         after.part.postalContactMechId == state.address2
         after.part.shipmentMethodEnumId == "ShMthNextDay"
@@ -200,8 +205,13 @@ feature("an authorized payment stays with its part, which keeps a line, and the 
         const back = edit(MOVE, orderId, {orderItemSeqIds: ["02"], toOrderPartSeqId: "01"})
         // a charge moves with a product, never alone, and none is left alone
         const chargedId = twoLines()
-        const {orderItemSeqId: chargeId} = edit("store#SalesOrderLine", chargedId, {
-            itemTypeEnumId: "ItemShipping",
+        const chargeId = "30"
+        call("create#mantle.order.OrderItem", {
+            orderId: chargedId,
+            orderItemSeqId: chargeId,
+            orderPartSeqId: "01",
+            itemTypeEnumId: "ItemFee",
+            quantity: 1,
             unitAmount: 3
         })
         const charges = [toAddress2([chargeId]), toAddress2(["01", "02"]), toAddress2(["01", chargeId])].map(move =>
@@ -220,7 +230,7 @@ feature("an authorized payment stays with its part, which keeps a line, and the 
     },
     then({charges, chargedLines, split, covered, emptied, back, parts, payments}) {
         charges.join(" ") == "LINES_REQUIRED CHARGES_LEFT "
-        chargedLines == "ItemProduct 20, ItemShipping 3"
+        chargedLines == "ItemFee 3, ItemProduct 20"
         !split.error
         Array.from(split.parts).every(part => n(part.unpaidAmount) === 0)
         covered == "01 Authorized 32"
@@ -230,6 +240,64 @@ feature("an authorized payment stays with its part, which keeps a line, and the 
         payments == "01 Authorized 32"
     }
 })
+
+feature(
+    "tax and shipping entered by hand go with the last lines of a part, and a move of the same total asks for no credit check",
+    {
+        when() {
+            const orderId = twoLines()
+            const enter = (orderItemSeqId, itemTypeEnumId, unitAmount) =>
+                call("create#mantle.order.OrderItem", {
+                    ...{orderId, orderItemSeqId, itemTypeEnumId, unitAmount},
+                    orderPartSeqId: "01",
+                    quantity: 1
+                })
+            enter("40", "ItemSalesTax", 4.2)
+            enter("41", "ItemShipping", 3)
+            // over the limit since the order was placed
+            const {customerCreditPolicyId} = call("create#mantle.account.billing.CustomerCreditPolicy", {
+                organizationPartyId: org,
+                customerPartyId: customer,
+                creditLimit: 1,
+                currencyUomId: "USD",
+                actionEnumId: "CpaHold",
+                fromDate: since
+            })
+            const split = edit(MOVE, orderId, toAddress2(["02"]))
+            const splitParts = partsOf(orderId)
+            const emptied = edit(MOVE, orderId, {orderItemSeqIds: ["01"], toOrderPartSeqId: "02"})
+            const moved = {parts: partsOf(orderId), lines: linesOf(orderId, "02")}
+            // the first part is gone: the other one is meant when none is named
+            const added = edit("store#SalesOrderLine", orderId, {
+                productId: productA,
+                quantity: 1,
+                unitAmount: 5,
+                overrideReason: "x"
+            })
+            const raised = partOf(orderId, "02").statusId
+            call("update#mantle.account.billing.CustomerCreditPolicy", {customerCreditPolicyId, thruDate: ec.user.nowTimestamp})
+            return {
+                split,
+                splitParts,
+                emptied,
+                moved,
+                added,
+                raised,
+                addedTo: itemOf(orderId, added.orderItemSeqId)?.orderPartSeqId
+            }
+        },
+        then({split, splitParts, emptied, moved, added, raised, addedTo}) {
+            !split.error && !emptied.error
+            splitParts == "01 Placed 27.2, 02 Placed 12"
+            moved.parts == "01 Cancelled 0, 02 Placed 39.2"
+            moved.lines == "ItemProduct 12, ItemProduct 20, ItemSalesTax 4.2, ItemShipping 3"
+            n(emptied.previousTotal) == 39.2 && n(emptied.grandTotal) == 39.2
+            !added.error
+            addedTo == "02"
+            raised == "OrderHold"
+        }
+    }
+)
 
 feature("an approved order, a part on hold, a supplier's line and stock reserved elsewhere are refused; a held order may split", {
     when() {
@@ -326,12 +394,12 @@ feature("a store works out the shipping and promotions of each part again, and a
     then({before, shipping, split, after, back, undone, drafted, placed, draftParts}) {
         before.parts == "01 Placed 36"
         shipping == "SHIPPING_CALCULATED"
-        after.lines[1] == "ItemDiscount -1, ItemProduct 12, ItemShipping 5"
+        after.lines.join(" | ") == "ItemDiscount -1, ItemProduct 20, ItemShipping 5 | ItemProduct 12, ItemShipping 5"
         !split.error
-        after.parts == "01 Placed 24, 02 Placed 16"
-        after.payments == "01 Promised 24, 02 Promised 16"
+        after.parts == "01 Placed 24, 02 Placed 17"
+        after.payments == "01 Promised 24, 02 Promised 17"
         n(split.previousTotal) == 36
-        n(split.grandTotal) == 40
+        n(split.grandTotal) == 41
         !back.error
         n(back.grandTotal) == 36
         undone.parts == "01 Placed 36, 02 Cancelled 0"

@@ -103,6 +103,8 @@ function cancelledAfter(item, quantity) {
 }
 // A line with nothing left of it: all that was ordered is cancelled.
 const cancelledWhole = item => number(item.quantity) <= 0 && number(item.quantityCancelled) > 0
+// The parts of an order that are not cancelled or rejected: the first of them is the one meant when none is named.
+const liveParts = parts => parts.filter(part => !cancelledStatuses.includes(part.statusId))
 // The parts a change of the whole order's status moves with it.
 const movedParts = (parts, statusId) => {
     const left = statusId === "OrderHold" ? finishedStatuses : cancelledStatuses
@@ -489,6 +491,7 @@ function shipToOf(part) {
     approvedStatuses,
     cancelledWhole,
     cancelledAfter,
+    liveParts,
     movedParts,
     finishedRefusal,
     standingStatus,

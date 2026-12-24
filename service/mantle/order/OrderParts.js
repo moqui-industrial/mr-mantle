@@ -4,7 +4,7 @@
 const {one, rows, call, map} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const PART = "mantle.order.OrderPart",
     ITEM = "mantle.order.OrderItem",
-    copied = ["mantle.order.OrderPartParty", "mantle.order.OrderPartContactMech"]
+    copied = ["mantle.order.OrderPartParty", "mantle.order.OrderPartContactMech", "mantle.order.OrderPartTerm"]
 
 // A new part with what the part given has (its seller, customer, people, ship-to, delivery, terms and status) but the values given,
 // with no line yet: its orderPartSeqId.
