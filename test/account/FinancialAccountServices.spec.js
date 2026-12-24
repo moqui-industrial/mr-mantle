@@ -246,3 +246,26 @@ feature("an invoice item for a financial account makes its deposit or withdrawal
         refused.includes("is not a party to invoice")
     },
 })
+
+// The order the accounts are locked in is that of the transactions: two at once are "two opposite transfers", which take them in
+// the same order.
+feature("an invoice posts to its accounts and reverses there in the order of their ids, whatever the order of its items", {
+    when() {
+        const ids = [finAccountId, otherAccountId].sort()
+        const invoiceId = call("mantle.account.InvoiceServices.create#Invoice", { fromPartyId: orgId, toPartyId: account(otherAccountId).ownerPartyId,
+                invoiceTypeEnumId: "InvoiceSales", invoiceDate: effectiveTime - 3600000, currencyUomId: "USD" }).invoiceId
+        for (const id of ids.slice().reverse())
+            call("mantle.account.InvoiceServices.create#InvoiceItem", { invoiceId, itemTypeEnumId: "ItemProduct", finAccountId: id, quantity: 1, amount: 5,
+                    description: "credit purchase" })
+        const last = () => ids.map((id) => Math.max(...transList(id).map((row) => Number(row.finAccountTransId))))
+        const before = last()
+        call("mantle.account.FinancialAccountServices.checkCreate#InvoiceTransactions", { invoiceId })
+        const posted = last()
+        call("mantle.account.FinancialAccountServices.reverse#InvoiceTransactions", { invoiceId })
+        return { before, posted, reversed: last() }
+    },
+    then({ before, posted, reversed }) {
+        Math.max(...before) < posted[0] && posted[0] < posted[1]
+        posted[1] < reversed[0] && reversed[0] < reversed[1]
+    },
+})

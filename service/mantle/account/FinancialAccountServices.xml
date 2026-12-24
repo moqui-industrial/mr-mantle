@@ -791,7 +791,10 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <entity-find entity-name="mantle.account.invoice.InvoiceItem" list="faItemList">
                 <econdition field-name="invoiceId"/><econdition field-name="finAccountId" operator="is-not-null"/></entity-find>
-            <iterate list="faItemList" entry="faItem">
+            <!-- each locks its account: in the order of their ids, as transfer#FinancialAccount does, so two invoices with the same
+                accounts wait for each other and do not deadlock -->
+            <iterate list="Array.from(faItemList).sort((one, two) =&gt; one.finAccountId &lt; two.finAccountId ? -1 : Number(one.finAccountId &gt; two.finAccountId))"
+                    entry="faItem">
                 <service-call name="mantle.account.FinancialAccountServices.checkCreate#InvoiceItemTrans"
                         in-map="{invoiceId:faItem.invoiceId, invoiceItemSeqId:faItem.invoiceItemSeqId}"/>
             </iterate>
@@ -862,7 +865,10 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <entity-find entity-name="mantle.account.invoice.InvoiceItem" list="faItemList">
                 <econdition field-name="invoiceId"/><econdition field-name="finAccountTransId" operator="is-not-null"/></entity-find>
-            <iterate list="faItemList" entry="faItem">
+            <!-- each locks its account: in the order of their ids, as transfer#FinancialAccount does, so two invoices with the same
+                accounts wait for each other and do not deadlock -->
+            <iterate list="Array.from(faItemList).sort((one, two) =&gt; one.finAccountId &lt; two.finAccountId ? -1 : Number(one.finAccountId &gt; two.finAccountId))"
+                    entry="faItem">
                 <service-call name="mantle.account.FinancialAccountServices.reverse#FinancialAccountTrans"
                         in-map="{finAccountTransId:faItem.finAccountTransId}"/>
             </iterate>
