@@ -1152,3 +1152,10 @@ list's organization.
   `returnPrice`, for a quantity of 1; `responseAmount` is empty until it is credited. Before, the credit memo was made for all of it.
 - `ReturnItem.proratedPrice` is new: what an adjustment's price was worked out as. A return made before has none, and its
   adjustments are credited as they are.
+
+## One order of locks for an order's records (December 2026)
+
+`service/mantle/order/OrderLocks.js` has the order in which a transaction locks shipments, orders, returns, organizations, invoices and
+payments, and the functions that take them. A component's service that locks more than one of them in another order can deadlock with
+Mantle's: call `OrderLocks.js` `order(orderId)` or `shipment(shipmentId)` first. `OrderChanges.js` no longer has `lockShipmentsOf`.
+`ship#OrderPart` with nothing left to ship is refused as `NOTHING_TO_SHIP`.

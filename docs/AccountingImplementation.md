@@ -432,14 +432,21 @@ Whatever bills an order line, in any unit, locks the `OrderItem` of all the line
 billed of them (`LineUnits.js` `lock`), so two invoices of a line made at the same moment are made one after the other, and
 the second bills only what the first left, of the line as it stands then (`lock` answers the locked lines): the invoices of
 a shipment (its lines and the charges of their order parts), of an order and of a project's milestones,
-`apply#InvoiceToOrder`, `apply#InvoiceItemToOrder` and a supplier bill's match. So does `unapply#InvoiceItemFromOrder`. The
-order of the locks is the organization, where a finance operation or a person's billing of a shipment locks it
-(`InvoiceWorkflow.js` `lockBilled`), the invoice or the shipment, when there is one already, then the lines by order and
-line, then their shipment sources, issuances and receipts. A service that bills lines in more than one call locks them all
+`apply#InvoiceToOrder`, `apply#InvoiceItemToOrder` and a supplier bill's match. So do `unapply#InvoiceItemFromOrder`,
+`unapply#InvoiceMatch` and `cancel#Invoice`, which free what was billed. A service that bills lines in more than one call locks them all
 before the first (`create#ProjectInvoice`, `create#InvoiceFromSource` for several deliveries), and one that packs a
 shipment's sources and then the shipment in one transaction locks the shipment and its lines before the first source
 (`finalize#DropShipPurchaseOrder`). The lock is `for-no-key-update`, so it does not wait for a transaction that issued stock
 of the line, which may be about to bill it too; a match, which issues nothing and must see every receipt, locks for update.
+
+**Locks.** The records of an order are locked in one order, written in `service/mantle/order/OrderLocks.js`: shipments, order
+parts, order headers, order lines, returns and their items, what moves for a line (sources, reservations, issuances, receipts,
+stock), then the organizations whose books the transaction comes to, invoices and payments; several of a kind by their ids. So
+of a pack, an invoice, a cancel, a hold and a settlement of one order at the same moment one waits for the other, and never each
+for the other. Its functions lock what a service needs before it starts: `order` (a change of an order or an invoice of all of
+it), `shipment` (packed, shipped, received, cancelled or billed, with the orders and returns on it), `sources` (before stock is issued to them), `returnedLines` (a
+return's item added or changed), `wholeReturn` (one settled, cancelled or closed), `invoice` (before it is cancelled). A posting and a finance operation lock the organization,
+and all of its others wait for it, so it comes late: a pack holds it only while it issues its invoice.
 
 A discount, charge or tax under a line that does not have the line's quantity is billed with each part as a share of its
 total, in a quantity of 1: the share up to the end of the part, rounded, less the share up to its start. What is left of it is

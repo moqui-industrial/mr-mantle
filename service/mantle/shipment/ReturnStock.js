@@ -3,8 +3,8 @@
 // ReturnSettlement.js, into quarantine with an inspection of each accepted receipt), Purchasing's receipt-based supplier
 // return eligibility (mantle.order.ReturnServices.find#ReturnableReceipts, add#ReceiptToReturn), the supplier return's
 // issue of the stock it names and its ship (WarehouseTaskServices.issue#SupplierReturnStock, ship#SupplierReturn), and the
-// return label request (request#ReturnLabel). The entry points take StockPosting.js's steps in its order; one lock order:
-// the shipment, the return header, its items, the receipt, the lot, the asset, the location. Each refusal is
+// return label request (request#ReturnLabel). The entry points take StockPosting.js's steps in its order; the locks are in
+// the order of OrderLocks.js, the return's header before its items and the receipt before the lot, the asset and the location. Each refusal is
 // denied(reason, message).
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const posting = ec.resource.script("component://mr-mantle/service/mantle/shipment/StockPosting.js")
@@ -387,6 +387,9 @@ function supplierReturn(userScope, returnId, statuses) {
 function addReceiptToReturn(p) {
     posting.requirePermission(["PURCHASE_ORDER_EDIT", "QUALITY_DISPOSE"])
     const userScope = posting.scope()
+    // the receipt's order line, for the share of its discounts, before the return (OrderLocks.js)
+    const named = blank(p.assetReceiptId) ? null : one(RECEIPT, {assetReceiptId: p.assetReceiptId})
+    if (named) ec.resource.script("component://mr-mantle/service/mantle/order/OrderLocks.js").returnedLines([named])
     const header = supplierReturn(userScope, p.returnId, ["ReturnCreated", "ReturnRequested"])
     const receipt = blank(p.assetReceiptId) ? null : find(RECEIPT, {assetReceiptId: p.assetReceiptId}).forUpdate(true).one()
     if (!receipt) denied("RECORD_UNAVAILABLE", "Receipt " + (p.assetReceiptId || "") + " is not available")

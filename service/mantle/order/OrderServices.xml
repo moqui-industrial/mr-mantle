@@ -2594,7 +2594,7 @@ General Order Placement and eCommerce Usage
             <set field="quoteRefusal" from="ec.resource.script('component://mr-mantle/service/mantle/order/SalesQuoteGuard.js').refusalOf(orderId)"/>
             <if condition="quoteRefusal"><return error="true" message="${quoteRefusal}"/></if>
             <!-- does partial cancel if already partially shipped, and then set what is left as completed; otherwise does a full cancel -->
-            <entity-find-one entity-name="mantle.order.OrderHeader" value-field="orderHeader" for-update="true"/>
+            <set field="orderHeader" from="ec.resource.script('component://mr-mantle/service/mantle/order/OrderLocks.js').order(orderId)"/>
             <if condition="orderHeader == null"><return error="true" message="Order ${orderId} not found"/></if>
             <if condition="orderHeader.statusId == 'OrderCompleted'"><return error="true" message="Cannot cancel order ${orderId}, already Completed"/></if>
             <if condition="['OrderRejected', 'OrderCancelled'].includes(orderHeader.statusId)">
@@ -2651,7 +2651,8 @@ General Order Placement and eCommerce Usage
             <!-- a person's cancel of one part of several of an approved order is lines cancelled (ApprovedOrders.js) -->
             <script>if (ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall())
                 ec.resource.script('component://mr-mantle/service/mantle/order/ApprovedOrders.js').requirePartCancel(orderId, orderPartSeqId)</script>
-            <entity-find-one entity-name="mantle.order.OrderPart" value-field="orderPart" for-update="true"/>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderLocks.js').order(orderId)</script>
+            <entity-find-one entity-name="mantle.order.OrderPart" value-field="orderPart"/>
             <if condition="orderPart == null"><return error="true" message="Order Part ${orderId}:${orderPartSeqId} not found"/></if>
             <if condition="orderPart.statusId == 'OrderCompleted'">
                 <return error="true" message="Cannot cancel Order Part ${orderId}:${orderPartSeqId}, already Completed"/></if>
@@ -2713,6 +2714,8 @@ General Order Placement and eCommerce Usage
                 <set field="orderItem" from="null"/></if>
             <if condition="cancelQuantity != null &amp;&amp; toDecimal(cancelQuantity).compare(0) &lt; 0"><return error="true"
                     message="The quantity to cancel of Order Item ${orderId}:${orderItemSeqId} cannot be below zero"/></if>
+            <!-- of an order or a part being ended its service has the locks (OrderLocks.js) -->
+            <if condition="checkCancelPart"><script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderLocks.js').order(orderId)</script></if>
             <if condition="orderItem == null"><entity-find-one entity-name="mantle.order.OrderItem" value-field="orderItem"/></if>
             <if condition="orderItem == null"><return error="true" message="Order Item ${orderId}:${orderItemSeqId} not found"/></if>
 
@@ -2936,7 +2939,7 @@ General Order Placement and eCommerce Usage
             <set field="quoteRefusal" from="ec.resource.script('component://mr-mantle/service/mantle/order/SalesQuoteGuard.js').refusalOf(orderId)"/>
             <if condition="quoteRefusal"><return error="true" message="${quoteRefusal}"/></if>
             <!-- does partial cancel if already partially shipped, and then set what is left as completed; otherwise does a full cancel -->
-            <entity-find-one entity-name="mantle.order.OrderHeader" value-field="orderHeader" for-update="true"/>
+            <set field="orderHeader" from="ec.resource.script('component://mr-mantle/service/mantle/order/OrderLocks.js').order(orderId)"/>
             <if condition="orderHeader == null"><return error="true" message="Order ${orderId} not found"/></if>
             <if condition="orderHeader.statusId == 'OrderCompleted'"><return error="true" message="Cannot reject order ${orderId}, already Completed"/></if>
             <if condition="['OrderRejected', 'OrderCancelled'].includes(orderHeader.statusId)">
@@ -2988,7 +2991,8 @@ General Order Placement and eCommerce Usage
             <!-- a person's reject of one part of several of an approved order is lines cancelled, as cancel#OrderPart (ApprovedOrders.js) -->
             <script>if (ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall())
                 ec.resource.script('component://mr-mantle/service/mantle/order/ApprovedOrders.js').requirePartCancel(orderId, orderPartSeqId)</script>
-            <entity-find-one entity-name="mantle.order.OrderPart" value-field="orderPart" for-update="true"/>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderLocks.js').order(orderId)</script>
+            <entity-find-one entity-name="mantle.order.OrderPart" value-field="orderPart"/>
             <if condition="orderPart == null"><return error="true" message="Order Part ${orderId}:${orderPartSeqId} not found"/></if>
             <if condition="orderPart.statusId == 'OrderRejected'">
                 <return error="true" message="Cannot reject Order Part ${orderId}:${orderPartSeqId}, already Completed"/></if>
@@ -3038,6 +3042,8 @@ General Order Placement and eCommerce Usage
                 <set field="orderItem" from="null"/></if>
             <if condition="cancelQuantity != null &amp;&amp; toDecimal(cancelQuantity).compare(0) &lt; 0"><return error="true"
                     message="The quantity to cancel of Order Item ${orderId}:${orderItemSeqId} cannot be below zero"/></if>
+            <!-- of an order or a part being ended its service has the locks (OrderLocks.js) -->
+            <if condition="checkRejectedPart"><script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderLocks.js').order(orderId)</script></if>
             <if condition="orderItem == null"><entity-find-one entity-name="mantle.order.OrderItem" value-field="orderItem"/></if>
             <if condition="orderItem == null"><return error="true" message="Order Item ${orderId}:${orderItemSeqId} not found"/></if>
 

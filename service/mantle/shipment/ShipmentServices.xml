@@ -589,13 +589,15 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <!-- a person's call: SHIPMENT_PACK, SHIPMENT_SHIP and an order of the user's organizations (OrderNotes.js) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonShipPart(orderId, orderPartSeqId)</script>
-            <!-- the order's shipments and parts locked before its lines, as an invoice of it locks them (Payables.js) -->
-            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderChanges.js').lockShipmentsOf(orderId)</script>
+            <!-- the order locked before its lines (OrderLocks.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderLocks.js').order(orderId)</script>
             <entity-find-one entity-name="mantle.order.OrderPart" value-field="orderPart"/>
             <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentSources.js').requireOutgoing(orderPart)</script>
             <!-- create#OrderPartShipment has transaction=cache so make it not init the tx cache with transaction=use-or-begin -->
             <service-call name="mantle.shipment.ShipmentServices.create#OrderPartShipment" out-map="context"
                     in-map="{orderId:orderId, orderPartSeqId:orderPartSeqId, entryDate:shipDate, tryAutoPackage:tryAutoPackage}"/>
+            <!-- it says why it made none: all of the part is on other shipments, one made a moment ago among them -->
+            <if condition="!shipmentId"><return error="true" message="NOTHING_TO_SHIP: Nothing is left to ship of order ${orderId} part ${orderPartSeqId}"/></if>
 
             <entity-find entity-name="moqui.basic.EnumGroupMember" list="productItemTypeEgms" cache="true">
                 <econdition field-name="enumGroupEnumId" value="EngItemsProduct"/></entity-find>
@@ -1363,6 +1365,10 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="!(['PtAsset', 'PtDigitalAsset', 'PtAssetUse', 'PtPickAssembly'].includes(product.productTypeEnumId))">
                 <return message="Not packing Product ${productId}, type ${product.type?.description || product.productTypeEnumId} is not a physical product type"/></if>
 
+            <!-- the shipment and the orders of all its sources of the product, before the first is packed (OrderLocks.js) -->
+            <entity-find entity-name="mantle.shipment.ShipmentItemSource" list="lockSourceList" cache="false">
+                <econdition field-name="shipmentId"/><econdition field-name="productId"/></entity-find>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderLocks.js').sources(lockSourceList)</script>
             <entity-find entity-name="mantle.shipment.ShipmentItemSource" list="shipmentItemSourceList" cache="false">
                 <econdition field-name="shipmentId"/><econdition field-name="productId"/>
                 <econdition field-name="quantityNotHandled" operator="not-equals" from="toDecimal(0)"/>
@@ -1405,6 +1411,9 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').requirePersonPackSource(shipmentItemSourceId)</script>
             <entity-find-one entity-name="mantle.shipment.ShipmentItemSource" value-field="shipmentItemSource"/>
             <if condition="shipmentItemSource == null"><return error="true" message="Could not find ShipmentItemSource with ID ${shipmentItemSourceId}"/></if>
+            <!-- its shipment and its order before the stock, and the source as it is then (OrderLocks.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderLocks.js').sources([shipmentItemSource])</script>
+            <entity-find-one entity-name="mantle.shipment.ShipmentItemSource" value-field="shipmentItemSource"/>
 
             <set field="shipmentId" from="shipmentItemSource.shipmentId"/>
             <set field="shipment" from="shipmentItemSource.shipment"/>
@@ -1807,6 +1816,9 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find-one entity-name="mantle.product.issuance.AssetIssuance" value-field="assetIssuance" disable-authz="true"/>
             <set field="shipmentId" from="assetIssuance.shipmentId"/>
             <if condition="!shipmentId"><return error="true" message="Cannot unpack issuance ${assetIssuanceId}, not on a shipment"/></if>
+            <!-- its shipment and its order before the stock, and the issuance as it is then (OrderLocks.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderLocks.js').sources([assetIssuance])</script>
+            <entity-find-one entity-name="mantle.product.issuance.AssetIssuance" value-field="assetIssuance" disable-authz="true"/>
             <set field="originalQuantity" from="assetIssuance.quantity"/>
             <if condition="originalQuantity == null || toDecimal(originalQuantity).isZero()">
                 <return message="No quantity to unpack for issuance ${assetIssuanceId} of asset ${assetIssuance.assetId} in shipment ${shipmentId}"/></if>
@@ -1965,6 +1977,8 @@ along with this software (see the LICENSE.md file). If not, see
                 (ShipmentRecords.js requirePersonReceive); Mantle's receipts beneath (receive#ShipmentStock,
                 receive#EntireShipment) pass -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').requirePersonReceive(shipmentId, facilityId, ownerPartyId, acquireCost)</script>
+            <!-- the shipment with the orders and returns on it, before the stock and its posting (OrderLocks.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderLocks.js').shipment(shipmentId)</script>
             <if condition="toDecimal(quantityAccepted).compare(0) &lt; 0"><return error="true" message="Quantity Accepted may not be negative"/></if>
             <if condition="quantityRejected != null &amp;&amp; toDecimal(quantityRejected).compare(0) &lt; 0"><return error="true" message="Quantity Rejected may not be negative"/></if>
 
@@ -2334,8 +2348,8 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <!-- a person's call: SHIPMENT_PACK and a shipment of the user's organizations (ShipmentRecords.js) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').requirePersonWork(shipmentId, 'SHIPMENT_PACK')</script>
-            <!-- locked before its lines and its orders: who invoices or changes one of them locks its shipments first too (OrderChanges.js lockShipmentsOf) -->
-            <set field="shipment" from="ec.entity.find('mantle.shipment.Shipment').condition('shipmentId', shipmentId).forNoKeyUpdate(true).one()"/>
+            <!-- with the orders on it (OrderLocks.js) -->
+            <set field="shipment" from="ec.resource.script('component://mr-mantle/service/mantle/order/OrderLocks.js').shipment(shipmentId)"/>
             <if condition="shipment == null"><return error="true" message="Shipment not found with ID ${shipmentId}"/></if>
             <set field="shipmentTypeEnum" from="shipment['ShipmentType#moqui.basic.Enumeration']"/>
             <set field="isIncoming" from="shipmentTypeEnum?.enumId == 'ShpTpIncoming' || shipmentTypeEnum?.parentEnumId == 'ShpTpIncoming'"/>
@@ -2389,8 +2403,8 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <!-- a person's call: SHIPMENT_SHIP, or STOCK_RECEIVE for an incoming one, and a shipment of the user's organizations (ShipmentRecords.js) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').requirePersonShip(shipmentId)</script>
-            <!-- found as the system: a transfer beneath may leave another organization's facility -->
-            <entity-find-one entity-name="mantle.shipment.Shipment" value-field="shipment" disable-authz="true"/>
+            <!-- with the orders on it (OrderLocks.js), found as the system: a transfer beneath may leave another organization's facility -->
+            <set field="shipment" from="ec.resource.script('component://mr-mantle/service/mantle/order/OrderLocks.js').shipment(shipmentId)"/>
             <if condition="shipment == null"><return error="true" message="Shipment not found with ID ${shipmentId}"/></if>
 
             <service-call name="update#mantle.shipment.Shipment" in-map="{shipmentId:shipmentId, statusId:'ShipShipped'}" out-map="context"/>
@@ -2416,6 +2430,8 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <!-- a person's call: SHIPMENT_SHIP, or STOCK_RECEIVE for an incoming one, and a shipment of the user's organizations (ShipmentRecords.js) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').requirePersonShip(shipmentId)</script>
+            <!-- with the orders and returns on it (OrderLocks.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderLocks.js').shipment(shipmentId)</script>
             <entity-find-one entity-name="mantle.shipment.Shipment" value-field="shipment"/>
             <if condition="shipment == null"><return error="true" message="Shipment not found with ID ${shipmentId}"/></if>
             <set field="shipmentTypeEnum" from="shipment['ShipmentType#moqui.basic.Enumeration']"/>
@@ -2475,6 +2491,8 @@ along with this software (see the LICENSE.md file). If not, see
                 shipment has none: Mantle's order and return services cancel it), SHIPMENT_PACK or SHIPMENT_SHIP once packed
                 and SHIPMENT_UNSHIP once shipped (ShipmentRecords.js); Mantle's own callers beneath pass -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').requirePersonCancel(shipmentId)</script>
+            <!-- with the orders and returns on it, before its invoices (OrderLocks.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderLocks.js').shipment(shipmentId)</script>
             <entity-find-one entity-name="mantle.shipment.Shipment" value-field="shipment"/>
             <if condition="shipment == null"><return error="true" message="Shipment not found with ID ${shipmentId}"/></if>
             <set field="shipmentTypeEnum" from="shipment['ShipmentType#moqui.basic.Enumeration']"/>

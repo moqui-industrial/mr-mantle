@@ -461,9 +461,11 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="['ReturnCancelled', 'ReturnCompleted', 'ReturnManResp'].includes(returnHeader.statusId)">
                 <return error="true" message="Cannot add items to return in status ${returnHeader.status?.description}"/></if>
 
-            <!-- the order line locked (impl-customer-service P9 review), so two returns added at once cannot together exceed what
-                is returnable; every caller (Warehouse's NewReturn, ReturnPolicyServices.save#ReturnItem) takes it -->
-            <entity-find-one entity-name="mantle.order.OrderItem" value-field="orderItem" for-update="true"/>
+            <!-- the order line and its part locked (OrderLocks.js), so two returns added at once cannot together exceed what is
+                returnable, nor both take the same share of a discount; every caller (Warehouse's NewReturn,
+                ReturnPolicyServices.save#ReturnItem) takes it -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderLocks.js').returnedLines([{orderId, orderItemSeqId}])</script>
+            <entity-find-one entity-name="mantle.order.OrderItem" value-field="orderItem"/>
             <if condition="orderItem == null"><return error="true" message="Could not find Order Item ${orderId}:${orderItemSeqId}"/></if>
             <!-- SEC-BAP-93: the line is one of an order between the return's own customer and organization, the same answer for
                 another's as for a missing one; and an item joins a return past Requested (born approved) only for a return
@@ -702,6 +704,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- a person's call: the return's side or a receiver (ReturnHeaders.js requirePersonWrite) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js').requirePersonWriteOf(returnId)</script>
             <!-- find and cancel return shipment -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderLocks.js').wholeReturn(returnId)</script>
             <entity-find entity-name="mantle.shipment.ShipmentItemSource" list="shipmentItemSourceList">
                 <econdition field-name="returnId"/></entity-find>
             <set field="shipmentIdSet" from="Array.from(new Set(Array.from(shipmentItemSourceList, (sis) =&gt; sis.shipmentId))).sort()"/>
@@ -1310,6 +1313,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="statusChanged" type="Boolean"/></out-parameters>
         <actions>
             <script>ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js').requirePersonStatus(returnId, 'cancel')</script>
+            <!-- its shipments before the return (OrderLocks.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderLocks.js').wholeReturn(returnId)</script>
             <entity-find-one entity-name="mantle.order.return.ReturnHeader" value-field="returnHeader"/>
             <if condition="returnHeader.statusId == 'ReturnCancelled'">
                 <set field="statusId" value="ReturnCancelled"/><set field="oldStatusId" value="ReturnCancelled"/>
@@ -1405,6 +1410,9 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- a person's call: the return's side, its customer's own while open, or a receiver (ReturnHeaders.js requirePersonWrite) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js').requirePersonWriteOf(returnId, {customerOwn: true})</script>
             <script>ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js').requirePersonQuantity(returnQuantity)</script>
+            <!-- its order line before the item, as add#OrderItemToReturn: two raised at once cannot together pass what is returnable -->
+            <entity-find-one entity-name="mantle.order.return.ReturnItem" value-field="lineItem"/>
+            <script>if (lineItem) ec.resource.script('component://mr-mantle/service/mantle/order/OrderLocks.js').returnedLines([lineItem])</script>
             <entity-find-one entity-name="mantle.order.return.ReturnItem" value-field="returnItem" for-update="true"/>
             <if condition="returnItem == null"><return error="true" message="Return item ${returnId}:${returnItemSeqId} not found"/></if>
             <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').asRead('mantle.order.return.ReturnItem',
@@ -1427,7 +1435,11 @@ along with this software (see the LICENSE.md file). If not, see
                 <service-call name="mantle.order.ReturnServices.calculate#OrderItemReturnable" out-map="returnable"
                         in-map="{orderId:returnItem.orderId, orderItemSeqId:returnItem.orderItemSeqId}"/>
                 <set field="otherReturned" from="toDecimal(returnable.returnedQuantity ?? 0).subtract(toDecimal(returnItem.returnQuantity ?? 0))"/>
-                <if condition="returnable.isProductItemType &amp;&amp; otherReturned.add(toDecimal(returnQuantity)).compare(toDecimal(returnable.invoiceQuantity ?? 0)) &gt; 0">
+                <!-- what was billed in the line's unit may miss what was shipped by the rounding of the unit (LineUnits.js covers) -->
+                <entity-find-one entity-name="mantle.order.OrderItem" value-field="orderItem" disable-authz="true">
+                    <field-map field-name="orderId" from="returnItem.orderId"/><field-map field-name="orderItemSeqId" from="returnItem.orderItemSeqId"/></entity-find-one>
+                <if condition="returnable.isProductItemType &amp;&amp; !ec.resource.script('component://mr-mantle/service/mantle/order/LineUnits.js').of(orderItem)
+                        .covers(returnable.invoiceQuantity ?? 0, otherReturned.add(toDecimal(returnQuantity)))">
                     <return error="true" message="Tried to return more than is returnable; quantity billed ${returnable.invoiceQuantity}, already returned ${otherReturned}, tried to return ${returnQuantity}"/></if>
                 <script><![CDATA[
                     const product = returnItem.productId ? ec.entity.find('mantle.product.Product').condition('productId', returnItem.productId).disableAuthz().one() : null

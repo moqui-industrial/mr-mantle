@@ -677,9 +677,8 @@ function invoiceOrder(p) {
         ec.message.pushErrors()
         try {
             ec.transaction.runRequireNew(null, "Invoicing registration order " + orderId + " failed", () => {
-                const part = find("mantle.order.OrderPart", {orderId, orderPartSeqId: listed.orderPartSeqId})
-                    .forUpdate(true)
-                    .one()
+                ec.resource.script("component://mr-mantle/service/mantle/order/OrderLocks.js").order(orderId)
+                const part = one("mantle.order.OrderPart", {orderId, orderPartSeqId: listed.orderPartSeqId})
                 if (!part || part.statusId !== "OrderApproved") return
                 if (find("mantle.order.OrderItemBilling", {orderId}).count() > 0) return
                 const lines = rows(REGISTRATION, {orderId}).filter(row => row.orderItemSeqId)

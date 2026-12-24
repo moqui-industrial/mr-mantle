@@ -1155,7 +1155,8 @@ function record(p) {
     const earlier = lib.previous(op)
     if (earlier) return earlier
 
-    find(RH, {returnId: p.returnId}).forUpdate(true).one()
+    // its shipments, the lines returned, the return and its items, before the organization (OrderLocks.js)
+    ec.resource.script("component://mr-mantle/service/mantle/order/OrderLocks.js").wholeReturn(p.returnId)
     storeAdjustments(p, peek)
     const planned = plan(p, true)
     const out = planned.result

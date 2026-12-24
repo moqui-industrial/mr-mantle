@@ -106,12 +106,15 @@ function requireOrganization(organizationPartyId) {
 // missing return, a supplier return and another organization's are refused alike (RECORD_UNAVAILABLE).
 function customerReturn(returnId, lock = false) {
     const unavailable = () => denied("RECORD_UNAVAILABLE", "Return " + (returnId || "") + " is not available")
-    const header = blank(returnId) ? null : lock ? find(HEADER, {returnId}).forUpdate(true).one() : one(HEADER, {returnId})
+    const header = blank(returnId) ? null : one(HEADER, {returnId})
     if (!header?.organizationPartyId || header.organizationPartyId !== header.vendorPartyId) unavailable()
     if (supportClaim()) {
         if (!claimedFor(header.vendorPartyId, header.customerPartyId)) unavailable()
     } else if (!facilityScope.owns(facilityScope.scope(), header.vendorPartyId)) unavailable()
-    return header
+    if (!lock) return header
+    // its shipments and order lines before the return, which is read again under the lock (OrderLocks.js)
+    ec.resource.script("component://mr-mantle/service/mantle/order/OrderLocks.js").wholeReturn(header.returnId)
+    return find(HEADER, {returnId: header.returnId}).forUpdate(true).one()
 }
 // A sales order of one of the user's organizations to a customer that is not internal.
 function salesOrder(orderId, orderPartSeqId) {
@@ -699,6 +702,9 @@ function evaluate(p) {
 // product and a reason, and then a manager's exception before authorization.
 function saveItem(p, nested = false) {
     if (!nested) requirePermission(...enterPermissions)
+    // the order line before the return (OrderLocks.js)
+    const line = blank(p.returnItemSeqId) ? p : one(ITEM, {returnId: p.returnId, returnItemSeqId: p.returnItemSeqId})
+    if (line) ec.resource.script("component://mr-mantle/service/mantle/order/OrderLocks.js").returnedLines([line])
     const header = customerReturn(p.returnId, true)
     if (!openStatuses.includes(header.statusId))
         denied(
