@@ -787,7 +787,7 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <service-call name="store#mantle.work.effort.WorkEffort" in-map="context" out-map="context"/>
             <!-- A newly recorded shift can predate entry. Its client must already be in effect at that start. -->
-            <entity-find entity-name="mantle.work.effort.WorkEffortParty" list="clients" limit="1">
+            <entity-find entity-name="mantle.work.effort.WorkEffortParty" list="clients" limit="1" disable-authz="true">
                 <econdition field-name="workEffortId"/><econdition field-name="roleTypeId" value="Customer"/>
             </entity-find>
             <if condition="clients.length"><then>
@@ -1158,7 +1158,8 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <set field="workAccess" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js')"/>
             <if condition="!workAccess.requireMoney() || !workAccess.requireProject(rootWorkEffortId, 'manage')"><return/></if>
-            <entity-find entity-name="mantle.work.time.TimeEntryAndWorkEffort" list="timeEntryList">
+            <!-- all of the project's, past the user's filters: its manager has answered for it -->
+            <entity-find entity-name="mantle.work.time.TimeEntryAndWorkEffort" list="timeEntryList" disable-authz="true">
                 <econdition field-name="rootWorkEffortId"/>
                 <econdition field-name="invoiceId" from="null"/>
                 <econdition field-name="vendorInvoiceId" from="null"/>
@@ -1456,12 +1457,13 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions>
             <if condition="workEffortId">
-                <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="taskWorkEffort">
+                <!-- the work and its project past the user's filters: they only choose among the rates, and a rate missed is another amount -->
+                <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="taskWorkEffort" disable-authz="true">
                     <field-map field-name="workEffortId"/></entity-find-one>
             </if>
             <!-- the organization whose rates of no project apply (SEC-BOS-101): the project's owner, else the work effort's, else the employer -->
             <if condition="taskWorkEffort?.rootWorkEffortId &amp;&amp; taskWorkEffort.rootWorkEffortId != taskWorkEffort.workEffortId">
-                <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="rootWorkEffort">
+                <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="rootWorkEffort" disable-authz="true">
                     <field-map field-name="workEffortId" from="taskWorkEffort.rootWorkEffortId"/></entity-find-one>
             </if>
             <script><![CDATA[

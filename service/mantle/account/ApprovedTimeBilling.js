@@ -48,7 +48,13 @@ function entries(p, projectIdList) {
             )
         )
     if (p.workerPartyId) query = query.condition("partyId", p.workerPartyId)
-    return query
+    // time that names another vendor is not this organization's to bill (create#TimeEntryInvoiceItems)
+    return query.condition(
+        cf.makeCondition(
+            [cf.makeCondition("vendorPartyId", "equals", p.organizationPartyId), cf.makeCondition("vendorPartyId", "is-null", null)],
+            "or"
+        )
+    )
 }
 function approved(p, ids) {
     const list = Array.from(entries(p, ids).orderBy("fromDate,timeEntryId").limit(10001).list())

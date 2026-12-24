@@ -592,11 +592,13 @@ along with this software (see the LICENSE.md file). If not, see
                 }
             }
             let found = false
+            // the one it is in now, found by the user or not, or it would be in two
+            const workRows = ec.resource.script('component://mr-mantle/service/mantle/work/WorkRows.js')
             for (const assoc of ec.entity.find('mantle.work.effort.WorkEffortAssoc').condition('toWorkEffortId', workEffortId)
-                    .condition('workEffortAssocTypeEnumId', assocTypeEnumId).conditionDate('fromDate', 'thruDate', null).list()) {
+                    .condition('workEffortAssocTypeEnumId', assocTypeEnumId).conditionDate('fromDate', 'thruDate', null).disableAuthz().list()) {
                 if (planWorkEffortId && assoc.workEffortId === planWorkEffortId) { found = true; continue }
                 assoc.set('thruDate', ec.user.nowTimestamp)
-                assoc.update()
+                workRows.save(assoc)
             }
             if (!planWorkEffortId || found) return
             ec.service.sync().name('create#mantle.work.effort.WorkEffortAssoc').parameters({workEffortId: planWorkEffortId,
@@ -646,7 +648,7 @@ along with this software (see the LICENSE.md file). If not, see
             }
             ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', workEffortId).forNoKeyUpdate(true).one()
             const current = Array.from(ec.entity.find('mantle.work.effort.WorkEffortAssoc').condition('toWorkEffortId', workEffortId)
-                    .condition('workEffortAssocTypeEnumId', 'WeatSprint').conditionDate('fromDate', 'thruDate', null).list()).map((assoc) => assoc.workEffortId)
+                    .condition('workEffortAssocTypeEnumId', 'WeatSprint').conditionDate('fromDate', 'thruDate', null).disableAuthz().list()).map((assoc) => assoc.workEffortId)
             oldSprintWorkEffortId = current[0] || null
             if ((sprintWorkEffortId || null) === oldSprintWorkEffortId && current.length <= 1) return
             ec.service.sync().name('mantle.work.TaskServices.set#TaskPlanItem').parameters({workEffortId: workEffortId, assocTypeEnumId: 'WeatSprint',
@@ -1756,7 +1758,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="update" noun="TaskFromTime" authenticate="anonymous-all">
         <in-parameters><parameter name="workEffortId" required="true"/></in-parameters>
         <actions>
-            <entity-find entity-name="mantle.work.time.TimeEntryAndRates" list="tearList">
+            <!-- all of the task's time, past the user's filters: the totals below are stored -->
+            <entity-find entity-name="mantle.work.time.TimeEntryAndRates" list="tearList" disable-authz="true">
                 <econdition field-name="workEffortId"/></entity-find>
             <set field="actualWorkTime" from="toDecimal(0)"/>
             <set field="actualClientCost" from="toDecimal(0)"/>

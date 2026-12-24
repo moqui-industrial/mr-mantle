@@ -1869,8 +1869,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="workerPartyId"><description>If specified only include time entries and expenses from this Party.</description></parameter>
 
             <parameter name="entryGrouping" default-value="entry"><description>Can be per 'entry', per 'worker', or 'all'</description></parameter>
-            <parameter name="timeEntryIdList" type="List"><description>If specified only these time entries (and still only those
-                the other parameters select); an empty list selects none.</description></parameter>
+            <parameter name="timeEntryIdList" type="List"><description>If specified only these time entries, one that cannot be
+                billed refused with its reason (TIME_NOT_BILLED); an empty list selects none.</description></parameter>
             <parameter name="approvedOnly" type="Boolean" default="false"><description>Only time entries on an approved timesheet
                 (TmshApproved).</description></parameter>
             <parameter name="billableOnly" type="Boolean" default="false"><description>Leave out the time entries of rate type No
@@ -1889,13 +1889,16 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="createItemPerWorker" from="entryGrouping == 'worker'"/>
 
 
-            <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="workEffort"/>
-            <entity-find entity-name="mantle.work.effort.WorkEffortParty" list="billToList">
+            <!-- the project, its parties, its workers' employment, the billing currency and its expenses are read past the user's
+                filters: requireBilling answers for the project and the organization that bills it before anything is made, and a
+                project's biller may not be on it -->
+            <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="workEffort" disable-authz="true"/>
+            <entity-find entity-name="mantle.work.effort.WorkEffortParty" list="billToList" disable-authz="true">
                 <date-filter/><econdition field-name="workEffortId"/>
                 <econdition field-name="roleTypeId" operator="in" value="Customer,CustomerBillTo"/>
             </entity-find>
             <set field="billToWep" from="billToList?.length ? billToList[0] : null"/>
-            <entity-find entity-name="mantle.work.effort.WorkEffortParty" list="billFromList">
+            <entity-find entity-name="mantle.work.effort.WorkEffortParty" list="billFromList" disable-authz="true">
                 <date-filter/><econdition field-name="workEffortId"/>
                 <econdition field-name="roleTypeId" operator="in" value="Vendor,VendorBillFrom"/>
             </entity-find>
@@ -1905,10 +1908,10 @@ along with this software (see the LICENSE.md file). If not, see
                 organizationPartyId:vendorPartyId, workerPartyId, ratePurposeEnumId, invoiceId})</script>
 
             <if condition="workerPartyId">
-                <entity-find-one entity-name="mantle.party.PartyDetail" value-field="workerParty">
+                <entity-find-one entity-name="mantle.party.PartyDetail" value-field="workerParty" disable-authz="true">
                     <field-map field-name="partyId" from="workerPartyId"/></entity-find-one>
                 <!-- is worker an employee? -->
-                <entity-find entity-name="mantle.party.PartyRelationship" list="employeeRelationshipList">
+                <entity-find entity-name="mantle.party.PartyRelationship" list="employeeRelationshipList" disable-authz="true">
                     <date-filter/>
                     <econdition field-name="fromPartyId" from="workerPartyId"/>
                     <econdition field-name="toPartyId" from="vendorPartyId"/>
@@ -1931,7 +1934,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- create Invoice associated with WorkEffort, use WorkEffortParty to find from/to parties -->
             <if condition="!invoiceId">
                 <if condition="!currencyUomId">
-                    <entity-find-one entity-name="mantle.ledger.config.PartyAcctgPreference" value-field="partyAcctgPreference">
+                    <entity-find-one entity-name="mantle.ledger.config.PartyAcctgPreference" value-field="partyAcctgPreference" disable-authz="true">
                         <field-map field-name="organizationPartyId" from="ratePurposeEnumId == 'RaprClient' ? billToWep?.partyId : vendorPartyId"/>
                     </entity-find-one>
                     <set field="currencyUomId" from="partyAcctgPreference?.baseCurrencyUomId || 'USD'"/>
@@ -1967,7 +1970,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- add items for all expense invoice items for project that are not yet billed through -->
             <if condition="ratePurposeEnumId == 'RaprClient' &amp;&amp; includeExpenses">
-                <entity-find entity-name="mantle.account.invoice.WorkEffortInvoiceBook" list="weidList">
+                <entity-find entity-name="mantle.account.invoice.WorkEffortInvoiceBook" list="weidList" disable-authz="true">
                     <econdition field-name="workEffortId" ignore-if-empty="true"/>
                     <econdition field-name="organizationPartyId" from="billFromWep.partyId"/>
                     <econdition field-name="direction" value="payable"/>
@@ -2105,10 +2108,11 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <script>ec.resource.script('component://mr-mantle/service/mantle/account/TimeBillingAccess.js').requireBilling({workEffortId,
                 organizationPartyId:vendorPartyId, workerPartyId, ratePurposeEnumId:'RaprVendor', invoiceId})</script>
-            <entity-find-one entity-name="mantle.party.PartyDetail" value-field="workerParty">
+            <!-- the invoice's kind and currency: past the user's filters after requireBilling -->
+            <entity-find-one entity-name="mantle.party.PartyDetail" value-field="workerParty" disable-authz="true">
                 <field-map field-name="partyId" from="workerPartyId"/></entity-find-one>
             <!-- is worker an employee? -->
-            <entity-find entity-name="mantle.party.PartyRelationship" list="employeeRelationshipList">
+            <entity-find entity-name="mantle.party.PartyRelationship" list="employeeRelationshipList" disable-authz="true">
                 <date-filter/>
                 <econdition field-name="fromPartyId" from="workerPartyId"/>
                 <econdition field-name="toPartyId" from="vendorPartyId"/>
@@ -2125,7 +2129,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- create Invoice associated with WorkEffort, use WorkEffortParty to find from/to parties -->
             <if condition="!invoiceId">
                 <if condition="!currencyUomId">
-                    <entity-find-one entity-name="mantle.ledger.config.PartyAcctgPreference" value-field="partyAcctgPreference">
+                    <entity-find-one entity-name="mantle.ledger.config.PartyAcctgPreference" value-field="partyAcctgPreference" disable-authz="true">
                         <field-map field-name="organizationPartyId" from="vendorPartyId"/></entity-find-one>
                     <set field="currencyUomId" from="partyAcctgPreference?.baseCurrencyUomId || 'USD'"/>
                 </if>
@@ -2152,7 +2156,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="create" noun="TimeEntryInvoiceItems">
         <description>The lines of time entries on an invoice. A person's call needs a draft invoice the user may change
             (InvoiceWorkflowLib.writeInvoice), whose organization's time alone is billed, and, when a project is given, one the user
-            sees or one of an organization they bill for.</description>
+            sees or one of an organization they bill for. That answered, the project's time is billed whether or not the user finds
+            each item and entry; time with no vendor of its own or its project's is billed only where they find it.</description>
         <in-parameters>
             <parameter name="invoiceId" required="true"/>
             <parameter name="workEffortId"><description>If specified filter TimeEntry query by the specified WorkEffort and all WorkEfforts matching on rootWorkEffortId (for projects, etc) or parentWorkEffortId</description></parameter>
@@ -2173,8 +2178,9 @@ along with this software (see the LICENSE.md file). If not, see
                 timeEntryIdList and left out when found.</description></parameter>
             <parameter name="workerPartyId"><description>If specified only include time entries from this Party (matches TimeEntry.partyId)</description></parameter>
             <parameter name="vendorPartyId"><description>Matches TimeEntry.vendorPartyId, a Project Vendor or Employer</description></parameter>
-            <parameter name="timeEntryIdList" type="List"><description>If specified only these time entries (and still only those
-                the other parameters select); an empty list selects none.</description></parameter>
+            <parameter name="timeEntryIdList" type="List"><description>If specified only these time entries: one the
+                other parameters leave out, one on an invoice already and, in a line for several entries, one with no rate is refused
+                with its reason (TIME_NOT_BILLED). An empty list selects none.</description></parameter>
             <parameter name="approvedOnly" type="Boolean" default="false"><description>Only time entries on an approved timesheet
                 (TmshApproved).</description></parameter>
             <parameter name="billableOnly" type="Boolean" default="false"><description>Leave out the time entries of rate type No
@@ -2186,13 +2192,15 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <set field="billingAccess" value="component://mr-mantle/service/mantle/account/TimeBillingAccess.js"/>
             <set field="vendorPartyId" from="ec.resource.script(billingAccess).requireEntryBilling({invoiceId, workEffortId, vendorPartyId, ratePurposeEnumId})"/>
-            <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="workEffort"/>
+            <!-- past the user's filters from here: requireEntryBilling has answered for the invoice and the project, and billedBy
+                for time that has no vendor -->
+            <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="workEffort" disable-authz="true"/>
             <entity-find-one entity-name="mantle.party.PartyDetail" value-field="workerParty">
                 <field-map field-name="partyId" from="workerPartyId"/></entity-find-one>
 
             <if condition="workEffortId">
                 <set field="workEffortIdSet" from="[workEffortId]"/>
-                <entity-find entity-name="mantle.work.effort.WorkEffort" list="descendantWorkEffortList">
+                <entity-find entity-name="mantle.work.effort.WorkEffort" list="descendantWorkEffortList" disable-authz="true">
                     <econditions combine="or">
                         <econdition field-name="rootWorkEffortId" from="workEffortId"/>
                         <econdition field-name="parentWorkEffortId" from="workEffortId"/>
@@ -2214,7 +2222,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="invoiceItemCreatedCount" from="0" type="Long"/>
             <if condition="timeEntryIdsGiven &amp;&amp; !timeEntryIdList.length"><return/></if>
             <!-- locked for update, so two invoices made at once never bill the same entry -->
-            <entity-find entity-name="mantle.work.time.TimeEntry" list="timeEntryList" for-update="true">
+            <entity-find entity-name="mantle.work.time.TimeEntry" list="timeEntryList" for-update="true" disable-authz="true">
                 <econdition-object field="timeEntryInvoiceCondition"/>
                 <econdition field-name="workEffortId" operator="in" from="workEffortIdSet" ignore-if-empty="true"/>
                 <econdition field-name="timesheetId" ignore-if-empty="true"/>
@@ -2229,8 +2237,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="vendorPartyId" ignore-if-empty="true" or-null="true"/>
                 <order-by field-name="fromDate"/>
             </entity-find>
-            <if condition="vendorPartyId &amp;&amp; !workEffortId">
-                <set field="timeEntryList" from="ec.resource.script(billingAccess).billedBy(timeEntryList, vendorPartyId)"/></if>
+            <set field="timeEntryList" from="ec.resource.script(billingAccess).billedBy(timeEntryList, vendorPartyId)"/>
             <!-- approvedOnly: the entries whose timesheet is approved, whoever's week it is (a contractor's has no organization) -->
             <if condition="approvedOnly">
                 <set field="candidateSheetIds" from="Array.from(new Set(Array.from(timeEntryList).map((te) => te.timesheetId).filter((id) => id)))"/>
@@ -2279,6 +2286,11 @@ along with this software (see the LICENSE.md file). If not, see
                 </if>
             </if>
 
+            <!-- what is named is billed or refused with its reason -->
+            <if condition="timeEntryIdsGiven">
+                <script>ec.resource.script(billingAccess).requireNamed(timeEntryIdList, timeEntryList, {vendorPartyId, workEffortIdSet,
+                    workerPartyId, timesheetId, thruDate, ratePurposeEnumId, approvedOnly, billableOnly})</script></if>
+
             <if condition="createSingleItem"><then>
                 <set field="amountTotal" from="toDecimal(0)"/>
                 <set field="ratedTimeEntryList" from="[]"/>
@@ -2290,6 +2302,8 @@ along with this software (see the LICENSE.md file). If not, see
                         <script>ratedTimeEntryList.push(timeEntry)</script>
                     </if>
                 </iterate>
+                <if condition="timeEntryIdsGiven">
+                    <script>ec.resource.script(billingAccess).requireAmount(timeEntryList, ratedTimeEntryList, amountTotal)</script></if>
                 <if condition="!amountTotal.isZero()">
                     <set field="description" value="Time entries for task ${ec.resource.expand('WorkEffortNameTemplate','',workEffort)}"/>
                     <service-call name="create#mantle.account.invoice.InvoiceItem" out-map="iiOut"
@@ -2297,7 +2311,7 @@ along with this software (see the LICENSE.md file). If not, see
                                 amount:amountTotal, quantity:1, description:description}"/>
                     <set field="invoiceItemCreatedCount" from="invoiceItemCreatedCount + 1"/>
 
-                    <!-- Link rated contributors, including explicit zero rates; unresolved piece rates remain unbilled. -->
+                    <!-- Link rated contributors, including explicit zero rates; unresolved piece rates found, not named, remain unbilled. -->
                     <iterate list="ratedTimeEntryList" entry="timeEntry">
                         <if condition="ratePurposeEnumId == 'RaprVendor'"><then>
                             <set field="timeEntry.vendorInvoiceId" from="invoiceId"/>
@@ -2306,7 +2320,7 @@ along with this software (see the LICENSE.md file). If not, see
                             <set field="timeEntry.invoiceId" from="invoiceId"/>
                             <set field="timeEntry.invoiceItemSeqId" from="iiOut.invoiceItemSeqId"/>
                         </else></if>
-                        <entity-update value-field="timeEntry"/>
+                        <entity-update value-field="timeEntry" disable-authz="true"/>
                     </iterate>
                 </if>
             </then><else-if condition="createItemPerWorker">
@@ -2324,8 +2338,10 @@ along with this software (see the LICENSE.md file). If not, see
                             <script>ratedTimeEntryList.push(timeEntry)</script>
                         </if>
                     </iterate>
+                    <if condition="timeEntryIdsGiven">
+                        <script>ec.resource.script(billingAccess).requireAmount(curWorkerEntryList, ratedTimeEntryList, amountTotal)</script></if>
                     <if condition="!amountTotal.isZero()">
-                        <entity-find-one entity-name="mantle.party.PartyDetail" value-field="curWorkerDetail">
+                        <entity-find-one entity-name="mantle.party.PartyDetail" value-field="curWorkerDetail" disable-authz="true">
                             <field-map field-name="partyId" from="curWorkerId"/></entity-find-one>
                         <set field="description" value="Time entries for task ${ec.resource.expand('WorkEffortNameTemplate','',workEffort)} and worker ${ec.resource.expand('PartyNameTemplate','',curWorkerDetail)}"/>
                         <service-call name="create#mantle.account.invoice.InvoiceItem" out-map="iiOut"
@@ -2341,7 +2357,7 @@ along with this software (see the LICENSE.md file). If not, see
                                 <set field="timeEntry.invoiceId" from="invoiceId"/>
                                 <set field="timeEntry.invoiceItemSeqId" from="iiOut.invoiceItemSeqId"/>
                             </else></if>
-                            <entity-update value-field="timeEntry"/>
+                            <entity-update value-field="timeEntry" disable-authz="true"/>
                         </iterate>
                     </if>
                 </iterate>
@@ -2364,7 +2380,7 @@ along with this software (see the LICENSE.md file). If not, see
                         <set field="timeEntry.invoiceId" from="invoiceId"/>
                         <set field="timeEntry.invoiceItemSeqId" from="iiOut.invoiceItemSeqId"/>
                     </else></if>
-                    <entity-update value-field="timeEntry"/>
+                    <entity-update value-field="timeEntry" disable-authz="true"/>
                 </iterate>
             </else></if>
         </actions>
@@ -2445,6 +2461,8 @@ along with this software (see the LICENSE.md file). If not, see
 
             <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="originalInvoice">
                 <field-map field-name="invoiceId" from="originalInvoiceId"/></entity-find-one>
+            <!-- the caller marks it billed through: not one the user does not find, whose items are not copied then -->
+            <if condition="originalInvoice == null"><return error="true" message="Invoice ${originalInvoiceId} is not available"/></if>
             <!-- in item order, so the new items are numbered as the originals are (unordered, Postgres returns them in
                 row-storage order: F429) -->
             <entity-find entity-name="mantle.account.invoice.InvoiceItem" list="originalInvoiceItemList">

@@ -385,8 +385,8 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="thruTimestamp" from="ec.l10n.parseTimestamp(textOf(dateOf(timePeriod.thruDate)) + ' 23:59:59.999', 'yyyy-MM-dd HH:mm:ss.SSS')"/>
 
             <if condition="timePeriodType?.periodPurposeEnumId == 'Payroll'">
-                <!-- Check if there are existing Time Entries. If there are, refuse to delete the Time Period. -->
-                <entity-find entity-name="mantle.work.time.TimeEntry" list="timeEntryList" limit="1">
+                <!-- Check if there are existing Time Entries, found by the user or not. If there are, refuse to delete the Time Period. -->
+                <entity-find entity-name="mantle.work.time.TimeEntry" list="timeEntryList" limit="1" disable-authz="true">
                     <econdition field-name="clientPartyId" from="timePeriod.partyId"/>
                     <!--<econdition field-name="workEffortId" operator="is-not-null"/>-->
                     <econdition field-name="fromDate" operator="greater-equals" from="fromTimestamp"/>

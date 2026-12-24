@@ -674,6 +674,10 @@ What some people notice:
 - Labels with no owner, work statuses and status flows, which all organizations use, are made, changed and removed (labels, and in BOSS
   Projects' settings) only by a Projects administrator limited to no organization, or by one whose organizations are all there are.
   Others make a label of their own organization: `create#Label` without `ownerPartyId`, or a project's, is refused to them.
+- `create#ProjectInvoiceItems`, `create#WorkerInvoiceItems` and `create#TimeEntryInvoiceItems` bill all of the time asked for,
+  whether or not the user finds each item. A time entry named in `timeEntryIdList` that cannot be billed (on an invoice already, not
+  approved, of another vendor, with no rate in a line of several) is refused with its reason (`TIME_NOT_BILLED`); before, it was left
+  out.
 - `delete#WorkEffort` has no `deleteTimeEntries` any more: work with time on it stays until each entry is deleted.
 - `set#TaskDates` and `complete#Sprint` name the items the user sees and count the others (`otherMovedCount`, `otherFailedCount`,
   `otherCarriedCount`).

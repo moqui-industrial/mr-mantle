@@ -1721,7 +1721,7 @@ along with this software (see the LICENSE.md file). If not, see
             const name = String(workEffortName || '').trim()
             if (!name) { ec.message.addError(ec.l10n.localize(workEffortTypeEnumId === 'WetRelease' ? 'A release needs its version' : 'A plan item needs a name')); return }
             if (workEffortTypeEnumId === 'WetRelease' && ec.entity.find('mantle.work.effort.WorkEffort').condition('rootWorkEffortId', rootWorkEffortId)
-                    .condition('workEffortTypeEnumId', 'WetRelease').condition('workEffortName', name).count() > 0) {
+                    .condition('workEffortTypeEnumId', 'WetRelease').condition('workEffortName', name).disableAuthz().count() > 0) {
                 ec.message.addError(ec.resource.expand('The project has a release ${name} already', '', {name})); return
             }
             const millis = (value) => value == null || value === '' ? null : (/^-?\d+$/.test(String(value)) ? Number(String(value)) : Date.parse(String(value)))
@@ -1831,7 +1831,7 @@ along with this software (see the LICENSE.md file). If not, see
                 if (!name) { ec.message.addError(ec.l10n.localize(plan.workEffortTypeEnumId === 'WetRelease' ? 'A release needs its version' : 'A plan item needs a name')); return }
                 if (plan.workEffortTypeEnumId === 'WetRelease' && name !== plan.workEffortName && ec.entity.find('mantle.work.effort.WorkEffort')
                         .condition('rootWorkEffortId', plan.rootWorkEffortId).condition('workEffortTypeEnumId', 'WetRelease').condition('workEffortName', name)
-                        .condition('workEffortId', 'not-equals', workEffortId).count() > 0) {
+                        .condition('workEffortId', 'not-equals', workEffortId).disableAuthz().count() > 0) {
                     ec.message.addError(ec.resource.expand('The project has a release ${name} already', '', {name})); return
                 }
                 fields.workEffortName = name
@@ -2635,7 +2635,7 @@ along with this software (see the LICENSE.md file). If not, see
             const settings = ec.service.sync().name('mantle.work.ProjectServices.get#ProjectSettings').parameters({workEffortId: sprint.rootWorkEffortId}).call()?.settings || {}
             if (settings.WstSeveralSprints !== 'Y') {
                 const active = Array.from(ec.entity.find('mantle.work.effort.WorkEffort').condition('rootWorkEffortId', sprint.rootWorkEffortId)
-                        .condition('workEffortTypeEnumId', 'WetSprint').condition('statusId', 'WeInProgress').condition('workEffortId', 'not-equals', workEffortId).list())
+                        .condition('workEffortTypeEnumId', 'WetSprint').condition('statusId', 'WeInProgress').condition('workEffortId', 'not-equals', workEffortId).disableAuthz().list())
                 if (active.length) {
                     ec.message.addError(ec.resource.expand('${names} is in progress: complete it first, or let the project run several sprints at once', '',
                         {names: active.map((row) => row.workEffortName || row.workEffortId).join(', ')}))
@@ -3311,7 +3311,7 @@ along with this software (see the LICENSE.md file). If not, see
                 const entries = Array.from(ec.entity.find('mantle.work.time.TimeEntryAndWorkEffort').condition(cf.makeCondition(conds, 'and'))
                         .selectField('timeEntryId').selectField('partyId').selectField('workEffortId').selectField('workEffortName').selectField('workEffortTypeEnumId')
                         .selectField('rootWorkEffortId').selectField('fromDate').selectField('thruDate').selectField('hours').selectField('clientHourRate')
-                        .selectField('rateAmountId').selectField('timesheetId').selectField('comments')
+                        .selectField('rateAmountId').selectField('timesheetId').selectField('comments').selectField('vendorPartyId')
                         .orderBy('fromDate').orderBy('timeEntryId').limit(50000).list())
                 // the projects of the entries
                 const byProject = {}
@@ -3395,7 +3395,8 @@ along with this software (see the LICENSE.md file). If not, see
                         if (rateAmount?.rateCurrencyUomId && !row.currencyUomId) row.currencyUomId = rateAmount.rateCurrencyUomId
                         const amount = rate == null ? null : hours.multiply(rate).setScale(2, 'HALF_UP')
                         const status = entry.timesheetId ? (sheetStatus[entry.timesheetId] || 'TmshInProcess') : 'TmshInProcess'
-                        const ready = status === 'TmshApproved'
+                        // time that names another vendor is not the project's to invoice (create#TimeEntryInvoiceItems)
+                        const ready = status === 'TmshApproved' && (!entry.vendorPartyId || !parties.vendor || entry.vendorPartyId === parties.vendor)
                         row.entryCount++
                         row.hours = row.hours.add(hours)
                         if (amount != null) row.amount = row.amount.add(amount); else row.missingRateCount++
@@ -3403,7 +3404,7 @@ along with this software (see the LICENSE.md file). If not, see
                             row.readyCount++
                             row.readyHours = row.readyHours.add(hours)
                             if (amount != null) row.readyAmount = row.readyAmount.add(amount); else row.readyMissingRateCount++
-                        } else if (status === 'TmshCompleted') row.waitingHours = row.waitingHours.add(hours)
+                        } else if (status === 'TmshCompleted' || status === 'TmshApproved') row.waitingHours = row.waitingHours.add(hours)
                         else row.openHours = row.openHours.add(hours)
                         const from = entry.fromDate == null ? null : Number(String(entry.fromDate))
                         if (from != null && (row.firstDate == null || from < row.firstDate)) row.firstDate = from

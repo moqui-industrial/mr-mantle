@@ -7,6 +7,7 @@ const lib = ec.resource.script("component://mr-mantle/service/mantle/account/Inv
 const {personCall} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {find, one, call, denied, access} = lib
 const WORK = "mantle.work.effort.WorkEffort"
+const TIME = "mantle.work.time.TimeEntry"
 const VENDORS = ["Vendor", "VendorBillFrom"]
 const CUSTOMERS = ["Customer", "CustomerBillTo"]
 const partiesOf = (workEffortId, roles) =>
@@ -110,14 +111,67 @@ function requireEntryBilling(p) {
     }
     return organizationPartyId
 }
-// The entries an organization bills among those found for no one project: an entry that names no vendor is its project's
+// The entries an organization bills among those found for no one project: its own, and one that names no vendor when its project's
+// vendor is the organization. An entry that neither names nor has a vendor is billed only by one who finds it under their filters.
 function billedBy(entries, organizationPartyId) {
+    const projects = {}
     const vendors = {}
-    return Array.from(entries).filter(entry => {
-        if (entry.vendorPartyId || !entry.workEffortId) return true
-        const projectId = projectIdOf(one(WORK, {workEffortId: entry.workEffortId})) || entry.workEffortId
-        const list = (vendors[projectId] = vendors[projectId] || partiesOf(projectId, VENDORS))
-        return !list.length || list.includes(organizationPartyId)
-    })
+    const unnamed = []
+    const billed = new Set()
+    for (const entry of Array.from(entries)) {
+        if (organizationPartyId && entry.vendorPartyId) {
+            billed.add(entry.timeEntryId)
+            continue
+        }
+        const {workEffortId} = entry
+        if (workEffortId && !projects[workEffortId]) projects[workEffortId] = projectIdOf(one(WORK, {workEffortId})) || workEffortId
+        const projectId = organizationPartyId && workEffortId ? projects[workEffortId] : null
+        const list = projectId ? (vendors[projectId] = vendors[projectId] || partiesOf(projectId, VENDORS)) : []
+        if (!list.length) unnamed.push(entry.timeEntryId)
+        else if (list.includes(organizationPartyId)) billed.add(entry.timeEntryId)
+    }
+    for (let index = 0; index < unnamed.length; index += 1000)
+        for (const entry of ec.entity
+            .find(TIME)
+            .condition("timeEntryId", "in", unnamed.slice(index, index + 1000))
+            .selectField("timeEntryId")
+            .list())
+            billed.add(entry.timeEntryId)
+    return Array.from(entries).filter(entry => billed.has(entry.timeEntryId))
 }
-;({requireBilling, requireEntryBilling, billedBy, billedProjectIds})
+const refuseTime = (ids, reason) =>
+    denied("TIME_NOT_BILLED", "Time entry " + ids.slice(0, 5).join(", ") + (ids.length > 5 ? " and others" : "") + " " + reason)
+// Why an entry that was named is not among those to bill (the parameters of create#TimeEntryInvoiceItems). One outside what is
+// billed is not told from one that is not there.
+function whyLeftOut(entry, p) {
+    const forWorker = p.ratePurposeEnumId === "RaprVendor"
+    if (
+        !entry ||
+        (p.workEffortIdSet && !Array.from(p.workEffortIdSet).includes(entry.workEffortId)) ||
+        (p.vendorPartyId && entry.vendorPartyId && entry.vendorPartyId !== p.vendorPartyId) ||
+        (p.workerPartyId && entry.partyId !== p.workerPartyId) ||
+        (p.timesheetId && entry.timesheetId !== p.timesheetId) ||
+        !billedBy([entry], p.vendorPartyId).length
+    )
+        return "is not available to bill here"
+    if (forWorker ? entry.vendorInvoiceId : entry.invoiceId) return "is on an invoice already"
+    if (p.billableOnly && entry.rateTypeEnumId === "RatpNoCharge") return "is not charged"
+    if (p.approvedOnly && one("mantle.work.time.Timesheet", {timesheetId: entry.timesheetId})?.statusId !== "TmshApproved")
+        return "is not on an approved timesheet"
+    return "ends after the billing date"
+}
+function requireNamed(timeEntryIds, entries, p) {
+    const taken = new Set(Array.from(entries, entry => entry.timeEntryId))
+    const reasons = {}
+    for (const id of new Set(Array.from(timeEntryIds)))
+        if (!taken.has(id)) (reasons[whyLeftOut(one(TIME, {timeEntryId: id}), p)] ||= []).push(id)
+    for (const [reason, ids] of Object.entries(reasons)) refuseTime(ids, reason)
+}
+// One line of several named entries: each has a rate, and they come to an amount
+function requireAmount(entries, rated, amount) {
+    const ids = new Set(Array.from(rated, entry => entry.timeEntryId))
+    const without = Array.from(entries, entry => entry.timeEntryId).filter(id => !ids.has(id))
+    if (without.length) refuseTime(without, "has no rate")
+    if (ids.size && amount.isZero()) refuseTime([...ids], "comes to no amount: bill it on a line of its own")
+}
+;({requireBilling, requireEntryBilling, billedBy, billedProjectIds, requireNamed, requireAmount})

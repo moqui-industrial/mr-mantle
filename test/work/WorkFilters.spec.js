@@ -263,3 +263,94 @@ feature("a member stores the work of their organization and its people", {
         after == 2
     }
 })
+
+// Another organization's project that A bills: a clerk of A, on none of it, finds neither the project nor its items.
+feature("a biller of the project's vendor bills all its approved time, and an order item waits for work the user does not find", {
+    when() {
+        ec.artifactExecution.disableAuthz()
+        try {
+            person("WFS_CLK", [orgA], "WFS_USER_GRANT", ["RECEIVABLE_VIEW", "RECEIVABLE_EDIT"])
+            work("WFB_P", "WetProject", {ownerPartyId: orgB, visibilityEnumId: "WevWorkGroup"}, [
+                [orgA, "Vendor"],
+                [orgB, "Customer"]
+            ])
+            const item = {rootWorkEffortId: "WFB_P", parentWorkEffortId: "WFB_P"}
+            work("WFB_P1", "WetTask", {...item, visibilityEnumId: "WevGeneral"})
+            work("WFB_P2", "WetTask", {...item, visibilityEnumId: "WevRestricted"})
+            make("mantle.work.time.Timesheet", {
+                timesheetId: "WFB_W",
+                partyId: "WFS_BOB",
+                statusId: "TmshApproved",
+                fromDate: "2026-11-09",
+                thruDate: "2026-11-15"
+            })
+            for (const [timeEntryId, workEffortId] of [["WFB_T1", "WFB_P1"], ["WFB_T2", "WFB_P2"]])
+                make("mantle.work.time.TimeEntry", {
+                    timeEntryId,
+                    timesheetId: "WFB_W",
+                    partyId: "WFS_BOB",
+                    workEffortId,
+                    hours: 2,
+                    fromDate: "2026-11-10 09:00:00",
+                    thruDate: "2026-11-10 11:00:00",
+                    clientHourRate: 50,
+                    rateTypeEnumId: "RatpStandard",
+                    hasModifiedRates: "Y"
+                })
+            make("mantle.product.Product", {productId: "WFB_SVC", productTypeEnumId: "PtService", productName: "Work filters service"})
+            make("mantle.order.OrderHeader", {orderId: "WFB_O", statusId: "OrderApproved", currencyUomId: "USD"})
+            make("mantle.order.OrderPart", {
+                orderId: "WFB_O",
+                orderPartSeqId: "01",
+                statusId: "OrderApproved",
+                vendorPartyId: orgA,
+                customerPartyId: orgB
+            })
+            make("mantle.order.OrderItem", {
+                orderId: "WFB_O",
+                orderItemSeqId: "01",
+                orderPartSeqId: "01",
+                productId: "WFB_SVC",
+                itemTypeEnumId: "ItemProduct",
+                quantity: 1,
+                unitAmount: 100
+            })
+            make("mantle.order.OrderItemWorkEffort", {
+                orderId: "WFB_O",
+                orderItemSeqId: "01",
+                workEffortId: "WFB_P2",
+                requiredWork: "Y"
+            })
+        } finally {
+            ec.artifactExecution.enableAuthz()
+        }
+        const fulfilled = () =>
+            call("mantle.order.OrderServices.isFulfilled#OrderItem", {orderId: "WFB_O", orderItemSeqId: "01"}).isFulfilled
+        const clerk = under("WFS_CLK", null, () => ({
+            finds: Array.from(ec.entity.find(WORK).condition("workEffortId", "like", "WFB_P%").orderBy("workEffortId").list()).map(
+                row => row.workEffortId
+            ),
+            billed: call("mantle.account.InvoiceServices.create#ProjectInvoiceItems", {
+                workEffortId: "WFB_P",
+                approvedOnly: true,
+                timeEntryIdList: ["WFB_T1", "WFB_T2"]
+            }),
+            open: fulfilled()
+        }))
+        ec.artifactExecution.disableAuthz()
+        const links = Array.from(
+            ec.entity.find("mantle.work.time.TimeEntry").condition("timesheetId", "WFB_W").list(),
+            row => row.invoiceId
+        )
+        call("update#" + WORK, {workEffortId: "WFB_P2", statusId: "WeComplete"})
+        ec.artifactExecution.enableAuthz()
+        return {...clerk, links, done: under("WFS_CLK", null, fulfilled)}
+    },
+    then({finds, billed, open, links, done}) {
+        finds == []
+        billed.invoiceItemCreatedCount == 2
+        links == [billed.invoiceId, billed.invoiceId]
+        open == false
+        done == true
+    }
+})
