@@ -8,7 +8,9 @@ before the change. A new database needs nothing.
 
 An organization may set an amount above which a single outgoing payment is delivered only once another person approved it (the owner's
 decision of December 2026): `AccountingPolicy.paymentApprovalAmount`, in its base currency, set with a reason beside the write-off
-tolerance (`store#OrganizationSwitches`; Marble's Accounting Preference, BOSS's Accounting Preferences) by who may change those. **It is
+tolerance (`store#OrganizationSwitches`; Marble's Accounting Preference, BOSS's Accounting Preferences) by who may change those.
+Raising or removing an amount that is set also needs `ACCOUNTING_SELF_APPROVAL` (`APPROVAL_AMOUNT_PERMISSION`), which `ADMIN` holds
+and no BOSS bundle does; a first or a lower amount does not. Several payments to one payee on a day are not added up in 0.1.0. **It is
 off until an amount is set**, so nothing changes with the upgrade; 0 asks it of every payment. The table check adds the field. The
 approval's kind is seed data and its notification topic and BOSS's grants are initial data, so before an amount is set on a database
 made before, load them with the server stopped:

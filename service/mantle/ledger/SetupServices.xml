@@ -79,7 +79,8 @@ along with this software (see the LICENSE.md file). If not, see
         <description>Save the organization's finance preferences from settings (the preference fields only), audit logged,
             making an error journal when it has none of its own; answers as get#Preferences. Refuses a user without
             finance administration, a stale revision, a flag that is not Y or N, turning self approval on without
-            ACCOUNTING_SELF_APPROVAL (SELF_APPROVAL_PERMISSION), reviewed gateway payments without
+            ACCOUNTING_SELF_APPROVAL (SELF_APPROVAL_PERMISSION), raising or removing the amount above which a payment needs a
+            second person without it (APPROVAL_AMOUNT_PERMISSION), reviewed gateway payments without
             settlement controls, a unit that is not a currency, a change of base currency, costing or fiscal year start
             once entries are posted, an invalid fiscal year start, an error journal of another organization or type, a
             document template that is not approved, an unknown sales tax gateway and an invoice sequence other than the standard
@@ -151,6 +152,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="policyValues.paymentApprovalAmount != null &amp;&amp; !(/^\d+(\.\d+)?$/.test(String(policyValues.paymentApprovalAmount).trim()))">
                 <return error="true" message="APPROVAL_AMOUNT_INVALID: The amount above which a payment needs approval is an amount, 0 or more"/>
             </if>
+            <script>organizationPolicies.requireApprovalAmount(scope.organizationPartyId, policyValues.paymentApprovalAmount)</script>
             <!-- an enforced or yearly sequence needs a counter of its own, not built: refused rather than kept and not applied
                 (ACC-UI-035); the prefix applies on the standard sequence (create#Invoice) -->
             <if condition="preferenceValues.invoiceSequenceEnumId &amp;&amp; preferenceValues.invoiceSequenceEnumId != 'InvSqStandard'">

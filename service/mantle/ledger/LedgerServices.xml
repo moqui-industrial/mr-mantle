@@ -68,9 +68,13 @@ along with this software (see the LICENSE.md file). If not, see
                 store#Preferences turns it on -->
             <if condition="!ec.user.hasPermission('ACCOUNTING_SELF_APPROVAL')">
                 <set field="partyAcctgPreference.allowAccountingSelfApproval" value="N"/></if>
+            <!-- the amount above which a payment needs a second person, as the organization inherited it until now -->
+            <set field="inheritedApprovalAmount" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/OrganizationPolicies.js')
+                    .accounting(organizationPartyId).paymentApprovalAmount"/>
             <service-call name="create#mantle.ledger.config.PartyAcctgPreference" in-map="Object.assign({}, partyAcctgPreference, {organizationPartyId:organizationPartyId, errorGlJournalId:errorGlJournalId})"/>
             <!-- the source's dated switches in effect (AccountingPolicy, DocumentPolicy: R42) as the organization's first, with the
-                posting guard as asked -->
+                posting guard as asked, and an inherited payment approval amount kept where the source's is higher or none, unless who
+                makes it may raise one -->
             <script><![CDATA[
                 const organizationPolicies = ec.resource.script('component://mr-mantle/service/mantle/ledger/OrganizationPolicies.js')
                 for (const [kind, policyKind] of Object.entries(organizationPolicies.kinds)) {
@@ -78,6 +82,9 @@ along with this software (see the LICENSE.md file). If not, see
                     const values = {}
                     if (sourcePolicy) for (const field of [...policyKind.flags, ...policyKind.values]) values[field] = sourcePolicy[field] ?? null
                     if (kind === 'accounting' && postingGuardEnabled) values.postingGuardEnabled = postingGuardEnabled
+                    if (kind === 'accounting' && !organizationPolicies.mayRaise()
+                            && organizationPolicies.raises(inheritedApprovalAmount, values.paymentApprovalAmount))
+                        values.paymentApprovalAmount = inheritedApprovalAmount
                     if (Object.keys(values).length) organizationPolicies.store(kind, organizationPartyId, values, 'Accounting setup')
                 }
             ]]></script>
@@ -213,7 +220,8 @@ along with this software (see the LICENSE.md file). If not, see
             storeSwitches): the accounting ones on AccountingPolicy, the documents' on DocumentPolicy, the order confirmation at
             placement, the sales invoice finalized at ship and the commercial revision on SalesPolicy, and the kit cost on its
             organization operation policy (R42). For Mantle's own writers (an accounting setup, a data load, a demo, a spec):
-            it checks no permission and no value; people's saves are SetupServices.store#Preferences, store#SalesPolicy and
+            it checks no value, and no permission but that of who raises or removes the payment approval amount
+            (APPROVAL_AMOUNT_PERMISSION); people's saves are SetupServices.store#Preferences, store#SalesPolicy and
             store#OperationPolicy.</description>
         <in-parameters>
             <parameter name="organizationPartyId" required="true"/>
