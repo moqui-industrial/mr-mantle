@@ -7,7 +7,7 @@ const S = "mantle.account.OrganizationSettlementServices.",
     ledger = "mantle.ledger.LedgerServices.",
     pay = "mantle.account.PaymentServices."
 const DAY = 86400000
-let a, b, euro
+let a, b, euro, clerk
 const due = (f, currencyUomId = "USD", extra = {}) =>
     helper().call("mantle.ledger.LedgerReportServices.run#OrganizationBalances", {
         organizationPartyId: f.org,
@@ -104,6 +104,7 @@ spec({
             baseCurrencyUomId: "EUR"
         })
         for (const f of [a, b, euro]) f.bankId = bank(f, "USD")
+        clerk = helper().user(b, "LEDGER", ["RECEIVABLE_EDIT", "RECEIVABLE_VIEW", "PAYMENT_EDIT", "PAYMENT_VIEW", "ACCOUNTING_POSTED_EDIT"])
     },
     setup() {
         login("john.doe")
@@ -173,33 +174,74 @@ feature("one net payment clears what each owes the other in both books, and its 
         restored[0][0].net.eq(-15) && restored[1][0].net.eq(15)
     }
 })
-feature("an invoice between the two and its payment, cancelled by a user of the seller alone, are reversed in both books", {
+// The books, in order, with a posting of the invoice or payment that stands, one name for each such posting
+const live = key =>
+    helper().lib.rows(T, key).filter(tx => tx.isPosted === "Y" && !tx.reverseOfAcctgTransId && !tx.reversedByAcctgTransId)
+        .map(tx => tx.organizationPartyId).sort().join()
+const held = (service, parameters) => {
+    const kit = ec.resource.script("component://mr-mantle/test/ServiceGrants.js")
+    return kit.held(clerk, service, parameters).error
+}
+const change = (invoiceId, action) =>
+    held("mantle.account.InvoiceServices.change#InvoiceState", {
+        invoiceId,
+        organizationPartyId: b.org,
+        action,
+        lastUpdatedStamp: helper().lib.one("mantle.account.invoice.Invoice", {invoiceId}).lastUpdatedStamp,
+        changeReason: "Billed in error"
+    })
+const between = amount => helper().invoice(b, amount, "receivable", {toPartyId: a.org})
+feature("a user of the seller alone cancels, issues and posts again an invoice between the two and its payment, each in both books once", {
     when() {
-        const {lib, invoice, payment, user} = helper()
-        const invoiceId = invoice(b, "30", "receivable", {toPartyId: a.org})
-        const paymentId = payment(b, "30", "receivable", {fromPartyId: a.org})
-        const live = key =>
-            lib.rows(T, key).filter(tx => tx.isPosted === "Y" && !tx.reverseOfAcctgTransId && !tx.reversedByAcctgTransId)
-                .map(tx => tx.organizationPartyId).sort().join()
-        const books = () => [live({invoiceId}), live({paymentId})]
-        const before = books()
-        const clerk = user(b, "LEDGER", ["RECEIVABLE_EDIT", "RECEIVABLE_VIEW", "PAYMENT_EDIT", "PAYMENT_VIEW", "ACCOUNTING_POSTED_EDIT"])
-        const {held} = ec.resource.script("component://mr-mantle/test/ServiceGrants.js")
-        const cancelled = held(clerk, "mantle.account.InvoiceServices.change#InvoiceState", {
-            invoiceId,
-            organizationPartyId: b.org,
-            action: "cancelWithPayments",
-            lastUpdatedStamp: lib.one("mantle.account.invoice.Invoice", {invoiceId}).lastUpdatedStamp,
-            changeReason: "Billed in error"
-        })
-        const voided = held(clerk, pay + "cancel#PaymentAndInvoices", {paymentId})
-        return {before, cancelled, voided, after: books()}
-    },
-    then({before, cancelled, voided, after}) {
+        const {call, payment} = helper()
         const both = [a.org, b.org].sort().join()
-        before[0] === both && before[1] === both
-        cancelled.error === "" && voided.error === ""
-        after[0] === "" && after[1] === ""
+        const invoiceId = between("30")
+        const paymentId = payment(b, "30", "receivable", {fromPartyId: a.org})
+        const before = [live({invoiceId}), live({paymentId})]
+        const cancelled = change(invoiceId, "cancelWithPayments")
+        const voided = held(pay + "cancel#PaymentAndInvoices", {paymentId})
+        const after = [live({invoiceId}), live({paymentId})]
+        // issued again, paid, and the payment with its application posted again
+        const errors = [cancelled, voided, change(invoiceId, "reinstate"), change(invoiceId, "finalize")]
+        const issued = live({invoiceId})
+        const second = payment(b, "40", "receivable", {fromPartyId: a.org})
+        call(pay + "apply#InvoicePayment", {paymentId: second, invoiceId, organizationPartyId: b.org})
+        errors.push(held("mantle.ledger.PaymentAutoPostServices.repost#PaymentAndApplications", {paymentId: second}))
+        const {rows} = helper().lib
+        const [reversal] = rows(T, {invoiceId, organizationPartyId: a.org}).filter(tx => tx.reverseOfAcctgTransId)
+        return {both, before, after, errors, issued, paid: live({paymentId: second}), reason: reversal.changeReason}
+    },
+    then({both, before, after, errors, issued, paid, reason}) {
+        before == [both, both] && after == ["", ""]
+        errors.join("; ") === "; ; ; ; "
+        issued === both && paid === [a.org, a.org, b.org, b.org].sort().join()
+        reason === "Changed by user " + clerk
+    }
+})
+feature("a cancel reverses what the other company's book still has, and says whose book refuses it", {
+    when() {
+        const {call, lib} = helper()
+        const other = invoiceId => lib.rows(T, {invoiceId, organizationPartyId: a.org})
+        const [closed, removed, reversed] = ["31", "32", "33"].map(between)
+        const periods = lib.rows("mantle.party.time.TimePeriod", {partyId: a.org})
+        const setClosed = isClosed => {
+            for (const {timePeriodId} of periods) call("update#mantle.party.time.TimePeriod", {timePeriodId, isClosed})
+        }
+        setClosed("Y")
+        const refusal = change(closed, "cancelWithPayments")
+        setClosed("N")
+        const kept = live({invoiceId: closed})
+        const [{acctgTransId}] = other(removed)
+        call(ledger + "unpost#AcctgTrans", {acctgTransId})
+        call(ledger + "delete#AcctgTrans", {acctgTransId})
+        call(ledger + "post#ReverseAcctgTrans", {acctgTransId: other(reversed)[0].acctgTransId})
+        const errors = [removed, reversed].map(invoiceId => change(invoiceId, "cancelWithPayments"))
+        return {refusal, kept, errors, left: [removed, reversed].map(invoiceId => [live({invoiceId}), other(invoiceId).length])}
+    },
+    then({refusal, kept, errors, left}) {
+        refusal.includes("PERIOD_CLOSED") && refusal.includes("in the books of ") && kept === [a.org, b.org].sort().join()
+        errors == ["", ""]
+        left == [["", 0], ["", 2]]
     }
 })
 feature("a chosen amount and a day limit what is settled, and the same days are not settled twice", {

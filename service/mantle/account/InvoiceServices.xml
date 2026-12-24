@@ -2757,9 +2757,12 @@ along with this software (see the LICENSE.md file). If not, see
 
     <service verb="cancel" noun="Invoice">
         <description>Set to Cancelled status if not already in Cancelled. Un-apply payment invoice if any applied. May
-            be called directly or through SECA rule on Cancelled status.</description>
+            be called directly or through SECA rule on Cancelled status. A person's own call needs the edit permission of the
+            invoice's side, and ACCOUNTING_POSTED_EDIT when it is posted (InvoiceWorkflow.js cancellation).</description>
         <in-parameters><parameter name="invoiceId" required="true"/></in-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/PayrollOrigin.js').requireUnpay(invoiceId)
+                ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('cancellation', {invoiceId})</script>
             <service-call name="mantle.account.InvoiceServices.unpay#Invoice"
                     in-map="{invoiceId:invoiceId, statusId:'InvoiceCancelled'}"/>
 
@@ -2839,7 +2842,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="cancel" noun="InvoiceAndPayments">
-        <description>Cancel the Invoice and any Payment(s) applied to the Invoice and any Payments with matching forInvoiceId even if not applied. A seller group's shared payment (isGroupPayment) is only unapplied from this invoice.</description>
+        <description>Cancel the Invoice and any Payment(s) applied to the Invoice and any Payments with matching forInvoiceId even if not applied. A seller group's shared payment (isGroupPayment) is only unapplied from this invoice. A person's own call needs what cancel#Invoice asks and, of each payment, what void#Payment asks.</description>
         <in-parameters><parameter name="invoiceId" required="true"/></in-parameters>
         <actions>
             <!-- get related invoices -->
@@ -2854,6 +2857,9 @@ along with this software (see the LICENSE.md file). If not, see
                 <if condition="paymentApplication.paymentId &amp;&amp; !paymentIdSet.includes(paymentApplication.paymentId)"><script>paymentIdSet.push(paymentApplication.paymentId)</script></if></iterate>
             <set field="gatewaySends" from="ec.resource.script('component://mr-mantle/service/mantle/account/GatewaySends.js')"/>
             <script>paymentIdSet.sort()
+            ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('cancellation', {invoiceId})
+            const paymentRuns = ec.resource.script('component://mr-mantle/service/mantle/account/PaymentRuns.js')
+            for (const paymentId of Array.from(paymentIdSet)) paymentRuns.personVoid(paymentId)
             // money a gateway took is refunded, and what it holds is released first
             ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js')
                 .execute('clearPayments', {invoiceId})</script>
@@ -2873,13 +2879,14 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="unpay" noun="Invoice">
         <description>Take back what each payment applied to the invoice and set it back to unpaid, or cancel it with statusId
             InvoiceCancelled (cancel#Invoice). Refused before anything changes for a user who is not shown one of the
-            payments (payroll's, PAYMENT_UNAVAILABLE).</description>
+            payments (payroll's, PAYMENT_UNAVAILABLE). A person's own call needs the edit permission of the invoice's side.</description>
         <in-parameters>
             <parameter name="invoiceId" required="true"/>
             <parameter name="statusId"/>
         </in-parameters>
         <actions>
-            <script>ec.resource.script('component://mr-mantle/service/mantle/account/PayrollOrigin.js').requireUnpay(invoiceId)</script>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/PayrollOrigin.js').requireUnpay(invoiceId)
+                ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('cancellation', {invoiceId, isKept:statusId != 'InvoiceCancelled'})</script>
             <!-- check/update the status -->
             <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="invoice" for-update="true"/>
             <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceOrganizations.js').unpay(invoiceId, statusId)</script>

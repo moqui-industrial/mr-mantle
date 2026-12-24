@@ -13,15 +13,9 @@ function movement(paymentId, role) {
     const {organizationPartyId, direction, overrideGlAccountId, overrideTypeGlAccountId} = book
     return {organizationPartyId, paymentMethodId: book.legPaymentMethodId, direction, overrideGlAccountId, overrideTypeGlAccountId}
 }
-// The settings a side of a payment posts by: a company's of the user's also where it posts by those of a parent the user has no
-// part in (OrganizationPolicies.js postingPreference); another company's as the user finds them.
-function preference(organizationPartyId) {
-    if (!organizationPartyId) return null
-    const scope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
-    if (!ec.user.userId || scope.owns(scope.scope(), organizationPartyId))
-        return ec.resource.script("component://mr-mantle/service/mantle/ledger/OrganizationPolicies.js").postingPreference(organizationPartyId)
-    return call("mantle.ledger.LedgerServices.find#PartyAcctgPreference", {organizationPartyId}).partyAcctgPreference
-}
+// The settings a side of a payment posts by, whoever's: its own company's or those of a parent, which the user may have no part in
+const preference = organizationPartyId =>
+    ec.resource.script("component://mr-mantle/service/mantle/ledger/OrganizationPolicies.js").postingPreference(organizationPartyId)
 function cash(paymentId, existing) {
     const legs = books.legs(paymentId)
     const found = {}

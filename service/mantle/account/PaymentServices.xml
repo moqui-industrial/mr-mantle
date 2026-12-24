@@ -1415,17 +1415,13 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <service verb="cancel" noun="PaymentAndInvoices">
-        <description>Cancel the Payment and any Invoice(s) the Payment is applied to and if Payment.forInvoiceId is set that Invoice even if not applied. Refuses a shared payment still applied to another seller's invoice (GROUP_PAYMENT_APPLIED).</description>
+        <description>Cancel the Payment and any Invoice(s) the Payment is applied to and if Payment.forInvoiceId is set that Invoice even if not applied. Refuses a shared payment still applied to another seller's invoice (GROUP_PAYMENT_APPLIED). A person's own call needs what void#Payment asks and, of each invoice, what cancel#Invoice asks.</description>
         <in-parameters><parameter name="paymentId" required="true"/></in-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentRuns.js').personVoid(paymentId)</script>
             <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/>
             <if condition="!(['PmntProposed', 'PmntPromised', 'PmntAuthorized', 'PmntDelivered'].includes(payment.statusId))">
                 <return error="true" message="Payment ${paymentId} must be in Proposed or Promised status to be cancelled, or Authorized or Delivered status to be voided"/></if>
-            <script>ec.resource.script('component://mr-mantle/service/mantle/account/GroupPayment.js').checkRefund(payment)
-            // money its gateway took is refunded, and what it holds is released first
-            ec.resource.script('component://mr-mantle/service/mantle/account/GatewaySends.js').releaseToEnd([payment])</script>
-            <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/>
-
             <!-- get related invoices -->
             <set field="invoiceIdSet" from="[]"/>
             <if condition="payment.forInvoiceId"><script>invoiceIdSet.push(payment.forInvoiceId)</script></if>
@@ -1433,7 +1429,14 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="paymentId"/></entity-find>
             <iterate list="paymentApplicationList" entry="paymentApplication">
                 <if condition="paymentApplication.invoiceId &amp;&amp; !invoiceIdSet.includes(paymentApplication.invoiceId)"><script>invoiceIdSet.push(paymentApplication.invoiceId)</script></if></iterate>
-            <script>invoiceIdSet.sort()</script>
+            <script>invoiceIdSet.sort()
+            const workflow = ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js')
+            for (const invoiceId of Array.from(invoiceIdSet)) workflow.execute('cancellation', {invoiceId})</script>
+
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/GroupPayment.js').checkRefund(payment)
+            // money its gateway took is refunded, and what it holds is released first
+            ec.resource.script('component://mr-mantle/service/mantle/account/GatewaySends.js').releaseToEnd([payment])</script>
+            <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/>
 
             <!-- most of the work is done through SECA rules, so here we just have to set statuses -->
             <set field="targetStatusId" from="['PmntProposed', 'PmntPromised'].includes(payment.statusId) ? 'PmntCancelled' : 'PmntVoid'"/>

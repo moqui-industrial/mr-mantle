@@ -138,6 +138,9 @@ their tx-commit SECAs send a PaymentValidation notice (`send#PaymentValidationNo
 along `StatusFlowTransition`, so the Payment SECAs post, void, unapply and clear. `preview#PaymentUnapply`,
 `get#PaymentUnapplyPreview` and `unapply#ReviewedPayment` unapply chosen applications through
 `unapply#PaymentApplication`. `revert#PaymentPost` and `revert#PaymentApplicationPost` take a `reversalDate`.
+A document between two companies of ours is posted, reversed and posted again in the books of both, whichever of them the user works
+for: the other company's side by the system in its name, for that user (`party/OtherCompany.js` `inBooks`, `postSides`), where the
+other company's period and locks hold and a refusal names it. `post#Invoice` and `post#Payment` complete the side that has none.
 `PaymentLifecycleEvent` keeps each change's reference and reason for History.
 
 **Documents.** `issue#PaymentDocuments` issues a delivered payment's receipt (`PctReceipt`), detail
