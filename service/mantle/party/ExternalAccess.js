@@ -340,12 +340,10 @@ function create(p) {
     const url = siteId ? apps.pageUrl(siteId, page.app, page.path + encodeURIComponent(token)) : null
     return {capabilityId: out.externalAccessCapabilityId, token, url, thruDate, organizationPartyId: record.organizationPartyId}
 }
-// A new token for what a capability in effect allows, as a capability of its own with the same record, scopes, revision, issuer
-// and end: a stored message sent again (MessageLinks.js), whose own token is not kept. The token, or null for a capability
-// that ended or was revoked, for a record that may not be reached now, and for one that is none of the message's own (owners:
-// recordEntityName and recordId, with the organizationPartyId and partyId where the message names them). The caller has checked
-// who may send the message; the new link stays its first issuer's.
-function renew(capabilityId, owners) {
+// The capability whose link a stored message sent again may have anew, or null: for one that ended or was revoked, for a record
+// that may not be reached now, and for one that is none of the message's own (owners: recordEntityName and recordId, with the
+// organizationPartyId and partyId where the message names them).
+function renewable(capabilityId, owners) {
     const row = capabilityId ? one(C, {externalAccessCapabilityId: capabilityId}) : null
     const same = (given, value) => !given || String(given) === String(value)
     const own =
@@ -361,6 +359,14 @@ function renew(capabilityId, owners) {
     if (row.revokedDate || row.boundCapabilityId || !lib.entityLib.active(row)) return null
     const record = recordOf(row.recordType, row.recordId, scopeList(row.scopes)[0])
     if (!record || record.organizationPartyId !== row.organizationPartyId || record.partyId !== row.partyId) return null
+    return row
+}
+// A new token for what a renewable capability allows, as a capability of its own with the same record, scopes, revision, issuer
+// and end: a stored message sent again (MessageLinks.js), whose own token is not kept. The token, or null. The caller has checked
+// who may send the message; the new link stays its first issuer's.
+function renew(capabilityId, owners) {
+    const row = renewable(capabilityId, owners)
+    if (!row) return null
     const token = ec.user.randomString(48)
     uncheckedCall("create#" + C, {
         organizationPartyId: row.organizationPartyId,
@@ -918,6 +924,7 @@ function endRelated(p) {
     requireIssuer,
     create,
     renew,
+    renewable,
     check,
     tokenCapability,
     // Shop P4 (F16): the capability digest and the lookup throttle, for StoreCartAccess

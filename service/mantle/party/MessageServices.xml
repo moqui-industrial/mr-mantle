@@ -158,8 +158,8 @@
     </service>
     <!-- ===== the links of stored messages (MessageLinks.js) ===== -->
     <service verb="strike" noun="StoredLinks" allow-remote="false">
-        <description>Strikes the tokens of the links out of a stored message that has gone out (the StoredMessageLinks entity rule),
-            in the transaction that marks it sent: the record of a link keeps only its digest, and so does the message. A message of a
+        <description>Strikes the tokens of the links out of a stored message that has gone out or is closed unsent (the
+            StoredMessageLinks entity rule), in the transaction that marks it so: the record of a link keeps only its digest, and so does the message. A message of a
             mail account is left. Never fails the send it follows: a failure is logged.</description>
         <in-parameters><parameter name="emailMessageId" required="true"/></in-parameters>
         <actions>
@@ -187,8 +187,8 @@
         <description>Which of the given EmailMessages are an attempt of a delivery of this ledger: each with its delivery
             (ownerRef), the delivery's state in words, whether its uncertain send may be reconciled now (the last attempt
             of an uncertain delivery) and whether the ledger tries it again on its own (queued or waiting). The ledger
-            offers no retry of a delivery. A message of no delivery whose links were struck out is answered with a retry, which
-            sends it with new links. No address or parameter of a delivery is returned. Refused (PERMISSION_DENIED) to a caller
+            offers no retry of a delivery. A message of no delivery whose links or codes were struck out, but for sign-in mail, may be
+            closed, and is answered with a retry, which sends it with new links, when all of them can be made again. No address or parameter of a delivery is returned. Refused (PERMISSION_DENIED) to a caller
             who does not read the mail queue: ADMIN_OPERATION_VIEW or _MANAGE, ADMIN_CONNECTION_VIEW or _MANAGE.</description>
         <implements service="org.moqui.admin.OperationServices.find#MailOutcomeOwners"/>
         <actions>
@@ -201,7 +201,7 @@
         <description>The reconciliation of an uncertain delivery by its last attempt's message, as resolve#Delivery: sent
             (the provider shows it went out), or notSent (the ledger tries it again itself). A retry is refused
             (OWNER_RETRIES: the ledger's own run tries a waiting delivery again), but for a message of no delivery whose links
-            were struck out: it is sent again as resend#EmailMessage does, for a holder of ADMIN_OPERATION_MANAGE. Answers a refusal, never an error, for a
+            were struck out: it is claimed at the expectedRevision and sent again as resend#EmailMessage does, for a holder of ADMIN_OPERATION_MANAGE. Answers a refusal, never an error, for a
             caller without MESSAGE_DELIVERY_REVIEW (PERMISSION_DENIED) and for a delivery that is not uncertain or an
             earlier attempt's message (NOT_UNCERTAIN).</description>
         <implements service="org.moqui.admin.OperationServices.recover#OwnedMailOutcome"/>

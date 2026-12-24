@@ -61,10 +61,10 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="EXT_ACCESS_BOUND"><index-field name="boundCapabilityId"/></index>
     </entity>
 
-    <entity entity-name="StoredMessageLink" package="mantle.party" cache="never" generic-access="read">
+    <entity entity-name="StoredMessageLink" package="mantle.party" cache="never" generic-access="none">
         <description>What was struck out of the stored copy of a sent message (MessageLinks.js): a link, whose capability a message
             sent again makes a new one by, or, with no capability, a link or code that is not made again. The text shows the
-            row's random id after LINK-NOT-KEPT.</description>
+            row's random id after LINK-NOT-KEPT. Only MessageLinks.js reads it.</description>
         <field name="storedMessageLinkId" type="id" is-pk="true"/>
         <field name="emailMessageId" type="id"/>
         <field name="externalAccessCapabilityId" type="id"/>

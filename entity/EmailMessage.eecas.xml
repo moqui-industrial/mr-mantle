@@ -27,11 +27,11 @@ along with this software (see the LICENSE.md file). If not, see
                 emailMessageId:emailMessageId, emailAccountId:emailAccountId, statusId:statusId,
                 oldStatusId:(originalValue == null ? null : originalValue.statusId)}"/></actions>
     </eeca>
-    <!-- The stored copy of a message a service sent keeps no link's token once it has gone out (mantle.party.MessageServices.strike#StoredLinks,
+    <!-- The stored copy of a message a service sent keeps no link's token once it has gone out or is closed unsent (mantle.party.MessageServices.strike#StoredLinks,
         MessageLinks.js), whichever service sent it. A mail account's messages are its user's own and are left. -->
     <eeca id="StoredMessageLinks" entity="moqui.basic.email.EmailMessage" on-update="true" run-on-error="false" get-entire-entity="true"
             get-original-value="true">
-        <condition><expression>statusId == 'ES_SENT' &amp;&amp; originalValue?.statusId != 'ES_SENT' &amp;&amp; !emailAccountId</expression></condition>
+        <condition><expression>['ES_SENT', 'ES_CANCELLED'].includes(statusId) &amp;&amp; originalValue?.statusId != statusId &amp;&amp; !emailAccountId</expression></condition>
         <actions><service-call name="mantle.party.MessageServices.strike#StoredLinks" in-map="{emailMessageId:emailMessageId}"
                 disable-authz="true"/></actions>
     </eeca>

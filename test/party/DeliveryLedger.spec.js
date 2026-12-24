@@ -625,7 +625,7 @@ feature("an uncertain attempt keeps its stored message, which the mail queue kno
         delivery.statusId == "MdsUncertain"
         attempt.outcome == "uncertain" && attempt.emailMessageId == "MDL_OWNED_1"
         settled.ownerKind === "registered" && settled.ownerKey === "mantleDeliveryLedger"
-        settled.retryEligible === false
+        settled.retryEligible === false && settled.abandonEligible === false
     }
 })
 
@@ -663,6 +663,52 @@ feature("a stalled first attempt that resumes after reconciliation does not send
         first.outcome == "abandoned"
         delivery.statusId == "MdsSent" && delivery.attemptCount == 2
         sent == 1
+    }
+})
+
+feature("a returned message of no delivery whose link is not made again is closed from the mail queue; sign-in mail keeps its own way", {
+    when() {
+        const O = "org.moqui.admin.OperationServices."
+        const token = ec.user.randomString(48)
+        const row = emailMessageId => call(O + "find#MailOutcomes", {emailMessageId, state: "all"}).outcomeList[0]
+        const attention = emailMessageId => Number(call(O + "find#MailOutcomes", {emailMessageId}).outcomeCount)
+        const returned = (emailMessageId, emailTemplateId, link) => {
+            const message = {emailMessageId, emailServerId: one("moqui.basic.email.EmailTemplate", {emailTemplateId: ids.sent}).emailServerId}
+            call("create#moqui.basic.email.EmailMessage", {...message, statusId: "ES_READY", emailTemplateId, subject: "Returned",
+                fromAddress: "notices@ledger.example.test", toAddresses: "returned@ledger.example.test", body: "<p>" + link + "</p>"})
+            call("org.moqui.mail.EmailServices.send#EmailMessage", {emailMessageId})
+            call("update#moqui.basic.email.EmailMessage", {emailMessageId, statusId: "ES_BOUNCED"})
+            const [stored, before] = [one("moqui.basic.email.EmailMessage", {emailMessageId}).body, row(emailMessageId)]
+            const retry = call(O + "retry#MailOutcome", {emailMessageId, expectedRevision: before.revision})
+            const close = call(O + "reconcile#MailOutcome", {emailMessageId, resolution: "abandon", reason: "Wrong address",
+                expectedRevision: before.revision})
+            return {stored, before, retry, close, state: row(emailMessageId).state, open: attention(emailMessageId)}
+        }
+        // a message closed before it went keeps no link's token either
+        call("create#moqui.basic.email.EmailMessage", {emailMessageId: "MDL_UNSENT", statusId: "ES_READY", emailTemplateId: ids.sent,
+            toAddresses: "returned@ledger.example.test", sendOutcome: "retryable", sendError: "Not taken",
+            body: "https://ledger.example.test/u/" + token})
+        const unsentClose = call(O + "reconcile#MailOutcome", {emailMessageId: "MDL_UNSENT", resolution: "abandon", reason: "Not needed",
+            expectedRevision: row("MDL_UNSENT").revision})
+        return {
+            token,
+            unsubscribe: returned("MDL_RETURNED", ids.sent, "https://ledger.example.test/u/" + token),
+            signIn: returned("MDL_SIGN_IN", "PASSWORD_RESET", "https://ledger.example.test/reset?token=" + token),
+            unsentClose,
+            unsent: one("moqui.basic.email.EmailMessage", {emailMessageId: "MDL_UNSENT"})
+        }
+    },
+    then({token, unsubscribe, signIn, unsentClose, unsent}) {
+        [unsubscribe, signIn].every(row => row.stored.includes("LINK-NOT-KEPT") && !row.stored.includes(token))
+        unsubscribe.before.ownerKind === "registered"
+        unsubscribe.before.nextStep.includes("from its own record, or close it")
+        signIn.before.ownerKind === "mailService" && signIn.before.signIn === true
+        signIn.before.nextStep.includes("the person asks for a new one") && signIn.retry.reasonCode == "SIGN_IN_MAIL"
+        for (const row of [unsubscribe, signIn]) {
+            assert(row.before.retryEligible === false && row.before.abandonEligible === true)
+            assert(row.retry.applied !== true && row.close.applied === true && row.state === "cancelled" && row.open === 0)
+        }
+        unsentClose.applied === true && unsent.statusId == "ES_CANCELLED" && unsent.body == "https://ledger.example.test/u/LINK-NOT-KEPT"
     }
 })
 

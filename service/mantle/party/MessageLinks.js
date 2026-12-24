@@ -7,8 +7,8 @@
  * - What was struck out is kept beside the message, never read from its text: a StoredMessageLink row for each link of
  *   ExternalAccess.js (its random id follows the mark in the text), and one with no capability for what cannot be made again here
  *   (an unsubscribe, a sign-up, a code). The same words typed into a message are text.
- * - When: the entity rule StoredMessageLinks (entity/EmailMessage.eecas.xml) as a message becomes sent, whoever sent it, and the
- *   delivery ledger after each attempt, whatever its outcome (it makes the message again for the next one). Another sender's
+ * - When: the entity rule StoredMessageLinks (entity/EmailMessage.eecas.xml) as a message becomes sent, whoever sent it, or is
+ *   closed unsent, and the delivery ledger after each attempt, whatever its outcome (it makes the message again for the next one). Another sender's
  *   message that has not gone out keeps its link, since the mail queue sends that very message later.
  * - Sending a stored message again (resend#EmailMessage): each struck link of ExternalAccess.js still in effect gets a new token for
  *   the same record, scopes and end, when that record is the message's own (ownersOf); anything else struck out is refused
@@ -117,6 +117,12 @@ function ownersOf(emailMessageId) {
     return owners
 }
 
+// Whether everything struck out of a stored message can be made again, so that it may be sent again (resend).
+function renewable(emailMessageId) {
+    const owners = ownersOf(emailMessageId)
+    return struckOf(emailMessageId).every(link => link.capabilityId && !!externalAccess().renewable(link.capabilityId, owners))
+}
+
 // The stored message with its links and these codes struck out, in a transaction of its own unless joined (the entity rule runs in
 // the one that marks it sent). A failure is logged: the message has gone out, and nothing of its send is undone.
 function strikeStored(emailMessageId, codes = [], join = false) {
@@ -154,13 +160,19 @@ const notKept = () =>
         "This message holds a link or a code that has ended or was made for that sending only. Send a new message from its record, which makes a new one."
     )
 
-// resend#EmailMessage: the caller has checked that the user may send this message again.
-function resend(p) {
+// The mail queue's claim of a message for a retry (the framework's claim#MailOutcomeRetry), or its release.
+const claimRetry = p => ec.service.sync().name("org.moqui.admin.OperationServices.claim#MailOutcomeRetry").parameters(p).disableAuthz().call() || {}
+// resend#EmailMessage: the caller has checked that the user may send this message again. The mail queue's retry (claimed: at the
+// expectedRevision that the person read) claims the message in the transaction that makes its links again, so of two at once one
+// sends, and one that a stopped server leaves is found as a send that may have gone.
+function resend(p, claimed = false) {
     const emailMessageId = text(p.emailMessageId)
     const struck = struckOf(emailMessageId).length > 0
     if (struck) {
         // committed before the send, which marks the message in a transaction of its own
         ec.transaction.runRequireNew(null, "The links of message " + emailMessageId + " could not be made again", () => {
+            if (claimed && claimRetry({emailMessageId, expectedRevision: text(p.expectedRevision)}).claimed !== true)
+                lib.denied("STALE_REVISION", "The message changed since it was read; read it again and repeat")
             const message = find(MESSAGE, {emailMessageId}).forUpdate(true).one()
             const links = restorer(struckOf(emailMessageId), ownersOf(emailMessageId))
             const values = {}
@@ -176,6 +188,10 @@ function resend(p) {
         return struck ? ec.transaction.runRequireNew(null, "Message " + emailMessageId + " could not be sent again", send) : send()
     } finally {
         if (struck) strikeStored(emailMessageId)
+        if (struck && claimed)
+            ec.transaction.runRequireNew(null, "The claim of message " + emailMessageId + " was not released", () =>
+                claimRetry({emailMessageId, release: true})
+            )
     }
 }
 // The rule MessageLinksKept, before send#EmailMessage: a message whose links were struck out goes out again only with new ones
@@ -201,6 +217,7 @@ function requireLinks(p) {
     striker,
     restorer,
     struckOf,
+    renewable,
     strikeStored,
     resend,
     requireLinks

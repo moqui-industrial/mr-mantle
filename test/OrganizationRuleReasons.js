@@ -45,6 +45,9 @@
             "mantle.humanres.attendance.KioskDeviceNotice", "mantle.marketing.tracking.MarketingTrackingToken",
             "mantle.shipment.carrier.TestCarrierLabel"
         ],
+        "only the service that sends a stored message again reads it, for one who may send that message; no generic tool does": [
+            "mantle.party.StoredMessageLink"
+        ],
         "the row names any kind of record and only the self-approval rule reads it": [
             "mantle.approval.ApprovalContributor"
         ],

@@ -308,10 +308,16 @@ feature("send#Invoice carries the pay link of the organization's Billing site; t
             if (filed) settlement().call("create#mantle.account.invoice.InvoiceEmailMessage", {invoiceId: draft.invoiceId, emailMessageId: id})
             settlement().call("org.moqui.mail.EmailServices.send#EmailMessage", {emailMessageId: id})
             settlement().call("update#moqui.basic.email.EmailMessage", {emailMessageId: id, statusId: "ES_BOUNCED"})
-            const M = "mantle.party.MessageServices."
-            const owner = Array.from(settlement().call(M + "find#MailOutcomeOwners", {emailMessageIdList: [id]}).ownerList)[0]
-            const done = settlement().call(M + "recover#OwnedMailOutcome", {emailMessageId: id, ownerRef: owner.ownerRef, action: "retry"})
-            return {owner, done, last: capture.last()}
+            const O = "org.moqui.admin.OperationServices."
+            const row = settlement().call(O + "find#MailOutcomes", {emailMessageId: id, state: "all"}).outcomeList[0]
+            const recover = revision => settlement().call("mantle.party.MessageServices.recover#OwnedMailOutcome", {
+                emailMessageId: id, ownerRef: row.ownerRef, action: "retry", expectedRevision: revision})
+            // one that somebody else has begun or changed since is not sent beside them
+            const stale = recover("1")
+            const sends = capture.count()
+            const unfiled = filed ? null : recover(row.revision)
+            const done = settlement().call(O + "retry#MailOutcome", {emailMessageId: id, expectedRevision: row.revision})
+            return {row, stale, unfiled, done, sends: capture.count() - sends, last: capture.last(), after: one("moqui.basic.email.EmailMessage", {emailMessageId: id})}
         }
         const retried = returned(true)
         const foreign = returned(false)
@@ -324,8 +330,12 @@ feature("send#Invoice carries the pay link of the organization's Billing site; t
     then({typed, retried, foreign, retriedOpens, sent, message, links, stored, again, storedAgain, invoiceId, token, newToken, opens, opensAgain}) {
         message.body.includes(typed) && stored.body.includes(typed) && again.body.includes(typed)
         links.every(link => link.createdByUserId == links[0].createdByUserId)
-        retried.owner.retryEligible == true && retried.done.applied == true && retriedOpens == invoiceId
-        foreign.done.applied != true && foreign.done.reasonCode == "LINK_NOT_KEPT"
+        retried.row.retryEligible == true && retried.row.abandonEligible == true && retried.stale.reasonCode == "STALE_REVISION"
+        retried.done.applied == true && retried.sends == 1 && retriedOpens == invoiceId
+        retried.after.statusId == "ES_SENT" && retried.after.sendClaimDate == null && retried.after.body.includes("token=LINK-NOT-KEPT")
+        foreign.row.retryEligible == false && foreign.row.abandonEligible == true
+        foreign.unfiled.reasonCode == "LINK_NOT_KEPT" && foreign.done.applied != true && foreign.sends == 0
+        foreign.after.statusId == "ES_BOUNCED" && foreign.after.sendClaimDate == null
         sent.successCount == 1
         message.body.includes("https://billing.portal.example.test/billing/InvoicePay?token=")
         message.body.includes("View and pay this invoice online")
