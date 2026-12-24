@@ -61,6 +61,13 @@
             serviceName="mantle.account.PaymentServices.run#PaymentGatewayLookups" cronExpression="0 5/10 * * * ?"
             paused="N" errorHistoryOnly="Y" transactionTimeout="1800"/>
 
+    <!-- New cards staff add in a payment gateway's own page (mantle.account.CardEntryServices.finish#CardEntries): a card saved there
+        after its window was closed is kept, and a card given for one order is removed once the order's payments are done. Nothing
+        is asked of a gateway while there are none. -->
+    <moqui.service.job.ServiceJob jobName="finish_CardEntries" description="Finish new cards and remove those of one order"
+            serviceName="mantle.account.CardEntryServices.finish#CardEntries" cronExpression="0 2/5 * * * ?"
+            paused="N" errorHistoryOnly="Y" transactionTimeout="1800"/>
+
     <!-- Sent to the organization's users holding BUDGET_OVERRIDE when a budget control Stop refuses spending
         (mantle.other.BudgetServices; the blocked BudgetCommitment is its record). The override is given on the source
         document, with a reason, never from the notification. -->

@@ -179,8 +179,9 @@ function billingContact(method, partyId) {
         countryAlpha2: country?.geoCodeAlpha2 || null
     }
 }
-// The new credit card method of a stored profile: the provider references and the masked card only.
-function createCardMethod(partyId, references, last4, creditCardTypeEnumId) {
+// The new credit card method of a stored profile: the provider references and the masked card only, with its expiry (MM/yyyy)
+// when the provider tells it.
+function createCardMethod(partyId, references, last4, creditCardTypeEnumId, expireDate) {
     const paymentMethodId = call(
         "create#" + PM,
         Object.assign(
@@ -196,7 +197,8 @@ function createCardMethod(partyId, references, last4, creditCardTypeEnumId) {
     call("create#mantle.account.method.CreditCard", {
         paymentMethodId,
         cardNumber: last4 ? "XXXX" + last4 : null,
-        creditCardTypeEnumId: creditCardTypeEnumId || null
+        creditCardTypeEnumId: creditCardTypeEnumId || null,
+        expireDate: expireDate || null
     })
     return paymentMethodId
 }

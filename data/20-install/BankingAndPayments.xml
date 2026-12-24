@@ -102,11 +102,16 @@
             authorizeServiceName="mantle.account.PaymentTestServices.alwaysApprove#PaymentAuthorization"
             captureServiceName="mantle.account.PaymentTestServices.alwaysApprove#PaymentCapture"
             releaseServiceName="mantle.account.PaymentTestServices.alwaysApprove#PaymentRelease"
-            refundServiceName="mantle.account.PaymentTestServices.alwaysApprove#PaymentRefund"/>
+            refundServiceName="mantle.account.PaymentTestServices.alwaysApprove#PaymentRefund"
+            cardEntryServiceName="mantle.account.PaymentTestServices.prepare#TestCardEntry"
+            cardFindServiceName="mantle.account.PaymentTestServices.find#TestEnteredCards"/>
     <mantle.account.method.PaymentGatewayConfig paymentGatewayConfigId="TEST_DECLINE" paymentGatewayTypeEnumId="PgtTest"
             description="Local Test, Declines Auth and Capture, Approves Release and Refund"
             authorizeServiceName="mantle.account.PaymentTestServices.alwaysDecline#PaymentAuthorization"
             captureServiceName="mantle.account.PaymentTestServices.alwaysDecline#PaymentCapture"
             releaseServiceName="mantle.account.PaymentTestServices.alwaysApprove#PaymentRelease"
-            refundServiceName="mantle.account.PaymentTestServices.alwaysApprove#PaymentRefund"/>
+            refundServiceName="mantle.account.PaymentTestServices.alwaysApprove#PaymentRefund"
+            cardEntryServiceName="mantle.account.PaymentTestServices.prepare#TestCardEntry"
+            cardStoreServiceName="mantle.account.PaymentTestServices.store#TestEnteredCard"
+            cardFindServiceName="mantle.account.PaymentTestServices.find#TestEnteredCards"/>
 </entity-facade-xml>

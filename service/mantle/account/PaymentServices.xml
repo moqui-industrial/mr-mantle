@@ -1661,6 +1661,70 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
     </service>
 
+    <!-- A new card added for a customer in the gateway's own page or fields (CardEntries.js): the three services of a
+        PaymentGatewayConfig that keeps cards. No parameter of theirs takes a card number. -->
+    <service verb="prepare" noun="CardEntry" type="interface">
+        <description>
+            What the gateway shows to take a card: a page of its own to post pageFields to (kind page), or its fields in a page of
+            ours, whose token store#EnteredCard takes (kind fields). With checkOnly it says whether it can and asks nothing of the
+            gateway.
+        </description>
+        <in-parameters>
+            <parameter name="paymentGatewayConfigId" required="true"/>
+            <parameter name="checkOnly" type="Boolean" default="false"/>
+            <parameter name="siteUrl"><description>The address the user has this server open at</description></parameter>
+            <parameter name="returnUrl"><description>For kind page, where the gateway sends the user back to</description></parameter>
+            <parameter name="partyId"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="reasonCode"><description>Why it cannot, else empty: NOT_SET_UP, NOT_HTTPS or
+                UNAVAILABLE</description></parameter>
+            <parameter name="reasonText"><description>The same for an administrator to read</description></parameter>
+            <parameter name="kind"><description>page or fields</description></parameter>
+            <parameter name="currencyUomId"><description>The one currency the gateway takes; empty for any</description></parameter>
+            <parameter name="minutes" type="Integer"><description>How long the page or the fields take a card</description></parameter>
+            <parameter name="pageUrl"/>
+            <parameter name="pageFields" type="Map"/>
+            <parameter name="fieldsName"><description>For kind fields, which script of the app shows them</description></parameter>
+            <parameter name="fieldValues" type="Map"><description>The public values that script needs</description></parameter>
+            <parameter name="hosts" type="List"><description>The gateway's https addresses the page may load from and call</description></parameter>
+        </out-parameters>
+    </service>
+    <service verb="store" noun="EnteredCard" type="interface">
+        <description>Stores the card of a token of the gateway's fields under a label of its own, for a customer. The card answered is
+            as the gateway has it, never as the browser says.</description>
+        <in-parameters>
+            <parameter name="paymentGatewayConfigId" required="true"/>
+            <parameter name="partyId" required="true"/>
+            <parameter name="entryLabel" required="true"/>
+            <parameter name="paymentToken" type="Map" required="true"/>
+            <parameter name="postalContactMechId"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="stored" type="Boolean"><description>true, false (the gateway refused it) or absent: not known, and
+                find#EnteredCards is asked</description></parameter>
+            <parameter name="reasonText"><description>For false, why, to read</description></parameter>
+            <parameter name="card" type="Map"><description>As one of find#EnteredCards</description></parameter>
+        </out-parameters>
+    </service>
+    <service verb="find" noun="EnteredCards" type="interface">
+        <description>The cards the gateway keeps for a customer, or those under one label.</description>
+        <in-parameters>
+            <parameter name="paymentGatewayConfigId" required="true"/>
+            <parameter name="partyId" required="true"/>
+            <parameter name="entryLabel"/>
+            <parameter name="sentDate" type="Timestamp"><description>When the card of the label was sent: one just sent may not be
+                found yet</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="known" type="Boolean"><description>Whether the list is all there is; absent when the gateway could not
+                say</description></parameter>
+            <parameter name="cards" type="List"><description>Maps of gatewayCimId and gatewayCustomerId (the references a payment
+                method keeps), lastFour, expireDate (MM/yyyy), creditCardTypeEnumId, firstNameOnAccount, lastNameOnAccount and
+                companyNameOnAccount</description></parameter>
+        </out-parameters>
+    </service>
+
     <service verb="begin" noun="PaymentGatewayOperation" allow-remote="false">
         <description>Internal to authorize#, capture#, release# and refund#SinglePayment, before they call a gateway. The
             payment is locked. With an operation key, the latest response of the key is the answer to replay (replay
@@ -2003,6 +2067,9 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <if condition="['PmntCancelled', 'PmntVoid'].includes(payment.statusId)">
                 <return message="Not authorizing cancelled or void Payment ${paymentId} [${payment.statusId}]"/></if>
+            <!-- a card the customer gave for one order pays for no other -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/CardEntries.js')
+                    .requireFor(payment.paymentMethodId, payment.orderId)</script>
             <!-- one whose approval may still stand, as after a declined capture, has it again or releases it first -->
             <set field="standing" from="gatewaySends.useStanding(payment, {organizationPartyId, direction})"/>
             <if condition="standing?.reasonCode">
