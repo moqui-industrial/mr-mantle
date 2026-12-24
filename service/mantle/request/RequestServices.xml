@@ -211,13 +211,14 @@ along with this software (see the LICENSE.md file). If not, see
                     </script>
                 </if>
             </if>
-            <!-- a support case (impl-customer-service P2, F64): its due date, resolution, status, priority and queue are Customer
-                Service's (mantle.request.SupportCaseServices.transition#Case, update#Case, SlaServices), so this path, mr-marble's
+            <!-- a support case (impl-customer-service P2, F64): its date, type, due date, resolution, status, priority and queue
+                are Customer Service's (mantle.request.SupportCaseServices.transition#Case, update#Case, SlaServices,
+                WarrantyServices.save#WarrantyClaim), so this path, mr-marble's
                 EditRequest among its callers, refuses a change of them on a case (CASE_MANAGED), one that clears them too; a
                 request that is not a case is unchanged -->
             <script><![CDATA[
                 const caseFields = {}
-                for (const field of ['responseRequiredDate', 'requestResolutionEnumId', 'statusId', 'priority', 'requestCategoryId'])
+                for (const field of ['requestDate', 'requestTypeEnumId', 'responseRequiredDate', 'requestResolutionEnumId', 'statusId', 'priority', 'requestCategoryId'])
                     if (field in context) caseFields[field] = context[field]
                 if (Object.keys(caseFields).length) ec.resource.script('component://mr-mantle/service/mantle/request/SupportCases.js')
                         .execute('guardUpdate', {requestId: requestId, fields: caseFields})

@@ -1000,12 +1000,15 @@ feature("update#Request refuses a case's close and due date from any other path 
                 requestResolutionEnumId: "RrRejected"
             }),
             due: run(state.admin, R + "update#Request", {requestId: state.case, responseRequiredDate: ec.user.nowTimestamp}),
+            date: run(state.admin, R + "update#Request", {requestId: state.case, requestDate: new Date(Date.now() - 86400000)}),
+            type: run(state.admin, R + "update#Request", {requestId: state.case, requestTypeEnumId: "RqtWarranty"}),
             // cleared is changed; a field given as it is, or blank where the case has none, is not
             blank: ["statusId", "priority", "requestCategoryId"].map(field =>
                 run(state.admin, R + "update#Request", {requestId: state.case, [field]: ""})
             ),
             asIs: run(state.admin, R + "update#Request", {
                 requestId: state.case,
+                requestDate: one(REQUEST, {requestId: state.case}).requestDate,
                 statusId: one(REQUEST, {requestId: state.case}).statusId,
                 requestResolutionEnumId: one(REQUEST, {requestId: state.case}).requestResolutionEnumId || ""
             }),
@@ -1017,6 +1020,7 @@ feature("update#Request refuses a case's close and due date from any other path 
                 requestId: plain,
                 statusId: "ReqCompleted",
                 requestResolutionEnumId: "RrCompleted",
+                requestDate: new Date(Date.now() - 86400000),
                 responseRequiredDate: ec.user.nowTimestamp
             }),
             caseRequest: one(REQUEST, {requestId: state.case}),
@@ -1030,6 +1034,8 @@ feature("update#Request refuses a case's close and due date from any other path 
     then(r) {
         code(r.close) == "CASE_MANAGED"
         code(r.due) == "CASE_MANAGED"
+        code(r.date) == "CASE_MANAGED"
+        code(r.type) == "CASE_MANAGED"
         r.blank.every(out => code(out) === "CASE_MANAGED")
         r.asIs.error == ""
         r.name.error == ""

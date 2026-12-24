@@ -12,6 +12,7 @@
 const prefix = "SWY"
 const org = prefix + "_ORG",
     otherOrg = prefix + "_OTHER_ORG",
+    otherFacility = prefix + "_OTHER_FAC",
     customer = prefix + "_CUST",
     otherCustomer = prefix + "_CUST2",
     facility = prefix + "_WH",
@@ -159,6 +160,11 @@ spec({
         party(customer, "Warranty Spec Customer", "Customer", org)
         party(otherCustomer, "Warranty Spec Other Customer", "Customer", org)
         call("create#mantle.facility.Facility", {facilityId: facility, facilityTypeEnumId: "FcTpWarehouse", ownerPartyId: org})
+        call("create#mantle.facility.Facility", {
+            facilityId: otherFacility,
+            facilityTypeEnumId: "FcTpWarehouse",
+            ownerPartyId: otherOrg
+        })
         call("create#mantle.work.calendar.Calendar", {
             calendarId: prefix + "_HOURS",
             ownerPartyId: org,
@@ -620,6 +626,20 @@ feature("a repair is an AssetMaintenance with its task; finishing it tells the a
                 statusId: "AsMntCancelled"
             })
         )
+        // a second repair, in a facility of the claim's organization: the claim's date changed with its reason takes a new decision
+        // before the repair starts, and it is cancelled without one
+        const fan = {requestId, comments: "Replace the fan"}
+        const elsewhere = code(run(state.agent, W + "link#WarrantyWork", Object.assign({facilityId: otherFacility}, fan)))
+        const second = run(state.agent, W + "link#WarrantyWork", Object.assign({facilityId: facility}, fan))
+        const move = statusId =>
+            run(state.agent, W + "update#WarrantyWork", {requestId, assetMaintenanceId: second.assetMaintenanceId, statusId})
+        const claimDate = new Date(Date.now() - 86400000)
+        const redated = {
+            noReason: code(claim(state.agent, {requestId, claimDate})),
+            changed: claim(state.agent, {requestId, claimDate, claimDateReason: "They called the day before"}).changed,
+            start: code(move("AsMntInProcess")),
+            cancel: move("AsMntCancelled").error
+        }
         // the default: a maintenance no claim links tells no one
         const plain = run("john.doe", "mantle.product.EquipmentServices.create#AssetMaintenance", {
             assetId: state.plain.assetId,
@@ -653,6 +673,8 @@ feature("a repair is an AssetMaintenance with its task; finishing it tells the a
             noticeUsers,
             request,
             again,
+            elsewhere,
+            redated,
             plainDone,
             plainNotices
         }
@@ -673,6 +695,8 @@ feature("a repair is an AssetMaintenance with its task; finishing it tells the a
         noticeUsers,
         request,
         again,
+        elsewhere,
+        redated,
         plainDone,
         plainNotices
     }) {
@@ -693,6 +717,8 @@ feature("a repair is an AssetMaintenance with its task; finishing it tells the a
         noticeUsers.includes(state.agent)
         request.statusId == statusBefore
         again == "STATUS_INVALID"
+        elsewhere == "FACILITY_UNAVAILABLE"
+        redated == {noReason: "REASON_REQUIRED", changed: true, start: "NOT_DECIDED", cancel: ""}
         plainDone.error == ""
         plainNotices == 0
     }

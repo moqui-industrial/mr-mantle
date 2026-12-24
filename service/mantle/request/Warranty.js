@@ -646,7 +646,8 @@ function save(p) {
               orderId: p.orderId || null,
               invoiceId: p.invoiceId || null,
               agreementId: p.agreementId || null,
-              faultText: p.faultText || null
+              faultText: p.faultText || null,
+              claimDate: p.claimDate ? Number(ms(p.claimDate)) : null
           })
         : null
     if (operation?.old) return lib.previous(operation)
@@ -707,8 +708,28 @@ function save(p) {
                 : evidence.invoiceId
     if (next.invoiceId) checkInvoice(theCase, next.invoiceId)
     if (next.agreementId) checkAgreement(theCase, next.agreementId)
+    // the claim's date, which its coverage is read at, to the minute a form shows it: another needs its reason
+    const claimMinute = value => (blank(value) ? null : Math.floor(Number(ms(value)) / 60000))
+    const claimMoved = !blank(p.claimDate) && claimMinute(p.claimDate) !== claimMinute(theCase.request.requestDate)
+    if (claimMoved && blank(p.claimDateReason)) denied("REASON_REQUIRED", "Give the reason for another claim date")
+    if (claimMoved && Number(ms(p.claimDate)) > nowMs()) denied("DATE_INVALID", "A claim is not made in the future")
     // write the evidence that changed
     let changed = false
+    if (claimMoved) {
+        call("update#" + REQUEST, {requestId: theCase.requestId, requestDate: p.claimDate})
+        call("mantle.request.RequestServices.add#RequestComment", {
+            requestId: theCase.requestId,
+            body:
+                "Claim date changed from " +
+                lib.dateText(theCase.request.requestDate) +
+                " to " +
+                lib.dateText(p.claimDate) +
+                ": " +
+                String(p.claimDateReason).trim(),
+            contentType: "text/plain"
+        })
+        changed = true
+    }
     if (!theCase.isClaim) {
         call("update#" + REQUEST, {requestId: theCase.requestId, requestTypeEnumId: claimType})
         changed = true
@@ -1030,6 +1051,13 @@ function linkWork(p) {
           })
         : null
     if (operation?.old) return lib.previous(operation)
+    const facilityId = text(p.facilityId)
+    if (
+        facilityId &&
+        ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js").facilityOrganization(facilityId) !==
+            theCase.organizationPartyId
+    )
+        denied("FACILITY_UNAVAILABLE", "Choose a facility of " + partyName(theCase.organizationPartyId))
     let assetMaintenanceId = text(p.assetMaintenanceId)
     let taskWorkEffortId = null
     if (assetMaintenanceId) {
@@ -1052,7 +1080,7 @@ function linkWork(p) {
             workEffortName: ("Warranty repair of " + assetText(asset) + " · claim " + theCase.requestId).substring(0, 255),
             description: requiredWork,
             ownerPartyId: theCase.organizationPartyId,
-            facilityId: text(p.facilityId) || asset.facilityId || null,
+            facilityId: facilityId || asset.facilityId || null,
             estimatedCompletionDate: p.dueDate || null
         }).workEffortId
         if (!blank(p.assigneePartyId))
@@ -1103,7 +1131,11 @@ const maintenanceSteps = {
         AsMntScheduled: ["AsMntInProcess", "AsMntCompleted"],
         AsMntInProcess: ["AsMntCompleted"]
     },
-    AsMntCancelled: {AsMntCreated: ["AsMntCancelled"], AsMntScheduled: ["AsMntCancelled"]}
+    AsMntCancelled: {
+        AsMntCreated: ["AsMntCancelled"],
+        AsMntScheduled: ["AsMntCancelled"],
+        AsMntInProcess: ["AsMntCancelled"]
+    }
 }
 const taskStatuses = {AsMntInProcess: "WeInProgress", AsMntCompleted: "WeComplete", AsMntCancelled: "WeCancelled"}
 function updateWork(p) {
@@ -1124,6 +1156,9 @@ function updateWork(p) {
             "STATUS_INVALID",
             "The repair is " + statusText(maintenance.statusId) + " and cannot become " + (statusText(p.statusId) || "that")
         )
+    // started or finished only while the claim's decision allows its repair, read at the action; cancelled at any time
+    const blocker = p.statusId === "AsMntCancelled" ? null : decisionBlocker(theCase.request)
+    if (blocker) denied(blocker.reasonCode, blocker.message)
     const result = text(p.comments)
     for (const statusId of steps)
         call("update#" + MAINTENANCE, {
@@ -1209,6 +1244,10 @@ const chargeableDecision = decision =>
 function claimBlocker(request) {
     if (closedStatuses.includes(request.statusId))
         return {reasonCode: "CASE_CLOSED", message: "Claim " + request.requestId + " is closed"}
+    return decisionBlocker(request)
+}
+// The same of the decision alone, whatever the case's status
+function decisionBlocker(request) {
     const decided = currentDecisionOf(request.requestId, revisionOf(request.requestId))
     if (!decided)
         return {
@@ -1613,6 +1652,7 @@ function get(p) {
             customerPartyId: theCase.customerPartyId,
             customerName: partyName(theCase.customerPartyId),
             assigneeName: partyName(theCase.assigneePartyId),
+            claimDate: theCase.request.requestDate || null,
             claimDateText: lib.dateText(theCase.request.requestDate),
             claimRevision: theCase.claimRevision,
             state,
