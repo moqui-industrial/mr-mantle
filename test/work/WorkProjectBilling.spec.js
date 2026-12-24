@@ -195,12 +195,12 @@ feature("Joe's second week approved and added to the draft by selection; an entr
         const notApproved = errorOf(`${INVOICE}.create#ProjectInvoiceItems`, { workEffortId: "TBL", invoiceId: made.invoiceId, approvedOnly: true, billableOnly: true,
             timeEntryIdList: [made.bob2] })
         const added = call(`${INVOICE}.create#ProjectInvoiceItems`, { workEffortId: "TBL", invoiceId: made.invoiceId, approvedOnly: true, billableOnly: true,
-            timeEntryIdList: [made.joe3, made.bob2] })
+            timeEntryIdList: [made.joe3] })
         return { notApproved, added, invoice: one("mantle.account.invoice.Invoice", { invoiceId: made.invoiceId }),
             bob2: one("mantle.work.time.TimeEntry", { timeEntryId: made.bob2 }), joe3: one("mantle.work.time.TimeEntry", { timeEntryId: made.joe3 }) }
     },
     then({ notApproved, added, invoice, bob2, joe3 }) {
-        notApproved.includes("No time entries")
+        notApproved.includes("TIME_NOT_BILLED") && notApproved.includes("is not on an approved timesheet")
         added.invoiceId == made.invoiceId && added.invoiceItemCreatedCount == 1
         dec(invoice.invoiceTotal) == "2125.00"
         joe3.invoiceId == made.invoiceId

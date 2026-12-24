@@ -1205,12 +1205,15 @@ function addActivity(p) {
     const assignee = text(p.assignToPartyId) || userScope.partyId
     if (!assignee || !settings.worksFor(assignee, opportunity.organizationPartyId))
         denied("OWNER_INVALID", "The activity goes to a person who works for the deal's organization")
-    const workEffortId = call("mantle.work.TaskServices.create#SimpleTask", {
-        workEffortName,
-        description: text(p.description),
-        estimatedCompletionDate: dateOf(p.estimatedCompletionDate, "The due date"),
-        assignToPartyId: assignee
-    }).workEffortId
+    const {forOrganization} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkAccess.js")
+    const {workEffortId} = forOrganization(opportunity.organizationPartyId, () =>
+        call("mantle.work.TaskServices.create#SimpleTask", {
+            workEffortName,
+            description: text(p.description),
+            estimatedCompletionDate: dateOf(p.estimatedCompletionDate, "The due date"),
+            assignToPartyId: assignee
+        })
+    )
     call("mantle.work.WorkEffortServices.link#WorkEffortRecord", {
         workEffortId,
         recordEntityName: OPPORTUNITY,

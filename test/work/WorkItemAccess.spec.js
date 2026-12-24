@@ -210,6 +210,39 @@ feature(
     }
 )
 
+feature("an organization's label is changed by its people, and one that all organizations share by an administrator of all", {
+    when() {
+        const TASK = "mantle.work.TaskServices."
+        const label = (description, ownerPartyId) =>
+            call(TASK + "create#Label", {description, ownerPartyId}).workEffortCategoryId
+        const [own, second, shared] = [label("WIA own", "WIA_ORG"), label("WIA second", "WIA_ORG"), label("WIA shared")]
+        grants.services("WIA_LABELS", [TASK + "create#Label", TASK + "update#Label", TASK + "merge#Labels", TASK + "delete#Label"])
+        const member = {userGroupId: "WIA_LABELS", userId: "EX_JOHN_DOE"}
+        call("create#moqui.security.UserGroupMember", {...member, fromDate: 0})
+        const lena = as("wia.lena", () => [
+            errorOf(TASK + "update#Label", {workEffortCategoryId: own, description: "WIA ours"}),
+            errorOf(TASK + "merge#Labels", {fromCategoryId: second, intoCategoryId: own})
+        ])
+        const nameOf = workEffortCategoryId =>
+            ec.entity.find("mantle.work.effort.WorkEffortCategory").condition({workEffortCategoryId}).one()?.description ?? null
+        const renamed = nameOf(own)
+        const john = [
+            errorOfAs("john.doe", TASK + "create#Label", {description: "WIA made for all"}),
+            errorOfAs("john.doe", TASK + "update#Label", {workEffortCategoryId: shared, description: "WIA for all"}),
+            errorOfAs("john.doe", TASK + "delete#Label", {workEffortCategoryId: shared})
+        ]
+        ec.entity.find("moqui.security.UserGroupMember").condition(member).deleteAll()
+        return {lena, renamed, second: nameOf(second), john, shared: nameOf(shared)}
+    },
+    then({lena, renamed, second, john, shared}) {
+        lena == [null, null]
+        renamed == "WIA ours"
+        second == null
+        john == [null, null, null]
+        shared == null
+    }
+})
+
 feature("an app whose grant has no organization filter tells of no work item, and is reported unless a filter set stands in", {
     when() {
         const readers = () => ec.resource.script("component://mr-mantle/service/mantle/record/RecordReaders.js")

@@ -628,8 +628,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="assemblyReceivedByProduct" type="Map"/>
         </out-parameters>
         <actions>
+            <!-- all of the run, past the user's filters: its callers have checked it, and a receipt left out would free its components again -->
             <!-- get all products and split into consume and produce lists -->
-            <entity-find entity-name="mantle.work.effort.WorkEffortProduct" list="allWorkEffortProductList">
+            <entity-find entity-name="mantle.work.effort.WorkEffortProduct" list="allWorkEffortProductList" disable-authz="true">
                 <date-filter/>
                 <econdition field-name="workEffortId"/>
                 <order-by field-name="productId"/>
@@ -642,11 +643,11 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- get all issuances (consumed, of any owner's stock: StockOwnership.js issue) and receipts (produced) for the WorkEffort -->
             <entity-find entity-name="mantle.product.issuance.AssetIssuance" list="issuanceList" disable-authz="true">
                 <econdition field-name="workEffortId"/></entity-find>
-            <entity-find entity-name="mantle.product.receipt.AssetReceipt" list="receiptList">
+            <entity-find entity-name="mantle.product.receipt.AssetReceipt" list="receiptList" disable-authz="true">
                 <econdition field-name="workEffortId"/></entity-find>
 
             <!-- get BOM data for all Produce products -->
-            <entity-find entity-name="mantle.work.effort.WorkEffortProductAssoc" list="produceBomAssocList">
+            <entity-find entity-name="mantle.work.effort.WorkEffortProductAssoc" list="produceBomAssocList" disable-authz="true">
                 <date-filter/>
                 <date-filter from-field-name="componentFromDate" thru-field-name="componentThruDate"/>
                 <econdition field-name="workEffortId"/>
@@ -717,14 +718,15 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="allEstimatedProduced" type="Boolean"/>
         </out-parameters>
         <actions>
+            <!-- all of the run, past the user's filters: its callers have checked it, and the answer completes it -->
             <set field="producedQtyByProduct" from="{}"/>
-            <entity-find entity-name="mantle.product.receipt.AssetReceipt" list="receiptList">
+            <entity-find entity-name="mantle.product.receipt.AssetReceipt" list="receiptList" disable-authz="true">
                 <econdition field-name="workEffortId"/></entity-find>
             <iterate list="receiptList" entry="receipt">
                 <script>producedQtyByProduct[receipt.productId] = toDecimal(producedQtyByProduct[receipt.productId] ?? 0).add(receipt.quantityAccepted ?? 0)</script></iterate>
 
             <set field="estimatedQtyByProduct" from="{}"/>
-            <entity-find entity-name="mantle.work.effort.WorkEffortProduct" list="produceProductList">
+            <entity-find entity-name="mantle.work.effort.WorkEffortProduct" list="produceProductList" disable-authz="true">
                 <date-filter/>
                 <econdition field-name="workEffortId"/>
                 <econdition field-name="typeEnumId" value="WeptProduce"/>

@@ -2183,7 +2183,7 @@ General Order Placement and eCommerce Usage
         <actions>
             <entity-find entity-name="mantle.product.subscription.Subscription" list="orderSubscriptionList">
                 <econdition field-name="orderId"/></entity-find>
-            <entity-find entity-name="mantle.order.OrderItemWorkEffort" list="orderWorkEffortList">
+            <entity-find entity-name="mantle.order.OrderItemWorkEffort" list="orderWorkEffortList" disable-authz="true">
                 <econdition field-name="orderId"/>
                 <econdition field-name="requiredWork" value="Y"/>
             </entity-find>
@@ -2300,7 +2300,7 @@ General Order Placement and eCommerce Usage
                 <if condition="isFulfilled">
                     <!-- NOTE: this could be constrained only to WorkEfforts associated with the OrderItem's Product, but don't to support arbitrary tasks required for OrderItems -->
                     <if condition="orderWorkEffortList == null"><then>
-                        <entity-find entity-name="mantle.order.OrderItemWorkEffort" list="itemWorkEffortList">
+                        <entity-find entity-name="mantle.order.OrderItemWorkEffort" list="itemWorkEffortList" disable-authz="true">
                             <econdition field-name="orderId"/>
                             <econdition field-name="orderItemSeqId"/>
                             <econdition field-name="requiredWork" value="Y"/>
@@ -2312,7 +2312,8 @@ General Order Placement and eCommerce Usage
 
                     <if condition="(itemWorkEffortList?.length > 0)">
                         <set field="workEffortIdList" from="Array.from(itemWorkEffortList).map((it) =&gt; it.workEffortId)"/>
-                        <entity-find entity-name="mantle.work.effort.WorkEffort" list="workEffortList">
+                        <!-- all of it, past the user's filters: the work holds the item open whoever finds it -->
+                        <entity-find entity-name="mantle.work.effort.WorkEffort" list="workEffortList" disable-authz="true">
                             <econdition field-name="workEffortId" operator="in" from="workEffortIdList"/>
                             <select-field field-name="workEffortId,statusId"/>
                         </entity-find>

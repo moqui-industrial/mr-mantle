@@ -674,3 +674,67 @@ zero issues nothing; leave the quantity out for all that is available.
 `get#FullCalendarData` of EventServices and TaskServices fills two places in `titleGString` and `urlGString`,
 `${workEffort.workEffortName}` and `${workEffort.workEffortId}`, each with the other one or a quoted text after `||` for when it is
 empty. A caller that gave another expression there puts its titles together from the answer instead.
+
+## Weeks and tasks name their organization (December 2026)
+
+`Timesheet` has a new field, `organizationPartyId`, which the table check adds: the organization the person works for, set when
+the week is made. The daily job `fill_TimesheetOrganizations` (`data/15-seed-initial/ServicesAndJobs.xml`; it runs
+`mantle.work.TimesheetServices.fill#TimesheetOrganizations`) gives weeks made before theirs, so load that file, or run the
+service once. A contractor of no organization has weeks without one. The job takes at most five minutes a night (`maxSeconds`) and goes on the
+next night. A data load keeps the organization a week names, whatever is loaded first.
+
+A task of no project that is made for a request, an order, a sales opportunity or a collection case takes the record's organization,
+and an article's task its case's or its owner's, never for an HR case. When the record has none, the task has none.
+Tasks made before stay as they are.
+
+What some people notice:
+
+- Work of no project and no organization, such as a colleague's own task, is changed by its owner, its people and administrators who
+  are not limited to an organization. A project manager who used to change it by `PROJECT_MANAGE` is put on the task instead, or
+  the task is given a project or an organization.
+- A request's or an opportunity's task that has an organization does not move into another organization's project.
+- An event or a task of no project marked for all users is shown to the people of its organization, and to everyone only when it
+  has none, as the holidays are. An event has an organization when an organization is its organizer.
+- A calendar shows the bookings of another organization's rooms and equipment, and another organization's bookings of one's own, as
+  busy times, without their title and people. A Busy event has no type, status or answer in `get#FullCalendarData` either, and
+  parties the user does not reach are left out of it.
+- `store#TimeEntryWorkEffort` (REST too) asks a person's call for the right to change the work, or for new work to make it; the
+  organizer of new work is the user when none is given.
+- `delete#TimeEntry` of an entry the user may not change answers an error; before it did nothing.
+- A time entry that names no person is stored, changed and deleted by one who approves its week or manages its project. A user with
+  no person of their own names one (`PARTY_REQUIRED`). `delete#TimeEntries` is gone: delete each entry with `delete#TimeEntry`.
+- `store#WorkEffortPartyTime` has no `moveToTeam` any more: a person joins or leaves a team in People.
+- `create#ProjectExpenseInvoice` without `expenseClaim` is for one's own invoice, or needs `PAYABLE_EDIT` in the organization it is to,
+  and the worker works on the project.
+- Labels with no owner, work statuses and status flows, which all organizations use, are made, changed and removed (labels, and in BOSS
+  Projects' settings) only by a Projects administrator limited to no organization, or by one whose organizations are all there are.
+  Others make a label of their own organization: `create#Label` without `ownerPartyId`, or a project's, is refused to them.
+- `create#ProjectInvoiceItems`, `create#WorkerInvoiceItems` and `create#TimeEntryInvoiceItems` bill all of the time asked for,
+  whether or not the user finds each item. A time entry named in `timeEntryIdList` that cannot be billed (on an invoice already, not
+  approved, of another vendor, with no rate in a line of several) is refused with its reason (`TIME_NOT_BILLED`); before, it was left
+  out.
+- Called by a person, `process#TimePeriodPay`, `process#EmploymentPay` and `reopen#PayrollPeriod` ask for `PAYROLL_VIEW` and
+  `PAYROLL_EDIT` with the employer in the user's People scope, and `get#EmploymentPayAmount`, `get#EmploymentPayDetail` and
+  `get#TimePeriodTotalPayAmount` for `PAYROLL_VIEW` there. The scope takes a permission that reads People
+  (`PEOPLE_DIRECTORY_VIEW` is enough), as in the rest of payroll; Marble's payroll groups hold none, and Marble has no page for these.
+- `delete#WorkEffort` has no `deleteTimeEntries` any more: work with time on it stays until each entry is deleted.
+- `set#TaskDates` and `complete#Sprint` name the items the user sees and count the others (`otherMovedCount`, `otherFailedCount`,
+  `otherCarriedCount`).
+
+## The organization filters cover work, time and weeks (December 2026)
+
+`MANTLE_USER_ORG` and `MANTLE_ACTIVE_ORG` have rules for `WorkEffort`, `Timesheet` and `MaintenanceSchedule`
+(`service/mantle/work/WorkScope.js`), and 47 entities of their parts (people, links, settings, updates, allocations, billing, code,
+checks, methods, production, time entries and more) are found as the work is (`relationship@filter-through`). Load
+`data/15-seed-initial/OrganizationFilters.xml` and `AreaFilters.xml`. A user under these sets finds and stores:
+
+- the work of their organizations: projects and all in them, production runs, work orders, events, routings;
+- projects of other organizations that they or one of their organizations are on, and the items of them they see there;
+- work they own or have a current part in, and the steps of a work order or run they are on;
+- work of no project marked for all users: of their organizations, or of none;
+- weeks of their organizations' people, their own, and those of who reports to them; a time entry by its work or its week.
+
+What an application shows of these is still its services' to narrow. A report, a data document or a screen of your own that reads work
+directly finds less for a user limited to an organization. Read past the filters only after a check of the record
+(`WorkAccess.js`, `get#ProjectAccess`, `check#EventAccess`, `get#TimesheetAccess`), above all where a sum decides something: hours,
+capacity, a budget, what is billed.

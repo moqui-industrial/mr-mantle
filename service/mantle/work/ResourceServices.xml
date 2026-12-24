@@ -185,8 +185,9 @@ capacityList = []
                     try {
                         const cf = ec.entity.conditionFactory
                         const hasAvailable = ec.entity.find('mantle.work.effort.WorkEffortAndParty').condition('workEffortTypeEnumId', 'WetAvailable')
-                                .condition('partyId', person).condition(cf.makeConditionDate('fromDate', 'thruDate', null)).count() > 0
-                                || ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortTypeEnumId', 'WetAvailable').condition('ownerPartyId', person).count() > 0
+                                .condition('partyId', person).condition(cf.makeConditionDate('fromDate', 'thruDate', null)).disableAuthz().count() > 0
+                                || ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortTypeEnumId', 'WetAvailable').condition('ownerPartyId', person)
+                                    .disableAuthz().count() > 0
                         if (hasAvailable) {
                             const hours = days.map(() => 0)
                             for (const event of calendar(person, 'WetAvailable')) {
@@ -429,11 +430,12 @@ weekHours = {}
             const approvals = ec.resource.script('component://mr-mantle/service/mantle/work/WorkApprovals.js')
             const wasDisabled = ec.artifactExecution.disableAuthz()
             try {
+                // past the user's filters: get#AllocationAccess above has answered for the project
                 workEffortAllocationId = ec.service.sync().name('create#mantle.work.effort.WorkEffortAllocation').parameters({workEffortId: workEffortId,
                     rootWorkEffortId: root, partyId: partyId || null, roleTypeId: roleTypeId || null, emplPositionClassId: emplPositionClassId || null,
                     skillTypeEnumId: skillTypeEnumId || null, fromDate: checked.fromDay, thruDate: checked.thruDay,
                     hoursPerWeek: checked.allocationPercent != null ? null : checked.hoursPerWeek, allocationPercent: checked.allocationPercent,
-                    statusId: statusId, comments: comments || null}).call()?.workEffortAllocationId
+                    statusId: statusId, comments: comments || null}).disableAuthz().call()?.workEffortAllocationId
                 if (ec.message.hasError() || !workEffortAllocationId) return
                 // its approval (the one approval model, kind WakAllocation): asked by the caller; an approver who asks allocates at once
                 // only where a rule of the organization allows self-approval (the engine refuses its requester otherwise), else it
@@ -445,8 +447,9 @@ weekHours = {}
                     catch (error) { if (!error?.moquiRefusal) throw error }
                     if (decided?.complete) {
                         statusId = 'WealAllocated'
+                        // past the user's filters: get#AllocationAccess above has answered for the project
                         ec.service.sync().name('update#mantle.work.effort.WorkEffortAllocation').parameters({workEffortAllocationId: workEffortAllocationId,
-                            statusId: statusId}).call()
+                            statusId: statusId}).disableAuthz().call()
                     }
                 }
             } finally { if (!wasDisabled) ec.artifactExecution.enableAuthz() }
@@ -580,7 +583,8 @@ weekHours = {}
             // a request waiting is asked of its new terms; who changed them wrote it, and does not approve it (its ApprovalContributor)
             try {
                 const approvals = ec.resource.script('component://mr-mantle/service/mantle/work/WorkApprovals.js')
-                approvals.keepAllocationWaiting(workEffortAllocationId, () => ec.service.sync().name('update#mantle.work.effort.WorkEffortAllocation').parameters(fields).call())
+                // past the user's filters: get#AllocationAccess above has answered for the project
+                approvals.keepAllocationWaiting(workEffortAllocationId, () => ec.service.sync().name('update#mantle.work.effort.WorkEffortAllocation').parameters(fields).disableAuthz().call())
                 if (!ec.message.hasError()) approvals.contribute('mantle.work.effort.WorkEffortAllocation', workEffortAllocationId)
             } finally { if (!wasDisabled) ec.artifactExecution.enableAuthz() }
             if (!ec.message.hasError()) message = ec.l10n.localize('Allocation changed')
@@ -615,8 +619,9 @@ weekHours = {}
             try {
                 // the person named, the request waiting asked of them; then an approver's decision of it (never of their own request,
                 // unless a rule of the organization allows it: the allocation then stays requested for another approver)
+                // past the user's filters: get#AllocationAccess above has answered for the project
                 approvals.keepAllocationWaiting(workEffortAllocationId, () => ec.service.sync().name('update#mantle.work.effort.WorkEffortAllocation')
-                        .parameters({workEffortAllocationId: workEffortAllocationId, partyId: partyId}).call())
+                        .parameters({workEffortAllocationId: workEffortAllocationId, partyId: partyId}).disableAuthz().call())
                 // who named the person wrote the allocation, and does not approve it (its ApprovalContributor)
                 if (!ec.message.hasError()) approvals.contribute('mantle.work.effort.WorkEffortAllocation', workEffortAllocationId)
                 if (!ec.message.hasError() && access.canApprove && approve && current.statusId === 'WealRequested') {
@@ -625,8 +630,9 @@ weekHours = {}
                     catch (error) { if (!error?.moquiRefusal) throw error }
                     if (decided?.complete) {
                         statusId = 'WealAllocated'
+                        // past the user's filters: get#AllocationAccess above has answered for the project
                         ec.service.sync().name('update#mantle.work.effort.WorkEffortAllocation').parameters({workEffortAllocationId: workEffortAllocationId,
-                            statusId: statusId}).call()
+                            statusId: statusId}).disableAuthz().call()
                     }
                 }
             } finally { if (!wasDisabled) ec.artifactExecution.enableAuthz() }
@@ -663,8 +669,9 @@ weekHours = {}
                     ec.message.addError(String(error.message).replace(/^[A-Z][A-Z0-9_]+: /, '')); return
                 }
                 if (!decided.complete) { message = ec.l10n.localize('Approved: another approval is still needed'); return }
+                // past the user's filters: get#AllocationAccess above has answered for the project
                 ec.service.sync().name('update#mantle.work.effort.WorkEffortAllocation').parameters({workEffortAllocationId: workEffortAllocationId,
-                    statusId: 'WealAllocated'}).call()
+                    statusId: 'WealAllocated'}).disableAuthz().call()
             } finally { if (!wasDisabled) ec.artifactExecution.enableAuthz() }
             if (ec.message.hasError()) return
             ec.service.sync().name('mantle.work.ResourceServices.add#AllocationMember').parameters({workEffortAllocationId: workEffortAllocationId}).call()
@@ -696,8 +703,9 @@ weekHours = {}
                     if (!error?.moquiRefusal) throw error
                     ec.message.addError(String(error.message).replace(/^[A-Z][A-Z0-9_]+: /, '')); return
                 }
+                // past the user's filters: get#AllocationAccess above has answered for the project
                 ec.service.sync().name('update#mantle.work.effort.WorkEffortAllocation').parameters({workEffortAllocationId: workEffortAllocationId,
-                    statusId: 'WealRejected'}).call()
+                    statusId: 'WealRejected'}).disableAuthz().call()
             } finally { if (!wasDisabled) ec.artifactExecution.enableAuthz() }
             if (ec.message.hasError()) return
             ec.service.sync().name('mantle.work.ResourceServices.notify#Allocation').parameters({workEffortAllocationId: workEffortAllocationId, change: 'rejected',
@@ -715,8 +723,9 @@ weekHours = {}
             if (ec.message.hasError()) return
             const wasDisabled = ec.artifactExecution.disableAuthz()
             try {
+                // past the user's filters: get#AllocationAccess above has answered for the project
                 ec.service.sync().name('update#mantle.work.effort.WorkEffortAllocation').parameters({workEffortAllocationId: workEffortAllocationId,
-                    statusId: 'WealCancelled'}).call()
+                    statusId: 'WealCancelled'}).disableAuthz().call()
                 // a request waiting is withdrawn with it
                 ec.resource.script('component://mr-mantle/service/mantle/work/WorkApprovals.js').withdraw('WakAllocation', workEffortAllocationId, ec.l10n.localize('The allocation was cancelled'))
             } finally { if (!wasDisabled) ec.artifactExecution.enableAuthz() }

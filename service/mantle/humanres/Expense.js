@@ -29,7 +29,9 @@
 // hemp: mr-mantle:process/SettleExpenseClaim
 const people = ec.resource.script("component://mr-mantle/service/mantle/humanres/People.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {find, one, oneWith, rows, denied, call, dateText} = lib
+// A claim's link to its project is written past the user's filters (uncheckedCall): checkProject answers for the project, which
+// may be another organization's.
+const {find, one, oneWith, rows, denied, call, uncheckedCall, dateText} = lib
 const approvals = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/Approvals.js")
 const invoiceLib = () => ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceWorkflowLib.js")
 const obligations = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/PayrollObligations.js")
@@ -288,7 +290,7 @@ function createClaim(p) {
         currencyUomId: text(p.currencyUomId) || null,
         description: text(p.description) || purpose
     })
-    if (workEffortId) call("create#mantle.work.effort.WorkEffortInvoice", {workEffortId, invoiceId: created.invoiceId})
+    if (workEffortId) uncheckedCall("create#mantle.work.effort.WorkEffortInvoice", {workEffortId, invoiceId: created.invoiceId})
     writeClaim(created.invoiceId, employment, {workEffortId, purpose, operationKey})
     return {invoiceId: created.invoiceId, repeated: false}
 }
@@ -334,8 +336,11 @@ function storeClaim(p) {
         const workEffortId = text(p.workEffortId) || null
         if (workEffortId) checkProject(workEffortId, claim.partyId)
         for (const link of rows("mantle.work.effort.WorkEffortInvoice", {invoiceId: claim.invoiceId}))
-            call("delete#mantle.work.effort.WorkEffortInvoice", {workEffortId: link.workEffortId, invoiceId: claim.invoiceId})
-        if (workEffortId) call("create#mantle.work.effort.WorkEffortInvoice", {workEffortId, invoiceId: claim.invoiceId})
+            uncheckedCall("delete#mantle.work.effort.WorkEffortInvoice", {
+                workEffortId: link.workEffortId,
+                invoiceId: claim.invoiceId
+            })
+        if (workEffortId) uncheckedCall("create#mantle.work.effort.WorkEffortInvoice", {workEffortId, invoiceId: claim.invoiceId})
         changesOf.workEffortId = workEffortId
     }
     const invoiceChanges = {}
@@ -1878,6 +1883,7 @@ function storeExpenseInvoiceItem(p) {
 }
 
 const operations = {
+    checkProject: ({workEffortId, partyId}) => checkProject(workEffortId, partyId),
     storeExpenseInvoice,
     storeExpenseInvoiceItem,
     claimRecordAccess,

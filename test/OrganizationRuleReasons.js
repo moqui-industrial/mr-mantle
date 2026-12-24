@@ -84,7 +84,7 @@
             "mantle.sales.policy.SalesPolicy", "mantle.sales.quote.SalesQuoteIssue", "mantle.sales.quote.SalesQuoteResponse",
             "mantle.work.effort.ProjectPolicy", "mantle.work.effort.ProjectWorkItemTypeIcon",
             "mantle.work.effort.ResourceBookingPolicy", "mantle.work.effort.ResourceUnavailability",
-            "mantle.work.maintenance.MaintenancePolicy", "mantle.work.maintenance.MaintenanceSchedule",
+            "mantle.work.maintenance.MaintenancePolicy",
             "mantle.work.maintenance.MaintenanceTeamDefaults", "mantle.work.production.WorkCenter",
             "mantle.work.production.WorkCenterAlternate", "mantle.work.production.WorkCenterCapacity",
             "mantle.work.production.WorkCenterRate"
@@ -250,33 +250,14 @@
             "mantle.work.calendar.CalendarShare", "mantle.work.calendar.CalendarSubscription",
             "mantle.work.calendar.CalendarWorkEffort"
         ],
-        "its service decides, as its area has no rule through a parent yet: work": [
-            "mantle.work.effort.Deliverable", "mantle.work.effort.WikiPageWorkEffort", "mantle.work.effort.WorkEffortAssetNeeded",
-            "mantle.work.effort.WorkEffortAssoc", "mantle.work.effort.WorkEffortCategoryAppl",
-            "mantle.work.effort.WorkEffortCheck", "mantle.work.effort.WorkEffortCheckEvidence",
-            "mantle.work.effort.WorkEffortCommEvent", "mantle.work.effort.WorkEffortContactMech",
-            "mantle.work.effort.WorkEffortDeliverableProd", "mantle.work.effort.WorkEffortExecutionAmendment",
-            "mantle.work.effort.WorkEffortGitCommit", "mantle.work.effort.WorkEffortGitMergeRequest",
-            "mantle.work.effort.WorkEffortGitRef", "mantle.work.effort.WorkEffortGitRepository",
-            "mantle.work.effort.WorkEffortProcessPolicy", "mantle.work.effort.WorkEffortProduct",
-            "mantle.work.effort.WorkEffortRecord", "mantle.work.effort.WorkEffortRecurrence",
-            "mantle.work.effort.WorkEffortRecurrenceInstance", "mantle.work.effort.WorkEffortReminder",
-            "mantle.work.effort.WorkEffortSkillStandard", "mantle.work.effort.WorkEffortStepPolicy",
-            "mantle.work.effort.WorkEffortWaiver", "mantle.work.maintenance.MaintenanceOccurrence",
-            "mantle.work.maintenance.MaintenanceScheduleTerm", "mantle.work.maintenance.MaintenanceWorkOrder",
-            "mantle.work.measurement.Measurement", "mantle.work.method.MethodReleaseDecision",
-            "mantle.work.method.MethodReleaseItem", "mantle.work.method.RoutingOperationPredecessor",
-            "mantle.work.method.RoutingOperationStandard", "mantle.work.method.WorkEffortMethod",
-            "mantle.work.method.WorkEffortMethodPredecessor", "mantle.work.production.ProductionOperation",
-            "mantle.work.production.ProductionRun", "mantle.work.production.ProductionRunMethod"
+        "it is read only through its link to a work effort, which its work holds, and has no key to that work": [
+            "mantle.work.effort.Deliverable"
         ],
         "held in its area's set, with no rule in the general ones yet": [
-            "mantle.humanres.rate.RateAmount", "mantle.party.PartyContent", "mantle.product.ProductPrice",
-            "mantle.work.effort.ProjectProfile", "mantle.work.effort.WorkEffort", "mantle.work.effort.WorkEffortAllocation",
-            "mantle.work.effort.WorkEffortAssetAssign", "mantle.work.effort.WorkEffortBilling",
-            "mantle.work.effort.WorkEffortContent", "mantle.work.effort.WorkEffortFacility",
-            "mantle.work.effort.WorkEffortInvoice", "mantle.work.effort.WorkEffortParty", "mantle.work.effort.WorkEffortSetting",
-            "mantle.work.effort.WorkEffortUpdate", "mantle.work.time.TimeEntry", "mantle.work.time.Timesheet"
+            "mantle.party.PartyContent", "mantle.product.ProductPrice"
+        ],
+        "a client's set closes it; for staff its service decides, by the project or the employer (RateAccess.js)": [
+            "mantle.humanres.rate.RateAmount"
         ],
         "MANTLE_HR_ORG holds it in People": [
             "mantle.humanres.ability.PerformanceReview", "mantle.humanres.ability.PersonGoal",
@@ -312,12 +293,7 @@
         "one lot may be in the stock of two organizations and has no owner, and a plain read of Lot gives the same rows": [
             "mantle.product.asset.LotAndMfgParty"
         ],
-        "a lot has no owner and stays in the list; the stock beside it is held by Asset's rule": ["mantle.product.asset.LotAndAsset"],
-        "its main record is work, which the organization filters do not hold yet": [
-            "mantle.work.effort.PartyTaskSummary", "mantle.work.effort.WorkEffortPartyAsset",
-            "mantle.work.effort.WorkEffortProductionRunFind",
-            "mantle.work.time.TimeEntryAndWorkEffort", "mantle.work.time.TimeEntryAndWorkEffortPartyDetail"
-        ]
+        "a lot has no owner and stays in the list; the stock beside it is held by Asset's rule": ["mantle.product.asset.LotAndAsset"]
     },
     // the alias by which a filter reaches a member of a listed view, where the view's reason goes by it
     reached: {"mantle.product.asset.LotAndAsset": {entityName: "mantle.product.asset.Asset", alias: "astOwnerPartyId"}},

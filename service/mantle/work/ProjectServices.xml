@@ -80,21 +80,22 @@ along with this software (see the LICENSE.md file). If not, see
                 stay the base's); a
                 project made from a template is Based on it (WeatBasedOn), which the Projects templates count as uses -->
             <script><![CDATA[
+                // past the user's filters: requireCopy above has answered for the base and the copy
                 const skipped = ['WstIntakeToken', 'WstIntakePlusTag']
-                for (const row of ec.entity.find('mantle.work.effort.WorkEffortSetting').condition('workEffortId', baseWorkEffortId).list()) {
+                for (const row of ec.entity.find('mantle.work.effort.WorkEffortSetting').condition('workEffortId', baseWorkEffortId).disableAuthz().list()) {
                     if (skipped.includes(row.settingTypeEnumId) || row.settingValue == null || row.settingValue === '') continue
                     ec.service.sync().name('store#mantle.work.effort.WorkEffortSetting').parameters({workEffortId: workEffortId,
-                        settingTypeEnumId: row.settingTypeEnumId, settingValue: row.settingValue}).call()
+                        settingTypeEnumId: row.settingTypeEnumId, settingValue: row.settingValue}).disableAuthz().call()
                 }
-                const profile = ec.entity.find('mantle.work.effort.ProjectProfile').condition('workEffortId', baseWorkEffortId).one()
+                const profile = ec.entity.find('mantle.work.effort.ProjectProfile').condition('workEffortId', baseWorkEffortId).disableAuthz().one()
                 if (profile != null) ec.service.sync().name('store#mantle.work.effort.ProjectProfile').parameters({workEffortId: workEffortId,
                         modules: profile.modules, workItemTypesOffered: profile.workItemTypesOffered, intakeEmailAccountId: profile.intakeEmailAccountId,
                         intakeTriagePartyId: profile.intakeTriagePartyId, intakeTypesOffered: profile.intakeTypesOffered,
-                        intakeDefaultType: profile.intakeDefaultType}).call()
-                const base = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', baseWorkEffortId).one()
+                        intakeDefaultType: profile.intakeDefaultType}).disableAuthz().call()
+                const base = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', baseWorkEffortId).disableAuthz().one()
                 if (base?.isTemplate === 'Y' && isTemplate !== 'Y') ec.service.sync().name('create#mantle.work.effort.WorkEffortAssoc')
                         .parameters({workEffortId: workEffortId, toWorkEffortId: baseWorkEffortId, workEffortAssocTypeEnumId: 'WeatBasedOn',
-                            fromDate: ec.user.nowTimestamp}).call()
+                            fromDate: ec.user.nowTimestamp}).disableAuthz().call()
             ]]></script>
         </actions>
     </service>
@@ -148,37 +149,38 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- a project's tasks are numbered from 1 (KEY-1, KEY-2) -->
             <service-call name="mantle.work.ProjectServices.init#ProjectSequence" in-map="{workEffortId:workEffortId}"/>
 
+            <!-- the project's people, past the user's filters: a project kept to its people is not found until they are on it -->
             <!-- always assign the user who creates the project as a manager -->
             <if condition="!vendorManagerPartyId &amp;&amp; ec.user.userAccount?.partyId">
-                <service-call name="create#mantle.work.effort.WorkEffortParty"
+                <service-call name="create#mantle.work.effort.WorkEffortParty" disable-authz="true"
                         in-map="{workEffortId:workEffortId, partyId:ec.user.userAccount.partyId,
                             roleTypeId:'Manager', fromDate:ec.user.nowTimestamp, statusId:'WeptAssigned'}"/>
             </if>
 
             <if condition="clientPartyId">
-                <service-call name="create#mantle.work.effort.WorkEffortParty" in-map="{workEffortId:workEffortId,
+                <service-call name="create#mantle.work.effort.WorkEffortParty" disable-authz="true" in-map="{workEffortId:workEffortId,
                         partyId:clientPartyId, roleTypeId:'Customer', fromDate:ec.user.nowTimestamp}"/>
             </if>
             <if condition="clientBillingPartyId">
-                <service-call name="create#mantle.work.effort.WorkEffortParty" in-map="{workEffortId:workEffortId, partyId:clientBillingPartyId,
+                <service-call name="create#mantle.work.effort.WorkEffortParty" disable-authz="true" in-map="{workEffortId:workEffortId, partyId:clientBillingPartyId,
                         roleTypeId:'ClientBilling', fromDate:ec.user.nowTimestamp, statusId:'WeptAssigned'}"/>
             </if>
             <if condition="clientManagerPartyId">
-                <service-call name="create#mantle.work.effort.WorkEffortParty" in-map="{workEffortId:workEffortId, partyId:clientManagerPartyId,
+                <service-call name="create#mantle.work.effort.WorkEffortParty" disable-authz="true" in-map="{workEffortId:workEffortId, partyId:clientManagerPartyId,
                         roleTypeId:'ClientManager', fromDate:ec.user.nowTimestamp, statusId:'WeptAssigned'}"/>
             </if>
 
             <if condition="vendorPartyId">
-                <service-call name="create#mantle.work.effort.WorkEffortParty" in-map="{workEffortId:workEffortId, partyId:vendorPartyId,
+                <service-call name="create#mantle.work.effort.WorkEffortParty" disable-authz="true" in-map="{workEffortId:workEffortId, partyId:vendorPartyId,
                         roleTypeId:'Vendor', fromDate:ec.user.nowTimestamp}"/>
             </if>
             <if condition="vendorManagerPartyId &amp;&amp; vendorManagerPartyId != ec.user.userAccount.partyId">
-                <service-call name="create#mantle.work.effort.WorkEffortParty" in-map="{workEffortId:workEffortId, partyId:vendorManagerPartyId,
+                <service-call name="create#mantle.work.effort.WorkEffortParty" disable-authz="true" in-map="{workEffortId:workEffortId, partyId:vendorManagerPartyId,
                         roleTypeId:'Manager', fromDate:ec.user.nowTimestamp, statusId:'WeptAssigned'}"/>
             </if>
 
             <if condition="assignToPartyId">
-                <service-call name="create#mantle.work.effort.WorkEffortParty" in-map="{workEffortId:workEffortId, partyId:assignToPartyId,
+                <service-call name="create#mantle.work.effort.WorkEffortParty" disable-authz="true" in-map="{workEffortId:workEffortId, partyId:assignToPartyId,
                         roleTypeId:assignRoleTypeId, fromDate:ec.user.nowTimestamp, statusId:assignStatusId}"/>
             </if>
             <if condition="createOperation"><script>ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
@@ -1687,7 +1689,7 @@ along with this software (see the LICENSE.md file). If not, see
                 if (match) highest = Math.max(highest, Number(match[1]))
             }
             number = highest + 1
-            while (ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', rootWorkEffortId + '-' + infix + '-' + number).count() > 0) number++
+            while (ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', rootWorkEffortId + '-' + infix + '-' + number).disableAuthz().count() > 0) number++
             workEffortId = rootWorkEffortId + '-' + infix + '-' + number
         ]]></script></actions>
     </service>
@@ -1719,7 +1721,7 @@ along with this software (see the LICENSE.md file). If not, see
             const name = String(workEffortName || '').trim()
             if (!name) { ec.message.addError(ec.l10n.localize(workEffortTypeEnumId === 'WetRelease' ? 'A release needs its version' : 'A plan item needs a name')); return }
             if (workEffortTypeEnumId === 'WetRelease' && ec.entity.find('mantle.work.effort.WorkEffort').condition('rootWorkEffortId', rootWorkEffortId)
-                    .condition('workEffortTypeEnumId', 'WetRelease').condition('workEffortName', name).count() > 0) {
+                    .condition('workEffortTypeEnumId', 'WetRelease').condition('workEffortName', name).disableAuthz().count() > 0) {
                 ec.message.addError(ec.resource.expand('The project has a release ${name} already', '', {name})); return
             }
             const millis = (value) => value == null || value === '' ? null : (/^-?\d+$/.test(String(value)) ? Number(String(value)) : Date.parse(String(value)))
@@ -1728,7 +1730,7 @@ along with this software (see the LICENSE.md file). If not, see
             }
             let id = String(workEffortId || '').trim()
             if (id) {
-                if (ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', id).count() > 0) {
+                if (ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', id).disableAuthz().count() > 0) {
                     ec.message.addError(ec.resource.expand('The id ${id} is taken', '', {id})); return
                 }
             } else {
@@ -1829,7 +1831,7 @@ along with this software (see the LICENSE.md file). If not, see
                 if (!name) { ec.message.addError(ec.l10n.localize(plan.workEffortTypeEnumId === 'WetRelease' ? 'A release needs its version' : 'A plan item needs a name')); return }
                 if (plan.workEffortTypeEnumId === 'WetRelease' && name !== plan.workEffortName && ec.entity.find('mantle.work.effort.WorkEffort')
                         .condition('rootWorkEffortId', plan.rootWorkEffortId).condition('workEffortTypeEnumId', 'WetRelease').condition('workEffortName', name)
-                        .condition('workEffortId', 'not-equals', workEffortId).count() > 0) {
+                        .condition('workEffortId', 'not-equals', workEffortId).disableAuthz().count() > 0) {
                     ec.message.addError(ec.resource.expand('The project has a release ${name} already', '', {name})); return
                 }
                 fields.workEffortName = name
@@ -2289,11 +2291,12 @@ along with this software (see the LICENSE.md file). If not, see
                 }
                 movedToWorkEffortId = moveUnfinishedTo
             }
+            // its items past the user's filters: a restricted one not done goes to the next release as the others
             const assocs = Array.from(ec.entity.find('mantle.work.effort.WorkEffortAssoc').condition('workEffortId', workEffortId)
-                    .condition('workEffortAssocTypeEnumId', 'WeatRelease').conditionDate('fromDate', 'thruDate', null).list())
+                    .condition('workEffortAssocTypeEnumId', 'WeatRelease').conditionDate('fromDate', 'thruDate', null).disableAuthz().list())
             const ids = Array.from(new Set(assocs.map((assoc) => assoc.toWorkEffortId)))
             const open = ids.length ? Array.from(ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', 'in', ids)
-                    .condition('statusId', 'not-in', ['WeComplete', 'WeClosed', 'WeCancelled']).list()) : []
+                    .condition('statusId', 'not-in', ['WeComplete', 'WeClosed', 'WeCancelled']).disableAuthz().list()) : []
             // one notice a user for all the items
             ec.resource.script('component://mr-mantle/service/mantle/work/WorkNotices.js').together(() => {
                 for (const item of open) {
@@ -2499,7 +2502,7 @@ along with this software (see the LICENSE.md file). If not, see
             for (const row of sprints) { const match = /-SP-(\d+)$/.exec(String(row.workEffortId)); if (match) highest = Math.max(highest, Number(match[1])) }
             sprintNumber = highest + 1
             // an id free of other records: the next number past any taken
-            while (ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', rootWorkEffortId + '-SP-' + sprintNumber).count() > 0) sprintNumber++
+            while (ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', rootWorkEffortId + '-SP-' + sprintNumber).disableAuthz().count() > 0) sprintNumber++
             workEffortId = rootWorkEffortId + '-SP-' + sprintNumber
             workEffortName = ec.resource.expand('Sprint ${sprintNumber}', '', {sprintNumber})
             const toMillis = (value) => {
@@ -2632,7 +2635,7 @@ along with this software (see the LICENSE.md file). If not, see
             const settings = ec.service.sync().name('mantle.work.ProjectServices.get#ProjectSettings').parameters({workEffortId: sprint.rootWorkEffortId}).call()?.settings || {}
             if (settings.WstSeveralSprints !== 'Y') {
                 const active = Array.from(ec.entity.find('mantle.work.effort.WorkEffort').condition('rootWorkEffortId', sprint.rootWorkEffortId)
-                        .condition('workEffortTypeEnumId', 'WetSprint').condition('statusId', 'WeInProgress').condition('workEffortId', 'not-equals', workEffortId).list())
+                        .condition('workEffortTypeEnumId', 'WetSprint').condition('statusId', 'WeInProgress').condition('workEffortId', 'not-equals', workEffortId).disableAuthz().list())
                 if (active.length) {
                     ec.message.addError(ec.resource.expand('${names} is in progress: complete it first, or let the project run several sprints at once', '',
                         {names: active.map((row) => row.workEffortName || row.workEffortId).join(', ')}))
@@ -2654,7 +2657,8 @@ along with this software (see the LICENSE.md file). If not, see
             Closed) and cancelled stay in it; the rest are carried over, their membership ending at the completion: to
             carryToSprintId (a planned or active sprint of the project), else by carryTo: next (the default: the next planned
             sprint by its start, a new one when there is none), new (a new sprint, newSprintName or the default name) or
-            backlog (no sprint).</description>
+            backlog (no sprint). carriedIds: the items carried over that the user sees; otherCarriedCount: how many more
+            there are.</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="carryTo" default-value="next"/>
@@ -2666,19 +2670,23 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="notDoneCount" type="Integer"/>
             <parameter name="carriedToSprintId"/>
             <parameter name="carriedIds" type="List"/>
+            <parameter name="otherCarriedCount" type="Integer"/>
         </out-parameters>
         <actions>
             <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireChange(workEffortId)"><return/></if>
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
             <if condition="ec.message.hasError()"><return/></if>
             <script><![CDATA[
-            doneCount = 0; notDoneCount = 0; carriedToSprintId = null; carriedIds = []
+            doneCount = 0; notDoneCount = 0; carriedToSprintId = null; carriedIds = []; otherCarriedCount = 0
             const sprint = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', workEffortId).one()
             if (sprint == null || sprint.workEffortTypeEnumId !== 'WetSprint') { ec.message.addError(ec.resource.expand('Sprint ${workEffortId} not found', '', {workEffortId})); return }
             if (sprint.statusId !== 'WeInProgress') { ec.message.addError(ec.resource.expand('${name} is not in progress, so it cannot complete', '', {name: sprint.workEffortName || workEffortId})); return }
+            // the sprint's items past the user's filters: requireChange above has answered for the sprint, and a restricted item is
+            // counted and carried over as the others
+            const workRows = ec.resource.script('component://mr-mantle/service/mantle/work/WorkRows.js')
             const memberships = Array.from(ec.entity.find('mantle.work.effort.WorkEffortAssoc').condition('workEffortId', workEffortId)
-                    .condition('workEffortAssocTypeEnumId', 'WeatSprint').conditionDate('fromDate', 'thruDate', null).list())
-            const items = memberships.length ? Array.from(ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', 'in', memberships.map((assoc) => assoc.toWorkEffortId)).list()) : []
+                    .condition('workEffortAssocTypeEnumId', 'WeatSprint').conditionDate('fromDate', 'thruDate', null).disableAuthz().list())
+            const items = memberships.length ? Array.from(ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', 'in', memberships.map((assoc) => assoc.toWorkEffortId)).disableAuthz().list()) : []
             const open = items.filter((item) => !['WeComplete', 'WeClosed', 'WeCancelled'].includes(item.statusId))
             doneCount = items.filter((item) => ['WeComplete', 'WeClosed'].includes(item.statusId)).length
             notDoneCount = open.length
@@ -2714,10 +2722,10 @@ along with this software (see the LICENSE.md file). If not, see
                     try {
                         const assoc = memberships.find((row) => row.toWorkEffortId === item.workEffortId)
                         assoc.set('thruDate', now)
-                        assoc.update()
+                        workRows.save(assoc)
                         if (carriedToSprintId) {
                             ec.service.sync().name('create#mantle.work.effort.WorkEffortAssoc').parameters({workEffortId: carriedToSprintId, toWorkEffortId: item.workEffortId,
-                                workEffortAssocTypeEnumId: 'WeatSprint', fromDate: now}).call()
+                                workEffortAssocTypeEnumId: 'WeatSprint', fromDate: now}).disableAuthz().call()
                         }
                         carriedIds.push(item.workEffortId)
                     } catch (err) {
@@ -2725,6 +2733,9 @@ along with this software (see the LICENSE.md file). If not, see
                     }
                 }
             })
+            const seen = ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').seenWork(carriedIds)
+            otherCarriedCount = carriedIds.filter((id) => !seen.has(id)).length
+            carriedIds = carriedIds.filter((id) => seen.has(id))
         ]]></script></actions>
     </service>
 
@@ -3300,7 +3311,7 @@ along with this software (see the LICENSE.md file). If not, see
                 const entries = Array.from(ec.entity.find('mantle.work.time.TimeEntryAndWorkEffort').condition(cf.makeCondition(conds, 'and'))
                         .selectField('timeEntryId').selectField('partyId').selectField('workEffortId').selectField('workEffortName').selectField('workEffortTypeEnumId')
                         .selectField('rootWorkEffortId').selectField('fromDate').selectField('thruDate').selectField('hours').selectField('clientHourRate')
-                        .selectField('rateAmountId').selectField('timesheetId').selectField('comments')
+                        .selectField('rateAmountId').selectField('timesheetId').selectField('comments').selectField('vendorPartyId')
                         .orderBy('fromDate').orderBy('timeEntryId').limit(50000).list())
                 // the projects of the entries
                 const byProject = {}
@@ -3384,7 +3395,8 @@ along with this software (see the LICENSE.md file). If not, see
                         if (rateAmount?.rateCurrencyUomId && !row.currencyUomId) row.currencyUomId = rateAmount.rateCurrencyUomId
                         const amount = rate == null ? null : hours.multiply(rate).setScale(2, 'HALF_UP')
                         const status = entry.timesheetId ? (sheetStatus[entry.timesheetId] || 'TmshInProcess') : 'TmshInProcess'
-                        const ready = status === 'TmshApproved'
+                        // time that names another vendor is not the project's to invoice (create#TimeEntryInvoiceItems)
+                        const ready = status === 'TmshApproved' && (!entry.vendorPartyId || !parties.vendor || entry.vendorPartyId === parties.vendor)
                         row.entryCount++
                         row.hours = row.hours.add(hours)
                         if (amount != null) row.amount = row.amount.add(amount); else row.missingRateCount++
@@ -3392,7 +3404,7 @@ along with this software (see the LICENSE.md file). If not, see
                             row.readyCount++
                             row.readyHours = row.readyHours.add(hours)
                             if (amount != null) row.readyAmount = row.readyAmount.add(amount); else row.readyMissingRateCount++
-                        } else if (status === 'TmshCompleted') row.waitingHours = row.waitingHours.add(hours)
+                        } else if (status === 'TmshCompleted' || status === 'TmshApproved') row.waitingHours = row.waitingHours.add(hours)
                         else row.openHours = row.openHours.add(hours)
                         const from = entry.fromDate == null ? null : Number(String(entry.fromDate))
                         if (from != null && (row.firstDate == null || from < row.firstDate)) row.firstDate = from

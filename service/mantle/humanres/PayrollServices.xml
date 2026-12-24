@@ -54,6 +54,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="totalNetPayAmount" type="BigDecimal"/>
         </out-parameters>
         <actions>
+            <!-- the employer's payroll editor, for a person's call; the time below is then read whole, past the user's filters -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/humanres/PayPeriodAccess.js').requireEmployer({timePeriodId, edit: true})</script>
             <!-- lock the TimePeriod, will close later -->
             <entity-find-one entity-name="mantle.party.time.TimePeriod" value-field="timePeriod" for-update="true"/>
 
@@ -206,6 +208,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="reopen" noun="PayrollPeriod">
         <in-parameters><parameter name="timePeriodId" required="true"/></in-parameters>
         <actions>
+            <!-- the employer's payroll editor, as process#TimePeriodPay -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/humanres/PayPeriodAccess.js').requireEmployer({timePeriodId, edit: true})</script>
             <entity-find-one entity-name="mantle.party.time.TimePeriod" value-field="timePeriod" for-update="true"/>
             <if condition="timePeriod.isClosed != 'Y'">
                 <return message="Period ${ec.resource.expand('TimePeriodNameTemplate','',timePeriod)} is not closed"/></if>
@@ -236,8 +240,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="timePeriodId"/></entity-find>
             <set field="invoiceCount" from="0"/>
             <iterate list="invoiceList" entry="invoice">
-                <!-- clear out all non-modified rate amounts on TimeEntry records -->
-                <entity-find entity-name="mantle.work.time.TimeEntry" list="timeEntryList">
+                <!-- clear out all non-modified rate amounts on TimeEntry records: all of the invoice's, past the user's filters -->
+                <entity-find entity-name="mantle.work.time.TimeEntry" list="timeEntryList" disable-authz="true">
                     <econdition field-name="invoiceId" from="invoice.invoiceId"/></entity-find>
                 <iterate list="timeEntryList" entry="timeEntry">
                     <if condition="timeEntry.hasModifiedRates != 'Y'">
@@ -247,9 +251,9 @@ along with this software (see the LICENSE.md file). If not, see
                         <set field="timeEntry.vendorPieceRate" from="null"/>
                     </if>
                     <set field="timeEntry.invoiceId" from="null"/>
-                    <entity-update value-field="timeEntry"/>
+                    <entity-update value-field="timeEntry" disable-authz="true"/>
                 </iterate>
-                <entity-find entity-name="mantle.work.time.TimeEntry" list="vendorTimeEntryList">
+                <entity-find entity-name="mantle.work.time.TimeEntry" list="vendorTimeEntryList" disable-authz="true">
                     <econdition field-name="vendorInvoiceId" from="invoice.invoiceId"/></entity-find>
                 <iterate list="vendorTimeEntryList" entry="timeEntry">
                     <if condition="timeEntry.hasModifiedRates != 'Y'">
@@ -259,7 +263,7 @@ along with this software (see the LICENSE.md file). If not, see
                         <set field="timeEntry.vendorPieceRate" from="null"/>
                     </if>
                     <set field="timeEntry.invoiceId" from="null"/>
-                    <entity-update value-field="timeEntry"/>
+                    <entity-update value-field="timeEntry" disable-authz="true"/>
                 </iterate>
 
                 <!-- cancel if not already cancelled, clean up references on related records (including TimeEntry, though those cleaned up above) -->
@@ -443,6 +447,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="amountByPayrollAdjustmentId" type="Map"/>
         </out-parameters>
         <actions>
+            <!-- the employer's payroll editor, as process#TimePeriodPay -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/humanres/PayPeriodAccess.js').requireEmployer({timePeriodId, partyRelationshipId, edit: true})</script>
             <!-- Serialize even the first payment for this employment. A pay date may span multiple periods. -->
             <entity-find-one entity-name="mantle.party.PartyRelationship" value-field="payRelationship" for-update="true"/>
             <entity-find entity-name="mantle.humanres.employment.EmploymentPayHistory" list="existingPayHistoryList">
@@ -450,12 +456,13 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="(existingPayHistoryList?.length > 0)"><return message="Employment pay already processed for employment ${partyRelationshipId}, time period ${timePeriodId}"/></if>
 
             <entity-find-one entity-name="mantle.humanres.employment.EmploymentAndRelationship" value-field="employment"/>
+            <if condition="employment == null"><return error="true" message="Employment ${partyRelationshipId} is not available"/></if>
             <service-call name="mantle.party.TimeServices.get#TimePeriodInfo" in-map="{timePeriodId:timePeriodId}" out-map="periodInfo"/>
             <set field="fromTimestamp" from="periodInfo.fromTimestamp"/>
             <set field="thruTimestamp" from="periodInfo.thruTimestamp"/>
 
-            <!-- Gather uninvoiced time entries -->
-            <entity-find entity-name="mantle.work.time.TimeEntry" list="timeEntryList" for-update="true">
+            <!-- Gather uninvoiced time entries: all of the employment's, past the user's filters, as they make the pay -->
+            <entity-find entity-name="mantle.work.time.TimeEntry" list="timeEntryList" for-update="true" disable-authz="true">
                 <econdition field-name="partyId" from="employment.fromPartyId"/>
                 <econdition field-name="clientPartyId" from="employment.toPartyId"/>
                 <econdition field-name="invoiceId" operator="is-null"/>
@@ -497,7 +504,7 @@ along with this software (see the LICENSE.md file). If not, see
                 </if>
 
                 <if condition="updated">
-                    <entity-update value-field="timeEntry"/><!-- do direct update, was selected with for-update -->
+                    <entity-update value-field="timeEntry" disable-authz="true"/><!-- do direct update, was selected with for-update -->
                 </if>
             </iterate>
 
@@ -564,7 +571,7 @@ along with this software (see the LICENSE.md file). If not, see
             <iterate list="timeEntryList" entry="timeEntry">
                 <set field="timeEntry.vendorInvoiceId" from="invoiceId"/>
 
-                <entity-update value-field="timeEntry"/><!-- do direct update, was selected with for-update -->
+                <entity-update value-field="timeEntry" disable-authz="true"/><!-- do direct update, was selected with for-update -->
             </iterate>
         </actions>
     </service>
@@ -591,6 +598,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="thruTimestamp" type="Timestamp"/>
         </out-parameters>
         <actions>
+            <!-- the employer's payroll reader, for a person's call -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/humanres/PayPeriodAccess.js').requireEmployer({timePeriodId, partyRelationshipId, employment})</script>
             <if condition="!employment"><then>
                 <if condition="partyRelationshipId"><then>
                     <entity-find-one entity-name="mantle.humanres.employment.EmploymentAndRelationship" value-field="employment"/>
@@ -657,8 +666,8 @@ along with this software (see the LICENSE.md file). If not, see
                     }
                 ]]></script>
             </then><else>
-                <!-- Gather uninvoiced time entries -->
-                <entity-find entity-name="mantle.work.time.TimeEntry" list="timeEntryList" for-update="true">
+                <!-- Gather uninvoiced time entries: all of the employment's, past the user's filters, as they make the pay -->
+                <entity-find entity-name="mantle.work.time.TimeEntry" list="timeEntryList" for-update="true" disable-authz="true">
                     <econdition field-name="partyId" from="employment.fromPartyId"/>
                     <econdition field-name="clientPartyId" from="employment.toPartyId"/>
                     <econdition field-name="invoiceId" operator="is-null"/>
@@ -685,6 +694,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="payAmountByCurrencyUomId" type="Map"/>
         </out-parameters>
         <actions>
+            <!-- the employer's payroll reader, for a person's call -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/humanres/PayPeriodAccess.js').requireEmployer({timePeriodId})</script>
             <!-- find all employees active in the time period -->
             <service-call name="mantle.humanres.PayrollServices.get#TimePeriodEmployments" in-map="context" out-map="context"/>
 
@@ -733,6 +744,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="medicalTaxableYtdIncome" type="BigDecimal"/>
         </out-parameters>
         <actions>
+            <!-- the employer's payroll reader, for a person's call -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/humanres/PayPeriodAccess.js').requireEmployer({timePeriodId, partyRelationshipId, employment})</script>
             <!-- get the pay amount and employment, emplPosition, timePeriod, fromTimestamp, thruTimestamp -->
             <service-call name="mantle.humanres.PayrollServices.get#EmploymentPayAmount" in-map="context" out-map="context"/>
 

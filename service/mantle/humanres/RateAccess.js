@@ -11,7 +11,7 @@
 // - A costing rate has its own rule (CostingRates.js).
 // A system administrator reads and changes every one; a Mantle service beneath and a call with authorization off pass.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {access, denied, find, one, personCall, rows} = lib
+const {access, denied, find, one, personCall} = lib
 const {blank, unique} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 
 const EFFORT = "mantle.work.effort.WorkEffort"
@@ -48,7 +48,7 @@ function scopeOf() {
         everywhere: () =>
             (everywhere ??=
                 !!seen.allProjects ||
-                rows("mantle.party.PartyRole", {roleTypeId: "OrgInternal"}).every(row => mine.includes(row.partyId)))
+                ec.resource.script("component://mr-mantle/service/mantle/work/ProjectScope.js").isEvery(mine))
     }
 }
 // Whether the user sees the project or the task a rate is of.

@@ -41,7 +41,9 @@ const forms = () => ec.resource.script("component://mr-mantle/service/mantle/par
 const bookings = () => ec.resource.script("component://mr-mantle/service/mantle/work/ResourceBookingDecisions.js")
 const rooms = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/EventRooms.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {find, one, rows, denied, call, dateText} = lib
+// The rows of the work a page here keeps are written past the user's filters (uncheckedCall): it is of no organization, so none
+// of the organization's people find it, and each service answers for the course and the session first.
+const {find, one, rows, denied, call, uncheckedCall, dateText} = lib
 
 const COURSE = "mantle.humanres.ability.TrainingClass"
 const SESSION = "mantle.humanres.ability.TrainingSession"
@@ -737,7 +739,7 @@ function storeTraining(p) {
         const created = sessionOf(workEffortId)
         return {workEffortId, revision: stampOf(created.session) + ":" + stampOf(created.event)}
     }
-    call("update#" + WORK, {
+    uncheckedCall("update#" + WORK, {
         workEffortId: id,
         workEffortName,
         estimatedStartDate: stamp(startMs),
@@ -759,7 +761,7 @@ function storeTraining(p) {
 // A session cancelled: its event (WeCancelled), its room booking and every place taken (a place waiting for approval superseded).
 function cancelSession(found, reason) {
     const workEffortId = found.session.workEffortId
-    call("update#" + WORK, {workEffortId, statusId: "WeCancelled"})
+    uncheckedCall("update#" + WORK, {workEffortId, statusId: "WeCancelled"})
     bookings().keptEventCancelled(workEffortId)
     for (const row of rows(ENROLLMENT, {workEffortId}).filter(item => [REQUESTED, ENROLLED].includes(item.statusId))) {
         call("update#" + ENROLLMENT, {
@@ -778,7 +780,7 @@ function cancelSession(found, reason) {
 function addAttendee(workEffortId, partyId, remind) {
     const current = people.current(find(WORK_PARTY).condition({workEffortId, partyId, roleTypeId: "Assignee"}), nowMs()).count()
     if (!current)
-        call("create#" + WORK_PARTY, {
+        uncheckedCall("create#" + WORK_PARTY, {
             workEffortId,
             partyId,
             roleTypeId: "Assignee",
@@ -786,7 +788,7 @@ function addAttendee(workEffortId, partyId, remind) {
             statusId: "WeptAssigned"
         })
     if (remind && !find(REMINDER).condition({workEffortId, partyId}).count())
-        call("create#" + REMINDER, {
+        uncheckedCall("create#" + REMINDER, {
             workEffortId,
             partyId,
             reminderSeqId: "01",
@@ -798,9 +800,9 @@ function addAttendee(workEffortId, partyId, remind) {
 function removeAttendee(workEffortId, partyId) {
     if (!partyId) return
     for (const row of Array.from(people.current(find(WORK_PARTY).condition({workEffortId, partyId}), nowMs()).list()))
-        call("update#" + WORK_PARTY, {workEffortPartyId: row.workEffortPartyId, thruDate: ec.user.nowTimestamp})
+        uncheckedCall("update#" + WORK_PARTY, {workEffortPartyId: row.workEffortPartyId, thruDate: ec.user.nowTimestamp})
     for (const row of rows(REMINDER, {workEffortId, partyId}))
-        call("delete#" + REMINDER, {workEffortId, partyId, reminderSeqId: row.reminderSeqId})
+        uncheckedCall("delete#" + REMINDER, {workEffortId, partyId, reminderSeqId: row.reminderSeqId})
 }
 
 // ===== enroll#Training =====

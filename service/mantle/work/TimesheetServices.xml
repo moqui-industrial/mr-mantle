@@ -347,14 +347,74 @@ along with this software (see the LICENSE.md file). If not, see
                 if (!make) return
                 // made with no status, which reads as In-Process: a status on create would write a status audit row with every week's first
                 // entry, shifting the audit rows the flow specs check (as impl-projects.md P2 found for WorkEffort.parentWorkEffortId)
-                const out = ec.service.sync().name('create#mantle.work.time.Timesheet').parameters({partyId: partyId, fromDate: range.fromDate,
-                    thruDate: range.thruDate}).call()
+                const create = ec.service.sync().name('create#mantle.work.time.Timesheet').parameters({partyId: partyId, fromDate: range.fromDate,
+                    thruDate: range.thruDate})
+                // past the user's filters (the week of one who works for no one has no organization) only where the caller, which has
+                // checked the person, calls this so
+                const out = (wasDisabled ? create.disableAuthz() : create).call()
                 timesheetId = out?.timesheetId || null
                 if (timesheetId) {
                     isNew = true
                     timesheet = ec.entity.find('mantle.work.time.Timesheet').condition('timesheetId', timesheetId).one()?.getMap() || null
                 }
             } finally { if (!wasDisabled) ec.artifactExecution.enableAuthz() }
+        ]]></script></actions>
+    </service>
+
+    <service verb="fill" noun="TimesheetOrganizations">
+        <description>Gives each week with no organization the one its person worked for in it (Timesheet.organizationPartyId): a week
+            made before the field was, or before the person's employment was recorded. The weeks of a person who works for no one, such as a
+            contractor, stay without and are not read. The daily ServiceJob fill_TimesheetOrganizations: each person's weeks in a
+            transaction of their own (fill#PersonTimesheetOrganizations), so one that fails is logged and the rest go on; no
+            person's are begun after maxSeconds, and the next run goes on from what is left.</description>
+        <in-parameters><parameter name="maxSeconds" type="Integer" default="300"/></in-parameters>
+        <out-parameters>
+            <parameter name="filledCount" type="Integer"/>
+            <parameter name="failedCount" type="Integer"/>
+        </out-parameters>
+        <actions><script><![CDATA[
+            filledCount = 0
+            failedCount = 0
+            const {WORKS_FOR} = ec.resource.script('component://mr-mantle/service/mantle/work/ProjectPeople.js')
+            const until = Date.now() + Number(maxSeconds) * 1000
+            const partyIds = Array.from(ec.entity.find('mantle.work.time.Timesheet').condition('organizationPartyId', 'is-null', null)
+                    .condition('partyId', 'is-not-null', null).selectField('partyId').distinct(true).orderBy('partyId').disableAuthz().list(), (row) => row.partyId)
+            for (let i = 0; i < partyIds.length; i += 500) {
+                const workers = Array.from(ec.entity.find('mantle.party.PartyRelationship').condition('fromPartyId', 'in', partyIds.slice(i, i + 500))
+                        .condition('relationshipTypeEnumId', 'in', WORKS_FOR).selectField('fromPartyId').distinct(true).orderBy('fromPartyId').disableAuthz().list(),
+                        (row) => row.fromPartyId)
+                for (const partyId of workers) {
+                    if (Date.now() >= until) { ec.logger.info(`Weeks: ${filledCount} given their organization in ${maxSeconds} seconds, the next run goes on`); return }
+                    ec.message.pushErrors()
+                    try {
+                        const out = ec.service.sync().name('mantle.work.TimesheetServices.fill#PersonTimesheetOrganizations').parameters({partyId})
+                                .requireNewTransaction(true).disableAuthz().call()
+                        if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
+                        filledCount += Number(out?.filledCount || 0)
+                    } catch (err) {
+                        failedCount++
+                        ec.logger.error(`Weeks: ${partyId}'s were not given their organization: ${err && err.message ? err.message : err}`)
+                    } finally { ec.message.clearErrors(); ec.message.popErrors() }
+                }
+            }
+        ]]></script></actions>
+    </service>
+    <service verb="fill" noun="PersonTimesheetOrganizations" allow-remote="false">
+        <description>One person's part of fill#TimesheetOrganizations, which calls it in a transaction of its own.</description>
+        <in-parameters><parameter name="partyId" required="true"/></in-parameters>
+        <out-parameters><parameter name="filledCount" type="Integer"/></out-parameters>
+        <actions><script><![CDATA[
+            filledCount = 0
+            const weekOrganization = ec.resource.script('component://mr-mantle/service/mantle/work/ProjectPeople.js').weekOrganizations(partyId)
+            for (const sheet of Array.from(ec.entity.find('mantle.work.time.Timesheet').condition('partyId', partyId)
+                    .condition('organizationPartyId', 'is-null', null).disableAuthz().list())) {
+                const organizationPartyId = weekOrganization(sheet.fromDate, sheet.thruDate)
+                if (!organizationPartyId) continue
+                ec.service.sync().name('update#mantle.work.time.Timesheet').parameters({timesheetId: sheet.timesheetId, organizationPartyId})
+                        .disableAuthz().call()
+                if (ec.message.hasError()) return
+                filledCount++
+            }
         ]]></script></actions>
     </service>
 
@@ -598,7 +658,8 @@ along with this software (see the LICENSE.md file). If not, see
                 const without = entries.filter((entry) => !entry.workEffortId).length
                 if (without) { ec.message.addError(ec.resource.expand('${count} entries have no work item, which the policy requires', '', {count: without})); return }
             }
-            ec.service.sync().name('update#mantle.work.time.Timesheet').parameters({timesheetId: timesheetId, statusId: 'TmshCompleted', comments: null}).call()
+            // past the user's filters: get#TimesheetAccess above has answered for this change of the week
+            ec.service.sync().name('update#mantle.work.time.Timesheet').parameters({timesheetId: timesheetId, statusId: 'TmshCompleted', comments: null}).disableAuthz().call()
             if (ec.message.hasError()) return
             const out = ec.service.sync().name('mantle.work.TimesheetServices.notify#Timesheet').parameters({timesheetId: timesheetId, change: 'submitted'}).call() || {}
             notifiedUserIds = out.userIdList || []
@@ -621,7 +682,8 @@ along with this software (see the LICENSE.md file). If not, see
                         : L('You are not an approver of this week'))
                 return
             }
-            ec.service.sync().name('update#mantle.work.time.Timesheet').parameters({timesheetId: timesheetId, statusId: 'TmshApproved', comments: null}).call()
+            // past the user's filters: get#TimesheetAccess above has answered for this change of the week
+            ec.service.sync().name('update#mantle.work.time.Timesheet').parameters({timesheetId: timesheetId, statusId: 'TmshApproved', comments: null}).disableAuthz().call()
             if (ec.message.hasError()) return
             // project cost posting (on with the organization's projectCostPostingEnabled): the week's project time to cost
             ec.service.sync().name('mantle.ledger.OtherAutoPostServices.post#WorkEffortCost')
@@ -657,8 +719,9 @@ along with this software (see the LICENSE.md file). If not, see
                         : L('You are not an approver of this week'))
                 return
             }
+            // past the user's filters: get#TimesheetAccess above has answered for this change of the week
             ec.service.sync().name('update#mantle.work.time.Timesheet').parameters({timesheetId: timesheetId, statusId: 'TmshInProcess',
-                comments: text.length > 255 ? text.substring(0, 254) + '…' : text}).call()
+                comments: text.length > 255 ? text.substring(0, 254) + '…' : text}).disableAuthz().call()
             if (ec.message.hasError()) return
             ec.service.sync().name('mantle.work.TimesheetServices.note#TimesheetDecision').parameters({timesheetId: timesheetId, subject: L('Returned'), body: text}).call()
             ec.service.sync().name('mantle.work.TimesheetServices.notify#Timesheet').parameters({timesheetId: timesheetId, change: 'returned', reason: text}).call()
@@ -688,8 +751,9 @@ along with this software (see the LICENSE.md file). If not, see
                 return
             }
             const text = String(reason || '').trim() || L('Reopened for changes')
+            // past the user's filters: get#TimesheetAccess above has answered for this change of the week
             ec.service.sync().name('update#mantle.work.time.Timesheet').parameters({timesheetId: timesheetId, statusId: 'TmshInProcess',
-                comments: text.length > 255 ? text.substring(0, 254) + '…' : text}).call()
+                comments: text.length > 255 ? text.substring(0, 254) + '…' : text}).disableAuthz().call()
             if (ec.message.hasError()) return
             // the approval undone: its project cost posting is reversed by a delta dated today
             ec.service.sync().name('mantle.ledger.OtherAutoPostServices.post#WorkEffortCost')

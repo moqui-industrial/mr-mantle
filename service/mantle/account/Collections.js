@@ -107,7 +107,10 @@ function recordActivity(p) {
     if (disputing && !invoices.length) denied("INVOICES_REQUIRED", "Choose the invoices of the dispute")
     const me = userPartyId()
     const note = String(p.note || "").trim()
-    const done = call("mantle.work.TaskServices.create#SimpleTask", {
+    const {forOrganization} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkAccess.js")
+    const task = fields =>
+        forOrganization(scope.organizationPartyId, () => call("mantle.work.TaskServices.create#SimpleTask", fields))
+    const done = task({
         workEffortName: (outcome.description + " · " + scope.customerName).slice(0, 255),
         purposeEnumId: PURPOSES[activityType],
         statusId: "WeComplete",
@@ -130,7 +133,7 @@ function recordActivity(p) {
     let nextWorkEffortId = null
     if (p.nextActionDate) {
         const nextType = p.nextActionType && PURPOSES[p.nextActionType] ? p.nextActionType : activityType
-        const next = call("mantle.work.TaskServices.create#SimpleTask", {
+        const next = task({
             workEffortName: (String(p.nextActionName || "").trim() || "Follow up · " + scope.customerName).slice(0, 255),
             purposeEnumId: PURPOSES[nextType],
             estimatedCompletionDate: p.nextActionDate,
