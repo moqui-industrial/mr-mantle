@@ -104,7 +104,11 @@ function payRates(rates) {
     const pay = entryList.length ? uncheckedCall("mantle.humanres.EmploymentServices.get#PayRateAccess", {entryList}) || {} : {}
     const among = name => {
         const found = new Set(Array.from(pay[name] || []))
-        return rate => found.has(keys.get(rate))
+        return rate => {
+            // one not asked about is an error, never one the user may read
+            if (rate && !keys.has(rate)) throw new Error("payRates: the rate is not one of the list")
+            return found.has(keys.get(rate))
+        }
     }
     return {employee: among("employeeKeys"), hidden: among("hiddenKeys"), locked: among("lockedKeys")}
 }
