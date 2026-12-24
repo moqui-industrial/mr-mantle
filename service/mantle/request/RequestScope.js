@@ -29,7 +29,8 @@ function triageTypes(orgIds) {
     return Array.from(types)
 }
 
-function rules(orgIds, row = null) {
+// anyProject: for one whose work with a request of their organizations does not ask that they are on its project.
+function rules(orgIds, row = null, anyProject = false) {
     // In a find, build the nested EntityFilter map. For a service's one row, evaluate the same comparisons.
     const any = (...parts) => row ? parts.some(Boolean) : {_join: "or", _list: parts}
     const all = (...parts) => row ? parts.every(Boolean) : {_join: "and", _list: parts}
@@ -86,7 +87,7 @@ function rules(orgIds, row = null) {
     const reports = all(type("RqtMaintenance"), any(eq("filedByPartyId", me ? [me] : []),
         id(me ? ids(current(find("mantle.request.RequestParty")).condition("partyId", me), "requestId") : [])))
     const ordinary = [except("requestTypeEnumId", ["RqtHrCase", "RqtQuote"]),
-        any(all(assigned, any(project(null), related)), member, reports, unassigned)]
+        any(anyProject ? assigned : all(assigned, any(project(null), related)), member, reports, unassigned)]
     if (blocked.length) ordinary.push(except("requestCategoryId", blocked))
     if (teamOnly.length) {
         const myCases = me ? ids(current(find("mantle.request.RequestParty"))
@@ -142,12 +143,31 @@ function privacyMap(activeOrgId) {
         return {}
     return rules(activeOrgId ? [activeOrgId] : null)
 }
+// The organizations whose requests of a type the user finds: for the administrator of its area the active one, or every one
+// (null) with none active. Undefined when the user's organizations are not known, for a caller to refuse.
+function organizationsOf(requestTypeEnumId) {
+    const info = ec.service.sync().name("mantle.party.PartyServices.get#PartyOrganizationInfo").disableAuthz().call()
+    if (!info) return undefined
+    const area = Object.keys(intakeAreas).find(key => intakeAreas[key].includes(requestTypeEnumId))
+    return area && access.areaAdmin(area) ? (info.activeOrgId ? [info.activeOrgId] : null) : Array.from(info.filterOrgIds || [])
+}
+// A rule's map as the condition of a find. The entity filters make their own of it.
+function conditionOf({_join = "and", _list = [], _comp, ...fields}) {
+    const factory = ec.entity.conditionFactory
+    const parts = Object.entries(fields).map(([field, value]) =>
+        factory.makeCondition(field, _comp || (value === null ? "is-null" : Array.isArray(value) ? "in" : "equals"), value))
+    return factory.makeCondition(parts.concat(_list.map(conditionOf)), _join)
+}
+// The rule for the requests of a type whatever project they are for, for a find without the user's filters. The caller checks
+// that the user's work with the type does not ask for the project (Purchasing's buyers and approvers).
+function anyProjectCondition(requestTypeEnumId) {
+    const orgIds = organizationsOf(requestTypeEnumId)
+    return conditionOf(orgIds === undefined ? {requestId: []} : rules(orgIds, null, true))
+}
 function visible(row) {
     if (!row || !ec.user.userId) return false
-    const info = ec.service.sync().name("mantle.party.PartyServices.get#PartyOrganizationInfo").disableAuthz().call()
-    if (!info) return false
-    const area = Object.keys(intakeAreas).find(key => intakeAreas[key].includes(row.requestTypeEnumId))
-    const orgIds = area && access.areaAdmin(area) ? (info.activeOrgId ? [info.activeOrgId] : null) : Array.from(info.filterOrgIds || [])
+    const orgIds = organizationsOf(row.requestTypeEnumId)
+    if (orgIds === undefined) return false
     if (row.requestTypeEnumId === "RqtMaintenance" && ec.resource.script(base + "work/MaintenanceAccess.js")
         .requestHidden(row, ec.user.userAccount?.partyId)) return false
     return rules(orgIds, row)
@@ -163,4 +183,4 @@ function projectsTriage(row) {
     const queues = ec.resource.script(base + "request/QueueAccess.js").currentQueues()
     return !Array.from(queues).some(queue => queue.requestCategoryId === row.requestCategoryId)
 }
-;({filterMap, writeMap, clientMap, privacyMap, visible, projectsTriage})
+;({filterMap, writeMap, clientMap, privacyMap, anyProjectCondition, visible, projectsTriage})

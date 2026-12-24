@@ -11,9 +11,15 @@ const rows = (entity, conditions) => Array.from(find(entity, conditions).list())
 const n = value => (value == null ? 0 : Number(String(value)))
 const code = out => (/([A-Z][A-Z0-9_]+):/.exec(out.error || "") || [])[1] || (out.error ? "ERROR" : "")
 
+// signed in without a password, as just now: login() checks its hash twice a call here, and the specs make a hundred calls
+function signIn(username) {
+    if (ec.user.username === username) return
+    if (!ec.user.internalLoginUser(username)) throw new Error("No sign-in of " + username + ": " + ec.message.getErrorsString())
+    signedInAgo(0)
+}
 // a call as a user, in its own transaction so a refusal rolls back only itself: its result with its error text
 function run(username, service, parameters) {
-    login(username)
+    signIn(username)
     ec.artifactExecution.disableAuthz()
     ec.message.pushErrors()
     try {
@@ -24,7 +30,7 @@ function run(username, service, parameters) {
     } finally {
         ec.message.clearErrors()
         ec.message.popErrors()
-        login("john.doe")
+        signIn("john.doe")
         ec.artifactExecution.disableAuthz()
     }
 }

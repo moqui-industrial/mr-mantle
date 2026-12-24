@@ -24,7 +24,7 @@ const TEMPLATE = "component://mr-mantle/template/request/CaseSummary.print.html.
 const readPermissions = ["SUPPORT_CASE_EDIT", "SUPPORT_CASE_MANAGE"]
 const audiences = ["customer", "internal"]
 
-const {blank, statusText, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {blank, statusText, enumText, uncheckedCall} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const L = words => ec.l10n.localize(words)
 const dateText = value => (value == null || value === "" ? "" : ec.l10n.format(new Date(Number(ms(value))), "d MMM yyyy HH:mm"))
 // the text of an HTML message
@@ -200,7 +200,9 @@ function send(p) {
         "<p>" +
         escapeHtml(L("The summary of your case") + " " + theCase.requestId + " " + L("is attached.")) +
         "</p>"
-    const draft = lib.call("org.moqui.mail.EmailClientServices.save#Draft", {
+    // Unchecked: the PDF made above is a file of the case, not of the mail account, which save#Draft refuses of a user. Checked
+    // above: SUPPORT_CASE_EDIT (requirePermission), the case (caseFor), the recipient and the account to send from (senderAccount).
+    const draft = uncheckedCall("org.moqui.mail.EmailClientServices.save#Draft", {
         emailAccountId: account.emailAccountId,
         toAddresses: recipient,
         subject: p.subject || L("Case summary") + " " + theCase.requestId,
