@@ -57,7 +57,8 @@ function columnsOf({columnList, columnMapping}, place) {
     }
     return found
 }
-// A cell as a value of the field: an option by its label too, as an export of the list has it, and a user by the full name.
+// A cell as a value of the field: an option by its label too, a user by the full name, and either as an export of the list has it, a user
+// or party with the ID before the name.
 function given(field, cell) {
     const text = String(cell).trim()
     const optionOf = word => {
@@ -65,22 +66,32 @@ function given(field, cell) {
             [option.value, option.label, ec.l10n.localize(option.label)].some(
                 name => String(name).toLowerCase() === word.toLowerCase()
             )
-        return Array.from(field.options).find(same)?.value ?? word
+        return Array.from(field.options).find(same)?.value
+    }
+    // a label may have a comma of its own: the longest one that there is
+    const optionsOf = parts => {
+        for (let size = parts.length; size > 0; size--) {
+            const value = optionOf(parts.slice(0, size).join(",").trim())
+            if (value !== undefined) return [value, ...(size < parts.length ? optionsOf(parts.slice(size)) : [])]
+        }
+        return [parts[0].trim(), ...(parts.length > 1 ? optionsOf(parts.slice(1)) : [])]
     }
     if (field.type === "CftYesNo")
         return ["Yes", "No"].find(word => ec.l10n.localize(word).toLowerCase() === text.toLowerCase()) || text
-    if (field.type === "CftChoice") return optionOf(text)
-    if (field.type === "CftChoices") return text.split(",").map(word => optionOf(word.trim()))
+    if (field.type === "CftChoice") return optionOf(text) ?? text
+    if (field.type === "CftChoices") return optionsOf(text.split(","))
     if (field.type !== "CftUser" && field.type !== "CftParty") return text
     const USER = "moqui.security.UserAccount"
     const named =
         one(USER, {userId: text}) || one(USER, {username: text}) || Array.from(find(USER, {userFullName: text}).limit(2).list())
     const user = named.length === undefined ? named : named.length === 1 ? named[0] : null
-    return (field.type === "CftUser" ? user?.userId : user?.partyId) || text
+    const [, id] = /^(\S+): /.exec(text) || []
+    return (field.type === "CftUser" ? user?.userId : user?.partyId) || id || text
 }
-/* What a row of a file gives: {values (by key), problems, warnings}. An empty cell says nothing, a value that is none of its field is a
- * problem of the row, and a field for other types than the row's is left out with a warning. */
-function ofRow(columns, cells, purposeEnumId) {
+/* What a row of a file gives: {values (by key), problems, warnings}. An empty cell says nothing, nor does one that has the value of the
+ * item there is (now, its custom fields) as an export writes it, which may round it. A value that is none of its field is a problem of the
+ * row, and a field for other types than the row's is left out with a warning. */
+function ofRow(columns, cells, purposeEnumId, now = null) {
     const out = {values: {}, problems: [], warnings: []}
     for (const {column, field} of columns) {
         if (blank(cells?.[column])) continue
@@ -89,7 +100,10 @@ function ofRow(columns, cells, purposeEnumId) {
             out.warnings.push(ec.resource.expand("${field} is not for this type of item; left out", "", {field: label}))
             continue
         }
-        const {value, error} = values().checkValue(field, given(field, cells[column]))
+        const read = given(field, cells[column])
+        const had = now?.[field.key]
+        if (!blank(had) && (read === had || textOf(field, had) === String(cells[column]).trim())) continue
+        const {value, error} = values().checkValue(field, read)
         // one the user may not see is in the words of one that is not there
         const partyId =
             field.type === "CftParty"
@@ -97,16 +111,14 @@ function ofRow(columns, cells, purposeEnumId) {
                 : field.type === "CftUser" && value
                   ? one("moqui.security.UserAccount", {userId: value})?.partyId
                   : null
-        const isUnseen =
+        const isRefused =
             ["CftUser", "CftParty"].includes(field.type) &&
-            !error &&
-            !(partyId && ec.resource.script("component://mr-mantle/service/mantle/party/PartyNotes.js").reads(partyId))
-        const refusal =
-            error ||
-            (isUnseen &&
-                ec.resource.expand(field.type === "CftUser" ? "There is no user ${id}" : "There is no party ${id}", "", {
-                    id: cells[column]
-                }))
+            (error || !(partyId && ec.resource.script("component://mr-mantle/service/mantle/party/PartyNotes.js").reads(partyId)))
+        const refusal = isRefused
+            ? ec.resource.expand(field.type === "CftUser" ? "There is no user ${id}" : "There is no party ${id}", "", {
+                  id: cells[column]
+              })
+            : error
         if (refusal) out.problems.push(label + ": " + refusal)
         else out.values[field.key] = value
     }

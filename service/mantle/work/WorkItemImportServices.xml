@@ -108,9 +108,9 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="plan" noun="WorkItemRows" allow-remote="false">
         <description>
             What each row of read#WorkItemRows will do in the project: action create, update or skip (an item of the project
-            with its original key in sourceReferenceId, by existingPolicy update or skip) or fail (its problems); the type and
-            priority; the status fitting the project's flow (In Review and In Testing are In Progress on the Default flow); the
-            assignee and reporter matched by user name, email or full name (one match only; else a warning and unassigned); the
+            with its original key in sourceReferenceId, by existingPolicy update or skip) or fail (its problems); the type (of a
+            row with none, the item's own in an update) and priority; the status fitting the project's flow (In Review and In
+            Testing are In Progress on the Default flow); the assignee and reporter matched by user name, email or full name (one match only; else a warning and unassigned); the
             parent (a row of the file by its key or id, else an item of the project by its original key or its own key; else a
             warning and the top level); the labels and the milestone, release, component and sprint by name in the project
             (missing ones made by the import when createMissing, else a warning and left out). Lookups are cached for the rows.
@@ -201,16 +201,20 @@ along with this software (see the LICENSE.md file). If not, see
                 return null
             }
             const customs = ec.resource.script('component://mr-mantle/service/mantle/work/WorkCustomFields.js')
+            const itemOf = (workEffortId) => ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', workEffortId).one()
             for (const row of rowList) {
                 const item = row.item || {}
-                const custom = customs.ofRow(Array.from(customColumns || []), row.values, item.purposeEnumId || 'WepTask')
-                const problems = Array.from(row.problems || []).concat(custom.problems)
-                const warnings = Array.from(row.warnings || []).concat(custom.warnings)
                 const key = item.sourceKey || item.sourceId || null
                 const existingId = key ? existingByKey.get(String(key)) || null : null
+                // what the item there is keeps when the file does not say it
+                const existing = existingId && existingPolicy === 'update' ? itemOf(existingId) : null
+                const purposeEnumId = (item.typeValue ? null : existing?.purposeEnumId) || item.purposeEnumId || 'WepTask'
+                const custom = customs.ofRow(Array.from(customColumns || []), row.values, purposeEnumId, existing?.customFields)
+                const problems = Array.from(row.problems || []).concat(custom.problems)
+                const warnings = Array.from(row.warnings || []).concat(custom.warnings)
                 let action = problems.length ? 'fail' : (existingId ? (existingPolicy === 'update' ? 'update' : 'skip') : 'create')
                 let statusId = item.statusId || 'WeInPlanning'
-                if (!['WeComplete', 'WeClosed', 'WeCancelled'].includes(statusId)) statusId = openStatus(item.purposeEnumId || 'WepTask', statusId)
+                if (!['WeComplete', 'WeClosed', 'WeCancelled'].includes(statusId)) statusId = openStatus(purposeEnumId, statusId)
                 const assignee = person(item.assignee)
                 if (item.assignee && !assignee) warnings.push(L('No one matches the assignee "${name}"; left unassigned', {name: item.assignee}))
                 const reporter = person(item.reporter)
@@ -233,7 +237,7 @@ along with this software (see the LICENSE.md file). If not, see
                     else warnings.push(L('Label "${name}" is not there; left out', {name}))
                 }
                 plannedList.push({rowNumber: row.rowNumber, action: action, key: key, sourceId: item.sourceId || null, existingWorkEffortId: existingId,
-                    title: item.title || null, purposeEnumId: item.purposeEnumId || 'WepTask', statusId: statusId, priority: item.priority || 5,
+                    title: item.title || null, purposeEnumId, statusId: statusId, priority: item.priority || 5,
                     assigneePartyId: assignee?.partyId || null, assigneeName: assignee?.name || null, reporterPartyId: reporter?.partyId || null,
                     reporterName: reporter?.name || null, createdDay: item.createdDay || null, startDay: item.startDay || null, dueDay: item.dueDay || null,
                     resolvedDay: item.resolvedDay || null, estimate: item.estimate ?? null, points: item.points ?? null, description: item.description || null,
