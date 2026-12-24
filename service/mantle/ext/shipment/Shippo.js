@@ -111,6 +111,8 @@ function gateway(shippingGatewayConfigId) {
     else if (!remote) problem = "Gateway " + shippingGatewayConfigId + " has no connection (SystemMessageRemote)"
     else if (blank(remote.sendUrl) || blank(remote.password))
         problem = "The connection " + remote.systemMessageRemoteId + " needs its API base (sendUrl) and API token (password)"
+    else if (remote.isUnreadable("password"))
+        problem = "The API token of the connection " + remote.systemMessageRemoteId + " could not be decrypted: set it again"
     // a connection an administrator disabled, or whose address or sign-in changed and has not passed a test since (Admin
     // Connections; the framework's ConfigurationServices.store#Connection), takes no request
     else if (remote.disabled === "Y")

@@ -105,6 +105,7 @@ kit => {
     const PAGE = 100
     const BUDGET = 10
     const LEASE_MS = 10 * 60000
+    const TOKEN_WAIT_MS = 60 * 60000
     const REPORT_LIMIT = 500
     const MAX_ERRORS = 5
     /* The active imports an account, and a site, may have at once; the placeholders one run may make; and the runs the
@@ -244,8 +245,12 @@ kit => {
         remote.create()
         return remote.systemMessageRemoteId
     }
+    const tokenRow = run => (run.tokenRemoteId ? one(REMOTE, {systemMessageRemoteId: run.tokenRemoteId}) : null)
     function tokenOf(run) {
-        return run.tokenRemoteId ? text(one(REMOTE, {systemMessageRemoteId: run.tokenRemoteId})?.password) : ""
+        const remote = tokenRow(run)
+        if (remote?.isUnreadable("password"))
+            throw coded("tokenUnreadable", "The token of the connection " + remote.systemMessageRemoteId + " could not be decrypted")
+        return text(remote?.password)
     }
     function dropToken(run) {
         if (!run.tokenRemoteId) return
@@ -1703,6 +1708,15 @@ kit => {
                 const account = rows(ACCOUNT, {partyId: run.startedByPartyId}, 20).find(row => row.disabled !== "Y")
                 if (!account) {
                     lose(run.smithyImportRunId, "accessLost: The account that started the import is gone")
+                    continue
+                }
+                // a token that does not open now (a sealed server, a key that is gone) keeps the run waiting, with its token
+                if (tokenRow(run)?.isUnreadable("password")) {
+                    inNew(() => update(one(RUN, {smithyImportRunId: run.smithyImportRunId}, true), {
+                        waitingUntil: stamp(millis(now()) + TOKEN_WAIT_MS)
+                    }))
+                    ec.logger.error("Smithy import " + run.smithyImportRunId + " waits an hour: the token of the connection " +
+                        run.tokenRemoteId + " could not be decrypted; cancel it and start it again with a token")
                     continue
                 }
                 // as the account that started it, signed in for the step without its own sessions ending (ForumCore.asUser)
