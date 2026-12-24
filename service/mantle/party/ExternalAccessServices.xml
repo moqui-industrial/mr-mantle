@@ -175,4 +175,53 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="expiresAt" from="invited.expiresAt"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/JoinSite -->
+    <service verb="find" noun="Contacts" allow-remote="false">
+        <description>Who reaches an outside party's records on the public pages by an invitation they redeemed (invite#Contact),
+            newest first: the account's name and address, the app, the organization and since when. Only the apps and
+            organizations the caller may invite to (the permission of invite#Contact); the others are left out. With
+            contactPartyId only that contact's: the account is the contact's own, or has one of the contact's email
+            addresses. The caller has checked that the user sees the outside party.</description>
+        <in-parameters>
+            <parameter name="outsidePartyId" required="true"/>
+            <parameter name="contactPartyId"/>
+        </in-parameters>
+        <out-parameters><parameter name="contactList" type="List"/></out-parameters>
+        <actions>
+            <set field="access" from="ec.resource.script('component://mr-mantle/service/mantle/party/ExternalAccess.js')"/>
+            <set field="contactList" from="access.contacts({outsidePartyId:outsidePartyId, contactPartyId:contactPartyId})"/>
+        </actions>
+    </service>
+    <!-- hemp: mr-mantle:process/JoinSite -->
+    <service verb="end" noun="Contact" allow-remote="false">
+        <description>Does not delete: end a contact's access to an outside party's records on an app's public pages now
+            (find#Contacts), with the permission of invite#Contact in the organization. The links the contact made to
+            those records end with it, and an invitation to the same party and app that the contact has not used is
+            revoked; the party's other contacts, the organization's own links and the account itself stay. Inviting the
+            contact again gives access again.</description>
+        <in-parameters>
+            <parameter name="externalAccessContactId" required="true"/>
+            <parameter name="outsidePartyId" required="true"/>
+        </in-parameters>
+        <actions>
+            <set field="access" from="ec.resource.script('component://mr-mantle/service/mantle/party/ExternalAccess.js')"/>
+            <script>access.endContact({externalAccessContactId:externalAccessContactId, outsidePartyId:outsidePartyId})</script>
+        </actions>
+    </service>
+    <service verb="end" noun="RelatedContact" allow-remote="false">
+        <description>A person's contact relationship to a customer or supplier ended, or was given an end (the entity ECA
+            ContactEndsAccess): their access to its records on the public pages ends at the same time, as end#Contact ends it,
+            unless another contact, employee or representative relationship of theirs to it goes on. Access of an account whose
+            email address another of its contacts has too (a shared mailbox) stays, for end#Contact. A relationship set back in
+            effect gives no access again: the contact is invited again.</description>
+        <in-parameters>
+            <parameter name="partyId" required="true"/>
+            <parameter name="outsidePartyId" required="true"/>
+            <parameter name="thruDate" type="Timestamp" required="true"/>
+        </in-parameters>
+        <actions>
+            <set field="access" from="ec.resource.script('component://mr-mantle/service/mantle/party/ExternalAccess.js')"/>
+            <script>access.endRelated({partyId:partyId, outsidePartyId:outsidePartyId, thruDate:thruDate})</script>
+        </actions>
+    </service>
 </services>

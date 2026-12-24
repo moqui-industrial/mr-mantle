@@ -108,7 +108,7 @@ function lineRefusal(line) {
     if (line.shipped > 0)
         return refusal(
             "ALREADY_SHIPPED",
-            at + " has " + quantityText(line.shipped) + " shipped; propose a change or make a return"
+            at + " has " + quantityText(line.inLineUnit(line.shipped)) + " shipped; propose a change or make a return"
         )
     if (line.picked > 0 || line.issued > 0)
         return refusal("ACTIVE_PICK", at + " is picked for a shipment; propose a change once Warehouse puts it back")
@@ -118,7 +118,10 @@ function lineRefusal(line) {
             at + " has " + quantityText(line.billedFinal + line.billedInProcess) + " on an invoice; propose a change"
         )
     if (line.returned > 0)
-        return refusal("ALREADY_RETURNED", at + " has " + quantityText(line.returned) + " on a return and takes no change")
+        return refusal(
+            "ALREADY_RETURNED",
+            at + " has " + quantityText(line.inLineUnit(line.returned)) + " on a return and takes no change"
+        )
     return null
 }
 // A store order's shipping charge is worked out from its method (calculate#OrderPartShipping), unless its part turns that off.

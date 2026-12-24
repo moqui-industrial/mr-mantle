@@ -65,6 +65,10 @@ along with this software (see the LICENSE.md file). If not, see
         <condition>On the day of payment</condition>
         <action>pays each supplier, by check or by bank transfer</action>
     </activity>
+    <activity id="aq7vd" actors="Controller">
+        <condition>If a payment made on its own is above the amount the organization set</condition>
+        <action>approves it before it goes out, if someone else made it</action>
+    </activity>
     <activity id="a9fqb" actors="PayablesClerk">
         <action>hands the bank the file of transfers it is to make, or of checks it is to expect</action>
     </activity>

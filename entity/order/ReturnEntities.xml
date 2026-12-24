@@ -199,14 +199,15 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="inventoryStatusId" type="id"><description>If specified the status of received inventory (for resell, damaged, etc)</description></field>
         <!-- hemp: mr-mantle:data-statement/Return#dh0kx -->
         <field name="returnQuantity" type="number-decimal" enable-audit-log="update">
-            <description>Quantity promised by customer</description></field>
+            <description>Quantity promised by customer, in the product's stock unit</description></field>
         <!-- hemp: mr-mantle:data-statement/Return#dh0kx -->
         <field name="receivedQuantity" type="number-decimal" enable-audit-log="update">
-            <description>Quantity actually received from customer</description></field>
-        <field name="returnPrice" type="currency-amount" enable-audit-log="update"/>
+            <description>Quantity actually received from customer, in the product's stock unit</description></field>
+        <field name="returnPrice" type="currency-amount" enable-audit-log="update"><description>For one of the order line's unit,
+            as OrderItem.unitAmount is</description></field>
         <field name="responseAmount" type="currency-amount"><description>Total response amount, independent of quantity.
             Manually set before response processes to use the given amount, otherwise calculated during process response from
-            received/return quantity * returnPrice (defaults to OrderItem.unitAmount)</description></field>
+            received/return quantity, in the order line's unit, * returnPrice (defaults to OrderItem.unitAmount)</description></field>
         <field name="externalId" type="text-short"><description>ID for the return item in the direct upstream system it came from if it came from an external system</description></field>
         <!-- Response Detail Fields -->
         <field name="responseDate" type="date-time" enable-audit-log="update"/>
@@ -297,8 +298,12 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="invoiceId" type="id" is-pk="true"/>
         <field name="invoiceItemSeqId" type="id" is-pk="true"/>
         <field name="assetReceiptId" type="id"/>
-        <field name="quantity" type="number-decimal"/>
+        <field name="quantity" type="number-decimal"><description>What was credited, in the order line's unit, as
+            OrderItemBilling.quantity is</description></field>
         <field name="amount" type="currency-amount"/>
+        <field name="partAmount" type="currency-amount"><description>What this part of the order line came to when it was
+            credited, without a discount, charge or tax under it, as OrderItemBilling.partAmount is, also where the credit's
+            line has them in its amount; empty in the same cases</description></field>
         <relationship type="one" title="Organization" related="mantle.party.Party">
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" related="mantle.order.return.ReturnItem"/>
@@ -497,7 +502,7 @@ along with this software (see the LICENSE.md file). If not, see
         <seed-data>
             <!-- an exception's approval (the one approval model): its hook is ReturnPolicies.js's (answer#ApprovalKind); with no
                 rule one holder of RETURN_EXCEPTION_APPROVE on the organization's staff decides it (in the policy's exception
-                group when it names one), another than who asked for it or entered the return unless
+                group when it names one), another than who asked for it, entered the return or changed its lines unless
                 ServicePolicy.returnExceptionSelfApproval is Y -->
             <moqui.basic.Enumeration enumId="RakReturnException" description="Return exception" enumTypeId="ApprovalKind"/>
             <mantle.approval.ApprovalKind approvalKindEnumId="RakReturnException" recordEntityName="mantle.order.return.ReturnHeader"

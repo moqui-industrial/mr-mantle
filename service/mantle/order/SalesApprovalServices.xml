@@ -110,7 +110,8 @@ along with this software (see the LICENSE.md file). If not, see
             a rule (approvalPolicyId; the rule ends where the next starts) or, with endPolicy Y, the rule ended. A rule is a
             mantle.approval rule (ApprovalPolicy with SalesApprovalRule) of a kind (purposeEnumId SapQuote: a quote's exception,
             decided before it is proposed; SapOrder: a sales order's approval) and a bounded
-            type: SarAmount (thresholdAmount and currencyUomId), SarDiscount (discountPercent, above 0 and at most 100), SarPriceFloor
+            type: SarAmount (thresholdAmount and currencyUomId), SarDiscount (discountPercent, above 0 and at most 100; an entered price
+            of a product with no calculated price meets it whatever the percent), SarPriceFloor
             (floorMarginPercent over the product's cost) or SarFreeLine; the approvers' group (approverUserGroupId, holding
             SALES_APPROVE) and self-approval (selfApprovalAllowed Y). Needs SALES_CONFIGURE for an organization of the caller's sales
             scope; refuses no reason (REASON_REQUIRED), an unknown purpose or type (PURPOSE_INVALID, RULE_INVALID), a type's missing

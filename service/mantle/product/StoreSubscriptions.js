@@ -359,6 +359,15 @@ function handlersOf(resource) {
         usable: !!text(resource.initServiceName) && handlers.every(row => row.installed)
     }
 }
+// Whether staff of a scope may sell a resource: one bound to a site (PublicSubscriptionBinding) grants that site's reading,
+// so the site serves an organization of theirs; a site that names no organization is that of who works for every one.
+function sellable(s, resource) {
+    const binding = one("mantle.public.PublicSubscriptionBinding", {subscriptionResourceId: resource.subscriptionResourceId})
+    if (!binding?.siteId || !s.organizationPartyIds) return true
+    const served = ec.resource.script("component://mr-mantle/service/mantle/public/AccountHub.js").siteOrganizations(binding.siteId)
+    if (served.size) return Array.from(served).some(id => s.organizationPartyIds.includes(id))
+    return rows("mantle.party.PartyRole", {roleTypeId: "OrgInternal"}).every(row => s.organizationPartyIds.includes(row.partyId))
+}
 const termRowText = (count, uomId) =>
     count ? count + " " + uomText(uomId || "TF_mon").toLowerCase() + (Number(count) === 1 ? "" : "s") : ""
 const liveCount = (productId, subscriptionResourceId) =>
@@ -395,10 +404,12 @@ function getProductPaidAccess(p) {
         (!commerceScope || !productStoreIds(product.productId).some(id => commerceScope.storeIds.includes(id)))
     )
         denied("RECORD_UNAVAILABLE", "Product " + text(p.productId) + " is not available")
-    let canEdit = false
+    let canEdit = false,
+        manageScope = null
     if (access.has("COMMERCE_VIEW") && access.has("COMMERCE_SUBSCRIPTION_MANAGE"))
         try {
-            productOf(scope("manage"), product.productId)
+            manageScope = scope("manage")
+            productOf(manageScope, product.productId)
             canEdit = true
         } catch (error) {
             ec.message.clearErrors()
@@ -430,7 +441,7 @@ function getProductPaidAccess(p) {
     )
     const resourceOptions = canEdit
         ? Array.from(find(RESOURCE).orderBy("description").limit(limits.resources).list())
-              .filter(resource => handlersOf(resource).usable)
+              .filter(resource => handlersOf(resource).usable && sellable(manageScope, resource))
               .map(resource => ({
                   value: resource.subscriptionResourceId,
                   label: resource.description || resource.subscriptionResourceId
@@ -440,7 +451,8 @@ function getProductPaidAccess(p) {
 }
 // store#ProductSubscriptionResource (PaidAccess): a resource bound to the product (from fromDate, now by default), a row's
 // terms changed (the row in effect ended now and its successor started, so only later purchases take them; a row not yet
-// started is changed in place), or a row ended (ended). Only a resource whose handlers are installed (RESOURCE_UNAVAILABLE);
+// started is changed in place), or a row ended (ended). Only a resource whose handlers are installed, and for a new row one
+// of no other organization's site (sellable; RESOURCE_UNAVAILABLE);
 // one current row a resource (RESOURCE_BOUND); ending one with live subscriptions refused naming the count
 // (SUBSCRIPTIONS_LIVE). COMMERCE_SUBSCRIPTION_MANAGE and the product sold in the user's stores only (productOf).
 function storeProductSubscriptionResource(p) {
@@ -455,6 +467,8 @@ function storeProductSubscriptionResource(p) {
     const existing = periods.selected(PSR, key, "productSubscriptionResourceId", p.productSubscriptionResourceId, legacy)
     if (!existing && (legacy != null || yes(p.ended) || yes(p.change)))
         denied("RECORD_UNAVAILABLE", "That paid access row is not available")
+    // a row the product has goes on, whichever site its resource is of
+    if (!existing && !sellable(s, resource)) denied("RESOURCE_UNAVAILABLE", "Choose a subscription resource")
     const productSubscriptionResourceId = existing?.productSubscriptionResourceId
     const now = ec.user.nowTimestamp
     if (existing && (ms(existing.thruDate) ?? Infinity) <= Math.max(ms(existing.fromDate), ms(now)))

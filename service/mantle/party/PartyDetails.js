@@ -2,7 +2,8 @@
 // convert#PartyToOrganization, convert#PartyToPerson and set#PartyVisibility).
 //
 // The details are the descriptive fields: names, ids, comments, instructions. A person changes them by the right to change the
-// party (PartyNotes.js requirePartyEdit). The fields other rules read to decide who may see or change the party, or that a
+// party (PartyNotes.js requirePartyEdit), and those of a shared customer or supplier that is nothing else by the edit
+// permission of its roles too. The fields other rules read to decide who may see or change the party, or that a
 // service of its own keeps, are not details (decided): whose personal contact it is (made with the contact, ended by
 // link#PersonalContactToDirectory), its owner organization and whether it is hidden (set#PartyVisibility), its kind (convert#),
 // what it was merged into and its duplicate flags (DuplicateServices), its id at a payment gateway (the gateway's services).
@@ -43,7 +44,7 @@ const differs = (party, name, value) => !!text(value) && plain(name, value) !== 
 // update#PartyDetail: the decided fields as they are stored, for the update to keep; nothing for Mantle's own call.
 function keepDecided(p) {
     if (!lib.personCall()) return {}
-    const party = notes.requirePartyEdit(p.partyId)
+    const party = notes.requirePartyEdit(p.partyId, true)
     const kept = {}
     for (const name of decided) {
         if (differs(party, name, p[name])) denied("PARTY_FIELD_RESTRICTED", name + " is not changed with a party's details")

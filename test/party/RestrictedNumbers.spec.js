@@ -1,8 +1,9 @@
 // The restricted numbers of the model that no one searches by (docs/security/Data-Classes.md): a tax registration's number, an
 // employee's tax account numbers and an address's door or gate code are ciphertext in the row and in the audit log, and the door
 // code is left out of every read of an address but a delivery's (mr-boss WarehouseShipping has that one). What a tax registration's
-// number is answered as is in AccountingCustomerFinance and AccountingTax.
-// Does not prove: that a service this spec does not call leaves the door code out.
+// number is answered as is in AccountingCustomerFinance and AccountingTax. A card's numbers, an account's code and PIN and a
+// person's maiden name are in none of the REST answers it asks for, and an account's code in no text made of its name.
+// Does not prove: that a service this spec does not call leaves the door code, or one of the others, out.
 // Run: ./moq test mr-mantle --spec RestrictedNumbers
 const contacts = "mantle.party.ContactServices."
 const CODE = "GATE-4417"
@@ -262,5 +263,175 @@ feature("a read of an address leaves its door code out, from a service, service 
         read == Array(4).fill(["3 Gate Rd", null])
         rest.every(output => output.includes("3 Gate Rd") && !output.includes(CODE))
         stored == CODE
+    }
+})
+
+// An administrator, someone granted the REST resource and nothing about payments, and the owner's own user: none of them is
+// answered one (Data-Classes.md, "Nobody"), and the card shows by its last digits.
+feature("no REST answer has a card's number or security code, an account's code or PIN, or a person's maiden name", {
+    when() {
+        const vendorPartyId = "ORG_ZIZI_RETAIL"
+        const make = (name, fields) => call("create#" + name, fields)
+        const values = {
+            number: "4111111111111111",
+            securityCode: "CVV-7731",
+            maiden: "Maidenhead-7731",
+            code: "GIFT-7731",
+            pin: "PIN-7731"
+        }
+        call("update#mantle.party.Person", {partyId: PARTY, mothersMaidenName: values.maiden})
+        const paymentMethodId = make("mantle.account.method.PaymentMethod", {
+            paymentMethodTypeEnumId: "PmtCreditCard",
+            ownerPartyId: PARTY,
+            postalContactMechId: contactMechId
+        }).paymentMethodId
+        make("mantle.account.method.CreditCard", {
+            paymentMethodId,
+            creditCardTypeEnumId: "CctVisa",
+            cardNumber: values.number,
+            cardSecurityCode: values.securityCode,
+            expireDate: "12/2099"
+        })
+        const finAccountId = make("mantle.account.financial.FinancialAccount", {
+            finAccountTypeId: "GiftCard",
+            statusId: "FaActive",
+            finAccountName: "Gift",
+            ownerPartyId: PARTY,
+            organizationPartyId: vendorPartyId,
+            currencyUomId: "USD",
+            finAccountCode: values.code,
+            finAccountPin: values.pin
+        }).finAccountId
+        const orderId = make("mantle.order.OrderHeader", {
+            statusId: "OrderPlaced",
+            currencyUomId: "USD",
+            placedDate: ec.user.nowTimestamp
+        }).orderId
+        make("mantle.order.OrderPart", {
+            orderId,
+            orderPartSeqId: "01",
+            statusId: "OrderPlaced",
+            customerPartyId: PARTY,
+            vendorPartyId
+        })
+        make("mantle.order.OrderPartParty", {orderId, orderPartSeqId: "01", partyId: PARTY, roleTypeId: "CustomerBillTo"})
+        const payment = {
+            paymentTypeEnumId: "PtInvoicePayment",
+            statusId: "PmntPromised",
+            fromPartyId: PARTY,
+            toPartyId: vendorPartyId,
+            amount: 5,
+            amountUomId: "USD",
+            effectiveDate: ec.user.nowTimestamp
+        }
+        make("mantle.account.payment.Payment", {
+            ...payment,
+            orderId,
+            orderPartSeqId: "01",
+            paymentMethodId,
+            paymentInstrumentEnumId: "PiCreditCard"
+        })
+        const invoiceId = make("mantle.account.invoice.Invoice", {
+            invoiceTypeEnumId: "InvoiceSales",
+            statusId: "InvoiceInProcess",
+            fromPartyId: vendorPartyId,
+            toPartyId: PARTY,
+            invoiceDate: ec.user.nowTimestamp,
+            currencyUomId: "USD"
+        }).invoiceId
+        const shipmentId = make("mantle.shipment.Shipment", {
+            shipmentTypeEnumId: "ShpTpSales",
+            statusId: "ShipScheduled",
+            fromPartyId: vendorPartyId,
+            toPartyId: PARTY
+        }).shipmentId
+        make("mantle.shipment.ShipmentRouteSegment", {
+            shipmentId,
+            shipmentRouteSegmentSeqId: "01",
+            destPostalContactMechId: contactMechId
+        })
+
+        // the text a payment by the account leaves with its authorization and capture
+        const accounts = "mantle.account.FinancialAccountServices."
+        call(accounts + "deposit#FinancialAccount", {finAccountId, amount: 50})
+        const paymentId = make("mantle.account.payment.Payment", {
+            ...payment,
+            finAccountId,
+            paymentInstrumentEnumId: "PiFinancialAccount"
+        }).paymentId
+        for (const verb of ["authorize", "capture"])
+            call(accounts + verb + "#FinancialAccountPayment", {paymentId, paymentGatewayConfigId: "FinancialAccountLocal"})
+        const reasons = Array.from(
+            ec.entity.find("mantle.account.method.PaymentGatewayResponse").condition({paymentId}).list()
+        ).map(row => row.reasonMessage)
+
+        const userGroupId = "SPEC_RSTR_REST"
+        make("moqui.security.UserGroup", {userGroupId, description: "The Mantle REST API alone"})
+        make("moqui.security.ArtifactAuthz", {
+            artifactAuthzId: userGroupId,
+            userGroupId,
+            artifactGroupId: "MANTLE_API",
+            authzTypeEnumId: "AUTHZT_ALWAYS",
+            authzActionEnumId: "AUTHZA_ALL"
+        })
+        make("mantle.party.Party", {partyId: "SPEC_RSTR_CLERK", partyTypeEnumId: "PtyPerson"})
+        make("mantle.party.Person", {partyId: "SPEC_RSTR_CLERK", firstName: "Cleo", lastName: "Clerk"})
+        for (const partyId of ["SPEC_RSTR_CLERK", PARTY]) {
+            make("moqui.security.UserAccount", {
+                userId: partyId,
+                username: partyId,
+                partyId,
+                currentPassword: "16ac58bbfa332c1c55bd98b53e60720bfa90d394",
+                passwordHashType: "SHA"
+            })
+            make("moqui.security.UserGroupMember", {userGroupId, userId: partyId, fromDate: 0})
+        }
+        const reads = {
+            order: ["orders/" + orderId + "/displayInfo"],
+            lookup: ["lookup", {lookupId: PARTY}],
+            invoice: ["invoices/" + invoiceId + "/printInfo"],
+            contact: ["shipments/" + shipmentId + "/contactInfo"],
+            shipment: ["shipments/" + shipmentId + "/displayInfo"],
+            pickPack: ["shipments/" + shipmentId + "/pickPackInfo"],
+            statement: ["financialAccounts/" + finAccountId + "/statement"],
+            check: ["payments/checkInfo", {paymentIdList: [paymentId], organizationPartyId: vendorPartyId}]
+        }
+        const withdraw = ["financialAccounts/" + finAccountId + "/withdraw", {amount: 1}, "post"]
+        const answered = {}
+        const found = []
+        const ask = (who, name, [path, parameters, method]) => {
+            const {status, output} = screenTest("rest").render("s1/mantle/" + path, parameters || null, method || "get")
+            ec.message.clearAll()
+            if (status == 200 && /Stricted|Withdrew/.test(output)) (answered[who] ??= {})[name] = output
+            for (const [kind, value] of Object.entries(values))
+                if (output.includes(value)) found.push([who, name, kind].join(" "))
+        }
+        ec.artifactExecution.enableAuthz()
+        try {
+            for (const who of ["john.doe", "SPEC_RSTR_CLERK", PARTY]) {
+                login(who)
+                for (const [name, read] of Object.entries(reads)) ask(who, name, read)
+            }
+            login("john.doe")
+            ask("john.doe", "withdraw", withdraw)
+        } finally {
+            login("john.doe")
+            ec.artifactExecution.disableAuthz()
+        }
+        return {answered, found, reasons, finAccountId, values}
+    },
+    then({answered, found, reasons, finAccountId, values}) {
+        found == []
+        // what each of them is answered, so that nothing found is not nothing asked
+        Object.keys(answered["john.doe"]) == ["order", "lookup", "invoice", "contact", "shipment", "pickPack", "statement", "check", "withdraw"]
+        Object.keys(answered["SPEC_RSTR_CLERK"]) == ["order", "lookup", "invoice", "contact"]
+        Object.keys(answered[PARTY]) == ["order", "lookup", "invoice", "contact"]
+        Object.values(answered).every(({order}) => /"maskedCardNumber" : "[^"]*1111"/.test(order) && order.includes('"expireDate" : "12/2099"'))
+        // the account itself is in both
+        ["statement", "check"].every(name => answered["john.doe"][name].includes('"finAccountName" : "Gift"'))
+        // a payment's record and a withdrawal's answer name the account by its id
+        reasons.length == 2
+        reasons.every(text => text.includes("account " + finAccountId + ": Gift") && !text.includes(values.code))
+        answered["john.doe"].withdraw.includes("from account " + finAccountId + ": Gift")
     }
 })

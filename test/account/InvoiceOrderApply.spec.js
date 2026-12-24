@@ -19,6 +19,7 @@ spec({
     cleanup() { ec.artifactExecution.enableAuthz() },
 })
 
+const settle = () => ec.resource.script("component://mr-mantle/test/account/AccountingSettlementFixtures.js")
 const n = (value) => dec(value).toNumber()
 function errorOf(name, params) {
     try { call(name, params) } catch (e) { ec.message.clearErrors(); return String(e.message) }
@@ -29,9 +30,9 @@ function newInvoice(toPartyId) {
     return call("mantle.account.InvoiceServices.create#Invoice", { fromPartyId: vendorId, toPartyId: toPartyId || customerId, invoiceTypeEnumId: "InvoiceSales",
             invoiceDate: effectiveTime - 3600000, currencyUomId: "USD" }).invoiceId
 }
-function placeOrder(quantity) {
+function placeOrder(quantity, ofProductId = productId, quantityUomId = null) {
     const created = call("mantle.order.OrderServices.create#Order", { vendorPartyId: vendorId, customerPartyId: customerId, facilityId })
-    const item = call("mantle.order.OrderServices.add#OrderProductQuantity", { orderId: created.orderId, orderPartSeqId: created.orderPartSeqId, productId, quantity, unitAmount: 8 }).orderItemSeqId
+    const item = call("mantle.order.OrderServices.add#OrderProductQuantity", { orderId: created.orderId, orderPartSeqId: created.orderPartSeqId, productId: ofProductId, quantity, quantityUomId, unitAmount: 8 }).orderItemSeqId
     call("mantle.order.OrderServices.set#OrderBillingShippingInfo", { orderId: created.orderId, orderPartSeqId: created.orderPartSeqId, shippingPostalContactMechId: "JoeDistAddr",
             carrierPartyId: "_NA_", shipmentMethodEnumId: "ShMthGround" })
     return { orderId: created.orderId, partSeqId: created.orderPartSeqId, itemSeqId: item }
@@ -90,10 +91,13 @@ feature("a second invoice takes the remaining product quantity; mismatched parti
     },
 })
 
-feature("unapply an invoice item from the order zeroes the billing quantity", {
+feature("a clerk who edits the vendor's invoices unapplies an invoice item from the order: its billing quantity is zero", {
     when() {
         const billing = billings(invoiceId).find(b => b.orderItemSeqId == shippingSeqId)
+        login(settle().user({ org: vendorId }, "LINKS", ["RECEIVABLE_EDIT", "RECEIVABLE_VIEW"]))
+        ec.artifactExecution.disableAuthz()
         call("mantle.account.InvoiceServices.unapply#InvoiceItemFromOrder", { invoiceId, orderItemBillingId: billing.orderItemBillingId })
+        login("john.doe")
         const after = ec.entity.find("mantle.order.OrderItemBilling").condition("orderItemBillingId", billing.orderItemBillingId).one()
         return { after }
     },
@@ -163,6 +167,49 @@ feature("ship an order and move its invoice between ShipmentItemSources", {
     then({ sources, auto, cleared }) {
         sources.length == 1
         cleared.invoiceId == null
+    },
+})
+
+feature("an invoice of two pairs is applied to the order and to the shipment of its four pieces", {
+    when() {
+        call("create#mantle.product.Product", { productId: "IOA_PIECE", productTypeEnumId: "PtAsset", assetTypeEnumId: "AstTpInventory", amountUomId: "OTH_ea" })
+        call("create#moqui.basic.Uom", { uomId: "IOA_pr", abbreviation: "pr", uomTypeEnumId: "UT_OTHER_MEASURE" })
+        call("create#moqui.basic.UomConversion", { uomId: "IOA_pr", toUomId: "OTH_ea", conversionFactor: 2 })
+        call("mantle.product.AssetServices.receive#Asset", { productId: "IOA_PIECE", quantity: 4, facilityId, ownerPartyId: vendorId, assetTypeEnumId: "AstTpInventory", receivedDate: effectiveTime })
+        const order = placeOrder(2, "IOA_PIECE", "IOA_pr")
+        for (const verb of ["place", "approve"]) call("mantle.order.OrderServices." + verb + "#Order", { orderId: order.orderId })
+        const ship = call("mantle.shipment.ShipmentServices.create#OrderPartShipment", { orderId: order.orderId, orderPartSeqId: order.partSeqId, createPackage: true })
+        call("mantle.shipment.ShipmentServices.pack#ShipmentProduct", { productId: "IOA_PIECE", quantity: 4, shipmentId: ship.shipmentId, shipmentPackageSeqId: ship.shipmentPackageSeqId })
+        const manual = (quantity = 2, amount = 8) => {
+            const id = newInvoice()
+            call("mantle.account.InvoiceServices.create#InvoiceItem", { invoiceId: id, itemTypeEnumId: "ItemProduct", productId: "IOA_PIECE", quantity, quantityUomId: "IOA_pr", amount })
+            return id
+        }
+        const source = () => ec.entity.find("mantle.shipment.ShipmentItemSource").condition("shipmentId", ship.shipmentId).one()
+        const first = manual(), second = manual()
+        call("mantle.account.InvoiceServices.apply#InvoiceToOrder", { invoiceId: first, orderId: order.orderId })
+        const ofOrder = source().invoiceId == first
+        const issued = ec.entity.find("mantle.product.issuance.AssetIssuance").condition("shipmentId", ship.shipmentId).one().invoiceId == first
+        call("mantle.account.InvoiceServices.unapply#InvoiceItemFromShipment", { invoiceId: first, shipmentItemSourceId: source().shipmentItemSourceId })
+        // four more pieces on the shipment, which the invoice does not bill
+        call("create#mantle.shipment.ShipmentItemSource", { shipmentId: ship.shipmentId, productId: "IOA_PIECE", quantity: 4 })
+        call("mantle.account.InvoiceServices.apply#InvoiceToShipment", { invoiceId: second, shipmentId: ship.shipmentId })
+        const applied = ec.entity.find("mantle.shipment.ShipmentItemSource").condition("shipmentId", ship.shipmentId).condition("invoiceId", second).count()
+        // an invoice of 2.15 pairs has more than an order of two
+        const other = placeOrder(2, "IOA_PIECE", "IOA_pr"), more = manual(2.15, 5)
+        ec.message.clearAll()
+        call("mantle.account.InvoiceServices.apply#InvoiceToOrder", { invoiceId: more, orderId: other.orderId })
+        const said = ec.message.getMessagesString()
+        ec.message.clearAll()
+        call("mantle.account.InvoiceServices.cancel#Invoice", { invoiceId: more })
+        return { list: billings(first), ofOrder, issued, applied, said, cancelled: billings(more)[0] }
+    },
+    then({ list, ofOrder, issued, applied, said, cancelled }) {
+        said.includes("partially applied")
+        n(cancelled.quantity) == 0 && cancelled.partAmount == null
+        list.length == 1 && n(list[0].quantity) == 2 && n(list[0].partAmount) == 16
+        ofOrder && issued
+        applied == 1
     },
 })
 

@@ -41,4 +41,18 @@ function grantEmployment(userGroupId, permissions) {
         actions.push("decide#EmploymentChange", "approve#EmploymentChange")
     if (actions.length) services(userGroupId, actions.map(action => "mantle.humanres.PeopleServices." + action))
 }
-;({services, workItemScreen, grantEmployment})
+// Runs action as the user with artifact authorization on and the writes held to the entity filters, whatever the conf says: the
+// user has what their groups' grants give, services()'s among them, with those grants' filters.
+function granted(username, action, password) {
+    if (password) login(username, password)
+    else login(username)
+    ec.artifactExecution.enableAuthz()
+    // an application's screens fill what the filters read of the user; a service called by itself has none
+    ec.resource.script("component://mr-mantle/service/mantle/Access.js").organizations()
+    try {
+        return withConf("artifact-execution-facade/artifact-execution[AT_ENTITY]@write-filters", "refuse", action)
+    } finally {
+        ec.artifactExecution.disableAuthz()
+    }
+}
+;({services, workItemScreen, grantEmployment, granted})

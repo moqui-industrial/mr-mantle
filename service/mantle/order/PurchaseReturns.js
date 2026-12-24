@@ -33,7 +33,7 @@ const itemsOf = returnId =>
     rows(ITEM, {returnId})
         .filter(item => !item.parentItemSeqId && item.productId && item.statusId !== "ReturnCancelled")
         .sort((a, b) => String(a.returnItemSeqId).localeCompare(String(b.returnItemSeqId)))
-// What an item's credits (the billing links of credits not cancelled) and replacements took.
+// What an item's credits (the billing links of credits not cancelled) and replacements took, in stock units.
 function settledOf(returnId, item) {
     const billings = rows(BILLING, {returnId, returnItemSeqId: item.returnItemSeqId})
     const invoiceIds = [...new Set(billings.map(row => row.invoiceId))]
@@ -47,10 +47,11 @@ function settledOf(returnId, item) {
               ).map(row => row.invoiceId)
             : []
     )
-    return billings
-        .filter(row => !cancelled.has(row.invoiceId))
-        .reduce((sum, row) => sum.add(dec(row.quantity)), zero())
-        .add(dec(item.replacedQuantity))
+    const credited = ec.resource.script("component://mr-mantle/service/mantle/order/LineUnits.js").creditedOf(
+        [item],
+        billings.filter(row => !cancelled.has(row.invoiceId))
+    )
+    return credited(item).add(dec(item.replacedQuantity))
 }
 
 // authorize#SupplierReturn: the buyer's authorization (SUPPLIER_RETURN_AUTHORIZE) of a created or requested supplier return with items,

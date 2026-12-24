@@ -1227,9 +1227,11 @@ const L = (text) => ec.l10n.localize(text)
             hoursPerWeek or allocationPercent, roleTypeId, skillTypeEnumId), ranked: those with the hours free in every week first,
             then by the skill (the higher rating first), then holding the role on a project, then the most free hours. The people
             are those who keep time (TimesheetServices.get#TimeKeepers), those with the skill, and those holding the role on any
-            project. Each {partyId, name, hasSkill, skillRating, hasRole, fits, shortWeeks (the weeks without enough free hours),
-            freeHours (free over the period), needHours, minFreeWeek, currentProjects (the names of the open projects, those the
-            user sees, they are on), costRate and costCurrencyUomId (the person's current vendor rate, RateAmount RaprVendor, only
+            project, of the user's organizations (for a user of none, those of the project, else of the projects they manage), the
+            contractors on projects of theirs and those on no project (ProjectPeople.js offered), unless partyIdList names them. Each {partyId, name, hasSkill, skillRating, hasRole, fits, shortWeeks (the
+            weeks without enough free hours), freeHours (free over the period), needHours, minFreeWeek, currentProjects (the names of the open projects, those the
+            user sees, they are on), costRate and costCurrencyUomId (the person's current vendor rate, RateAmount RaprVendor, of no
+            organization or one of the user's, only
             withRates for ADMIN and holders of TIME_ENTRY_RATE; an employee's is the employee's pay, null for one without
             PAYROLL_VIEW: mantle.humanres.EmploymentServices.get#PayRateAccess)}. The allocation itself is not counted against its
             own person. IronStone People (impl-people P18, its SkillsMatrix's FindAvailable; an owner contract with Projects, whose
@@ -1304,9 +1306,12 @@ candidateList = []
             const all = !!vis.allProjects
             const visible = new Set(Array.from(vis.visibleProjectIds || []))
             const showRates = !!withRates && ec.resource.script('component://mr-mantle/service/mantle/Access.js').managesMoney()
+            const projectOrgId = allocation.rootWorkEffortId ? ec.entity.find('mantle.work.effort.WorkEffort')
+                    .condition('workEffortId', allocation.rootWorkEffortId).disableAuthz().one()?.organizationPartyId || null : null
+            const rateOrgs = ec.artifactExecution.authzDisabled() ? {all: true} : ec.resource.script('component://mr-mantle/service/mantle/work/ProjectScope.js').scope()
             const wasDisabled = ec.artifactExecution.disableAuthz()
             try {
-                const pool = new Set(Array.from(ec.service.sync().name('mantle.work.TimesheetServices.get#TimeKeepers').call()?.partyIdList || []))
+                let pool = new Set(Array.from(ec.service.sync().name('mantle.work.TimesheetServices.get#TimeKeepers').call()?.partyIdList || []))
                 const skillRows = {}
                 if (skill) for (const row of ec.entity.find('mantle.humanres.ability.PartySkill').condition('skillTypeEnumId', skill).list()) {
                     pool.add(row.partyId); skillRows[row.partyId] = row }
@@ -1319,7 +1324,13 @@ candidateList = []
                         .selectField('partyId').list()) { roleHolders.add(row.partyId); pool.add(row.partyId) }
                 // People's FindAvailable bounds the pool to the people of its scope (impl-people P18)
                 const bounded = partyIdList != null ? new Set(Array.from(partyIdList).map(String)) : null
-                if (bounded) for (const id of Array.from(pool)) if (!bounded.has(id)) pool.delete(id)
+                if (bounded) { for (const id of Array.from(pool)) if (!bounded.has(id)) pool.delete(id) }
+                // else to the people of the user's organizations and projects, asked with their authorization on
+                else if (!wasDisabled) {
+                    ec.artifactExecution.enableAuthz()
+                    try { pool = new Set(ec.resource.script('component://mr-mantle/service/mantle/work/ProjectPeople.js').offered(pool, projectOrgId)) }
+                    finally { ec.artifactExecution.disableAuthz() }
+                }
                 // Maintenance's window: every person given is a candidate, whether or not they keep time or hold a skill
                 if (bounded && windowed) for (const id of bounded) pool.add(id)
                 let people = pool.size ? Array.from(ec.entity.find('mantle.party.Person').condition('partyId', 'in', Array.from(pool)).selectField('partyId').list()).map((row) => row.partyId) : []
@@ -1401,7 +1412,8 @@ candidateList = []
                         }
                         if (showRates && !payHidden.has(person)) {
                             const rate = Array.from(ec.entity.find('mantle.humanres.rate.RateAmount').condition('partyId', person).condition('ratePurposeEnumId', 'RaprVendor')
-                                    .condition('workEffortId', 'is-null', null).conditionDate('fromDate', 'thruDate', nowStamp).orderBy('-fromDate').limit(1).list())[0]
+                                    .condition('workEffortId', 'is-null', null).conditionDate('fromDate', 'thruDate', nowStamp).orderBy('-fromDate').list())
+                                    .find((row) => rateOrgs.all || !row.organizationPartyId || rateOrgs.orgIds.includes(row.organizationPartyId))
                             if (rate) { entry.costRate = Number(String(rate.rateAmount)); entry.costCurrencyUomId = rate.rateCurrencyUomId || null }
                         }
                         candidateList.push(entry)

@@ -135,6 +135,7 @@ and `poll#SystemMessageSftp` (with `receivePath`, `receiveFilePattern`, `receive
 `EdiX12` type), or `send#SystemMessageRest` and the `/rest/sm` endpoint. A remote that receives `/rest/sm` posts by login
 (`messageAuthEnumId` `SmatLogin`, or none) takes them from one account only, its `receiveUserId`: set it to that
 partner's own integration account (a `SYSMSG_RECEIVE` member), never one account for several partners, or one partner
-could deliver interchanges as another; with none set the remote takes no post by login. The poll isolates each file and deletes or
+could deliver interchanges as another; with none set the remote takes no post by login. An order this account writes with
+`PUT /rest/s1/mantle/orders` keeps the partner's prices; the prices any other user gives there are judged as entered ones. The poll isolates each file and deletes or
 moves one only after its receipt is durable. Each document goes in its own interchange; batching several sets per
 interchange is a partner rule not in the sample.

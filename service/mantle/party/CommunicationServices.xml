@@ -121,7 +121,8 @@ along with this software (see the LICENSE.md file). If not, see
 
     <service verb="create" noun="Message">
         <description>
-            A communication event, by default an internal Message from the current user's party. Each recipient gets a
+            A communication event, by default an internal Message from the current user's party; in a person's call from no
+            other (RecordNotes.js requireOwnName). Each recipient gets a
             CommunicationEventParty row, which holds that recipient's own read, flag, archive and snooze state: the
             parties of toPartyId and toPartyIdList (role MessageTo), of ccPartyIdList and mentionPartyIdList (an @mention
             is a cc; MessageCc), and for a post to a mailbox (a contactListId of type MAILBOX) the mailbox's current
@@ -169,6 +170,7 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions>
             <script><![CDATA[
+                if (!ec.resource.script('component://mr-mantle/service/mantle/record/RecordNotes.js').requireOwnName(fromPartyId)) return
                 if (isRecordNote === 'Y') noteUserId = fromPartyId && fromPartyId === ec.user.userAccount?.partyId ? ec.user.userId : null
                 // the body cleaned by the event's kind (SEC-CLI-82): an internal Message is read only by signed-in users, so it keeps
                 // only this server's images (clean#AppHtml, allow-html="app"); a Comment or a post through a forum stays safe
@@ -4623,12 +4625,12 @@ along with this software (see the LICENSE.md file). If not, see
             }
             // the attachments: a file of the event's own content folder goes with its row (save#CommunicationEventContentFile)
             const folder = `/CommunicationEvent/${communicationEventId}/`
-            for (const content of ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')
-                    .find('mantle.party.communication.CommunicationEvent', communicationEventId, true).forUpdate(true).list()) {
+            const files = ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')
+            for (const content of files.find(COMM_EVENT, communicationEventId, true).forUpdate(true).list()) {
                 const location = content.contentLocation ? String(content.contentLocation) : null
                 if (content.isImmutable === 'Y' || content.contentUseId || content.importedEvidenceStatus)
                     throw new Error('CONTENT_RETAINED: This message has retained evidence')
-                content.delete()
+                files.remove(content)
                 const roots = ['dbresource://mantle/content', ec.factory.getConfValue('mantle@content-root'), ec.factory.getConfValue('mantle@content-large-root')]
                 const name = location?.split('/').pop()
                 if (!name || name === '.' || name === '..' || /[%?#\\]/.test(name) ||
@@ -4849,7 +4851,9 @@ along with this software (see the LICENSE.md file). If not, see
             it (runAsUser). So the caller's grants are never theirs: an author's always-allow would make every record visible. A
             user who cannot sign in now, holds none of the screens, or whose check fails in any way is not one; with no screen to
             check under, none is. A user who may open the record only in another app, through a screen the writer did not use,
-            is not found either: the notice withholds the record without saying why. With communicationEventId, an internal
+            is not found either: the notice withholds the record without saying why. With anyApp such a user is one too when the
+            record is a work item, or of another type that an app opens any record of (mantle.record.RecordLinkScreen), and they may
+            open it there, as the notice of an item's changes asks (WorkNotices.js). With communicationEventId, an internal
             note with a writer's organization (Big-Reviews1 2.6) must also be found by the user under the same grant, so the
             other organization's staff on a shared record are not told its text, and a private note must be one the user may read
             (PrivateNotes.js). Never an error: a failure is logged.</description>
@@ -4859,6 +4863,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="userIds" type="List"/>
             <parameter name="accessScreenLocation"/>
             <parameter name="communicationEventId"><description>The note or message the notice is about</description></parameter>
+            <parameter name="anyApp" type="Boolean" default-value="false"/>
         </in-parameters>
         <out-parameters><parameter name="visibleUserIds" type="List"/></out-parameters>
         <actions><script><![CDATA[
@@ -4874,15 +4879,22 @@ along with this software (see the LICENSE.md file). If not, see
                     ? communicationEventId : null
             const privateNote = event?.audienceEnumId === 'RecPrivate' ? event : null
             const visible = []
-            const asked = readers.eachReader(userIds, [screens], `${recordEntityName} ${recordId}`, (account) => {
-                const info = ec.service.sync().name('mantle.party.CommunicationServices.get#RecordLinkInfo')
-                        .parameters({recordEntityName: recordEntityName, recordId: recordId, checkOnly: true}).call()
-                if (ec.message.hasError() || info?.recordVisible !== true) return
+            const shown = () => ec.service.sync().name('mantle.party.CommunicationServices.get#RecordLinkInfo')
+                    .parameters({recordEntityName: recordEntityName, recordId: recordId, checkOnly: true}).call()?.recordVisible === true
+            const left = () => Array.from(userIds || []).filter((id) => !visible.includes(id))
+            const ask = (apps, opens) => readers.eachReader(left(), apps, `${recordEntityName} ${recordId}`, (account) => {
+                if (!opens() || ec.message.hasError()) return
                 if (privateNote && !ec.resource.script('component://mr-mantle/service/mantle/work/PrivateNotes.js').readable(privateNote)) return
                 if (noteEventId && !ec.entity.find('mantle.party.communication.CommunicationEvent')
                         .condition('communicationEventId', noteEventId).count()) return
                 visible.push(account.userId)
             })
+            let asked = ask([screens], shown)
+            if (asked && anyApp) {
+                const workItems = ec.resource.script('component://mr-mantle/service/mantle/work/WorkItems.js')
+                asked = ask(readers.appsOf(recordEntityName), () => readers.limited()
+                        && (recordEntityName === workItems.WORK ? workItems.mayName(recordId) : shown()))
+            }
             visibleUserIds = asked ? visible : []
         ]]></script></actions>
     </service>
@@ -5329,6 +5341,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <service verb="create" noun="CommunicationEventContent">
+        <description>A file on a message or note, one the user sees (RecordContent.js requireVisible).</description>
         <in-parameters>
             <parameter name="communicationEventId" required="true"/>
             <parameter name="contentTypeEnumId"/><parameter name="description"/>
@@ -5338,12 +5351,15 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters><parameter name="communicationEventContentId"/></out-parameters>
         <actions><script><![CDATA[
             const files = ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')
+            files.requireVisible('mantle.party.communication.CommunicationEvent', communicationEventId)
             communicationEventContentId = files.create('mantle.party.communication.CommunicationEvent', communicationEventId,
                 Object.fromEntries(Object.entries({contentTypeEnumId, description, contentDate, sequenceNum, contentFile}).filter(([, value]) => value != null)))
         ]]></script></actions>
     </service>
 
     <service verb="update" noun="CommunicationEventContent">
+        <description>Changes a file of a message or note, which it stays on: the user's own file, or one of a message they
+            wrote (RecordContent.js requireChange).</description>
         <in-parameters>
             <parameter name="communicationEventContentId" required="true"/>
             <parameter name="communicationEventId"/>
@@ -5356,12 +5372,15 @@ along with this software (see the LICENSE.md file). If not, see
             const current = files.lookup('mantle.party.communication.CommunicationEvent', communicationEventContentId, true)
             if (!current || (communicationEventId && current.recordId !== communicationEventId)) throw new Error('CONTENT_UNAVAILABLE: File is not on this record')
             communicationEventId = current.recordId
+            files.requireChange('mantle.party.communication.CommunicationEvent', communicationEventId, communicationEventContentId)
             files.update('mantle.party.communication.CommunicationEvent', communicationEventId, communicationEventContentId,
                 Object.fromEntries(Object.entries({contentTypeEnumId, description, contentDate, sequenceNum, contentFile}).filter(([, value]) => value != null)))
         ]]></script></actions>
     </service>
 
     <service verb="save" noun="CommunicationEventContentFile">
+        <description>Stores the bytes of a file of a message or note: the user's own file, or one of a message they wrote
+            (RecordContent.js requireChange).</description>
         <in-parameters>
             <parameter name="communicationEventContentId" required="true"/>
             <parameter name="communicationEventId" required="true"/>
@@ -5371,6 +5390,7 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters><parameter name="contentLocation"/></out-parameters>
         <actions><script><![CDATA[
             const files = ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')
+            files.requireChange('mantle.party.communication.CommunicationEvent', communicationEventId, communicationEventContentId)
             contentLocation = files.save('mantle.party.communication.CommunicationEvent', communicationEventId, communicationEventContentId, contentFile)
         ]]></script></actions>
     </service>

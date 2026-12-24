@@ -419,7 +419,7 @@
     },
     submitReview: {
         service: "mantle.smithy.SmithyReviewServices.submit#Review",
-        fields: ["siteId", "repositoryId", "mergeRequestNum", "decision", "body", "sourceFormat", "commentList", "operationId"]
+        fields: ["siteId", "repositoryId", "mergeRequestNum", "decision", "expectedHeadCommitId", "body", "sourceFormat", "commentList", "operationId"]
     },
     createReviewComment: {
         service: "mantle.smithy.SmithyReviewServices.create#ReviewComment",
