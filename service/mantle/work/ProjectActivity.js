@@ -15,6 +15,8 @@ const CLIENT_KINDS = ["change", "update"]
 const RESTRICTED = ["WevRestricted", "WevConfidential"]
 const EXTERNAL = ["RecExternal", "RecPublic"]
 const TEXT_LIMIT = 160
+// a project's own hours are the sums of its items', whose changes are told
+const SUMS = ["estimatedWorkTime", "remainingWorkTime"]
 const L = (text, values) => (values ? ec.resource.expand(text, "", values) : ec.l10n.localize(text))
 const make = (name, operator, value) => ec.entity.conditionFactory.makeCondition(name, operator, value)
 const all = conditions => ec.entity.conditionFactory.makeCondition(conditions.filter(Boolean), "and")
@@ -87,13 +89,14 @@ function newest(select, dateField, end, take) {
 }
 
 /* The changes: the newest rows of the log of each kind, then the others of their saves. A save is dated by its first row. */
-function changes({items, end, take, client, userIds, withTime}, names) {
+function changes({projectId, items, end, take, client, userIds, withTime}, names) {
     if (userIds && !userIds.length) return {entries: [], horizon: null}
     const {WORK_FIELDS, ASSOC, PARTY, LABEL} = history
     const parts = [
         () => {
             const fields = make("changedFieldName", "in", client ? ["statusId"] : WORK_FIELDS)
-            const work = all([make("changedEntityName", "equals", WORK), fields])
+            const notSums = any([make("itemWorkEffortId", "not-equals", projectId), make("changedFieldName", "not-in", SUMS)])
+            const work = all([make("changedEntityName", "equals", WORK), fields, notSums])
             return find(WORK + "Change")
                 .condition(client ? work : any([work, make("changedEntityName", "equals", LABEL)]))
                 .condition(items("item"))
@@ -115,7 +118,7 @@ function changes({items, end, take, client, userIds, withTime}, names) {
     const seen = new Map(
         Array.from(find(WORK).condition("workEffortId", "in", Array.from(byItem.keys())).condition(items()).list(), row => [
             row.workEffortId,
-            row.workEffortName || row.workEffortId
+            row
         ])
     )
     const saves = Array.from(byItem)
@@ -131,7 +134,10 @@ function changes({items, end, take, client, userIds, withTime}, names) {
     read.ask(history.workIds(saves.flatMap(({items: rows}) => rows)))
     const told = saves.map(save => {
         const made = history.madeIn(save.items)
-        const list = history.changesOf(save, read).filter(change => !client || (change.fieldName === "statusId" && !made))
+        const list = history
+            .changesOf(save, read)
+            .filter(({fieldName}) => save.workEffortId !== projectId || !SUMS.includes(fieldName))
+            .filter(({fieldName}) => !client || (fieldName === "statusId" && !made))
         return {...save, made: made && !client, list}
     })
     const logged = withTime ? history.loggedTime(told.filter(({list}) => history.leftBy(list) != null)) : new Set()
@@ -141,7 +147,8 @@ function changes({items, end, take, client, userIds, withTime}, names) {
             kind: "change",
             date: at,
             workEffortId,
-            workEffortName: seen.get(workEffortId),
+            workEffortName: seen.get(workEffortId).workEffortName || workEffortId,
+            workEffortTypeEnumId: seen.get(workEffortId).workEffortTypeEnumId,
             title: made
                 ? L("Added")
                 : list.length === 1
@@ -180,6 +187,7 @@ function events({projectId, items, end, take, client, partyId}, names, isUpdate)
         date: toMillis(row.entryDate),
         workEffortId: row.itemWorkEffortId,
         workEffortName: row.itemWorkEffortName || row.itemWorkEffortId,
+        workEffortTypeEnumId: row.itemWorkEffortTypeEnumId,
         title: isUpdate ? row.subject || L("Status update") : L(row.communicationEventTypeId === "Comment" ? "Note" : "Message"),
         text: plainText(row.body),
         userId: null,
@@ -205,6 +213,7 @@ function commits({items, end, take, partyId, userIds, emails}) {
         date: toMillis(row.commitDate),
         workEffortId: row.itemWorkEffortId,
         workEffortName: row.itemWorkEffortName || row.itemWorkEffortId,
+        workEffortTypeEnumId: row.itemWorkEffortTypeEnumId,
         title: L("Commit ${commit} in ${repositoryId}", {
             commit: String(row.commitId).slice(0, 8),
             repositoryId: row.repositoryId
@@ -218,8 +227,8 @@ function commits({items, end, take, partyId, userIds, emails}) {
     }))
     return {entries, horizon}
 }
-/* The time that the user may see (find#TimeEntries), by when it was worked. */
-function time({projectId, end, take, partyId}) {
+/* The time that the user may see (find#TimeEntries) on the items they may, by when it was worked. */
+function time({projectId, items, end, take, partyId}) {
     const pageSize = Math.min(take, 500)
     const {rowList} = ec.service
         .sync()
@@ -232,13 +241,20 @@ function time({projectId, end, take, partyId}) {
         })
         .call()
     const rows = Array.from(rowList || [])
+    const ids = unique(rows.map(row => row.workEffortId))
+    const seen = new Set(
+        ids.length
+            ? Array.from(find(WORK).condition("workEffortId", "in", ids).condition(items()).list(), row => row.workEffortId)
+            : []
+    )
     const entries = rows
-        .filter(row => row.fromDate != null)
+        .filter(row => row.fromDate != null && seen.has(row.workEffortId))
         .map(row => ({
             kind: "time",
             date: toMillis(row.fromDate),
             workEffortId: row.workEffortId,
             workEffortName: row.workEffortName || row.workEffortId,
+            workEffortTypeEnumId: row.workEffortTypeEnumId,
             title:
                 row.running && !Number(row.hours)
                     ? L("Timer running")

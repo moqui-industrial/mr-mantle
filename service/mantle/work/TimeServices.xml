@@ -1818,6 +1818,10 @@ along with this software (see the LICENSE.md file). If not, see
             breakHours, pieceCount, partyId, workEffortId, clientPartyId, facilityId, workTypeEnumId, emplPositionClassId,
             rateTypeEnumId, hasModifiedRates, comments, invoiceId, vendorInvoiceId (with - for descending; default -fromDate).
 
+            Of time on a Restricted or Confidential item that the user is not on, in a project they do not manage, the hours count
+            and the rest of the row stays, without what the item is: itemHidden, no workEffortName, and comments only of the user's
+            own time; text finds none of it, and byItem has its id alone.
+
             A row: {timeEntryId, partyId, personName, workEffortId, workEffortName, workEffortTypeEnumId, rootWorkEffortId,
             projectName, fromDate and thruDate (millis), running, hours, breakHours, workTypeEnumId, workTypeLabel, rateTypeEnumId,
             billable, comments, clientPartyId, timesheetId, sheetStatusId (In-Process when none), returned, locked (its week
@@ -1946,7 +1950,18 @@ along with this software (see the LICENSE.md file). If not, see
                 if (workerInvoiced === 'N') conds.push(cf.makeCondition('vendorInvoiceId', 'is-null', null))
                 if (fromDate != null) conds.push(cf.makeCondition('fromDate', 'greater-equals', new Date(toMillis(fromDate))))
                 if (thruDate != null) conds.push(cf.makeCondition('fromDate', 'less-than', new Date(toMillis(thruDate))))
-                if (text && String(text).trim()) conds.push(cf.makeCondition('comments', 'like', '%' + String(text).trim() + '%', false, true))
+                // an item kept to its people and its project's managers is not told of here either (get#VisibleProjectInfo)
+                const kept = ['WevRestricted', 'WevConfidential']
+                const [ownItems, managedProjects] = [vis.restrictedItemIds, vis.managedProjectIds].map((ids) => Array.from(ids || []))
+                const itemHidden = (row) => !vis.allProjects && kept.includes(row.visibilityEnumId) && !managedProjects.includes(row.rootWorkEffortId)
+                    && !ownItems.includes(row.workEffortId)
+                if (text && String(text).trim()) {
+                    conds.push(cf.makeCondition('comments', 'like', '%' + String(text).trim() + '%', false, true))
+                    if (!vis.allProjects) conds.push(cf.makeCondition([cf.makeCondition('partyId', 'equals', me),
+                        cf.makeCondition('visibilityEnumId', 'is-null', null), cf.makeCondition('visibilityEnumId', 'not-in', kept),
+                        managedProjects.length && cf.makeCondition('rootWorkEffortId', 'in', managedProjects),
+                        ownItems.length && cf.makeCondition('workEffortId', 'in', ownItems)].filter((part) => part), 'or'))
+                }
                 if (timeEntryIds != null) {
                     const ids = Array.from(timeEntryIds).map(String).filter((id) => id)
                     conds.push(ids.length ? cf.makeCondition('timeEntryId', 'in', ids) : cf.makeCondition('timeEntryId', 'equals', '_NA_'))
@@ -2039,10 +2054,10 @@ along with this software (see the LICENSE.md file). If not, see
                     const root = isProject ? row.workEffortId : (row.rootWorkEffortId || null)
                     const hours = num(row.hours) ?? 0
                     const out = {timeEntryId: row.timeEntryId, partyId: row.partyId, personName: nameOf(row.partyId), workEffortId: row.workEffortId || null,
-                        workEffortName: row.workEffortName || '', workEffortTypeEnumId: row.workEffortTypeEnumId || null, rootWorkEffortId: root,
+                        itemHidden: itemHidden(row), workEffortName: itemHidden(row) ? '' : row.workEffortName || '', workEffortTypeEnumId: row.workEffortTypeEnumId || null, rootWorkEffortId: root,
                         projectName: projectName(root), fromDate: toMillis(row.fromDate), thruDate: toMillis(row.thruDate), running: row.thruDate == null && row.fromDate != null,
                         hours: hours, breakHours: num(row.breakHours), workTypeEnumId: row.workTypeEnumId || null, workTypeLabel: row.workTypeEnumId ? (typeLabels[row.workTypeEnumId] || row.workTypeEnumId) : '',
-                        rateTypeEnumId: row.rateTypeEnumId || null, billable: row.rateTypeEnumId !== 'RatpNoCharge', comments: row.comments || '', clientPartyId: row.clientPartyId || null,
+                        rateTypeEnumId: row.rateTypeEnumId || null, billable: row.rateTypeEnumId !== 'RatpNoCharge', comments: itemHidden(row) && row.partyId !== me ? '' : row.comments || '', clientPartyId: row.clientPartyId || null,
                         timesheetId: row.timesheetId || null, sheetStatusId: status, returned: status === 'TmshInProcess' && !!sheet?.comments,
                         locked: (status === 'TmshCompleted' || status === 'TmshApproved') && lockOf(row.partyId),
                         invoiceId: row.invoiceId || null, vendorInvoiceId: row.vendorInvoiceId || null, invoiced: !!(row.invoiceId || row.vendorInvoiceId)}
@@ -2061,6 +2076,7 @@ along with this software (see the LICENSE.md file). If not, see
                 if (withTotals) {
                     let all = findOf().selectField('timeEntryId').selectField('partyId').selectField('hours').selectField('rateTypeEnumId').selectField('workTypeEnumId')
                             .selectField('workEffortId').selectField('workEffortName').selectField('estimatedWorkTime').selectField('fromDate').selectField('thruDate')
+                            .selectField('rootWorkEffortId').selectField('visibilityEnumId')
                     if (ratesShown) all = all.selectField('clientHourRate').selectField('vendorHourRate').selectField('rateAmountId').selectField('vendorRateAmountId')
                     const rows = Array.from(all.limit(20000).list())
                     const sum = {hours: 0, billableHours: 0, nonBillableHours: 0, entryCount: rows.length, clientAmount: ratesShown ? 0 : null, vendorAmount: ratesShown ? 0 : null}
@@ -2077,8 +2093,9 @@ along with this software (see the LICENSE.md file). If not, see
                         const type = byType[typeKey] || (byType[typeKey] = {workTypeEnumId: row.workTypeEnumId || null, label: row.workTypeEnumId ? (typeLabels[row.workTypeEnumId] || row.workTypeEnumId) : L('No work type'), hours: 0})
                         type.hours += hours
                         const itemKey = row.workEffortId || ''
-                        const item = byItem[itemKey] || (byItem[itemKey] = {workEffortId: row.workEffortId || null, name: row.workEffortName || (row.workEffortId ? row.workEffortId : L('No work item')),
-                            estimate: num(row.estimatedWorkTime), hours: 0})
+                        const item = byItem[itemKey] || (byItem[itemKey] = {workEffortId: row.workEffortId || null, itemHidden: itemHidden(row),
+                            name: !row.workEffortId ? L('No work item') : itemHidden(row) ? '' : row.workEffortName || row.workEffortId,
+                            estimate: itemHidden(row) ? null : num(row.estimatedWorkTime), hours: 0})
                         item.hours += hours
                         if (ratesShown) {
                             const clientRate = rateOf(row.clientHourRate, row.rateAmountId)

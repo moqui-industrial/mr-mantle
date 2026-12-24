@@ -63,4 +63,4 @@ function setLead(componentId, projectId, partyId) {
     return !ec.message.hasError()
 }
 
-;({OUTSIDE, worksOn, leads, leadOf, setLead})
+;({LEAD, OUTSIDE, worksOn, leads, leadOf, setLead})

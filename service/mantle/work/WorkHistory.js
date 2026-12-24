@@ -16,6 +16,7 @@ const {find, one, unique, toMillis, blank, enumText, statusText} = ec.resource.s
 )
 const {WORK, itemOf, openable} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkItems.js")
 const {dateText} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const {LEAD} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkComponents.js")
 const AUDIT = "moqui.entity.EntityAuditLog"
 const TIME = "mantle.work.time.TimeEntry"
 const ASSOC = WORK + "Assoc"
@@ -339,7 +340,11 @@ function reader(visible) {
                 if (!row || (row.privateOwnerUserId && row.privateOwnerUserId !== ec.user.userId)) return L("Someone")
                 return row.organizationName || [row.firstName, row.lastName].filter(Boolean).join(" ") || id
             }),
-        role: id => known("role|" + id, () => L(one("mantle.party.RoleType", {roleTypeId: id})?.description || id)),
+        // who is on a component by default is its lead
+        role: id =>
+            known("role|" + id, () =>
+                L(id === LEAD ? "Lead" : one("mantle.party.RoleType", {roleTypeId: id})?.description || id)
+            ),
         label: id =>
             known(
                 "label|" + id,

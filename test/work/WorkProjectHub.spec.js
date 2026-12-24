@@ -118,6 +118,14 @@ feature("get#ProjectActivity: one entry a save, with the comments, updates and t
         })
         later()
         update({ workEffortId: "PHA-3", statusId: "WeInProgress" })
+        later()
+        // the project's sum of it is no change of its own, and a component's lead is named so
+        update({ workEffortId: "PHA-1", estimatedWorkTime: 7 })
+        const sum = we("PHA").estimatedWorkTime
+        later()
+        const component = call(`${PROJECT}.create#Component`, { rootWorkEffortId: "PHA", workEffortName: "Doors" }).workEffortId
+        later()
+        ec.resource.script("component://mr-mantle/service/mantle/work/WorkComponents.js").setLead(component, "PHA", parties.Hana)
         ec.user.setEffectiveTime(effectiveTime)
         const worked = new Date(effectiveTime + dayMillis)
         call("create#mantle.work.time.TimeEntry", { workEffortId: "PHA-1", partyId: parties.Hana, fromDate: worked, thruDate: new Date(worked.getTime() + 9000000), hours: 2.5, comments: "Pairing" })
@@ -131,14 +139,17 @@ feature("get#ProjectActivity: one entry a save, with the comments, updates and t
             if (!page.hasMore) break
         }
         const kindsOf = (parameters) => Array.from(new Set(Array.from(activity(parameters).activityList, (entry) => entry.kind))).sort()
-        return { all, pages, comments: kindsOf({ kinds: "comment" }), byHana: kindsOf({ partyId: parties.Hana }), byJohn: kindsOf({ partyId: "EX_JOHN_DOE" }) }
+        return { all, pages, comments: kindsOf({ kinds: "comment" }), byHana: kindsOf({ partyId: parties.Hana }), byJohn: kindsOf({ partyId: "EX_JOHN_DOE" }), sum, component }
     },
-    then({ all, pages, comments, byHana, byJohn }) {
+    then({ all, pages, comments, byHana, byJohn, sum, component }) {
         const list = Array.from(all.activityList)
         const told = list.map((entry) => [entry.kind, entry.workEffortId, entry.title, entry.text].join("|"))
         const missing = ["change|PHA-1|Status: In Planning → In Progress|", "comment|PHA-2|Note|Needs the design first.", "update|PHA|Status update: At risk|The **API** is late by a week.",
             "time|PHA-1|2.5 h|Pairing", "change|PHA-1|Blocks: Added PHA-2 Second item|"].filter((entry) => !told.includes(entry))
         missing == []
+        sum == 7
+        told.filter((entry) => entry.includes("Estimate")).map((entry) => entry.split("|")[1]) == ["PHA-1"]
+        told.filter((entry) => entry.startsWith(`change|${component}|`) && !entry.includes("|Added|")) == [`change|${component}|Lead: Added Hana Hub|`]
         const save = list.filter((entry) => entry.kind === "change" && entry.workEffortId === "PHA-2" && entry.title !== "Added")
         save.length == 1
         save[0].title == "Status, Priority, Blocked by"
@@ -153,19 +164,28 @@ feature("get#ProjectActivity: one entry a save, with the comments, updates and t
     },
 })
 
+// their own time on it too, which their time list has
 feature("get#ProjectActivity leaves out a Restricted item for a member who is not its party and does not manage the project", {
     when() {
         const partyId = call("mantle.party.PartyServices.create#Person", { firstName: "Ivo", lastName: "Hub" }).partyId
         call("mantle.party.PartyServices.create#PartyUserAccount", { partyId, emailAddress: "ph.ivo@example.com", username: "ph.ivo",
                 newPassword: "Lantern-quartz-41!", newPasswordVerify: "Lantern-quartz-41!" })
         call("mantle.work.WorkEffortServices.add#WorkEffortParty", { workEffortId: "PHA", partyId, roleTypeId: "Programmer", statusId: "WeptAssigned" })
+        const timed = ["PHA-1", "PHA-3"].map((workEffortId, at) => call("create#mantle.work.time.TimeEntry", { workEffortId, partyId, fromDate: new Date(effectiveTime + 2 * dayMillis + at * 7200000),
+            thruDate: new Date(effectiveTime + 2 * dayMillis + at * 7200000 + 3600000), hours: 1 }).timeEntryId)
         login("ph.ivo", "Lantern-quartz-41!")
         try {
             const out = call(`${PROJECT}.get#ProjectActivity`, { workEffortId: "PHA", pageSize: 50 })
-            return { ids: Array.from(out.activityList).map((entry) => entry.workEffortId) }
-        } finally { login("john.doe") }
+            const listed = Array.from(call("mantle.work.TimeServices.find#TimeEntries", { rootWorkEffortId: "PHA" }).rowList, (row) => row.timeEntryId)
+            return { ids: Array.from(out.activityList).map((entry) => entry.workEffortId), times: Array.from(out.activityList).filter((entry) => entry.kind === "time" && timed.includes(entry.timeEntryId)).map((entry) => entry.workEffortId),
+                listed: timed.every((id) => listed.includes(id)) }
+        } finally {
+            login("john.doe")
+            timed.forEach((timeEntryId) => call("delete#mantle.work.time.TimeEntry", { timeEntryId }))
+        }
     },
-    then({ ids }) {
+    then({ ids, times, listed }) {
+        [times, listed] == [["PHA-1"], true]
         ids.includes("PHA-1")
         !ids.includes("PHA-3")
     },

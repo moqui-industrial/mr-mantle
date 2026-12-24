@@ -2985,8 +2985,8 @@ along with this software (see the LICENSE.md file). If not, see
         <description>
             What moved in a project the user sees, newest first (ProjectActivity.js): the changes of the project and its items
             from the audit log, one entry for each item a save changed (WorkHistory.js); the comments, messages and status
-            updates on them; the commits linked to them; and the time on them that the user may see (find#TimeEntries). An item
-            the user may not see is left out; a client contact has the status changes of what is shared with it and the updates
+            updates on them; the commits linked to them; and the time on them that the user may see (find#TimeEntries). What is on
+            an item the user may not see is left out, and so are the project's own hours, the sums of its items'; a client contact has the status changes of what is shared with it and the updates
             posted for it. Each source stands alone: one that fails is logged, named in failedSources and left out.
 
             A page is pageSize entries and the others of its last one's time; nextBefore, given as before, has the page after it.
@@ -3004,6 +3004,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <parameter name="date" type="Long"><description>In milliseconds; of time, when it was worked</description></parameter>
                 <parameter name="workEffortId"><description>The item, or the project</description></parameter>
                 <parameter name="workEffortName"/>
+                <parameter name="workEffortTypeEnumId"/>
                 <parameter name="title"><description>What was done, in words</description></parameter>
                 <parameter name="text"><description>The several changes of a save, the start of a comment, a commit's summary</description></parameter>
                 <parameter name="changeList" type="List"><description>Of a change, each with its label and text (get#RecordTimeline)</description></parameter>
