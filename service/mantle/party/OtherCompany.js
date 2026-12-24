@@ -13,7 +13,7 @@ const WORKER = "OtherCompany.workerUserId"
 const worker = () => (ec.user.userId ? null : ec.context.sharedMap[WORKER] || null)
 // What the history of a change made here says of them, as StockOwnership.js issue says it; null where the record names its user
 const reason = () => (worker() ? "Changed by user " + worker() : null)
-// deals: for each record the parties it is between
+// The work, for deals: for each record the parties it is between
 function run(deals, work) {
     const {userId} = ec.user
     if (!userId) return work()
@@ -54,4 +54,4 @@ const cancelInvoice = ({invoiceId, fromPartyId, toPartyId}) =>
     run([[fromPartyId, toPartyId]], () =>
         call("update#mantle.account.invoice.Invoice", {invoiceId, statusId: "InvoiceCancelled", statusId_changeReason: reason()})
     )
-;({worker, reason, callFor, callForOrder, callForShipment, reduceReservation, cancelInvoice})
+;({worker, reason, run, callFor, callForOrder, callForShipment, reduceReservation, cancelInvoice})
