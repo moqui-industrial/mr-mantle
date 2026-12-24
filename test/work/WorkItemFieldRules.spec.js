@@ -175,12 +175,13 @@ feature("a field read only in the item's status keeps its value but for the role
         const moved = errorOf(() => call(`${TASK}.update#Task`, { workEffortId: parent, rootWorkEffortId: "WFO" }))
         // but for its milestone, which would end: where that is read only the move is refused by the sub-item's name, else it ends
         const planItem = (toWorkEffortId) => ec.entity.find(WORK + "Assoc").condition({ workEffortId: milestone, toWorkEffortId }).one()
-        const plans = ["WeInReview", "WeInProgress"].map((statusId) => {
+        const goes = [["WeInReview", "WFO"], ["WeInProgress", "WFO"], ["WeInReview", null], ["WeInProgress", null]]
+        const plans = goes.map(([statusId, rootWorkEffortId]) => {
             const [top, under] = [item("WeInProgress"), item(statusId, { estimatedWorkTime: 2 })]
             ec.entity.find(WORK).condition("workEffortId", under).one().set("parentWorkEffortId", top).update()
             call("create#" + WORK + "Assoc", { workEffortId: milestone, toWorkEffortId: under, workEffortAssocTypeEnumId: "WeatMilestone", fromDate: 0 })
-            const refused = errorOf(() => call(`${TASK}.update#Task`, { workEffortId: top, rootWorkEffortId: "WFO" }))
-            return { refused: (refused || "").replace(under, "UNDER"), at: [top, under].map((id) => row(id).rootWorkEffortId), ended: planItem(under).thruDate != null }
+            const refused = errorOf(() => call(`${TASK}.update#Task`, { workEffortId: top, rootWorkEffortId }))
+            return { refused: (refused || "").replace(under, "UNDER"), at: [top, under].map((id) => row(id).rootWorkEffortId || null), ended: planItem(under).thruDate != null }
         })
         return { errors, same, name: row(id).workEffortName, manager, pat, back, then, defaults, moved, child: row(child).rootWorkEffortId, plans }
     },
@@ -200,6 +201,8 @@ feature("a field read only in the item's status keeps its value but for the role
         plans[0].refused.includes("Sub-item UNDER") && plans[0].refused.includes("Milestone cannot be changed in status In Review")
         [plans[0].at, plans[0].ended] == [["WFR", "WFR"], false]
         plans[1] == { refused: "", at: ["WFO", "WFO"], ended: true }
+        plans[2] == plans[0]
+        plans[3] == { refused: "", at: [null, null], ended: true }
     },
 })
 

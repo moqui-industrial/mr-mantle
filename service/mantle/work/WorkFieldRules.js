@@ -275,8 +275,8 @@ function subItemsOf(workEffortId) {
     }
     return found
 }
-// Why a user does not move a task to another project: a sub-item, which goes along, would leave a milestone, release, sprint or component
-// that is read only on it now. Its other fields stay as they are. null when they do.
+// Why a user does not move a task to another project, or with no id out of any: a sub-item, which goes along, would leave a milestone,
+// release, sprint or component that is read only on it now. Its other fields stay as they are. null when they do.
 const NAMED = 5
 function subItemsRefusal(workEffortId, rootWorkEffortId) {
     if (!ec.user.userId || !hasRules()) return null

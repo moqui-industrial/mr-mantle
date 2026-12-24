@@ -462,7 +462,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="update" noun="Task">
-        <description>Updates a task. A new rootWorkEffortId moves it to that project with its sub-tasks (the whole subtree takes
+        <description>Updates a task. A new rootWorkEffortId moves it to that project, and an empty one out of any, with its sub-tasks (the whole subtree takes
             the new project, design-projects.md §5 "The work item tree"): its parent stays only when it is in the new project
             (else it becomes a top-level task there; a parentWorkEffortId given with it must be in the new project), and the
             memberships of the subtree in the old project's milestones, releases, sprints and components end. A parent given is a
@@ -508,23 +508,25 @@ along with this software (see the LICENSE.md file). If not, see
                     <return error="true" message="PARENT_NOT_TASK: ${parentWorkEffortId} is not a task, so no task goes under it"/></if>
             </if>
             <set field="movedProject" from="false"/>
-            <if condition="rootWorkEffortId">
+            <!-- another project, or none -->
+            <if condition="context.containsKey('rootWorkEffortId')">
+                <set field="newRootId" from="rootWorkEffortId || null"/>
                 <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="before"/>
-                <if condition="before != null &amp;&amp; before.workEffortTypeEnumId == 'WetTask' &amp;&amp; before.rootWorkEffortId != rootWorkEffortId">
+                <if condition="before != null &amp;&amp; before.workEffortTypeEnumId == 'WetTask' &amp;&amp; (before.rootWorkEffortId || null) != newRootId">
                     <set field="movedProject" from="true"/>
                     <!-- a task keeps its organization (OrganizationScope.js) -->
                     <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="newRoot" disable-authz="true">
-                        <field-map field-name="workEffortId" from="rootWorkEffortId"/></entity-find-one>
+                        <field-map field-name="workEffortId" from="newRootId"/></entity-find-one>
                     <if condition="newRoot &amp;&amp; before.organizationPartyId &amp;&amp; before.organizationPartyId != newRoot.organizationPartyId">
                         <return error="true" message="Project ${rootWorkEffortId} is of another organization; ${workEffortId} moves only to a project of its own"/></if>
                     <set field="newParentId" from="parentWorkEffortId || before.parentWorkEffortId"/>
                     <if condition="newParentId">
                         <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="newParent">
                             <field-map field-name="workEffortId" from="newParentId"/></entity-find-one>
-                        <if condition="parentWorkEffortId &amp;&amp; newParent?.rootWorkEffortId != rootWorkEffortId">
+                        <if condition="parentWorkEffortId &amp;&amp; (newParent?.rootWorkEffortId || null) != newRootId">
                             <return error="true" message="Task ${parentWorkEffortId} is not in project ${rootWorkEffortId}, so ${workEffortId} cannot go under it"/></if>
                     </if>
-                    <set field="refusal" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkFieldRules.js').subItemsRefusal(workEffortId, rootWorkEffortId)"/>
+                    <set field="refusal" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkFieldRules.js').subItemsRefusal(workEffortId, newRootId)"/>
                     <if condition="refusal"><script>ec.message.addError(refusal)</script><return/></if>
                 </if>
             </if>
@@ -534,8 +536,8 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="update#mantle.work.effort.WorkEffort" out-map="context" in-map="context" disable-authz="true"/>
             <if condition="movedProject">
                 <service-call name="mantle.work.TaskServices.move#TaskSubtreeProject" in-map="{workEffortId:workEffortId,
-                        rootWorkEffortId:rootWorkEffortId, clearParent:(before.parentWorkEffortId &amp;&amp; !parentWorkEffortId &amp;&amp;
-                        newParent?.rootWorkEffortId != rootWorkEffortId)}"/>
+                        rootWorkEffortId:newRootId, clearParent:(before.parentWorkEffortId &amp;&amp; !parentWorkEffortId &amp;&amp;
+                        (newParent?.rootWorkEffortId || null) != newRootId)}"/>
             </if>
             <if condition="milestoneWorkEffortId">
                 <service-call name="mantle.work.TaskServices.set#TaskMilestone" in-map="context"/>
@@ -543,12 +545,12 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="move" noun="TaskSubtreeProject" allow-remote="false">
-        <description>The rest of a task's move to another project (update#Task): the task's sub-tasks at every depth take the new
+        <description>The rest of a task's move to another project, or out of any (update#Task): the task's sub-tasks at every depth take the new
             project, the task leaves a parent left in the old project (clearParent), and the memberships of the subtree in plan
             items of another project end.</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
-            <parameter name="rootWorkEffortId" required="true"/>
+            <parameter name="rootWorkEffortId"><description>None for a task taken out of its project</description></parameter>
             <parameter name="clearParent" type="Boolean" default="false"/>
         </in-parameters>
         <actions>
@@ -566,7 +568,7 @@ along with this software (see the LICENSE.md file). If not, see
                 for (const child of workRows.past(() => ec.entity.find('mantle.work.effort.WorkEffort').condition('parentWorkEffortId', subtree[i]).selectField('workEffortId').list())) {
                     if (subtree.includes(child.workEffortId)) continue
                     subtree.push(child.workEffortId)
-                    ec.service.sync().name('update#mantle.work.effort.WorkEffort').parameters({workEffortId: child.workEffortId, rootWorkEffortId: rootWorkEffortId})
+                    ec.service.sync().name('update#mantle.work.effort.WorkEffort').parameters({workEffortId: child.workEffortId, rootWorkEffortId: rootWorkEffortId || null})
                             .disableAuthz().call()
                 }
             }
@@ -574,7 +576,7 @@ along with this software (see the LICENSE.md file). If not, see
                     .condition('workEffortAssocTypeEnumId', 'in', ['WeatMilestone', 'WeatRelease', 'WeatSprint', 'WeatComponent'])
                     .conditionDate('fromDate', 'thruDate', null).list())) {
                 const plan = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', assoc.workEffortId).disableAuthz().one()
-                if (plan?.rootWorkEffortId === rootWorkEffortId) continue
+                if (rootWorkEffortId && plan?.rootWorkEffortId === rootWorkEffortId) continue
                 assoc.set('thruDate', ec.user.nowTimestamp)
                 workRows.save(assoc)
             }
