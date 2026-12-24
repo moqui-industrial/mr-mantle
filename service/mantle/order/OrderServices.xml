@@ -239,7 +239,7 @@ General Order Placement and eCommerce Usage
                 if (ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()) {
                     const partChanges = {}
                     for (const name of Array.from(ec.service.getServiceDefinition('mantle.order.OrderServices.update#OrderPart').inParameterNames))
-                        if (name !== 'orderId' && name !== 'orderPartSeqId' && name !== 'lastUpdatedStamp' && context[name] != null) partChanges[name] = context[name]
+                        if (name !== 'orderId' && name !== 'orderPartSeqId' && name !== 'lastUpdatedStamp' && name in context) partChanges[name] = context[name]
                     termsStand = ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePartChange(orderId, orderPartSeqId, partChanges)
                 }
             ]]></script>
@@ -1131,12 +1131,9 @@ General Order Placement and eCommerce Usage
             <set field="termsStand" from="false"/>
             <script>if (ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall())
                 termsStand = ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePartChange(orderId, orderPartSeqId,
-                    {postalContactMechId: shippingPostalContactMechId || null, telecomContactMechId: shippingTelecomContactMechId || null,
-                        facilityId: shippingFacilityId || null, carrierAndShipmentMethod: carrierAndShipmentMethod || null,
-                        carrierPartyId: carrierPartyId || null, shipmentMethodEnumId: shipmentMethodEnumId || null,
-                        paymentId: paymentId || null, paymentInstrumentEnumId: paymentInstrumentEnumId || null,
-                        paymentMethodId: paymentMethodId || null, toPaymentMethodId: toPaymentMethodId || null,
-                        finAccountId: finAccountId || null})</script>
+                    Object.fromEntries(Object.entries({postalContactMechId: shippingPostalContactMechId, telecomContactMechId: shippingTelecomContactMechId,
+                        facilityId: shippingFacilityId, carrierAndShipmentMethod, carrierPartyId, shipmentMethodEnumId,
+                        paymentId, paymentInstrumentEnumId, paymentMethodId, toPaymentMethodId, finAccountId}).filter(([, value]) =&gt; value)))</script>
 
             <if condition="shippingPostalContactMechId &amp;&amp; !shippingTelecomContactMechId &amp;&amp; !termsStand">
                 <entity-find-one entity-name="mantle.party.contact.PostalAddress" value-field="shippingPostalAddress">

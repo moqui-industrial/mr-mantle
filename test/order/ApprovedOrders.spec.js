@@ -86,7 +86,8 @@ feature("an approved sales order keeps its ship-to, method, facility and terms, 
                 replacesContactMechId: state.address2
             }),
             stored: desk("store#OrderPartAddress", {...key, contactInfo}),
-            facility: desk("update#OrderPart", {...key, facilityId: facility2})
+            facility: desk("update#OrderPart", {...key, facilityId: facility2}),
+            nulls: desk("update#OrderPart", {...key, postalContactMechId: null, facilityId: null, shipmentMethodEnumId: null})
         })
         const approved = refusedAll()
         // what a form posts with a handling field, unchanged, is no change; an address checked by its carrier changes nothing

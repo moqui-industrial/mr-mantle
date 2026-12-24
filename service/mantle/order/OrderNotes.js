@@ -327,7 +327,7 @@ function storePartAddress(p) {
 // editable, and an address and phone of its parties or facility (requireShipTo). The customer's own open part (a cart) is
 // theirs to set, but for its seller and customer. A payment method or account given is the customer's (requirePayer).
 // On an approved order only how a sales part is handled changes, with the fields that are no term (NOT_TERMS). changes holds
-// the fields given: one that says what the part has already is no change. Answers whether the part's terms stand (an approved
+// the fields given, null as a blank: one that says what the part has already is no change. Answers whether the part's terms stand (an approved
 // order's), so that the service works out none of them from the fields given either.
 const SHIP_TO = ["postalContactMechId", "telecomContactMechId", "facilityId"]
 // What is not a term of the order: its computed total, the customer's reference (increment#OrderRevision) and what pays for it
@@ -398,13 +398,13 @@ function requirePartChange(orderId, orderPartSeqId, changes) {
     if (blank(orderPartSeqId)) denied("ORDER_PART_REQUIRED", "Choose the order part")
     const found = one(PART, {orderId, orderPartSeqId})
     // a field given changes the part when it differs from the stored value; a blank given clears it (the update writes it
-    // as null), so it is a change too
-    const given = Object.keys(changes).filter(name => changes[name] != null)
+    // as null), so it is a change too, and so is a null
+    const given = Object.keys(changes)
     const stored = name =>
         name === "carrierAndShipmentMethod"
             ? [found?.carrierPartyId, found?.shipmentMethodEnumId].filter(Boolean).join(":")
             : String(found?.[name] ?? "")
-    const changed = name => changes[name] != null && String(changes[name]) !== stored(name)
+    const changed = name => name in changes && String(changes[name] ?? "") !== stored(name)
     // the customer's own cart (Mantle's eCommerce verbs, an open part of the user's party): its shipping and payment only
     const partyId = ec.user.userAccount?.partyId
     if (found && partyId && found.customerPartyId === partyId && found.statusId === "OrderOpen") {
