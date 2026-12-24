@@ -19,12 +19,12 @@ spec({
 })
 
 // The finalized credit of a return, of the amount given for each invoice.
-function creditOver(amounts) {
+function creditOver(amounts, creditForInvoiceId = null) {
     const {returnId} = call("create#mantle.order.return.ReturnHeader", {customerPartyId: f.customer, vendorPartyId: f.org,
         statusId: "ReturnCompleted", currencyUomId: "USD"})
     const {returnItemSeqId} = call("create#mantle.order.return.ReturnItem", {returnId, returnQuantity: 1, statusId: "ReturnCompleted"})
     const {invoiceId} = call(A + "create#Invoice", {invoiceTypeEnumId: "InvoiceReturn", fromPartyId: f.customer, toPartyId: f.org,
-        invoiceDate: f.timestamp, currencyUomId: "USD", financeOrganizationPartyId: f.org, financeDirection: "receivable"})
+        invoiceDate: f.timestamp, currencyUomId: "USD", creditForInvoiceId, financeOrganizationPartyId: f.org, financeDirection: "receivable"})
     helper().call("update#" + I, {invoiceId, statusId: "InvoiceInProcess"})
     for (const [originalInvoiceId, amount] of Object.entries(amounts)) {
         const {invoiceItemSeqId} = call(A + "create#InvoiceItem", {invoiceId, quantity: 1, amount, itemTypeEnumId: "ItemTimeEntry",
@@ -91,5 +91,42 @@ feature("a credit over a paid invoice and two open ones is listed on each and ap
         after == {listed: [true, false, false], targets: [0, 0, 0]}
         // what the credit has for the paid invoice stays the customer's
         unpaid == [0, 0, 20, 20]
+    }
+})
+
+feature("a credit whose refund is on its way is applied for the rest only, linked to one invoice or over several", {
+    when() {
+        const [first, second] = ["60", "60"].map(amount => settle().invoice(f, amount))
+        const over = creditOver({[first]: "20", [second]: "20"}), linked = creditOver({[first]: "30"}, first)
+        // 25 of each goes back through a gateway that has not answered
+        const refunds = [over, linked].map(forInvoiceId => call("create#mantle.account.payment.Payment", {paymentTypeEnumId: "PtRefund",
+            statusId: "PmntPromised", fromPartyId: f.org, toPartyId: f.customer, amount: "25", amountUomId: "USD", forInvoiceId}).paymentId)
+        login(f.users.ar)
+        const fields = (invoiceId, toInvoiceId, amount) => ({invoiceId, toInvoiceId, organizationPartyId: f.org, amount,
+            operationKey: "CROI-refund-" + ++keySeq})
+        const offered = [over, linked].map(id => lib().creditTargets(invoiceOf(id)).map(row => number(row.amount)))
+        const refused = [
+            helper().rejected(A + "apply#InvoiceCredit", fields(over, first, 16)),
+            helper().rejected(A + "apply#InvoiceCredit", fields(linked, first, 6)),
+            helper().rejected("mantle.account.PaymentServices.apply#InvoiceToInvoice", {invoiceId: linked, toInvoiceId: first, amount: 6})
+        ]
+        const rest = number(call(A + "apply#InvoiceCredit", fields(linked, first)).amountApplied)
+        // declined: the whole credit is there again
+        ec.entity.find("mantle.account.payment.Payment").condition({paymentId: refunds[0]}).updateAll({statusId: "PmntDeclined"})
+        const after = number(call(A + "apply#InvoiceCredit", fields(over, first)).amountApplied)
+        // and the other way: no more goes back than the applied credit has left
+        ec.entity.find("mantle.account.payment.Payment").condition({paymentId: refunds[0]}).updateAll({statusId: "PmntPromised"})
+        login("john.doe")
+        const late = helper().rejected("mantle.account.PaymentServices.refund#SinglePayment",
+            {paymentId: settle().payment(f, "25"), refundPaymentId: refunds[0]})
+        return {offered, refused, rest, after, late}
+    },
+    then({offered, refused, rest, after, late}) {
+        offered == [[15, 15], [5]]
+        refused[0].includes("SETTLEMENT_AMOUNT_INVALID") && refused[1].includes("SETTLEMENT_AMOUNT_INVALID")
+        refused[2].includes("REFUND_PENDING")
+        rest == 5
+        after == 20
+        late.includes("CREDIT_USED")
     }
 })

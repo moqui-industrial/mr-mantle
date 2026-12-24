@@ -152,9 +152,11 @@ gateway as those services do and the actions the user may review. `preview#Payme
 `create#RefundPayment` and `refund#SinglePayment` for it. An accepted capture delivers and posts; an accepted refund is
 delivered and applied to its original (`apply#RefundPayment`); a declined one is `PmntDeclined`; a pending one stays
 promised until `lookup#PaymentGatewayDetails` (over `get#SinglePaymentGatewayDetails`) finds the gateway's answer.
-An authorization, a capture and a void are recorded before they are sent (`GatewaySends.js` `send`, `PaymentGatewaySend`), and so
-is the gateway's answer, so a caller that fails afterwards loses neither: the next operation or lookup of the payment takes the
-answer, and the same operation asked for again is answered with it and not sent. One whose answer is not known, or that the gateway holds for review, blocks every later operation, and a change of the payment's amount or method, until
+Every operation is recorded before it is sent (`GatewaySends.js` `send`, `PaymentGatewaySend`), and so is the gateway's answer, so a
+caller that fails afterwards loses neither: the next operation or lookup of the payment takes the answer, and the same operation
+asked for again is answered with it and not sent. A refund whose payment went with the change gets another, and counts against the
+original from the moment it is sent; what a return's credit pays out this way is not applied to an invoice meanwhile
+(`REFUND_PENDING`). One whose answer is not known, or that the gateway holds for review, blocks every later operation, and a change of the payment's amount or method, until
 the lookup settles it. `record#PaymentGatewayOutcome` records by hand what the gateway did, at a gateway with no lookup or once a
 lookup made a day or more after the send could not tell. `poll#PaymentGatewayDetails` asks for all of them.
 `find#PaymentGatewayTransactions` and `find#PaymentGatewayProviders` search the responses. Real gateways (Braintree,

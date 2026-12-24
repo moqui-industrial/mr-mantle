@@ -8,6 +8,20 @@ spec({
         login("john.doe")
         ec.artifactExecution.disableAuthz()
         f = helper().fixtures("ACCT_RFD")
+        const tests = "mantle.account.PaymentTestServices."
+        // a gateway that answers, one whose answer is lost, and one of those that cannot be asked
+        for (const [id, answer, details] of [
+            ["ACCT_RFD_GW", "alwaysApprove", "alwaysApprove#PaymentDetails"],
+            ["ACCT_RFD_LOST", "alwaysUnknown", "alwaysApprove#PaymentDetails"],
+            ["ACCT_RFD_ASK", "alwaysUnknown", null]
+        ])
+            helper().call("create#mantle.account.method.PaymentGatewayConfig", {
+                paymentGatewayConfigId: id,
+                paymentGatewayTypeEnumId: "PgtTest",
+                description: id,
+                refundServiceName: tests + answer + "#PaymentRefund",
+                detailsServiceName: details && tests + details
+            })
     },
     setup() {
         login("john.doe")
@@ -238,5 +252,94 @@ feature("an internal transfer is not refunded", {
     then({refused, refunds}) {
         refused.includes("REFUND_UNAVAILABLE")
         refunds == 0
+    }
+})
+
+// Work done in a transaction that then ends for another reason: what it recorded is gone, not what the gateway did.
+function undone(work) {
+    try {
+        ec.transaction.runRequireNew(null, "Spec", () => {
+            work()
+            throw new Error("ended for another reason")
+        })
+    } catch (error) {
+        ec.message.clearErrors()
+        if (!String(error.message).includes("another reason")) throw error
+    }
+}
+const P = "mantle.account.payment.Payment", R = "mantle.account.method.PaymentGatewayResponse", SVC = "mantle.account.PaymentServices."
+
+feature("a gateway refund whose change was rolled back: pressed again, the 6 it gave back are recorded once and never sent again", {
+    when() {
+        const h = helper(), {lib} = h
+        login(f.users.treasury)
+        const received = (paymentGatewayConfigId, extra = {}) => {
+            const paymentId = receipt()
+            lib.find(P, {paymentId}).updateAll({paymentGatewayConfigId, ...extra})
+            return paymentId
+        }
+        const refund = paymentId => call(SVC + "refund#SinglePayment", {paymentId, amount: "6"})
+        const now = paymentId => {
+            const {completedRefundAmount, pendingRefundAmount, refundableAmount} = summary(paymentId).refundSummary
+            return [
+                [completedRefundAmount, pendingRefundAmount, refundableAmount].map(amount => toDecimal(amount).toNumber()).join(" "),
+                lib.rows(P, {refundForPaymentId: paymentId}).map(row => row.statusId),
+                lib.rows(R, {paymentId, paymentOperationEnumId: "PgoRefund"}).map(row => row.reasonCode + " " + !!row.refundPaymentId)
+            ]
+        }
+        // the gateway answered: the next press is answered with it, for the same amount only
+        const answered = received("ACCT_RFD_GW")
+        undone(() => refund(answered))
+        const kept = now(answered)
+        const again = refund(answered)
+        const taken = now(answered)
+        refund(answered)
+        const second = now(answered)[0]
+        // an order's refund, whose own refund payment went with the change
+        const {orderId} = h.call("create#mantle.order.OrderHeader", {orderName: "Refund", currencyUomId: "USD"})
+        const ordered = received("ACCT_RFD_GW", {orderId})
+        const orderRefund = () =>
+            call(SVC + "refund#OrderPayment", {paymentId: ordered, amount: "6", reason: "Less to ship", operationKey: "rfd-order-1"})
+        undone(orderRefund)
+        const orderAgain = orderRefund()
+        // the answer was lost too: it counts, stops another, and the lookup finds it
+        const lost = received("ACCT_RFD_LOST", {orderId})
+        undone(() => refund(lost))
+        const lostNow = now(lost)
+        const refused = h.rejected("refund#OrderPayment", {paymentId: lost, amount: "5", reason: "More", operationKey: "rfd-order-2"})
+        const blocked = refund(lost).reasonCode
+        const unknown = now(lost)
+        call(SVC + "lookup#PaymentGatewayDetails", {organizationPartyId: f.org, paymentId: lost})
+        const found = now(lost)
+        // the same for a refund with a payment of its own, looked up on it
+        const own = received("ACCT_RFD_LOST")
+        const {paymentId: refundPaymentId} = h.native("create#RefundPayment", {paymentId: own, amount: "6", statusId: "PmntPromised"})
+        undone(() => call(SVC + "refund#SinglePayment", {paymentId: own, refundPaymentId}))
+        const ownActions = call(SVC + "get#PaymentGatewayActions", {organizationPartyId: f.org, paymentId: refundPaymentId}).actionList
+        call(SVC + "lookup#PaymentGatewayDetails", {organizationPartyId: f.org, paymentId: refundPaymentId})
+        // the same where a person says what the gateway did
+        const asked = received("ACCT_RFD_ASK")
+        undone(() => refund(asked))
+        const {openOperation, actionList} = call(SVC + "get#PaymentGatewayActions", {organizationPartyId: f.org, paymentId: asked})
+        call(SVC + "record#PaymentGatewayOutcome", {organizationPartyId: f.org, paymentId: asked, sentDate: openOperation.sentDate,
+            outcome: "done", referenceNum: "SEEN-1", reason: "Seen at the gateway"})
+        return {kept, again: !!again.refundPaymentId, taken, second, orderAgain: [orderAgain.resultCode, now(ordered)], lostNow, refused, blocked,
+            unknown, found, own: [Array.from(ownActions), now(own)], actionList: Array.from(actionList), asked: now(asked)}
+    },
+    then(r) {
+        const done = reason => ["6 0 54", ["PmntDelivered"], [reason + " true"]]
+        r.kept == ["0 6 54", [], []]
+        r.again
+        r.taken == done("ANSWER_KEPT")
+        r.second == "12 0 48"
+        r.orderAgain == ["REFUNDED", done("ANSWER_KEPT")]
+        r.lostNow == ["0 6 54", [], []]
+        r.refused.includes("GATEWAY_OUTCOME_UNKNOWN")
+        r.blocked == "GATEWAY_OUTCOME_UNKNOWN"
+        r.unknown == ["0 6 54", ["PmntPromised"], ["ANSWER_LOST true"]]
+        r.found == done("ANSWER_LOST")
+        r.own == [["lookup"], done("ANSWER_LOST")]
+        r.actionList == ["record"]
+        r.asked == done("ANSWER_LOST")
     }
 })

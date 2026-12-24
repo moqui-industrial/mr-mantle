@@ -521,6 +521,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="paymentGatewayConfigId" type="id"/>
         <field name="paymentOperationEnumId" type="id"/>
         <field name="paymentId" type="id"/>
+        <field name="refundPaymentId" type="id"><description>For a refund, its own payment when it had one.</description></field>
         <field name="paymentMethodId" type="id"/>
         <field name="finAccountId" type="id"/>
         <field name="amount" type="currency-amount"/>
@@ -547,6 +548,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one-nofk" related="mantle.account.payment.Payment"/>
         <relationship type="one-nofk" related="mantle.account.method.PaymentGatewayConfig"/>
         <index name="PMT_GTWR_SEND_PMT"><index-field name="paymentId"/></index>
+        <index name="PMT_GTWR_SEND_RFD"><index-field name="refundPaymentId"/></index>
     </entity>
 
     <entity entity-name="PaymentGatewayOrganization" package="mantle.account.method" cache="never">

@@ -255,8 +255,28 @@ function creditsOf(invoiceId) {
     return [...credits.values()].filter(({record}) => record.statusId !== "InvoiceCancelled")
 }
 const creditedTotal = invoiceId => creditsOf(invoiceId).reduce((sum, {amount}) => sum.add(amount), toDecimal(0))
+// What the refunds that pay a credit out and are not done yet, except one of them, take of it: their gateway may have paid them.
+const refunding = (invoiceId, exceptPaymentId = null) =>
+    Array.from(
+        find("mantle.account.payment.Payment", {forInvoiceId: invoiceId, paymentTypeEnumId: "PtRefund"})
+            .condition("statusId", "in", ["PmntProposed", "PmntPromised", "PmntAuthorized"])
+            .list()
+    )
+        .filter(row => row.paymentId !== exceptPaymentId)
+        .reduce((sum, row) => sum.add(row.amount ?? 0), toDecimal(0))
+// Before a refund that pays a credit out is sent or delivered: no more than is left of the credit, the refunds on their way aside.
+function requireRefundLeft({paymentId, forInvoiceId}, amount) {
+    if (!forInvoiceId) return
+    const credit = find(invoiceEntity, {invoiceId: forInvoiceId}).useCache(false).forNoKeyUpdate(true).one()
+    const left = toDecimal(credit.unpaidTotal ?? 0).subtract(refunding(forInvoiceId, paymentId))
+    if (toDecimal(amount).compare(left) > 0)
+        denied(
+            "CREDIT_USED",
+            "Credit " + forInvoiceId + " has " + ec.l10n.formatCurrency(left, credit.currencyUomId) + " left to refund; the rest is used"
+        )
+}
 // What one of an invoice's creditsOf may still be applied to it: what it credits of it less what is applied between the two,
-// within the credit's balance.
+// within the credit's balance less what is on its way back to the customer.
 function creditLeft({record, amount}, toInvoiceId) {
     const {invoiceId} = record
     const applied = [
@@ -264,8 +284,8 @@ function creditLeft({record, amount}, toInvoiceId) {
         ...rows("mantle.account.payment.PaymentApplication", {invoiceId: toInvoiceId, toInvoiceId: invoiceId})
     ]
     const left = applied.reduce((rest, row) => rest.subtract(row.amountApplied ?? 0), amount)
-    const {unpaidTotal} = totals(record)
-    return left.compare(unpaidTotal) < 0 ? left : unpaidTotal
+    const balance = totals(record).unpaidTotal.subtract(refunding(invoiceId))
+    return left.compare(balance) < 0 ? left : balance
 }
 // The ids of an invoice's credits with something left for it.
 const openCreditIds = invoiceId =>
@@ -459,6 +479,8 @@ function writeOffTolerated(organizationPartyId, amount, currencyUomId, originalI
     lineTotal,
     creditsOf,
     creditedTotal,
+    refunding,
+    requireRefundLeft,
     creditLeft,
     openCreditIds,
     creditedIds,
