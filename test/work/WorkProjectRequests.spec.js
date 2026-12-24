@@ -292,14 +292,23 @@ feature("createWorkItem: an internal sender on the project makes a work item; an
         call("store#moqui.basic.email.EmailRuleAction", { emailRuleId: "RQP_WORK", actionSeq: 1, actionCode: "createWorkItem", actionValue: "RQP" })
         const johnAddress = one("moqui.security.UserAccount", { userId: "EX_JOHN_DOE" }).emailAddress
         const inside = receive({ fromAddress: johnAddress, fromName: "John Doe", toAddresses: "support@rqp.example", subject: "RQP work: rename the field", bodyText: "Call it Total." })
+        // the project's flow requires an estimate, which no mail has: the item is made, and the triager is told
+        call("create#moqui.basic.StatusFlow", { statusFlowId: "RQP_RULED", statusTypeId: "WorkEffort", description: "RQP ruled" })
+        call("create#mantle.work.effort.WorkFlow", { statusFlowId: "RQP_RULED" })
+        call("create#moqui.basic.StatusFlowTransition", { statusFlowId: "RQP_RULED", statusId: "WeInPlanning", toStatusId: "WeInProgress" })
+        call("create#mantle.work.effort.WorkFieldRule", { statusFlowId: "RQP_RULED", fieldName: "estimate", ruleEnumId: "WfrRequired" })
+        call("create#mantle.work.effort.WorkTypeFlow", { workEffortId: "RQP", purposeEnumId: "WepTask", statusFlowId: "RQP_RULED" })
         const outside = receive({ fromAddress: "outsider.rqp@example.com", toAddresses: "support@rqp.example", subject: "RQP work from outside", bodyText: "Please." })
         runRules([inside, outside])
         const insideEvent = one("mantle.party.communication.CommunicationEvent", { emailMessageId: inside })
         const item = insideEvent ? all("mantle.work.effort.WorkEffortCommEvent", { communicationEventId: insideEvent.communicationEventId })[0] : null
-        return { johnAddress, item: item ? one("mantle.work.effort.WorkEffort", { workEffortId: item.workEffortId }) : null,
+        ec.entity.find("mantle.work.effort.WorkTypeFlow").condition("workEffortId", "RQP").deleteAll()
+        const notes = item ? all("mantle.work.effort.WorkEffortCommEvent", { workEffortId: item.workEffortId }).map(({ communicationEventId }) => one("mantle.party.communication.CommunicationEvent", { communicationEventId }).body) : []
+        return { johnAddress, notes, item: item ? one("mantle.work.effort.WorkEffort", { workEffortId: item.workEffortId }) : null,
             outsideLink: all("mantle.request.RequestEmailMessage", { emailMessageId: outside })[0] }
     },
-    then({ johnAddress, item, outsideLink }) {
+    then({ johnAddress, notes, item, outsideLink }) {
+        notes.includes("Made from an email. Estimate is required in status In Planning")
         johnAddress != null
         item.rootWorkEffortId == "RQP"
         item.workEffortName == "RQP work: rename the field"

@@ -2383,8 +2383,10 @@ along with this software (see the LICENSE.md file). If not, see
                 for (const item of open) {
                     ec.message.pushErrors()
                     try {
-                        ec.service.sync().name('mantle.work.TaskServices.set#TaskPlanItem').parameters({workEffortId: item.workEffortId, assocTypeEnumId: 'WeatRelease',
-                            planWorkEffortId: movedToWorkEffortId}).call()
+                        // worked out by the release, so no field rule of the item holds it (WorkFieldRules.js)
+                        ec.resource.script('component://mr-mantle/service/mantle/work/WorkFieldRules.js').settled(item.workEffortId, () =>
+                            ec.service.sync().name('mantle.work.TaskServices.set#TaskPlanItem').parameters({workEffortId: item.workEffortId, assocTypeEnumId: 'WeatRelease',
+                                planWorkEffortId: movedToWorkEffortId}).call())
                         if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
                         movedCount++
                     } catch (err) {

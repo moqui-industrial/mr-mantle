@@ -13,6 +13,7 @@ const {find, one, toMillis} = ec.resource.script("component://framework/service/
 const {inLogin} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const rules = ec.resource.script("component://mr-mantle/service/mantle/work/WorkRules.js")
 const closing = ec.resource.script("component://mr-mantle/service/mantle/work/WorkClosing.js")
+const fieldRules = ec.resource.script("component://mr-mantle/service/mantle/work/WorkFieldRules.js")
 const {WORK, DONE} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkItems.js")
 const COMMIT = WORK + "GitCommit"
 const TOPIC = "CommitCommandRefused"
@@ -57,9 +58,12 @@ function moveSignedIn(workEffortId, statusId, repositoryId) {
     const refusal =
         accessRefusal(workEffortId, repositoryId) ||
         (ec.user.userId || rules.isOpenMove(task, statusId) ? rules.moveRefusal(task, statusId) : rules.reason(task, statusId)) ||
-        closing.refusal(workEffortId, statusId)
+        closing.refusal(workEffortId, statusId) ||
+        // the resolution is worked out by the move, and with no person nobody is left out of a rule
+        fieldRules.refusal(task, {status: statusId}, {now: fieldRules.workedOut(statusId)}, ec.user.userId ? null : () => false)
     if (refusal) return {moved: false, refusal}
-    const {error} = quiet(ec.service.sync().name("mantle.work.TaskServices.set#TaskStatus").parameters({workEffortId, statusId}))
+    const status = ec.service.sync().name("mantle.work.TaskServices.set#TaskStatus").parameters({workEffortId, statusId})
+    const {error} = fieldRules.settled(workEffortId, () => quiet(status))
     return {moved: !error, refusal: error}
 }
 // Moves an item to a status in the name of an account, or of no person: {moved, refusal}. apart is for a change of several

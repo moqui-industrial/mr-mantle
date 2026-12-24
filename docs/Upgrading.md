@@ -28,8 +28,12 @@ write of the entity took a move that any flow had, so an item of the Development
   its flow as that of its tasks.
 - A person makes a task (`create#Task`, `create#SimpleTask`) in one of the first statuses of its flow (`StatusFlowItem.isInitial`), or in any open
   one when none is marked: a task is not made Complete by REST or a form any more. One given no status gets the flow's first.
-- Where the flow an item has, or would get, keeps a move for a role, only a manager of the project changes its type, its project or its own
-  flow once work on it has begun (`STATUS_FLOW`), and only a manager makes someone its reporter or owner when that is the role. An
+- A flow with a `WorkFlow` row may have rules of fields (`WorkFieldRule`, but for the roles of `WorkFieldRuleRole`; `WorkFieldRules.js`): a field, a custom
+  one too, is required or read only in a status and for a type. No flow has any until one is added in Projects › Settings › Workflows. A write by a user
+  that they refuse gets a 400 with the field's name from `update#Task`, `set#TaskStatus`, `create#Task`, `clone#WorkEffort`, the services of a task's
+  people, labels and plan items, and `FIELD_RULE` from the entity. A service of your own that writes a value it works out runs the write in `settled`.
+- Where the flow an item has, or would get, keeps a move for a role or has rules of fields, only a manager of the project changes its type, its project or its own
+  flow once work on it has begun (`STATUS_FLOW`), and only a manager makes someone its reporter or owner when that is the role, or one that a rule leaves out. An
   import leaves such a row and names it.
 - `clone#WorkEffort` starts a task's copy in the first status of its flow when none is given, and a person gives it a first one.
 - A task made from a request or an email has no flow of its own any more: it follows its type's or its project's.
