@@ -141,6 +141,45 @@ feature("a person's payment term, shipping and tax on an order take the order's 
     }
 })
 
+const invoiced = orderId =>
+    code(run("john.doe", "mantle.account.InvoiceServices.create#EntireOrderPartInvoice", {orderId, orderPartSeqId: "01"}))
+feature("a person invoices no cancelled part of a sale, nor one being cancelled at the same moment, and a placed one goes on", {
+    when() {
+        const [placed, cancelled, cancelling] = [1, 2, 3].map(() => salesOrder([[productA, 2, 5]]))
+        const key = {orderId: cancelling, orderPartSeqId: "01"}
+        call("update#mantle.order.OrderPart", {...key, orderId: cancelled, statusId: "OrderCancelled"})
+        const told = parallel(
+            2,
+            (index, key) => {
+                login("john.doe")
+                ec.artifactExecution.disableAuthz()
+                try {
+                    ec.transaction.runRequireNew(30, "Not done", () => {
+                        if (index) {
+                            sleep(200)
+                            return call("mantle.account.InvoiceServices.create#EntireOrderPartInvoice", key)
+                        }
+                        call("update#mantle.order.OrderPart", {...key, statusId: "OrderCancelled"})
+                        return sleep(500)
+                    })
+                    return ""
+                } catch (error) {
+                    ec.message.clearErrors()
+                    return String(error.message)
+                }
+            },
+            key,
+            {timeout: 30, transaction: false}
+        )
+        return {placed: invoiced(placed), cancelled: invoiced(cancelled), told}
+    },
+    then(r) {
+        r.placed === ""
+        r.cancelled === "ORDER_STATE_INVALID"
+        r.told[0] === "" && r.told[1].includes("ORDER_STATE_INVALID")
+    }
+})
+
 feature(
     "a line under another line is in its part: a person puts none under another part's line, and a moved line takes its own along",
     {
@@ -241,6 +280,19 @@ feature(
         }
     }
 )
+
+feature("with the approval setting on, a person invoices a sale once it is approved", {
+    when() {
+        const orderId = salesOrder([[productA, 2, 5]])
+        const placed = invoiced(orderId)
+        call(O + "update#OrderStatus", {orderId, orderPartSeqId: "01", statusId: "OrderApproved"})
+        return {placed, approved: invoiced(orderId)}
+    },
+    then(r) {
+        r.placed === "ORDER_STATE_INVALID"
+        r.approved === ""
+    }
+})
 
 feature("with the approval setting on, a part not approved changes over REST while another is approved, as on the order's page", {
     when() {

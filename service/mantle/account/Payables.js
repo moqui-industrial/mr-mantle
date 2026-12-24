@@ -415,12 +415,13 @@ function sourceOf(p) {
 }
 const requireSource = source =>
     lib.organization(source.organizationPartyId, source.payable ? "PAYABLE_EDIT" : "RECEIVABLE_EDIT", true)
+const approvedSaleStatuses = ["OrderApproved", "OrderSent", "OrderCompleted"]
 // A sale is invoiced by its part, as the order page offers it (OrderRecords.js) and Warehouse ships it: a part approved before the
 // others is, an order in processing nobody has approved is not. A purchase is billed by its order.
 function requireApprovedOrder({part, header, payable}) {
     const approved = payable
         ? ["OrderApproved", "OrderSent", "OrderProcessing", "OrderCompleted"].includes(header.statusId)
-        : ["OrderApproved", "OrderSent", "OrderCompleted"].includes(part.statusId)
+        : approvedSaleStatuses.includes(part.statusId)
     if (!approved) denied("ORDER_STATE_INVALID", "Only an approved order is invoiced")
 }
 function invoiceFromSource(p) {
@@ -433,15 +434,27 @@ function invoiceFromSource(p) {
 // the order at the same moment wait for each other.
 const lockShipmentsOf = orderId =>
     ec.resource.script("component://mr-mantle/service/mantle/order/OrderChanges.js").lockShipmentsOf(orderId)
+// Why a person does not invoice this sales part directly, or null: one cancelled or rejected never, and where its seller's approval
+// setting is on one not approved. With the setting off a part may be invoiced before it is approved. Order Detail asks it too.
+function saleInvoiceRefusal(part) {
+    if (["OrderCancelled", "OrderRejected"].includes(part.statusId)) return "A cancelled or rejected order is not invoiced"
+    const sales = ec.resource.script("component://mr-mantle/service/mantle/order/SalesOrders.js")
+    return approvedSaleStatuses.includes(part.statusId) || !sales.gatedParts([part]).length
+        ? null
+        : "Only an approved order is invoiced"
+}
 // create#EntireOrderPartInvoice as a person calls it (REST, a script): the source's permission and organization, a purchase
-// approved, and the order's own lines; Mantle's services, which check their callers, name the lines they bill.
+// approved and a sale by saleInvoiceRefusal, and the order's own lines; Mantle's services, which check their callers, name the lines
+// they bill.
 function orderPartRequest(p) {
     if (!lib.entityLib.personCall()) return {}
-    const source = sourceOf(p)
-    requireSource(source)
-    if (source.payable) requireApprovedOrder(source)
+    requireSource(sourceOf(p))
     if (p.partialOrderItemList?.length) denied("SOURCE_LINES_INVALID", "An order is invoiced on its own lines")
     lockShipmentsOf(p.orderId)
+    // read under the lock: a cancel at the same moment is seen
+    const source = sourceOf(p)
+    const refused = source.payable ? requireApprovedOrder(source) : saleInvoiceRefusal(source.part)
+    if (refused) denied("ORDER_STATE_INVALID", refused)
     return {}
 }
 // create#FulfillmentInvoice (mr-pass impl-shop P6, F22): the sales invoice of an approved order part's lines on the ordered
@@ -769,6 +782,7 @@ const operations = {
     clearNotices
 }
 ;({
+    saleInvoiceRefusal,
     execute: (op, parameters) => {
         if (!operations[op]) denied("OPERATION_UNKNOWN", "Unknown payables operation " + op)
         return operations[op](parameters)
