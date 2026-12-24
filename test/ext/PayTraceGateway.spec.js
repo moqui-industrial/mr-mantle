@@ -48,7 +48,10 @@ spec({
                 captureServiceName: capture ? T + capture : null,
                 releaseServiceName: T + "release#Payment",
                 refundServiceName: T + "refund#Payment",
-                detailsServiceName: T + "get#PaymentGatewayDetails"
+                detailsServiceName: T + "get#PaymentGatewayDetails",
+                cardEntryServiceName: T + "prepare#CardEntry",
+                cardStoreServiceName: T + "store#EnteredCard",
+                cardFindServiceName: T + "find#EnteredCards"
             })
             call("create#mantle.account.method.PaymentGatewayPayTrace", {
                 paymentGatewayConfigId: id,
@@ -1216,6 +1219,140 @@ feature("a payer pays in the browser with a Protect.js token and keeps the card;
         other.statusId == "PmntPromised"
     }
 })
+
+feature(
+    "a card staff add in PayTrace's fields is stored under its own label; one whose answer is lost is found by it, and never sent twice",
+    {
+        when() {
+            const cards = ec.resource.script("component://mr-mantle/service/mantle/account/CardEntries.js")
+            const siteUrl = "https://boss.example.test"
+            const values = {
+                paymentGatewayConfigId: "PT_SPEC",
+                partyId: customerId,
+                organizationPartyId: vendorId,
+                keepCard: "Y",
+                postalContactMechId: addressId
+            }
+            const told = [
+                cards.availability({...values, siteUrl: "http://boss.example.test"}),
+                cards.availability({...values, siteUrl, currencyUomId: "EUR"})
+            ]
+            const open = () => cards.open({...values, siteUrl}).paymentCardEntryId
+            const S = "mantle.account.CardEntryServices."
+            const paymentCardEntryId = open()
+            const asked = sent().length
+            reply("POST", "/v3/payment-fields/token", {clientKey: "spec-client-key-3"})
+            tokensSent.push("spec-client-key-3")
+            const page = call(S + "page#CardEntry", {paymentCardEntryId, siteUrl})
+            const store = id => call(S + "store#CardEntry", {paymentCardEntryId: id, paymentToken: protectToken()})
+            reply("POST", "/v3/customer/create/pt-protect", failure("35", "Please provide a valid credit card number."), {
+                status: 422
+            })
+            const refused = store(paymentCardEntryId)
+            reply("POST", "/v3/customer/create/pt-protect", {response_code: 160, status_message: "created", customer_id: 81020})
+            reply("GET", "/v3/customer/81020", {
+                customer_id: 81020,
+                card_masked: "411111xxxxxx1111",
+                exp_month: "8",
+                exp_year: "31"
+            })
+            const done = store(paymentCardEntryId)
+            const request = bodyOf(sent().filter(row => row.url.endsWith("/create/pt-protect"))[1])
+            const card = ec.entity
+                .find("mantle.account.method.CreditCard")
+                .condition({paymentMethodId: done.paymentMethodId})
+                .one()
+                .getMap()
+            // the answer of the second is lost: its label is not found at first, then it is
+            const secondId = open()
+            const lookedFor = () => {
+                ec.entity
+                    .find("mantle.account.method.PaymentCardEntry")
+                    .condition({paymentCardEntryId: secondId})
+                    .updateAll({sentDate: new Date(Date.now() - 120000), lookupDate: null})
+                return call(S + "status#CardEntry", {paymentCardEntryId: secondId})
+            }
+            lost("/v3/customer/create/pt-protect")
+            const unknown = store(secondId)
+            const again = refusal(S + "store#CardEntry", {paymentCardEntryId: secondId, paymentToken: protectToken()})
+            const label = "card-entry-" + secondId
+            reply("POST", "/v3/customer/export", {}, {status: 500})
+            const unread = lookedFor()
+            reply("POST", "/v3/customer/export", [{customer_label: label, email: ""}])
+            reply("GET", "/v3/customer?*", [
+                {customer_id: 81021, customer_label: label + "0"},
+                {customer_id: 81022, customer_label: label}
+            ])
+            reply("GET", "/v3/customer/81022", {
+                customer_id: 81022,
+                card_masked: "xxxxxxxxxxxx4444",
+                exp_month: "10",
+                exp_year: "31"
+            })
+            const found = lookedFor()
+            const method = ec.entity
+                .find("mantle.account.method.PaymentMethod")
+                .condition({paymentMethodId: found.paymentMethodId})
+                .one()
+                ?.getMap()
+            // one that is not there ends
+            const thirdId = open()
+            lost("/v3/customer/create/pt-protect")
+            store(thirdId)
+            reply("POST", "/v3/customer/export", [])
+            ec.entity
+                .find("mantle.account.method.PaymentCardEntry")
+                .condition({paymentCardEntryId: thirdId})
+                .updateAll({sentDate: new Date(Date.now() - 120000)})
+            const job = call(S + "finish#CardEntries", {})
+            const kept = Array.from(
+                ec.entity.find("mantle.account.method.PaymentCardEntry").condition({partyId: customerId}).disableAuthz().list()
+            )
+            return {
+                told,
+                asked,
+                page,
+                refused,
+                done,
+                request,
+                card,
+                unknown,
+                again,
+                unread,
+                found,
+                method,
+                label,
+                paymentCardEntryId,
+                job,
+                creates: sent().filter(row => row.url.endsWith("/create/pt-protect")).length,
+                third: kept.find(row => row.paymentCardEntryId === thirdId).statusId,
+                leaks: tokensSent.filter(value => JSON.stringify(kept.map(row => row.getMap())).includes(value))
+            }
+        },
+        then(r) {
+            r.told.map(row => row.code).join() == "NOT_HTTPS,OTHER_CURRENCY"
+            r.asked == 0
+            r.page.kind == "fields" && r.page.fieldsName == "paytrace"
+            r.page.fieldValues.clientKey == "spec-client-key-3"
+            r.page.fieldValues.scriptUrl == "https://protect.sandbox.paytrace.com/js/protect.min.js"
+            r.page.hosts.join() == "https://protect.sandbox.paytrace.com"
+            r.refused.state == "open" && r.refused.reasonText.includes("valid credit card number")
+            r.done.state == "done"
+            r.request.customer_label == "card-entry-" + r.paymentCardEntryId
+            r.request.billing_address.street_address == "1 Spec Street"
+            r.card.cardNumber == "XXXX1111" && r.card.expireDate == "08/2031" && r.card.creditCardTypeEnumId == "CctVisa"
+            r.unknown.state == "unknown"
+            r.again.includes("CARD_ENTRY_OVER")
+            r.unread.state == "unknown"
+            r.found.state == "done"
+            r.method.gatewayCimId == "81022" && r.method.gatewayCustomerId == r.label
+            r.creates == 4
+            r.job.failed == 0
+            r.third == "PceEnded"
+            r.leaks.length == 0
+        }
+    }
+)
 
 // The adapter logs only fixed text and reason codes, never a request or an answer; a run's console is checked for the
 // same values by hand (plan P2 record).

@@ -1193,9 +1193,65 @@ function retryEnhancedData(p) {
 
 // ---- Vault customers (payment profiles) ----
 
+const labelOf = (gw, name) => clip((gw.options.customerLabelPrefix || "") + name, 50)
+// Whether the answer to a vault customer's creation leaves open if there is one: none that can be read, or PayTrace's unhandled code.
+const isLost = (sent, answer) =>
+    !!sent.unknown || (!sent.refused && !answer.errors?.length && (answer.code == null || answer.code === UNHANDLED_CODE))
+// A vault customer made from a Protect.js token (POST /v3/customer/create/pt-protect), under a label no other one of the account has:
+// {sent, answer, customerId}, customerId null when none was made or the answer is not known (isLost).
+function makeVaultCustomer(gw, {label, token, contact, emailAddress}) {
+    const request = {hpf_token: String(token.hpf_token), enc_key: String(token.enc_key), customer_label: label}
+    const name = [contact.firstName, contact.lastName].filter(Boolean).join(" ") || contact.company
+    const address = {
+        name: clip(name, 50),
+        street_address: clip(contact.address1, 75),
+        street_address2: clip(contact.address2, 50),
+        city: clip(contact.city, 30),
+        state: contact.stateCode && contact.stateCode.length <= 2 ? contact.stateCode : null,
+        postal_code: contact.postalCode && contact.postalCode.length >= 5 ? clip(contact.postalCode, 9) : null,
+        country: contact.countryAlpha2
+    }
+    const billing = Object.fromEntries(Object.entries(address).filter(([, value]) => value))
+    if (Object.keys(billing).length) request.billing_address = billing
+    if (emailAddress) request.email = clip(emailAddress, 50)
+    const sent = api(gw, "POST", "/v3/customer/create/pt-protect", request)
+    const answer = sent.data !== undefined ? answerOf(sent) : {}
+    const customerId = answer.code === 160 && answer.data.customer_id != null ? String(answer.data.customer_id) : null
+    return {sent, answer, customerId}
+}
+// The card brand by the first digits a mask may show ("411111xxxxxx1111").
+const brandOf = masked =>
+    /^4/.test(masked)
+        ? "CctVisa"
+        : /^(5[1-5]|2[2-7])/.test(masked)
+          ? "CctMastercard"
+          : /^3[47]/.test(masked)
+            ? "CctAmericanExpress"
+            : /^6/.test(masked)
+              ? "CctDiscover"
+              : null
+// The card of a vault customer as PayTrace has it, null when it cannot be read.
+function readVaultCustomer(gw, customerId) {
+    const {data} = api(gw, "GET", "/v3/customer/" + encode(customerId))
+    if (!data || Array.isArray(data) || typeof data !== "object") return null
+    const masked = String(data.card_masked || "")
+    const year = String(data.exp_year || "")
+    return {
+        lastFour: G.last4Of(masked),
+        creditCardTypeEnumId: brandOf(masked),
+        expireDate:
+            data.exp_month && year
+                ? String(data.exp_month).padStart(2, "0") + "/" + (year.length === 2 ? "20" + year : year)
+                : null,
+        firstNameOnAccount: data.first_name || null,
+        lastNameOnAccount: data.last_name || null
+    }
+}
+
 // store#CustomerPaymentProfile: a vault customer from a single-use Protect.js token. PayTrace keeps one card per vault
 // customer: its customer_id is the method's gatewayCimId (what an authorization names) and the customer_label Mantle gave
-// it (the gateway's customerLabelPrefix, "mantle-" and the payment method id) its gatewayCustomerId. The method keeps those and the masked card only.
+// it (the gateway's customerLabelPrefix and the card entry's label, else "mantle-" and the payment method id) its
+// gatewayCustomerId. The method keeps those and the masked card only.
 function storeProfile(p) {
     const gw = gateway(p.paymentGatewayConfigId)
     let method = p.paymentMethodId && one(PM, {paymentMethodId: p.paymentMethodId})
@@ -1214,54 +1270,37 @@ function storeProfile(p) {
     const contact = G.billingContact(method, partyId)
     // a new method first, so its id names the vault customer (a failure below rolls it back)
     const paymentMethodId = method?.paymentMethodId || G.createCardMethod(partyId, {}, null, null)
-    const label = clip((gw.options.customerLabelPrefix || "") + "mantle-" + paymentMethodId, 50)
-    const request = {hpf_token: String(token.hpf_token), enc_key: String(token.enc_key), customer_label: clip(label, 50)}
-    const name = [contact.firstName, contact.lastName].filter(Boolean).join(" ") || contact.company
-    const address = {
-        name: clip(name, 50),
-        street_address: clip(contact.address1, 75),
-        street_address2: clip(contact.address2, 50),
-        city: clip(contact.city, 30),
-        state: contact.stateCode && contact.stateCode.length <= 2 ? contact.stateCode : null,
-        postal_code: contact.postalCode && contact.postalCode.length >= 5 ? clip(contact.postalCode, 9) : null,
-        country: contact.countryAlpha2
-    }
-    const billing = Object.fromEntries(Object.entries(address).filter(([, value]) => value))
-    if (Object.keys(billing).length) request.billing_address = billing
-    if (p.emailAddress) request.email = clip(p.emailAddress, 50)
+    const label = labelOf(gw, p.entryLabel || "mantle-" + paymentMethodId)
     const base = {gw, operationEnumId: "PgoStoreCim", paymentMethodId}
-    const sent = api(gw, "POST", "/v3/customer/create/pt-protect", request)
-    const answer = sent.data !== undefined ? answerOf(sent) : {}
-    const customerId = answer.code === 160 && answer.data.customer_id != null ? String(answer.data.customer_id) : null
+    const {sent, answer, customerId} = makeVaultCustomer(gw, {label, token, contact, emailAddress: p.emailAddress})
     if (!customerId) {
         const message = sent.unknown || sent.refused || errorText(answer.errors || []) || "The vault customer was not made"
-        record(base, {
-            resultError: "Y",
-            responseCode: answer.code != null ? String(answer.code) : "Error",
-            reasonCode: errorId(answer.errors?.[0]),
-            reasonMessage: message
-        })
-        throw new Error("PROFILE_NOT_STORED: " + clip(message, 200))
+        // a method made here is rolled back with the caller's transaction, so the record names one there was before only
+        return G.notStored(
+            {gw, operationEnumId: "PgoStoreCim", paymentMethodId: method?.paymentMethodId},
+            message,
+            isLost(sent, answer),
+            {
+                responseCode: answer.code != null ? String(answer.code) : "Error",
+                reasonCode: errorId(answer.errors?.[0])
+            }
+        )
     }
     // the masked card for display (failure tolerant: the vault customer is kept either way)
-    const shown = api(gw, "GET", "/v3/customer/" + encode(customerId))
-    const card = shown.data && !Array.isArray(shown.data) && typeof shown.data === "object" ? shown.data : {}
-    const last4 = G.last4Of(card.card_masked)
+    const {lastFour: last4, expireDate, creditCardTypeEnumId} = readVaultCustomer(gw, customerId) || {}
     const references = {paymentGatewayConfigId: gw.id, gatewayCimId: customerId, gatewayCustomerId: label}
     call(
         "update#" + PM,
         Object.assign({paymentMethodId}, references, method ? {} : {description: last4 ? "Card ending " + last4 : "Card"})
     )
     const creditCard = one("mantle.account.method.CreditCard", {paymentMethodId})
-    const year = String(card.exp_year || "")
-    const expireDate =
-        card.exp_month && year ? String(card.exp_month).padStart(2, "0") + "/" + (year.length === 2 ? "20" + year : year) : null
     const cardFields = {
         paymentMethodId,
         cardNumber: last4 ? "XXXX" + last4 : creditCard?.cardNumber || null,
         cardSecurityCode: null
     }
     if (expireDate) cardFields.expireDate = expireDate
+    if (creditCardTypeEnumId) cardFields.creditCardTypeEnumId = creditCardTypeEnumId
     call((creditCard ? "update#" : "create#") + "mantle.account.method.CreditCard", cardFields)
     const paymentGatewayResponseId = record(base, {
         resultSuccess: "Y",
@@ -1310,6 +1349,87 @@ function deleteProfile(p) {
     }
 }
 
+// ---- A new card staff add (CardEntries.js) ----
+
+const isHttps = url => /^https:\/\//.test(String(url || ""))
+const protectHost = gw => (gw.remote.usageCode === "P" ? "https://protect.paytrace.com" : "https://protect.sandbox.paytrace.com")
+const protectScript = gw => protectHost(gw) + "/js/protect.min.js"
+// A client key for Protect.js (valid 20 minutes): a browser key, given to the page and never recorded or logged. Null without one.
+function clientKey(gw) {
+    const {data} = api(gw, "POST", "/v3/payment-fields/token", {})
+    return data && !Array.isArray(data) && data.clientKey ? String(data.clientKey) : null
+}
+// prepare#CardEntry: PayTrace's fields (Protect.js) for a page of ours that holds nothing else.
+function prepareCard(p) {
+    const gw = gateway(p.paymentGatewayConfigId)
+    if (gw.problem) return {reasonCode: "NOT_SET_UP", reasonText: gw.problem}
+    if (!isHttps(p.siteUrl)) return {reasonCode: "NOT_HTTPS", reasonText: "PayTrace's fields are shown on an https address only"}
+    const fields = {kind: "fields", minutes: 20, currencyUomId: gw.options.currencyUomId}
+    if (p.checkOnly) return fields
+    const key = clientKey(gw)
+    if (!key) return {reasonCode: "UNAVAILABLE", reasonText: "PayTrace gave no client key for its fields"}
+    return Object.assign(fields, {
+        fieldsName: "paytrace",
+        fieldValues: {clientKey: key, scriptUrl: protectScript(gw)},
+        hosts: [protectHost(gw)]
+    })
+}
+// store#EnteredCard: a vault customer under the card entry's label.
+function storeCard(p) {
+    const gw = gateway(p.paymentGatewayConfigId)
+    if (gw.problem) return {stored: false, reasonText: "PayTrace is not set up"}
+    const token = p.paymentToken || {}
+    if (!token.hpf_token || !token.enc_key)
+        return {stored: false, reasonText: "PayTrace gave no token for the card. Enter it again"}
+    const label = labelOf(gw, p.entryLabel)
+    const contact = G.billingContact({postalContactMechId: p.postalContactMechId}, p.partyId)
+    const {sent, answer, customerId} = makeVaultCustomer(gw, {label, token, contact})
+    if (!customerId) {
+        if (isLost(sent, answer)) return {}
+        return {
+            stored: false,
+            reasonText: sent.refused
+                ? "PayTrace did not take the request. Try again later"
+                : errorText(answer.errors || []) || "The card was not accepted"
+        }
+    }
+    const card = readVaultCustomer(gw, customerId)
+    // stored, and not read: find#EnteredCards reads it by its label
+    return card ? {stored: true, card: Object.assign(card, {gatewayCimId: customerId, gatewayCustomerId: label})} : {}
+}
+// find#EnteredCards: the vault customer of a label. The export says whether there is one and not its id, which the list of the
+// account's customers has.
+const LIST_PAGE = 500
+const LIST_PAGES = 40
+function findCard(p) {
+    const gw = gateway(p.paymentGatewayConfigId)
+    if (gw.problem || !p.entryLabel) return {}
+    const label = labelOf(gw, p.entryLabel)
+    const sent = api(gw, "POST", "/v3/customer/export", {customer_label: label})
+    if (sent.data === undefined) return {}
+    const rows = Array.isArray(sent.data) ? sent.data : []
+    if (!rows.some(row => row?.customer_label === label)) {
+        const none = !rows.length
+            ? Array.isArray(sent.data)
+            : answerOf(sent).errors?.some(row => errorId(row) === CUSTOMER_NOT_FOUND)
+        const settled = G.pastGrace({transactionDate: p.sentDate ?? 0}, gw.options.lookupGraceSeconds ?? GRACE_SECONDS)
+        return none && settled ? {known: true, cards: []} : {}
+    }
+    for (let page = 0; page < LIST_PAGES; page++) {
+        const {data} = api(gw, "GET", "/v3/customer?limit=" + LIST_PAGE + "&offset=" + page * LIST_PAGE)
+        const list = Array.isArray(data) ? data : []
+        const found = list.find(row => row?.customer_label === label && row.customer_id != null)
+        const card = found && readVaultCustomer(gw, found.customer_id)
+        if (card)
+            return {
+                known: true,
+                cards: [Object.assign(card, {gatewayCimId: String(found.customer_id), gatewayCustomerId: label})]
+            }
+        if (found || list.length < LIST_PAGE) break
+    }
+    return {}
+}
+
 // ---- Browser tokenization (Protect.js) ----
 
 // get#BrowserPaymentConfig: the Protect.js script of the connection's environment, a client key for it (POST
@@ -1317,16 +1437,12 @@ function deleteProfile(p) {
 // and what the page shows.
 function browserConfig(p) {
     const {payment, gw} = G.browserPayment(p.paymentId, false, gateway)
-    const sandbox = gw.remote.usageCode !== "P"
-    const sent = api(gw, "POST", "/v3/payment-fields/token", {})
-    const data = sent.data && !Array.isArray(sent.data) && typeof sent.data === "object" ? sent.data : {}
-    if (!data.clientKey) ec.logger.warn("PayTrace Protect.js client key for payment " + payment.paymentId + " not given")
+    const key = clientKey(gw)
+    if (!key) ec.logger.warn("PayTrace Protect.js client key for payment " + payment.paymentId + " not given")
     return {
         paymentId: payment.paymentId,
-        clientKey: data.clientKey ? String(data.clientKey) : null,
-        protectJsUrl: sandbox
-            ? "https://protect.sandbox.paytrace.com/js/protect.min.js"
-            : "https://protect.paytrace.com/js/protect.min.js",
+        clientKey: key,
+        protectJsUrl: protectScript(gw),
         amount: payment.amount,
         currencyUomId: payment.amountUomId,
         amountText: ec.l10n.formatCurrency(payment.amount, payment.amountUomId)
@@ -1343,8 +1459,8 @@ function submitToken(p) {
         operationId: p.operationId,
         paymentToken: p.paymentToken,
         savePaymentMethod: p.savePaymentMethod,
-        storeProfile: (paymentToken, payment, gw) =>
-            storeProfile({partyId: payment.fromPartyId, paymentGatewayConfigId: gw.id, paymentToken}),
+        storeProfile: (paymentToken, payment, gw, entryLabel) =>
+            storeProfile({partyId: payment.fromPartyId, paymentGatewayConfigId: gw.id, paymentToken, entryLabel}),
         deleteProfile: paymentMethodId => deleteProfile({paymentMethodId})
     })
 }
@@ -1360,6 +1476,9 @@ const operations = {
     retryEnhancedData,
     storeProfile,
     deleteProfile,
+    prepareCard,
+    storeCard,
+    findCard,
     browserConfig,
     submitToken
 }

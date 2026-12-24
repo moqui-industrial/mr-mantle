@@ -95,7 +95,10 @@ const paymentTypes = {
             captureServiceName: ext + "PayTraceServices.capture#Payment",
             releaseServiceName: ext + "PayTraceServices.release#Payment",
             refundServiceName: ext + "PayTraceServices.refund#Payment",
-            detailsServiceName: ext + "PayTraceServices.get#PaymentGatewayDetails"
+            detailsServiceName: ext + "PayTraceServices.get#PaymentGatewayDetails",
+            // no cardEntryServiceName: new cards on orders are turned on at the connection (paymentDefinition cardEntry)
+            cardStoreServiceName: ext + "PayTraceServices.store#EnteredCard",
+            cardFindServiceName: ext + "PayTraceServices.find#EnteredCards"
         },
         hosts: {"api.sandbox.paytrace.com": "T", "api.paytrace.com": "P"},
         address: "https://api.sandbox.paytrace.com",
