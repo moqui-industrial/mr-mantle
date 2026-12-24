@@ -352,9 +352,11 @@ term, else for a bill the supplier's term in effect on the invoice date, else fo
 - `create#InvoiceFromSource` (`PAYABLE_EDIT` for a purchase, `RECEIVABLE_EDIT` for a sale): the ordered basis
   (`create#EntireOrderPartInvoice`) or, for a purchase, the received basis (`create#PurchaseShipmentInvoices` with
   `acceptedOnly`), each delivered receipt once; the order's payments are marked for the invoice and apply when it is
-  approved; a source already invoiced is refused (`SOURCE_ALREADY_INVOICED`); a retried operation key answers first. An
-  order part shipped and billed in part is billed for the rest of its lines, discounts, tax and charges. With nothing left,
-  `create#EntireOrderPartInvoice` makes no invoice, nor does a shipment of lines that are all billed.
+  approved; a source with nothing left to bill is refused, naming its last invoice (`SOURCE_ALREADY_INVOICED`); a retried
+  operation key answers first. An order part billed in part, or added to since, is billed for the rest of its lines, discounts,
+  tax and charges. With nothing left, `create#EntireOrderPartInvoice` makes no invoice, nor does a shipment of lines that are all
+  billed, unless a sale's part has charges no invoice has: they are billed by the next shipment of it, where they come to more
+  than nothing (`ShipmentCharges.js`).
 - `request#PayableApproval` (`PAYABLE_EDIT`): an incoming bill is received and `BillApproval` sent to the
   organization's users who hold `INVOICE_APPROVE`.
 - `approve#Payable` (`INVOICE_APPROVE`): a bill's posting day when given, then `change#InvoiceState`'s approval; the
@@ -405,7 +407,8 @@ the invoice is applied after its delivery, as the caller's own posting, so with 
 `direction`); only a user of the seller, or no user, settles as the seller.
 
 **Receipt billing (D2).** `create#PurchaseShipmentInvoices` and `create#SalesShipmentInvoices` take `acceptedOnly`: a
-receipt's accepted quantity only, no leftover line and no charge or service line. With
+receipt's accepted quantity only, no leftover line and no charge or service line. A receipt that stands billed, as one matched
+to the supplier's bill, is not billed again by its shipment. With
 `AccountingPolicy.receiptInvoiceSelfBilledOnly` Y (off by default; a preference `store#Preferences` sets),
 `ShipmentIncomingDeliveredCreateInvoices`
 bills a delivered receipt only for a supplier whose profile in effect is self-billing, and then with `acceptedOnly`;

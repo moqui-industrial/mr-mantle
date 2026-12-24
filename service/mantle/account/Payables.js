@@ -400,8 +400,8 @@ function readBill(p) {
 // create#InvoiceFromSource: the bill of a purchase order part (or the invoice of a sales order part) on the ordered basis
 // (create#EntireOrderPartInvoice) or, for a purchase, the received basis (create#PurchaseShipmentInvoices with
 // acceptedOnly), each delivered receipt once. The order's payments are marked for the invoice, so they apply when it is
-// approved. A second invoice of the same source is refused and the first named; a retry with the same operationKey
-// answers the first result.
+// approved. What was added to the order since an invoice is billed by another; with nothing left it is refused and the last one
+// named. A retry with the same operationKey answers the first result.
 function sourceOf(p) {
     const part = one("mantle.order.OrderPart", {orderId: p.orderId, orderPartSeqId: p.orderPartSeqId || "01"})
     const header = part && one("mantle.order.OrderHeader", {orderId: p.orderId})
@@ -512,14 +512,17 @@ function invoiceSource(p, {part, payable, organizationPartyId}) {
         (partial ? ":" + itemSeqIds.join(",") : "")
     let invoiceIdList = []
     if (basis === "ordered") {
-        const earlier = Array.from(
-            find(I, {workflowSourceKey: sourceKey(null)})
-                .condition("statusId", "not-equals", "InvoiceCancelled")
-                .list()
-        )[0]
-        if (earlier) denied("SOURCE_ALREADY_INVOICED", "This source is already invoiced as " + earlier.invoiceId)
-        if (!unbilledItems(header, part.orderPartSeqId, partial))
+        // what was added to the order after an invoice of it is billed by another one
+        if (!unbilledItems(header, part.orderPartSeqId, partial)) {
+            const [earlier] = Array.from(
+                find(I, {workflowSourceKey: sourceKey(null)})
+                    .condition("statusId", "not-equals", "InvoiceCancelled")
+                    .orderBy("-invoiceId")
+                    .list()
+            )
+            if (earlier) denied("SOURCE_ALREADY_INVOICED", "This source is already invoiced as " + earlier.invoiceId)
             denied("NOTHING_TO_BILL", "Every line of this order is already invoiced")
+        }
         const invoiceId = call(
             "mantle.account.InvoiceServices.create#EntireOrderPartInvoice",
             Object.assign(

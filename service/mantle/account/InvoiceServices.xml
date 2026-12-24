@@ -1293,7 +1293,8 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- Invoices based on Shipment -->
     <!-- hemp: mr-mantle:process/InvoiceShipment -->
     <service verb="create" noun="SalesShipmentInvoices">
-        <description>The invoices of a shipment, one for each order part and bill-to. Called by a person, the side's edit
+        <description>The invoices of a shipment, one for each order part and bill-to: the goods on it that are left to bill, and
+            the charges of a sale's part that no invoice has. Called by a person, the side's edit
             permission in each invoice's organization, and the status as create#EntireOrderPartInvoice takes it.</description>
         <!-- transaction=cache note: called by SECA and combined with other service that don't support tx cache so can't -->
         <in-parameters>
@@ -1359,6 +1360,7 @@ along with this software (see the LICENSE.md file). If not, see
             </entity-find>
             <order-map-list list="shipmentItemSourceList"><order-by field-name="orderId"/><order-by field-name="orderItemSeqId"/></order-map-list>
 
+            <set field="shipmentCharges" from="ec.resource.script('component://mr-mantle/service/mantle/account/ShipmentCharges.js')"/>
             <set field="orderHeaderMap" from="{}"/>
             <iterate list="shipmentItemSourceList" entry="shipmentItemSource">
                 <set field="orderItem" from="shipmentItemSource['mantle.order.OrderItem']"/>
@@ -1389,7 +1391,28 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="allShippedQuantity" from="Array.from(allItemSources).reduce((total, it) => total.add(it.quantity ?? 0), toDecimal(0))"/>
                 <!-- this OrderItem's quantity on all shipments, including this one, minus what stands billed, -->
                 <!-- and only up to the quantity on this shipment -->
-                <set field="billing" from="units.due(allShippedQuantity, standing, shipmentItemSource.quantity)"/>
+                <set field="sourceQuantity" from="shipmentItemSource.quantity"/>
+                <!-- a receipt that stands billed, as one matched to the supplier's bill, is not billed again, whatever else has moved of
+                    the line: no more than what came with this shipment less what its receipts have billed, and less what of it has
+                    no accepted receipt and is billed by the shipment -->
+                <if condition="handleReceipts">
+                    <entity-find entity-name="mantle.product.receipt.AssetReceipt" list="shipmentReceiptList" disable-authz="true">
+                        <econdition-object field="{orderId:orderItem.orderId, orderItemSeqId:orderItem.orderItemSeqId, shipmentId:shipmentId}"/>
+                        <select-field field-name="assetReceiptId,quantityAccepted"/></entity-find>
+                    <script><![CDATA[
+                        const sumOf = (list, field) => Array.from(list).reduce((total, row) => total.add(row[field] ?? 0), toDecimal(0))
+                        const billedOf = (check) => units.stock(sumOf(Array.from(billingList).filter(check), 'quantity'))
+                        const receiptIds = Array.from(shipmentReceiptList).map((row) => row.assetReceiptId)
+                        const came = sumOf(Array.from(allItemSources).filter((row) => row.shipmentId === shipmentId), 'quantity')
+                        const unreceived = came.subtract(sumOf(shipmentReceiptList, 'quantityAccepted'))
+                        const billedUnreceived = billedOf((row) => !row.assetReceiptId && row.shipmentId === shipmentId)
+                        let openHere = came.subtract(billedOf((row) => receiptIds.includes(row.assetReceiptId)))
+                        if (unreceived.compare(0) > 0)
+                            openHere = openHere.subtract(billedUnreceived.compare(unreceived) < 0 ? billedUnreceived : unreceived)
+                        if (openHere.compare(sourceQuantity ?? 0) < 0) sourceQuantity = openHere
+                    ]]></script>
+                </if>
+                <set field="billing" from="units.due(allShippedQuantity, standing, sourceQuantity)"/>
                 <set field="quantityToBill" from="billing.stock"/>
                 <if condition="toDecimal(quantityToBill).isZero()"><continue/></if>
 
@@ -1401,24 +1424,10 @@ along with this software (see the LICENSE.md file). If not, see
                     <!-- find the OrderPart for the from/toPartyId, etc -->
                     <set field="orderPart" from="orderItem['mantle.order.OrderPart']"/>
                     <if condition="orderPart">
-                        <set field="toPartyId" from="orderPart.customerPartyId"/>
-                        <entity-find entity-name="mantle.order.OrderPartParty" list="billToList">
-                            <econdition field-name="orderId" from="orderPart.orderId"/>
-                            <econdition field-name="orderPartSeqId" from="orderPart.orderPartSeqId"/>
-                            <econdition field-name="roleTypeId" value="CustomerBillTo"/>
-                        </entity-find>
-                        <if condition="(billToList?.length > 0)"><set field="toPartyId" from="billToList[0].partyId"/></if>
-
-                        <set field="description" value="For Order ${orderItem.orderId} part ${orderItem.orderPartSeqId} and Shipment ${shipmentId}"/>
-                        <service-call name="mantle.account.InvoiceServices.create#Invoice" out-map="invOut"
-                                in-map="{invoiceTypeEnumId:'InvoiceSales', fromPartyId:orderPart.vendorPartyId, toPartyId:toPartyId,
-                                    invoiceDate:invoiceDate, currencyUomId:orderHeader.currencyUomId, description:description,
-                                    otherPartyOrderId:orderPart.otherPartyOrderId, settlementTermId:orderPart.settlementTermId,
-                                    productStoreId:orderHeader.productStoreId, systemMessageRemoteId:orderHeader.systemMessageRemoteId}"/>
-                        <set field="invoiceId" from="invOut.invoiceId"/>
+                        <set field="made" from="shipmentCharges.open(orderPart, shipmentId, invoiceDate)"/>
+                        <set field="invoiceId" from="made.invoiceId"/>
                         <script>invoiceIdByOrderPartIdMap[orderItem.orderId + ':' + orderItem.orderPartSeqId] = invoiceId</script>
-
-                        <script>invoicedPartList.push({invoiceId, orderPart, toPartyId})</script>
+                        <script>invoicedPartList.push(made)</script>
                     </if>
                 </if>
 
@@ -1680,6 +1689,17 @@ along with this software (see the LICENSE.md file). If not, see
                 </if>
             </iterate>
 
+            <!-- what was added to a part after its goods were billed goes on its invoice here, or on one made for it. Not of a purchase:
+                that comes with the supplier's bill, or on one made from the order (create#InvoiceFromSource) -->
+            <set field="lateItemsByPart" from="{}"/>
+            <iterate list="handleReceipts ? [] : shipmentCharges.late(shipmentId, invoiceIdByOrderPartIdMap)" entry="latePart">
+                <if condition="!invoiceIdByOrderPartIdMap[latePart.key]">
+                    <set field="made" from="shipmentCharges.open(latePart.orderPart, shipmentId, invoiceDate)"/>
+                    <script>invoiceIdByOrderPartIdMap[latePart.key] = made.invoiceId; invoicedPartList.push(made)</script>
+                </if>
+                <script>lateItemsByPart[latePart.key] = latePart.items</script>
+            </iterate>
+
             <!-- for each order invoice uninvoiced, non-Product OrderItems such as shipping charges, etc... -->
             <!-- do all on first invoice (all unbilled on each shipment for each order)... in the future consider prorating by total on this shipment versus order total -->
             <!-- not with acceptedOnly: charges and service items come with the supplier's bill -->
@@ -1699,7 +1719,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <!-- don't include items with a parent, should be handled along with the parent item -->
                     <econdition field-name="parentItemSeqId" from="null"/>
                 </entity-find>
-                <iterate list="otherOrderItemList" entry="otherOrderItem">
+                <iterate list="Array.from(otherOrderItemList).concat(lateItemsByPart[orderAndPartId] ?? [])" entry="otherOrderItem">
                     <set field="parentInvoiceItemSeqId" from="null"/>
                     <set field="otherItemQty" from="toDecimal(otherOrderItem.quantity != null ? otherOrderItem.quantity : 1).multiply(toDecimal(otherOrderItem.selectedAmount ?? 0).isZero() ? 1 : otherOrderItem.selectedAmount)"/>
                     <set field="otherItemTotal" from="ec.l10n.roundCurrency(otherItemQty.multiply(otherOrderItem.unitAmount ?? 0), orderHeader?.currencyUomId || null)"/>
@@ -5187,8 +5207,8 @@ along with this software (see the LICENSE.md file). If not, see
             quantity of its delivered receipts or of the receipt given (create#PurchaseShipmentInvoices, acceptedOnly). The
             order's payments are marked for the invoice and apply when it is approved or finalized. A bill takes the
             supplier's payment term (checkSet#InvoiceDueDate). Refuses a purchase whose order, or a sale whose
-            part, is not approved (ORDER_STATE_INVALID), a source already invoiced
-            (SOURCE_ALREADY_INVOICED, naming the invoice) and nothing left to bill. Needs PAYABLE_EDIT for a purchase,
+            part, is not approved (ORDER_STATE_INVALID), and a source with nothing left to bill: SOURCE_ALREADY_INVOICED,
+            naming its last invoice from here, or NOTHING_TO_BILL. Needs PAYABLE_EDIT for a purchase,
             RECEIVABLE_EDIT for a sale, in the organization. The same operationKey and request answers the first
             result.</description>
         <in-parameters>
@@ -5217,7 +5237,7 @@ along with this software (see the LICENSE.md file). If not, see
             (mantle.product.ShopFulfillmentServices) checks what it fulfills, so no user permission is asked here, and only a
             sale is invoiced. orderItemSeqIds limits it to those lines and their adjustments (a digital part of a mixed
             order), each set of lines once. The order's payments are applied as create#EntireOrderPartInvoice applies them.
-            Refuses an order not approved, lines already invoiced (SOURCE_ALREADY_INVOICED) and nothing left to bill; the
+            Refuses an order not approved, lines with nothing left to bill (SOURCE_ALREADY_INVOICED, NOTHING_TO_BILL); the
             same operationKey answers the first result.</description>
         <in-parameters>
             <parameter name="orderId" required="true"/>

@@ -1166,6 +1166,14 @@ payments, and the functions that take them. A component's service that locks mor
 Mantle's: call `OrderLocks.js` `order(orderId)` or `shipment(shipmentId)` first. `OrderChanges.js` no longer has `lockShipmentsOf`.
 `ship#OrderPart` with nothing left to ship is refused as `NOTHING_TO_SHIP`.
 
+## What was added to an order after its invoice is billed (December 2026)
+
+- `create#InvoiceFromSource` bills what was added to an order part after an invoice made from it; before, it was refused
+  (`SOURCE_ALREADY_INVOICED`), which now says that nothing is left to bill.
+- A shipment of a sale whose goods were all billed before makes an invoice (`create#SalesShipmentInvoices`) when charges were added
+  to the part since.
+- `create#PurchaseShipmentInvoices` bills nothing of a receipt matched to the supplier's bill.
+
 ## An order is approved by its approval alone (December 2026)
 
 A person's call that gives an order the status Approved runs `approve#Order`, whose checks (the approver's permission, the decisions the

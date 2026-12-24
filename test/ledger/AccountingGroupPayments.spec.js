@@ -243,7 +243,10 @@ feature("the workflow of a shared payment ends with its call, and a later direct
             toPartyId: lead.customer
         }).shipmentId
         const bill = h.lib.rows("mantle.order.OrderItemBilling", {invoiceId})[0]
-        const {orderItemSeqId} = bill
+        // the shipment has another line of the order: what it bills is a charge added after its goods were
+        const {orderPartSeqId} = h.lib.one("mantle.order.OrderItem", {orderId, orderItemSeqId: bill.orderItemSeqId})
+        const {orderItemSeqId} = h.call("create#mantle.order.OrderItem", {orderId, orderPartSeqId, productId: "DEMO_1_1",
+            itemTypeEnumId: "ItemProduct", quantity: "1", unitAmount: "0"})
         h.call("create#mantle.shipment.ShipmentItem", {shipmentId, productId: "DEMO_1_1", quantity: "1"})
         h.call("create#mantle.shipment.ShipmentItemSource", {shipmentId, productId: "DEMO_1_1", orderId, orderItemSeqId, quantity: "1"})
         h.call("update#mantle.order.OrderItemBilling", {orderItemBillingId: bill.orderItemBillingId, shipmentId})
