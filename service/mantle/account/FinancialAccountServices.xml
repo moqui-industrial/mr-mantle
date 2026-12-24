@@ -550,7 +550,11 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/AccountingPolicy.js').requirePersonFinancialAccount(fromFinAccountId)</script>
             <if condition="toDecimal(amount).isZero()"><return message="Not doing transfer, amount is zero"/></if>
 
-            <!-- find and lock the two accounts -->
+            <!-- lock the two accounts in the order of their ids, so two opposite transfers wait for each other and do not deadlock -->
+            <iterate list="[fromFinAccountId, toFinAccountId].sort()" entry="lockFinAccountId">
+                <entity-find-one entity-name="mantle.account.financial.FinancialAccount" value-field="lockedFinAccount" for-update="true">
+                    <field-map field-name="finAccountId" from="lockFinAccountId"/></entity-find-one>
+            </iterate>
             <entity-find-one entity-name="mantle.account.financial.FinancialAccount" value-field="fromFinAccount" for-update="true">
                 <field-map field-name="finAccountId" from="fromFinAccountId"/></entity-find-one>
             <if condition="fromFinAccount == null"><return error="true" message="Could not find transfer from account ${fromFinAccountId}"/></if>
