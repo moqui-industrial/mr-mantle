@@ -4264,6 +4264,8 @@ General Order Placement and eCommerce Usage
             after the approval or in route#OrderItemToDropShip.</description>
         <in-parameters>
             <parameter name="salesOrderId" required="true"/>
+            <parameter name="enteredByPartyId"><description>Who the purchase order is entered by when the system makes it: who
+                approved the sales order. A signed-in caller's is their own party.</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="purchaseOrderIds" type="List"><description>The drop-ship purchase orders of the sales order's
