@@ -275,12 +275,12 @@ function operationIdOf(value) {
 }
 // submit#BrowserPaymentToken of a gateway: authorize the payment with the browser's single-use token. With the payer's
 // consent to keep the card (savePaymentMethod; only the payer's own), first make a reusable profile from it and authorize
-// with the profile; a profile whose card is then declined is deleted again and its method expired. The payment is locked
+// with the profile; one made here whose card is then declined is deleted again and its method expired. The payment is locked
 // and checked again, and a replay, a pending or an unknown earlier authorization sends nothing and makes no profile. The
 // state is the gateway response's; a page shows it but does not decide it.
 // A card whose answer from the gateway is lost, or whose method is rolled back, is looked for later (CardEntries.js payerCard).
 //   s: {paymentId, gatewayOf, operationPrefix, operationId, paymentToken, savePaymentMethod, storeProfile(token, payment,
-//       gw, entryLabel) -> {paymentMethodId}, deleteProfile(paymentMethodId)}
+//       gw, entryLabel) -> {paymentMethodId, before: whether the payer had it before}, deleteProfile(paymentMethodId)}
 function submitBrowserToken(s) {
     const {payment, gw, payer} = browserPayment(s.paymentId, true, s.gatewayOf)
     const operationId = operationIdOf(s.operationId)
@@ -315,9 +315,12 @@ function submitBrowserToken(s) {
     call("update#" + P, {paymentId: payment.paymentId, paymentMethodId: stored.paymentMethodId})
     const result = answer(authorize(null))
     if (["declined", "error"].includes(result.state) && stored.paymentMethodId !== payment.paymentMethodId) {
-        // a card that was not accepted is not kept: its new profile goes, and the payment has its method of before
-        s.deleteProfile(stored.paymentMethodId)
-        call("update#" + PM, {paymentMethodId: stored.paymentMethodId, thruDate: ec.user.nowTimestamp})
+        // a card that was not accepted is not kept: its new profile goes, and the payment has its method of before. One the payer had
+        // already, which other payments may name, stays
+        if (!stored.before) {
+            s.deleteProfile(stored.paymentMethodId)
+            call("update#" + PM, {paymentMethodId: stored.paymentMethodId, thruDate: ec.user.nowTimestamp})
+        }
         call("update#" + P, {paymentId: payment.paymentId, paymentMethodId: payment.paymentMethodId || null})
         result.paymentMethodId = payment.paymentMethodId || null
     }

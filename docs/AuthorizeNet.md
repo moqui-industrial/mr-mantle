@@ -40,7 +40,8 @@ product store takes cards with it through a `ProductStorePaymentGateway`.
 - **Refunds** are linked (`refTransId`); unlinked credits are not used. The settlement state decides: a settled
   transaction is refunded (any amount up to what is left); a captured, unsettled one can only be voided whole, recorded as
   the refund (`VOID_BEFORE_SETTLEMENT`; the original stays Delivered with its refund applied); a partial refund before
-  settlement is refused (`REFUND_BEFORE_SETTLEMENT`) and can be sent after settlement.
+  settlement is refused (`REFUND_BEFORE_SETTLEMENT`) and can be sent after settlement. A refund of a card whose payment profile
+  was removed since, as one for a single order is, is sent with the card's last four digits in place of the profile.
 - **Profiles.** `store#CustomerPaymentProfile` makes a payment profile from a token (on the party's customer profile at
   that gateway, made when it has none) and keeps the references on the payment method. A card the profile has already is
   the payment method there is, not a second one. When the answer is lost, or the payment is rolled back after the card was

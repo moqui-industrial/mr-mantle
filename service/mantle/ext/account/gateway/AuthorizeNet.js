@@ -314,10 +314,13 @@ function refund(p) {
             "Could not read transaction " + transId + " before the refund: " + (original.problem || "not found")
         )
     const tx = original.transaction
+    // the transaction goes on naming a card of the vault that is removed since, as one of a single order is once it is paid
+    const method = payment.paymentMethodId && one(PM, {paymentMethodId: payment.paymentMethodId})
+    const removed = !!method && !method.gatewayCimId
     const refId = reference(p.idempotencyKey)
     if (tx.transactionStatus === "settledSuccessfully") {
         const request = {transactionType: "refundTransaction", amount, currencyCode: payment.amountUomId}
-        if (tx.profile?.customerProfileId && tx.profile?.customerPaymentProfileId) {
+        if (!removed && tx.profile?.customerProfileId && tx.profile?.customerPaymentProfileId) {
             request.profile = {
                 customerProfileId: tx.profile.customerProfileId,
                 paymentProfile: {paymentProfileId: tx.profile.customerPaymentProfileId}
@@ -749,7 +752,13 @@ function storeProfile(p) {
     const kept = method
         ? null
         : G.keptMethod(partyId, gw.id, {gatewayCimId: paymentProfileId, gatewayCustomerId: customerProfileId})
-    if (kept) return {paymentMethodId: kept.paymentMethodId, gatewayCimId: paymentProfileId, gatewayCustomerId: customerProfileId}
+    if (kept)
+        return {
+            paymentMethodId: kept.paymentMethodId,
+            gatewayCimId: paymentProfileId,
+            gatewayCustomerId: customerProfileId,
+            before: true
+        }
     // the masked card for display (failure tolerant: the profile is kept either way)
     const shown = send(gw, "getCustomerPaymentProfileRequest", {
         customerProfileId,

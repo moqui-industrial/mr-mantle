@@ -1374,7 +1374,17 @@ feature(
                 .slice(before)
                 .find(body => body.deleteCustomerPaymentProfileRequest)?.deleteCustomerPaymentProfileRequest
             const after = ec.entity.find("mantle.account.method.PaymentMethod").condition({paymentMethodId}).one().getMap()
+            // the settled transaction still names the card that the vault has no more
+            const profile = {customerProfileId: "70200", customerPaymentProfileId: "80200"}
+            answer('"transId":"60300"', details("60300", "settledSuccessfully", {settleAmount: 33, profile}))
+            answer("refundTransaction", transaction("1", "60301"))
+            const refunded = call(P + "refund#SinglePayment", {paymentId, amount: 33, operationKey: "anet-r-removed"})
+            const refund = requestOf(
+                sent().find(body => requestOf(body)?.transactionRequest?.transactionType === "refundTransaction")
+            )
             return {
+                refund: refund.transactionRequest,
+                refundResponse: response(refunded.paymentGatewayResponseId),
                 plain,
                 asked,
                 page,
@@ -1388,7 +1398,7 @@ feature(
                 stored: JSON.stringify(entries({partyId}).map(row => row.getMap()))
             }
         },
-        then({plain, asked, page, pageRequest, done, unmasked, method, card, removal, after, stored}) {
+        then({plain, asked, page, pageRequest, done, unmasked, method, card, removal, after, stored, refund, refundResponse}) {
             plain.code == "NOT_HTTPS"
             asked == 0
             page.kind == "page"
@@ -1408,6 +1418,8 @@ feature(
             method.thruDateSetAuto == "Y"
             removal.customerProfileId == "70200" && removal.customerPaymentProfileId == "80200"
             after.thruDate != null && after.gatewayCimId == null
+            refund.profile == null && refund.payment.creditCard.cardNumber.length == 4 && refund.refTransId == "60300"
+            refundResponse.resultSuccess == "Y"
             !stored.includes("spec-profile-token-3")
         }
     }
@@ -1497,6 +1509,54 @@ feature("a card the payer keeps whose answer is lost is found by the job; one th
         job.added == 1
         methods.join() == "Card ending 4444,Card ending 5454"
         after.statusId == "PceDone"
+    }
+})
+
+feature("a declined card that the payer had on file already stays, with its profile", {
+    when() {
+        const partyId = "CustJqp"
+        const store = () =>
+            call(A + "store#CustomerPaymentProfile", {partyId, paymentGatewayConfigId: "ANET_SPEC", paymentToken: token()})
+        answer("createCustomerPaymentProfileRequest", {customerPaymentProfileId: "80700", messages: ok})
+        answer("createCustomerProfileRequest", {
+            customerProfileId: "70700",
+            customerPaymentProfileIdList: ["80700"],
+            messages: ok
+        })
+        answer("getCustomerPaymentProfileRequest", {
+            paymentProfile: {payment: {creditCard: {cardNumber: "XXXX0700"}}},
+            messages: ok
+        })
+        const {paymentMethodId} = store()
+        const paymentId = cardPayment(46, "ANET_SPEC", {fromPartyId: partyId})
+        answer("createCustomerPaymentProfileRequest", {
+            customerPaymentProfileId: "80700",
+            messages: failed("E00039", "A duplicate customer payment profile already exists.")
+        })
+        answer("authOnlyTransaction", transaction("2", "60700", "2"))
+        const before = sent().length
+        login("joe@public.com")
+        const declined = call(A + "submit#BrowserPaymentToken", {
+            paymentId,
+            paymentToken: token(),
+            savePaymentMethod: true,
+            operationId: "spec-onfile-0001"
+        })
+        login("john.doe")
+        return {
+            declined,
+            sent: sent()
+                .slice(before)
+                .map(body => Object.keys(body)[0]),
+            method: ec.entity.find("mantle.account.method.PaymentMethod").condition({paymentMethodId}).one().getMap(),
+            after: payment(paymentId)
+        }
+    },
+    then({declined, sent, method, after}) {
+        declined.state == "declined" && declined.paymentMethodId == null
+        after.paymentMethodId == null
+        sent.includes("createCustomerPaymentProfileRequest") && !sent.includes("deleteCustomerPaymentProfileRequest")
+        method.gatewayCimId == "80700" && method.thruDate == null
     }
 })
 
