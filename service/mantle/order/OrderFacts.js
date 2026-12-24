@@ -45,7 +45,8 @@ const groupBy = (list, field) => {
 // The order's rows, each kind read when it is first asked for and kept: order, parts and items (in their order), sources
 // (shipment item sources), shipments, issuances, reservations, billings, invoiceIds, returnItems, holds, payments
 // (OrderGroups.js displayPayments), lines (lineFacts of every line) and recordedLines (the ids of the lines another record names,
-// which keeps them from being deleted). With an orderItemSeqId, the rows of that line alone.
+// which keeps them from being deleted), and dropShipped (the lines a supplier's purchase order is for, DropShip.js linkedLines). With
+// an orderItemSeqId, the rows of that line alone.
 function factsOf(orderId, orderItemSeqId = null) {
     const facts = {orderId: String(orderId)}
     const key = orderItemSeqId == null ? {orderId} : {orderId, orderItemSeqId: String(orderItemSeqId)}
@@ -68,6 +69,9 @@ function factsOf(orderId, orderItemSeqId = null) {
     lazy("returnItems", () => rows("mantle.order.return.ReturnItem", key))
     lazy("holds", () => rows(HOLD, {orderId}))
     lazy("payments", () => orderGroups().displayPayments(facts.orderId))
+    lazy("dropShipped", () =>
+        ec.resource.script("component://mr-mantle/service/mantle/order/DropShip.js").linkedLines(facts.orderId)
+    )
     lazy("invoiceIds", () => unique(facts.billings.map(row => row.invoiceId)))
     lazy("shipments", () =>
         rowsIn(SHIPMENT, "shipmentId", unique(facts.sources.map(row => row.shipmentId))).sort(

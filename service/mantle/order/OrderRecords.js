@@ -326,6 +326,8 @@ function lineRow(facts, line, names, audience, children, rights) {
             // its description and required-by date alone
             details: partCan(refusals.lineDetails(facts, part, line)),
             delete: partCan(refusals.deleteLine(facts, part, line)),
+            // to another part or address (move#SalesOrderLines)
+            move: can(rights.editor, rights.moveRefused || refusals.moveLine(facts, part, line)),
             close: can(rights.editor && !rights.draft && !!item.productId, partRefused || refusals.closeLine(line))
         }
     })
@@ -357,7 +359,8 @@ function partRow(facts, part, names, audience, children, order) {
     const {editor, so, salesRead} = order
     const items = facts.items.filter(item => item.orderPartSeqId === part.orderPartSeqId)
     const target = so ? Object.assign({}, so, {part}) : null
-    const rights = Object.assign({part, partRefused: refusals.lines(facts, part)}, order)
+    const moveRefused = refusals.movePart(facts, part)
+    const rights = Object.assign({part, moveRefused, partRefused: refusals.lines(facts, part)}, order)
     const partRefused = refusals.part(facts, part)
     const shipTo = orderFacts.shipToOf(part)
     const lines = items
@@ -414,6 +417,8 @@ function partRow(facts, part, names, audience, children, order) {
                 edit: can(editor, partRefused),
                 // address, method and carrier
                 delivery: can(editor, refusals.delivery(facts, part)),
+                // lines of it to another part or address, and those of another part to it
+                moveLines: can(editor, moveRefused),
                 terms: can(editor, rights.partRefused),
                 addPayment: can(editor, partRefused || refusals.addPayment(facts)),
                 checkAddress: can(!!target && salesOrders.addressCheckable(target)),

@@ -19,6 +19,7 @@
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const salesAccess = ec.resource.script("component://mr-mantle/service/mantle/sales/SalesAccess.js")
 const orderFacts = ec.resource.script("component://mr-mantle/service/mantle/order/OrderFacts.js")
+const {taxTypes} = ec.resource.script("component://mr-mantle/service/mantle/order/OrderItemKinds.js")
 const salesOrders = ec.resource.script("component://mr-mantle/service/mantle/order/SalesOrders.js")
 const changes = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderChanges.js")
 const orderChangeRules = () => ec.resource.script("component://mr-mantle/service/mantle/order/SalesOrderChanges.js")
@@ -26,6 +27,7 @@ const quotes = () => ec.resource.script("component://mr-mantle/service/mantle/or
 const salesApprovals = () => ec.resource.script("component://mr-mantle/service/mantle/order/SalesApprovals.js")
 const shipmentRecords = () => ec.resource.script("component://mr-mantle/service/mantle/shipment/ShipmentRecords.js")
 const approvedOrders = () => ec.resource.script("component://mr-mantle/service/mantle/order/ApprovedOrders.js")
+const orderParts = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderParts.js")
 const orderNotes = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderNotes.js")
 const paymentRuns = () => ec.resource.script("component://mr-mantle/service/mantle/account/PaymentRuns.js")
 const gatewaySends = () => ec.resource.script("component://mr-mantle/service/mantle/account/GatewaySends.js")
@@ -190,6 +192,26 @@ function deliveryRefusal(facts, part) {
             )
     }
     return null
+}
+// Lines moved to another part, or a line moved into one: where neither part's delivery is settled, and no hold is on the part alone,
+// which a line would leave behind or come under.
+function movePartRefusal(facts, part) {
+    const refused = deliveryRefusal(facts, part)
+    if (refused) return refused
+    return orderFacts.openHolds(facts).some(row => row.orderPartSeqId === part.orderPartSeqId)
+        ? refusal("PART_ON_HOLD", "Part " + part.orderPartSeqId + " of order " + facts.orderId + " is on hold; release it first")
+        : null
+}
+// One line of such a part: its own, not a promotion's, the store's shipping charge, or one a supplier ships by its purchase order.
+function moveLineRefusal(facts, part, line) {
+    const refused = orderFacts.cancelledWhole(line.item)
+        ? refusal("LINE_CANCELLED", "Line " + line.orderItemSeqId + " is cancelled")
+        : lineDetailsRefusal(facts, part, line)
+    if (refused || !facts.dropShipped.has(line.orderItemSeqId)) return refused
+    return refusal(
+        "LINE_DROP_SHIPPED",
+        "Line " + line.orderItemSeqId + " is on a purchase order the supplier ships to the customer; it stays in its part"
+    )
 }
 // Where a part ships from, which no proposed change covers: not once stock of the order is reserved or on a shipment.
 function facilityRefusal(facts, part) {
@@ -372,20 +394,23 @@ function finish(edit, commercial, extra) {
     }
     return Object.assign({orderId, orderRevision: salesOrders.revisionOf(order), statusId: order.statusId}, extra)
 }
-// Several writes as one change of a part: its promotions, shipping and tax worked out once, after them all.
-function asOneChange(edit, part, work) {
+// Several writes as one change of a part, or of each part given: its promotions, shipping and tax worked out once, after them all,
+// unless the part is cancelled by then.
+function asOneChange(edit, parts, work) {
     const {orderId} = edit
-    const orderPartSeqId = part.orderPartSeqId
+    const partSeqIds = [].concat(parts).map(part => part.orderPartSeqId)
     const shared = ec.context.sharedMap,
-        key = "OrderMajorChange" + orderId + orderPartSeqId
-    shared[key] = true
+        keys = partSeqIds.map(orderPartSeqId => "OrderMajorChange" + orderId + orderPartSeqId)
+    for (const key of keys) shared[key] = true
     let out
     try {
         out = work()
     } finally {
-        delete shared[key]
+        for (const key of keys) delete shared[key]
     }
-    call(ORDERS + "handle#OrderMajorChange", {orderId, orderPartSeqId})
+    for (const orderPartSeqId of partSeqIds)
+        if (one(PART, {orderId, orderPartSeqId}).statusId !== "OrderCancelled")
+            call(ORDERS + "handle#OrderMajorChange", {orderId, orderPartSeqId})
     return out
 }
 
@@ -554,9 +579,13 @@ function priorityOf(value) {
 // gift.
 function updatePart(p) {
     const edit = open(p)
-    const {facts} = edit
     const part = partOf(edit, p.orderPartSeqId)
-    refuse(partRefusal(facts, part))
+    refuse(partRefusal(edit.facts, part))
+    return finish(edit, writeDelivery(edit, part, p), {orderPartSeqId: part.orderPartSeqId})
+}
+// The delivery given written to a part: whether its address, phone, carrier or method changed.
+function writeDelivery(edit, part, p) {
+    const {facts} = edit
     const values = {}
     for (const name of given(p, shipToFields.concat(noteFields))) values[name] = text(p[name])
     if (given(p, ["carrierAndShipmentMethod"]).length) {
@@ -589,7 +618,145 @@ function updatePart(p) {
         })
     }
     writePart(edit, part, values)
-    return finish(edit, shipTo.length > 0 || !!address, {orderPartSeqId: part.orderPartSeqId})
+    return shipTo.length > 0 || !!address
+}
+// move#SalesOrderLines: lines of one part moved whole to another part of the order, or to a new one of the same seller and customer
+// for another delivery. What was written for the first parcel (its instructions and gift) stays with it. The last line moved cancels
+// the part it leaves. Stock reserved for a line stays reserved, as both parts ship from one place. Nothing is authorized or voided:
+// the payment still to be sent follows its part's total, and a part that has none gets one like it for what the order still needs.
+const newPartFields = ["postalContactMechId", "telecomContactMechId", "address", "carrierAndShipmentMethod"].concat(
+    Object.keys(dateFields)
+)
+function moveLines(p) {
+    const edit = open(p)
+    const {orderId, facts} = edit
+    const seqIds = [...new Set(Array.from(p.orderItemSeqIds || []).map(String))]
+    if (!seqIds.length) denied("LINES_REQUIRED", "Choose the lines to move")
+    const lines = seqIds.map(id => facts.lines.get(quotes().lineOf(facts, id).orderItemSeqId))
+    const from = partOf(edit, lines[0].item.orderPartSeqId)
+    if (lines.some(line => line.item.orderPartSeqId !== from.orderPartSeqId))
+        denied("ITEM_UNAVAILABLE", "Choose lines of one part of order " + orderId)
+    refuse(movePartRefusal(facts, from))
+    for (const line of lines) refuse(moveLineRefusal(facts, from, line))
+    const known = blank(p.toOrderPartSeqId) ? null : partOf(edit, p.toOrderPartSeqId)
+    if (known) requireSibling(facts, from, known, seqIds)
+    const left = itemsOfPart(facts, from).filter(item => !seqIds.includes(item.orderItemSeqId) && keepsPart(facts, from, item))
+    if (!left.length && !known)
+        denied("ALL_LINES", "Part " + from.orderPartSeqId + " has no other line; change where it ships instead")
+    // a charge or a discount ships nothing by itself
+    if (!known && !lines.some(line => line.productId)) denied("LINES_REQUIRED", "Choose at least one product to ship there")
+    if (left.length && !left.some(item => item.productId) && lines.some(line => line.productId))
+        denied(
+            "CHARGES_LEFT",
+            "Part " + from.orderPartSeqId + " would keep line " + left[0].orderItemSeqId + " and no product; move that one too"
+        )
+    if (!known && blank(p.postalContactMechId) && !Object.values(p.address || {}).some(value => !blank(value)))
+        denied("ADDRESS_REQUIRED", "Choose the address the lines ship to")
+    const waiting = ownPayments(facts, from).filter(row => changeablePayments.includes(row.statusId))
+    if (!left.length) refuse(emptyPartRefusal(facts, from))
+    const to =
+        known ||
+        one(PART, {
+            orderId,
+            orderPartSeqId: orderParts().newPart(from, {
+                partName: null,
+                trackingNumber: null,
+                shippingInstructions: null,
+                isGift: null,
+                giftMessage: null
+            })
+        })
+    asOneChange(edit, [from, to], () => {
+        if (!known) writeDelivery(edit, to, Object.fromEntries(given(p, newPartFields).map(name => [name, p[name]])))
+        // a store works each part's promotions out again, and none of those before counts in that
+        if (facts.order.productStoreId)
+            for (const item of [from, to].flatMap(part => (part.disablePromotions === "Y" ? [] : itemsOfPart(facts, part))))
+                if (item.isPromo === "Y") call(ORDERS + "delete#OrderItem", {orderId, orderItemSeqId: item.orderItemSeqId})
+        orderParts().moveLines(orderId, seqIds, to.orderPartSeqId)
+        if (left.length) return
+        // with its lines gone, nothing of what was worked out from them (shipping, tax) stays to be charged
+        for (const item of rows(ITEM, {orderId, orderPartSeqId: from.orderPartSeqId}))
+            if (!item.parentItemSeqId && !orderFacts.cancelledWhole(item))
+                call(ORDERS + "delete#OrderItem", {orderId, orderItemSeqId: item.orderItemSeqId})
+        call(ORDERS + "cancel#OrderPart", {orderId, orderPartSeqId: from.orderPartSeqId})
+    })
+    for (const {orderPartSeqId} of [from, to]) call(ORDERS + "update#OrderPartTotal", {orderId, orderPartSeqId})
+    if (!left.length)
+        for (const {paymentId} of waiting) {
+            const {lastUpdatedStamp} = one(PAYMENT, {paymentId})
+            call("update#" + PAYMENT, {paymentId, statusId: "PmntCancelled", lastUpdatedStamp})
+        }
+    let after = orderFacts.factsOf(orderId)
+    const paidLater = ownPayments(after, to).some(row => changeablePayments.includes(row.statusId))
+    if (waiting.length === 1 && !paidLater && unpaidOf(after, to).compare(0) > 0) {
+        orderParts().payLike(waiting[0], to.orderPartSeqId, unpaidOf(after, to))
+        after = orderFacts.factsOf(orderId)
+    }
+    return finish(edit, true, {
+        orderPartSeqId: to.orderPartSeqId,
+        cancelledPartSeqId: left.length ? null : from.orderPartSeqId,
+        previousTotal: facts.order.grandTotal ?? 0,
+        grandTotal: after.order.grandTotal ?? 0,
+        parts: (left.length ? [from, to] : [to]).map(({orderPartSeqId}) => {
+            const part = after.parts.find(row => row.orderPartSeqId === orderPartSeqId)
+            return {orderPartSeqId, partTotal: part.partTotal ?? 0, unpaidAmount: unpaidOf(after, part)}
+        })
+    })
+}
+// The part lines move to: another one of the same seller and customer that takes a change, from where their reserved stock ships.
+function requireSibling(facts, from, to, seqIds) {
+    if (to.orderPartSeqId === from.orderPartSeqId)
+        denied("PART_INVALID", "The lines are in part " + to.orderPartSeqId + " already")
+    refuse(movePartRefusal(facts, to))
+    if (["vendorPartyId", "customerPartyId"].some(name => from[name] !== to[name]))
+        denied("PART_INVALID", "Part " + to.orderPartSeqId + " is of another seller or customer")
+    if ((from.facilityId || "") === (to.facilityId || "")) return
+    const moved = facts.items.filter(item => [item.orderItemSeqId, item.parentItemSeqId].some(id => seqIds.includes(id)))
+    const kept = moved.find(item => facts.reservations.some(row => row.orderItemSeqId === item.orderItemSeqId))
+    if (kept)
+        denied(
+            "FACILITY_LOCKED",
+            "Stock is reserved for line " + kept.orderItemSeqId + " where it ships from now; Warehouse moves it to another place"
+        )
+}
+// Whether a line that does not move keeps its part: a product or a charge, not what is worked out from the others or cancelled.
+const keepsPart = (facts, part, item) =>
+    !item.parentItemSeqId &&
+    item.isPromo !== "Y" &&
+    !taxTypes.includes(item.itemTypeEnumId) &&
+    !orderFacts.cancelledWhole(item) &&
+    !shippingRefusal(facts, part, item.itemTypeEnumId)
+// The payments of a part alone, but the refunds and those that ended.
+const ownPayments = (facts, part) =>
+    facts.payments.filter(
+        row =>
+            row.orderPartSeqId === part.orderPartSeqId &&
+            !row.refundForPaymentId &&
+            !orderFacts.voidPaymentStatuses.includes(row.statusId)
+    )
+// A part all of whose lines go is cancelled, but not with a payment its gateway has, or may have, authorized or taken.
+function emptyPartRefusal(facts, part) {
+    const sent = ownPayments(facts, part).find(
+        row => !changeablePayments.includes(row.statusId) || gatewaySends().unanswered(row)
+    )
+    return sent
+        ? refusal(
+              "PART_PAID",
+              "Payment " +
+                  sent.paymentId +
+                  " of part " +
+                  part.orderPartSeqId +
+                  " was sent to its gateway; leave a line in the part"
+          )
+        : null
+}
+// What a part still needs beyond its payments, and no more than the order does.
+function unpaidOf(facts, part) {
+    const {partTotal} = facts.parts.find(row => row.orderPartSeqId === part.orderPartSeqId)
+    const needed = toDecimal(partTotal ?? 0).subtract(orderFacts.paymentTotals(ownPayments(facts, part)).live)
+    const remaining = remainingOf(facts)
+    const unpaid = needed.compare(remaining) < 0 ? needed : remaining
+    return unpaid.compare(0) > 0 ? unpaid : toDecimal(0)
 }
 // confirm#SalesOrderAddress: the carrier's correction of a part's ship-to, confirmed. It goes to each part that had the old address and
 // takes an edit, and then to the unshipped shipments of those parts going there (ShipmentRecords.js followOrderAddress), which an
@@ -914,6 +1081,7 @@ const operations = {
     closeLine,
     updateOrder,
     updatePart,
+    moveLines,
     confirmAddress,
     changeFacility,
     addPayment,
@@ -940,6 +1108,8 @@ const operations = {
         closeLine: closeRefusal,
         shipping: shippingRefusal,
         delivery: deliveryRefusal,
+        movePart: movePartRefusal,
+        moveLine: moveLineRefusal,
         facility: facilityRefusal,
         promo: promoRefusal,
         cancel: cancelRefusal,

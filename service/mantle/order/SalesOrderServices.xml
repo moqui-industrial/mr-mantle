@@ -247,6 +247,56 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <!-- hemp: mr-mantle:process/EditOrder -->
+    <service verb="move" noun="SalesOrderLines" allow-remote="false">
+        <description>Whole lines of one part moved to another part of the order, with what is under them, or without a
+            toOrderPartSeqId to a new part of the same seller and customer that ships to the address given. The promotions,
+            shipping and tax of both parts are worked out again, so the total may change. The payment still to be sent follows
+            its part's total and a part without one gets one like it, for what the order still needs; nothing is authorized or
+            voided. The last line moved cancels the part it leaves. Refuses as store#SalesOrderLine does, a part on a shipment
+            (PART_ON_SHIPMENT), an invoice (PART_BILLED) or a hold of its own (PART_ON_HOLD), a promotion's line
+            (PROMOTION_LINE), one a supplier ships (LINE_DROP_SHIPPED), reserved stock to a part that ships from another place
+            (FACILITY_LOCKED), all lines to a new part (ALL_LINES), a charge or discount
+            left or sent without a product (CHARGES_LEFT, LINES_REQUIRED), and the last line of a part with a payment sent to its
+            gateway (PART_PAID).</description>
+        <in-parameters>
+            <parameter name="orderId" required="true"/>
+            <parameter name="orderRevision" required="true"/>
+            <parameter name="orderItemSeqIds" type="List"><parameter name="orderItemSeqId"/></parameter>
+            <parameter name="toOrderPartSeqId"/>
+            <parameter name="postalContactMechId"><description>Of a new part: a current address of the customer</description></parameter>
+            <parameter name="telecomContactMechId"/>
+            <parameter name="address" type="Map"><description>Of a new part: a new address, as update#SalesOrderPart takes one</description></parameter>
+            <parameter name="carrierAndShipmentMethod"><description>Of a new part: carrierPartyId:shipmentMethodEnumId; left out, those of the part the lines leave, as its dates</description></parameter>
+            <parameter name="shipAfterDate" type="Timestamp"/>
+            <parameter name="shipBeforeDate" type="Timestamp"/>
+            <parameter name="estimatedShipDate" type="Timestamp"/>
+            <parameter name="estimatedDeliveryDate" type="Timestamp"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="orderId"/>
+            <parameter name="orderRevision" type="Integer"/>
+            <parameter name="statusId"><description>The order's status after the edit: a credit check may hold it</description></parameter>
+            <parameter name="orderPartSeqId"><description>The part the lines are in now</description></parameter>
+            <parameter name="cancelledPartSeqId"><description>The part they left, when that was its last line</description></parameter>
+            <parameter name="previousTotal" type="BigDecimal"/>
+            <parameter name="grandTotal" type="BigDecimal"/>
+            <parameter name="parts" type="List"><description>Of each of the two parts that is left, its total and what it still needs beyond its payments</description>
+                <parameter name="part" type="Map"><parameter name="orderPartSeqId"/><parameter name="partTotal" type="BigDecimal"/>
+                    <parameter name="unpaidAmount" type="BigDecimal"/></parameter></parameter>
+        </out-parameters>
+        <actions>
+            <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/order/SalesOrderEdits.js').execute('moveLines', context)"/>
+            <set field="orderId" from="out.orderId"/>
+            <set field="orderRevision" from="out.orderRevision"/>
+            <set field="statusId" from="out.statusId"/>
+            <set field="orderPartSeqId" from="out.orderPartSeqId"/>
+            <set field="cancelledPartSeqId" from="out.cancelledPartSeqId"/>
+            <set field="previousTotal" from="out.previousTotal"/>
+            <set field="grandTotal" from="out.grandTotal"/>
+            <set field="parts" from="out.parts"/>
+        </actions>
+    </service>
+    <!-- hemp: mr-mantle:process/EditOrder -->
     <service verb="add" noun="SalesOrderPayment" allow-remote="false">
         <description>A promised payment of a part by its customer or bill-to party, for what the order still needs unless an
             amount is given; nothing is sent to a gateway. The order's payments never come to more than its total
