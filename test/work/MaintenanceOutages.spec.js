@@ -82,6 +82,17 @@ function user(kind, permissions, organizationPartyId = orgA) {
 const outage = resourceUnavailabilityId =>
     ec.entity.find(OUTAGE).condition("resourceUnavailabilityId", resourceUnavailabilityId).disableAuthz().one()
 const outagesOf = assetId => Array.from(ec.entity.find(OUTAGE).condition("assetId", assetId).disableAuthz().list())
+// the transition as the technician under a grant with the Maintenance app's entity filters, which find the work assigned to them
+function transitionHeld(username, parameters) {
+    const grants = ec.resource.script("component://mr-mantle/test/ServiceGrants.js")
+    grants.services(username, [M + "transition#MaintenanceWorkOrder"], ["MANTLE_USER_ORG", "MANTLE_MAINTENANCE"])
+    try {
+        return grants.granted(username, () => call(M + "transition#MaintenanceWorkOrder", parameters))
+    } finally {
+        login("john.doe")
+        ec.artifactExecution.disableAuthz()
+    }
+}
 const order = workEffortId =>
     ec.entity.find("mantle.work.maintenance.MaintenanceWorkOrder").condition("workEffortId", workEffortId).disableAuthz().one()
 const revision = workEffortId => Number(order(workEffortId).revision)
@@ -478,7 +489,8 @@ feature("no work order ends another's outage; restoring with a follow-up open li
             cancelReasonEnumId: "McrDuplicate"
         })
         const afterCancel = outage(state.compOutage).thruDate
-        const secondDone = as(state.tech2, M + "transition#MaintenanceWorkOrder", {
+        // its follow-up is not the technician's: neither it nor its maintenance record is found by their filters
+        const secondDone = transitionHeld(state.tech2, {
             workEffortId: second.workEffortId,
             action: "complete",
             expectedRevision: revision(second.workEffortId),
@@ -557,6 +569,11 @@ feature("no work order ends another's outage; restoring with a follow-up open li
         followUp != null
         order(followUp).sourceEnumId == "MsrcFollowUp"
         order(followUp).resourceUnavailabilityId == state.compOutage
+        ec.entity
+            .find("mantle.product.maintenance.AssetMaintenance")
+            .condition("assetMaintenanceId", order(followUp).assetMaintenanceId)
+            .disableAuthz()
+            .one().taskWorkEffortId == followUp
         preview.outageList[0].canRestore == true
         preview.outageList[0].openWorkList.map(work => work.workEffortId).join() == followUp
         noReason == "OPEN_WORK"

@@ -353,7 +353,7 @@ feature(
             const supplier = supplierOrder(4)
             const started = Date.now()
             let orders = 0
-            while (orders < 10 && Date.now() - started < 4500) {
+            while (orders < 3 || (orders < 10 && Date.now() - started < 4500)) {
                 orders++
                 const lines = [productA, productB, productA, productB]
                     .slice(0, 2 + random(3))

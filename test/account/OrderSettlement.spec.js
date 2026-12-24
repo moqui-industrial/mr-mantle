@@ -93,7 +93,7 @@ feature("two changes of one order at once: none fails, what the gateway took is 
                 const errors = parallel(
                     2,
                     (index, {acts}) => {
-                        login("john.doe")
+                        ec.user.internalLoginUser("john.doe")
                         ec.artifactExecution.disableAuthz()
                         const [service, parameters] = acts[index]
                         try {

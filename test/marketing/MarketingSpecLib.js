@@ -16,8 +16,14 @@ const run = (name, parameters) => {
 const make = (entity, values) => run("create#" + entity, values)
 const row = (entity, fields) => ec.entity.find(entity).condition(fields).disableAuthz().one()
 const rows = (entity, fields) => Array.from(ec.entity.find(entity).condition(fields).disableAuthz().list())
+// signed in without a password, as just now: login() checks its hash twice a call here, and a spec makes hundreds of calls
+function signIn(username) {
+    if (ec.user.username === username) return
+    if (!ec.user.internalLoginUser(username)) throw new Error("No sign-in of " + username + ": " + ec.message.getErrorsString())
+    signedInAgo(0)
+}
 function system(action) {
-    login(OPERATOR)
+    signIn(OPERATOR)
     const was = ec.artifactExecution.disableAuthz()
     try {
         return action()
@@ -59,7 +65,7 @@ function user(prefix, kind, organizationPartyIds, permissions) {
 // A service as the user, authorization off (the service's own rule, not a grant): its result with refusal "", or {refusal} with
 // the error text, so a negative case checks the code and a positive case with the same parameters gets "".
 function as(username, name, parameters = {}) {
-    login(username)
+    signIn(username)
     const was = ec.artifactExecution.disableAuthz()
     ec.message.pushErrors()
     try {
@@ -71,7 +77,7 @@ function as(username, name, parameters = {}) {
         ec.message.clearErrors()
         ec.message.popErrors()
         if (!was) ec.artifactExecution.enableAuthz()
-        login(OPERATOR)
+        signIn(OPERATOR)
     }
 }
 const C = "mantle.marketing.CampaignServices."
@@ -105,4 +111,4 @@ function campaign(username, organizationPartyId, fields = {}) {
     return out.marketingCampaignId
 }
 
-;({OPERATOR, run, make, row, rows, system, organization, user, as, C, revisionOf, campaign})
+;({OPERATOR, signIn, run, make, row, rows, system, organization, user, as, C, revisionOf, campaign})

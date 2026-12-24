@@ -967,18 +967,17 @@ function claimOptions() {
         projects
     }
 }
-// an employer's currency: its accounting preference's, else its parent organization's (find#PartyAcctgPreference)
+// an employer's currency: its accounting preference's, else its parent organization's. The employment was checked as the caller's
+// own or one they manage; the parent, whose settings the employer goes by, may be outside the caller's organizations, so only the
+// currency is read from them, by key
 function baseCurrency(organizationPartyId) {
     if (!organizationPartyId) return null
-    try {
-        return (
-            call("mantle.ledger.LedgerServices.find#PartyAcctgPreference", {organizationPartyId}).partyAcctgPreference
-                ?.baseCurrencyUomId || null
-        )
-    } catch (error) {
-        ec.logger.warn("No accounting preference for " + organizationPartyId + ": " + error.message)
-        return null
-    }
+    const policies = ec.resource.script("component://mr-mantle/service/mantle/ledger/OrganizationPolicies.js")
+    return (
+        find("mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: policies.ownerOf(organizationPartyId)})
+            .selectField("baseCurrencyUomId")
+            .one()?.baseCurrencyUomId || null
+    )
 }
 // get#ClaimOffer: whether the caller has a current employment of their own to claim under (PEOPLE_SELF_SERVICE), the condition of
 // the quick create New claim (org.moqui.ui.ShellServices.offer#QuickCreate). It reads only the session's own employments.

@@ -81,10 +81,16 @@ function receive(returnId, productId, quantityAccepted) {
         itemList: [{returnId, returnItemSeqId: returnSeq(returnId, productId), quantityAccepted}]
     })
 }
+// signed in without a password, as just now: login() checks its hash, twice a settlement
+function signIn(username) {
+    if (ec.user.username === username) return
+    if (!ec.user.internalLoginUser(username)) throw new Error("No sign-in of " + username + ": " + ec.message.getErrorsString())
+    signedInAgo(0)
+}
 // What the line may be settled for, and its settlement for the quantity given, or for all of that.
 function settle(returnId, productId, quantity = null) {
     const lineList = [{returnItemSeqId: returnSeq(returnId, productId), quantity}]
-    login(f.users.ar)
+    signIn(f.users.ar)
     try {
         const preview = svc(R + "preview#ReturnSettlement", {returnId, lineList})
         const settled = svc(R + "settle#Return", {returnId, lineList, previewVersion: preview.previewVersion,
@@ -93,7 +99,7 @@ function settle(returnId, productId, quantity = null) {
         return {eligible: number(preview.itemRows.find(row => row.productId === productId).eligibleQuantity),
             total: number(memo.invoiceTotal), creditForInvoiceId: memo.creditForInvoiceId}
     } finally {
-        login("john.doe")
+        signIn("john.doe")
     }
 }
 
@@ -120,7 +126,7 @@ spec({
         ec.artifactExecution.disableAuthz()
     },
     cleanup() {
-        login("john.doe")
+        signIn("john.doe")
     }
 })
 
