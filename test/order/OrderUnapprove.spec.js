@@ -152,13 +152,63 @@ feature("nobody takes the approval of a sales order back, whole or a part of it,
     }
 })
 
+// The approval's checks (approve#Order) stand on every way to its status: the desk edits the order and does not approve it.
+feature("no person approves an order but by its approval: not by a status, a bulk change, a hold told where to return or a write", {
+    when() {
+        const setting = () => call("create#mantle.sales.policy.SalesPolicy", {salesPolicyId: "SUN_POLICY2", organizationPartyId: org, fromDate: since, orderApprovalRequired: "Y"})
+        const held = orderId => ({orderId, holdTypeEnumId: "OhtManual", holdComment: "Spec", returnStatusId: "OrderApproved"})
+        const tryAll = () => {
+            const orderId = twoParts()
+            const desk = (service, parameters) => run(state.desk, O + service, {orderId, ...parameters}).error
+            const header = "e1/mantle.order.OrderHeader/" + orderId, part = "e1/mantle.order.OrderPart/" + orderId + "/01"
+            const tried = {
+                status: desk("update#OrderStatus", {statusId: "OrderApproved"}),
+                part: desk("update#OrderStatus", {orderPartSeqId: "01", statusId: "OrderApproved"}),
+                hold: desk("update#OrderStatus", {statusId: "OrderHold", holdReturnStatusId: "OrderApproved"}),
+                bulk: run(state.desk, "mantle.order.OrderBulkServices.change#OrderPartsStatus", {toStatusId: "OrderApproved", inputFieldsMap: {orderId}}).error,
+                // who may approve it holds it for where it was
+                holdReturn: person("hold#Order", held(orderId)).error,
+                entity: send("patch", header, {statusId: "OrderApproved"}),
+                entityPart: send("patch", part, {statusId: "OrderApproved"}),
+                entityHold: send("patch", header, {statusId: "OrderHold", holdReturnStatusId: "OrderApproved"}),
+                created: send("post", "e1/mantle.order.OrderHeader", {orderId: orderId + "X", statusId: "OrderApproved"})
+            }
+            return {tried, processing: desk("update#OrderStatus", {statusId: "OrderProcessing"}), statuses: statusesOf(orderId)}
+        }
+        const off = tryAll()
+        const ways = {status: orderId => person("update#OrderStatus", {orderId, statusId: "OrderApproved"}).error}
+        const approver = twoParts(), onHold = twoParts()
+        hold(onHold)
+        const done = {approved: ways.status(approver), statuses: statusesOf(approver), held: ways.status(onHold)}
+        setting()
+        const on = tryAll()
+        find("mantle.sales.policy.SalesPolicy", {salesPolicyId: "SUN_POLICY2"}).deleteAll()
+        return {off, on, done}
+    },
+    then({off, on, done}) {
+        const refused = /APPROVAL_REQUIRED|PERMISSION_DENIED|Order Approve permission required/
+        Object.keys(off.tried).filter(name => !refused.test(off.tried[name])) == []
+        Object.keys(on.tried).filter(name => !refused.test(on.tried[name])) == []
+        // in processing is approved only where the seller's setting is on
+        off.processing === "" && off.statuses == Array(3).fill("OrderProcessing")
+        on.processing.includes("APPROVAL_REQUIRED") && on.statuses == Array(3).fill("OrderPlaced")
+        // who may approve does so by the status, with the approval's own checks
+        done.approved === "" && done.statuses == Array(3).fill("OrderApproved")
+        done.held.includes("ORDER_HOLD_OPEN")
+    }
+})
+
 feature(
     "an order in processing goes back while the approval setting is off, and one held before its approval returns to Placed",
     {
         when() {
             const processing = () => {
                 const orderId = twoParts()
+                // as the system: with the setting on a person does not (above)
+                logout()
+                ec.artifactExecution.disableAuthz()
                 call(O + "update#OrderStatus", {orderId, statusId: "OrderProcessing"})
+                login("john.doe")
                 hold(orderId)
                 return orderId
             }

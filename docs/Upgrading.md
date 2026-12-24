@@ -1145,3 +1145,11 @@ The overview of consents (`find#Consents`) names the memberships of the user's o
 entities directly finds less for a user limited to an organization, and nothing of a list, segment, campaign, deal or delivery that names
 no organization. A person's own membership of a list is still theirs to end, and an unsubscribe link still works, whatever the
 list's organization.
+
+## An order is approved by its approval alone (December 2026)
+
+A person's call that gives an order the status Approved runs `approve#Order`, whose checks (the approver's permission, the decisions the
+rules ask for, open holds, the customer's credit) stand on every way there: `update#OrderStatus` calls it; a hold told to
+return to Approved before the approval, and a write or a new row of `OrderHeader` or `OrderPart` over the entity REST API with an approved
+status, are refused (`APPROVAL_REQUIRED`). Where the seller's or the buyer's approval setting is on, so is a move of an order not approved
+yet to Processing, which counts as approved there. Mantle's own services, the system and scripts with authorization off are not held to it.
