@@ -539,15 +539,13 @@ function refundSources(orderIds, scope) {
             .list()
     ).filter(row => !row.refundForPaymentId && row.paymentTypeEnumId !== "PtRefund")
     return payments.map(payment => {
-        const refunds = Array.from(
-            find(PAY, {refundForPaymentId: payment.paymentId})
-                .condition("statusId", "not-in", ["PmntCancelled", "PmntVoid", "PmntDeclined"])
-                .list()
-        )
+        const refunded = ec.resource
+            .script("component://mr-mantle/service/mantle/account/PaymentRuns.js")
+            .refundTotal(payment.paymentId)
         return {
             paymentId: payment.paymentId,
             gateway: !!payment.paymentGatewayConfigId,
-            refundable: positive(dec(payment.amount).subtract(sum(refunds, "amount")))
+            refundable: positive(dec(payment.amount).subtract(refunded))
         }
     })
 }
@@ -1108,7 +1106,8 @@ function issueCredit(invoiceId, out, planned) {
     })
 }
 
-// A refund without a gateway is paid now, which applies it to the credit memo; one through a gateway is left for settle.
+// A refund without a gateway is paid now, which applies it to the credit memo, or stays promised with its approval asked for when it
+// is above the organization's amount for a second person (REFUND_PENDING); one through a gateway is left for settle.
 function deliverRefunds(out, op, result) {
     result.gatewayRefunds = []
     result.refundPaymentIds.forEach((refundPaymentId, index) => {
@@ -1120,7 +1119,8 @@ function deliverRefunds(out, op, result) {
                 organizationPartyId: out.organizationPartyId,
                 operationKey: op.operationKey + "-" + (index + 1)
             })
-        else call("update#" + PAY, {paymentId: refundPaymentId, statusId: "PmntDelivered", effectiveDate: ec.user.nowTimestamp})
+        else if (!ec.resource.script("component://mr-mantle/service/mantle/account/PaymentApprovals.js").asksFirst(refundPaymentId))
+            call("update#" + PAY, {paymentId: refundPaymentId, statusId: "PmntDelivered", effectiveDate: ec.user.nowTimestamp})
     })
 }
 

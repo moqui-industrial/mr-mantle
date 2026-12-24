@@ -19,8 +19,10 @@ const capture = ec.factory.getTool("MailCapture")
 
 const call = (name, parameters) => ec.service.sync().name(name).parameters(parameters).disableAuthz().call() || {}
 // a call as a user in its own transaction, with the error it gave ("" when none)
+// a call as the user, or as the system (a job, an award) with none
 function as(username, service, parameters) {
-    login(username)
+    if (username) login(username)
+    else logout()
     ec.artifactExecution.disableAuthz()
     ec.message.pushErrors()
     try {
@@ -425,9 +427,9 @@ feature(
     }
 )
 
-feature("a price its caller gives with its own source keeps that source and names no person", {
+feature("a price the system gives with its own source keeps that source and names no person", {
     when() {
-        const out = as(holder, "mantle.order.OrderServices.update#OrderItem", {
+        const out = as(null, "mantle.order.OrderServices.update#OrderItem", {
             orderId: ORDERS.done,
             orderItemSeqId: "01",
             unitAmount: 6,

@@ -580,6 +580,26 @@ feature(
     }
 )
 
+feature("the cost of a narrowed find is left out where an employee's pay is in it; a contractor's and a whole project's stay", {
+    when() {
+        const cost = (user, parameters) =>
+            as(user, () => call(`${TIME}.find#TimeEntries`, Object.assign({rootWorkEffortId: "TEM", withRates: true, withTotals: true}, parameters)).totals, PASSWORD)
+        return {
+            employee: cost("tem.rates", {partyId: made.employee}),
+            contractor: cost("tem.rates", {partyId: made.contractor}),
+            project: cost("tem.rates", {}),
+            payroll: cost("tem.payroll", {partyId: made.employee})
+        }
+    },
+    then({employee, contractor, project, payroll}) {
+        employee.vendorAmount == null && employee.vendorAmountHidden == true
+        employee.hours == 2 && employee.clientAmount == 220
+        contractor.vendorAmount == 65 && contractor.vendorAmountHidden == false
+        project.vendorAmount > 155 && project.vendorAmountHidden == false
+        payroll.vendorAmount == 90 && payroll.vendorAmountHidden == false
+    }
+})
+
 // an employee's pay stays hidden after the employment ends: the worker rate of an entry from when the person was an employee
 feature(
     "an ex-employee's past entry keeps its worker rate hidden from TIME_ENTRY_RATE alone, and refuses one set; a contractor's is shown",
@@ -692,6 +712,59 @@ feature("an employee's worker pay rate is created and changed only with PAYROLL_
     }
 })
 
+// a clock-in takes the work and its rate type; its rates are found when it ends, from the rates. One who does not manage money
+// gets the rates found for the entry, one who does may set them
+feature("a time entry's rates are found from the rates unless one who manages money sets them; a clock-in has none until it ends", {
+    when() {
+        const rate = (partyId, rateAmount) =>
+            call("mantle.humanres.RateServices.create#RateAmount", {
+                ratePurposeEnumId: "RaprClient",
+                rateTypeEnumId: "RatpStandard",
+                partyId,
+                rateAmount,
+                rateCurrencyUomId: "USD",
+                fromDate: at(1, 0)
+            }).rateAmountId
+        const person = call("mantle.party.PartyServices.create#Person", {firstName: "Tess", lastName: "Timekeeper"}).partyId
+        call("mantle.party.PartyServices.create#PartyUserAccount", {
+            partyId: person,
+            emailAddress: "tem.tess@example.com",
+            username: "tem.tess",
+            newPassword: PASSWORD,
+            newPasswordVerify: PASSWORD
+        })
+        call("create#mantle.work.effort.WorkEffortParty", {workEffortId: "TEM", partyId: person, roleTypeId: "Programmer", fromDate: at(1, 0)})
+        const own = rate(person, 120)
+        const other = rate(made.contractor, 45)
+        const stored = timeEntryId => one("mantle.work.time.TimeEntry", {timeEntryId})
+        const work = {partyId: person, workEffortId: made.task1}
+        const byPerson = as(
+            "tem.tess",
+            () => entry({...work, fromDate: at(9, 13), thruDate: at(9, 14), hours: 1, rateAmountId: other, clientHourRateIncrement: 5}),
+            PASSWORD
+        )
+        const byMoney = as(
+            "tem.rates",
+            () => entry({...work, fromDate: at(9, 14), thruDate: at(9, 15), hours: 1, clientHourRate: 90}),
+            PASSWORD
+        )
+        const clocked = as(
+            "tem.tess",
+            () => call(`${TIME}.create#TimeEntryClockIn`, {...work, fromDate: at(10, 8), rateTypeEnumId: "RatpStandard"}).timeEntryId,
+            PASSWORD
+        )
+        const running = stored(clocked).getMap()
+        as("tem.tess", () => call(`${TIME}.store#TimeEntry`, {timeEntryId: clocked, thruDate: at(10, 9)}), PASSWORD)
+        return {own, byPerson: stored(byPerson), byMoney: stored(byMoney), running, ended: stored(clocked)}
+    },
+    then({own, byPerson, byMoney, running, ended}) {
+        byPerson.rateAmountId == own && byPerson.hasModifiedRates == "N"
+        Number(String(byMoney.clientHourRate)) == 90 && byMoney.hasModifiedRates == "Y"
+        running.rateTypeEnumId == "RatpStandard" && running.clientHourRate == null && running.invoiceId == null
+        ended.rateAmountId == own && ended.hasModifiedRates == "N"
+    }
+})
+
 // R:B2-6: line approval reads the live reporting lines (PeopleServices.get#LineManagers over People.js linesOf), never a
 // PrtManager row alone. Rena is employed by Line A (internal, its policy line approval) and Line B; Max managed her at both,
 // was replaced at A by an assignment naming Mia, and keeps the line at B: he no longer approves her week, Mia does. Bea, a member
@@ -758,5 +831,63 @@ feature("under the line policy a manager replaced at the policy's employer and k
         bea == []
         remy == []
         ada == [ned]
+    }
+})
+
+// Under the project policy a week on another organization's project alone, whose manager has only the project's own entries, goes to
+// the person's line manager; a project manager of the person's own organization still comes first.
+feature("under the project policy a week on another organization's project goes to the person's line manager", {
+    when() {
+        const internal = organizationName => {
+            const {partyId} = call("mantle.party.PartyServices.create#Organization", {organizationName})
+            call("create#mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
+            return partyId
+        }
+        const own = internal("Week Own"),
+            other = internal("Week Other")
+        const relate = (fromPartyId, relationshipTypeEnumId, toPartyId, toRoleTypeId) =>
+            call("create#mantle.party.PartyRelationship", {
+                fromPartyId,
+                relationshipTypeEnumId,
+                toPartyId,
+                toRoleTypeId,
+                fromDate: at(1, 0)
+            })
+        const person = (firstName, organizationPartyId) => {
+            const {partyId} = call("mantle.party.PartyServices.create#Person", {firstName, lastName: "Weeks"})
+            relate(partyId, "PrtEmployee", organizationPartyId, "OrgEmployer")
+            return partyId
+        }
+        const lena = person("Lena", own),
+            lars = person("Lars", own),
+            omar = person("Omar", other),
+            pia = person("Pia", own)
+        relate(lars, "PrtManager", lena, "Employee")
+        const project = (organizationPartyId, managerPartyId) => {
+            const {workEffortId} = call("create#mantle.work.effort.WorkEffort", {
+                workEffortTypeEnumId: "WetProject",
+                workEffortName: "Weeks",
+                statusId: "WeInProgress",
+                organizationPartyId,
+                ownerPartyId: organizationPartyId
+            })
+            const on = (partyId, roleTypeId) =>
+                call("create#mantle.work.effort.WorkEffortParty", {workEffortId, partyId, roleTypeId, fromDate: at(1, 0)})
+            on(managerPartyId, "ProjectManager")
+            on(lena, "Worker")
+            return workEffortId
+        }
+        const approvers = () =>
+            Array.from(
+                call(`${TS}.get#TimesheetApprovers`, {partyId: lena, fromDate: at(8, 0), thruDate: at(15, 0)}).approverPartyIds || []
+            )
+        project(other, omar)
+        const lent = approvers()
+        project(own, pia)
+        return {lent, both: approvers(), lars, pia}
+    },
+    then({lent, both, lars, pia}) {
+        lent == [lars]
+        both == [pia]
     }
 })

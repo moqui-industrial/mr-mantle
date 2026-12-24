@@ -83,10 +83,8 @@ function fulfillmentText(order, shipments, digital = []) {
 // The newest stored confirmation and the sends of any: each with its recipient, when, which one it was, and the result on its
 // message.
 function confirmationOf(orderId, timeText = dateText) {
-    const versions = rows("mantle.order.OrderContent", {orderId, orderContentTypeEnumId: "OctOrderConfirmation"}).sort(
-        (a, b) => ms(a.contentDate) - ms(b.contentDate)
-    )
-    const stored = versions[versions.length - 1] || null
+    const versions = confirmations().versionsOf(orderId)
+    const stored = confirmations().storedOf(orderId)
     const versionText = orderContentId => {
         const at = versions.findIndex(row => row.orderContentId === orderContentId)
         return at === 0 ? L("As placed") : at > 0 ? L("As changed") + " " + timeText(versions[at].contentDate) : orderContentId

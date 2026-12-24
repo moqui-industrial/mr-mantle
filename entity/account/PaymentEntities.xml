@@ -97,17 +97,19 @@ along with this software (see the LICENSE.md file). If not, see
     <entity entity-name="Payment" package="mantle.account.payment" short-alias="payments" cache="never" optimistic-lock="true"
             custom-fields="true">
         <field name="paymentId" type="id" is-pk="true"/>
-        <field name="paymentTypeEnumId" type="id"/>
+        <field name="paymentTypeEnumId" type="id" enable-audit-log="update"/>
         <field name="fromPartyId" type="id" enable-audit-log="update"/>
         <field name="toPartyId" type="id" enable-audit-log="update"/>
 
         <!-- Deprecated, use paymentInstrumentEnumId: <field name="paymentMethodTypeEnumId" type="id"/> -->
         <!-- hemp: mr-mantle:data-statement/Payment#djmo9 -->
-        <field name="paymentInstrumentEnumId" type="id"><description>The payment instrument used for the payment; for
-            non-cash and other instruments represented by an account specify details of it with paymentMethodId</description></field>
+        <field name="paymentInstrumentEnumId" type="id" enable-audit-log="update"><description>The payment instrument used for
+            the payment; for non-cash and other instruments represented by an account specify details of it with
+            paymentMethodId</description></field>
 
-        <field name="paymentMethodId" type="id"><description>The from PaymentMethod (owned by fromPartyId)</description></field>
-        <field name="toPaymentMethodId" type="id"><description>The to PaymentMethod (owned by toPartyId), if applicable,
+        <field name="paymentMethodId" type="id" enable-audit-log="update"><description>The from PaymentMethod (owned by
+            fromPartyId)</description></field>
+        <field name="toPaymentMethodId" type="id" enable-audit-log="update"><description>The to PaymentMethod (owned by toPartyId), if applicable,
             the account the payment goes to</description></field>
         <field name="paymentGatewayConfigId" type="id"><description>Use this PaymentGatewayConfig for auth/etc. For Payments
             by CC/etc that are not from an order and/or the order is not associated with a ProductStore. Also set
@@ -131,7 +133,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="distGroupEnumId" type="id"/>
 
         <field name="amount" type="currency-amount" enable-audit-log="update"/>
-        <field name="amountUomId" type="id"/>
+        <field name="amountUomId" type="id" enable-audit-log="update"/>
         <field name="appliedTotal" type="currency-amount"/>
         <!-- hemp: mr-mantle:data-statement/Payment#dfz48 -->
         <field name="unappliedTotal" type="currency-amount"/>
@@ -524,6 +526,12 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration enumId="AakPaymentRun" description="Payment run" enumTypeId="ApprovalKind"/>
             <mantle.approval.ApprovalKind approvalKindEnumId="AakPaymentRun" recordEntityName="mantle.account.payment.PaymentRun"
                     hookServiceName="mantle.account.InvoiceApprovalServices.answer#ApprovalKind"
+                    decidePermissionId="PAYMENT_RUN_APPROVE" defaultRoleEnumId="AprPermission" selfApprovalAllowed="N"
+                    separateApprover="N"/>
+            <!-- a single outgoing payment above the organization's AccountingPolicy.paymentApprovalAmount (PaymentApprovals.js) -->
+            <moqui.basic.Enumeration enumId="AakPayment" description="Payment" enumTypeId="ApprovalKind"/>
+            <mantle.approval.ApprovalKind approvalKindEnumId="AakPayment" recordEntityName="mantle.account.payment.Payment"
+                    hookServiceName="mantle.account.InvoiceApprovalServices.answer#ApprovalKind" topic="PaymentApproval"
                     decidePermissionId="PAYMENT_RUN_APPROVE" defaultRoleEnumId="AprPermission" selfApprovalAllowed="N"
                     separateApprover="N"/>
         </seed-data>

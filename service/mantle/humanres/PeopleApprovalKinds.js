@@ -255,7 +255,8 @@ const kinds = {
             }
         }
     },
-    // an offer of employment; with no rule the employer's HR officers decide it, never who drafted it; never pay
+    // an offer of employment; with no rule the employer's HR officers decide it, never who drafted it or changed its terms or pay
+    // (its contributors); never pay
     PakOffer: {
         defaultRoleText: "HR officer",
         candidates: (p, at) => hrEditorsOf(p.organizationPartyId, at),

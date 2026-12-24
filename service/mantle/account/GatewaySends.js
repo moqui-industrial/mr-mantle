@@ -270,8 +270,10 @@ function requireChangeable(payment, values) {
     const ends = values.statusId !== payment.statusId && ["PmntCancelled", "PmntVoid"].includes(values.statusId)
     if (changed || amountChanged || ends) requireAnswered(payment)
 }
-// Whether the payment was ever sent to a gateway.
-const everSent = paymentId => sendsOf(paymentId).length > 0 || find(R, {paymentId}).count() > 0
+// Whether the payment was ever sent to a gateway. The response to a refund names the payment it gives back, and the refund itself
+// as refundPaymentId.
+const everSent = paymentId =>
+    sendsOf(paymentId).length > 0 || find(R, {paymentId}).count() > 0 || find(R, {refundPaymentId: paymentId}).count() > 0
 
 // Whether a send of the payment that may hold money is left, as another transaction sees it: for a caller whose own one has failed.
 const left = paymentId => apart("reading", () => openSends(paymentId).length > 0)

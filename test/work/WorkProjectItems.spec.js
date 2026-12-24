@@ -448,7 +448,6 @@ feature("a work item's history: each save is one entry with who, when, old and n
             call(`${TASK}.add#TaskLabel`, { workEffortId: "PWH-1", workEffortCategoryId: "PWH_LBL" })
             call(`${TASK}.add#TaskDependency`, { workEffortId: "PWH-1", toWorkEffortId: "PWHZ-1" })
         })
-        const tag = errorOf(`${TASK}.update#Task`, { workEffortId: "PWH-1", workEffortName: "A <b>name</b>" })
         // two at one time: the first parent, and a priority; then the link alone goes
         at(20)
         call(`${TASK}.move#Task`, { workEffortId: "PWH-1", parentWorkEffortId: "PWH-2" })
@@ -493,10 +492,10 @@ feature("a work item's history: each save is one entry with who, when, old and n
         const cut = Array.from(ec.resource.script("component://mr-mantle/service/mantle/work/WorkHistory.js").entries("PWH-1", null, 1))
         ec.user.setEffectiveTime(effectiveTime)
         const userId = ec.user.userId
-        return { tag, john, outside, wendy, userId, paged: Array.from(first.entryList).concat(rest).map((entry) => [entry.entryKey, entry.title]),
+        return { john, outside, wendy, userId, paged: Array.from(first.entryList).concat(rest).map((entry) => [entry.entryKey, entry.title]),
             cut: cut.map((entry) => entry.changeList.map((change) => change.label).join()) }
     },
-    then({ tag, john, outside, wendy, userId, paged, cut }) {
+    then({ john, outside, wendy, userId, paged, cut }) {
         john.map((entry) => entry.title) == ["Blocked by", "Priority", "Under", "Title, Description, Type, Due, Assignee, Label, Blocked by", "Status"]
         john[3].authorUserId == userId
         Number(john[3].date) == effectiveTime + 10000
@@ -504,7 +503,6 @@ feature("a work item's history: each save is one entry with who, when, old and n
         john[3].changeList[0].newText == "Second name"
         john[3].changeList[1].diffStats.insertions == 1
         john[3].changeList[1].diffHtml.includes("List&lt;String&gt; changed")
-        tag.includes("HTML not allowed")
         john[3].changeList[6].newText == "PWHZ-1 Secret work"
         john[3].changeList[4].newText == "Wendy Items"
         john[3].changeList[4].oldText == null

@@ -317,6 +317,34 @@ feature("a return closed short is credited with the share of a charge that goes 
         totals == [108.25, 108.25, 216.5]
     }
 })
+feature("an item's quantity is not set to zero nor below what came back, and its discount follows it down and up", {
+    when() {
+        const orderId = sale([[whole, 4, 100]], 40)
+        ship(orderId, {[whole]: 4})
+        const {returnId} = svc(R + "create#ReturnFromOrder", {orderId, orderPartSeqId: "01"})
+        svc(R + "add#OrderItemToReturn", {returnId, orderId, orderItemSeqId: itemSeq(orderId, whole), returnQuantity: 3,
+            returnReasonEnumId: "RrsnDefective", returnResponseEnumId: "RrspCredit"})
+        const change = returnQuantity => {
+            try {
+                svc(R + "update#ReturnItem", {returnId, returnItemSeqId: returnSeq(returnId, whole), returnQuantity})
+                return "changed"
+            } catch (error) {
+                ec.message.clearAll()
+                return String(error.message).match(/QUANTITY_[A-Z_]+/)?.[0] ?? String(error.message)
+            }
+        }
+        const answers = [change(0), change(2), change(3)]
+        svc(R + "approve#Return", {returnId})
+        receive(returnId, whole, 3)
+        answers.push(change(1))
+        return {answers, total: settle(returnId, whole).total}
+    },
+    then({answers, total}) {
+        answers == ["QUANTITY_INVALID", "changed", "changed", "QUANTITY_BELOW_RECEIVED"]
+        total == 270
+    }
+})
+
 feature("freight is returned by the amounts given for it, up to what was billed", {
     when() {
         const orderId = sale([[whole, 1, 10]])

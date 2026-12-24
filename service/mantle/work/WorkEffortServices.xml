@@ -151,7 +151,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="ec.message.hasError()"><return/></if>
             <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkNumbers.js').free(workEffort.workEffortId)"><return/></if>
             <!-- <log level="warn" message="Cloning ${baseWorkEffortId} to ${workEffort.workEffortId}"/> -->
-            <entity-create value-field="workEffort"/>
+            <script>ec.resource.script(workAccess).createCopy(workEffort)</script>
             <set field="workEffortId" from="workEffort.workEffortId"/>
             <!-- the numbers of a project's copies and of its new tasks start at 1, unless clone#Project started them after the highest -->
             <if condition="workEffort.workEffortTypeEnumId == 'WetProject'">
@@ -1070,6 +1070,32 @@ along with this software (see the LICENSE.md file). If not, see
                     <service-call name="create#mantle.work.effort.WorkEffortProduct" in-map="context" out-map="context"/>
                 </else>
             </if>
+        </actions>
+    </service>
+
+    <service verb="update" noun="WorkEffortProduct">
+        <description>Change the planned quantity of a product of a work effort, or with endNow end it. The checks of
+            add#WorkEffortProduct, for the work effort the row is on (RECORD_UNAVAILABLE for a row not found or ended).</description>
+        <in-parameters>
+            <parameter name="workEffortProductId" required="true"/>
+            <parameter name="estimatedQuantity" type="BigDecimal"/>
+            <parameter name="endNow" type="Boolean"/>
+        </in-parameters>
+        <actions>
+            <entity-find entity-name="mantle.work.effort.WorkEffortProduct" list="currentList">
+                <date-filter/><econdition field-name="workEffortProductId"/></entity-find>
+            <set field="workEffortId" from="currentList[0]?.workEffortId"/>
+            <if condition="!workEffortId">
+                <return error="true" message="RECORD_UNAVAILABLE: Work effort product ${workEffortProductId} is not available"/></if>
+            <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="{workEffortId:workEffortId}"/>
+            <if condition="ec.message.hasError()"><return/></if>
+            <service-call name="mantle.work.ProcessServices.check#ManagedWork" in-map="{workEffortId:workEffortId}"/>
+            <if condition="ec.message.hasError()"><return/></if>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireChange(workEffortId)"><return/></if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkPeriods.js').lockWork(workEffortId)</script>
+            <service-call name="update#mantle.work.effort.WorkEffortProduct"
+                    in-map="endNow ? {workEffortProductId:workEffortProductId, thruDate:ec.user.nowTimestamp} :
+                        {workEffortProductId:workEffortProductId, estimatedQuantity:estimatedQuantity ?? null}"/>
         </actions>
     </service>
 

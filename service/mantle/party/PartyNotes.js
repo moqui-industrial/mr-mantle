@@ -22,8 +22,10 @@
 // owner's call; and not an account holding access the user lacks); any other party they read (PARTY_UNAVAILABLE): an internal organization or a unit under one by its settings
 // manager who works in it (ADMIN_SETTINGS_MANAGE, as BOSS's check#ContactAccess and MapPlaces.partyAccess), a shared party
 // (no owner) by CONTACT_ADMIN alone, anything else by CONTACT_ADMIN, the permission of one of its role kinds above, or
-// Sales' account editor for a contact of an account of their scope (as check#ContactAccess's isSalesEditor). CC0 plus
-// patent grant.
+// Sales' account editor for a contact of an account of their scope (as check#ContactAccess's isSalesEditor). The name and
+// details alone (PartyDetails.js) of a shared customer or supplier that is nothing else (tradeOnly) are also changed by who
+// holds the edit permission of its roles: every organization that trades with it reads the correction, and its contact
+// information, kind, owner and visibility stay the contact admin's. CC0 plus patent grant.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {one, rows, call, denied, access} = lib
 
@@ -97,6 +99,8 @@ function readable(partyId) {
     if (!party) unavailable()
     if (access.systemAdmin && access.systemAdmin()) return party
     if (party.privateOwnerUserId && party.privateOwnerUserId !== ec.user.userId) unavailable()
+    // a person who is only an applicant is their recruiters' alone
+    if (!ec.resource.script("component://mr-mantle/service/mantle/party/PartyReach.js").withoutApplicants([party]).length) unavailable()
     const owner = party.ownerPartyId || "_NA_"
     if (owner !== "_NA_") {
         const org = ec.resource.script("component://mr-mantle/service/mantle/Access.js").organizations()
@@ -136,8 +140,18 @@ function worksIn(organizationPartyIds) {
     return organizationPartyIds.some(partyId => mine.includes(partyId))
 }
 const refused = (partyId, needs) => denied("PERMISSION_DENIED", "Changing party " + partyId + " needs " + needs)
-// Whether the user may change the party's contact information (refuses otherwise); the party.
-function requirePartyEdit(partyId) {
+// Whether a party is a customer or a supplier and nothing else, each of its roles one the user's own permission edits
+// (SALES_ACCOUNT_EDIT, SUPPLIER_PROFILE_EDIT), and works for none of the organizations (an account and an internal
+// organization's unit are refused before it is asked).
+const tradeKinds = ["SALES_ACCOUNT_EDIT", "SUPPLIER_PROFILE_EDIT"]
+function tradeOnly(partyId) {
+    const kinds = rows("mantle.party.PartyRole", {partyId}).map(row => roleKind(row.roleTypeId))
+    if (!kinds.length || !kinds.every(kind => tradeKinds.includes(kind) && access.has(kind))) return false
+    return !ec.resource.script("component://mr-mantle/service/mantle/party/PartyMerge.js").membershipsOf(partyId).length
+}
+// Whether the user may change the party's contact information, or with detailsOnly its name and details (refuses otherwise);
+// the party.
+function requirePartyEdit(partyId, detailsOnly = false) {
     const id = text(partyId)
     const party = id ? one(PARTY, {partyId: id}) : null
     if (!party) denied("PARTY_UNAVAILABLE", "Party " + (id || "") + " not found")
@@ -162,8 +176,12 @@ function requirePartyEdit(partyId) {
         return party
     }
     if (access.has("CONTACT_ADMIN")) return party
-    // a shared party (owned by none, _NA_) is the contact admin's alone, as BOSS's contact record and MapPlaces keep it
-    if (!party.ownerPartyId || party.ownerPartyId === "_NA_") refused(id, "CONTACT_ADMIN: it is a shared party")
+    // a shared party (owned by none, _NA_) is the contact admin's, as BOSS's contact record and MapPlaces keep it, but for a
+    // customer's or a supplier's details
+    if (!party.ownerPartyId || party.ownerPartyId === "_NA_") {
+        if (detailsOnly && tradeOnly(id)) return party
+        refused(id, "CONTACT_ADMIN: it is a shared party")
+    }
     const roles = rows("mantle.party.PartyRole", {partyId: id}).map(row => row.roleTypeId)
     if (roles.some(roleTypeId => roleKind(roleTypeId) && access.has(roleKind(roleTypeId)))) return party
     if (

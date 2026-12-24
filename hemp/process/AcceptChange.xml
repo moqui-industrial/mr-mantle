@@ -39,8 +39,8 @@ along with this software (see the LICENSE.md file). If not, see
         signed it, by a commit of their own.</text></step>
     <step id="ty836"><text>Hold a pipeline for a change from outside until a maintainer allows it, by default until
         the author has had a change merged. It gets no secrets.</text></step>
-    <step id="t93l4"><text>Let anyone who sees it comment, and only developers of the repository approve it; nobody
-        approves their own.</text></step>
+    <step id="t93l4"><text>Let anyone who sees it comment, and only developers of the repository approve it, as it was
+        when they read it; nobody approves their own.</text></step>
     <step id="t0qvy"><text>Merge it for a maintainer, or for a developer where the branch is not protected, when it
         was not changed since they looked, and has its checks, approvals and signatures.</text></step>
     <step id="tq9av"><text>Where the agreement is asked for, refuse unsigned commits to a guarded branch by any

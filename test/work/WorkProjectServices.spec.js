@@ -220,14 +220,18 @@ feature("event creation and business-day calculations", {
     },
 })
 
-// SEC-BOS-110 (review): a user, with authorization on, moves a task only into a project they see (get#VisibleProjectInfo): joe
-// moves his task into a General project of his organization, not into a Work group project he is not on
-feature("a user moves a task only into a project they see, and a root that is no project is not checked (SEC-BOS-110)", {
+// SEC-BOS-110: a user, with authorization on, moves a task only into a project they may make one in (get#ProjectAccess update): the
+// project they are on, not a General project of their organization that they only see
+feature("a user moves a task only into a project they are on, and a root that is no project is not checked (SEC-BOS-110)", {
     when() {
         call("create#mantle.work.effort.WorkEffort", { workEffortId: "WPS-OPEN", workEffortTypeEnumId: "WetProject", workEffortName: "WPS Open project",
                 statusId: "WeInProgress", visibilityEnumId: "WevGeneral", ownerPartyId: "ORG_ZIZI_SERVICES" })
-        call("create#mantle.work.effort.WorkEffort", { workEffortId: "WPS-CLOSED", workEffortTypeEnumId: "WetProject", workEffortName: "WPS Work group project",
+        call("create#mantle.work.effort.WorkEffort", { workEffortId: "WPS-TEAM", workEffortTypeEnumId: "WetProject", workEffortName: "WPS Work group project",
                 statusId: "WeInProgress", visibilityEnumId: "WevWorkGroup", ownerPartyId: "ORG_ZIZI_SERVICES" })
+        call("create#mantle.work.effort.WorkEffortParty", { workEffortId: "WPS-TEAM", partyId: "ORG_ZIZI_JD", roleTypeId: "Worker", fromDate: 0 })
+        // a task of their own in the General project
+        call("create#mantle.work.effort.WorkEffort", { workEffortId: "WPS-OPEN-1", workEffortTypeEnumId: "WetTask", workEffortName: "Task of the open project",
+                statusId: "WeInPlanning", rootWorkEffortId: "WPS-OPEN", ownerPartyId: "ORG_ZIZI_JD" })
         call("create#mantle.work.effort.WorkEffort", { workEffortId: "WPS-JOE", workEffortTypeEnumId: "WetTask", workEffortName: "Joe's loose task",
                 statusId: "WeInPlanning", ownerPartyId: "ORG_ZIZI_JD" })
         // a task tree rooted in a task, no project: no project rule applies to a move into it
@@ -243,10 +247,14 @@ feature("a user moves a task only into a project they see, and a root that is no
         login("joe.developer")
         ec.artifactExecution.enableAuthz()
         try {
-            const hidden = errorOf("mantle.work.TaskServices.update#Task", { workEffortId: "WPS-JOE", rootWorkEffortId: "WPS-CLOSED" })
-            const open = errorOf("mantle.work.TaskServices.update#Task", { workEffortId: "WPS-JOE", rootWorkEffortId: "WPS-OPEN" })
+            const seen = errorOf("mantle.work.TaskServices.update#Task", { workEffortId: "WPS-JOE", rootWorkEffortId: "WPS-OPEN" })
+            const under = errorOf("mantle.work.TaskServices.update#Task", { workEffortId: "WPS-JOE", parentWorkEffortId: "WPS-OPEN-1" })
+            const made = errorOf("mantle.work.TaskServices.create#Task", { workEffortName: "Joe's new task", rootWorkEffortId: "WPS-OPEN" })
+            const team = errorOf("mantle.work.TaskServices.update#Task", { workEffortId: "WPS-JOE", rootWorkEffortId: "WPS-TEAM" })
+            // a task that stays in its project is changed by its owner, on the project or not
+            const stays = errorOf("mantle.work.TaskServices.update#Task", { workEffortId: "WPS-OPEN-1", rootWorkEffortId: "WPS-OPEN", priority: 3 })
             const tree = errorOf("mantle.work.TaskServices.update#Task", { workEffortId: "WPS-JOE-2", rootWorkEffortId: "WPS-JOE-TOP" })
-            return { hidden, open, tree }
+            return { seen, under, made, team, stays, tree }
         } finally {
             ec.artifactExecution.disableAuthz()
             login("john.doe")
@@ -257,11 +265,14 @@ feature("a user moves a task only into a project they see, and a root that is no
             ec.entity.find("moqui.security.UserGroup").condition("userGroupId", "WPS_TASK_CALLER").deleteAll()
         }
     },
-    then({ hidden, open, tree }) {
-        hidden.includes("PROJECT_UNAVAILABLE")
-        open == null
+    then({ seen, under, made, team, stays, tree }) {
+        seen.includes("PERMISSION_DENIED: You may not add a task to project WPS-OPEN")
+        under.includes("PERMISSION_DENIED: You may not add a task to project WPS-OPEN")
+        made.includes("PERMISSION_DENIED: You may not add a task to project WPS-OPEN")
+        team == null
+        stays == null
         tree == null
-        we("WPS-JOE").rootWorkEffortId == "WPS-OPEN"
+        we("WPS-JOE").rootWorkEffortId == "WPS-TEAM"
     },
 })
 

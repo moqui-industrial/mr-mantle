@@ -43,7 +43,7 @@
     </service>
     <!-- hemp: mr-mantle:process/AcceptChange -->
     <service verb="submit" noun="Review" authenticate="anonymous-all" allow-remote="false">
-        <description>A review at the merge request's head by an account with a confirmed address: comment by any viewer; approve and request_changes by a Developer (accessDenied to anyone else), and nobody approves their own. The summary is a post of the conversation through the gate, the pending line comments (commentList) posts with their anchors, and a decision a line of the conversation.</description>
+        <description>A review at the merge request's head by an account with a confirmed address: comment by any viewer; approve and request_changes by a Developer (accessDenied to anyone else), and nobody approves their own. An approval that names the head its reviewer read (expectedHeadCommitId) is Conflict once the head is another. The summary is a post of the conversation through the gate, the pending line comments (commentList) posts with their anchors, and a decision a line of the conversation.</description>
         <in-parameters><parameter name="input" type="Map"/></in-parameters>
         <out-parameters><parameter name="result" type="Map"/></out-parameters>
         <actions><script>result = ec.resource.script("component://mr-mantle/service/mantle/smithy/Smithy.js").execute("submitReview", input)</script></actions>

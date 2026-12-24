@@ -227,6 +227,47 @@ feature("SEC-PFS-95: a member who left the site is not made active, pending or s
         state == "PspEnded"
     }
 })
+
+feature("a member who left joins again with a membership in effect; one who left while suspended may once staff lift it", {
+    when() {
+        const membership = partyId => lib.row("mantle.public.PublicSiteParty", {siteId: SITE, partyId})
+        const registration = lib.row("mantle.public.PublicSite", {siteId: SITE}).registrationModeEnumId
+        lib.set("mantle.public.PublicSite", {siteId: SITE}, {registrationModeEnumId: "PrmOpen"})
+        const again = op("FSR_LEFT", "joinSite")
+        const back = membership("FSR_LEFT")
+        lib.account(SITE, "FSR_HELD", {member: true, handle: "fsrheld"})
+        lib.settled(SITE, "FSR_HELD")
+        const set = state =>
+            op("FSR_OWNER", "setMembership", {
+                targetPartyId: "FSR_HELD",
+                state,
+                expectedRevision: membershipRevision("FSR_HELD"),
+                reason: "Review"
+            })
+        set("suspended")
+        const left = op("FSR_HELD", "leaveSite", {expectedRevision: membershipRevision("FSR_HELD")})
+        const held = membership("FSR_HELD")
+        const lifted = set("active")
+        const gone = membership("FSR_HELD")
+        const rejoined = op("FSR_HELD", "joinSite")
+        lib.set("mantle.public.PublicSite", {siteId: SITE}, {registrationModeEnumId: registration})
+        return {again, back, left, held, lifted, gone, rejoined, joined: core().active(membership("FSR_HELD"))}
+    },
+    then({again, back, left, held, lifted, gone, rejoined, joined}) {
+        again.state == "active"
+        back.statusId == "PspActive"
+        back.thruDate == null
+        left.state == "ended"
+        held.statusId == "PspSuspended"
+        held.stateSetByPartyId == "FSR_OWNER"
+        held.thruDate != null
+        lifted.kind == null
+        gone.statusId == "PspEnded"
+        gone.stateSetByPartyId == "FSR_HELD"
+        rejoined.state == "active"
+        joined == true
+    }
+})
 feature("SEC-PFS-98: GET tags counts at most 50 topics of a tag, and says when there are more", {
     when() {
         const tagId = lib.make("mantle.forum.ForumTag", {

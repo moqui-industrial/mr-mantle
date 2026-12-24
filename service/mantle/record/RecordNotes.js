@@ -1,6 +1,6 @@
 // Domain services check access to the parent before using this module. Pass only the fields
 // the service accepts, never an unfiltered web request. Cloning and import can preserve an actor.
-const {find, call, denied, access} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const {find, call, denied, access, personCall} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const EVENT = "mantle.party.communication.CommunicationEvent"
 const PARTY = "mantle.party.Party"
 const ORDER = "mantle.order.OrderHeader"
@@ -81,6 +81,15 @@ function author(event) {
     if (!ec.user.userId || !event) return false
     if (event.noteUserId) return event.noteUserId === ec.user.userId
     return !!event.fromPartyId && event.fromPartyId === ec.user.userAccount?.partyId
+}
+// true when a new message or comment (create#Message) may be from the party: in a person's call their own (or none), else
+// an error is added and false is answered. Mantle's own callers, work with authorization off and a call with no user name
+// another.
+function requireOwnName(fromPartyId) {
+    if (!fromPartyId || ec.artifactExecution.authzDisabled() || !personCall()) return true
+    if (fromPartyId === ec.user.userAccount?.partyId) return true
+    ec.message.addError("PERMISSION_DENIED: You write as yourself only")
+    return false
 }
 // Whether the user may read the note by its writer's organization (Big-Reviews1 2.6): its author, a note for the other
 // side, one with no writer's organization or one of an organization the user works for, and a system administrator. The
@@ -364,6 +373,7 @@ function guard(row, original) {
     exclusive,
     changed,
     author,
+    requireOwnName,
     legacy,
     external,
     orderScope,

@@ -24,7 +24,13 @@ const kinds = {
             "receiptInvoiceSelfBilledOnly",
             "returnSettlementRequired"
         ],
-        values: ["writeOffToleranceAmount", "taxGatewayConfigId", "invoicePayGatewayConfigId", "rateProviderServiceName"]
+        values: [
+            "writeOffToleranceAmount",
+            "paymentApprovalAmount",
+            "taxGatewayConfigId",
+            "invoicePayGatewayConfigId",
+            "rateProviderServiceName"
+        ]
     },
     document: {
         entity: "mantle.ledger.config.DocumentPolicy",

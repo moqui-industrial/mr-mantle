@@ -133,6 +133,22 @@ feature("the refund cap counts completed and pending refunds and keeps to the un
     }
 })
 
+feature("a promised refund's amount is changed within what is left of its payment, by who may edit payments", {
+    when() {
+        const h = helper()
+        login(f.users.treasury)
+        const paymentId = receipt()
+        const {paymentId: refundPaymentId} = h.native("create#RefundPayment", {paymentId, amount: "30", statusId: "PmntPromised"})
+        h.native("update#Payment", {paymentId: refundPaymentId, amount: "45"})
+        return {refund: payment(refundPaymentId), after: summary(paymentId).refundSummary}
+    },
+    then({refund, after}) {
+        toDecimal(refund.amount).eq(45) && refund.statusId == "PmntPromised"
+        toDecimal(after.pendingRefundAmount).eq(45)
+        toDecimal(after.refundableAmount).eq(15)
+    }
+})
+
 feature("a review is stale after the refunds change, owned by its user, and refused to receivables users", {
     when() {
         const h = helper()

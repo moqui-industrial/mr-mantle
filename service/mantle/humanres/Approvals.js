@@ -113,6 +113,19 @@ function decisionsOf(approvalKindEnumId, recordId) {
     const kind = peopleKind(approvalKindEnumId)
     return engine.decisionsOfRecord(kind.recordEntityName, recordId, approvalKindEnumId)
 }
+// Whether the caller (their People scope) decided a step of a record's requests and still belongs to its employer: what a past
+// decision goes on opening of the record. One made before they left opens nothing. approvalId: of that request alone.
+function decidedBy(approvalKindEnumId, recordId, userScope, organizationPartyId, approvalId = null) {
+    const partyId = userScope.partyId
+    const userId = ec.user.userId
+    return (
+        decisionsOf(approvalKindEnumId, recordId).some(
+            row =>
+                (!approvalId || row.approvalId === approvalId) &&
+                ((!!partyId && row.decidedByPartyId === partyId) || (!!userId && row.decidedByUserId === userId))
+        ) && people.belongsTo(userScope, organizationPartyId)
+    )
+}
 // A user who made or changed a record that is, or will be, approved (an expense claim, a pay input, a draft term or structure, a
 // pay run): written in the transaction of the change, read by the self-approval rule.
 function contribute(recordEntityName, recordId, options = {}) {
@@ -816,6 +829,7 @@ function run(op, p) {
     summary,
     keepWaiting,
     decisionsOf,
+    decidedBy,
     contribute,
     contributorsOf,
     reroute,

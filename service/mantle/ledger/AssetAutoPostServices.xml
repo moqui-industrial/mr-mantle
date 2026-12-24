@@ -770,6 +770,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="acctgTransId"/>
         </out-parameters>
         <actions>
+            <!-- a person's call: posting authority in the period's organization and in the asset's owner's -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/AccountingPolicy.js').requirePeriod(timePeriodId, 'glPost')</script>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/FixedAssets.js').requirePersonAsset(assetId, 'glPost')</script>
             <!-- lock the Asset record -->
             <entity-find-one entity-name="mantle.product.asset.Asset" value-field="asset" for-update="true"/>
             <entity-find-one entity-name="mantle.party.time.TimePeriod" value-field="timePeriod"/>
@@ -800,6 +803,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="transactionDate" type="Timestamp"/>
         </out-parameters>
         <actions>
+            <!-- a person's call: posting authority in the period's organization -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/AccountingPolicy.js').requirePeriod(timePeriodId, 'glPost')</script>
             <entity-find-one entity-name="mantle.party.time.TimePeriod" value-field="timePeriod"/>
             <if condition="timePeriod.timePeriodTypeId != 'FiscalMonth'">
                 <return error="true" message="Can only post fixed asset depreciation to Fiscal Month periods"/></if>

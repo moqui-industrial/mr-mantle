@@ -2,8 +2,9 @@
 // directory, a search or a duplicates check reads the same Person and PartyContactMech rows as People's employee record, and
 // shows them by the same rule (service/mantle/humanres/Employees.js). A person who has, or had, an employment (PrtEmployee) by
 // an internal organization (OrgInternal) is a limited person: their birth date and gender (privateFields) and their private
-// contacts (privatePurposes) are for the person themselves and for an HR reader of an employer of theirs (PEOPLE_HR_VIEW and
-// People's employers, People.js capabilities and employers). Any other caller sees the name and the other contacts, with the
+// contacts (privatePurposes) are for the person themselves and for an HR reader of an employer that keeps them (PEOPLE_HR_VIEW and
+// People's employers, People.js capabilities, employers and keepsPerson: a former employer no more once they work for another).
+// Any other caller sees the name and the other contacts, with the
 // private data left out. EmailPrimary may be a personal address, so it is left out too while the person has a current work
 // email (EmailWork), and shown when they have none, as mail and chat need an address.
 //
@@ -52,15 +53,13 @@ function inChunks(ids, read) {
     return found
 }
 
-// The employments, of any date, by an internal organization of the parties: [{fromPartyId, toPartyId}].
+// The employments, of any date, by an internal organization of the parties: [{fromPartyId, toPartyId, fromDate, thruDate}].
 function employmentsOf(partyIds) {
     const employments = inChunks(partyIds, ids =>
         find("mantle.party.PartyRelationship")
             .condition("fromPartyId", "in", ids)
             .condition("relationshipTypeEnumId", "PrtEmployee")
-            .selectField("fromPartyId")
-            .selectField("toPartyId")
-            .distinct(true)
+            .selectField(["fromPartyId", "toPartyId", "fromDate", "thruDate"])
     )
     if (!employments.length) return []
     const internal = new Set(
@@ -99,12 +98,15 @@ function limitedPersons(partyIds, forUserId) {
         ))
             limited.delete(row.partyId)
     if (!current || !limited.size) return limited
-    // an HR reader reads the people of the employers in their People scope, with an employment of any date
+    // an HR reader reads the people the employers in their People scope keep (a leaver of theirs too, until another employs them)
     const caps = people().capabilities()
     if (!caps.hrView) return limited
     const organizations = ec.resource.script("component://mr-mantle/service/mantle/Access.js").organizations()
-    const read = new Set(people().employers(caps, organizations).organizationPartyIds)
-    for (const row of employed) if (read.has(row.toPartyId)) limited.delete(row.fromPartyId)
+    const read = Array.from(people().employers(caps, organizations).organizationPartyIds)
+    if (!read.length) return limited
+    const employments = new Map(Array.from(limited).map(partyId => [partyId, []]))
+    for (const row of employed) employments.get(row.fromPartyId)?.push(row)
+    for (const [partyId, held] of employments) if (people().keepsPerson(read, held)) limited.delete(partyId)
     return limited
 }
 

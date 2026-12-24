@@ -37,7 +37,7 @@ function fixture() {
         <mantle.party.PartyClassificationAppl partyClassificationApplId="SF_PCA_B" partyClassificationId="CustWholesale" fromDate="${d30}"/>
     </mantle.party.Party>
 
-    <mantle.order.OrderHeader orderId="SF_ORD_1" entryDate="${d8}" placedDate="${d8}" statusId="OrderCompleted" currencyUomId="USD" productStoreId="POPC_DEFAULT">
+    <mantle.order.OrderHeader orderId="SF_ORD_1" entryDate="${d8}" placedDate="${d8}" statusId="OrderCompleted" currencyUomId="USD" productStoreId="POPC_DEFAULT" grandTotal="18.00">
         <mantle.order.OrderPart orderPartSeqId="01" vendorPartyId="ORG_ZIZI_RETAIL" customerPartyId="SF_CUST_A" statusId="OrderCompleted" isNewCustomer="Y"/>
         <mantle.order.OrderItem orderItemSeqId="01" orderPartSeqId="01" itemTypeEnumId="ItemProduct" productId="DEMO_1_1" quantity="2" unitAmount="10.00"/>
         <mantle.order.OrderItem orderItemSeqId="02" orderPartSeqId="01" itemTypeEnumId="ItemDiscount" quantity="1" unitAmount="-2.00"/>
@@ -459,6 +459,38 @@ feature("the general search takes only its index's types, each under the user's 
         num(orders.documentListCount) > 0
         num(orders.documentListCount) < admin.orders
         ordersOwned
+    },
+})
+
+// what a result carries of a record's amounts is what the record's own screens show the user (SearchScope.js amountScope)
+feature("a reader of the books finds an order by its total and is shown it; a colleague finds the order, without it", {
+    when() {
+        const universal = (q) => call("mantle.search.UniversalSearchServices.search#Universal", { q, entityType: "MantleOrder" }).results || []
+        const general = (queryString) => call("mantle.GeneralServices.search#MantleFiltered",
+            { indexName: "mantle", documentType: "MantleOrder", queryString }).documentList || []
+        const found = () => ({ result: universal("SF_ORD_1").find((result) => result.id == "SF_ORD_1"),
+            document: general("SF_ORD_1").find((document) => document._id == "SF_ORD_1") })
+        const reader = Object.assign(found(), { byTotal: universal("grandTotal:18 AND orderId:SF_ORD_1").map((result) => result.id) })
+        ec.user.internalLoginUser("sf.org.user")
+        ec.artifactExecution.enableAuthz()
+        try {
+            call("mantle.party.PartyServices.setup#UserOrganizationInfo", {})
+            return { reader, colleague: found() }
+        } finally {
+            ec.artifactExecution.disableAuthz()
+            for (const name of ["userOrgIds", "filterOrgIds", "activeOrgId"]) delete ec.user.context[name]
+            login("john.doe")
+        }
+    },
+    then({ reader, colleague }) {
+        num(reader.result.attributes.grandTotal) == 18
+        reader.result.attributes.currencyUomId == "USD"
+        num(reader.document.grandTotal) == 18
+        reader.byTotal.includes("SF_ORD_1")
+        colleague.result.title == reader.result.title
+        colleague.result.attributes.grandTotal == null
+        colleague.document.parts.length == 1
+        colleague.document.grandTotal == null
     },
 })
 

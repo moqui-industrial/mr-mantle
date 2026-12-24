@@ -140,7 +140,7 @@ function clonable(kind, list, productId) {
             const from = productRow(row.productId)
             return readsOwner(from, s) && (s.systemAdmin || !shared(from.ownerPartyId))
         },
-        price: row => prices.settable(Object.assign(map(row), {productId}))
+        price: row => prices.settable(Object.assign(map(row), {productId}), s)
     }[kind]
     const all = Array.from(list)
     const kept = all.filter(rule)

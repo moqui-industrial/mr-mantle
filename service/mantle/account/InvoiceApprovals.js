@@ -1,7 +1,8 @@
 // The approvals of invoices and payment runs on the one approval model (mantle.approval; plans/archive/Data-Model-Review.md M5, R27,
 // R39; plans/archive/data-model-review/Accounting.md 3.5). The approval is on an organization's own book of an invoice: AakInvoice for
 // its receivable book (its issue), AakPayable for its payable book (a bill), told apart by kind and organizationPartyId; and
-// AakPaymentRun for a run, with PaymentRunApprovalFact (the approved total). The record's revision is the hook's: an invoice's
+// AakPaymentRun for a run, with PaymentRunApprovalFact (the approved total); AakPayment is a single payment's (PaymentApprovals.js,
+// which says when one needs it, its revision and its authors). The record's revision is the hook's: an invoice's
 // draft fingerprint (InvoiceWorkflowLib.fingerprint), a run's selection version (PaymentRuns.js version). Who drafted or changed
 // an invoice or a run is an ApprovalContributor row of it; none of them approves it unless the organization allows
 // self-approval (PartyAcctgPreference.allowAccountingSelfApproval, SEC-BOS-126), and its approval is then marked self-approved.
@@ -30,6 +31,8 @@ const DECISION = "mantle.approval.ApprovalDecision"
 const CONTRIBUTOR = "mantle.approval.ApprovalContributor"
 const RUN_FACT = "mantle.account.payment.PaymentRunApprovalFact"
 const RUN_KIND = "AakPaymentRun"
+const PAYMENT_KIND = "AakPayment"
+const payments = () => ec.resource.script("component://mr-mantle/service/mantle/account/PaymentApprovals.js")
 
 const kindOfDirection = direction => (direction === "payable" ? "AakPayable" : "AakInvoice")
 const {text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
@@ -306,16 +309,18 @@ const preferenceOf = organizationPartyId =>
         : {}
 function answer(p) {
     const kind = p.approvalKindEnumId
-    if (!["AakInvoice", "AakPayable", RUN_KIND].includes(kind)) throw new Error("Not an invoice kind of approval: " + kind)
+    if (!["AakInvoice", "AakPayable", RUN_KIND, PAYMENT_KIND].includes(kind)) throw new Error("Not an invoice kind of approval: " + kind)
     const recordId = p.recordId == null ? null : String(p.recordId)
     const run = kind === RUN_KIND
+    const single = kind === PAYMENT_KIND
+    const approverText = run ? "Payment run approver" : single ? "Payment approver" : "Finance approver"
     switch (p.hookOperation) {
         case "kind":
             return {
                 decidePermissionIds: [],
                 readPermissionIds: [],
-                defaultRoleText: run ? "Payment run approver" : "Finance approver",
-                roleTexts: {AprPermission: run ? "Payment run approver" : "Finance approver"},
+                defaultRoleText: approverText,
+                roleTexts: {AprPermission: approverText},
                 // accounting answers who decides its steps (approvers, mayDecide)
                 approvers: true,
                 // and who holds the kind's permissions, as ProductAccess.has reads a user's (an administrator holds every one)
@@ -330,21 +335,35 @@ function answer(p) {
                         : "0"
                 }
             }
+            if (single) {
+                const payment = payments().paymentOf(recordId)
+                return {revision: payment ? payments().version(payment) : "0"}
+            }
             const invoice = one(INVOICE, {invoiceId: recordId})
             return {revision: invoice ? workflowLib().fingerprint(invoice) : "0"}
         }
         case "describe": {
+            if (single)
+                return {
+                    label: "payment " + recordId,
+                    message: {paymentId: recordId, organizationPartyId: payments().payerOf({paymentId: recordId})}
+                }
             const label = (run ? "payment run " : kind === "AakPayable" ? "bill " : "invoice ") + recordId
             return {label, message: run ? {paymentRunId: recordId} : {invoiceId: recordId}}
         }
         case "facts": {
             const preference = preferenceOf(p.organizationPartyId)
+            // a payment's authors are read from its audit log, for every step (a rule's or the default)
+            const authors = single && recordId ? payments().authorsOf(recordId) : []
             return {
                 // an invoice of an organization that does not approve its invoices needs no step (its rules, where it has some,
-                // do: the workflow's check is the decision otherwise); a run always needs one
-                defaultApplies: run || preference.invoiceApprovalRequired === "Y",
+                // do: the workflow's check is the decision otherwise); a run always needs one, and a payment asked for
+                defaultApplies: run || single || preference.invoiceApprovalRequired === "Y",
                 selfApprovalAllowed: preference.allowAccountingSelfApproval === "Y" ? "Y" : null,
                 matchedPolicies: null,
+                contributorsByPolicy: single
+                    ? Object.fromEntries(["default", ...Array.from(p.approvalPolicyIds || [])].map(id => [id, authors]))
+                    : null,
                 excludedPartyIds: []
             }
         }
@@ -353,7 +372,7 @@ function answer(p) {
         case "approvers": {
             // a step decided by a permission's holders: accounting's own; a user, a group or a person a rule names is the engine's
             if (p.approverRoleEnumId && p.approverRoleEnumId !== "AprPermission") return {candidateUserIds: null}
-            const permission = p.approverPermissionId || (run ? "PAYMENT_RUN_APPROVE" : "INVOICE_APPROVE")
+            const permission = p.approverPermissionId || (run || single ? "PAYMENT_RUN_APPROVE" : "INVOICE_APPROVE")
             return {candidateUserIds: organizationHolders(permission, p.organizationPartyId)}
         }
         case "mayDecide":
@@ -391,6 +410,7 @@ function answer(p) {
     approvalRequired,
     approveBook,
     decideRecord,
+    lastApproved,
     invoiceChanged,
     runApproval,
     runApprovedTotals,

@@ -205,7 +205,7 @@ feature(
                 requestId,
                 productId: product,
                 quantity: 4,
-                maximumAmount: 60,
+                maximumAmount: 50,
                 costCenterId: costCenter
             })
             const badCostCenter = run(state.requester, R + "store#PurchaseRequestItem", {
@@ -239,6 +239,12 @@ feature(
                 quantity: 5,
                 changeReason: "One more"
             })
+            // so does the most to pay for the line
+            const limit = run(state.requester, R + "store#PurchaseRequestItem", {
+                requestId,
+                requestItemSeqId: line.requestItemSeqId,
+                maximumAmount: 60
+            })
             const stale = run(state.approver, R + "decide#PurchaseRequestApproval", {
                 requestId,
                 sourceRevision: submitted.sourceRevision
@@ -257,6 +263,18 @@ feature(
                 message
             })
             const item = one("mantle.request.RequestItem", {requestId, requestItemSeqId: line.requestItemSeqId})
+            // the buyer of an approved line sends it as it is with its cost centre
+            const bought = run(state.buyer, R + "store#PurchaseRequestItem", {
+                requestId,
+                requestItemSeqId: line.requestItemSeqId,
+                productId: product,
+                description: item.description,
+                quantity: 5,
+                quantityUomId: item.quantityUomId,
+                requiredByDate: item.requiredByDate,
+                maximumAmount: 60,
+                costCenterId: costCenter
+            })
             const audit = rows("moqui.entity.EntityAuditLog", {
                 changedEntityName: "mantle.request.RequestItem",
                 pkPrimaryValue: requestId,
@@ -283,10 +301,12 @@ feature(
                 notified,
                 requesterDecides,
                 changed,
+                limit,
                 stale,
                 refusedNoReason,
                 approved,
                 item,
+                bought,
                 audit,
                 link,
                 requirement,
@@ -310,11 +330,13 @@ feature(
             r.requesterDecides.error.includes("PERMISSION_DENIED")
             r.changed.error == ""
             r.changed.sourceRevision > r.submitted.sourceRevision
+            r.limit.sourceRevision > r.changed.sourceRevision
             r.stale.error.includes("STALE_REVISION")
             r.refusedNoReason.error.includes("REASON_REQUIRED")
             r.approved.error == ""
             r.item.quantityUomId == "OTH_ea"
             r.item.costCenterId == costCenter
+            r.bought.error == ""
             r.audit.some(row => row.changeReason == "One more")
             r.link.length == 1
             r.requirement.statusId == "RqmtStApproved"
@@ -559,6 +581,198 @@ feature("a cancel releases the unsourced demand and its commitment, and names th
         r.commitments.every(row => row.statusId == "BcReleased")
         r.cancelled.releasedCount == 1
         r.sourcedCancel.orderIds.length == 3
+    }
+})
+
+// What the general request pages (mr-marble) ask here: requirePeople of a party, and a line saved with its form's whole row.
+feature("a purchase request's people change by its requester or a buyer until it is approved; then a buyer still gives its assignee and a line's supplier", {
+    when() {
+        const people = (username, requestId, roleTypeId, newPartyId = null) => {
+            login(username)
+            try {
+                ec.resource.script("component://mr-mantle/service/mantle/request/PurchaseRequests.js")
+                    .requirePeople({requestId, roleTypeId, newPartyId})
+                return ""
+            } catch (error) {
+                return String(error.message || error)
+            } finally {
+                login("john.doe")
+                ec.artifactExecution.disableAuthz()
+            }
+        }
+        const requestId = submittedRequest("Chairs", [[supplierA, 4, 60]])
+        const open = [
+            people(state.requester, requestId, "Approver"),
+            people(state.buyer, requestId, "Assignee", state.buyer),
+            people(state.otherRequester, requestId, "Assignee", state.otherRequester)
+        ]
+        approve(requestId)
+        const line = one("mantle.request.RequestItem", {requestId})
+        const row = {requestId, requestItemSeqId: line.requestItemSeqId, productId: line.productId, quantity: "4", maximumAmount: "60.00",
+            description: line.description, requiredByDate: line.requiredByDate}
+        const supplier = run(state.buyer, R + "store#PurchaseRequestItem", {...row, supplierPartyId: supplierB})
+        const more = run(state.buyer, R + "store#PurchaseRequestItem", {...row, quantity: "9"})
+        return {
+            open,
+            fixed: people(state.requester, requestId, "Approver"),
+            assigned: people(state.buyer, requestId, "Assignee", state.buyer),
+            supplier,
+            more,
+            stored: one("mantle.request.RequestItem", {requestId})
+        }
+    },
+    then(r) {
+        r.open[0] == "" && r.open[1] == ""
+        r.open[2].includes("PERMISSION_DENIED")
+        r.fixed.includes("REQUEST_CLOSED")
+        r.assigned == ""
+        r.supplier.error == "" && r.stored.supplierPartyId == supplierB
+        r.more.error.includes("REQUEST_APPROVED") && r.stored.quantity.toNumber() == 4
+    }
+})
+
+feature("the general request services give a purchase request its assignee by the same rule, an approved one too until it is closed", {
+    when() {
+        const requestId = submittedRequest("Lamps", [[supplierA, 2, 30]])
+        approve(requestId)
+        const assignees = () =>
+            rows("mantle.request.RequestParty", {requestId, roleTypeId: "Assignee"})
+                .filter(row => row.thruDate == null)
+                .map(row => row.partyId)
+        const give = (username, name, fields) => run(username, R + name, Object.assign({requestId}, fields)).error
+        const byRequester = give(state.requester, "update#Request", {assignToPartyId: state.requester})
+        const first = assignees()
+        const byBuyer = give(state.buyer, "replace#RequestParty", {roleTypeId: "Assignee", newPartyId: state.buyer})
+        const second = assignees()
+        const byAnother = give(state.otherRequester, "replace#RequestParty", {roleTypeId: "Assignee", newPartyId: state.otherRequester})
+        const third = assignees()
+        // named again, the one who alone holds the role is no change; beside another assignee the buyer ends the other's role
+        const again = give(state.otherRequester, "replace#RequestParty", {roleTypeId: "Assignee", newPartyId: state.buyer})
+        call("create#mantle.request.RequestParty", {requestId, roleTypeId: "Assignee", partyId: state.requester, fromDate: ec.user.nowTimestamp})
+        const both = assignees().length
+        const byItsBuyer = give(state.buyer, "replace#RequestParty", {roleTypeId: "Assignee", newPartyId: state.buyer})
+        const fourth = assignees()
+        const period = rows("mantle.request.RequestParty", {requestId, roleTypeId: "Assignee"}).find(row => row.thruDate == null)
+        const ended = give(state.buyer, "end#RequestPartyPeriod", {requestPartyId: period.requestPartyId})
+        return {byRequester, first, byBuyer, second, byAnother, third, again, both, byItsBuyer, fourth, ended, last: assignees()}
+    },
+    then(r) {
+        r.byRequester == "" && r.first == [state.requester]
+        r.byBuyer == "" && r.second == [state.buyer]
+        r.byAnother.includes("PERMISSION_DENIED") && r.third == [state.buyer]
+        r.again == ""
+        r.both == 2 && r.byItsBuyer == "" && r.fourth == [state.buyer]
+        r.ended == "" && r.last == []
+    }
+})
+
+feature("the general request services file, name, submit and cancel a purchase request for its requester; its approval is its approvers'", {
+    when() {
+        // the services granted to both, as an app grants them
+        const authz = prefix + "_UPDATE"
+        call("create#moqui.security.ArtifactGroup", {artifactGroupId: authz, description: "Spec request update"})
+        for (const name of ["create#Request", "update#Request"])
+            call("create#moqui.security.ArtifactGroupMember", {
+                artifactGroupId: authz,
+                artifactName: R + name,
+                artifactTypeEnumId: "AT_SERVICE",
+                inheritAuthz: "Y"
+            })
+        for (const userGroupId of [state.requester, state.approver])
+            call("create#moqui.security.ArtifactAuthz", {
+                userGroupId,
+                artifactGroupId: authz,
+                authzTypeEnumId: "AUTHZT_ALWAYS",
+                authzActionEnumId: "AUTHZA_ALL"
+            })
+        const requestId = run(state.requester, R + "create#PurchaseRequest", {organizationPartyId: org, requestName: "Parts"}).requestId
+        const ask = (user, name, fields) => {
+            login(user)
+            ec.artifactExecution.enableAuthz()
+            try {
+                ec.service.sync().name(R + name).parameters(fields).call()
+                return ec.message.hasError() ? ec.message.getErrorsString() : ""
+            } catch (error) {
+                return String(error.message || error)
+            } finally {
+                ec.message.clearErrors()
+                login("john.doe")
+                ec.artifactExecution.disableAuthz()
+            }
+        }
+        const update = (user, fields) => ask(user, "update#Request", Object.assign({requestId}, fields))
+        const file = (user, requestName, statusId) =>
+            ask(user, "create#Request", {requestTypeEnumId: "RqtPurchase", organizationPartyId: org, requestName, statusId})
+        const filed = [
+            file(state.requester, "Toner", "ReqSubmitted"),
+            file(state.requester, "Toner in progress", "ReqInProgress"),
+            file(state.approver, "Paper in progress", "ReqInProgress")
+        ]
+        const filedStatuses = ["Toner", "Toner in progress", "Paper in progress"].map(
+            requestName => one(REQUEST, {requestName, organizationPartyId: org})?.statusId || "none"
+        )
+        const named = update(state.requester, {requestName: "Spare parts", statusId: "ReqSubmitted"})
+        const started = update(state.requester, {statusId: "ReqInProgress"})
+        const row = one(REQUEST, {requestId})
+        const approved = update(state.approver, {statusId: "ReqInProgress"})
+        const approvedStatus = statusOf(requestId)
+        // the approval is not taken back by clearing the status
+        const blanked = update(state.requester, {statusId: ""})
+        const blankedStatus = statusOf(requestId)
+        const cancelled = update(state.requester, {statusId: "ReqCancelled"})
+        // an approved request with its demand: its currency stays, its name may change, and its cancel lets the demand go
+        const heldId = submittedRequest("Held supplies", [[supplierA, 2, 25]])
+        approve(heldId)
+        const requirementId = rows("mantle.request.requirement.RequirementRequestItem", {requestId: heldId})[0].requirementId
+        const change = fields => ask(state.requester, "update#Request", Object.assign({requestId: heldId}, fields))
+        const held = {
+            currency: change({currencyUomId: "EUR"}),
+            renamed: change({requestName: "Held supplies, spring"}),
+            row: one(REQUEST, {requestId: heldId}),
+            cancelled: change({statusId: "ReqCancelled", changeReason: "Not needed this spring"}),
+            status: null
+        }
+        Object.assign(held, {
+            status: statusOf(heldId),
+            requirement: one("mantle.request.requirement.Requirement", {requirementId}),
+            commitments: rows("mantle.other.budget.BudgetCommitment", {recordId: heldId})
+        })
+        return {
+            filed,
+            filedStatuses,
+            named,
+            started,
+            row,
+            approved,
+            approvedStatus,
+            blanked,
+            blankedStatus,
+            cancelled,
+            status: statusOf(requestId),
+            held
+        }
+    },
+    then(r) {
+        r.filed[0] == ""
+        r.filed[1].includes("is approved by those who approve requests of its type")
+        r.filed[2] == ""
+        r.filedStatuses == ["ReqSubmitted", "none", "ReqInProgress"]
+        r.named == ""
+        r.started.includes("is approved by those who approve requests of its type")
+        r.row.requestName == "Spare parts"
+        r.row.statusId == "ReqSubmitted"
+        r.row.filedByPartyId == state.requester
+        r.approved == ""
+        r.approvedStatus == "ReqInProgress"
+        r.blanked.includes("is approved by those who approve requests of its type")
+        r.blankedStatus == "ReqInProgress"
+        r.cancelled == ""
+        r.status == "ReqCancelled"
+        r.held.currency.includes("REQUEST_CLOSED")
+        r.held.renamed == "" && r.held.row.requestName == "Held supplies, spring" && r.held.row.currencyUomId != "EUR"
+        r.held.cancelled == "" && r.held.status == "ReqCancelled"
+        r.held.requirement.statusId == "RqmtStRejected"
+        r.held.commitments.length > 0 && r.held.commitments.every(row => row.statusId == "BcReleased")
     }
 })
 
