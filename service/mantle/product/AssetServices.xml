@@ -2278,8 +2278,8 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="issue" noun="Asset">
-        <description>Issue an Asset (with no reservation) to a Shipment. A person's call needs SHIPMENT_PACK and a shipment, an order
-            and an asset of their organizations (ShipmentRecords.js requirePersonIssue).</description>
+        <description>Issue an Asset (with no reservation) to a Shipment. A person's call needs SHIPMENT_PACK and a shipment that is
+            still packed, with its line, an order, an invoice and an asset of their organizations (ShipmentRecords.js requirePersonIssue).</description>
         <in-parameters>
             <parameter name="assetId"><description>Optional assetId, issues against this first if specified.</description></parameter>
             <parameter name="shipmentId" required="true"/>
@@ -2293,7 +2293,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <actions>
             <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js')
-                .requirePersonIssue({shipmentId, orderId, orderItemSeqId, assetId, quantity})</script>
+                .requirePersonIssue({shipmentId, shipmentItemSourceId, orderId, orderItemSeqId, invoiceId, assetId, quantity})</script>
             <if condition="assetId"><entity-find-one entity-name="mantle.product.asset.Asset" value-field="passedAsset"/></if>
             <if condition="toDecimal(quantity).isZero()"><return message="Not issuing zero quantity for shipment ${shipmentId}"/></if>
 

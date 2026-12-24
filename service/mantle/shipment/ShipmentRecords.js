@@ -360,12 +360,23 @@ function requirePersonPackAsset(named) {
     if (lib.personCall())
         ec.resource.script("component://mr-mantle/service/mantle/product/StockScope.js").requirePackTakes(named)
 }
-// issue#Asset's check for a person's call: requirePersonPack; an order named is on the shipment, or a sale of the user's
-// organizations; the asset named is of the user's organizations and stock its seller may take (StockScope.js requireTakes).
-function requirePersonIssue({shipmentId, orderId, orderItemSeqId, assetId, quantity}) {
+// The statuses of a shipment a pack puts stock in (pack#ShipmentItemSource)
+const PACKABLE = ["ShipInput", "ShipScheduled", "ShipPicked"]
+// issue#Asset's check for a person's call: requirePersonPack, of a shipment that is still packed; the line named is that
+// shipment's; an order named is on it, or a sale of the user's organizations; the invoice named is the seller's or one of the
+// user's organizations; the asset named is of the user's organizations and stock its seller may take (StockScope.js requireTakes).
+function requirePersonIssue({shipmentId, shipmentItemSourceId, orderId, orderItemSeqId, invoiceId, assetId, quantity}) {
     if (!lib.personCall()) return
     lib.requirePersonQuantity({quantity})
     requirePersonPack(shipmentId)
+    const {statusId} = one("mantle.shipment.Shipment", {shipmentId})
+    if (!PACKABLE.includes(statusId))
+        denied("STATUS_FLOW", "Shipment " + shipmentId + " is " + statusId + "; stock is issued to one that is still packed")
+    if (
+        !blank(shipmentItemSourceId) &&
+        one("mantle.shipment.ShipmentItemSource", {shipmentItemSourceId})?.shipmentId !== shipmentId
+    )
+        denied("RECORD_UNAVAILABLE", "Shipment line " + shipmentItemSourceId + " is not available")
     const stockScope = ec.resource.script("component://mr-mantle/service/mantle/product/StockScope.js")
     const userScope = stockScope.scope()
     if (
@@ -374,6 +385,11 @@ function requirePersonIssue({shipmentId, orderId, orderItemSeqId, assetId, quant
         !stockScope.ownerAllowed(userScope, stockScope.sellerOf({orderId, orderItemSeqId}))
     )
         denied("RECORD_UNAVAILABLE", "Order " + orderId + " is not available")
+    const invoice = blank(invoiceId) ? null : one("mantle.account.invoice.Invoice", {invoiceId})
+    const seller = stockScope.sellerOf({orderId, orderItemSeqId, shipmentId})
+    const billing = [invoice?.fromPartyId, invoice?.toPartyId, invoice?.overrideOrgPartyId].filter(Boolean)
+    if (!blank(invoiceId) && !billing.some(partyId => partyId === seller || stockScope.ownerAllowed(userScope, partyId)))
+        denied("RECORD_UNAVAILABLE", "Invoice " + invoiceId + " is not available")
     if (blank(assetId)) return
     if (!stockScope.assetAllowed(userScope, one("mantle.product.asset.Asset", {assetId})))
         denied("RECORD_UNAVAILABLE", "Asset " + assetId + " is not available")

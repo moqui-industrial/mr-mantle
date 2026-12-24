@@ -108,6 +108,28 @@ const byLine = (shipmentId, assetId) => {
 }
 const byScan = (shipmentId, assetId) => as(SHIPMENTS + "pack#ShipmentProductScan", {shipmentId, scanInput: assetId, quantity: 1})
 const byIssue = (shipmentId, assetId) => as(ASSETS + "issue#Asset", {shipmentId, assetId, quantity: 1})
+const otherLine = () => ({
+    shipmentItemSourceId: one("mantle.shipment.ShipmentItemSource", {shipmentId: shipment(org, productId, shop)}).shipmentItemSourceId
+})
+const invoiceOf = fromPartyId => () =>
+    call("create#mantle.account.invoice.Invoice", {
+        ...{invoiceTypeEnumId: "InvoiceSales", statusId: "InvoiceInProcess", currencyUomId: "USD"},
+        ...{fromPartyId, toPartyId: customer, invoiceDate: ec.user.nowTimestamp}
+    })
+// what an issue of our own stock that names more comes to: the quantity issued, or why it was refused
+function issueNaming(statusId, extra) {
+    const assetId = receive(productId, org, shop, 1)
+    const shipmentId = shipment(org, productId, shop)
+    ec.artifactExecution.disableEntityEca()
+    ec.entity.find("mantle.shipment.Shipment").condition({shipmentId}).one().set("statusId", statusId).update()
+    ec.artifactExecution.enableEntityEca()
+    try {
+        as(ASSETS + "issue#Asset", {shipmentId, assetId, quantity: 1, ...extra()})
+        return String(rows("mantle.product.issuance.AssetIssuance", {shipmentId}).length)
+    } catch (error) {
+        return /\b([A-Z]+_[A-Z_]+):/.exec(error.message)?.[1] || error.message
+    }
+}
 const atWarehouse = parameters => (shipmentId, assetId) =>
     as(WAREHOUSE + "pack#ShipmentStock", {operationKey: "pns-" + ++sequence, shipmentId, quantity: 1, ...parameters(assetId)})
 
@@ -209,10 +231,16 @@ feature("a pack issues the asset named for it: our own, our parent company's, an
                 } catch (error) {
                     if (!String(error.message).includes("OTHER_OWNER")) throw error
                 }
-            })
+            }),
+            // a line of the shipment itself, an invoice of its seller, while it is packed
+            named: [
+                ...[() => ({}), otherLine, invoiceOf(sister), invoiceOf(org)].map(extra => issueNaming("ShipInput", extra)),
+                issueNaming("ShipPacked", () => ({}))
+            ]
         }
     },
-    then({own, parents, sisters, scanned, issued, notShared}) {
+    then({own, parents, sisters, scanned, issued, notShared, named}) {
+        named == ["1", "RECORD_UNAVAILABLE", "RECORD_UNAVAILABLE", "1", "STATUS_FLOW"]
         issued[1] == issued[0]
         notShared[1] == ""
         own[1] == own[0]
