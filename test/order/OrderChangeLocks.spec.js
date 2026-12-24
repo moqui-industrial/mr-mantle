@@ -1,8 +1,8 @@
-// A change of an order at the same moment as its invoice or its receipt: the change locks the order as they do
+// A change of an order at the same moment as its invoice, its receipt or another change: the change locks the order as they do
 // (service/mantle/order/OrderLocks.js), so the second waits for the first. OrderLocks has the others.
 // Run: ./moq test mr-mantle --spec OrderChangeLocks
 const lib = ec.resource.script("component://mr-mantle/test/order/ReturnFixtures.js")
-const {S, O, I, sum, queued} = lib
+const {S, O, I, ORDER_ITEM, sum, queued} = lib
 const fx = lib.fixtures("OCLK")
 const {svc, one, rows} = fx
 const HEADER = "mantle.order.OrderHeader"
@@ -15,22 +15,39 @@ spec({
 
 const sold = () => fx.order([[0, 2, 5]], [["ItemShipping", 1, 4]])
 const whole = o => [I + "create#EntireOrderPartInvoice", fx.partOf(o)]
+const changed = (o, more) => [O + "update#OrderItem", {orderId: o.orderId, orderItemSeqId: "01", quantity: 3, unitAmount: 5, ...more}, null]
 const billed = o => sum(fx.totals(o), total => total).toNumber()
 
-feature("a line is changed, or priced again, while its order is invoiced: the invoice has the change", {
+feature("a line is changed while its order is invoiced: the invoice has the change", {
     when() {
-        const line = (o, more) => ({orderId: o.orderId, orderItemSeqId: "01", ...more})
-        const changed = o => [O + "update#OrderItem", line(o, {quantity: 3, unitAmount: 5, expectedOrderRevision: one(HEADER, {orderId: o.orderId}).orderRevision ?? 1}), null]
-        const plain = o => [O + "update#OrderItem", line(o, {quantity: 3, unitAmount: 5}), null]
+        const run = more => {
+            const o = sold()
+            return [queued([HEADER, {orderId: o.orderId}], [changed(o, more(o)), whole(o)]), billed(o)]
+        }
+        return {
+            revised: run(o => ({expectedOrderRevision: one(HEADER, {orderId: o.orderId}).orderRevision ?? 1})),
+            plain: run(() => ({}))
+        }
+    },
+    then({revised, plain}) {
+        revised == [["", ""], 19]
+        plain == [["", ""], 19]
+    }
+})
+feature("a line is added or taken off while another line of the order is changed: both are done and in its total", {
+    when() {
         const run = call => {
             const o = sold()
-            return [queued([HEADER, {orderId: o.orderId}], [call(o), whole(o)]), billed(o)]
+            return [queued([HEADER, {orderId: o.orderId}], [call(o), changed(o)]), lib.num(one(HEADER, {orderId: o.orderId}).grandTotal)]
         }
-        return {changed: run(changed), plain: run(plain)}
+        return {
+            added: run(o => ["create#" + ORDER_ITEM, {...fx.partOf(o), itemTypeEnumId: "ItemMiscCharge", quantity: 1, unitAmount: 6}, null]),
+            removed: run(o => [O + "delete#OrderItem", {orderId: o.orderId, orderItemSeqId: "02"}, null])
+        }
     },
-    then({changed, plain}) {
-        changed == [["", ""], 19]
-        plain == [["", ""], 19]
+    then({added, removed}) {
+        added == [["", ""], 25]
+        removed == [["", ""], 15]
     }
 })
 feature("a purchase is cancelled while it is received: the first is done and the second refused in plain words", {

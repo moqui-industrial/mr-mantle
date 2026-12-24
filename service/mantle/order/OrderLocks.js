@@ -47,6 +47,11 @@ function order(orderId) {
     locked(find(LINE, {orderId}).orderBy("orderItemSeqId"))
     return header || null
 }
+// An order whose totals follow a line added or a change of a line or a part: its parts, then its header, which it answers.
+function totals(orderId) {
+    locked(find(PART, {orderId}).orderBy("orderPartSeqId"))
+    return locked(find(ORDER, {orderId}))[0] || null
+}
 // A shipment to be packed, shipped, received or billed, which it answers, with the parts, headers and lines of the orders on it and the
 // returns it brings or sends back.
 function shipment(shipmentId) {
@@ -121,4 +126,4 @@ function payment(paymentId, statusId) {
     const found = ec.entity.find("mantle.account.payment.Payment").condition({paymentId}).useCache(false).disableAuthz().one()
     if (found && found.statusId !== statusId) organizations([found.fromPartyId, found.toPartyId])
 }
-;({order, shipment, sources, returns, returnedLines, wholeReturn, invoice, organizations, payment})
+;({order, totals, shipment, sources, returns, returnedLines, wholeReturn, invoice, organizations, payment})

@@ -739,6 +739,8 @@ General Order Placement and eCommerce Usage
             <if condition="quoteRefusal"><return error="true" message="${quoteRefusal}"/></if>
             <!-- a person's change of an approved order's lines waits for its revision (ApprovedOrders.js) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/order/ApprovedOrders.js').requireLineChange(orderId, orderItemSeqId)</script>
+            <!-- the order locked before its line (OrderLocks.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderLocks.js').order(orderId)</script>
             <entity-find-one entity-name="mantle.order.OrderItem" value-field="orderItem"/>
             <if condition="orderItem == null"><return message="Order ${orderId} item ${orderItemSeqId} not found"/></if>
 
@@ -3646,7 +3648,8 @@ General Order Placement and eCommerce Usage
                     orderPartSeqId != originalValue.orderPartSeqId
             ]]></script>
             <if condition="itemChanged"><then>
-                <entity-find-one entity-name="mantle.order.OrderHeader" value-field="orderHeader" for-update="true"/>
+                <!-- its parts before it (OrderLocks.js) -->
+                <set field="orderHeader" from="ec.resource.script('component://mr-mantle/service/mantle/order/OrderLocks.js').totals(orderId)"/>
                 <service-call name="mantle.order.OrderServices.update#OrderPartTotal" in-map="context"/>
                 <if condition="hasOriginal &amp;&amp; orderPartSeqId != originalValue.orderPartSeqId">
                     <service-call name="mantle.order.OrderServices.update#OrderPartTotal"
@@ -3758,7 +3761,9 @@ General Order Placement and eCommerce Usage
             <set field="sharedFlagKey" from="'OrderMajorChange' + orderId + orderPartSeqId"/>
             <if condition="ec.context.sharedMap[sharedFlagKey]"><return/></if>
 
-            <if condition="orderHeader == null"><entity-find-one entity-name="mantle.order.OrderHeader" value-field="orderHeader" for-update="true"/></if>
+            <!-- its parts before it (OrderLocks.js) -->
+            <set field="lockedHeader" from="ec.resource.script('component://mr-mantle/service/mantle/order/OrderLocks.js').totals(orderId)"/>
+            <if condition="orderHeader == null"><set field="orderHeader" from="lockedHeader"/></if>
             <!-- X1 (impl-sales P7; design-sales §5): an order without a store runs the tax step alone, through its seller's tax
                 gateway (calculate#OrderSalesTax), when a seller of it names one; promotions and carrier estimates stay store-only,
                 and freight on a storeless order is a charge line. A storeless order of sellers without a gateway is untouched. -->
