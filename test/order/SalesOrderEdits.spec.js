@@ -455,12 +455,36 @@ feature("of two people who ship or invoice a part at the same moment one does, a
         const calls = service => ["1", "2"].map(tried => ({username, service, parameters: {orderId, orderPartSeqId: "01", operationKey: service.slice(-9) + tried}}))
         const ship = "mantle.shipment.WarehouseTaskServices.create#OutgoingShipment"
         const invoice = "mantle.account.InvoiceServices.create#InvoiceFromSource"
-        const early = calls(ship).concat(calls(invoice)).map(({service, parameters}) => code(run(username, service, parameters)))
+        const tried = () =>
+            calls(ship)
+                .concat(calls(invoice))
+                .map(({service, parameters}) => code(run(username, service, parameters)))
+        const early = tried()
+        // an order in processing is not approved either
+        call(O + "update#OrderStatus", {orderId, statusId: "OrderProcessing"})
+        const processing = tried()
         call(O + "approve#Order", {orderId})
         const canOf = () => run(username, "mantle.order.OrderRecordServices.get#OrderRecord", {orderId}).parts[0].can
         const before = canOf()
+        // of an order of two parts the one approved before the other is shipped and invoiced, the other is not
+        const parted = salesOrder([[productA, 1, 5]], {part2: [[productB, 1, 6]]})
+        call(O + "approve#Order", {orderId: parted, orderPartSeqId: "02"})
+        const ofPart = (service, orderPartSeqId) =>
+            code(
+                run(username, service, {orderId: parted, orderPartSeqId, operationKey: service.slice(-9) + "p" + orderPartSeqId})
+            )
+        const byPart = {
+            header: orderOf(parted).statusId,
+            can: run(username, "mantle.order.OrderRecordServices.get#OrderRecord", {orderId: parted}).parts.map(
+                row => row.can.createInvoice.allowed
+            ),
+            invoice: [ofPart(invoice, "01"), ofPart(invoice, "02")],
+            ship: [ofPart(ship, "01"), ofPart(ship, "02")]
+        }
         return {
             early,
+            processing,
+            byPart,
             before,
             shipped: race(orderId, calls(ship)),
             invoiced: race(orderId, calls(invoice)),
@@ -471,6 +495,14 @@ feature("of two people who ship or invoice a part at the same moment one does, a
     },
     then(r) {
         r.early == ["NOT_APPROVED", "NOT_APPROVED", "ORDER_STATE_INVALID", "ORDER_STATE_INVALID"]
+        r.processing == r.early
+        r.byPart ==
+            {
+                header: "OrderPlaced",
+                can: [false, true],
+                invoice: ["ORDER_STATE_INVALID", ""],
+                ship: ["NOT_APPROVED", ""]
+            }
         r.before.createShipment.allowed && r.before.createInvoice.allowed
         r.shipped[0] === ""
         r.shipped[1].includes("NOTHING_TO_SHIP: ")
