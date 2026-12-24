@@ -1415,6 +1415,16 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- a person's call: the return's side, its customer's own while open, or a receiver (ReturnHeaders.js requirePersonWrite) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js').requirePersonWriteOf(returnId, {customerOwn: true})</script>
             <script>ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js').requirePersonQuantity(returnQuantity)</script>
+            <!-- a quantity is checked against the order line's other returns: the line is locked as add#OrderItemToReturn locks it,
+                so two returns changed at once cannot together exceed what is returnable; before the item, as there and in
+                ReturnPolicies.js, so neither waits for the other -->
+            <if condition="returnQuantity != null">
+                <entity-find-one entity-name="mantle.order.return.ReturnItem" value-field="itemOfLine"/>
+                <if condition="itemOfLine?.orderId &amp;&amp; itemOfLine.orderItemSeqId">
+                    <entity-find-one entity-name="mantle.order.OrderItem" value-field="lockedOrderItem" for-update="true">
+                        <field-map field-name="orderId" from="itemOfLine.orderId"/>
+                        <field-map field-name="orderItemSeqId" from="itemOfLine.orderItemSeqId"/></entity-find-one></if>
+            </if>
             <entity-find-one entity-name="mantle.order.return.ReturnItem" value-field="returnItem" for-update="true"/>
             <if condition="returnItem == null"><return error="true" message="Return item ${returnId}:${returnItemSeqId} not found"/></if>
             <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').asRead('mantle.order.return.ReturnItem',
