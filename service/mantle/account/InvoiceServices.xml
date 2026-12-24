@@ -1278,9 +1278,10 @@ along with this software (see the LICENSE.md file). If not, see
                 </if>
             </iterate>
 
-            <!-- update Invoice status to statusId passed in -->
-            <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('requestedState',
-                {invoiceId, statusId})</script>
+            <!-- update Invoice status to statusId passed in; the payments are applied below -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/GroupPayment.js').issue(invoiceId, () =&gt;
+                ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('requestedState',
+                    {invoiceId, statusId}))</script>
 
             <!-- try to apply order payments to new invoices -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/account/GroupPayment.js')
@@ -1789,8 +1790,9 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- set invoice status -->
             <iterate list="Object.values(invoiceIdByOrderPartIdMap)" entry="invoiceId">
-                <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('requestedState',
-                    {invoiceId, statusId})</script>
+                <script>ec.resource.script('component://mr-mantle/service/mantle/account/GroupPayment.js').issue(invoiceId, () =&gt;
+                    ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('requestedState',
+                        {invoiceId, statusId}))</script>
             </iterate>
 
             <!-- apply order payments to new invoices -->
@@ -1803,9 +1805,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="invoice">
                         <field-map field-name="invoiceId"/></entity-find-one>
                     <if condition="invoice.statusId == 'InvoiceInProcess'">
-                        <service-call name="update#mantle.account.invoice.Invoice"
-                                in-map="{invoiceId:invoiceId, statusId:'InvoiceFinalized',
-                                    statusId_changeReason:ec.resource.script('component://mr-mantle/service/mantle/party/OtherCompany.js').reason()}"/>
+                        <script>ec.resource.script('component://mr-mantle/service/mantle/account/GroupPayment.js').finalize(invoiceId)</script>
                     </if>
                     <script>ec.resource.script('component://mr-mantle/service/mantle/account/GroupPayment.js')
                         .applyShipment({shipmentId, orderId, orderPartSeqId, invoiceId})</script>
@@ -4313,7 +4313,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="lastUpdatedStamp" type="Timestamp"/>
             <parameter name="sourceVersion"/>
             <parameter name="totals" type="Map"/>
-            <parameter name="capabilities" type="Map"/>
+            <parameter name="capabilities" type="Map"><description>With issueChargeText, what issuing a draft of a sales order charges
+                and to which card, for its confirmation</description></parameter>
         </out-parameters>
         <actions>
             <set field="workflow" value="component://mr-mantle/service/mantle/account/InvoiceWorkflow.js"/>
@@ -5482,9 +5483,7 @@ along with this software (see the LICENSE.md file). If not, see
                             accountingDate:shipDay}"/>
                 <service-call name="mantle.account.InvoiceServices.checkSet#InvoiceDueDate" disable-authz="true"
                         in-map="{invoiceId:invoiceId, overrideExisting:true}"/>
-                <service-call name="update#mantle.account.invoice.Invoice"
-                        in-map="{invoiceId:invoiceId, statusId:'InvoiceFinalized',
-                            statusId_changeReason:ec.resource.script('component://mr-mantle/service/mantle/party/OtherCompany.js').reason()}"/>
+                <script>ec.resource.script('component://mr-mantle/service/mantle/account/GroupPayment.js').finalize(invoiceId)</script>
                 <iterate list="Array.from(orderPartsByInvoice[invoiceId])" entry="orderPartKey">
                     <script>ec.resource.script('component://mr-mantle/service/mantle/account/GroupPayment.js')
                         .applyShipment({shipmentId, orderId:orderPartKey.split(':')[0],

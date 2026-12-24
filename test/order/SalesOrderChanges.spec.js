@@ -285,6 +285,11 @@ feature("a price change and a quantity increase with a new line are applied by t
         const again = salesApply(price, {operationKey: priceKey})
         // the confirmation (P20): the change operator gets as far as the recipient check, another organization's operator and the
         // approver no further than the permission and the record
+        call("mantle.party.ContactServices.store#PartyContactInfo", {
+            partyId: one("mantle.order.OrderPart", {orderId, orderPartSeqId: "01"}).customerPartyId,
+            emailAddress: "buyer@soc.test",
+            emailContactMechPurposeId: "EmailPrimary"
+        })
         const confirm = username =>
             run(username, S + "send#OrderChangeConfirmation", {
                 requestId: price.requestId,
@@ -292,6 +297,16 @@ feature("a price change and a quantity increase with a new line are applied by t
                 operationKey: key()
             })
         const confirms = {own: confirm(state.salesChange), other: confirm(state.otherChange), approver: confirm(state.sales)}
+        // the change's own read names the customer's addresses to who may send, and to no one else who reads it
+        const addresses = username => {
+            const {change} = run(username, S + "get#OrderChange", {requestId: price.requestId})
+            return change ? [change.actions.confirm.allowed, change.confirmRecipients.length > 0].join(" ") : "none"
+        }
+        const mayConfirm = {
+            own: addresses(state.salesChange),
+            approver: addresses(state.sales),
+            other: addresses(state.otherChange)
+        }
         const priced = {
             item: itemOf(orderId, "01"),
             request: one("mantle.order.RequestAndOrderChange", {requestId: price.requestId}),
@@ -322,6 +337,7 @@ feature("a price change and a quantity increase with a new line are applied by t
             desk,
             other,
             confirms,
+            mayConfirm,
             revisionBefore,
             applied,
             again,
@@ -358,6 +374,7 @@ feature("a price change and a quantity increase with a new line are applied by t
         code(r.confirms.own) === "RECIPIENT_UNCHECKED"
         code(r.confirms.other) === "RECORD_UNAVAILABLE"
         code(r.confirms.approver) === "PERMISSION_DENIED"
+        r.mayConfirm.own == "true true" && r.mayConfirm.approver == "false false" && r.mayConfirm.other == "none"
         r.priced.revision > r.revisionBefore
         code(r.tooLow) === "QUANTITY_INVALID"
         r.more.saved.error === ""

@@ -321,11 +321,15 @@ function lineRow(facts, line, names, audience, children, rights) {
                 description: child.itemDescription || enumText(child.itemTypeEnumId),
                 totalText: amount(orderFacts.lineTotal(child, currencyUomId))
             })),
+        // no change is proposed of a line worked out from the others
+        workedOut: !!refusals.workedOut(facts, part, item),
         can: {
             edit: partCan(refusals.line(facts, part, line)),
             // its description and required-by date alone
             details: partCan(refusals.lineDetails(facts, part, line)),
             delete: partCan(refusals.deleteLine(facts, part, line)),
+            // to another part or address (move#SalesOrderLines)
+            move: can(rights.editor, rights.moveRefused || refusals.moveLine(facts, part, line)),
             close: can(rights.editor && !rights.draft && !!item.productId, partRefused || refusals.closeLine(line))
         }
     })
@@ -357,7 +361,8 @@ function partRow(facts, part, names, audience, children, order) {
     const {editor, so, salesRead} = order
     const items = facts.items.filter(item => item.orderPartSeqId === part.orderPartSeqId)
     const target = so ? Object.assign({}, so, {part}) : null
-    const rights = Object.assign({part, partRefused: refusals.lines(facts, part)}, order)
+    const moveRefused = refusals.movePart(facts, part)
+    const rights = Object.assign({part, moveRefused, partRefused: refusals.lines(facts, part)}, order)
     const partRefused = refusals.part(facts, part)
     const shipTo = orderFacts.shipToOf(part)
     const lines = items
@@ -414,6 +419,8 @@ function partRow(facts, part, names, audience, children, order) {
                 edit: can(editor, partRefused),
                 // address, method and carrier
                 delivery: can(editor, refusals.delivery(facts, part)),
+                // lines of it to another part or address, and those of another part to it
+                moveLines: can(editor, moveRefused),
                 terms: can(editor, rights.partRefused),
                 addPayment: can(editor, partRefused || refusals.addPayment(facts)),
                 checkAddress: can(!!target && salesOrders.addressCheckable(target)),
@@ -614,7 +621,7 @@ function historyTexts({changedMs, fieldName, oldText, newText}, currencyUomId) {
 
 // ===== alerts =====
 // What the page says above everything: {key, level (warning or info), text, action (a can key) and the record it is about}.
-function alertsOf(facts, record, audience) {
+function alertsOf(facts, record, audience, invoices) {
     const {order} = facts
     const {currencyUomId} = order
     const found = []
@@ -701,6 +708,19 @@ function alertsOf(facts, record, audience) {
             )
         return found
     }
+    // authorized for a part that is cancelled: no invoice charges it (OrderSettlement.js)
+    const cancelledParts = facts.parts.filter(part => part.statusId === "OrderCancelled").map(part => part.orderPartSeqId)
+    const unused = facts.payments
+        .filter(row => row.statusId === "PmntAuthorized" && cancelledParts.includes(row.orderPartSeqId))
+        .reduce((total, row) => total.add(row.amount ?? 0), toDecimal(0))
+    if (unused.compare(0) > 0)
+        add(
+            "paymentOfCancelledPart",
+            "warning",
+            [L("A payment is authorized for a cancelled part and is not charged; Accounting releases it"), amount(unused)]
+                .filter(Boolean)
+                .join(": ")
+        )
     for (const payment of record.payments.filter(row => !row.outcomeUnknown && !row.gatewayHeld)) {
         const extra = {action: payment.can.authorize.allowed ? "authorize" : null, paymentId: payment.paymentId}
         if (payment.statusId === "PmntDeclined" || payment.authorizationResult === "refused")
@@ -754,6 +774,46 @@ function alertsOf(facts, record, audience) {
             differenceText
         })
     }
+    // money taken that no invoice has, while one is unpaid or once nothing more is billed
+    const unposted = ec.resource
+        .script("component://mr-mantle/service/mantle/account/OrderSettlement.js")
+        .unposted(
+            facts.payments.filter(row => ["PmntDelivered", "PmntConfirmed"].includes(row.statusId)).map(row => row.paymentId)
+        )
+    const {unapplied: waiting} = orderFacts.openMoney(
+        invoices,
+        facts.payments.filter(row => unposted.has(row.paymentId))
+    )
+    if (waiting.compare(0) > 0)
+        add(
+            "paymentUnposted",
+            "warning",
+            [
+                L(
+                    "The posting of money taken is in the error journal, so it pays no invoice yet, and what it covers is charged to no other payment; Accounting posts it"
+                ),
+                amount(waiting)
+            ]
+                .filter(Boolean)
+                .join(": ")
+        )
+    const {unpaid, unapplied} = orderFacts.openMoney(
+        invoices,
+        facts.payments.filter(row => !unposted.has(row.paymentId))
+    )
+    if (unapplied.compare(0) > 0 && (unpaid.compare(0) > 0 || order.statusId === "OrderCompleted"))
+        add(
+            "paymentUnapplied",
+            unpaid.compare(0) > 0 ? "warning" : "info",
+            [
+                unpaid.compare(0) > 0
+                    ? L("Money taken is applied to no invoice while one is unpaid; Accounting applies it")
+                    : L("Money taken is left over; Accounting applies or refunds it"),
+                amount(unapplied)
+            ]
+                .filter(Boolean)
+                .join(": ")
+        )
     return found
 }
 
@@ -840,7 +900,10 @@ function record(orderId, audienceOf, {orderItemSeqId = null, approvalWarnings = 
     )
     const reservations = groupBy(facts.reservations, "orderItemSeqId")
     const context = {editor, so, draft, held, reservations, partyNames, salesRead: !!audience.sales}
-    const partRows = parts.map(part => partRow(facts, part, names, audience, children, context))
+    const allRows = parts.map(part => partRow(facts, part, names, audience, children, context))
+    // a part whose lines all moved to another is no part of the order any more
+    const liveRows = allRows.filter(row => row.statusId !== "OrderCancelled" || row.lines.length)
+    const partRows = liveRows.length ? liveRows : allRows
     const proposals = changes().proposals(orderId)
     const proposeChange = can(proposals.kinds.length > 0, because(proposals.reason), {kinds: proposals.kinds})
     const shown = {
@@ -864,7 +927,10 @@ function record(orderId, audienceOf, {orderItemSeqId = null, approvalWarnings = 
     const urlOf = audience.urlOf || (() => null)
     const waiting = ["OrderPlaced", "OrderHold"].includes(order.statusId)
     const approval = waiting && audience.sales ? approvals().orderApprovalOf(salesScope, order, so.part) : null
-    const requirements = Array.from(approval?.requirements || [])
+    // the rules without their figures for who does not see the order's amounts
+    const requirements = Array.from(approval?.requirements || []).map(row =>
+        audience.amounts ? row : Object.assign({}, row, {ruleText: row.plainRuleText, inputs: [], inputsText: ""})
+    )
     const gated = waiting && salesOrders.gatedParts(parts).length > 0
     const returnIds = unique(facts.returnItems.map(row => row.returnId))
     const returns = audience.returns(rowsIn("mantle.order.return.ReturnHeader", "returnId", returnIds)).map(row => ({
@@ -1052,7 +1118,7 @@ function record(orderId, audienceOf, {orderItemSeqId = null, approvalWarnings = 
             newCase: can(audience.newCase)
         }
     })
-    out.alerts = alertsOf(facts, out, audience)
+    out.alerts = alertsOf(facts, out, audience, invoices)
     out.alerts.unshift(...delays().alertsOf(facts, out, names.products))
     for (const line of partRows.flatMap(part => part.lines).filter(row => row.unsoldText))
         out.alerts.push({

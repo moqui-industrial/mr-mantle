@@ -1297,8 +1297,10 @@ function personAuthorize(payment) {
     return ec.resource.script("component://mr-mantle/service/mantle/party/Identity.js").scope().all === true
 }
 // The check of capture# and release#SinglePayment and get#SinglePaymentGatewayDetails for a person's call, of the payment found as
-// the user: as authorize#'s, PAYMENT_EDIT, or for an order's payment who may edit the order.
+// the user: as authorize#'s, PAYMENT_EDIT, or for an order's payment who may edit the order. The payments an invoice takes as a person
+// issues it (GroupPayment.js invoiceChanged) are asked by its issue.
 function personGateway(payment) {
+    if (ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceSettlement.js").isIssuing()) return
     if (ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js").personCall()) requirePersonEdit(payment)
 }
 // A refund a person makes by hand, recorded (create#RefundPayment) or through the gateway (refund#SinglePayment), of the payment it

@@ -29,7 +29,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>File or change a proposed change of a sales order (ChangeProposal): its kind, reason, the order revision
             it is made against (the current one when empty; another is refused, STALE_ORDER naming it), the customer's
             consent, the commercial kinds' address, ship method or carrier, the case it came from, and its lines, each naming
-            an order line (orderItemSeqId) with its action (OclCancel, OclSubstitute, OclPrice, OclQuantity, OclShipDate), the
+            an order line (orderItemSeqId) with its action (OclCancel, OclSubstitute, OclPrice, OclQuantity, OclShipDate; OclCharge names none), the
             product, quantity and unit, the ship date (requiredByDate) and the proposed unit price. A cancel line cancels at
             most the line's open remainder, never what shipped (ALREADY_SHIPPED); a substitute line names a short pick of the
             line (pickExceptionId) and a product that is a current PatEquivalent or PatReplacement of the line's product and
@@ -39,11 +39,17 @@ along with this software (see the LICENSE.md file). If not, see
             remainder) or, with no order line, the product of a new line (PRODUCT_REQUIRED), a ship-date line its date
             (DATE_REQUIRED); an address, ship method or carrier change names its part (orderPartSeqId, the order's only part when
             empty; PART_REQUIRED) and a postal address of the customer (ADDRESS_REQUIRED, ADDRESS_INVALID), a ship method
-            (METHOD_INVALID) or a carrier (CARRIER_INVALID); its conflicts with the order (a pick, a shipment, an invoice) are
+            (METHOD_INVALID) or a carrier (CARRIER_INVALID); a charge its part, its type (itemTypeEnumId: ItemShipping, ItemFee or
+            ItemMiscCharge; ITEM_TYPE_INVALID), an amount above zero (proposedUnitAmount; AMOUNT_INVALID) and what it is for
+            (itemDescription; DESCRIPTION_REQUIRED), and a store's order no shipping charge that the store works out
+            (SHIPPING_CALCULATED); of a line that is not a product no higher quantity (LINE_NOT_PRODUCT), and a discount's new
+            amount not above zero; its conflicts with the order (a pick, a shipment, an invoice) are
             preview#OrderChange's. Saving an existing proposal (requestId) replaces its lines and moves its
             revision, so earlier decisions no longer count; an applied, withdrawn or rejected one is refused (CHANGE_CLOSED).
             The proposal goes to its approvers (OrderChangeApproval): ORDER_CHANGE_APPROVE holders for cancel and substitute,
-            SALES_APPROVE holders for the commercial kinds. Requires ORDER_CHANGE_REQUEST and an order of the user's
+            SALES_APPROVE holders for the commercial kinds. One of an approved order that meets the seller's rules for sales orders
+            (kind SapOrder: discount, price floor, amount, free line), judged by what it alters, goes to who decides those
+            rules on an order instead; a cancel meets only an amount rule, and only when the order's total rose by it. Requires ORDER_CHANGE_REQUEST and an order of the user's
             organizations, or for a commercial kind (impl-sales P14) SALES_ORDER_CHANGE or the order's editor in Sales or at
             the order desk (SALES_ORDER_EDIT on an order they may change); without them a customer contact (the customer's own party, or a current contact or employee of it)
             may file a cancel of their own order, which under the organization's ServicePolicy.customerImmediateCancel (off by
@@ -51,8 +57,8 @@ along with this software (see the LICENSE.md file). If not, see
             shipped or invoiced and the order is not approved (immediate); otherwise it waits for an agent ("Cancellation
             requested"). Refuses a missing or another organization's order alike (RECORD_UNAVAILABLE), an order that is not
             open, placed, approved or held (ORDER_STATE), an unknown kind or action (KIND_INVALID, ACTION_INVALID), a line of
-            another order (LINE_UNAVAILABLE), no lines for a line kind (LINES_REQUIRED) and a quantity not above zero
-            (QUANTITY_INVALID). The same operation key answers the first result.</description>
+            another order (LINE_UNAVAILABLE), no lines for a line kind (LINES_REQUIRED), a line given twice (LINE_REPEATED), a line the order works out itself
+            (PROMOTION_LINE, TAX_CALCULATED, SHIPPING_CALCULATED) and a quantity not above zero (QUANTITY_INVALID). The same operation key answers the first result.</description>
         <in-parameters>
             <parameter name="requestId"/>
             <parameter name="orderId"/>
@@ -64,11 +70,12 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="addressContactMechId"/>
             <parameter name="shipmentMethodEnumId"/>
             <parameter name="carrierPartyId"/>
-            <parameter name="orderPartSeqId"><description>An address, ship method or carrier change: the part it changes
+            <parameter name="orderPartSeqId"><description>An address, ship method, carrier or charge: the part it changes
                 (impl-sales P14)</description></parameter>
             <parameter name="caseRequestId"/>
             <parameter name="lines" type="List"><description>Each a map: orderItemSeqId, changeActionEnumId, productId,
-                quantity, quantityUomId, requiredByDate, proposedUnitAmount, pickExceptionId</description></parameter>
+                quantity, quantityUomId, requiredByDate, proposedUnitAmount, itemTypeEnumId, itemDescription,
+                pickExceptionId</description></parameter>
             <parameter name="operationKey"/>
         </in-parameters>
         <out-parameters>
@@ -88,8 +95,10 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="get" noun="OrderChangeOptions" allow-remote="false" read-only="true">
         <description>What a user who may propose a change of an order chooses from (PERMISSION_DENIED for another, RECORD_UNAVAILABLE for
             an order of another organization or a missing one): the kinds, each {value, label, oneStep} with whether it is applied at
-            once, the reason why the order takes no change, and for its part (the first unless named) the customer's current
-            addresses, the shipment methods and the carriers, each {value, label}.</description>
+            once, the reason why the order takes no change, the rules of the seller's orders that a change of an approved one may
+            meet (approvalRules, each {ruleText, approverText}: one it meets is decided by its approver), and for its part (the first unless named) the customer's current
+            addresses, the shipment methods, the carriers and what may be charged (no shipping where the store works it out), each
+            {value, label}.</description>
         <in-parameters>
             <parameter name="orderId" required="true"/>
             <parameter name="orderPartSeqId"/>
@@ -97,10 +106,12 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters>
             <parameter name="kinds" type="List"/>
             <parameter name="reason"/>
+            <parameter name="approvalRules" type="List"/>
             <parameter name="orderPartSeqId"/>
             <parameter name="addressOptions" type="List"/>
             <parameter name="methodOptions" type="List"/>
             <parameter name="carrierOptions" type="List"/>
+            <parameter name="chargeOptions" type="List"/>
         </out-parameters>
         <actions>
             <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/order/OrderChanges.js').execute('changeOptions', context)"/>
@@ -114,10 +125,11 @@ along with this software (see the LICENSE.md file). If not, see
             steps need: the organization's ServicePolicy.orderChangeSelfApproval, the kind's approval permission
             (ORDER_CHANGE_APPROVE, SALES_APPROVE for a commercial kind), its apply permission (ORDER_CHANGE_APPLY,
             SALES_ORDER_CHANGE for a commercial kind) and ORDER_CHANGE_HOLD_RELEASE, and the order's revision as read (REVISION_REQUIRED, STALE_ORDER). A
-            proposal that may not be approved or applied by the user, or that conflicts with the order as it is (picked,
+            proposal that may not be approved or applied by the user, that meets a rule of the seller's sales orders, or that conflicts with the order as it is (picked,
             shipped, billed), is filed and waits for its approvers (outcome waiting, with the reason and the conflicts). One the
             order moves away from while it is applied (STOCK_CHANGED, REVISION_CHANGED) is refused whole, its filing too: propose it
-            again.</description>
+            again. So is one whose total, with its shipping and tax worked out, meets an approval rule, and it is then filed with
+            that total and waits for the rule. What is applied at once has a transaction of its own.</description>
         <in-parameters>
             <parameter name="orderId" required="true"/>
             <parameter name="orderChangeKindEnumId" required="true"/>
@@ -169,11 +181,13 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="get" noun="OrderChange" allow-remote="false">
         <description>One proposal for OrderChangeDetail: the request (kind, state, reason, consent, the case, who asked and
             when), its revision and the order's, its lines with their order lines, its decisions (current or not, expiry), the
-            applied change's stored PDF, and what the user may do (save, decide, apply, withdraw), each false with the reason
-            when not. Prices and amounts only for a price or finance reader (PRICE_VIEW, ACCOUNTING_VIEW, RECEIVABLE_VIEW,
+            applied change's stored PDF, the seller's rules it meets (rules, each {ruleText, inputsText, approverText, state,
+            stateText, decidedByName}), and what the user may do (save, decide, apply, withdraw, confirm), each false with the
+            reason when not, with the addresses and accounts for a confirmation to who may send it. Prices and amounts only for
+            a price or finance reader (PRICE_VIEW, ACCOUNTING_VIEW, RECEIVABLE_VIEW,
             ORDER_APPROVE, and for a commercial kind SALES_APPROVE or SALES_ORDER_CHANGE, or a Sales reader who sees the order),
             else withheld. Requires ORDER_CHANGE_REQUEST, ORDER_CHANGE_APPROVE, ORDER_CHANGE_APPLY, SALES_APPROVE or
-            SALES_ORDER_CHANGE (PERMISSION_DENIED), the filer, or a Sales reader who sees the order in Sales
+            SALES_ORDER_CHANGE (PERMISSION_DENIED), the filer, who decides or decided it by the seller's rules, or a Sales reader who sees the order in Sales
             (impl-sales P14: its owner, its team, an approver or change operator of its organization); refuses a missing proposal, another type and
             another organization's alike (RECORD_UNAVAILABLE).</description>
         <in-parameters><parameter name="requestId" required="true"/></in-parameters>
@@ -197,7 +211,7 @@ along with this software (see the LICENSE.md file). If not, see
             PRODUCT_NOT_USABLE and PRICE_UNAVAILABLE for a new line) and its effects: the order's total before and after, the
             tax (an estimate at the order's rate; the gateway recalculates it at apply), the freight and the credit (the
             customer's credit now, for CUSTOMER_CREDIT_VIEW, ACCOUNTING_VIEW or an approver; Accounting's check again at apply on
-            a higher total). Prices as get#OrderChange. Requires the
+            a higher total). The seller's rules it meets (rules), as get#OrderChange. Prices as get#OrderChange. Requires the
             read permissions of get#OrderChange.</description>
         <in-parameters><parameter name="requestId" required="true"/></in-parameters>
         <out-parameters><parameter name="preview" type="Map"/></out-parameters>
@@ -212,7 +226,10 @@ along with this software (see the LICENSE.md file). If not, see
             approval, its expiry (ServicePolicy orderChangeApprovalDays, else 7 days), the order's revision and the policy row in
             OrderChangeApprovalFact; the approvers' notices read. A refusal also closes the proposal (Cancelled, RrRejected); an
             approval already approved at the revision answers it (complete). Requires ORDER_CHANGE_APPROVE for cancel and
-            substitute, SALES_APPROVE for the commercial kinds (PERMISSION_DENIED); refuses the revision missing
+            substitute, SALES_APPROVE for the commercial kinds (PERMISSION_DENIED). A change of an approved order that meets rules
+            of the seller's sales orders is decided by who decides them on an order (SalesApprovalServices: SALES_ORDER_APPROVE or
+            ORDER_APPROVE, in the rule's group, APPROVER_INVALID), each rule by one, never by who wrote the change; its
+            approval is of the order's total as the change makes it, and is asked for again when that moves. Refuses the revision missing
             (REVISION_REQUIRED) or not the current one, naming it (STALE_REVISION), an order that changed since the proposal
             (STALE_ORDER), the person who filed or re-saved it unless the policy's orderChangeSelfApproval is Y (SELF_APPROVAL),
             one who is not on the organization's staff with the permission (NOT_APPROVER), a refusal of an approved proposal
@@ -244,9 +261,10 @@ along with this software (see the LICENSE.md file). If not, see
         <description>The hook of the order change's kind of approval (ApprovalKind OakOrderChange; OrderChanges.js answerKind),
             which the approval engine calls with authorization disabled: the proposal's revision (the time of the last change
             to its key fields), its notice's words (OrderChangeApproval: the proposal, its order and revision, kind, customer,
-            organization and filer, never an amount), self-approval where ServicePolicy.orderChangeSelfApproval is Y, and the
+            organization and filer, never an amount), self-approval where ServicePolicy.orderChangeSelfApproval is Y, the
             default step's candidates: the holders of ORDER_CHANGE_APPROVE (cancel, substitute) or SALES_APPROVE (the commercial
-            kinds) on the organization's staff.</description>
+            kinds) on the organization's staff, and in place of that step one for each rule of the seller's sales orders (kind
+            SapOrder) the change meets, decided as on an order (SalesApprovals.js).</description>
         <implements service="mantle.approval.ApprovalServices.define#Kind"/>
         <actions>
             <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/order/OrderChanges.js').execute('answerKind', context))</script>
@@ -306,7 +324,10 @@ along with this software (see the LICENSE.md file). If not, see
             cancelled), APPROVAL_EXPIRED (ApprovalExpired), FORBIDDEN
             (Forbidden: a commercial kind, applied by the order's owner) and CLOSED_PERIOD (ClosedPeriod: the organization's
             fiscal period of today is closed); also STALE_REVISION (the proposal changed since its approval, naming the
-            current revision), NOT_APPROVED, CHANGE_CLOSED and PREVIEW_REQUIRED. Requires ORDER_CHANGE_APPLY
+            current revision), NOT_APPROVED (also of a change whose total, with its shipping and tax worked out, meets a rule of the
+            seller it is not approved for: it then waits for that rule with that total, at a new revision; shipping and tax that come to at most
+            1 % or 1.00 more than the first such total approved are approved with it), NOT_SAVED (the proposal was written by the
+            caller's own transaction, which this one does not see), CHANGE_CLOSED and PREVIEW_REQUIRED. Requires ORDER_CHANGE_APPLY
             (PERMISSION_DENIED) and an order of the user's organizations; it never calls release#ShipmentDraftInvoice or
             refund#OrderPayment. A commercial kind (impl-sales P14, SalesOrderChanges.js) is applied by the order's owner,
             SALES_ORDER_CHANGE in the seller's sales scope (FORBIDDEN without it, as before), with the same checks under the
@@ -318,7 +339,7 @@ along with this software (see the LICENSE.md file). If not, see
             update#OrderPart; the part retaxed by handle#OrderMajorChange (X1 for a storeless order); a higher total through
             Accounting's evaluate#OrderCredit, which may leave a Credit hold; only its own Change hold released; the
             approvals of the order's other open proposals ended; the proposal Completed and the changed document's PDF stored.
-            The same operation key answers the first result.</description>
+            It runs in a transaction of its own. The same operation key answers the first result.</description>
         <in-parameters>
             <parameter name="requestId" required="true"/>
             <parameter name="sourceRevision" type="Long"/>

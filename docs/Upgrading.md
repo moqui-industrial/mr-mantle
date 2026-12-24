@@ -1017,6 +1017,29 @@ zero issues nothing; leave the quantity out for all that is available.
 `${workEffort.workEffortName}` and `${workEffort.workEffortId}`, each with the other one or a quoted text after `||` for when it is
 empty. A caller that gave another expression there puts its titles together from the answer instead.
 
+## A change of an approved order passes the order rules (December 2026)
+
+A seller with approval rules for sales orders (purpose "Sales order approval") has a proposed change of an approved order decided
+by them: a new line, a new price or a higher quantity that meets the discount, floor or free line rule, and a higher total at or
+above an amount rule's. The rule's approver decides (`SALES_ORDER_APPROVE` or `ORDER_APPROVE`, in the rule's group), and who
+wrote the change only where the rule allows self-approval; `SALES_APPROVE` alone no longer does. `propose#OrderChange` with
+`applyNow` answers `waiting` with the rules it meets. When the shipping and tax worked out at the apply take the total over an
+amount rule, `apply#OrderChange` refuses it (`NOT_APPROVED`), changes nothing and has the rule's approver asked. The apply runs in
+a transaction of its own: a caller commits the proposal and its approval before it applies. The table check adds
+`OrderChangeRequest.foundTotal` and `OrderChangeRequestItem.orderItemSeqId`. A change that meets none, and a seller without such rules, are as before. A change approved before the upgrade and not
+applied yet is approved again when it meets a rule.
+
+## A charge is added to an approved order by a change (December 2026)
+
+An order change has a kind more, `OckCharge` with the line action `OclCharge`: shipping, a fee or another charge above zero. Load
+the seed data for the two (`entity/request/SupportEntities.xml`); the table check adds `OrderChangeRequestItem.itemTypeEnumId`.
+
+## An order's payment pays all of its parts (December 2026)
+
+When an invoice of a part of a sales order takes the order's payments (`apply#OrderPaymentsToInvoice`), what the payments of its
+other parts have left over beyond those parts' own need pays it too, after its own; an authorized one is captured once, whole. The
+limit of uses in one order of a store's promotion (`useLimitPerOrder`) is of all its parts together.
+
 ## Weeks and tasks name their organization (December 2026)
 
 `Timesheet` has a new field, `organizationPartyId`, which the table check adds: the organization the person works for, set when

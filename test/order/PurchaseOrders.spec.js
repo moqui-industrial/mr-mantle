@@ -202,6 +202,52 @@ spec({
     }
 })
 
+feature("a draft takes a delivery date, a line's type and unit, and a charge with an amount and what it is for", {
+    when() {
+        const estimatedDeliveryDate = Number(ec.user.nowTimestamp) + 9 * 86400000
+        const created = run(state.buyer, P + "create#PurchaseOrder", {
+            organizationPartyId: org,
+            vendorPartyId: supplier,
+            estimatedDeliveryDate
+        })
+        const store = (values, username = state.buyer) =>
+            run(username, P + "store#PurchaseOrderItem", {orderId: created.orderId, ...values})
+        const item = ({orderItemSeqId}) => one("mantle.order.OrderItem", {orderId: created.orderId, orderItemSeqId})
+        const supplies = store({productId: product, quantity: 3, itemTypeEnumId: "ItemExpSupplies"})
+        const charge = {itemTypeEnumId: "ItemShipping", itemDescription: "Freight", unitAmount: 12.5}
+        const freight = store(charge)
+        const errors = [
+            store({...charge, unitAmount: 0}),
+            store({...charge, unitAmount: -5}),
+            store({...charge, itemDescription: ""}),
+            store({productId: product, quantity: 1, itemTypeEnumId: "ItemSalesTax"}),
+            store({itemTypeEnumId: "ItemDiscount", itemDescription: "Off", unitAmount: 5}),
+            store({orderItemSeqId: freight.orderItemSeqId, unitAmount: 0}),
+            store({orderItemSeqId: freight.orderItemSeqId, itemTypeEnumId: "ItemInventory"}),
+            store(charge, state.reader)
+        ].map(({error}) => error)
+        const raised = store({orderItemSeqId: freight.orderItemSeqId, unitAmount: 15, itemTypeEnumId: "ItemFee"})
+        const part = one("mantle.order.OrderPart", {orderId: created.orderId, orderPartSeqId: created.orderPartSeqId || "01"})
+        return {estimatedDeliveryDate, created, supplies, freight, errors, raised, part, line: item(supplies), fee: item(freight)}
+    },
+    then({estimatedDeliveryDate, created, supplies, freight, errors, raised, part, line, fee}) {
+        [created, supplies, freight, raised].map(({error}) => error).join("") == ""
+        Number(part.estimatedDeliveryDate) == estimatedDeliveryDate
+        line.itemTypeEnumId == "ItemExpSupplies"
+        fee.itemTypeEnumId == "ItemFee"
+        fee.unitAmount == 15
+        fee.quantity == 1
+        errors[0].includes("AMOUNT_INVALID")
+        errors[1].includes("QUANTITY_INVALID")
+        errors[2].includes("DESCRIPTION_REQUIRED")
+        errors[3].includes("ITEM_TYPE_INVALID")
+        errors[4].includes("PRODUCT_REQUIRED")
+        errors[5].includes("AMOUNT_INVALID")
+        errors[6].includes("ITEM_TYPE_INVALID")
+        errors[7].includes("PERMISSION_DENIED") || errors[7].includes("RECORD_UNAVAILABLE")
+    }
+})
+
 feature(
     "a buyer creates a draft from the supplier and adds a line at its price; an obsolete product, a blocked or another organization's supplier and a user without PURCHASE_ORDER_EDIT are refused",
     {

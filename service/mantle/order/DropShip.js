@@ -23,6 +23,7 @@ const policy = ec.resource.script("component://mr-mantle/service/mantle/order/Pu
 const orders = () => ec.resource.script("component://mr-mantle/service/mantle/order/PurchaseOrders.js")
 const approvals = () => ec.resource.script("component://mr-mantle/service/mantle/order/PurchaseApprovals.js")
 const documents = () => ec.resource.script("component://mr-mantle/service/mantle/order/PurchaseOrderDocuments.js")
+const orderParts = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderParts.js")
 const orderScope = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderScope.js")
 const {find, one, rows, call, uncheckedCall, denied, access} = lib
 
@@ -840,31 +841,16 @@ function route(p) {
                     row.customerPartyId === part.customerPartyId &&
                     row.statusId === part.statusId
             )
-            targetSeqId = sibling ? sibling.orderPartSeqId : newPart(header, part, facility)
+            targetSeqId = sibling ? sibling.orderPartSeqId : orderParts().newPart(part, {facilityId: facility.facilityId})
             // the part's one promised payment, which update#OrderPartTotal lowers to what stays on the part (F-P7-4)
             const promised = partPayments(orderId, part.orderPartSeqId)
-            // the line with its child items (its discounts, tax and other adjustments), so each part totals its own lines
-            const moving = [item.orderItemSeqId]
-            for (let i = 0; i < moving.length; i++)
-                for (const child of rows(ITEM, {orderId, parentItemSeqId: moving[i]})) moving.push(child.orderItemSeqId)
-            for (const orderItemSeqId of moving) call("update#" + ITEM, {orderId, orderItemSeqId, orderPartSeqId: targetSeqId})
+            orderParts().moveLines(orderId, [item.orderItemSeqId], targetSeqId)
             call("mantle.order.OrderServices.update#OrderPartTotal", {orderId, orderPartSeqId: part.orderPartSeqId})
             call("mantle.order.OrderServices.update#OrderPartTotal", {orderId, orderPartSeqId: targetSeqId})
             // ...so the moved line's part gets a payment of its own by the same method for its total, and the order still
             // collects in full; an authorized payment (it cannot be split) stays on the original part for the order to settle
-            if (promised.length === 1 && !partPayments(orderId, targetSeqId).length) {
-                const from = promised[0]
-                call("mantle.order.OrderServices.add#OrderPartPayment", {
-                    orderId,
-                    orderPartSeqId: targetSeqId,
-                    paymentTypeEnumId: from.paymentTypeEnumId || "PtInvoicePayment",
-                    paymentInstrumentEnumId: from.paymentInstrumentEnumId,
-                    paymentMethodId: from.paymentMethodId,
-                    paymentGatewayConfigId: from.paymentGatewayConfigId,
-                    finAccountId: from.finAccountId,
-                    statusId: from.statusId
-                })
-            }
+            if (promised.length === 1 && !partPayments(orderId, targetSeqId).length)
+                orderParts().payLike(promised[0], targetSeqId)
         }
     }
     // the reservation made again at the drop-ship facility (its stock, else Mantle's shell asset)
@@ -889,29 +875,6 @@ function route(p) {
 const partPayments = (orderId, orderPartSeqId) =>
     ec.resource.script("component://mr-mantle/service/mantle/order/OrderGroups.js").payments(orderId, orderPartSeqId)
         .filter(row => row.orderPartSeqId === orderPartSeqId && ["PmntProposed", "PmntPromised"].includes(row.statusId))
-// A new part of the sales order at the drop-ship facility, with the part's customer, ship-to, shipping and status.
-function newPart(header, part, facility) {
-    const existing = rows(PART, {orderId: header.orderId}).map(row => Number(row.orderPartSeqId) || 0)
-    const orderPartSeqId = String(Math.max(0, ...existing) + 1).padStart(2, "0")
-    const values = Object.assign(lib.map(part), {
-        orderPartSeqId,
-        facilityId: facility.facilityId,
-        partTotal: 0,
-        lastUpdatedStamp: null
-    })
-    call("create#" + PART, values)
-    for (const party of rows("mantle.order.OrderPartParty", {orderId: header.orderId, orderPartSeqId: part.orderPartSeqId}))
-        call("create#mantle.order.OrderPartParty", Object.assign(lib.map(party), {orderPartSeqId, lastUpdatedStamp: null}))
-    for (const contact of rows("mantle.order.OrderPartContactMech", {
-        orderId: header.orderId,
-        orderPartSeqId: part.orderPartSeqId
-    }))
-        call(
-            "create#mantle.order.OrderPartContactMech",
-            Object.assign(lib.map(contact), {orderPartSeqId, lastUpdatedStamp: null})
-        )
-    return orderPartSeqId
-}
 
 // ===== reads =====
 // A postal address as one line.
@@ -1181,6 +1144,7 @@ const operations = {create, approved, send, finalize, route, orderView, storeFac
 ;({
     shipToOf,
     deliveredQuantity,
+    linkedLines,
     execute: (op, parameters) => {
         if (!operations[op]) throw new Error("Unknown drop-ship operation " + op)
         return operations[op](parameters)

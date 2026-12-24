@@ -22,8 +22,9 @@ along with this software (see the LICENSE.md file). If not, see
     to resolve. Refusals start with their reason code. -->
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
     <service verb="find" noun="StoreOrders" allow-remote="false">
-        <description>The submitted orders of the user's stores (or one store), newest first, never an open order (a cart): by number, name or external reference (term), customer, status, placed dates (fromDate, thruDate), an attention filter (paymentHold, hold, cancelRequest, notice; stuck lists the Shop placements waiting for staff, impl-shop F85, which are open orders) and a computed payment state (paid, authorized, promised, unpaid, held, none, notDue: a cancelled or rejected order). Each row: store, channel, customer, placed date, status, total, payment and fulfillment state, holds (the Payment hold read only) and a cancellation-proposal badge. COMMERCE_ORDER_VIEW and the store scope.</description>
+        <description>The submitted orders of the user's stores (or one store), newest first, never an open order (a cart): by number, name or external reference (term), customer, status, placed dates (fromDate, thruDate), an attention filter (paymentHold, hold, cancelRequest, notice; stuck lists the Shop placements waiting for staff, impl-shop F85, which are open orders) and a computed payment state (paid, authorized, promised, unpaid, held, none, notDue: a cancelled or rejected order). Each row: store, channel, customer, placed date, status, total, payment and fulfillment state, holds (the Payment hold read only) and a cancellation-proposal badge. With withCounts, counts is how many orders each attention filter has within the rest of the find, all for none; empty with a payment filter. COMMERCE_ORDER_VIEW and the store scope.</description>
         <in-parameters>
+            <parameter name="withCounts" type="Boolean"/>
             <parameter name="productStoreId"/>
             <parameter name="term"/>
             <parameter name="customerPartyId"/>
@@ -37,6 +38,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters>
             <parameter name="orders" type="List"/>
+            <parameter name="counts" type="Map"/>
             <parameter name="ordersCount" type="Integer"/>
             <parameter name="ordersPageIndex" type="Integer"/>
             <parameter name="ordersPageSize" type="Integer"/>
@@ -48,6 +50,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <set field="found" from="ec.resource.script('component://mr-mantle/service/mantle/order/StoreOperations.js').execute('findStoreOrders', context)"/>
             <set field="orders" from="found.orders"/>
+            <set field="counts" from="found.counts || null"/>
             <set field="ordersCount" from="found.ordersCount"/>
             <set field="ordersPageIndex" from="found.ordersPageIndex"/>
             <set field="ordersPageSize" from="found.ordersPageSize"/>
@@ -58,39 +61,6 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
-    <service verb="get" noun="StoreOrder" allow-remote="false">
-        <description>A submitted order of the user's stores for OrderDetail's Commerce branch, read only: its header with payment and fulfillment state, open holds (a Payment hold is Accounting's to release), items, payments, shipments, invoices, open order changes (Customer Service's), cases, returns, its notices on the delivery ledger (addresses masked) and its Shop checkout. A missing order, an open one and one outside the scope are refused alike (RECORD_UNAVAILABLE). COMMERCE_ORDER_VIEW.</description>
-        <in-parameters>
-            <parameter name="orderId" required="true"/>
-        </in-parameters>
-        <out-parameters>
-            <parameter name="order" type="Map"/>
-            <parameter name="holds" type="List"/>
-            <parameter name="items" type="List"/>
-            <parameter name="payments" type="List"/>
-            <parameter name="shipments" type="List"/>
-            <parameter name="invoices" type="List"/>
-            <parameter name="changes" type="List"/>
-            <parameter name="cases" type="List"/>
-            <parameter name="returns" type="List"/>
-            <parameter name="notices" type="List"/>
-            <parameter name="checkout" type="Map"/>
-        </out-parameters>
-        <actions>
-            <set field="found" from="ec.resource.script('component://mr-mantle/service/mantle/order/StoreOperations.js').execute('getStoreOrder', context)"/>
-            <set field="order" from="found.order"/>
-            <set field="holds" from="found.holds"/>
-            <set field="items" from="found.items"/>
-            <set field="payments" from="found.payments"/>
-            <set field="shipments" from="found.shipments"/>
-            <set field="invoices" from="found.invoices"/>
-            <set field="changes" from="found.changes"/>
-            <set field="cases" from="found.cases"/>
-            <set field="returns" from="found.returns"/>
-            <set field="notices" from="found.notices"/>
-            <set field="checkout" from="found.checkout"/>
-        </actions>
-    </service>
 
     <service verb="reorder" noun="StoreOrder" allow-remote="false">
         <description>Order again (design §10, R-COM-W04): a new open order of the same store and customer with a placed order's product lines, through clone#Order with copyPayment false (no payment is copied), each line repriced at today's price (recalc#OrderPartItemAmounts: the clone keeps each item's unitAmount, F43), then its promotions, shipping and tax (handle#OrderMajorChange). Nothing is placed or charged. Keyed by operationKey on PostingOperation: a retry or a second submit answers the first new order; orderRevision, when given, is the order's revision the user saw (a stale one is refused STALE_REVISION naming the current). COMMERCE_ORDER_VIEW and the store scope, with COMMERCE_RECOVERY or COMMERCE_SUBSCRIPTION_MANAGE: who only reads the store's orders, as a store manager, makes none.</description>

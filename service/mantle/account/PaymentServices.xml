@@ -1219,6 +1219,17 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/InvoiceShipment -->
+    <service verb="settle" noun="OrderPayments" authenticate="false" allow-remote="false" transaction="ignore">
+        <description>Applies money a customer has paid on a sales order to that order's own issued, undisputed receivables, and charges
+            nothing (OrderSettlement.js). Run as the system once a change of either is committed, each application in a transaction of its
+            own; one that cannot be made is logged and the money stays.</description>
+        <in-parameters>
+            <parameter name="orderId" required="true"/>
+            <parameter name="again" type="Boolean"><description>A worker's turn, after other changes were in the way</description></parameter>
+        </in-parameters>
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/account/OrderSettlement.js').settle({orderId, again})</script></actions>
+    </service>
     <service verb="apply" noun="PaymentToPayment">
         <description>Apply a payment to an opposite payment of the same parties, both delivered or confirmed, for at most the
             unapplied total of either. Locks the organization and both payments first, and refuses as apply#InvoicePayment
@@ -1483,8 +1494,11 @@ along with this software (see the LICENSE.md file). If not, see
             (payroll's) or may not change.</description>
         <in-parameters>
             <parameter name="paymentApplicationId" required="true"/>
+            <parameter name="byHand" type="Boolean"><description>A person takes it off, as a person's own call always does: a payment of an
+                order then stays off the order's invoices until a person applies it (OrderSettlement.js)</description></parameter>
         </in-parameters>
         <actions>
+            <set field="byHand" from="!!byHand || ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()"/>
             <entity-find-one entity-name="mantle.account.payment.PaymentApplication" value-field="paymentApplication" for-update="true"/>
             <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()">
                 <script>
@@ -1509,7 +1523,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentSettlement.js')
                     .execute('checkUnapply', {paymentApplication:paymentApplication})</script>
                 <script>ec.resource.script('component://mr-mantle/service/mantle/account/GroupPayment.js')
-                    .unapply(paymentApplication)</script>
+                    .unapply(paymentApplication, byHand)</script>
 
                 <script>
                     const invoices = ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceSettlement.js')

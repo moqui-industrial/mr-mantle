@@ -485,13 +485,19 @@ function approverText(rule) {
         return one("moqui.security.UserGroup", {userGroupId: rule.approverUserGroupId})?.description || rule.approverUserGroupId
     return L("A sales approver")
 }
-function ruleText(rule) {
+// A rule in words, for a reader who does not see prices (amounts false) without its figures.
+function ruleText(rule, amounts = true) {
     switch (rule.ruleTypeEnumId) {
         case "SarAmount":
-            return L("Total at or above") + " " + moneyText(rule.thresholdAmount, rule.currencyUomId)
+            return amounts
+                ? L("Total at or above") + " " + moneyText(rule.thresholdAmount, rule.currencyUomId)
+                : L("Total at or above a set amount")
         case "SarDiscount":
-            return L("Discount at or beyond") + " " + percentText(rule.discountPercent)
+            return amounts
+                ? L("Discount at or beyond") + " " + percentText(rule.discountPercent)
+                : L("Discount at or beyond a set share")
         case "SarPriceFloor":
+            if (!amounts) return L("Price under its floor")
             return (
                 L("Price under its floor") +
                 (rule.floorMarginPercent != null && !toDecimal(rule.floorMarginPercent).isZero()
@@ -603,6 +609,8 @@ const typeValuesOf = values => ({
 function rerouteAfter(organizationPartyId, purposeEnumId) {
     try {
         engine().reroute(organizationPartyId, purposeEnumId)
+        // a proposed change of an approved order meets the order rules too
+        if (purposeEnumId === purposes.order) engine().reroute(organizationPartyId, "OakOrderChange")
     } catch (error) {
         ec.logger.error("Sales approvals of " + organizationPartyId + " were not routed again: " + error.message)
     }
@@ -703,9 +711,10 @@ function findRules(p) {
 
 // ===== evaluation =====
 // The product lines of an order with their price facts (tax and child lines left out).
+const isProductLine = item => !taxTypes.includes(item.itemTypeEnumId) && !item.parentItemSeqId && !!item.productId
 function linesOf(orderId) {
     return rows(ITEM, {orderId})
-        .filter(item => !taxTypes.includes(item.itemTypeEnumId) && !item.parentItemSeqId && item.productId)
+        .filter(isProductLine)
         .sort((a, b) => String(a.orderItemSeqId).localeCompare(String(b.orderItemSeqId)))
 }
 // The unit cost of a product for the seller in a currency: its approved standard cost in effect, else the seller's average cost;
@@ -744,15 +753,14 @@ function unitOf(item) {
 // discount), which lowers what the customer pays as a line's own price does. Never the tax.
 const wasEntered = item => ["manual", "free"].includes(item.priceSource)
 const isDiscount = item => amountOf(item).compare(0) < 0
-const besideLines = orderId =>
-    rows(ITEM, {orderId}).filter(
-        item =>
-            !taxTypes.includes(item.itemTypeEnumId) &&
-            wasEntered(item) &&
-            (item.parentItemSeqId || !item.productId) &&
-            (isDiscount(item) || (item.productId && item.itemTypeEnumId === "ItemProduct"))
-    )
-const lineLabel = item => L("Line") + " " + item.orderItemSeqId
+const isBesideLine = item =>
+    !taxTypes.includes(item.itemTypeEnumId) &&
+    wasEntered(item) &&
+    (item.parentItemSeqId || !item.productId) &&
+    (isDiscount(item) || (item.productId && item.itemTypeEnumId === "ItemProduct"))
+const besideLines = orderId => rows(ITEM, {orderId}).filter(isBesideLine)
+// a line a proposed change adds has no number yet
+const lineLabel = item => (item.orderItemSeqId ? L("Line") + " " + item.orderItemSeqId : L("New line"))
 const amountOf = item => toDecimal(item.unitAmount ?? 0).multiply(selectedOf(item)).multiply(toDecimal(item.quantity ?? 1))
 // An entered discount against what it reduces, its line or the order's product lines: {amount, base, unit: its line's unit
 // price after it, as unitOf reads it}.
@@ -765,7 +773,9 @@ function reduced(item, lines) {
     const unit = quantity.compare(0) <= 0 ? null : base.compare(0) > 0 ? unitOf(on[0]).multiply(after).divide(base) : after.divide(quantity)
     return {amount, base, line: on[0], unit}
 }
-// What a rule finds on a line: null, or {lineText, author} (the inputs of the requirement, never a cost).
+const shareOf = (amount, base) => (base.compare(0) > 0 ? amount.divide(base, 6, "HALF_UP") : toDecimal(1))
+// What a rule finds on a line: null, or {lineText, share} (the inputs of the requirement, never a cost; for an entered discount
+// share, the part it takes of what it reduces).
 function lineFinding(rule, item, context) {
     const unit = unitOf(item)
     const basis = item.calculatedUnitAmount == null ? null : toDecimal(item.calculatedUnitAmount)
@@ -776,7 +786,10 @@ function lineFinding(rule, item, context) {
             if (isDiscount(item)) {
                 const {amount, base} = reduced(item, context.lines)
                 if (base.compare(0) > 0 && amount.multiply(100).divide(base).compare(toDecimal(rule.discountPercent)) < 0) return null
-                return {lineText: lineLabel(item) + ": " + L("a discount of") + " " + moneyText(amount, context.currencyUomId)}
+                return {
+                    lineText: lineLabel(item) + ": " + L("a discount of") + " " + moneyText(amount, context.currencyUomId),
+                    share: shareOf(amount, base)
+                }
             }
             // an entered price with no calculated one to hold it against is for the approver to judge
             if (basis == null && wasEntered(item))
@@ -809,7 +822,10 @@ function lineFinding(rule, item, context) {
             // the cost is of one of the stock unit, the price of one of the line's
             const units = ec.resource.script("component://mr-mantle/service/mantle/order/LineUnits.js").of(after?.line || item)
             return units.unitPrice(after?.unit || unit).compare(floor) < 0
-                ? {lineText: lineLabel(item) + ": " + L("under its price floor")}
+                ? {
+                      lineText: lineLabel(item) + ": " + L("under its price floor"),
+                      share: after && shareOf(after.amount, after.base)
+                  }
                 : null
         }
         case overrideRule:
@@ -883,22 +899,24 @@ function requirementsOf(order, part, purposeEnumId) {
             if (!lineSeqIds.length) continue
         }
         authorUserIds.push(...lineEditors(order.orderId, purposeEnumId, rule.ruleTypeEnumId === "SarAmount" ? null : lineSeqIds))
-        found.push({
-            key: keyOf(rule),
-            approvalPolicyId: rule.approvalPolicyId || null,
-            purposeEnumId,
-            ruleTypeEnumId: rule.ruleTypeEnumId,
-            ruleText: ruleText(rule),
-            approverUserGroupId: rule.approverUserGroupId || null,
-            approverText: approverText(rule),
-            selfApprovalAllowed: rule.selfApprovalAllowed === "Y",
-            inputs,
-            lineSeqIds,
-            authorUserIds: Array.from(new Set(authorUserIds))
-        })
+        found.push(requirementOf(rule, purposeEnumId, inputs, lineSeqIds, Array.from(new Set(authorUserIds))))
     }
     return {configured, requirements: found}
 }
+const requirementOf = (rule, purposeEnumId, inputs, lineSeqIds, authorUserIds) => ({
+    key: keyOf(rule),
+    approvalPolicyId: rule.approvalPolicyId || null,
+    purposeEnumId,
+    ruleTypeEnumId: rule.ruleTypeEnumId,
+    ruleText: ruleText(rule),
+    plainRuleText: ruleText(rule, false),
+    approverUserGroupId: rule.approverUserGroupId || null,
+    approverText: approverText(rule),
+    selfApprovalAllowed: rule.selfApprovalAllowed === "Y",
+    inputs,
+    lineSeqIds,
+    authorUserIds
+})
 // A requirement's key: its rule, "default" for the manual-price rule of an organization with no quote rule (the kind's default step).
 const keyOf = row => row.approvalPolicyId || "default"
 const stepKey = step => step.approvalPolicyId || "default"
@@ -1352,6 +1370,7 @@ function orderApprovalOf(userScope, order, part) {
                 approvalPolicyId: row.approvalPolicyId,
                 ruleTypeEnumId: row.ruleTypeEnumId,
                 ruleText: row.ruleText,
+                plainRuleText: row.plainRuleText,
                 inputsText: row.inputs.join(" · "),
                 approverText: row.approverText,
                 state: row.state,
@@ -1423,6 +1442,107 @@ function decideOrderRules(userScope, order, part) {
     return open.length
 }
 
+// ===== the rules a proposed change of an approved order meets (OrderChanges.js) =====
+// The order rules an order meets as a change would make it, only for what the change alters: a line it adds, or whose price it
+// changes or quantity it raises, is judged as it would be; any other line where a rule finds it for the first time, or finds that a
+// discount takes a larger share than before; and the order's total where it rises. What the order was approved with asks nobody
+// again. change: {items: the order's lines without it, changed, added: the rows of its lines as they would be, before, after: the
+// order's total}.
+function changeRequirements(order, part, change) {
+    const rules = rulesOf(part.vendorPartyId, purposes.order)
+    if (!rules.length) return []
+    const judged = items => items.filter(item => isProductLine(item) || isBesideLine(item))
+    const items = change.items.slice().sort((a, b) => a.orderItemSeqId.localeCompare(b.orderItemSeqId))
+    const byId = lines => new Map(lines.map(item => [item.orderItemSeqId, item]))
+    const itemsById = byId(items)
+    const changedById = byId(change.changed)
+    const context = {organizationPartyId: part.vendorPartyId, currencyUomId: order.currencyUomId}
+    const before = Object.assign({lines: judged(items)}, context)
+    const after = Object.assign(
+        {lines: judged(items.map(item => changedById.get(item.orderItemSeqId) || item).concat(change.added))},
+        context
+    )
+    const isAltered = item => {
+        const was = itemsById.get(item.orderItemSeqId)
+        return (
+            !was ||
+            !toDecimal(item.unitAmount ?? 0).eq(was.unitAmount ?? 0) ||
+            toDecimal(item.quantity ?? 0).compare(toDecimal(was.quantity ?? 0)) > 0
+        )
+    }
+    const alteredFinding = (rule, item) => {
+        const finding = lineFinding(rule, item, after)
+        if (!finding || isAltered(item)) return finding
+        const was = before.lines.includes(item) ? lineFinding(rule, item, before) : null
+        return !was || (finding.share && was.share && finding.share.compare(was.share) > 0) ? finding : null
+    }
+    const found = []
+    for (const rule of rules) {
+        if (rule.ruleTypeEnumId === "SarAmount") {
+            const met =
+                rule.currencyUomId === order.currencyUomId &&
+                change.after.compare(change.before) > 0 &&
+                change.after.compare(toDecimal(rule.thresholdAmount)) >= 0
+            if (met)
+                found.push(
+                    requirementOf(rule, purposes.order, [L("Total") + " " + moneyText(change.after, order.currencyUomId)], [], [])
+                )
+            continue
+        }
+        const findings = after.lines.map(item => ({item, finding: alteredFinding(rule, item)})).filter(row => row.finding)
+        if (findings.length)
+            found.push(
+                requirementOf(
+                    rule,
+                    purposes.order,
+                    findings.map(row => row.finding.lineText),
+                    findings.map(row => row.item.orderItemSeqId).filter(Boolean),
+                    []
+                )
+            )
+    }
+    return found
+}
+// The order rules of a seller, each with who decides it, for who proposes a change: [{ruleText, approverText}]. amounts: whether they
+// see prices.
+const orderRuleTexts = (organizationPartyId, amounts) =>
+    rulesOf(organizationPartyId, purposes.order).map(rule => ({
+        ruleText: ruleText(rule, amounts),
+        approverText: approverText(rule)
+    }))
+// The rules a change meets as its page shows them: {ruleText, approverText, inputsText, state, stateText, decidedByName}, in the
+// change's approval at its revision (or null). amounts: whether the reader sees prices.
+const changeRuleRows = (requirements, approval, amounts) =>
+    withStates(requirements, approval).map(row => ({
+        approvalPolicyId: row.approvalPolicyId,
+        ruleText: amounts ? row.ruleText : row.plainRuleText,
+        approverText: row.approverText,
+        inputsText: amounts ? row.inputs.join(" · ") : "",
+        state: row.state,
+        stateText: L(stateTexts[row.state]),
+        decidedByName: row.decision ? userName(row.decision.decidedByUserId) : ""
+    }))
+// What the engine asks of a change's rules (OrderChanges.js answerKind), as of an order's own. facts: who may not decide each rule
+// unless it allows it, as for the order itself and who wrote the change (writerUserIds), and what each rule means. approvers, mayDecide: a rule's step is decided by who
+// would decide it on an order, in its group when it names one.
+function changeRuleFacts(order, requirements, writerUserIds) {
+    const authors = baseAuthors(order, purposes.order).concat(writerUserIds)
+    const policyIds = requirements.map(row => row.approvalPolicyId)
+    return {
+        matchedPolicies: policyIds.map(approvalPolicyId => ({approvalPolicyId, rank: 0})),
+        ruleMeanings: ruleMeaningsOf(policyIds),
+        contributorsByPolicy: Object.fromEntries(policyIds.map(approvalPolicyId => [approvalPolicyId, authors]))
+    }
+}
+function changeRuleHook(p) {
+    const hook = operation => answerKind(Object.assign({}, p, {approvalKindEnumId: purposes.order, hookOperation: operation}))
+    if (p.hookOperation !== "approvers" || p.approverRoleEnumId !== "AprGroup") return hook(p.hookOperation)
+    const userGroupId = one(RULE, {approvalPolicyId: String(p.approvalPolicyId)})?.approverUserGroupId
+    const members = rows("moqui.security.UserGroupMember", {userGroupId}).filter(row => lib.active(row))
+    const userIds = Array.from(new Set(members.map(row => row.userId)))
+    return {candidateUserIds: holdingAny(userIds, kindPermissions[purposes.order])}
+}
+
 // ===== the hook of Sales' kinds of approval (answer#ApprovalKind, mantle.approval.ApprovalServices.define#Kind) =====
 // The users of the parties' accounts.
 function usersOf(partyIds) {
@@ -1489,6 +1609,24 @@ function scopeHolders(permissions, organizationPartyId) {
     )
     return accounts.filter(row => members.has(row.partyId)).map(row => row.userId)
 }
+// A rule's type, discount and floor margin are part of its meaning.
+const ruleMeaningsOf = approvalPolicyIds =>
+    Object.fromEntries(
+        approvalPolicyIds.map(approvalPolicyId => {
+            const rule = one(RULE_TYPE, {approvalPolicyId: String(approvalPolicyId)})
+            return [
+                String(approvalPolicyId),
+                [rule?.ruleTypeEnumId, rule?.discountPercent, rule?.floorMarginPercent]
+                    .map(value => (value == null ? "" : String(value)))
+                    .join("|")
+            ]
+        })
+    )
+// The users who hold any of the permissions and every required one, as ProductAccess.has reads a user's.
+const holdingAny = (userIds, permissionIds, requiredPermissionIds = []) =>
+    ec.resource
+        .script("component://mr-mantle/service/mantle/product/ProductAccess.js")
+        .heldBy(userIds, permissionIds, requiredPermissionIds)
 const kindTexts = {
     SapQuote: {defaultRoleText: "A sales approver", roleTexts: {AprPermission: "A sales approver", AprGroup: "Approver group"}},
     SapOrder: {defaultRoleText: "An order approver", roleTexts: {AprPermission: "An order approver", AprGroup: "Approver group"}}
@@ -1555,18 +1693,7 @@ function answerKind(p) {
                 matchedPolicies: requirements
                     .filter(row => row.approvalPolicyId)
                     .map(row => ({approvalPolicyId: row.approvalPolicyId, rank: 0})),
-                // a rule's type, discount and floor margin are part of its meaning
-                ruleMeanings: Object.fromEntries(
-                    Array.from(p.approvalPolicyIds || []).map(approvalPolicyId => {
-                        const rule = one(RULE_TYPE, {approvalPolicyId: String(approvalPolicyId)})
-                        return [
-                            String(approvalPolicyId),
-                            [rule?.ruleTypeEnumId, rule?.discountPercent, rule?.floorMarginPercent]
-                                .map(value => (value == null ? "" : String(value)))
-                                .join("|")
-                        ]
-                    })
-                ),
+                ruleMeanings: ruleMeaningsOf(Array.from(p.approvalPolicyIds || [])),
                 // the manual-price rule of a quote whose organization has no quote rule (the kind's default step)
                 defaultApplies: requirements.some(row => row.key === "default"),
                 excludedPartyIds: [],
@@ -1591,13 +1718,11 @@ function answerKind(p) {
         }
         case "holdsPermission":
             return {
-                heldUserIds: ec.resource
-                    .script("component://mr-mantle/service/mantle/product/ProductAccess.js")
-                    .heldBy(
-                        Array.from(p.userIds || []),
-                        Array.from(p.permissionIds || []),
-                        Array.from(p.requiredPermissionIds || [])
-                    )
+                heldUserIds: holdingAny(
+                    Array.from(p.userIds || []),
+                    Array.from(p.permissionIds || []),
+                    Array.from(p.requiredPermissionIds || [])
+                )
             }
         case "completed":
             // Sales acts on the engine's answer in decide#Quote and approve#SalesOrder
@@ -1646,6 +1771,14 @@ const operations = {
     orderApproveRefusal,
     decideOrderRules,
     preApproveWarnings,
+    // a proposed change of an approved order (OrderChanges.js, SalesOrderChanges.js)
+    amountOf,
+    changeRequirements,
+    changeRuleRows,
+    changeRuleFacts,
+    changeRuleHook,
+    orderRuleTexts,
+    orderDecideRefusal,
     execute: (op, parameters) => {
         if (!operations[op]) throw new Error("Unknown sales approval operation " + op)
         // a quote reached here passes the generic order verbs' refusal (SalesQuoteGuard.js)
