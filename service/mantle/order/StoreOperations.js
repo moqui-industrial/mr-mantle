@@ -116,6 +116,8 @@ function scope(need = "orders") {
     const s = stores.scope("view")
     s.canOrders = access.has("COMMERCE_ORDER_VIEW")
     if (need === "orders" && !s.canOrders) denied("PERMISSION_DENIED", "COMMERCE_ORDER_VIEW is required")
+    // who works the store's carts or subscriptions makes a new one; a store manager reads the orders, and makes none
+    s.canReorder = s.canOrders && ["COMMERCE_RECOVERY", "COMMERCE_SUBSCRIPTION_MANAGE"].some(permission => access.has(permission))
     s.storeIds = Array.from(stores.storeQuery(s).selectField("productStoreId").orderBy("productStoreId").list()).map(
         row => row.productStoreId
     )
@@ -500,14 +502,15 @@ function casesOf(orderId) {
 }
 // the returns of a list the user sees: every line of one from the user's stores' orders
 const returnsSeen = (s, headers) => headers.filter(row => storeReturnItems(s, row, s.storeIds).items.length)
-// what only a store's order has: its notices, its checkout, and whether it may be ordered again (a submitted order of a customer,
-// not cancelled or rejected)
+// what only a store's order has: its notices, its checkout, and whether the user may order it again (a submitted order of a
+// customer, not cancelled or rejected)
 function storeFacts(s, order, parts, items) {
     const checkout = Array.from(ownership.scoped(find(CHECKOUT, {orderId: order.orderId}), [order.productStoreId]).list()).sort(
         (a, b) => (ms(b.createdDate) ?? 0) - (ms(a.createdDate) ?? 0)
     )[0]
     return {
         canReorder:
+            s.canReorder &&
             placedStatuses.includes(order.statusId) &&
             parts.some(part => part.customerPartyId) &&
             items.some(item => item.productId),
@@ -565,9 +568,11 @@ function findStoreDeliveries(p) {
 // A new open order of the same store and customer with the order's product lines (clone#Order with copyPayment false, its
 // product items only, no promotion lines), each repriced at today's price (recalc#OrderPartItemAmounts, since the clone
 // keeps each item's unitAmount, F43), then its promotions, shipping and tax (handle#OrderMajorChange). The new order is a
-// cart until someone places it; nothing is charged. COMMERCE_ORDER_VIEW and the store's scope.
+// cart until someone places it; nothing is charged. COMMERCE_ORDER_VIEW and the store's scope, with COMMERCE_RECOVERY or
+// COMMERCE_SUBSCRIPTION_MANAGE.
 function reorderStoreOrder(p) {
     const s = scope()
+    if (!s.canReorder) denied("PERMISSION_DENIED", "COMMERCE_RECOVERY or COMMERCE_SUBSCRIPTION_MANAGE is required")
     const order = storeOrder(s, p.orderId, false)
     // keyed by its operation (a double submit or retry answers the first new order) and named by the order's revision
     const store = one(STORE, {productStoreId: order.productStoreId})
