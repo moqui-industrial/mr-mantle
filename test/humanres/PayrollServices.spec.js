@@ -114,6 +114,41 @@ feature("get TimePeriodTotalPayAmount", {
     then({ out }) { out.payAmountByCurrencyUomId.USD == 5400 },
 })
 
+// a person's own call, with authorization on, of who signed in six minutes ago: asked for a recent sign-in, and nothing done
+const asksOf = (name, params) => {
+    const { as, asked } = ec.resource.script("component://mr-mantle/test/RecentAuthCalls.js")
+    const refused = asked(as("john.doe", 6, "mantle.humanres.PayrollServices." + name, params))
+    ec.user.setEffectiveTime(effectiveTime)
+    return refused
+}
+
+feature("processing, approving and paying a period, one employment's pay and its adjustments ask for a recent sign-in; dates and reads do not", {
+    when() {
+        const asked = [
+            asksOf("process#TimePeriodPay", { timePeriodId }),
+            asksOf("process#EmploymentPay", { timePeriodId, partyRelationshipId: salaryRelId }),
+            asksOf("approve#PeriodInvoices", { timePeriodId }),
+            asksOf("create#PeriodPayments", { timePeriodId, effectiveDate: effectiveTime }),
+            asksOf("authorize#PeriodPayments", { timePeriodId }),
+            asksOf("deliver#PeriodPayments", { timePeriodId }),
+            asksOf("create#PayrollAdjustmentAndDetail", { organizationPartyId, description: "Asked", itemTypeEnumId: "ItemDedMisc",
+                payrollPhaseEnumId: "PrphDeductible", rateBasisEnumId: "PrbsGross", fromDate: effectiveTime, flatAmount: "-50" }),
+        ]
+        const unasked = [
+            asksOf("get#TimePeriodTotalPayAmount", { timePeriodId }),
+            asksOf("set#PeriodPaymentRefNums", { timePeriodId }),
+        ]
+        const history = ec.entity.find("mantle.humanres.employment.EmploymentPayHistory").condition("timePeriodId", timePeriodId).count()
+        const open = ec.entity.find("mantle.party.time.TimePeriod").condition("timePeriodId", timePeriodId).one().isClosed
+        return { asked, unasked, history, open }
+    },
+    then({ asked, unasked, history, open }) {
+        asked == [true, true, true, true, true, true, true]
+        unasked == [false, false]
+        history == 0 && open != "Y"
+    },
+})
+
 feature("process TimePeriodPay closes the period and makes an invoice per employee", {
     when() {
         processOut = call("mantle.humanres.PayrollServices.process#TimePeriodPay", { timePeriodId })
@@ -191,15 +226,18 @@ feature("process then reopen a PayrollPeriod", {
         const other = call("create#" + header, { partyRelationshipId: salaryRelId, payDate: pay.payDate, internalPayroll: "N" })
         for (const employmentPayHistoryId of [pay.employmentPayHistoryId, other.employmentPayHistoryId])
             call("create#" + detail, { employmentPayHistoryId, amount: "32" })
+        const unconfirmed = asksOf("reopen#PayrollPeriod", { timePeriodId: febPeriodId })
+            && ec.entity.find("mantle.party.time.TimePeriod").condition("timePeriodId", febPeriodId).one().isClosed
         call("mantle.humanres.PayrollServices.reopen#PayrollPeriod", { timePeriodId: febPeriodId })
         const detailsOf = row => ec.entity.find(detail).condition("employmentPayHistoryId", row.employmentPayHistoryId).count()
         const reopened = ec.entity.find("mantle.party.time.TimePeriod").condition("timePeriodId", febPeriodId).one().isClosed
         const invoicesAfter = ec.entity.find("mantle.account.invoice.Invoice").condition("timePeriodId", febPeriodId).list().length
         const history = ec.entity.find("mantle.humanres.employment.EmploymentPayHistory").condition("timePeriodId", febPeriodId).list().length
-        return { out, closed, invoices, reopened, invoicesAfter, history, removed: detailsOf(pay), retained: detailsOf(other) }
+        return { unconfirmed, out, closed, invoices, reopened, invoicesAfter, history, removed: detailsOf(pay), retained: detailsOf(other) }
     },
-    then({ out, closed, invoices, reopened, invoicesAfter, history, removed, retained }) {
+    then({ unconfirmed, out, closed, invoices, reopened, invoicesAfter, history, removed, retained }) {
         removed == 0 && retained == 1
+        unconfirmed == "Y"
         closed == "Y"
         invoices >= 1
         reopened == "N"

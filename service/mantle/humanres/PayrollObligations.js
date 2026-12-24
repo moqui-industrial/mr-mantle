@@ -721,7 +721,10 @@ function payeeBucket(run, bucket) {
 // mapped, then each employment in its own transaction, the payee buckets, and the release; or, run again, the rest of a pending one.
 function finalizeRun(p) {
     const userScope = editorScope()
-    const payrollRunId = runIn(userScope, p.payrollRunId).payrollRunId
+    const found = runIn(userScope, p.payrollRunId)
+    const payrollRunId = found.payrollRunId
+    // making the pay due asks for a recent sign-in (mr-moqui docs/security/Recent-Auth.md, "Money"); what is final is only read
+    if (["PrnApproved", "PrnFinalizing"].includes(found.statusId)) UserSecurityChecks.assertRecentAuth()
     // Each step commits in a transaction of its own, under its lock (the People P27 review; the service itself holds none): the
     // checks and the move to Finalizing first, so a Finalizing run never rolls back to Approved behind an employment made final (a
     // timeout or a failed release did, and its revision, which counts the employments' states, was then no longer the approved one:
