@@ -1500,30 +1500,74 @@ feature("a card the payer keeps whose answer is lost is found by the job; one th
     }
 })
 
-// Shop P8 (impl-shop F97): a profile the gateway already has under the party's id (another system's, a reloaded database's)
-// is never adopted or imported; the party gets a profile of its own, and a party with none here imports nothing
-feature("Shop P8: an existing profile under the party's id is not adopted; the sync reads only this instance's profile", {
+// A gateway account may be shared with another system, and a reloaded database uses party ids again: each profile is made under an
+// id nobody else has, which is also the one it is asked for by when the answer to making it is lost.
+feature("a customer profile is made under an id of its own; one whose answer is lost is found by it, with its card", {
     when() {
-        const partyId = call("mantle.party.PartyServices.create#Person", {firstName: "Paz", lastName: "Shared", roleTypeId: "Customer"}).partyId
+        const partyId = newCustomer("Shared")
         const nothing = call(A + "sync#CustomerProfile", {partyId, paymentGatewayConfigId: "ANET_SPEC"})
         const sentBefore = sent().length
-        answer("createCustomerProfileRequest", {messages: failed("E00039", "A duplicate record with ID 70900 already exists.")})
-        answer("createCustomerProfileRequest", {customerProfileId: "70901", messages: ok})
-        answer("getHostedProfilePageRequest", {token: "spec-profile-token-2", messages: ok})
-        call(A + "get#HostedProfileForm", {partyId, paymentGatewayConfigId: "ANET_SPEC", returnUrl: "https://shop.example.test/shop/PaymentMethods/return"})
-        const creates = sent()
-            .filter(body => body.createCustomerProfileRequest)
-            .map(body => body.createCustomerProfileRequest.profile.merchantCustomerId)
-        const page = sent().find(body => body.getHostedProfilePageRequest)?.getHostedProfilePageRequest
-        return {nothing, sentBefore, creates, page, partyId}
+        const store = () =>
+            refusal(A + "store#CustomerPaymentProfile", {
+                partyId,
+                paymentGatewayConfigId: "ANET_SPEC",
+                paymentToken: token()
+            })
+        const find = () => call(A + "find#EnteredCards", {partyId, paymentGatewayConfigId: "ANET_SPEC"})
+        lostRequest("createCustomerProfileRequest")
+        const lost = store()
+        const {merchantCustomerId} = sent()[0].createCustomerProfileRequest.profile
+        // the gateway may still be making it
+        answer("getCustomerProfileRequest", {messages: failed("E00040", "The record cannot be found.")})
+        const grace = lookupGraceSeconds =>
+            call("update#mantle.account.method.PaymentGatewayAuthorizeNet", {
+                paymentGatewayConfigId: "ANET_SPEC",
+                lookupGraceSeconds
+            })
+        grace(300)
+        const soon = find()
+        grace(0)
+        const askedBy = sent().find(body => body.getCustomerProfileRequest).getCustomerProfileRequest.merchantCustomerId
+        answer(merchantCustomerId, {profile: {customerProfileId: "70901", merchantCustomerId}, messages: ok})
+        answer('"customerProfileId":"70901"', {
+            profile: {
+                customerProfileId: "70901",
+                paymentProfiles: {
+                    customerPaymentProfileId: "80901",
+                    payment: {creditCard: {cardNumber: "XXXX1111", expirationDate: "2031-04", cardType: "Visa"}}
+                }
+            },
+            messages: ok
+        })
+        const found = find()
+        // another card goes to that profile, which is not asked for by its own id again
+        answer("createCustomerPaymentProfileRequest", {customerPaymentProfileId: "80902", messages: ok})
+        answer("getCustomerPaymentProfileRequest", {messages: ok})
+        store()
+        const last = sent().slice(-2)
+        return {
+            nothing,
+            sentBefore,
+            lost,
+            partyId,
+            merchantCustomerId,
+            soon,
+            askedBy,
+            found,
+            profileId: last[0].createCustomerPaymentProfileRequest?.customerProfileId
+        }
     },
-    then({nothing, sentBefore, creates, page, partyId}) {
+    then({nothing, sentBefore, lost, partyId, merchantCustomerId, soon, askedBy, found, profileId}) {
         nothing.added == 0
         sentBefore == 0
-        creates.length == 2
-        creates[0] == partyId
-        creates[1] != partyId && creates[1].startsWith(partyId) && creates[1].length <= 20
-        page.customerProfileId == "70901"
+        lost.includes("PROFILE_NOT_STORED")
+        merchantCustomerId != partyId && merchantCustomerId.startsWith(partyId) && merchantCustomerId.length <= 20
+        askedBy == merchantCustomerId
+        soon.known !== true
+        found.known == true
+        found.cards.map(card => card.gatewayCimId + " " + card.gatewayCustomerId + " " + card.lastFour).join() ==
+            "80901 70901 1111"
+        profileId == "70901"
     }
 })
 

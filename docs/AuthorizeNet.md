@@ -44,9 +44,9 @@ product store takes cards with it through a `ProductStorePaymentGateway`.
 - **Profiles.** `store#CustomerPaymentProfile` makes a payment profile from a token (on the party's customer profile at
   that gateway, made when it has none) and keeps the references on the payment method. A card the profile has already is
   the payment method there is, not a second one. When the answer is lost, or the payment is rolled back after the card was
-  stored, the job `finish_CardEntries` finds the card in the profile and keeps it for the payer who agreed to that; an answer
-  lost while the customer profile itself was made leaves a `PgoStoreCim` response with an unknown outcome. Deleting the method
-  (`delete#PaymentMethod`) deletes its profile (`delete#CustomerPaymentProfile`, through `service/AuthorizeNet.secas.xml`).
+  stored, the job `finish_CardEntries` finds the card in the profile, also when the customer profile was made by the same request,
+  and keeps it for the payer who agreed to that. Deleting the method (`delete#PaymentMethod`) deletes its profile
+  (`delete#CustomerPaymentProfile`, through `service/AuthorizeNet.secas.xml`).
 
 ## Webhooks
 
@@ -99,7 +99,7 @@ recently completed checkout after its last form token expired: the same search a
 when there is no other approval.
 
 **Hosted profile page** (Shop P6, F40): `get#HostedProfileForm` gives a payer's frontend a form token of
-`getHostedProfilePageRequest` (the customer profile made with the party as `merchantCustomerId` when it has none) with the
+`getHostedProfilePageRequest` (the customer profile made when it has none) with the
 canonical return address; after the page, `sync#CustomerProfile` reads the profile (`getCustomerProfileRequest`, by the
 kept reference) and keeps each new payment profile as a masked card method.
 
@@ -110,12 +110,13 @@ address; `testMode` mails the merchant a receipt). The page sends its user back 
 choice is closed with that reason. `find#EnteredCards` reads the customer's profile: the card's type, last four digits, expiry
 and the name on it.
 
-**Whose profile** (Shop P8, F97): a customer profile is a party's here only when a payment method of the party keeps it
-or this instance made it (recorded as a `PgoStoreCim` response, reason `CUSTOMER_PROFILE_MADE`, with the party in
-`subReference` and the merchantCustomerId in `altReference`). A profile is never found by merchantCustomerId: on a gateway
-account shared with another system, or a reloaded database reusing party ids, that would be another person's cards. When
-the gateway already has a profile under the party's id (E00039) that is not the party's here, a new one is made under a
-merchantCustomerId of its own (the party id and a random suffix). Profiles kept on methods keep working as before.
+**Whose profile**: a customer profile is a party's here only when a payment method of the party keeps it or this instance made
+it (recorded as a `PgoStoreCim` response, reason `CUSTOMER_PROFILE_MADE`, with the party in `subReference` and the
+`merchantCustomerId` in `altReference`). Each profile is made under a `merchantCustomerId` of its own, the party id and a random
+suffix, so on a gateway account shared with another system, or with a reloaded database that uses party ids again, no profile is
+another person's. When the answer to making one is lost, the response (`CUSTOMER_PROFILE_ASKED`, outcome unknown) keeps that id,
+and before the party's profiles are next used the gateway is asked for it (`getCustomerProfileRequest` by `merchantCustomerId`,
+which Authorize.Net answers for an id that only one profile has). A card stored with it is then found as any other.
 
 ## Tests
 
