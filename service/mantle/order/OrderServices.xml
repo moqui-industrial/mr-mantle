@@ -999,6 +999,11 @@ General Order Placement and eCommerce Usage
                 </if>
             </if>
 
+            <!-- more of a line that is there is its product's; a new line's is one the user finds, as create#OrderItem finds it -->
+            <entity-find-count entity-name="mantle.order.OrderItem" count-field="onOrderCount">
+                <econdition field-name="orderId"/><econdition field-name="productId"/></entity-find-count>
+            <if condition="onOrderCount == 0 &amp;&amp; ec.resource.script('component://mr-mantle/service/mantle/product/ProductReads.js').held(productId, ec.resource.script('component://mr-mantle/service/mantle/product/ProductReads.js').brought(productId)) == null">
+                <return error="true" message="Product ${productId} not found"/></if>
             <service-call name="mantle.product.ProductServices.check#OrderProductUsable" in-map="{productId:productId,orderId:orderId,orderPartSeqId:orderPartSeqId,quantity:quantity,quantityUomId:quantityUomId}"/>
             <if condition="ec.message.hasError()"><return/></if>
             <!-- calculate the price based on quantity, etc, -->

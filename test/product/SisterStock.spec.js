@@ -482,7 +482,8 @@ feature("a person names no product, warehouse or stock of an unrelated organizat
     },
     then({lines, written, facilities, parts, hidden, none, passed, free}) {
         lines.length == 7
-        lines.filter(message => !message?.includes("Product " + strangerPart + " not found")) == []
+// a service that asks for the product itself says so in its own words, the others that it is not found
+        lines.filter(message => !/Product SST_STRANGER_PART not found|PRODUCT_REQUIRED/.test(message)) == []
         written == 0
         facilities.every(message => message.includes("FACILITY_UNAVAILABLE"))
         parts[0].includes("COMPONENT_GIVEN")

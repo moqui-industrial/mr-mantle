@@ -114,7 +114,7 @@ function validateSave(so, kind, lines, p) {
                 if (line.orderItemSeqId)
                     denied("LINE_UNAVAILABLE", "Line " + line.orderItemSeqId + " is not on order " + so.orderId)
                 if (blank(line.productId)) denied("PRODUCT_REQUIRED", "Choose the product of the new line")
-                if (!one("mantle.product.Product", {productId: line.productId}))
+                if (!lib.checkedOne("mantle.product.Product", {productId: line.productId}))
                     denied("PRODUCT_REQUIRED", "Product " + line.productId + " is not available")
             } else if (!(number(line.quantity) > number(item.quantity)))
                 denied(
