@@ -1920,7 +1920,8 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="paymentGatewayConfigId" from="payment.paymentGatewayConfigId"/>
             <!-- see if associated PaymentMethod has a paymentGatewayConfigId first, override Payment setting which may come from store configuration -->
             <if condition="payment.paymentMethodId">
-                <set field="paymentMethod" from="payment.method"/>
+                <entity-find-one entity-name="mantle.account.method.PaymentMethod" value-field="paymentMethod" disable-authz="true">
+                    <field-map field-name="paymentMethodId" from="payment.paymentMethodId"/></entity-find-one>
                 <if condition="paymentMethod?.paymentGatewayConfigId">
                     <set field="paymentGatewayConfigId" from="paymentMethod.paymentGatewayConfigId"/></if>
             </if>
@@ -2036,7 +2037,8 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentApprovals.js').requireApproved(payment)</script>
             <!-- see if associated PaymentMethod has a paymentGatewayConfigId first, override Payment or other settings, override parameter too -->
             <if condition="payment.paymentMethodId">
-                <set field="paymentMethod" from="payment.method"/>
+                <entity-find-one entity-name="mantle.account.method.PaymentMethod" value-field="paymentMethod" disable-authz="true">
+                    <field-map field-name="paymentMethodId" from="payment.paymentMethodId"/></entity-find-one>
                 <if condition="paymentMethod?.paymentGatewayConfigId">
                     <set field="paymentGatewayConfigId" from="paymentMethod.paymentGatewayConfigId"/></if>
             </if>
@@ -2046,7 +2048,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="!paymentGatewayConfigId &amp;&amp; payment.paymentInstrumentEnumId == 'PiFinancialAccount'">
                 <set field="paymentGatewayConfigId" value="FinancialAccountLocal"/></if>
             <!-- look up the gateway and make sure we found one -->
-            <entity-find-one entity-name="mantle.account.method.PaymentGatewayConfig" value-field="paymentGatewayConfig" cache="true"/>
+            <entity-find-one entity-name="mantle.account.method.PaymentGatewayConfig" value-field="paymentGatewayConfig" cache="true" disable-authz="true"/>
             <if condition="paymentGatewayConfig == null">
                 <return message="Not authorizing Payment ${paymentId}, could not find Payment Gateway Config"/></if>
 
@@ -2260,7 +2262,8 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <!-- see if associated PaymentMethod has a paymentGatewayConfigId -->
             <if condition="!paymentGatewayConfigId &amp;&amp; payment.paymentMethodId">
-                <set field="paymentMethod" from="payment.method"/>
+                <entity-find-one entity-name="mantle.account.method.PaymentMethod" value-field="paymentMethod" disable-authz="true">
+                    <field-map field-name="paymentMethodId" from="payment.paymentMethodId"/></entity-find-one>
                 <set field="paymentGatewayConfigId" from="paymentMethod?.paymentGatewayConfigId"/>
             </if>
             <!-- if still no paymentGatewayConfigId and this is a Financial Account payment, default to local gateway -->
@@ -2274,7 +2277,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <return/>
             </if>
             <!-- look up the gateway and make sure we found one -->
-            <entity-find-one entity-name="mantle.account.method.PaymentGatewayConfig" value-field="paymentGatewayConfig" cache="true"/>
+            <entity-find-one entity-name="mantle.account.method.PaymentGatewayConfig" value-field="paymentGatewayConfig" cache="true" disable-authz="true"/>
             <if condition="paymentGatewayConfig == null">
                 <return error="true" message="Not capturing Payment ${paymentId}, could not find PaymentGatewayConfig"/></if>
 
@@ -2472,14 +2475,15 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="!paymentGatewayConfigId"><set field="paymentGatewayConfigId" from="payment.paymentGatewayConfigId"/></if>
             <!-- see if associated PaymentMethod has a paymentGatewayConfigId -->
             <if condition="!paymentGatewayConfigId &amp;&amp; payment.paymentMethodId">
-                <set field="paymentMethod" from="payment.method"/>
+                <entity-find-one entity-name="mantle.account.method.PaymentMethod" value-field="paymentMethod" disable-authz="true">
+                    <field-map field-name="paymentMethodId" from="payment.paymentMethodId"/></entity-find-one>
                 <set field="paymentGatewayConfigId" from="paymentMethod?.paymentGatewayConfigId"/>
             </if>
             <!-- if still no paymentGatewayConfigId and this is a Financial Account payment, default to local gateway -->
             <if condition="!paymentGatewayConfigId &amp;&amp; payment.paymentInstrumentEnumId == 'PiFinancialAccount'">
                 <set field="paymentGatewayConfigId" value="FinancialAccountLocal"/></if>
             <!-- look up the gateway and make sure we found one -->
-            <entity-find-one entity-name="mantle.account.method.PaymentGatewayConfig" value-field="paymentGatewayConfig" cache="true"/>
+            <entity-find-one entity-name="mantle.account.method.PaymentGatewayConfig" value-field="paymentGatewayConfig" cache="true" disable-authz="true"/>
             <if condition="paymentGatewayConfig == null">
                 <return error="true" message="Not releasing (voiding) Payment ${paymentId}, could not find PaymentGatewayConfig"/></if>
 
@@ -2609,14 +2613,15 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="!paymentGatewayConfigId"><set field="paymentGatewayConfigId" from="payment.paymentGatewayConfigId"/></if>
             <!-- see if associated PaymentMethod has a paymentGatewayConfigId -->
             <if condition="!paymentGatewayConfigId &amp;&amp; payment.paymentMethodId">
-                <set field="paymentMethod" from="payment.method"/>
+                <entity-find-one entity-name="mantle.account.method.PaymentMethod" value-field="paymentMethod" disable-authz="true">
+                    <field-map field-name="paymentMethodId" from="payment.paymentMethodId"/></entity-find-one>
                 <set field="paymentGatewayConfigId" from="paymentMethod?.paymentGatewayConfigId"/>
             </if>
             <!-- if still no paymentGatewayConfigId and this is a Financial Account payment, default to local gateway -->
             <if condition="!paymentGatewayConfigId &amp;&amp; payment.paymentInstrumentEnumId == 'PiFinancialAccount'">
                 <set field="paymentGatewayConfigId" value="FinancialAccountLocal"/></if>
             <!-- look up the gateway and make sure we found one -->
-            <entity-find-one entity-name="mantle.account.method.PaymentGatewayConfig" value-field="paymentGatewayConfig" cache="true"/>
+            <entity-find-one entity-name="mantle.account.method.PaymentGatewayConfig" value-field="paymentGatewayConfig" cache="true" disable-authz="true"/>
             <if condition="paymentGatewayConfig == null">
                 <return error="true" message="Not refunding Payment ${paymentId}, could not find PaymentGatewayConfig"/></if>
 
@@ -2735,14 +2740,15 @@ along with this software (see the LICENSE.md file). If not, see
                     || payment.paymentGatewayConfigId"/>
             <!-- see if associated PaymentMethod has a paymentGatewayConfigId -->
             <if condition="!paymentGatewayConfigId &amp;&amp; payment.paymentMethodId">
-                <set field="paymentMethod" from="payment.method"/>
+                <entity-find-one entity-name="mantle.account.method.PaymentMethod" value-field="paymentMethod" disable-authz="true">
+                    <field-map field-name="paymentMethodId" from="payment.paymentMethodId"/></entity-find-one>
                 <set field="paymentGatewayConfigId" from="paymentMethod?.paymentGatewayConfigId"/>
             </if>
             <!-- if no paymentGatewayConfigId and this is a Financial Account payment, default to local gateway -->
             <if condition="!paymentGatewayConfigId &amp;&amp; payment.paymentInstrumentEnumId == 'PiFinancialAccount'">
                 <set field="paymentGatewayConfigId" value="FinancialAccountLocal"/></if>
             <!-- look up the gateway and make sure we found one -->
-            <entity-find-one entity-name="mantle.account.method.PaymentGatewayConfig" value-field="paymentGatewayConfig" cache="true"/>
+            <entity-find-one entity-name="mantle.account.method.PaymentGatewayConfig" value-field="paymentGatewayConfig" cache="true" disable-authz="true"/>
             <if condition="paymentGatewayConfig == null">
                 <return message="Not getting transaction details for Payment ${paymentId}, could not find Payment Gateway Config"/></if>
 
@@ -2945,7 +2951,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <select-field field-name="paymentId,paymentGatewayConfigId"/>
             </entity-find>
             <iterate list="paymentList" entry="payment">
-                <entity-find-one entity-name="mantle.account.method.PaymentGatewayConfig" value-field="paymentGatewayConfig" cache="true">
+                <entity-find-one entity-name="mantle.account.method.PaymentGatewayConfig" value-field="paymentGatewayConfig" cache="true" disable-authz="true">
                     <field-map field-name="paymentGatewayConfigId" from="payment.paymentGatewayConfigId"/></entity-find-one>
                 <if condition="!paymentGatewayConfig?.detailsServiceName"><continue/></if>
 

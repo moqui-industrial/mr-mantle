@@ -25,7 +25,7 @@
 //   method; no posting, line or timer is copied.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const posting = ec.resource.script("component://mr-mantle/service/mantle/shipment/StockPosting.js")
-const {find, one, rows, call, denied, access} = lib
+const {find, one, rows, call, uncheckedCall, denied, access} = lib
 
 const records = () => ec.resource.script("component://mr-mantle/service/mantle/work/RunRecords.js")
 const WORK = "mantle.work.effort.WorkEffort",
@@ -1323,10 +1323,11 @@ function split(p) {
         })
     production().writeProducts(run.workEffortId, production().linesOf(run.workEffortId))
     production().writeProducts(newId, production().linesOf(newId))
-    // the demand links: the moved quantity ends the link and starts one for each run (history stays)
+    // the demand links: the moved quantity ends the link and starts one for each run (history stays), also of a requirement the
+    // planner does not see
     const now = ec.user.nowTimestamp
     for (const row of plan.supplyRows) {
-        call("update#" + SUPPLY, {requirementSupplyId: row.link.requirementSupplyId, thruDate: now})
+        uncheckedCall("update#" + SUPPLY, {requirementSupplyId: row.link.requirementSupplyId, thruDate: now})
         const base = {
             requirementId: row.link.requirementId,
             supplyTypeEnumId: row.link.supplyTypeEnumId,
@@ -1337,8 +1338,8 @@ function split(p) {
             createdByUserId: ec.user.userId
         }
         if (row.keep.compare(0) > 0)
-            call("create#" + SUPPLY, Object.assign({}, base, {workEffortId: run.workEffortId, quantity: row.keep}))
-        call("create#" + SUPPLY, Object.assign({}, base, {workEffortId: newId, quantity: row.moved}))
+            uncheckedCall("create#" + SUPPLY, Object.assign({}, base, {workEffortId: run.workEffortId, quantity: row.keep}))
+        uncheckedCall("create#" + SUPPLY, Object.assign({}, base, {workEffortId: newId, quantity: row.moved}))
     }
     const revision = bumpRevision(run)
     // the source's target change, as change#ProductionQuantity records it
