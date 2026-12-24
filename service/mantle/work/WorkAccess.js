@@ -765,7 +765,7 @@ function requireBulkWork(p) {
     if (!stored[0] && !p.ownerPartyId) p.ownerPartyId = me()
     return stored[0]
         ? stored.every(row => !row || requireWorkUpdate(row, p))
-        : requireEventCreate(p) && (!stored[1] || requireChange(stored[1].workEffortId))
+        : requireEventCreate(p) && (!stored[1] || requireWorkUpdate(stored[1], p))
 }
 /* true when the user may make the copy (p: the parameters of clone#WorkEffort, clone#Project or create#ProjectTemplate): of a
  * work effort they see (requireBase), of the same kind, and as a new one of that kind is made, by what the copy will have: p's

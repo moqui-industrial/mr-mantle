@@ -1720,14 +1720,16 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()">
                 <if condition="timeEntryId">
                     <entity-find-one entity-name="mantle.work.time.TimeEntry" value-field="checkedEntry" disable-authz="true"/>
-                    <if condition="checkedEntry?.partyId">
+                    <if condition="checkedEntry != null">
                         <service-call name="mantle.work.TimeServices.check#TimeEntryPerson"
-                                in-map="{partyId:checkedEntry.partyId, date:(checkedEntry.fromDate ?? checkedEntry.thruDate), workEffortId:checkedEntry.workEffortId, storedOnItem:true}"/>
+                                in-map="{partyId:checkedEntry.partyId, date:(checkedEntry.fromDate ?? checkedEntry.thruDate), workEffortId:checkedEntry.workEffortId,
+                                    timesheetId:checkedEntry.timesheetId, storedOnItem:true}"/>
                         <if condition="ec.message.hasError()"><return/></if>
                     </if>
                 </if>
-                <if condition="partyId &amp;&amp; (partyId != checkedEntry?.partyId || workEffortId != checkedEntry?.workEffortId)">
-                    <service-call name="mantle.work.TimeServices.check#TimeEntryPerson" in-map="{partyId:partyId, date:fromDate, workEffortId:workEffortId}"/>
+                <if condition="!partyId || partyId != checkedEntry?.partyId || workEffortId != checkedEntry?.workEffortId">
+                    <service-call name="mantle.work.TimeServices.check#TimeEntryPerson"
+                            in-map="{partyId:partyId, date:fromDate, workEffortId:workEffortId, timesheetId:timesheetId}"/>
                     <if condition="ec.message.hasError()"><return/></if>
                 </if>
             </if>

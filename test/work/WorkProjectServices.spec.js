@@ -179,7 +179,8 @@ feature("time entries on a work effort: store, rates, timesheet, delete", {
         const afterOne = ec.entity.find("mantle.work.time.TimeEntry").condition("timeEntryId", entry.timeEntryId).one()
         call("mantle.work.TimeServices.store#TimeEntry", { partyId: workerId, workEffortId: "WPS-2", clientPartyId: clientId, vendorPartyId: vendorId,
                 fromDate: day(2026, 11, 11) + 9 * 3600000, thruDate: day(2026, 11, 11) + 12 * 3600000, hours: 3 })
-        call("mantle.work.TimeServices.delete#TimeEntries", { workEffortId: "WPS-2" })
+        const second = ec.entity.find("mantle.work.time.TimeEntry").condition("workEffortId", "WPS-2").one()
+        call("mantle.work.TimeServices.delete#TimeEntry", { timeEntryId: second.timeEntryId })
         const afterAll = ec.entity.find("mantle.work.time.TimeEntry").condition("workEffortId", "WPS-2").count()
         return { entry, sheet, afterOne, afterAll }
     },

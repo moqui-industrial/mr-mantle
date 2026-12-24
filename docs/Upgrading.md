@@ -663,3 +663,6 @@ What some people notice:
 - `store#TimeEntryWorkEffort` (REST too) asks a person's call for the right to change the work, or for new work to make it; the
   organizer of new work is the user when none is given.
 - `delete#TimeEntry` of an entry the user may not change answers an error; before it did nothing.
+- A time entry that names no person is stored, changed and deleted by one who approves its week or manages its project. A user with
+  no person of their own names one (`PARTY_REQUIRED`). `delete#TimeEntries` is gone: delete each entry with `delete#TimeEntry`.
+- `store#WorkEffortPartyTime` has no `moveToTeam` any more: a person joins or leaves a team in People.
