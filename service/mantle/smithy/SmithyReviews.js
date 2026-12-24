@@ -304,6 +304,7 @@ kit => {
             },
             agreement: view,
             linkedIssues: linked,
+            mergeEffects: capable.canMerge ? kit.issues.mergeEffects(r, mr, core.actor()) : null,
             capabilities: capable,
             pending: held.pending
         }

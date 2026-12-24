@@ -1549,6 +1549,21 @@ kit => {
             }))
             .sort((left, right) => left.issueNumber - right.issueNumber)
     }
+    /* What merging an open merge request does (WorkCommits.js mergeEffects), for one who may merge it: {issues, otherCount}. issues are
+       those of the repository that the caller reads, {issueNumber, commitId (null for the merge request's own)}, which it closes;
+       otherCount how many other items it changes, which are shown unnamed. */
+    function mergeEffects(r, mr, a) {
+        const effects = ec.resource.script("component://mr-mantle/service/mantle/work/WorkCommits.js").mergeEffects(mr)
+        const issues = new Map()
+        const others = new Set()
+        for (const {workEffortId, statusId, commitId} of effects) {
+            const issue = one(M + "SmithyIssue", {workEffortId})
+            const isShown = issue?.repositoryId === r.repo.repositoryId && r.repo.issuesEnabled === "Y" && !!heldIssue(r, issue, a)
+            if (!isShown || statusId !== "WeComplete") others.add(workEffortId)
+            else if (!issues.has(workEffortId)) issues.set(workEffortId, {issueNumber: Number(issue.issueNumber), commitId})
+        }
+        return {issues: Array.from(issues.values()).sort((left, right) => left.issueNumber - right.issueNumber), otherCount: others.size}
+    }
     /* get#TaskIssue: the issue of a task, for Projects: nothing for a task that is no issue's, and nothing for a
        confidential issue's task when the user is no Owner of its repository by its Smithy rows (an operator sees it). */
     function taskIssue(workEffortId, userId) {
@@ -1584,6 +1599,7 @@ kit => {
         issueReferences,
         commitIssues,
         linkedIssues,
-        issueSummaries
+        issueSummaries,
+        mergeEffects
     }
 }
