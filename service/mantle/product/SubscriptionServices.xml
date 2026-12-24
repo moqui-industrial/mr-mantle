@@ -151,13 +151,15 @@ along with this software (see the LICENSE.md file). If not, see
             </iterate>
 
             <if condition="fulfilledOrderItemList.length > 0">
-                <!-- create invoice for items in fulfilledOrderItemList -->
+                <!-- create invoice for items in fulfilledOrderItemList, none when they are invoiced already -->
+                <set field="invoiceId" from="null"/>
                 <service-call name="mantle.account.InvoiceServices.create#EntireOrderPartInvoice" out-map="context"
                         in-map="Object.assign({}, context, {statusId:'InvoiceFinalized', partialOrderItemList:fulfilledOrderItemList})"/>
 
                 <!-- if there are Payment(s) associated with the order, apply them to the invoice (this captures them, etc too) -->
-                <service-call name="mantle.account.PaymentServices.apply#OrderPaymentsToInvoice"
-                        in-map="{orderId:orderId, orderPartSeqId:orderPartSeqId, invoiceId:invoiceId, direction:'receivable'}"/>
+                <if condition="invoiceId">
+                    <service-call name="mantle.account.PaymentServices.apply#OrderPaymentsToInvoice"
+                            in-map="{orderId:orderId, orderPartSeqId:orderPartSeqId, invoiceId:invoiceId, direction:'receivable'}"/></if>
 
                 <!-- complete order part if all items in it are fulfilled -->
                 <service-call name="mantle.order.OrderServices.checkComplete#OrderPart"

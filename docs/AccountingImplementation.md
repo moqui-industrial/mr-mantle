@@ -238,7 +238,9 @@ term, else for a bill the supplier's term in effect on the invoice date, else fo
 - `create#InvoiceFromSource` (`PAYABLE_EDIT` for a purchase, `RECEIVABLE_EDIT` for a sale): the ordered basis
   (`create#EntireOrderPartInvoice`) or, for a purchase, the received basis (`create#PurchaseShipmentInvoices` with
   `acceptedOnly`), each delivered receipt once; the order's payments are marked for the invoice and apply when it is
-  approved; a source already invoiced is refused (`SOURCE_ALREADY_INVOICED`); a retried operation key answers first.
+  approved; a source already invoiced is refused (`SOURCE_ALREADY_INVOICED`); a retried operation key answers first. An
+  order part shipped and billed in part is billed for the rest of its lines, discounts, tax and charges. With nothing left,
+  `create#EntireOrderPartInvoice` makes no invoice, nor does a shipment of lines that are all billed.
 - `request#PayableApproval` (`PAYABLE_EDIT`): an incoming bill is received and `BillApproval` sent to the
   organization's users who hold `INVOICE_APPROVE`.
 - `approve#Payable` (`INVOICE_APPROVE`): a bill's posting day when given, then `change#InvoiceState`'s approval; the

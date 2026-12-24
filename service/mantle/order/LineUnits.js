@@ -137,7 +137,8 @@ function of(line, changed = null) {
             now = stands
         const share = () => now.quantity.subtract(start)
         return {
-            stock: converted && left.compare(step) <= 0 ? zero() : left,
+            // none for a line already billed for more than has moved of it
+            stock: left.compare(step) <= 0 ? zero() : left,
             take(quantityTaken, price, currencyUomId) {
                 taken = taken.add(dec(quantityTaken))
                 const billed = bill(now, after(start, taken), price, currencyUomId)

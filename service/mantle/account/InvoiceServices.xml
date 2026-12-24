@@ -1142,7 +1142,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="create" noun="EntireOrderPartInvoice">
         <description>An invoice of an order part (for non-shipping orders or orders invoiced before shipping). Called by a person,
             the checks of create#InvoiceFromSource: PAYABLE_EDIT (a purchase, its order approved) or RECEIVABLE_EDIT in the
-            order's organization; the lines are the order's, a bill stays a draft (approve#Payable approves it) and a sale's
+            order's organization; with nothing left to bill it makes no invoice and answers no invoiceId; the lines are the
+            order's, a bill stays a draft (approve#Payable approves it) and a sale's
             invoice is finalized by the guarded change (InvoiceWorkflow.js requestedState).</description>
         <in-parameters>
             <parameter name="orderId" required="true"/>
@@ -1171,6 +1172,28 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.resource.script('component://mr-mantle/service/mantle/account/Payables.js').execute('orderPartRequest',
                 {orderId, orderPartSeqId, partialOrderItemList})</script>
 
+            <if condition="partialOrderItemList?.length"><then>
+                <set field="orderItemList" from="partialOrderItemList"/>
+            </then><else>
+                <entity-find entity-name="mantle.order.OrderItem" list="orderItemList">
+                    <econdition field-name="orderId"/><econdition field-name="orderPartSeqId"/>
+                    <order-by field-name="orderItemSeqId"/></entity-find>
+            </else></if>
+
+            <!-- what is left to bill is counted from the line and what stands billed of it: one invoice of a line at a time, and the
+                line as it is once locked (LineUnits.js); with nothing left there is no invoice -->
+            <set field="lineUnits" from="ec.resource.script('component://mr-mantle/service/mantle/order/LineUnits.js')"/>
+            <set field="orderItemList" from="lineUnits.lock(orderItemList)"/>
+            <set field="billBySeqId" from="{}"/>
+            <iterate list="orderItemList" entry="orderItem">
+                <entity-find entity-name="mantle.order.OrderItemBilling" list="orderItemBillingList" disable-authz="true">
+                    <econdition field-name="orderId"/><econdition field-name="orderItemSeqId" from="orderItem.orderItemSeqId"/></entity-find>
+                <set field="bill" from="lineUnits.leftOf(orderItem, orderItemBillingList, orderHeader.currencyUomId)"/>
+                <if condition="bill"><script>billBySeqId[orderItem.orderItemSeqId] = bill</script></if>
+            </iterate>
+            <if condition="!Object.keys(billBySeqId).length">
+                <return message="Nothing is left to invoice of order ${orderId} part ${orderPartSeqId}"/></if>
+
             <set field="toPartyId" from="orderPart.customerPartyId"/>
             <entity-find entity-name="mantle.order.OrderPartParty" list="billToList">
                 <econdition field-name="orderId"/><econdition field-name="orderPartSeqId"/>
@@ -1185,25 +1208,11 @@ along with this software (see the LICENSE.md file). If not, see
                         otherPartyOrderId:orderPart.otherPartyOrderId, settlementTermId:orderPart.settlementTermId,
                         productStoreId:orderHeader.productStoreId, systemMessageRemoteId:orderHeader.systemMessageRemoteId}"/>
 
-            <if condition="partialOrderItemList?.length"><then>
-                <set field="orderItemList" from="partialOrderItemList"/>
-            </then><else>
-                <entity-find entity-name="mantle.order.OrderItem" list="orderItemList">
-                    <econdition field-name="orderId"/><econdition field-name="orderPartSeqId"/>
-                    <order-by field-name="orderItemSeqId"/></entity-find>
-            </else></if>
-
-            <set field="lineUnits" from="ec.resource.script('component://mr-mantle/service/mantle/order/LineUnits.js')"/>
             <set field="billedSeqIds" from="[]"/>
-            <!-- what is left to bill is counted from the line and what stands billed of it: one invoice of a line at a time, and the
-                line as it is once locked (LineUnits.js) -->
-            <set field="orderItemList" from="lineUnits.lock(orderItemList)"/>
             <iterate list="orderItemList" entry="orderItem">
                 <set field="oibBaseMap" from="{orderId:orderId, orderItemSeqId:orderItem.orderItemSeqId}"/>
                 <set field="units" from="lineUnits.of(orderItem)"/>
-                <entity-find entity-name="mantle.order.OrderItemBilling" list="orderItemBillingList" disable-authz="true">
-                    <econdition-object field="oibBaseMap"/></entity-find>
-                <set field="bill" from="lineUnits.leftOf(orderItem, orderItemBillingList, orderHeader.currencyUomId)"/>
+                <set field="bill" from="billBySeqId[orderItem.orderItemSeqId]"/>
                 <if condition="bill">
                     <!-- create InvoiceItem, under its line when that is on this invoice too -->
                     <script>billedSeqIds.push(orderItem.orderItemSeqId)</script>

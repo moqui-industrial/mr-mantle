@@ -500,6 +500,8 @@ function invoiceSource(p, {part, header, payable, organizationPartyId}) {
                 partial ? {partialOrderItemList: partial} : {}
             )
         ).invoiceId
+        // billed by another while this waited for the lines
+        if (!invoiceId) denied("NOTHING_TO_BILL", "Every line of this order is already invoiced")
         call("update#" + I, {invoiceId, workflowSourceKey: sourceKey(null)})
         invoiceIdList = [invoiceId]
     } else {

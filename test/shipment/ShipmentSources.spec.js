@@ -341,6 +341,29 @@ feature("a line of ten partly shipped and then invoiced whole is billed with all
         again.includes("NOTHING_TO_BILL")
     }
 })
+feature("an order shipped and billed in part and then invoiced whole comes to its total, and neither the call again nor a later shipment makes an empty invoice", {
+    when() {
+        call("mantle.product.AssetServices.receive#Asset", {productId, quantity: 6, facilityId, ownerPartyId: seller,
+            assetTypeEnumId: "AstTpInventory", receivedDate: ec.user.nowTimestamp})
+        const invoiced = (...charges) => {
+            const key = approved(seller, "JoeDist", "JoeDistAddr", 3)
+            call("update#mantle.order.OrderItem", {...key, orderItemSeqId: "01", unitAmount: 10})
+            for (const [itemTypeEnumId, unitAmount, parentItemSeqId] of charges)
+                call("create#mantle.order.OrderItem", {...key, parentItemSeqId, itemTypeEnumId, quantity: 1, unitAmount})
+            bill(ship(key, 1))
+            call(invoices + "create#EntireOrderPartInvoice", key)
+            const again = call(invoices + "create#EntireOrderPartInvoice", key).invoiceId
+            const later = [1, 1].map(quantity => bill(ship(key, quantity)).invoiceIdByOrderPartIdMap)
+            return {totals: totals(key.orderId).map(Number).sort((a, b) => a - b), none: !again && later.every(map => !Object.keys(map).length)}
+        }
+        return {discounted: invoiced(["ItemDiscount", -6, "01"]),
+            taxed: invoiced(["ItemSalesTax", 3, "01"], ["ItemShipping", 9, null])}
+    },
+    then({discounted, taxed}) {
+        discounted == {totals: [8, 16], none: true}
+        taxed == {totals: [20, 22], none: true}
+    }
+})
 feature("two parts of a box invoiced at the same moment come to the price of the box with the part before them", {
     when() {
         const box = soldIn("SHS_bx3", 1, 10, 3)
