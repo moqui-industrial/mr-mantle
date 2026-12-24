@@ -160,22 +160,28 @@ caller that fails afterwards loses neither: the next operation or lookup of the 
 asked for again is answered with it and not sent. An approval is for what was sent: a payment that has another amount or method by
 then becomes as it was sent, and its order shows the difference. One kept for more than `mantle@payment-approval-days` (7), or in
 another currency than the payment has, is not taken but looked up. A payment is authorized once: `authorize#SinglePayment` answers
-the approval it has until that expires or is released. A refund whose payment went with the change gets another, and counts against the
-original from the moment it is sent; what a return's credit pays out this way is not applied to an invoice meanwhile
-(`REFUND_PENDING`). One whose answer is not known, or that the gateway holds for review, blocks every later operation, and a change of the payment's amount or method, until
-the lookup settles it. `record#PaymentGatewayOutcome` records by hand what the gateway did, at a gateway with no lookup or once a
-lookup made a day or more after the send could not tell; it needs the gateway's own reference of an authorization or a refund, one no
-other payment has there. An authorization recorded as not done is still asked about for `mantle@payment-not-done-days` (30), and a
-notice of Authorize.Net finds it by its answer's reference: approved after all, it is the payment's when that was not sent again; else
+the approval it has until that expires or is released. One that waits again while its approval may still stand, as after a
+declined capture, has that again when the gateway says it stands for the same amount and method; else it is released before
+another is sent (`GatewaySends.js` `useStanding`, whoever asks). Where the gateway can do neither, nothing is sent and the payment
+is not cancelled (`GATEWAY_APPROVAL_STANDS`) until a person records what became of it. No more is captured than was approved
+(`GATEWAY_APPROVAL_EXCEEDED`), and a lookup brings an authorized payment down to what the gateway holds. A refund whose payment
+went with the change gets another, and counts against the original from the moment it is sent; what a return's credit pays out
+this way is not applied to an invoice meanwhile (`REFUND_PENDING`). One whose answer is not known, or that the gateway holds for
+review, blocks every later operation, and a change of the payment's amount or method, until the lookup settles it.
+`record#PaymentGatewayOutcome` records by hand what the gateway did, at a gateway with no lookup or once a lookup made a day or
+more after the send could not tell; it needs the gateway's own reference of an authorization or a refund, one no other payment has
+there. An authorization recorded as not done is still asked about for `mantle@payment-not-done-days` (30), and a notice of
+Authorize.Net finds it by its answer's reference: approved after all, it is the payment's when that was not sent again; else
 nothing changes, and the order and the payment show the reference to release at the gateway. The job `run_PaymentGatewayLookups`
-(every ten minutes) asks for the lost, the held and these, each later than the time before, and logs which; `poll#PaymentGatewayDetails`,
-paused as seeded, asks for all of them and for every authorized and delivered payment.
-`find#PaymentGatewayTransactions` and `find#PaymentGatewayProviders` search the responses. Real gateways (Braintree,
-PayTrace, Authorize.Net) implement the same interfaces. Only a payment shared by a group of orders is captured in parts,
-each shipment's invoice on its own, where its gateway allows several captures. One that allows a single capture is charged
-at the first shipment for what the orders need by then (`OrderGroups.needed`), so a discount given after the authorization
-is never taken, and the payment becomes that amount. A capture made for a change that then failed counts first for the next
-shipment, whichever invoice it was for, and a renewal of the authorization whose answer was lost is taken from its lookup. What a later discount leaves over is unapplied credit.
+(every ten minutes) asks for the lost, the held and these, each later than the time before, and logs which;
+`poll#PaymentGatewayDetails`, paused as seeded, asks for all of them and for every authorized and delivered payment.
+`find#PaymentGatewayTransactions` and `find#PaymentGatewayProviders` search the responses. Real gateways (Braintree, PayTrace,
+Authorize.Net) implement the same interfaces. Only a payment shared by a group of orders is captured in parts, each shipment's
+invoice on its own, where its gateway allows several captures. One that allows a single capture is charged at the first shipment
+for what the orders need by then (`OrderGroups.needed`), so a discount given after the authorization is never taken, and the
+payment becomes that amount. A capture made for a change that then failed counts first for the next shipment, whichever invoice it
+was for, and a renewal of the authorization whose answer was lost is taken from its lookup. What a later discount leaves over is
+unapplied credit.
 
 **Movements.** `PaymentOrganization` says which way a book's money moves and on which method (`legRole`,
 `legPaymentMethodId`; empty for a seller that has no money of its own in a shared payment). `PaymentLeg` is one movement
@@ -1122,7 +1128,8 @@ Accounting's customer and supplier pages are the PASS Billing and Supplier apps 
   payment from the page. An authorization the gateway says expired, held or approved, ends: its payment is promised again
   without its references (`apply#PaymentGatewayDetails`), and an attempt's is cancelled. The job looks
   at each later each time (`PaymentAttempts.js` `due`, `checked`), and it alone sends a capture again that the gateway answered
-  with an error, under a new key; a capture whose answer was lost keeps its key. An authorization is captured only while the
+  with an error, under a new key; a capture whose answer was lost keeps its key. A declined capture's approval is released at
+  once; until it is, the attempt is pending and the invoice takes no other. An authorization is captured only while the
   invoice owes all of it; else it is released, the attempt's outcome is `notNeeded`, and the page says that the card was not
   charged. Accounting settles one the gateway cannot tell about on the payment's Gateway tab: Record the
   outcome (also of an authorization whose gateway has no lookup or release and does not capture it), or Release. The return reference reads its attempt while pending and for a day after it settles, while the invoice is issued. A hosted gateway answers
@@ -1301,7 +1308,9 @@ journal. The other P4–P5 controls hold whatever it says. BOSS's demo organizat
 The Accounting specs make their own data, users and spec-local permission groups, and no spec depends on BOSS. The
 gateway specs use the test gateway in `service/mantle/account/PaymentTestServices.xml`: `alwaysPending#` for
 authorization, capture and refund, `alwaysDecline#PaymentRelease`, `alwaysDecline#PaymentRefund` and
-`alwaysApprove#PaymentDetails` for a lookup that approves, named in the spec's own `PaymentGatewayConfig`.
+`alwaysApprove#PaymentDetails` for a lookup that approves, named in the spec's own `PaymentGatewayConfig`. The gateway
+`ledger#` (`PaymentTestGateway.js`) keeps transactions of its own, which no rollback touches, so a spec can compare what it holds
+and took with the books (`test/account/GatewayLedgerFixtures.js`).
 
 ```sh
 ./moq test mr-mantle

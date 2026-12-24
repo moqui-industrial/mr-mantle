@@ -26,6 +26,8 @@
 //   until a lookup or a person tells its outcome (outcomeResolvedDate).
 // - A person may record what the gateway did (recordOutcome). One recorded as not done may still be approved there, so it is asked
 //   about for some time after (notDone).
+// - An approval stands until it is captured, released or ended there, also when the payment waits again (its capture was
+//   declined): it is used or released before the payment is sent again (useStanding), wherever that is asked for.
 // - unanswered is the check of everything that changes a payment's amount or method, cancels it or sends it again: the answer
 //   is for the payment as it was sent.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
@@ -215,10 +217,15 @@ function takeCapture({paymentId, answer, organizationPartyId, direction}) {
         settlement().charged("update#" + P, {paymentId, statusId, effectiveDate, organizationPartyId, direction})
     } else if (answer.resultDeclined === "Y") call("update#" + P, {paymentId, statusId: "PmntDeclined"})
 }
-// Promised again, without the authorization's references.
+// Promised again, without the authorization's references. One whose capture was declined stays declined.
+const released = ({paymentId, statusId}) => ({
+    paymentId,
+    statusId: statusId === "PmntDeclined" ? statusId : "PmntPromised",
+    paymentAuthCode: null,
+    paymentRefNum: null
+})
 function takeRelease({paymentId, answer}) {
-    if (answer.resultSuccess === "Y")
-        call("update#" + P, {paymentId, statusId: "PmntPromised", paymentAuthCode: null, paymentRefNum: null})
+    if (answer.resultSuccess === "Y") call("update#" + P, released(one(P, {paymentId})))
 }
 // The refund payment delivered, and applied to the payment it gives back (one made for a return's credit is applied to it by its
 // delivery), or declined. A refund with no payment of its own yet gets one when the gateway did it, still decides it or may have done
@@ -309,15 +316,17 @@ const unrecorded = paymentId => sendsOf(paymentId).length > 0 || unknown(payment
 const approved = paymentId =>
     sendsOf(paymentId).some(row => authorizations.includes(row.paymentOperationEnumId) && row.resultSuccess === "Y") &&
     !unknownAnswers(paymentId).length
-// The approval an authorized payment has: the response of its last authorization, unless that has expired or the payment has no
-// reference to capture it by. Or null.
+// Whether the gateway did what the response is of: what a lookup or a person told since goes before its answer.
+const did = row => (row.outcomeFound ? row.outcomeFound === "Y" : row.resultSuccess === "Y")
+// The response of the payment's last approved authorization, while the payment has a reference to capture it by. Or null.
+const lastApproved = ({paymentId, paymentRefNum}) =>
+    (paymentRefNum && answersOf(paymentId).find(row => authorizations.includes(row.paymentOperationEnumId) && did(row))) || null
+const expired = ({authorizationExpiresDate}) =>
+    !!authorizationExpiresDate && ms(authorizationExpiresDate) <= ms(ec.user.nowTimestamp)
+// The approval an authorized payment has, unless it has expired; or null.
 function approval(payment) {
-    if (payment.statusId !== "PmntAuthorized" || !payment.paymentRefNum) return null
-    const row = answersOf(payment.paymentId).find(
-        row => authorizations.includes(row.paymentOperationEnumId) && (row.resultSuccess === "Y" || row.outcomeFound === "Y")
-    )
-    const expires = row?.authorizationExpiresDate
-    return row && !(expires && ms(expires) <= ms(ec.user.nowTimestamp)) ? row : null
+    const row = payment.statusId === "PmntAuthorized" ? lastApproved(payment) : null
+    return row && !expired(row) ? row : null
 }
 // A proposed payment that goes to its gateway, or went there, is promised: only from there can the gateway's answer be recorded.
 function promise({paymentId, statusId}) {
@@ -339,16 +348,36 @@ function undecided(payment) {
 const onPage = paymentId => rows("mantle.account.payment.PortalPaymentAttempt", {paymentId}).some(row => !row.settledDate)
 // Whether a payment is held for its gateway's review: not one whose customer still pays at the gateway.
 const held = payment => !!undecided(payment) && !onPage(payment.paymentId)
-// The authorization of an authorized payment that its gateway can do nothing more with here, or null: it has no lookup and no
-// release, and no capture or one whose last was refused. A shared payment is settled by its invoices.
+// The approval of a payment that waits again, as after a declined capture, while it may still hold the amount at the gateway;
+// or null. It ends with the payment's reference: by a release, or when a lookup finds it ended. A shared payment has its own
+// renewals.
+function standing(payment) {
+    if (!waitingStatuses.includes(payment.statusId) || payment.isGroupPayment === "Y") return null
+    const row = lastApproved(payment)
+    if (row?.paymentOperationEnumId !== "PgoAuthorize" || expired(row)) return null
+    const captured = answersOf(payment.paymentId).some(
+        later =>
+            later.paymentOperationEnumId === "PgoCapture" &&
+            did(later) &&
+            ms(later.transactionDate) >= ms(row.transactionDate)
+    )
+    return captured ? null : row
+}
+// Whether the gateway of a response has a service here: the name of its configuration's field.
+function gatewayDoes({paymentGatewayConfigId}, name) {
+    const config = paymentGatewayConfigId && one("mantle.account.method.PaymentGatewayConfig", {paymentGatewayConfigId})
+    return !!config?.[name] && !!ec.service.getServiceDefinition(config[name])
+}
+// The authorization of an authorized payment, or one that still stands, that its gateway can do nothing more with here, or
+// null: it has no lookup and no release, and no capture or one whose last was refused. A shared payment is settled by its
+// invoices.
 function stranded(payment) {
-    if (payment.statusId !== "PmntAuthorized" || payment.isGroupPayment === "Y") return null
+    const authorized = payment.statusId === "PmntAuthorized" && payment.isGroupPayment !== "Y"
+    if (!authorized && !standing(payment)) return null
     const answers = answersOf(payment.paymentId)
     const last = answers.find(row => authorizations.includes(row.paymentOperationEnumId))
     if (!last) return null
-    const {paymentGatewayConfigId} = last
-    const config = paymentGatewayConfigId && one("mantle.account.method.PaymentGatewayConfig", {paymentGatewayConfigId})
-    const can = name => !!config?.[name] && !!ec.service.getServiceDefinition(config[name])
+    const can = name => gatewayDoes(last, name)
     if (can("detailsServiceName") || can("releaseServiceName")) return null
     const captured = answers.find(row => row.paymentOperationEnumId === "PgoCapture")
     return can("captureServiceName") && !(captured && flagged(captured, refusals)) ? null : last
@@ -356,8 +385,8 @@ function stranded(payment) {
 // The gateway's reference of an operation, or null: an unknown answer (a refused duplicate) may carry the one of another
 // transaction, unless it is an approval not taken for its age or its currency.
 const knownReference = row => (row && (row.resultUnknown !== "Y" || row.reasonCode === "ANSWER_OLD") ? row.referenceNum : null)
-// The payment's last operation whose outcome is not known, or, held Y, that its gateway still decides; or null. An authorized
-// payment that nothing can be asked about any more (authorized Y) counts as waiting for its capture. One of a refund is
+// The payment's last operation whose outcome is not known, or, held Y, that its gateway still decides; or null. An approval
+// that nothing can be asked about any more (authorized Y) counts as waiting for its capture. One of a refund is
 // its refund payment's. With what a person may do about it: ask the gateway (hasLookup), which also records an approval its send
 // has, and record by hand what the gateway did (canRecord): where it has no lookup, or where one made a day or more after the
 // send could not tell.
@@ -368,9 +397,10 @@ function openOperation(payment) {
             .filter(row => (refundOf(row) || row.paymentId) === paymentId)
             .pop() ||
         unknownAnswers(paymentId).find(answer => (answer.refundPaymentId || paymentId) === paymentId)
-    const row = lost || undecided(payment) || stranded(payment)
+    const waiting = lost || undecided(payment)
+    const row = waiting || stranded(payment)
     if (!row) return null
-    const authorized = !lost && payment.statusId === "PmntAuthorized"
+    const authorized = !waiting
     const paymentOperationEnumId = authorized ? "PgoCapture" : row.paymentOperationEnumId
     const {paymentGatewayConfigId, amount, amountUomId, lookupDate} = row
     const config = paymentGatewayConfigId && one("mantle.account.method.PaymentGatewayConfig", {paymentGatewayConfigId})
@@ -425,6 +455,11 @@ function requireChangeable(payment, values) {
     const amountChanged = values.amount != null && toDecimal(values.amount).compare(payment.amount ?? 0) !== 0
     const ends = values.statusId !== payment.statusId && ["PmntCancelled", "PmntVoid"].includes(values.statusId)
     if (changed || amountChanged || ends) requireAnswered(payment)
+    if (ends && (standing(payment) || approval(payment)))
+        denied(
+            "GATEWAY_APPROVAL_STANDS",
+            "The gateway may still hold the amount of payment " + payment.paymentId + "; release it before the payment ends"
+        )
 }
 // Whether the payment was ever sent to a gateway. The response to a refund names the payment it gives back, and the refund itself
 // as refundPaymentId.
@@ -467,15 +502,81 @@ function asSent(payment, sent) {
     }
     if (Object.keys(values).length) call("update#" + P, {paymentId: payment.paymentId, ...values})
 }
-// For apply#PaymentGatewayDetails: what a lookup or a person approves of the payment's open authorization is taken as it was sent.
-// Whether it can be: false leaves its outcome open.
+// Whether the payment is for no more than the gateway approved: a capture may be for less.
+const covers = (sent, amount) => sent.amount == null || toDecimal(amount ?? 0).compare(sent.amount) <= 0
+// For apply#PaymentGatewayDetails: what a lookup or a person approves of the payment's open authorization, or of one that still
+// stands, is taken as it was sent, and an authorized payment is for no more than its approval. Whether it can be: false leaves
+// its outcome open.
 function approve(payment, unknownAnswer, {operationFound, gatewayStatusId}) {
-    const sent = unknownAnswer || undecided(payment)
-    if (!sent || !authorizations.includes(sent.paymentOperationEnumId) || operationFound === false) return true
-    if (!approvedStatuses.includes(gatewayStatusId)) return true
-    if (!fits(payment, sent)) return false
-    asSent(payment, sent)
+    if (operationFound === false || !approvedStatuses.includes(gatewayStatusId)) return true
+    const sent = unknownAnswer || undecided(payment) || standing(payment)
+    if (sent) {
+        if (!authorizations.includes(sent.paymentOperationEnumId)) return true
+        if (!fits(payment, sent)) return false
+        asSent(payment, sent)
+        return true
+    }
+    const row = gatewayStatusId === "PmntAuthorized" && payment.isGroupPayment !== "Y" ? approval(payment) : null
+    if (!row) return true
+    if (!fits(payment, row)) return false
+    if (!covers(row, payment.amount)) call("update#" + P, {paymentId: payment.paymentId, amount: row.amount})
     return true
+}
+const endedStatuses = ["PmntPromised", "PmntDeclined", "PmntCancelled", "PmntVoid"]
+// For apply#PaymentGatewayDetails: whether the open authorization of a payment that waits, or one that still stands, has ended
+// there.
+function endedThere(payment, unknownAnswer, {operationFound, gatewayStatusId}) {
+    if (!waitingStatuses.includes(payment.statusId) || !endedStatuses.includes(gatewayStatusId)) return false
+    const open = unknownAnswer || undecided(payment)
+    if (!open) return !!standing(payment)
+    return operationFound !== false && authorizations.includes(open.paymentOperationEnumId)
+}
+// For authorize#SinglePayment, the one door to a gateway's authorization: an approval that still stands is used or released
+// before the payment is sent again. Null when none is left; {answer} when the payment has it again, or was captured by it;
+// {reasonCode} when the gateway cannot tell or did not release it, and nothing may be sent. With release true it is not used
+// again. The caller holds the payment's row, and no answer of it is unknown.
+function useStanding(payment, {organizationPartyId, direction, release = false} = {}) {
+    const row = standing(payment)
+    if (!row) return null
+    const {paymentId} = payment
+    const {paymentGatewayConfigId} = row
+    const config = one("mantle.account.method.PaymentGatewayConfig", {paymentGatewayConfigId})
+    const stands = {reasonCode: "GATEWAY_APPROVAL_STANDS"}
+    if (lookupGateway(paymentGatewayConfigId)) {
+        const details = lib.map(call(config.detailsServiceName, {paymentId, paymentGatewayConfigId}))
+        const {gatewayStatusId} = details
+        if (endedStatuses.includes(gatewayStatusId)) {
+            call("update#" + P, released(payment))
+            return null
+        }
+        if (!approvedStatuses.includes(gatewayStatusId)) return stands
+        const same =
+            !release &&
+            fits(payment, row) &&
+            (row.amount == null || toDecimal(row.amount).compare(payment.amount ?? 0) === 0) &&
+            ["paymentMethodId", "finAccountId"].every(name => !row[name] || row[name] === payment[name])
+        if (same || gatewayStatusId !== "PmntAuthorized") {
+            call(SVC + "apply#PaymentGatewayDetails", {
+                paymentId,
+                paymentGatewayConfigId,
+                details,
+                organizationPartyId,
+                direction
+            })
+            return {answer: row}
+        }
+    }
+    if (!gatewayDoes(row, "releaseServiceName")) return stands
+    const {idempotencyKey} = call(SVC + "make#GatewayIdempotencyKey", {payment, paymentGatewayConfigId, operation: "release"})
+    const answer = send({
+        operation: "release",
+        payment,
+        config,
+        organizationPartyId,
+        parameters: {paymentId, paymentGatewayConfigId, idempotencyKey}
+    })
+    if (answer) take({paymentId, paymentGatewayConfigId, answer})
+    return standing(one(P, {paymentId})) ? stands : null
 }
 // A send as a response dated when it was sent, in its place: with the answer it has, else with an unknown outcome and why.
 function respond(row, lost) {
@@ -525,7 +626,7 @@ function recordLost(paymentId) {
 // The statuses in which each operation the gateway did late still changes the payment.
 const awaiting = {
     PgoCapture: ["PmntPromised", "PmntDeclined", "PmntAuthorized"],
-    PgoRelease: ["PmntAuthorized"],
+    PgoRelease: ["PmntAuthorized", "PmntPromised", "PmntDeclined"],
     PgoRefund: ["PmntDelivered", "PmntConfirmed"]
 }
 // The refund payment a late answer of a refund is for, promised again when it was declined meanwhile: the gateway's answer is what
@@ -919,6 +1020,12 @@ function recordOutcome(p) {
     lostRefundTotal,
     approved,
     approval,
+    covers,
+    fits,
+    standing,
+    useStanding,
+    released,
+    endedThere,
     promise,
     undecided,
     held,

@@ -569,6 +569,7 @@ function paymentRows(facts, audience, editor) {
             lastUpdated: payment.lastUpdatedStamp == null ? null : ms(payment.lastUpdatedStamp),
             outcomeUnknown: !!open && !open.held,
             gatewayHeld: !!open?.held && gatewaySends().held(payment),
+            approvalStands: (audience.finance || editor) && !!gatewaySends().standing(payment),
             approvedLaterText: late
                 ? [amount(late.amount, late.amountUomId), audience.finance ? late.referenceNum : ""].filter(Boolean).join(" · ")
                 : "",
@@ -701,7 +702,8 @@ function alertsOf(facts, record, audience) {
                 [
                     L("Payment declined") + ": " + (payment.methodText || payment.instrumentText),
                     payment.amountText,
-                    ...payment.gatewayHistory.slice(0, 1).map(row => row.message)
+                    ...payment.gatewayHistory.slice(0, 1).map(row => row.message),
+                    payment.approvalStands ? L("The gateway may still hold its amount; Accounting releases it") : ""
                 ]
                     .filter(Boolean)
                     .join(" · "),

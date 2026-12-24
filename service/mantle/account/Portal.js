@@ -101,7 +101,9 @@ function attempts(invoiceId) {
         .map(row => one(P, {paymentId: row.paymentId}))
         .filter(Boolean)
 }
-const pending = row => ["PmntPromised", "PmntAuthorized"].includes(row.statusId)
+// Whether an attempt is not over: one whose capture was declined is not until its approval is released.
+const pending = row => ["PmntPromised", "PmntAuthorized"].includes(row.statusId) || stands(row)
+const stands = row => row.statusId === "PmntDeclined" && !!gatewaySends().standing(row)
 // The outcome of an attempt whose invoice was paid another way before its card was charged.
 const NOT_NEEDED = "notNeeded"
 const gatewaySends = () => ec.resource.script("component://mr-mantle/service/mantle/account/GatewaySends.js")
@@ -122,10 +124,10 @@ const atGateway = payment =>
 function attemptView(payment, organizationPartyId = null) {
     const state = ["PmntDelivered", "PmntConfirmed"].includes(payment.statusId)
         ? "paid"
-        : payment.statusId === "PmntDeclined"
-          ? "declined"
-          : pending(payment)
-            ? "pending"
+        : pending(payment)
+          ? "pending"
+          : payment.statusId === "PmntDeclined"
+            ? "declined"
             : one(ATT, {paymentId: payment.paymentId})?.outcome === NOT_NEEDED
               ? NOT_NEEDED
               : "failed"
@@ -179,20 +181,34 @@ function owed(payment) {
     const invoice = one(I, {invoiceId: payment.forInvoiceId})
     return issued.includes(invoice.statusId) && lib.totals(invoice).unpaidTotal.compare(payment.amount) >= 0
 }
-// Finish an authorized portal payment: capture it, or release it when its invoice does not owe all of it any more. What the
-// gateway refused before is sent again, under a key of its own, only when the caller says so (again: the job, which waits longer
-// each time); one whose answer is not known keeps its key and is looked up. Whether the gateway refused it.
+// Finish an authorized portal payment: capture it, or release it when its invoice does not owe all of it any more. One whose
+// capture is declined is released too, so that its customer can pay another way with nothing held. Whether the gateway refused
+// it.
 function finish(paymentId, again = false) {
-    const [operation, paymentOperationEnumId] = owed(one(P, {paymentId})) ? ["capture", "PgoCapture"] : ["release", "PgoRelease"]
-    if (operation === "release") call("update#" + ATT, {paymentId, outcome: NOT_NEEDED})
-    const refused = answer => answer?.resultUnknown !== "Y" && (answer?.resultError === "Y" || answer?.resultDeclined === "Y")
-    const before = rows(R, {paymentId, paymentOperationEnumId}).filter(refused).length
+    const needed = owed(one(P, {paymentId}))
+    if (!needed) call("update#" + ATT, {paymentId, outcome: NOT_NEEDED})
+    const refused = operate(paymentId, needed ? "capture" : "release", again)
+    return stands(one(P, {paymentId})) ? giveBack(paymentId, again) : refused
+}
+const refusedAnswer = answer => answer?.resultUnknown !== "Y" && (answer?.resultError === "Y" || answer?.resultDeclined === "Y")
+const refusedOf = (paymentId, paymentOperationEnumId) => rows(R, {paymentId, paymentOperationEnumId}).filter(refusedAnswer).length
+// Release the approval a declined capture left. Whether it may still stand.
+function giveBack(paymentId, again) {
+    if (refusedOf(paymentId, "PgoRelease") && !again) return true
+    return !!gatewaySends().useStanding(one(P, {paymentId}), {release: true})?.reasonCode
+}
+// Capture or release the payment. What the gateway refused before is sent again, under a key of its own, only when the caller
+// says so (again: the job, which waits longer each time); one whose answer is not known keeps its key and is looked up. Whether
+// it refused.
+function operate(paymentId, operation, again) {
+    const paymentOperationEnumId = {capture: "PgoCapture", release: "PgoRelease"}[operation]
+    const before = refusedOf(paymentId, paymentOperationEnumId)
     if (before && !again) return true
     const {paymentGatewayResponse} = call("mantle.account.PaymentServices." + operation + "#SinglePayment", {
         paymentId,
         operationKey: ["pay", operation, paymentId, before || null].filter(Boolean).join("-")
     })
-    if (!refused(paymentGatewayResponse)) return false
+    if (!refusedAnswer(paymentGatewayResponse)) return false
     ec.logger.error("The gateway refused to " + operation + " portal payment " + paymentId + ": " + paymentGatewayResponse.reasonMessage)
     return true
 }
@@ -210,6 +226,10 @@ function refresh({paymentId, again}) {
     }
     if (!atGateway(payment)) return settled()
     asPortalPayment(paymentId, () => {
+        if (stands(payment) && !gatewaySends().unrecorded(paymentId)) {
+            failed = giveBack(paymentId, again)
+            return
+        }
         try {
             call("mantle.account.PaymentServices.get#SinglePaymentGatewayDetails", {paymentId})
         } catch (error) {

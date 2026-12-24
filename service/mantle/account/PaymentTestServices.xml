@@ -518,4 +518,36 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="update#mantle.account.payment.Payment" in-map="{paymentId:paymentId, paymentMethodId:paymentMethodId}"/>
         </actions>
     </service>
+
+    <!-- The gateway with transactions of its own (PaymentTestGateway.js), which a spec compares with the books. -->
+    <service verb="ledger" noun="PaymentAuthorization">
+        <implements service="mantle.account.PaymentServices.authorize#Payment"/>
+        <actions><script>ec.context.putAll(ec.resource
+            .script('component://mr-mantle/service/mantle/account/PaymentTestGateway.js')
+            .run('authorize', {paymentId, paymentGatewayConfigId, idempotencyKey, operationKey}) || {})</script></actions>
+    </service>
+    <service verb="ledger" noun="PaymentCapture">
+        <implements service="mantle.account.PaymentServices.capture#Payment"/>
+        <actions><script>ec.context.putAll(ec.resource
+            .script('component://mr-mantle/service/mantle/account/PaymentTestGateway.js')
+            .run('capture', {paymentId, paymentGatewayConfigId, idempotencyKey, operationKey, amount}) || {})</script></actions>
+    </service>
+    <service verb="ledger" noun="PaymentRelease">
+        <implements service="mantle.account.PaymentServices.release#Payment"/>
+        <actions><script>ec.context.putAll(ec.resource
+            .script('component://mr-mantle/service/mantle/account/PaymentTestGateway.js')
+            .run('release', {paymentId, paymentGatewayConfigId, idempotencyKey, operationKey}) || {})</script></actions>
+    </service>
+    <service verb="ledger" noun="PaymentRefund">
+        <implements service="mantle.account.PaymentServices.refund#Payment"/>
+        <actions><script>ec.context.putAll(ec.resource
+            .script('component://mr-mantle/service/mantle/account/PaymentTestGateway.js')
+            .run('refund', {paymentId, paymentGatewayConfigId, idempotencyKey, operationKey, amount, refundPaymentId}) || {})</script></actions>
+    </service>
+    <service verb="ledger" noun="PaymentDetails">
+        <implements service="mantle.account.PaymentServices.get#PaymentGatewayDetails"/>
+        <actions><script>ec.context.putAll(ec.resource
+            .script('component://mr-mantle/service/mantle/account/PaymentTestGateway.js')
+            .details({paymentId, paymentGatewayConfigId, idempotencyKey, paymentOperationEnumId, referenceNum}) || {})</script></actions>
+    </service>
 </services>
