@@ -1063,8 +1063,8 @@ along with this software (see the LICENSE.md file). If not, see
         <description>People's context of a checklist or equipment return task (WorkItemDetail's People mount, design §13): for one of
             its current parties, an HR reader of the employment's employer, or the employee when the step is visible to them, the
             person, employer, checklist and kind by name, what it links to (the equipment; the Admin outcome of the IT access
-            request, as its state and its steps' states), whether it is protected and the checklist's other tasks; the employee's
-            partyId only for HR. Anyone else, and a task of no checklist, is refused alike (RECORD_UNAVAILABLE). Never pay or a
+            request, as its state and its steps' states), whether it is protected and the checklist's other tasks the caller may open; the
+            employee's partyId only for HR. Anyone else, and a task of no checklist, is refused alike (RECORD_UNAVAILABLE). Never pay or a
             case's text.</description>
         <in-parameters><parameter name="workEffortId" required="true"/></in-parameters>
         <out-parameters>
