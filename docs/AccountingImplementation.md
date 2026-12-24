@@ -980,7 +980,10 @@ when every item is handled, the shipment ShipDelivered when every source is. It 
   it, prorated by the quantity settled.
 - A return's quantities are in the product's stock unit; its credits, and their billing links, are in the order line's unit
   at the line's price, counted from the line's start over all of its returns (Units, above), a cancelled credit left out:
-  `cancel#Invoice` takes its lines off the items' `responseAmount`, by which a later return knows what is left of an adjustment.
+  `cancel#Invoice` takes its lines off the items' `responseAmount`. What a later return may still take of an adjustment is what
+  was billed of it less its price on each return that is not cancelled, settled or not (`calculate#OrderItemReturnable`); a
+  line of its own that is no product, as freight, takes the amount given for it. A return item whose quantity changes, also
+  as its remainder is closed, takes the share of its adjustments that goes with the new one (`update#ReturnItem`).
 - A line billed on several invoices is credited over them in the order they billed it, each for no more than it billed of
   the line and at no more than its price; the memo has a line and a billing link for each. A credit that names no invoice
   (`respond#ReturnItems` without a settlement) counts with the first ones that have some left. A customer's credit memo is

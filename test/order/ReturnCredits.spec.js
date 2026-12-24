@@ -109,7 +109,7 @@ spec({
         for (const productId of [whole, piece]) {
             svc("create#mantle.product.Product", {productId, productName: productId, productTypeEnumId: "PtAsset",
                 assetTypeEnumId: "AstTpInventory", amountUomId: "OTH_ea"})
-            svc("mantle.product.AssetServices.receive#Asset", {productId, facilityId: facility, ownerPartyId: f.org, quantity: 20})
+            svc("mantle.product.AssetServices.receive#Asset", {productId, facilityId: facility, ownerPartyId: f.org, quantity: 100})
         }
         for (const size of [2, 3, 4]) {
             svc("create#moqui.basic.Uom", {uomId: prefix + "_bx" + size, abbreviation: "bx" + size, uomTypeEnumId: "UT_OTHER_MEASURE"})
@@ -264,5 +264,72 @@ feature("a cancelled credit is taken off what the return's items were responded 
         cancelled == [null, null]
         again == [10, -0.5]
         given == [null, null]
+    }
+})
+
+// The response of an item settled in part, or with one of its credits cancelled, is of a part of it.
+feature("the last piece returned has its own share of a charge and a discount, while the rest is settled in part or a credit of it is cancelled", {
+    when() {
+        // four at 100.00 with a charge of 33.00 and a discount of 40.00: 98.25 each
+        const last = cancelled => {
+            const orderId = sale([[whole, 4, 100]], 40)
+            svc("mantle.order.OrderServices.create#OrderItem", {orderId, orderPartSeqId: "01", parentItemSeqId: itemSeq(orderId, whole),
+                itemTypeEnumId: "ItemMiscCharge", quantity: 1, unitAmount: 33})
+            ship(orderId, {[whole]: 4})
+            const first = returned(orderId, {[whole]: 3})
+            receive(first, whole, 3)
+            const totals = [settle(first, whole, 2).total],
+                rest = () => totals.push(settle(first, whole).total)
+            const [{invoiceId}] = billings(first)
+            if (cancelled) {
+                rest()
+                svc("mantle.account.InvoiceServices.cancel#Invoice", {invoiceId})
+            }
+            const second = returned(orderId, {[whole]: 1})
+            receive(second, whole, 1)
+            totals.push(settle(second, whole).total)
+            if (!cancelled) rest()
+            return totals
+        }
+        return {inPart: last(false), cancelled: last(true)}
+    },
+    then({inPart, cancelled}) {
+        inPart == [196.5, 98.25, 98.25]
+        cancelled == [196.5, 98.25, 98.25]
+    }
+})
+// two of three received, one of them credited, and the third closed: four at 100.00 with a charge of 33.00
+feature("a return closed short is credited with the share of a charge that goes with what was received", {
+    when() {
+        const orderId = sale([[whole, 4, 100]], -33)
+        ship(orderId, {[whole]: 4})
+        const first = returned(orderId, {[whole]: 3})
+        receive(first, whole, 2)
+        const totals = [settle(first, whole, 1).total]
+        svc("mantle.order.ReturnPolicyServices.close#ReturnRemainder", {returnId: first, reason: "Spec"})
+        totals.push(settle(first, whole).total)
+        const second = returned(orderId, {[whole]: 2})
+        receive(second, whole, 2)
+        totals.push(settle(second, whole).total)
+        return {totals}
+    },
+    then({totals}) {
+        totals == [108.25, 108.25, 216.5]
+    }
+})
+feature("freight is returned by the amounts given for it, up to what was billed", {
+    when() {
+        const orderId = sale([[whole, 1, 10]])
+        const {orderItemSeqId} = svc("mantle.order.OrderServices.create#OrderItem", {orderId, orderPartSeqId: "01",
+            itemTypeEnumId: "ItemShipping", quantity: 1, unitAmount: 50})
+        ship(orderId, {[whole]: 1})
+        const {returnId} = svc(R + "create#ReturnFromOrder", {orderId, orderPartSeqId: "01"})
+        const freight = responseAmount => ({returnId, orderId, orderItemSeqId, returnQuantity: 1, responseAmount,
+            returnReasonEnumId: "RrsnDefective", returnResponseEnumId: "RrspCredit"})
+        for (const amount of [20, 30]) svc(R + "add#OrderItemToReturn", freight(amount))
+        return {more: helper().rejected(R + "add#OrderItemToReturn", freight(1))}
+    },
+    then({more}) {
+        more.includes("already returned 50.00")
     }
 })

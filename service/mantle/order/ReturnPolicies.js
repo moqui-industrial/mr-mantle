@@ -1388,6 +1388,12 @@ function closeRemainder(p) {
                 returnItemSeqId: item.returnItemSeqId
             })
         } else {
+            // with the share of its adjustments that goes with what was received
+            call("mantle.order.ReturnServices.update#ReturnItem", {
+                returnId: header.returnId,
+                returnItemSeqId: item.returnItemSeqId,
+                returnQuantity: received
+            })
             for (const child of rows(ITEM, {returnId: header.returnId, parentItemSeqId: item.returnItemSeqId}))
                 if (!["ReturnCancelled", "ReturnCompleted"].includes(child.statusId))
                     call("update#" + ITEM, {
@@ -1398,7 +1404,6 @@ function closeRemainder(p) {
             call("update#" + ITEM, {
                 returnId: header.returnId,
                 returnItemSeqId: item.returnItemSeqId,
-                returnQuantity: received,
                 statusId: item.returnResponseEnumId === "RrspManual" ? "ReturnManResp" : "ReturnReceived"
             })
         }
