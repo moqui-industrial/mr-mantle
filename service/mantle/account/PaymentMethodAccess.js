@@ -12,7 +12,7 @@
 // - The party is one the user reads, with records in one of the user's organizations, or in none yet.
 // - One's own methods are one's own to change, but for payroll's.
 // - The contact information stored with a method is the party's billing contact; for another purpose the user may change the
-//   party (requireBilling, PartyNotes.js requirePartyEdit).
+//   party (requireBilling, PartyNotes.js requireContactEdit).
 // - What finance decides about a method (financeFields: trust, ledger account, gateway profile, balances) needs PAYMENT_EDIT,
 //   also of its owner; the bank account of an internal organization is its reconciler's with those.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
@@ -153,7 +153,7 @@ const billingPurposes = {
 function requireBilling(partyId, values) {
     if (!personCall()) return
     if (Object.entries(billingPurposes).some(([name, purposeId]) => !blank(values[name]) && values[name] !== purposeId))
-        partyNotes().requirePartyEdit(partyId)
+        partyNotes().requireContactEdit(partyId)
 }
 // Removing a method and all it replaced from the database is finance's.
 function requireExpunge(paymentMethodId) {

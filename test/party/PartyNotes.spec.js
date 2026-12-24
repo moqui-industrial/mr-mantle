@@ -7,7 +7,7 @@
 const settle = () => ec.resource.script("component://mr-mantle/test/account/AccountingSettlementFixtures.js")
 const P = "mantle.party.PartyServices."
 const notes = ec.resource.script("component://mr-mantle/service/mantle/record/RecordNotes.js")
-let f, other, clerk, colleague, noteAdmin, sales, otherSales, directory
+let f, other, clerk, colleague, noteAdmin, sales, otherSales, buyer, directory
 const PARTY = "SPEC_PNT_PARTY"
 const rows = (entity, conditions) => settle().lib.rows(entity, conditions)
 spec({
@@ -21,6 +21,7 @@ spec({
         noteAdmin = settle().user(f, "NADMIN", ["RECORD_NOTE_ADMIN"])
         sales = settle().user(f, "SALES", ["SALES_ACCOUNT_EDIT"])
         otherSales = settle().user(other, "SALES", ["SALES_ACCOUNT_EDIT"])
+        buyer = settle().user(f, "BUYER", ["SUPPLIER_PROFILE_EDIT"])
         directory = settle().user(f, "DIR", ["CONTACT_ADMIN"])
         const call = settle().call
         call("create#mantle.party.Party", {partyId: PARTY, partyTypeEnumId: "PtyOrganization", ownerPartyId: f.org})
@@ -163,7 +164,7 @@ feature("a role is removed by its kind's permission; an internal organization's 
     }
 })
 
-feature("the name and details of a shared customer or supplier are corrected by its role's editor, its contact information by a contact administrator", {
+feature("the name, details and contact information of a shared customer or supplier are corrected by its role's editor, the rest by a contact administrator", {
     when() {
         const call = settle().call
         const party = (partyId, organizationName, roles) => {
@@ -177,8 +178,58 @@ feature("the name and details of a shared customer or supplier are corrected by 
         const partner = party("SPEC_PNT_PARTNER", "Spec Pnt Partners", ["Customer", "Partner"])
         const rename = (partyId, organizationName) =>
             settle().rejected(P + "update#PartyDetail", {partyId, organizationName, comments: "Name corrected"})
+        const supplier = party("SPEC_PNT_SHSUP", "Spec Pnt Shared Supply", ["Supplier"])
+        const {partyIdentificationId} = call("create#mantle.party.PartyIdentification", {
+            partyId: customer,
+            partyIdTypeEnumId: "PtidFein",
+            idValue: "33-3333333"
+        })
+        const C = "mantle.party.ContactServices."
+        // a phone, a web address and an address, then the email added, changed and removed, as the contact forms and REST send them
+        const contacts = partyId => {
+            const added = call(C + "store#PartyContactInfo", {
+                partyId,
+                emailAddress: "first." + partyId.toLowerCase() + "@example.com",
+                emailContactMechPurposeId: "EmailPrimary",
+                areaCode: "555",
+                contactNumber: "010-0100",
+                telecomContactMechPurposeId: "PhonePrimary",
+                webAddress: "https://example.com/" + partyId,
+                webContactMechPurposeId: "WebUrlPrimary",
+                address1: "7 Shared Street",
+                city: "Springfield",
+                postalContactMechPurposeId: "PostalPrimary"
+            })
+            const changed = call(C + "store#PartyContactInfo", {
+                partyId,
+                emailContactMechId: added.emailContactMechId,
+                emailAddress: "second." + partyId.toLowerCase() + "@example.com",
+                emailContactMechPurposeId: "EmailPrimary"
+            })
+            const kinds = () =>
+                rows("mantle.party.contact.PartyContactMech", {partyId})
+                    .filter(row => !row.thruDate || Number(row.thruDate) > Number(ec.user.nowTimestamp))
+                    .map(row => row.contactMechPurposeId)
+                    .sort()
+                    .join(",")
+            const before = kinds()
+            call(C + "delete#PartyContactMech", {
+                partyId,
+                contactMechId: changed.emailContactMechId,
+                contactMechPurposeId: "EmailPrimary"
+            })
+            return {before, after: kinds()}
+        }
+        login(buyer)
+        const supplierContacts = contacts(supplier)
         login(sales)
         const out = {
+            contacts: [contacts(customer), supplierContacts],
+            idNumber: settle().rejected(P + "update#PartyIdentification", {
+                partyId: customer,
+                partyIdentificationId,
+                idValue: "44-4444444"
+            }),
             customer: rename(customer, "Spec Pnt Shared Goods"),
             both: rename(both, "Spec Pnt Both"),
             partner: rename(partner, "Spec Pnt Partner"),
@@ -192,7 +243,10 @@ feature("the name and details of a shared customer or supplier are corrected by 
         const nameOf = partyId => rows("mantle.party.Organization", {partyId})[0].organizationName
         return Object.assign(out, {names: [customer, both, partner].map(nameOf)})
     },
-    then({customer, both, partner, kind, clerk, directory, names}) {
+    then({customer, both, partner, kind, clerk, directory, names, contacts, idNumber}) {
+        contacts.every(row => row.before == "EmailPrimary,PhonePrimary,PostalPrimary,WebUrlPrimary")
+        contacts.every(row => row.after == "PhonePrimary,PostalPrimary,WebUrlPrimary")
+        idNumber.includes("PERMISSION_DENIED")
         !customer && !directory
         both.includes("PERMISSION_DENIED") && partner.includes("PERMISSION_DENIED") && clerk.includes("PERMISSION_DENIED")
         kind.includes("PERMISSION_DENIED")

@@ -300,10 +300,10 @@ function storePartAddress(p) {
     if (!partyId || !partiesOf(parts).has(partyId))
         denied("PARTY_UNAVAILABLE", "Party " + (partyId || "") + " is not the order's customer or ship-to party")
     // the shipping address and phone only, the address changed only when the parts ship to it now; anything else is the
-    // party's own (requirePartyEdit; PartyContacts.requireOwn for the ids)
+    // party's own (requireContactEdit; PartyContacts.requireOwn for the ids)
     const {contact, extras} = partyNotes().shipToContact(info, parts.map(part => part.postalContactMechId).filter(Boolean))
     if (extras.length && lib.personCall()) {
-        partyNotes().requirePartyEdit(partyId)
+        partyNotes().requireContactEdit(partyId)
         partyContacts().requireOwn(partyId, {...contact, postalContactMechId: null})
     }
     const stored = call("mantle.party.ContactServices.store#PartyContactInfo", Object.assign(contact, {partyId}))

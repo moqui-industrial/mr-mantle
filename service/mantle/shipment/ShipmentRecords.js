@@ -142,14 +142,14 @@ function storeAddress(p) {
     if (!partyId || ![shipment.toPartyId, shipment.fromPartyId].includes(partyId))
         denied("PARTY_UNAVAILABLE", "Party " + (partyId || "") + " is not the shipment's")
     // the shipping address and phone only, the address changed only when the shipment goes to or from it now; anything else
-    // is the party's own (requirePartyEdit; PartyContacts.requireOwn for the ids)
+    // is the party's own (requireContactEdit; PartyContacts.requireOwn for the ids)
     const partyNotes = ec.resource.script("component://mr-mantle/service/mantle/party/PartyNotes.js")
     const currentIds = segmentsOf(shipment.shipmentId)
         .flatMap(segment => [segment.originPostalContactMechId, segment.destPostalContactMechId])
         .filter(Boolean)
     const {contact, extras} = partyNotes.shipToContact(info, currentIds)
     if (extras.length && lib.personCall()) {
-        partyNotes.requirePartyEdit(partyId)
+        partyNotes.requireContactEdit(partyId)
         const {requireOwn} = ec.resource.script("component://mr-mantle/service/mantle/party/PartyContacts.js")
         requireOwn(partyId, {...contact, postalContactMechId: null})
     }

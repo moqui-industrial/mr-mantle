@@ -22,10 +22,10 @@
 // owner's call; and not an account holding access the user lacks); any other party they read (PARTY_UNAVAILABLE): an internal organization or a unit under one by its settings
 // manager who works in it (ADMIN_SETTINGS_MANAGE, as BOSS's check#ContactAccess and MapPlaces.partyAccess), a shared party
 // (no owner) by CONTACT_ADMIN alone, anything else by CONTACT_ADMIN, the permission of one of its role kinds above, or
-// Sales' account editor for a contact of an account of their scope (as check#ContactAccess's isSalesEditor). The name and
-// details alone (PartyDetails.js) of a shared customer or supplier that is nothing else (tradeOnly) are also changed by who
-// holds the edit permission of its roles: every organization that trades with it reads the correction, and its contact
-// information, kind, owner and visibility stay the contact admin's. CC0 plus patent grant.
+// Sales' account editor for a contact of an account of their scope (as check#ContactAccess's isSalesEditor). The name,
+// details (PartyDetails.js) and contact information of a shared customer or supplier that is nothing else (tradeOnly) are also
+// changed by who holds the edit permission of its roles: every organization that trades with it reads the correction, and its
+// identification numbers, classes, files, kind, owner and visibility stay the contact admin's. CC0 plus patent grant.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {one, rows, call, denied, access} = lib
 
@@ -140,18 +140,22 @@ function worksIn(organizationPartyIds) {
     return organizationPartyIds.some(partyId => mine.includes(partyId))
 }
 const refused = (partyId, needs) => denied("PERMISSION_DENIED", "Changing party " + partyId + " needs " + needs)
-// Whether a party is a customer or a supplier and nothing else, each of its roles one the user's own permission edits
-// (SALES_ACCOUNT_EDIT, SUPPLIER_PROFILE_EDIT), and works for none of the organizations (an account and an internal
-// organization's unit are refused before it is asked).
+// Whether a party is a shared (owned by none, _NA_) customer or supplier and nothing else: each of its roles one the user's own
+// permission edits (SALES_ACCOUNT_EDIT, SUPPLIER_PROFILE_EDIT), no account, no internal organization or unit of one, and working
+// for none of the organizations. The one rule for who corrects such a party besides the contact admin (requirePartyEdit, and
+// BOSS's check#ContactAccess for its pages); whether the user reads the party is the caller's to check.
 const tradeKinds = ["SALES_ACCOUNT_EDIT", "SUPPLIER_PROFILE_EDIT"]
 function tradeOnly(partyId) {
+    const party = blank(partyId) ? null : one(PARTY, {partyId})
+    if (!party || party.privateOwnerUserId || (party.ownerPartyId || "_NA_") !== "_NA_") return false
     const kinds = rows("mantle.party.PartyRole", {partyId}).map(row => roleKind(row.roleTypeId))
     if (!kinds.length || !kinds.every(kind => tradeKinds.includes(kind) && access.has(kind))) return false
+    if (rows("moqui.security.UserAccount", {partyId}).length || internalAbove(partyId).length) return false
     return !ec.resource.script("component://mr-mantle/service/mantle/party/PartyMerge.js").membershipsOf(partyId).length
 }
-// Whether the user may change the party's contact information, or with detailsOnly its name and details (refuses otherwise);
-// the party.
-function requirePartyEdit(partyId, detailsOnly = false) {
+// Whether the user may change the party (refuses otherwise); the party. With correction, its name, details or contact information
+// (requireContactEdit) alone, which those of its trade correct on a shared customer or supplier (tradeOnly).
+function requirePartyEdit(partyId, correction = false) {
     const id = text(partyId)
     const party = id ? one(PARTY, {partyId: id}) : null
     if (!party) denied("PARTY_UNAVAILABLE", "Party " + (id || "") + " not found")
@@ -177,9 +181,9 @@ function requirePartyEdit(partyId, detailsOnly = false) {
     }
     if (access.has("CONTACT_ADMIN")) return party
     // a shared party (owned by none, _NA_) is the contact admin's, as BOSS's contact record and MapPlaces keep it, but for a
-    // customer's or a supplier's details
+    // correction of a customer's or a supplier's name, details or contact information
     if (!party.ownerPartyId || party.ownerPartyId === "_NA_") {
-        if (detailsOnly && tradeOnly(id)) return party
+        if (correction && tradeOnly(id)) return party
         refused(id, "CONTACT_ADMIN: it is a shared party")
     }
     const roles = rows("mantle.party.PartyRole", {partyId: id}).map(row => row.roleTypeId)
@@ -205,7 +209,7 @@ function requirePartyEdit(partyId, detailsOnly = false) {
 // store#ShipmentAddress) beneath itself: the postal fields and a phone, as the party's shipping address and phone
 // (PostalShippingDest, PhoneShippingDest), and the address changed only when it is one the order or shipment ships to now
 // (currentIds; else a new one); extras names any other field given (an email, a web address, replaceByPurpose), which only
-// a user who may change the party (requirePartyEdit) stores.
+// a user who may change the party's contact information (requireContactEdit) stores.
 const SHIP_TO_POSTAL = [
     "toName",
     "attnName",
@@ -256,9 +260,9 @@ function shipToContact(info, currentIds) {
     return {contact, extras}
 }
 // A person's change of a party's or a facility's contact information (each ContactServices create#, update#, store#,
-// delete# and undelete#): requirePartyEdit for the party, FacilitySetup.requireFacilityEdit for the facility.
+// delete# and undelete#): requirePartyEdit for the party (a correction), FacilitySetup.requireFacilityEdit for the facility.
 function requireContactEdit(partyId, facilityId = null) {
-    if (!blank(partyId)) requirePartyEdit(partyId)
+    if (!blank(partyId)) requirePartyEdit(partyId, true)
     if (!blank(facilityId))
         ec.resource.script("component://mr-mantle/service/mantle/facility/FacilitySetup.js").requireFacilityEdit(facilityId)
 }
@@ -449,6 +453,7 @@ const entry = {
     reads,
     internalAbove,
     worksIn,
+    tradeOnly,
     newPartyRoles,
     requirePartyEdit,
     requireContactEdit,

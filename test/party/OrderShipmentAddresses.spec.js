@@ -832,7 +832,7 @@ feature("a purchase order's payment goes only to the supplier's bank account, wh
 })
 
 feature(
-    "a person's shipment update changes its parties only unshipped, a blank address counts as a change, a shared party is a contact admin's",
+    "a person's shipment update changes its parties only unshipped, a blank address counts as a change, a shared customer's contact information is also its account editor's",
     {
         when() {
             const update = (username, parameters) => as(username, S + "update#ShipmentAndRouteSegment", parameters)
@@ -868,7 +868,7 @@ feature(
             r.otherOrgParty.error.includes("PARTY_UNAVAILABLE")
             r.toParty.error.includes("SHIPMENT_PARTY_FIXED")
             r.clearShipped.error.includes("SHIPMENT_SHIPPED") && segmentOf(SHIPPED).destPostalContactMechId == ids.old
-            r.shared.error.includes("PERMISSION_DENIED")
+            r.shared.error == ""
             r.owned.error == ""
             r.validateOther.error.includes("PERMISSION_DENIED")
             r.validateShipment.error == ""
