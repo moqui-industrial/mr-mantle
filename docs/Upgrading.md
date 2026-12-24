@@ -18,8 +18,11 @@ write of the entity took a move that any flow had, so an item of the Development
 - A flow with a `WorkFlow` row is the projects' own (WorkEffortDevelopment is). Other work (a project itself, a run, a work order) does not make a
   move that only such flows have, unless its record names the flow. Other flows of your own open their moves to it as before.
 - A move with rows in `WorkFlowMoveRole` is made by a holder of one of the roles on the project or the item, by the project's managers and by an
-  administrator of Projects. The commit keyword and merge requests have the rights of who pushed, merged or opened (`actorUserId` of
-  `complete#TaskFromCommit`, `complete#MergeRequestItems` and `move#MergeRequestItemsToReview`).
+  administrator of Projects. The commit keyword and merge requests have the rights of who pushed, merged or opened.
+- A word in a commit (`Fixes PROJ-12`) completes an item only for who pushed it and may change the item: a member of one project
+  of a shared repository no longer completes another project's. `WstKeywordComplete` N, on the project or its organization, now turns the words off, in
+  merge requests too. A commit acts once on an item, also after a rebase, and a revert not at all. Who pushed is told of what was not done on
+  the topic `CommitCommandRefused`. `move#TaskFromCommit` takes the place of `complete#TaskFromCommit`, and only git events call it.
 - A person gives a project (`statusFlowId`), a type of it (`store#ProjectTypeFlows`) or an item a flow that projects take: Default or one with
   a `WorkFlow` row that has not ended; an item's is given by a manager of its project. Marble shows a project's own status along Default, and
   its flow as that of its tasks.
