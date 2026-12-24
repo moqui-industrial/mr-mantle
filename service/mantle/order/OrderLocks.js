@@ -108,4 +108,9 @@ function organizations(partyIds) {
     const ids = rowsIn("mantle.party.PartyRole", "partyId", unique(partyIds), {roleTypeId: "OrgInternal"}).map(row => row.partyId)
     for (const partyId of unique(ids).sort()) locked(find("mantle.party.Party", {partyId}))
 }
-;({order, shipment, sources, returns, returnedLines, wholeReturn, invoice, organizations})
+// The organizations of a payment that is about to be taken or sent.
+function payment(paymentId, statusId) {
+    const found = ec.entity.find("mantle.account.payment.Payment").condition({paymentId}).useCache(false).disableAuthz().one()
+    if (found && found.statusId !== statusId) organizations([found.fromPartyId, found.toPartyId])
+}
+;({order, shipment, sources, returns, returnedLines, wholeReturn, invoice, organizations, payment})
