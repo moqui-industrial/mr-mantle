@@ -2297,7 +2297,8 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <!-- a person's call: SHIPMENT_PACK and a shipment of the user's organizations (ShipmentRecords.js) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').requirePersonWork(shipmentId, 'SHIPMENT_PACK')</script>
-            <entity-find-one entity-name="mantle.shipment.Shipment" value-field="shipment"/>
+            <!-- locked before its lines and its orders: who invoices or changes one of them locks its shipments first too (OrderChanges.js lockShipmentsOf) -->
+            <set field="shipment" from="ec.entity.find('mantle.shipment.Shipment').condition('shipmentId', shipmentId).forNoKeyUpdate(true).one()"/>
             <if condition="shipment == null"><return error="true" message="Shipment not found with ID ${shipmentId}"/></if>
             <set field="shipmentTypeEnum" from="shipment['ShipmentType#moqui.basic.Enumeration']"/>
             <set field="isIncoming" from="shipmentTypeEnum?.enumId == 'ShpTpIncoming' || shipmentTypeEnum?.parentEnumId == 'ShpTpIncoming'"/>

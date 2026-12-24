@@ -77,6 +77,58 @@ feature("a line and its order's charge are billed once by a shipment and an invo
         total(key) == 14
     }
 })
+// the invoice comes first, and waits for an edit that has the order's header
+feature("an order is invoiced from its page while its shipment is packed: the pack waits, and it is billed once", {
+    when() {
+        const key = sold()
+        const errors = parallel(3, (threadNum, args) => {
+            login("john.doe")
+            try {
+                ec.transaction.runRequireNew(30, "Not done", () => {
+                    ec.artifactExecution.disableAuthz()
+                    sleep(threadNum * 250)
+                    if (threadNum) return call(...args.calls[threadNum - 1])
+                    ec.entity.find("mantle.order.OrderHeader").condition("orderId", args.orderId).forUpdate(true).one()
+                    sleep(900)
+                    return 1
+                })
+            } catch (e) { ec.message.clearErrors(); return String(e.message) }
+            return ""
+        }, {calls: [[invoicing + "create#InvoiceFromSource", key], pack(picked([key]))], orderId: key.orderId}, {timeout: 30, transaction: false})
+        return {errors, total: total(key)}
+    },
+    then({errors, total}) {
+        errors == ["", "", ""]
+        total == 14
+    }
+})
+// Warehouse's Complete pack has the shipment locked, for its own checks, before it packs it
+feature("a person invoices an order whole while Warehouse has its shipment and packs it: the invoice waits", {
+    when() {
+        const key = sold()
+        const errors = parallel(2, (threadNum, args) => {
+            login("john.doe")
+            try {
+                ec.transaction.runRequireNew(30, "Not done", () => {
+                    ec.artifactExecution.disableAuthz()
+                    if (threadNum) {
+                        sleep(300)
+                        return call(...args.whole)
+                    }
+                    ec.entity.find("mantle.shipment.Shipment").condition("shipmentId", args.pack[1].shipmentId).forUpdate(true).one()
+                    sleep(800)
+                    return call(...args.pack)
+                })
+            } catch (e) { ec.message.clearErrors(); return String(e.message) }
+            return ""
+        }, {pack: pack(picked([key])), whole: whole(key)}, {timeout: 30, transaction: false})
+        return {errors, total: total(key)}
+    },
+    then({errors, total}) {
+        errors == ["", ""]
+        total == 14
+    }
+})
 feature("a shipment of many orders and an invoice of one of them bill each order once", {
     when() {
         const keys = [sold(), sold(), sold(), sold()]
