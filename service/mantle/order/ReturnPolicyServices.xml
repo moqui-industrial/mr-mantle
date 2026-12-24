@@ -111,8 +111,9 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- hemp: mr-mantle:process/AuthorizeReturn -->
     <service verb="evaluate" noun="ReturnPolicy" allow-remote="false">
         <description>The policy preview of NewReturn and ReturnPolicyPreview, changing nothing: a sale's product lines (or the
-            given lines: orderItemSeqId or, for goods with no order line, productId, with quantity, returnReasonEnumId and
-            returnResponseEnumId), or a return's lines (returnId), each with what was ordered, shipped, invoiced and is on
+            given lines: orderItemSeqId, with its orderId where it is of another, or, for goods with no order line, productId, with
+            quantity, returnReasonEnumId and returnResponseEnumId), or a return's lines (returnId), each judged by its own order,
+            with what was ordered, shipped, invoiced and is on
             other returns not cancelled (drafts included), what is left (eligibleQuantity), its policy row, the window's end and
             its exceptions (UNREFERENCED, OUTSIDE_WINDOW, REASON_NOT_ALLOWED, RESPONSE_NOT_ALLOWED); the return's policy, the
             expiry an authorization now would have, the fee (none without a published rule), the instructions and the outcome:

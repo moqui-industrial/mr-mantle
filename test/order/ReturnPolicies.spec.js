@@ -293,7 +293,28 @@ feature("two drafts cannot together return more than was shipped and invoiced", 
         })
         const evaluated = run(users.agent, P + "evaluate#ReturnPolicy", {orderId: ids.orderId})
         ids.draftReturn = first.returnId
+        // a line of an order shipped two months ago, on the same return, is judged by that order's days
+        const oldOrderId = sale([
+            [productA, 1, 20],
+            [productB, 1, 20]
+        ])
+        for (const issuance of rows("mantle.product.issuance.AssetIssuance", {orderId: oldOrderId}))
+            issuance.set("issuedDate", Number(ec.user.nowTimestamp) - 60 * 86400000).update()
+        const mixed = run(users.agent, P + "submit#CustomerReturn", {
+            operationKey: key(),
+            returnId: first.returnId,
+            draft: true,
+            lineList: [{...line(oldOrderId, productB, 1), orderId: oldOrderId}]
+        })
+        const oldLine = items(first.returnId).find(row => row.orderId === oldOrderId)
+        run(users.agent, P + "save#ReturnItem", {
+            returnId: first.returnId,
+            returnItemSeqId: oldLine?.returnItemSeqId,
+            returnQuantity: 0
+        })
         return {
+            mixed,
+            oldOrderId,
             first,
             second,
             raise,
@@ -302,7 +323,9 @@ feature("two drafts cannot together return more than was shipped and invoiced", 
             firstStatus: one("mantle.order.return.ReturnHeader", {returnId: first.returnId}).statusId
         }
     },
-    then({first, second, raise, evaluated, returnable, firstStatus}) {
+    then({mixed, oldOrderId, first, second, raise, evaluated, returnable, firstStatus}) {
+        mixed.error == ""
+        mixed.lineRows.map(row => (row.orderId == oldOrderId ? "old:" : "new:") + row.exceptions.join()).sort().join(" ") == "new: old:OUTSIDE_WINDOW"
         first.error == ""
         firstStatus == "ReturnCreated"
         code(second) == "QUANTITY_EXCEEDS_ELIGIBLE"

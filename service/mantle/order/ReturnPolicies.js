@@ -497,13 +497,17 @@ function requireLineQuantity(facts, quantity) {
 
 // ===== evaluation =====
 // One line against its policy: the window (from shipment or delivery), the reason and remedy allowed, proof, unreferenced
-// goods (no order line: only by a manager's exception), and with no policy manual review.
+// goods (no order line: only by a manager's exception), and with no policy manual review. A return may be of several orders: a
+// line is judged by its own (its ship dates, its store), and one that names none by the return's.
 function evaluateLine(organizationPartyId, base, line, date) {
-    const facts = line.orderItemSeqId ? lineFacts(base.orderId, line.orderItemSeqId, line.exceptItem || null) : null
+    const orderId = line.orderId || base.orderId
+    const facts = line.orderItemSeqId ? lineFacts(orderId, line.orderItemSeqId, line.exceptItem || null) : null
+    const productStoreId =
+        orderId === base.orderId ? base.productStoreId : one("mantle.order.OrderHeader", {orderId})?.productStoreId || null
     const productId = facts?.item.productId || line.productId || null
     const policy = selectPolicy(
         organizationPartyId,
-        {productStoreId: base.productStoreId, customerPartyId: base.customerPartyId, productId},
+        {productStoreId, customerPartyId: base.customerPartyId, productId},
         date
     )
     const exceptions = []
@@ -537,6 +541,7 @@ function evaluateLine(organizationPartyId, base, line, date) {
         ? currentRows(REASON, {organizationPartyId, returnReasonEnumId: line.returnReasonEnumId}, date)[0]
         : null
     return {
+        orderId: facts?.item.orderId || null,
         orderItemSeqId: facts?.item.orderItemSeqId || null,
         returnItemSeqId: line.returnItemSeqId || null,
         productId,
@@ -580,6 +585,9 @@ const exceptionTexts = {
 // policy, or a policy with no window: a person decides), ExceptionRequired (a manager approves first) or NotEligible (more than is left).
 function evaluateCore(p) {
     const date = p.evaluateDate || ec.user.nowTimestamp
+    // an order the caller names is a sale of theirs, as the return's own are
+    if (!blank(p.returnId) && !blank(p.orderId)) salesOrder(p.orderId)
+    for (const orderId of new Set(Array.from(p.lineList || []).map(line => line?.orderId).filter(Boolean))) salesOrder(orderId)
     let base, lines
     if (!blank(p.returnId)) {
         const header = customerReturn(p.returnId)
@@ -597,6 +605,7 @@ function evaluateCore(p) {
         lines = p.lineList
             ? Array.from(p.lineList)
             : items.map(item => ({
+                  orderId: item.orderId,
                   orderItemSeqId: item.orderItemSeqId,
                   productId: item.productId,
                   description: item.description,
@@ -853,7 +862,7 @@ function submit(p) {
         returnId: p.returnId || null,
         orderId: p.orderId || null,
         lines: lines.map(line => [
-            line.orderItemSeqId || line.productId,
+            [line.orderId, line.orderItemSeqId || line.productId].filter(Boolean).join(":"),
             String(line.quantity ?? ""),
             line.returnReasonEnumId,
             line.returnResponseEnumId
@@ -875,14 +884,20 @@ function submit(p) {
     if (!openStatuses.includes(header.statusId))
         denied("RETURN_NOT_OPEN", "Return " + header.returnId + " is " + statusText(header.statusId))
     for (const line of lines) {
+        const orderId = line.orderId || so?.order.orderId || null
         const existing = line.returnItemSeqId
             ? null
-            : topItems(header.returnId).find(item => line.orderItemSeqId && item.orderItemSeqId === line.orderItemSeqId)
+            : topItems(header.returnId).find(
+                  item =>
+                      line.orderItemSeqId &&
+                      item.orderItemSeqId === line.orderItemSeqId &&
+                      (!orderId || item.orderId === orderId)
+              )
         saveItem(
             Object.assign({}, line, {
                 returnId: header.returnId,
                 returnItemSeqId: line.returnItemSeqId || existing?.returnItemSeqId || null,
-                orderId: line.orderId || so?.order.orderId || null,
+                orderId,
                 returnQuantity: line.quantity
             }),
             true
