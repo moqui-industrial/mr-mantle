@@ -13,7 +13,7 @@ where the table says.
 | --- | --- | --- |
 | `CreditCard.cardNumber`, `BankAccount.accountNumber` | Card and bank account numbers | The owner's own user, and `PAYMENT_NUMBER_VIEW`; masked to anyone else. A pay run's bank file has the account numbers |
 | `CreditCard.cardSecurityCode` | The card's security code | Nobody. Cleared after the authorization it was given for, and by the hourly job `clear_StaleCardSecurityCodes` when none came within an hour |
-| `FinancialAccount.finAccountCode`, `FinancialAccount.finAccountPin` | The code and PIN that spend an account's balance, a gift card's among them | - |
+| `FinancialAccount.finAccountCode`, `FinancialAccount.finAccountPin` | The code and PIN that spend an account's balance, a gift card's among them | The PIN, nobody. The code, on Marble ERP's screens and prints alone (the account's record, a column its account list offers, and the prints of a statement, a payment and a check's stub): whole to the owner's own user and `PAYMENT_NUMBER_VIEW`, masked to anyone else who may open them (`ledger/EntityLib.js` `accountCodeText`). A message or a payment's gateway response names the account by its id |
 | `PaymentGatewayAccessToken.accessToken` | A payment provider's access token; its login is in the framework's `SystemMessageRemote` | Nobody |
 | `EventRegistrationOffer.entryCodeKey`, `CalendarShare.publishToken` | What entry codes and publish links are made from | The link, to who shares the calendar |
 
@@ -28,7 +28,7 @@ a shared calendar's password (`CalendarShare.passwordHash`), a registration's cr
 | `PartyIdentification.idValue` | Government, tax and other identification numbers | Encrypted, with a blind index | The last four characters where shown, of a number under eight characters none; a tax identification never |
 | `PartyQualification.referenceNumber` | The number of a licence, certificate or identity document | Encrypted, and kept from AI | People, within its scope |
 | `PayrollTaxProfile.profileValues` | A worker's tax declarations | Encrypted | `PAYROLL_VIEW` of the employer |
-| `Person.mothersMaidenName` | A security answer elsewhere | Encrypted | - |
+| `Person.mothersMaidenName` | A security answer elsewhere | Encrypted | Nobody |
 | `TaxAuthorityParty.partyTaxId` | The number a party is registered under with a tax authority | Encrypted, and kept from AI | The last four characters where shown, of a number under eight characters none; whole to `TAX_STATEMENT_EDIT`, one at a time (`TaxServices.get#TaxRegistrationNumber`), and to `ACCOUNTING_ADMIN` for the organization's own |
 | `Employee.taxAccountNumbers` | An employee's numbers with tax authorities | Encrypted, and kept from AI | - |
 | The form a `TaxStatement` names: the answers of a W-2 or a 1099, the taxpayer numbers of both parties among them | What was filed | **Not encrypted**: they are the framework's `FormResponseAnswer` | As the statement; the numbers of a 1099 by their last four digits on its page, whole in its export |

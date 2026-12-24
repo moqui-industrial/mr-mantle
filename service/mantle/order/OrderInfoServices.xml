@@ -105,7 +105,8 @@ along with this software (see the LICENSE.md file). If not, see
                     <parameter name="partPayment" type="Map"><auto-parameters entity-name="mantle.account.payment.Payment"/></parameter>
                     <parameter name="statusItem" type="Map"><auto-parameters entity-name="moqui.basic.StatusItem"/></parameter>
                     <parameter name="paymentMethod" type="Map"><auto-parameters entity-name="mantle.account.method.PaymentMethod"/></parameter>
-                    <parameter name="creditCard" type="Map"><auto-parameters entity-name="mantle.account.method.CreditCard"/></parameter>
+                    <parameter name="creditCard" type="Map"><auto-parameters entity-name="mantle.account.method.CreditCard">
+                        <exclude field-name="cardNumber"/><exclude field-name="cardSecurityCode"/></auto-parameters></parameter>
                     <parameter name="creditCardTypeEnum" type="Map"><auto-parameters entity-name="moqui.basic.Enumeration"/></parameter>
                     <parameter name="maskedCardNumber"/>
                     <parameter name="postalAddress" type="Map"><auto-parameters entity-name="mantle.party.contact.PostalAddress"/></parameter>
@@ -467,7 +468,9 @@ along with this software (see the LICENSE.md file). If not, see
                     if (paymentMethod != null) {
                         partPaymentInfo.paymentMethod = paymentMethod
                         const creditCard = paymentMethod.creditCard
-                        partPaymentInfo.creditCard = creditCard
+                        // the card without its numbers, whoever asks: maskedCardNumber has the last digits
+                        partPaymentInfo.creditCard = creditCard ? Object.fromEntries(Object.entries(creditCard.getMap())
+                                .filter(([name]) => name !== 'cardNumber' && name !== 'cardSecurityCode')) : null
                         partPaymentInfo.creditCardTypeEnum = creditCard?.type
                         const cardNumber = creditCard?.cardNumber
                         partPaymentInfo.maskedCardNumber = ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').maskedCard(cardNumber)
