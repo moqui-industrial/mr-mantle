@@ -86,7 +86,7 @@ function send(payment, config, operation, amount, identity) {
           ? call(service, parameters)
           : ec.resource
                 .script("component://mr-mantle/service/mantle/account/GatewaySends.js")
-                .authorize({payment, config, parameters})
+                .send({operation, payment, config, parameters}) || {}
     const row = paymentGatewayResponseId && one(RESP, {paymentGatewayResponseId})
     if (!row || row.paymentId !== paymentId || row.paymentGatewayConfigId !== paymentGatewayConfigId ||
         row.paymentOperationEnumId !== (capture ? "PgoCapture" : "PgoAuthorize") ||

@@ -16,7 +16,9 @@ const gateways = {
     PAN_TIMEOUT: ["alwaysUnknown", "alwaysApprove#PaymentDetails"],
     PAN_PENDING: ["alwaysPending", "alwaysApprove#PaymentDetails"],
     PAN_NO_LOOKUP: ["alwaysConflict", null],
-    PAN_UNSENT: ["unsent", null]
+    PAN_UNSENT: ["unsent", null],
+    PAN_SILENT: ["silent#PaymentOperation", null],
+    PAN_HALF: ["alwaysApprove", null, "silent#PaymentOperation"]
 }
 const paymentOf = paymentId => one(PAYMENT, {paymentId})
 const now = paymentId => paymentOf(paymentId).statusId + " " + n(paymentOf(paymentId).amount)
@@ -46,12 +48,13 @@ spec({
         fx.setup()
         login("john.doe")
         ec.artifactExecution.disableAuthz()
-        for (const [paymentGatewayConfigId, [authorization, details]] of Object.entries(gateways))
+        for (const [paymentGatewayConfigId, [authorization, details, capture]] of Object.entries(gateways))
             call("create#mantle.account.method.PaymentGatewayConfig", {
                 paymentGatewayConfigId,
                 paymentGatewayTypeEnumId: "PgtTest",
                 description: paymentGatewayConfigId,
-                authorizeServiceName: T + authorization + "#PaymentAuthorization",
+                authorizeServiceName: T + (authorization.includes("#") ? authorization : authorization + "#PaymentAuthorization"),
+                captureServiceName: capture && T + capture,
                 detailsServiceName: details && T + details
             })
         state.otherMethod = call("create#mantle.account.method.PaymentMethod", {
@@ -278,5 +281,77 @@ feature("a gateway with no lookup: Accounting records what it did, with a reason
         code(r.nothing) !== "GATEWAY_OUTCOME_UNKNOWN"
         r.nothingLeft === 0
         r.later === "authorized"
+    }
+})
+
+// work done in a transaction that then ends for another reason: what it recorded is gone, not what the gateway did
+const undone = work => {
+    try {
+        ec.transaction.runRequireNew(null, "Spec", () => {
+            work()
+            throw new Error("ended for another reason")
+        })
+    } catch (error) {
+        if (!String(error.message).includes("another reason")) throw error
+    }
+}
+
+feature("a capture and a void whose change was rolled back: pressed again, the gateway's answer is taken and nothing is sent", {
+    when() {
+        const tried = (service, operation) => {
+            const order = paidOrder(),
+                {paymentId} = order
+            authorize(order, "TEST_APPROVE")
+            undone(() => call(P + service, {paymentId}))
+            const before = [now(paymentId), sends(paymentId).map(row => row.paymentOperationEnumId + " " + row.resultSuccess)]
+            const again = run("john.doe", P + service, {paymentId})
+            return [
+                ...before,
+                again.error,
+                !!again.paymentGatewayResponseId,
+                now(paymentId),
+                paymentOf(paymentId).paymentRefNum || "",
+                sends(paymentId).length,
+                answers(paymentId)
+                    .filter(row => row.paymentOperationEnumId === operation)
+                    .map(row => row.reasonCode)
+            ]
+        }
+        return {
+            capture: tried("capture#SinglePayment", "PgoCapture"),
+            release: tried("release#SinglePayment", "PgoRelease")
+        }
+    },
+    then({capture, release}) {
+        capture == ["PmntAuthorized 20", ["PgoCapture Y"], "", true, "PmntDelivered 20", "TEST", 0, ["ANSWER_KEPT"]]
+        release == ["PmntAuthorized 20", ["PgoRelease Y"], "", true, "PmntPromised 20", "", 0, ["ANSWER_KEPT"]]
+    }
+})
+
+feature("an adapter that answers nothing: the outcome is unknown, never another payment's answer", {
+    when() {
+        const other = paidOrder(),
+            silent = paidOrder(),
+            half = paidOrder()
+        // the same card, approved a moment ago
+        authorize(other, "TEST_APPROVE")
+        const asked = authorize(silent, "PAN_SILENT")
+        authorize(half, "PAN_HALF")
+        const captured = run("john.doe", P + "capture#SinglePayment", {paymentId: half.paymentId})
+        const again = run("john.doe", P + "capture#SinglePayment", {paymentId: half.paymentId})
+        return {
+            asked: [code(asked), asked.outcome],
+            authorization: [now(silent.paymentId), paymentOf(silent.paymentId).paymentRefNum || ""],
+            alert: !!alertOf(silent, state.finance),
+            captured: [captured.error, captured.paymentGatewayResponse?.resultUnknown, now(half.paymentId)],
+            again: again.reasonCode
+        }
+    },
+    then(r) {
+        r.asked == ["", "pending"]
+        r.authorization == ["PmntPromised 20", ""]
+        r.alert === true
+        r.captured == ["", "Y", "PmntAuthorized 20"]
+        r.again === "GATEWAY_OUTCOME_UNKNOWN"
     }
 })

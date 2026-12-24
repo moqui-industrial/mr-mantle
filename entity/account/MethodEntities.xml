@@ -512,9 +512,9 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="PaymentGatewaySend" package="mantle.account.method" cache="never">
-        <description>A payment sent to its gateway whose answer is not recorded (GatewaySends.js): stored in a transaction of its
-            own just before the send and deleted with the answer, so a row that stays is a send whose transaction did not end
-            well. The payment's next gateway operation or lookup turns it into a PaymentGatewayResponse, with the answer when the
+        <description>An operation of a payment sent to its gateway whose answer is not recorded (GatewaySends.js): stored in a
+            transaction of its own just before the send and deleted with the answer, so a row that stays is a send whose
+            transaction did not end well. The payment's next gateway operation or lookup turns it into a PaymentGatewayResponse, with the answer when the
             gateway gave one, else with resultUnknown Y. No foreign keys: the transaction that sends holds the payment's row, and
             may have made the payment.</description>
         <field name="paymentGatewaySendId" type="id" is-pk="true"/>
@@ -525,6 +525,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="finAccountId" type="id"/>
         <field name="amount" type="currency-amount"/>
         <field name="amountUomId" type="id"/>
+        <field name="organizationPartyId" type="id"><description>The side the payment is made in, as its caller named it, for an
+            invoice between two internal organizations.</description></field>
         <field name="operationKey" type="text-medium"/>
         <field name="idempotencyKey" type="text-short"><description>The key the gateway was given for the operation, which a
             lookup finds it by (PaymentGatewayResponse.idempotencyKey).</description></field>
@@ -532,7 +534,10 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="answeredDate" type="date-time"><description>When the gateway answered; the fields after it are the answer's,
             as on PaymentGatewayResponse, stored in a transaction of their own. Empty: the answer is not known.</description></field>
         <field name="referenceNum" type="text-short"/>
+        <field name="altReference" type="text-short"/>
         <field name="approvalCode" type="text-short"/>
+        <field name="reasonCode" type="text-short"/>
+        <field name="authorizationExpiresDate" type="date-time"/>
         <field name="resultSuccess" type="text-indicator"/>
         <field name="resultDeclined" type="text-indicator"/>
         <field name="resultError" type="text-indicator"/>

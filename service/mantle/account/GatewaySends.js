@@ -12,9 +12,9 @@
 
 // What a payment's gateway has and has not answered.
 //
-// - A payment is sent for authorization by authorize, which first stores a PaymentGatewaySend in a transaction of its own, and
-//   the gateway's answer on it in another. The row is deleted in the transaction that records the answer, so a rollback, a
-//   transaction out of time or a stopped server leaves it.
+// - Every operation goes to a payment's gateway through send, which first stores a PaymentGatewaySend in a transaction of its own,
+//   and the gateway's answer on it in another. The row is deleted in the transaction that records the answer, so a rollback, a
+//   transaction out of time or a stopped server leaves it. take is what an answer does to the payment, prompt or late.
 // - recordLost makes a row left a PaymentGatewayResponse, in the transaction that holds the payment next: that of
 //   begin#PaymentGatewayOperation, before anything else of the payment is sent, or of get#SinglePaymentGatewayDetails. An answer
 //   the row has does to the payment what it would have done then; without one the response has resultUnknown Y, and the gateway
@@ -32,8 +32,21 @@ const P = "mantle.account.payment.Payment"
 const SVC = "mantle.account.PaymentServices."
 const SENDING = "mantle.gatewaySend"
 const authorizations = ["PgoAuthorize", "PgoAuthAndCapture"]
+const takesAtOnce = config => String(config.authorizeServiceName).includes("authorizeAndCapture#")
+// The operations: the gateway's service, what each is recorded as, and what a gateway without the service does not do.
+const operations = {
+    authorize: {
+        service: "authorizeServiceName",
+        enumId: config => (takesAtOnce(config) ? "PgoAuthAndCapture" : "PgoAuthorize"),
+        does: "authorizes"
+    },
+    capture: {service: "captureServiceName", enumId: () => "PgoCapture", does: "captures"},
+    release: {service: "releaseServiceName", enumId: () => "PgoRelease", does: "releases"}
+}
 const refusals = ["resultDeclined", "resultError", "resultNsf", "resultBadExpire", "resultBadCardNumber"]
 const results = ["resultSuccess", ...refusals]
+// What a send keeps of its answer beside the results.
+const told = ["referenceNum", "altReference", "approvalCode", "reasonCode", "authorizationExpiresDate"]
 const flagged = (row, names) => names.some(name => row[name] === "Y")
 
 // ===== the send =====
@@ -47,7 +60,7 @@ function apart(label, work) {
         if (!was) ec.artifactExecution.enableAuthz()
     }
 }
-function store(payment, config, parameters) {
+function store({operation, payment, config, parameters, organizationPartyId}) {
     return apart(
         "recording",
         () =>
@@ -55,12 +68,13 @@ function store(payment, config, parameters) {
                 .makeValue(SEND)
                 .setAll({
                     paymentGatewayConfigId: config.paymentGatewayConfigId,
-                    paymentOperationEnumId: takesAtOnce(config) ? "PgoAuthAndCapture" : "PgoAuthorize",
+                    paymentOperationEnumId: operations[operation].enumId(config),
                     paymentId: payment.paymentId,
                     paymentMethodId: payment.paymentMethodId,
                     finAccountId: payment.finAccountId,
                     amount: parameters.amount ?? payment.amount,
                     amountUomId: payment.amountUomId,
+                    organizationPartyId,
                     operationKey: parameters.operationKey,
                     idempotencyKey: parameters.idempotencyKey,
                     sentDate: ec.user.nowTimestamp
@@ -69,13 +83,12 @@ function store(payment, config, parameters) {
                 .create().paymentGatewaySendId
     )
 }
-const takesAtOnce = config => String(config.authorizeServiceName).includes("authorizeAndCapture#")
 const remove = paymentGatewaySendId => find(SEND, {paymentGatewaySendId}).deleteAll()
 // The gateway's answer, kept on its send whatever becomes of the caller's transaction; one that says the outcome is unknown is none.
 function keep(paymentGatewaySendId, answer) {
     if (answer.resultUnknown === "Y") return
-    const {referenceNum, approvalCode} = answer
-    const values = {answeredDate: ec.user.nowTimestamp, referenceNum, approvalCode}
+    const values = {answeredDate: ec.user.nowTimestamp}
+    for (const name of told) values[name] = answer[name]
     for (const name of results) values[name] = answer[name] === "Y" ? "Y" : "N"
     try {
         apart("recording", () => find(SEND, {paymentGatewaySendId}).updateAll(values))
@@ -84,15 +97,34 @@ function keep(paymentGatewaySendId, answer) {
         ec.logger.error("The answer to send " + paymentGatewaySendId + " is only on its response: " + failed.message)
     }
 }
-// The payment sent to its gateway's authorizeServiceName with parameters, its row locked by the caller: what the service answers.
-// The local gateway is not recorded: its answer is in this database and a rollback undoes it with the rest.
-function authorize({payment, config, parameters}) {
-    const service = config.authorizeServiceName
-    if (config.paymentGatewayTypeEnumId === "PgtFinancialAccount") return call(service, parameters)
+// The response an adapter recorded: the one it names, else the one of the operation's idempotency key, which no lookup has told the
+// outcome of (a retry of an operation the gateway had not done has the key of the first).
+function answerOf(out, {paymentId, idempotencyKey}) {
+    if (out.paymentGatewayResponseId) return one(R, {paymentGatewayResponseId: out.paymentGatewayResponseId})
+    return (idempotencyKey && answersOf(paymentId).find(row => row.idempotencyKey === idempotencyKey && !row.outcomeResolvedDate)) || null
+}
+// One operation (a key of operations) of the payment sent to its gateway with the service's parameters, the payment's row locked by the
+// caller: the response the adapter recorded; one that says nothing of what it sent leaves a response whose outcome is unknown, and one
+// that failed before it sent anything none (null). organizationPartyId is the side the payment is made in, as the caller names it. The local gateway's send is not recorded: its
+// answer is in this database and a rollback undoes it with the rest.
+function send({operation, payment, config, parameters, organizationPartyId}) {
+    const {paymentId} = payment
+    const {service: name, does} = operations[operation]
+    const service = config[name]
     if (!ec.service.getServiceDefinition(service))
-        denied("GATEWAY_UNAVAILABLE", "Payment gateway " + config.paymentGatewayConfigId + " names no service that authorizes")
+        denied("GATEWAY_UNAVAILABLE", "Payment gateway " + config.paymentGatewayConfigId + " names no service that " + does)
+    const finish = out => {
+        const answer = answerOf(out, parameters)
+        if (!answer) ec.logger.error("Service " + service + " answered nothing for payment " + paymentId)
+        else if (parameters.operationKey) {
+            const {paymentGatewayResponseId} = answer
+            call("update#" + R, {paymentGatewayResponseId, operationKey: parameters.operationKey})
+        }
+        return answer
+    }
+    if (config.paymentGatewayTypeEnumId === "PgtFinancialAccount") return finish(call(service, parameters))
     const shared = ec.context.sharedMap
-    const paymentGatewaySendId = store(payment, config, parameters)
+    const paymentGatewaySendId = store({operation, payment, config, parameters, organizationPartyId})
     // an adapter that does not say counts as one that sent
     shared[SENDING] = "sent"
     const discardUnsent = () => {
@@ -103,26 +135,20 @@ function authorize({payment, config, parameters}) {
     try {
         const out = call(service, parameters)
         // refused before it was sent: whatever becomes of this transaction, the gateway has nothing
-        if (discardUnsent()) return out
-        const {paymentId} = payment
-        const {idempotencyKey} = parameters
-        const answer = out.paymentGatewayResponseId
-            ? one(R, {paymentGatewayResponseId: out.paymentGatewayResponseId})
-            : rows(R, {paymentId, idempotencyKey})[0]
-        // an adapter that answers nothing leaves its send
-        if (answer) {
-            keep(paymentGatewaySendId, answer)
-            remove(paymentGatewaySendId)
-        }
-        return out
+        const unsent = discardUnsent()
+        const answer = finish(out)
+        if (unsent) return answer
+        if (!answer)
+            return respond(one(SEND, {paymentGatewaySendId}), "The gateway's service did not say what the gateway answered")
+        keep(paymentGatewaySendId, answer)
+        remove(paymentGatewaySendId)
+        return answer
     } catch (error) {
         try {
             discardUnsent()
         } catch (failed) {
             // it stays for its lookup; the caller is told why nothing was sent
-            ec.logger.error(
-                "Send " + paymentGatewaySendId + " of payment " + payment.paymentId + " is still open: " + failed.message
-            )
+            ec.logger.error("Send " + paymentGatewaySendId + " of payment " + paymentId + " is still open: " + failed.message)
         }
         throw error
     } finally {
@@ -134,31 +160,49 @@ function say(state) {
     if (ec.context.sharedMap[SENDING]) ec.context.sharedMap[SENDING] = state
 }
 
-// What the gateway's answer to an authorization does to its payment: authorized, delivered at once by a sale, declined, or with the
-// reference of one it still decides, by which its lookup and the gateway's notices find it. p: {paymentId, paymentGatewayConfigId,
-// answer, organizationPartyId, direction}.
-function take({paymentId, paymentGatewayConfigId, answer, organizationPartyId, direction}) {
+// What a gateway's answer does to its payment. p: {paymentId, paymentGatewayConfigId, answer, organizationPartyId, direction}.
+function take(p) {
+    const {paymentOperationEnumId} = p.answer
+    if (paymentOperationEnumId === "PgoCapture") takeCapture(p)
+    else if (paymentOperationEnumId === "PgoRelease") takeRelease(p)
+    else takeAuthorization(p)
+}
+const settlement = () => ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceSettlement.js")
+// Authorized, delivered at once by a sale, declined, or with the reference of one the gateway still decides, by which its lookup and the
+// gateway's notices find it.
+function takeAuthorization({paymentId, paymentGatewayConfigId, answer, organizationPartyId, direction}) {
     const {referenceNum, approvalCode} = answer
     if (answer.resultSuccess === "Y") {
         const captured = answer.paymentOperationEnumId === "PgoAuthAndCapture"
-        ec.resource
-            .script("component://mr-mantle/service/mantle/account/InvoiceSettlement.js")
-            .charged(SVC + "record#PaymentAuthorized", {
-                paymentId,
-                paymentGatewayConfigId,
-                approvalCode,
-                referenceNum,
-                captured,
-                organizationPartyId,
-                direction
-            })
+        settlement().charged(SVC + "record#PaymentAuthorized", {
+            paymentId,
+            paymentGatewayConfigId,
+            approvalCode,
+            referenceNum,
+            captured,
+            organizationPartyId,
+            direction
+        })
     } else if (answer.resultDeclined === "Y") call("update#" + P, {paymentId, statusId: "PmntDeclined", paymentGatewayConfigId})
     else if (referenceNum && answer.resultUnknown !== "Y" && !flagged(answer, refusals))
         call("update#" + P, {paymentId, paymentRefNum: referenceNum, paymentGatewayConfigId})
 }
+// Delivered on the day of the capture, or declined.
+function takeCapture({paymentId, answer, organizationPartyId, direction}) {
+    if (answer.resultSuccess === "Y") {
+        const effectiveDate = one(P, {paymentId}).effectiveDate || answer.transactionDate || ec.user.nowTimestamp
+        const statusId = "PmntDelivered"
+        settlement().charged("update#" + P, {paymentId, statusId, effectiveDate, organizationPartyId, direction})
+    } else if (answer.resultDeclined === "Y") call("update#" + P, {paymentId, statusId: "PmntDeclined"})
+}
+// Promised again, without the authorization's references.
+function takeRelease({paymentId, answer}) {
+    if (answer.resultSuccess === "Y")
+        call("update#" + P, {paymentId, statusId: "PmntPromised", paymentAuthCode: null, paymentRefNum: null})
+}
 
 // ===== what is not answered =====
-const sendsOf = paymentId => Array.from(find(SEND, {paymentId}).orderBy("sentDate").list())
+const sendsOf = paymentId => Array.from(find(SEND, {paymentId}).orderBy("sentDate").orderBy("paymentGatewaySendId").list())
 // The sends left that may hold money at the gateway: one it refused holds none.
 const openSends = paymentId => sendsOf(paymentId).filter(row => !row.answeredDate || !flagged(row, refusals))
 // The payment's gateway responses, the newest first.
@@ -187,8 +231,10 @@ function unknownAnswers(paymentId) {
 const unknown = paymentId => openSends(paymentId).length > 0 || unknownAnswers(paymentId).length > 0
 // The same with a send the gateway refused, which the next lookup records: for a caller that then asks for one.
 const unrecorded = paymentId => sendsOf(paymentId).length > 0 || unknown(paymentId)
-// Whether a send of the payment has the gateway's approval, which the next try to authorize it takes without sending anything.
-const approved = paymentId => sendsOf(paymentId).some(row => row.resultSuccess === "Y") && !unknownAnswers(paymentId).length
+// Whether a send of the payment has the gateway's approval of its authorization, which the next try to authorize it takes without sending anything.
+const approved = paymentId =>
+    sendsOf(paymentId).some(row => authorizations.includes(row.paymentOperationEnumId) && row.resultSuccess === "Y") &&
+    !unknownAnswers(paymentId).length
 const waitingStatuses = ["PmntProposed", "PmntPromised", "PmntDeclined"]
 // The payment's last authorization while its gateway still decides it (held for its review, or its payer at a hosted page), or null.
 // Its outcome told since, or a release, ends it.
@@ -279,58 +325,81 @@ const everSent = paymentId =>
 const left = paymentId => apart("reading", () => openSends(paymentId).length > 0)
 
 // ===== the lost answers =====
-// Each send of the payment that is left, the oldest first, as a response dated when it was sent: with the answer the send has, which
-// is taken as if it had just come, else with an unknown outcome. The caller holds the payment's row, so no send of it is still on
-// its way. The responses.
-function recordLost(paymentId) {
+// A send as a response dated when it was sent, in its place: with the answer it has, else with an unknown outcome and why.
+function respond(row, lost) {
     // a method or an account made in the transaction that ended is gone with it
-    const kept = (entity, field, row) => (row[field] && one(entity, {[field]: row[field]}) ? row[field] : null)
+    const kept = (entity, field) => (row[field] && one(entity, {[field]: row[field]}) ? row[field] : null)
+    const known = !!row.answeredDate
+    const {paymentGatewayResponseId} = call("create#" + R, {
+        paymentGatewayConfigId: row.paymentGatewayConfigId,
+        paymentOperationEnumId: row.paymentOperationEnumId,
+        paymentId: row.paymentId,
+        paymentMethodId: kept("mantle.account.method.PaymentMethod", "paymentMethodId"),
+        finAccountId: kept("mantle.account.financial.FinancialAccount", "finAccountId"),
+        amount: row.amount,
+        amountUomId: row.amountUomId,
+        operationKey: row.operationKey,
+        idempotencyKey: row.idempotencyKey,
+        transactionDate: row.sentDate,
+        ...Object.fromEntries(told.map(name => [name, row[name]])),
+        reasonCode: known ? row.reasonCode || "ANSWER_KEPT" : "ANSWER_LOST",
+        reasonMessage: known
+            ? "The change that sent the payment did not finish; this is what the gateway had answered"
+            : lost,
+        resultUnknown: known ? "N" : "Y",
+        ...Object.fromEntries(results.map(name => [name, row[name] || "N"]))
+    })
+    remove(row.paymentGatewaySendId)
+    return one(R, {paymentGatewayResponseId})
+}
+// Each send of the payment that is left, the oldest first, as a response; an answer it has is taken as if it had just come. The caller
+// holds the payment's row, so no send of it is still on its way. The responses.
+function recordLost(paymentId) {
     return sendsOf(paymentId).map(row => {
-        const known = !!row.answeredDate
-        const {paymentGatewayResponseId} = call("create#" + R, {
-            paymentGatewayConfigId: row.paymentGatewayConfigId,
-            paymentOperationEnumId: row.paymentOperationEnumId,
-            paymentId,
-            paymentMethodId: kept("mantle.account.method.PaymentMethod", "paymentMethodId", row),
-            finAccountId: kept("mantle.account.financial.FinancialAccount", "finAccountId", row),
-            amount: row.amount,
-            amountUomId: row.amountUomId,
-            operationKey: row.operationKey,
-            idempotencyKey: row.idempotencyKey,
-            transactionDate: row.sentDate,
-            referenceNum: row.referenceNum,
-            approvalCode: row.approvalCode,
-            reasonCode: known ? "ANSWER_KEPT" : "ANSWER_LOST",
-            reasonMessage: known
-                ? "The change that sent the payment did not finish; this is what the gateway had answered"
-                : "The change that sent the payment did not finish, so what the gateway answered is not recorded",
-            resultUnknown: known ? "N" : "Y",
-            ...Object.fromEntries(results.map(name => [name, row[name] || "N"]))
-        })
-        remove(row.paymentGatewaySendId)
-        const answer = one(R, {paymentGatewayResponseId})
-        if (known) takeLate(one(P, {paymentId}), answer)
+        const answer = respond(
+            row,
+            "The change that sent the payment did not finish, so what the gateway answered is not recorded"
+        )
+        if (row.answeredDate) takeLate(one(P, {paymentId}), answer, row.organizationPartyId)
         return answer
     })
 }
+// The statuses in which each operation the gateway did late still changes the payment.
+const awaiting = {
+    PgoCapture: ["PmntPromised", "PmntDeclined", "PmntAuthorized"],
+    PgoRelease: ["PmntAuthorized"]
+}
 // An answer taken after its transaction. A refusal to renew an authorization leaves the payment the one it has.
-function takeLate(payment, answer) {
+function takeLate(payment, answer, organizationPartyId) {
     const {paymentId, statusId} = payment
-    const {paymentGatewayConfigId} = answer
-    if (waitingStatuses.includes(statusId) || (statusId === "PmntAuthorized" && answer.resultSuccess === "Y"))
-        take({paymentId, paymentGatewayConfigId, answer})
-    else if (answer.resultSuccess === "Y")
+    const {paymentGatewayConfigId, paymentOperationEnumId, referenceNum} = answer
+    const done = answer.resultSuccess === "Y"
+    const statusIds = awaiting[paymentOperationEnumId] || (done ? [...waitingStatuses, "PmntAuthorized"] : waitingStatuses)
+    if (statusIds.includes(statusId)) take({paymentId, paymentGatewayConfigId, answer, organizationPartyId})
+    else if (done)
         ec.logger.error(
             "Gateway " +
                 paymentGatewayConfigId +
-                " authorized payment " +
+                " did " +
+                paymentOperationEnumId +
+                " of payment " +
                 paymentId +
                 ", which is " +
                 statusId +
-                " now: release " +
-                answer.referenceNum +
+                " now: look at " +
+                (referenceNum || "it") +
                 " there"
         )
+}
+// Which of the answers recordLost has just taken is the answer to the operation asked for now, or null: the last the gateway did, of the
+// same amount where one is asked (an approval is the answer whatever its amount).
+function repeated(answers, {operation, amount}) {
+    const authorizes = operation === "authorize"
+    const enumIds = authorizes ? authorizations : [operations[operation]?.enumId()]
+    const same = row => authorizes || amount == null || row.amount == null || toDecimal(amount).compare(row.amount) === 0
+    return (
+        answers.filter(row => row.resultSuccess === "Y" && enumIds.includes(row.paymentOperationEnumId) && same(row)).pop() || null
+    )
 }
 // recordLost for a lookup, which first waits for a send of the payment that is still on its way: whether the payment is answered with
 // it, so that nothing is left to ask.
@@ -345,13 +414,13 @@ function settleUndecided(payment, {operationFound, gatewayStatusId, paymentGatew
     const answer = undecided(payment)
     if (!answer) return
     const refused = operationFound === false || ["PmntDeclined", "PmntCancelled", "PmntVoid"].includes(gatewayStatusId)
-    const told =
+    const decided =
         operationFound === false ||
         (!!gatewayStatusId &&
             (operationFound ||
                 gatewayStatusId !== payment.statusId ||
                 (paymentGatewayResponseId && one(R, {paymentGatewayResponseId})?.resultDeclined === "Y")))
-    if (told)
+    if (decided)
         call("update#" + R, {
             paymentGatewayResponseId: answer.paymentGatewayResponseId,
             outcomeResolvedDate: ec.user.nowTimestamp,
@@ -487,7 +556,7 @@ function recordOutcome(p) {
 }
 
 ;({
-    authorize,
+    send,
     say,
     take,
     unknown,
@@ -502,6 +571,7 @@ function recordOutcome(p) {
     left,
     openOperation,
     recordLost,
+    repeated,
     recordLostOf,
     settleUndecided,
     lookUp,

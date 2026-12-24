@@ -203,6 +203,11 @@ along with this software (see the LICENSE.md file). If not, see
             <return error="true" message="The test gateway failed the request before it was sent"/>
         </actions>
     </service>
+    <service verb="silent" noun="PaymentOperation">
+        <description>An adapter that asks its gateway and answers nothing: no response of its own, and no error.</description>
+        <implements service="mantle.account.PaymentServices.authorize#Payment"/>
+        <actions><log message="The test gateway was asked about payment ${paymentId} and answers nothing"/></actions>
+    </service>
     <service verb="alwaysUnknown" noun="PaymentAuthorization">
         <description>The answer is lost after the request went out (a timeout): resultUnknown, no reference, so only a details
             lookup by the idempotency key tells what the gateway did (alwaysApprove#PaymentDetails finds it approved,
