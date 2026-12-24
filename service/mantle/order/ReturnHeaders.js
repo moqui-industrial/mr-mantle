@@ -374,9 +374,11 @@ function requirePersonQuantity(returnQuantity, isNew = false) {
 
 // ===== a return item's price given by a person (add#OrderItemToReturn, update#ReturnItem) =====
 // At most what was billed for one of a product line (before it is billed, the line's unit amount), and for a charge line its
-// billed amount in all: what the item credits, as a settlement caps it (ReturnSettlement.js). None given is the line's own.
+// billed amount in all, less what other returns take of it: what the item credits, as a settlement caps it (ReturnSettlement.js).
+// None given is the line's own.
 // Only a line billed below zero (a discount) is returned below zero, by its price or its amount.
-// line: the order line and calculate#OrderItemReturnable's isProductItemType, invoiceQuantity (in stock units) and invoiceTotal.
+// line: the order line and calculate#OrderItemReturnable's isProductItemType, invoiceQuantity (in stock units), invoiceTotal and
+// returnedTotal (of the other returns).
 // A price is for one of the line's unit, a box of a line ordered by the box (LineUnits.js).
 function requireBilledSign(line, amount) {
     if (amount != null && toDecimal(amount).compare(0) < 0 && toDecimal(line.invoiceTotal ?? 0).compare(0) >= 0)
@@ -386,8 +388,9 @@ function priceOf(line, returnPrice, returnQuantity) {
     requireBilledSign(line, returnPrice)
     const none = returnPrice == null || toDecimal(returnPrice).isZero()
     if (!line.isProductItemType) {
-        if (!none && toDecimal(returnPrice).multiply(toDecimal(returnQuantity ?? 1)).compare(toDecimal(line.invoiceTotal ?? 0)) > 0)
-            denied("PRICE_ABOVE_BILLED", "The amount is more than was billed for this line")
+        const left = toDecimal(line.invoiceTotal ?? 0).subtract(toDecimal(line.returnedTotal ?? 0))
+        if (!none && toDecimal(returnPrice).multiply(toDecimal(returnQuantity ?? 1)).compare(left) > 0)
+            denied("PRICE_ABOVE_BILLED", "The amount is more than was billed for this line, less what other returns take of it")
         return returnPrice
     }
     const units = ec.resource.script("component://mr-mantle/service/mantle/order/LineUnits.js").of(line.orderItem)
@@ -418,7 +421,12 @@ function requirePersonPrice(item, returnPrice, returnQuantity) {
         if (repriced) denied("PRICE_ABOVE_BILLED", "A return item of no order line keeps its price")
         return
     }
-    const returnable = lib.call("mantle.order.ReturnServices.calculate#OrderItemReturnable", {orderId, orderItemSeqId})
+    const returnable = lib.call("mantle.order.ReturnServices.calculate#OrderItemReturnable", {
+        orderId,
+        orderItemSeqId,
+        exceptReturnId: item.returnId,
+        exceptReturnItemSeqId: item.returnItemSeqId
+    })
     if (!repriced && returnable.isProductItemType) return
     priceOf(Object.assign({}, returnable, {orderItem}), returnPrice ?? item.returnPrice, returnQuantity ?? item.returnQuantity)
 }

@@ -992,7 +992,7 @@ feature(
     }
 )
 
-feature("a returned charge's quantity is raised up to the charge billed", {
+feature("a returned charge's quantity is raised up to the charge billed, less what another return takes", {
     when() {
         login("john.doe")
         const O = "mantle.order.OrderServices."
@@ -1009,26 +1009,33 @@ feature("a returned charge's quantity is raised up to the charge billed", {
         svc(O + "place#Order", {orderId})
         svc(O + "approve#Order", {orderId})
         svc("mantle.shipment.ShipmentServices.ship#OrderPart", {orderId, orderPartSeqId})
-        const {returnId} = svc("mantle.order.ReturnServices.create#Return", {
-            vendorPartyId: org,
-            customerPartyId: customer,
-            facilityId: facility
+        const [first, second] = [1, 2].map(() => {
+            const {returnId} = svc("mantle.order.ReturnServices.create#Return", {
+                vendorPartyId: org,
+                customerPartyId: customer,
+                facilityId: facility
+            })
+            const {returnItemSeqId} = svc("mantle.order.ReturnServices.add#OrderItemToReturn", {
+                returnId,
+                orderId,
+                orderItemSeqId,
+                returnQuantity: 1,
+                returnPrice: 5,
+                returnReasonEnumId: "RrsnDefective",
+                returnResponseEnumId: "RrspCredit"
+            })
+            return {returnId, returnItemSeqId}
         })
-        const {returnItemSeqId} = svc("mantle.order.ReturnServices.add#OrderItemToReturn", {
-            returnId,
-            orderId,
-            orderItemSeqId,
-            returnQuantity: 1,
-            returnPrice: 5,
-            returnReasonEnumId: "RrsnDefective",
-            returnResponseEnumId: "RrspCredit"
-        })
-        svc("mantle.order.ReturnServices.update#ReturnItem", {returnId, returnItemSeqId, returnQuantity: 2})
-        const item = one("mantle.order.return.ReturnItem", {returnId, returnItemSeqId})
-        return {quantity: toDecimal(item.returnQuantity).toNumber(), price: toDecimal(item.returnPrice).toNumber()}
+        const raise = values => run("john.doe", "mantle.order.ReturnServices.update#ReturnItem", {...first, ...values})
+        const held = [{returnQuantity: 2}, {returnPrice: 6}, {returnPrice: 4}].map(values => code(raise(values)))
+        svc("mantle.order.ReturnServices.delete#ReturnItem", second)
+        const raised = code(raise({returnQuantity: 2, returnPrice: 5}))
+        const item = one("mantle.order.return.ReturnItem", first)
+        return {held, raised, quantity: toDecimal(item.returnQuantity).toNumber(), price: toDecimal(item.returnPrice).toNumber()}
     },
-    then({quantity, price}) {
-        quantity == 2 && price == 5
+    then({held, raised, quantity, price}) {
+        held == ["PRICE_ABOVE_BILLED", "PRICE_ABOVE_BILLED", ""]
+        raised == "" && quantity == 2 && price == 5
     }
 })
 

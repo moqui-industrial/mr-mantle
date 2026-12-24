@@ -343,6 +343,9 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="orderId" required="true"/>
             <parameter name="orderItemSeqId" required="true"/>
+            <parameter name="exceptReturnId"><description>With exceptReturnItemSeqId, a return item to leave out of what is
+                returned: the one about to change</description></parameter>
+            <parameter name="exceptReturnItemSeqId"/>
         </in-parameters>
         <out-parameters>
             <parameter name="isProductItemType" type="Boolean"/>
@@ -406,6 +409,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <order-by field-name="orderItemSeqId"/>
             </entity-find>
             <iterate list="returnItemList" entry="returnItem">
+                <if condition="exceptReturnItemSeqId &amp;&amp; returnItem.returnId == exceptReturnId
+                        &amp;&amp; returnItem.returnItemSeqId == exceptReturnItemSeqId"><continue/></if>
                 <set field="retQuantity" from="toDecimal(returnItem.returnQuantity ?? 1)"/>
                 <set field="returnedQuantity" from="returnedQuantity.add(retQuantity)"/>
                 <!-- a zero returnPrice falls through to the order item unitAmount, as the Groovy || did -->
@@ -1439,10 +1444,10 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- a person's call: the return's side, its customer's own while open, or a receiver (ReturnHeaders.js requirePersonWrite) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js').requirePersonWriteOf(returnId, {customerOwn: true})</script>
             <script>ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js').requirePersonQuantity(returnQuantity)</script>
-            <!-- a quantity is checked against the order line's other returns: the line is locked as add#OrderItemToReturn locks it,
+            <!-- a quantity, and a charge's amount, is checked against the order line's other returns: the line is locked as add#OrderItemToReturn locks it,
                 so two returns changed at once cannot together exceed what is returnable; before the item, as there and in
                 ReturnPolicies.js, so neither waits for the other -->
-            <if condition="returnQuantity != null">
+            <if condition="returnQuantity != null || returnPrice != null">
                 <entity-find-one entity-name="mantle.order.return.ReturnItem" value-field="itemOfLine"/>
                 <if condition="itemOfLine?.orderId &amp;&amp; itemOfLine.orderItemSeqId">
                     <entity-find-one entity-name="mantle.order.OrderItem" value-field="lockedOrderItem" for-update="true">
