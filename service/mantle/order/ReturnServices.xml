@@ -665,14 +665,15 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="receiptSummaryMap" from="{}"/>
             <iterate list="receiptList" entry="receipt">
                 <if condition="toDecimal(receipt.quantityAccepted ?? 0).compare(0) &lt;= 0"><continue/></if>
-                <!-- sum quantityAccepted by returnId:returnItemSeqId, keeping first-seen order -->
+                <!-- sum quantityAccepted by returnId:returnItemSeqId -->
                 <script>
                     const summaryKey = receipt.returnId + ':' + receipt.returnItemSeqId
                     const summary = receiptSummaryMap[summaryKey] ??= {returnId:receipt.returnId, returnItemSeqId:receipt.returnItemSeqId, quantityAccepted:toDecimal(0)}
                     summary.quantityAccepted = summary.quantityAccepted.add(receipt.quantityAccepted)
                 </script>
             </iterate>
-            <iterate list="Object.values(receiptSummaryMap)" entry="summary">
+            <!-- in the order of their key, as each locks its return item -->
+            <iterate list="Object.keys(receiptSummaryMap).sort().map((key) =&gt; receiptSummaryMap[key])" entry="summary">
                 <!-- a receipt recorded by a person before the delivery (receive#ReturnItem) is not recorded again -->
                 <script>summary.quantityAccepted = ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js')
                         .unrecordedReceipt(summary.returnId, summary.returnItemSeqId, summary.quantityAccepted)</script>

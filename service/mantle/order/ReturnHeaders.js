@@ -290,26 +290,30 @@ function requirePersonReceiptOf(returnId, returnItemSeqId) {
     if (!shipmentIds.length) requirePersonWriteOf(returnId)
     return shipmentIds.length > 0
 }
-// What the item's receipts accepted and receive#ReturnItem has not recorded, at most the quantity given
+// What the item's receipts accepted and receive#ReturnItem has not recorded, at most the quantity given; the item is locked, so
+// two deliveries of it at the same time are counted one after the other
 function unrecordedReceipt(returnId, returnItemSeqId, quantity) {
+    const item = find(ITEM, {returnId, returnItemSeqId}).forUpdate(true).one()
     const accepted = rows("mantle.product.receipt.AssetReceipt", {returnId, returnItemSeqId}).reduce(
         (sum, row) => sum.add(toDecimal(row.quantityAccepted ?? 0)),
         toDecimal(0)
     )
-    const left = accepted.subtract(toDecimal(one(ITEM, {returnId, returnItemSeqId})?.receivedQuantity ?? 0))
+    const left = accepted.subtract(toDecimal(item?.receivedQuantity ?? 0))
     return left.compare(quantity) < 0 ? left : toDecimal(quantity)
 }
 // A return item of another organization, received by a warehouse whose delivery was checked: recorded as the system, as the
 // return and the responses its receipt starts are that organization's, up to what was authorized and not yet received. What is
 // over stays in the receipt. Answers whether it was; what the services said names that organization's records, so it is logged.
 function receiveForOther({returnId, returnItemSeqId, receivedQuantity}) {
-    const item = one(ITEM, {returnId, returnItemSeqId})
-    const left = toDecimal(item?.returnQuantity ?? 0).subtract(toDecimal(item?.receivedQuantity ?? 0))
-    const quantity = left.compare(receivedQuantity) < 0 ? left : toDecimal(receivedQuantity)
+    const item = find(ITEM, {returnId, returnItemSeqId}).forUpdate(true).one()
     if (!item) return false
+    const about = "Return item " + returnId + ":" + returnItemSeqId + " received for its organization"
+    const left = toDecimal(item.returnQuantity ?? 0).subtract(toDecimal(item.receivedQuantity ?? 0))
+    const over = left.compare(receivedQuantity) < 0
+    const quantity = over ? left : toDecimal(receivedQuantity)
+    if (over) ec.logger.warn(`${about}: received ${receivedQuantity}, authorized and not yet received ${left}`)
     if (quantity.compare(0) <= 0) return true
     return ec.artifactExecution.runAsSystem(() => {
-        const about = "Return item " + returnId + ":" + returnItemSeqId + " received for its organization"
         try {
             call("mantle.order.ReturnServices.receive#ReturnItem", {returnId, returnItemSeqId, receivedQuantity: quantity})
             if (ec.message.messagesString) ec.logger.info(about + ": " + ec.message.messagesString)
