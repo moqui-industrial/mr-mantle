@@ -26,7 +26,7 @@ along with this software (see the LICENSE.md file). If not, see
     <seca id="AccountInvitationsEnd" service="org.moqui.impl.UserServices.end#IssuedAccess" when="post-service">
         <condition><expression>invitations !== false</expression></condition>
         <actions><script>if (!ec.resource.script('component://mr-mantle/service/mantle/party/Invitations.js')
-            .execute('endInvitationsOf', {userId, allAccounts, emailAddress}))
+            .execute('endInvitationsOf', {userId, emailAddress}))
             results.failedKinds = Array.from(results.failedKinds ?? []).concat(['invitations'])</script></actions>
     </seca>
 

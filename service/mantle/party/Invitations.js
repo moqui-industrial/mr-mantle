@@ -752,14 +752,14 @@ function revokeInvitation(p) {
         revision: stamp(one(INVITATION, {userInvitationId: row.userInvitationId}))
     }
 }
-// The open invitations to an account (by its address, or the person it is of), or to anyone with allAccounts: staff ones are
-// revoked, a site's ended. For the change of the account that its rule or service made (framework end#IssuedAccess), so no
-// permission is asked here; whoever still wants the person invites again. Whether all were ended: one that could not be is
-// logged and keeps no other, nor what else the service ended.
+// The open invitations to an account (by its address, or the person it is of): staff ones are revoked, a site's ended. For the
+// change of the account that its rule or service made (framework end#IssuedAccess), so no permission is asked here; whoever
+// still wants the person invites again. Whether all were ended: one that could not be is logged and keeps no other, nor what
+// else the service ended. Those of everybody at once end by other/GivenLinks.js.
 function endInvitationsOf(p) {
-    const account = !p.allAccounts && p.userId ? one(ACCOUNT, {userId: p.userId}) : null
+    const account = p.userId ? one(ACCOUNT, {userId: p.userId}) : null
     const address = text(p.emailAddress) || text(account?.emailAddress)
-    if (!p.allAccounts && !address && !account?.partyId) return true
+    if (!address && !account?.partyId) return true
     let all = true
     const ending = (what, end) => {
         try {
@@ -771,16 +771,15 @@ function endInvitationsOf(p) {
     }
     const factory = ec.entity.conditionFactory
     const open = find(INVITATION, {statusId: "UinvPending"}).condition("expireDate", "greater", ec.user.nowTimestamp)
-    if (!p.allAccounts)
-        open.condition(
-            factory.makeCondition(
-                [
-                    address ? factory.makeCondition("emailAddress", "equals", address).ignoreCase() : null,
-                    account?.partyId ? factory.makeCondition("partyId", "equals", account.partyId) : null
-                ].filter(Boolean),
-                "or"
-            )
+    open.condition(
+        factory.makeCondition(
+            [
+                address ? factory.makeCondition("emailAddress", "equals", address).ignoreCase() : null,
+                account?.partyId ? factory.makeCondition("partyId", "equals", account.partyId) : null
+            ].filter(Boolean),
+            "or"
         )
+    )
     for (const row of Array.from(open.list()))
         ending("Invitation " + row.userInvitationId + " was", () => {
             update(INVITATION, {
@@ -791,10 +790,9 @@ function endInvitationsOf(p) {
             })
             ec.logger.info("Invitation " + row.userInvitationId + " revoked: its account was closed, revoked or given another address")
         })
-    if (p.allAccounts || address)
+    if (address)
         ending("The invitations to sites were", () => {
-            const conditions = p.allAccounts ? {} : {emailHash: ec.user.singleUseCodeHash(address.toLowerCase())}
-            find("mantle.public.PublicSiteInvitation", conditions)
+            find("mantle.public.PublicSiteInvitation", {emailHash: ec.user.singleUseCodeHash(address.toLowerCase())})
                 .condition("redeemedDate", null)
                 .condition("revokedDate", null)
                 .updateAll({revokedDate: ec.user.nowTimestamp})
