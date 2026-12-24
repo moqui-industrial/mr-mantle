@@ -659,7 +659,9 @@ What some people notice:
 - A request's or an opportunity's task that has an organization does not move into another organization's project.
 - An event or a task of no project marked for all users is shown to the people of its organization, and to everyone only when it
   has none, as the holidays are. An event has an organization when an organization is its organizer.
-- A calendar shows the bookings of another organization's rooms and equipment as busy times, without their title and people.
+- A calendar shows the bookings of another organization's rooms and equipment, and another organization's bookings of one's own, as
+  busy times, without their title and people. A Busy event has no type, status or answer in `get#FullCalendarData` either, and
+  parties the user does not reach are left out of it.
 - `store#TimeEntryWorkEffort` (REST too) asks a person's call for the right to change the work, or for new work to make it; the
   organizer of new work is the user when none is given.
 - `delete#TimeEntry` of an entry the user may not change answers an error; before it did nothing.

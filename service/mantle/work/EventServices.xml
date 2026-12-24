@@ -24,7 +24,8 @@ along with this software (see the LICENSE.md file). If not, see
               user may not see is left out and named in skippedCalendarIdList; one with free/busy permission only shows its
               events as Busy, without their details), or
             - one where a party of partyId or partyIdList is a current WorkEffortParty or the owner (with calendarIdList and
-              no party given, the current user's party: the user's calendars plus every event the user is on), or
+              no party given, the current user's party: the user's calendars plus every event the user is on); in a person's
+              call only the user's own party and those the user reaches (mantle/party/PartyReach.js, as get#FreeBusy), or
             - one that books a facility of facilityId or facilityIdList (WorkEffortFacility not denied, or the event's own
               WorkEffort.facilityId) or an asset of assetId or assetIdList (WorkEffortAssetAssign not denied and not cancelled
               before the event), or
@@ -60,9 +61,10 @@ along with this software (see the LICENSE.md file). If not, see
             unavailableList (impl-maintenance P15): for an asked facility or asset, its outages and planned blocks in force over the
             range (a facility's own and those above it), each {facilityId or assetId, fromDate, thruDate, kind (actual or planned),
             status, label}, a safe reason only; they are not events.
-            A booking of an asked managed resource (a ResourceBookingPolicy in force), or of one of an internal organization the user is not of, that the user may not open (check#EventAccess)
-            is answered as free/busy: title Busy, freeBusyOnly, no url, location or organizer (§2 of impl-maintenance: a busy
-            interval the caller may not open carries no title or attendee). An unmanaged resource's bookings are as before.
+            A booking of an asked managed resource (a ResourceBookingPolicy in force), of one of an internal organization the
+            user is not of, or by another organization's event, that the user may not open (check#EventAccess) is answered as
+            free/busy: title Busy, freeBusyOnly, no url, location or organizer (§2 of impl-maintenance: a busy interval the
+            caller may not open carries no title or attendee), and in a person's call no type, status or party's answer.
             An event only the people on it see (WevRestricted, WevConfidential) that the user may not open (check#EventAccess: a
             viewer of its calendar who is not on it) is answered the same way, as it is on a publish link (SEC-BOS-107), and so is
             an event that is in only because another asked party owns it or is on it, when the user may not open it.
@@ -193,6 +195,18 @@ along with this software (see the LICENSE.md file). If not, see
                     if (skippedCalendarIdList.length) ec.logger.info(`Calendars not shown, not found or not shared with ${ec.user.username}: ${skippedCalendarIdList.join(', ')}`)
                 }
                 if (!partyIdSet.length && userPartyId) partyIdSet.push(userPartyId)
+            }
+            // a person's call: of the parties asked for the user's own and those they reach (PartyReach.js visibleParties), as
+            // get#FreeBusy, which answers for its own call; the others are left out and logged
+            const person = !ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').systemCall()
+            const partyReach = ec.resource.script('component://mr-mantle/service/mantle/party/PartyReach.js')
+            if (person && partyIdSet.some((id) => id !== userPartyId)) {
+                const reached = new Set(partyReach.visibleParties(partyIdSet, true))
+                const unreached = partyIdSet.filter((id) => id !== userPartyId && !reached.has(id))
+                if (unreached.length) {
+                    ec.logger.info(`Calendar not answered for parties ${ec.user.username || ec.user.userId} may not reach: ${unreached.join(', ')}`)
+                    partyIdSet.splice(0, partyIdSet.length, ...partyIdSet.filter((id) => !unreached.includes(id)))
+                }
             }
             // a project's calendar: only its linked events, all of them for a party of the project, else the user's own
             let projectEventIds = []
@@ -367,6 +381,14 @@ along with this software (see the LICENSE.md file). If not, see
             const viaOtherParty = (member, workEffort, id) => !member.calendarIds.length && !member.allUsers && !member.resource && !member.project
                     && (member.owner || member.partyRows.length > 0) && !(userPartyId && (workEffort.ownerPartyId === userPartyId
                         || member.partyRows.some((row) => row.partyId === userPartyId))) && !canOpen(id)
+            // a booking of the user's own room or equipment by another organization is Busy too: the event's organization, or for a
+            // person's event, which has none, whether the user reaches its organizer
+            const projects = ec.resource.script('component://mr-mantle/service/mantle/work/ProjectScope.js').scope()
+            const organizers = person && !projects.all ? Array.from(new Set(rows.filter((row) => !row.organizationPartyId && row.ownerPartyId
+                    && row.ownerPartyId !== userPartyId).map((row) => row.ownerPartyId))) : []
+            const reachedOrganizers = new Set(organizers.length ? partyReach.visibleParties(organizers, true) : [])
+            const ofOthers = (workEffort) => person && !projects.all && (workEffort.organizationPartyId ? !projects.orgIds.includes(workEffort.organizationPartyId)
+                    : organizers.includes(workEffort.ownerPartyId) && !reachedOrganizers.has(workEffort.ownerPartyId))
             const seen = new Map()
             const canOpen = (id) => {
                 if (!seen.has(id)) {
@@ -405,17 +427,19 @@ along with this software (see the LICENSE.md file). If not, see
                 const calendarId = calendarOrder.find((id) => member.calendarIds.includes(id)) || null
                 const freeBusyOnly = (member.calendarIds.length > 0 && member.calendarIds.every((id) => calendarLevel.get(id) === 1)
                         && !member.partyRows.length && !member.owner && !member.allUsers && !member.resource && !member.project)
-                        || (member.managed && !canOpen(instance.seriesWorkEffortId || instance.workEffortId))
+                        || ((member.managed || (member.resource && ofOthers(workEffort))) && !canOpen(instance.seriesWorkEffortId || instance.workEffortId))
                         || restrictedHidden(workEffort, instance.seriesWorkEffortId || instance.workEffortId)
                         || viaOtherParty(member, workEffort, instance.seriesWorkEffortId || instance.workEffortId)
                 const partyRow = member.partyRows.find((row) => row.partyId === userPartyId) || member.partyRows[0] || null
                 const url = freeBusyOnly ? '' : calendarText.link(urlGString, workEffort)
+                // a Busy event tells a person its times alone, not its kind, its status or the party's answer
+                const timesOnly = freeBusyOnly && person
                 eventList.push({id: instance.workEffortId, title: freeBusyOnly ? 'Busy' : calendarText.title(titleGString, workEffort),
                     start: instance.allDay ? instance.startDay : formatOf(instance.start),
                     end: instance.allDay ? instance.endDay : formatOf(instance.end), allDay: !!instance.allDay, url: url,
-                    workEffortId: instance.workEffortId, workEffortTypeEnumId: workEffort.workEffortTypeEnumId ?? null,
-                    statusId: workEffort.statusId ?? null, calendarId: calendarId, color: calendarId ? (calendarRows.get(calendarId)?.color ?? null) : null,
-                    partyStatusId: partyRow?.statusId ?? null, availabilityEnumId: partyRow?.availabilityEnumId ?? null,
+                    workEffortId: instance.workEffortId, workEffortTypeEnumId: timesOnly ? null : (workEffort.workEffortTypeEnumId ?? null),
+                    statusId: timesOnly ? null : (workEffort.statusId ?? null), calendarId: calendarId, color: calendarId ? (calendarRows.get(calendarId)?.color ?? null) : null,
+                    partyStatusId: timesOnly ? null : (partyRow?.statusId ?? null), availabilityEnumId: timesOnly ? null : (partyRow?.availabilityEnumId ?? null),
                     bookingStatusId: member.bookingStatusId, workEffortAssetAssignId: member.workEffortAssetAssignId || null,
                     recurring: !!instance.recurring, recurringEventId: instance.seriesWorkEffortId ?? null,
                     instanceStart: instance.recurrenceStart == null ? null : (instance.allDay ? ec.l10n.format(String(instance.recurrenceStart), 'yyyy-MM-dd')
