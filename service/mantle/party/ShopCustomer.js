@@ -787,8 +787,6 @@ function beginPaymentMethodSetup(p) {
         })
     } catch (error) {
         ec.logger.warn("Shop payment method setup for party " + partyId + ": " + String(error.message).split("\n")[0])
-        const [, busy] = /CARD_ENTRY_BUSY: ([^\n]+)/.exec(error.message) || []
-        if (busy) refuse("Unavailable", "CARD_ENTRY_BUSY", busy)
         refuse("Unavailable", "PROVIDER_UNAVAILABLE", "The card page cannot be opened now. Try again in a moment")
     }
     return {

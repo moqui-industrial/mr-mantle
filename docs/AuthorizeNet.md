@@ -103,24 +103,25 @@ when there is no other approval.
 **Hosted profile page** (Shop P6, F40): `get#HostedProfileForm` gives a payer's frontend a form token of
 `getHostedProfilePageRequest` (the customer profile made when it has none) with the
 canonical return address; after the page, `sync#CustomerProfile` reads the profile (`getCustomerProfileRequest`, by the
-kept reference) and keeps a payment profile that is new since the page was given out as a masked card method. The page is a
-card entry, as one that staff open is: neither is given out while the other may still take a card (`CARD_ENTRY_BUSY`, with the
-time), and a card that could be a staff entry's is left to it.
+kept reference) and keeps each new payment profile as a masked card method.
 
 **A card staff add** (`CardEntries.js`, [AccountingImplementation](AccountingImplementation.md)) is typed in the same page, in a
-window of its own: `prepare#CardEntry` gives its form token, for cards alone, with the gateway's `validationMode` as the page's
+window of its own, for a customer profile made for that entry alone, with the entry's label as its `merchantCustomerId`:
+`prepare#CardEntry` makes the profile, or finds it by the label when an answer was lost, and gives its form token, for cards alone, with the gateway's `validationMode` as the page's
 own check when that is `liveMode` or `testMode`, else `testMode` (`liveMode` checks the card with the bank and needs the billing
 address; `testMode` mails the merchant a receipt). The page sends its user back to an https address only, so without https the
-choice is closed with that reason. `find#EnteredCards` reads the customer's profile: the card's type, last four digits, expiry
-and the name on it.
+choice is closed with that reason. `find#EnteredCards` reads the entry's profile: the card's type, last four digits, expiry
+and the name on it. `remove#EnteredCards` deletes the profile. A customer with several kept cards may have several profiles;
+each payment method names its own (`gatewayCustomerId`).
 
 **Whose profile**: a customer profile is a party's here only when a payment method of the party keeps it or this instance made
-it (recorded as a `PgoStoreCim` response, reason `CUSTOMER_PROFILE_MADE`, with the party in `subReference` and the
+it for the party (recorded as a `PgoStoreCim` response, reason `CUSTOMER_PROFILE_MADE`, with the party in `subReference` and the
 `merchantCustomerId` in `altReference`). Each profile is made under a `merchantCustomerId` of its own, the party id and a random
 suffix, so on a gateway account shared with another system, or with a reloaded database that uses party ids again, no profile is
 another person's. When the answer to making one is lost, the response (`CUSTOMER_PROFILE_ASKED`, outcome unknown) keeps that id,
 and before the party's profiles are next used the gateway is asked for it (`getCustomerProfileRequest` by `merchantCustomerId`,
-which Authorize.Net answers for an id that only one profile has). A card stored with it is then found as any other.
+which Authorize.Net answers for an id that only one profile has). A card stored with it is then found as any other. The profile of an entry
+(`PaymentCardEntry.gatewayCustomerId`) is never the party's: no sync reads it, and no card of the customer's goes in it.
 
 ## Tests
 

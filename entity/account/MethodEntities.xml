@@ -454,6 +454,9 @@ along with this software (see the LICENSE.md file). If not, see
                 give a token to store. Empty: the gateway's own page stores the card</description></field>
         <field name="cardFindServiceName" type="text-medium">
             <description>Service implementing the mantle.account.PaymentServices.find#EnteredCards interface</description></field>
+        <field name="cardRemoveServiceName" type="text-medium">
+            <description>Service implementing the mantle.account.PaymentServices.remove#EnteredCards interface, for a gateway whose own
+                page stores the card</description></field>
         <field name="systemMessageRemoteId" type="id"/>
         <relationship type="one" title="PaymentGatewayType" related="moqui.basic.Enumeration">
             <key-map field-name="paymentGatewayTypeEnumId"/></relationship>
@@ -597,8 +600,13 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="finishedDate" type="date-time"/>
         <field name="removedDate" type="date-time"><description>For a card of one order: when the gateway no longer had
             it.</description></field>
-        <field name="knownReferences" type="text-long" ai-opt-out="true"><description>The gateway's references of the customer's cards
-            there were before this one, a JSON list: only another one is new.</description></field>
+        <field name="entryLabel" type="text-short"><description>The label of the entry's own record at the gateway, which only this
+            entry's cards are in. Empty for a card the payer keeps with a payment in their own record there.</description></field>
+        <field name="gatewayCustomerId" type="text-short" ai-opt-out="true"><description>The gateway's reference of that record, once
+            it answered it.</description></field>
+        <field name="knownReferences" type="text-long" ai-opt-out="true"><description>For an entry with no record of its own: the
+            gateway's references of the customer's cards there were before, a JSON list. Only another one is new; empty when they
+            could not be read, and then none is.</description></field>
         <field name="paymentMethodId" type="id"><description>The payment method made.</description></field>
         <field name="reasonText" type="text-medium"><description>Why the last try gave no card, to read.</description></field>
         <relationship type="one" related="moqui.basic.StatusItem" short-alias="status"/>
@@ -606,6 +614,8 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one-nofk" related="mantle.account.method.PaymentMethod"/>
         <index name="PMT_CARD_ENTRY_PTY"><index-field name="partyId"/><index-field name="paymentGatewayConfigId"/></index>
         <index name="PMT_CARD_ENTRY_PM"><index-field name="paymentMethodId"/></index>
+        <index name="PMT_CARD_ENTRY_LBL"><index-field name="entryLabel"/></index>
+        <index name="PMT_CARD_ENTRY_CUS"><index-field name="gatewayCustomerId"/></index>
         <index name="PMT_CARD_ENTRY_STS"><index-field name="statusId"/><index-field name="keepCard"/></index>
         <seed-data>
             <moqui.basic.StatusType description="Payment Card Entry" statusTypeId="PaymentCardEntry"/>
@@ -617,8 +627,8 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
     <entity entity-name="PaymentGatewayTestCard" package="mantle.account.method" cache="never" generic-access="none">
-        <description>A card the local test gateway keeps, as a gateway's vault does (PaymentTestCards.js). No real card is ever
-            here.</description>
+        <description>A card the local test gateway keeps, as a gateway's vault does (PaymentTestCards.js): under an entry's label, or
+            in the customer's own record. No real card is ever here.</description>
         <field name="testCardId" type="id" is-pk="true"/>
         <field name="paymentGatewayConfigId" type="id"/>
         <field name="partyId" type="id"/>

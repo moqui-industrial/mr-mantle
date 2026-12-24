@@ -484,8 +484,7 @@ along with this software (see the LICENSE.md file). If not, see
             with no store the organization's only one that takes cards. Refuses an order and part as add#SalesOrderPayment does, one
             with no payment to add or change (NOTHING_DUE), another party (PAYER_INVALID), no answer about keeping it
             (CONSENT_REQUIRED), a gateway that takes no card (NO_GATEWAY, NOT_SET_UP, NO_VAULT, NOT_HTTPS, OTHER_CURRENCY,
-            GATEWAY_UNAVAILABLE), one where a card of the customer is being added (CARD_ENTRY_BUSY, CARD_ENTRY_PENDING) and an
-            agent (AGENT_REFUSED).</description>
+            and an agent (AGENT_REFUSED).</description>
         <in-parameters>
             <parameter name="orderId" required="true"/>
             <parameter name="orderPartSeqId"/>

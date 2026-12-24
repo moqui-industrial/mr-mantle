@@ -52,7 +52,7 @@ token is never logged.
   one can only be voided whole, recorded as the refund (`VOID_BEFORE_SETTLEMENT`); a partial refund before settlement is
   refused (`REFUND_BEFORE_SETTLEMENT`).
 - **Vault customers.** `store#CustomerPaymentProfile` makes a vault customer from a token
-  (`/v3/customer/create/pt-protect`, `customer_label` `mantle-` and the method id, or `card-entry-` and the id of the
+  (`/v3/customer/create/pt-protect`, `customer_label` `mantle-` and the method id, or the label of the
   payer's card entry, by which the job `finish_CardEntries` finds one whose answer was lost); PayTrace keeps one card per vault
   customer, so its `customer_id` is the method's `gatewayCimId` and the label its `gatewayCustomerId`. Deleting the method
   (`delete#PaymentMethod`) deletes the vault customer (`service/PayTrace.secas.xml`).
@@ -118,7 +118,7 @@ voided before the payment was authorized makes it Declined.
 
 **A card staff add** (`CardEntries.js`, [AccountingImplementation](AccountingImplementation.md)) is typed in the same fields, in a
 window that holds nothing else, on an https address only. `store#EnteredCard` makes the vault customer under the entry's own
-label, `card-entry-` and its id, and reads the masked card from PayTrace. When the answer is lost `find#EnteredCards` looks for
+label (`entryLabel`), and reads the masked card from PayTrace. When the answer is lost `find#EnteredCards` looks for
 the label: the export (`POST /v3/customer/export`) says whether there is one, and the account's customer list (`GET
 /v3/customer`, 500 at a time, 20,000 at most) has its id. A gateway is started without it, and staff read that it keeps no cards.
 

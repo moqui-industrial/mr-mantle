@@ -208,15 +208,28 @@ function createCardMethod(partyId, references, last4, creditCardTypeEnumId, expi
     return paymentMethodId
 }
 // The party's current method of a card the gateway has already, null when there is none. An ended method whose card is still there
-// gives its reference up, so removing it again does not take the card from a new method. A card staff added for one order alone is
-// the customer's own from here on, as they keep it themselves.
+// gives its reference up, so removing it again does not take the card from a new method.
 function keptMethod(partyId, paymentGatewayConfigId, references) {
     const methods = lib.rows(PM, Object.assign({ownerPartyId: partyId, paymentGatewayConfigId}, references))
     for (const {paymentMethodId} of methods.filter(method => !lib.active(method)))
         call("update#" + PM, {paymentMethodId, gatewayCimId: null})
-    const kept = methods.find(method => lib.active(method))
-    if (kept) cardEntries().keptByCustomer(kept.paymentMethodId)
-    return kept || null
+    return methods.find(method => lib.active(method)) || null
+}
+// Whether a card at the gateway has a payment method here, whosever.
+const isKept = (paymentGatewayConfigId, {gatewayCustomerId, gatewayCimId}) =>
+    find(PM, {paymentGatewayConfigId, gatewayCustomerId, gatewayCimId}).count() > 0
+// The cards of a customer's own record at the gateway that have no payment method yet, kept as the customer's: how many.
+function keepOwnCards(partyId, paymentGatewayConfigId, cards) {
+    const added = cards.filter(card => !isKept(paymentGatewayConfigId, card))
+    for (const {gatewayCimId, gatewayCustomerId, lastFour, creditCardTypeEnumId, expireDate} of added)
+        createCardMethod(
+            partyId,
+            {paymentGatewayConfigId, gatewayCimId, gatewayCustomerId},
+            lastFour,
+            creditCardTypeEnumId,
+            expireDate
+        )
+    return added.length
 }
 // The end of a store of a card that has no profile: what was tried stays on record, whatever becomes of the caller's transaction.
 // lost says that the answer is not known, so the gateway may have the card.
@@ -361,6 +374,8 @@ function dispatch(label, operations, op, input) {
     billingContact,
     createCardMethod,
     keptMethod,
+    isKept,
+    keepOwnCards,
     notStored,
     last4Of,
     browserPayment,

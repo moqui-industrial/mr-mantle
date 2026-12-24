@@ -224,10 +224,11 @@ each later than the time before and the longest not asked first, and logs which;
 seeded, asks for all of them and for every authorized and delivered payment.
 
 **A new card for a customer** (`CardEntries.js`, `mantle.account.CardEntryServices`). The number is typed at the
-gateway, in its own page or in its fields, and never reaches this server. A gateway takes part by three services on its
+gateway, in its own page or in its fields, and never reaches this server. A gateway takes part by services on its
 `PaymentGatewayConfig`: `cardEntryServiceName` (`prepare#CardEntry`: whether it can, and what the user's window shows),
-`cardFindServiceName` (`find#EnteredCards`: the cards it keeps for the customer or a label) and, for fields that give a
-token, `cardStoreServiceName` (`store#EnteredCard`). One without the first two keeps no card this way. The record a card
+`cardFindServiceName` (`find#EnteredCards`: the cards it keeps under an entry's label, or in the customer's own record) and,
+for fields that give a token, `cardStoreServiceName` (`store#EnteredCard`), or for a page of its own
+`cardRemoveServiceName` (`remove#EnteredCards`). One without the first two keeps no card this way. The record a card
 is for opens the entry (`PaymentCardEntry`), which keeps what the customer agreed to: a sales order does by
 `open#SalesOrderCardEntry` (`SalesOrderCards.js`), for its editor and a payer of the part, at the gateway its store
 takes cards through, or for an order of no store at the organization's only one that takes them. Its page is BOSS's
@@ -237,12 +238,13 @@ and no payment is authorized with it. A payment promised with a removed card sta
 again and does not send it, and authorizing it is refused (`CARD_REMOVED`). The job `finish_CardEntries` (every five minutes) does that and looks
 for a card whose answer was lost or whose window was closed early.
 
-A gateway's own page goes on taking a card until its time is over, also when this server was told that its window is
-closed, and the gateway does not say which page a card came from. So one page at a time is given out for a customer
-there: until its card is found or its time and two minutes more are over (about 17 minutes in all), another entry is
-refused with the time (`CARD_ENTRY_BUSY`), whoever asks. The page where a customer keeps a card in the Shop is an entry too
-(`customerPage`). Only the same user goes on with their own entry for the same order, which may then become one for this
-order only, never the other way round. A card that could be of two entries is for one order only when one of them is.
+Each entry has a record of its own at the gateway, under its `entryLabel`: a customer record made for it alone, whose page
+the window shows, or the vault customer its token is stored as. A card in it is the entry's, with the entry's agreement,
+however late it is found, so any number of people add cards for one customer at once. Another choice for the same order is
+another entry. The record of a one-order card is removed as a whole; so is one with no card, a day after its page's time.
+What a customer adds themselves, in the Shop or with a payment they keep the card of (`payerCard`), is in their own record
+there, which staff never add to. When such a payment's answer was lost, only a card that was not in that record before is
+kept. A card typed a second time is a second method; the order's page says that one like it is on file.
 
 **Searches and shared payments.** `find#PaymentGatewayTransactions` and `find#PaymentGatewayProviders` search the
 responses. Real gateways (Braintree, PayTrace, Authorize.Net) implement the same interfaces. Only a payment shared by a

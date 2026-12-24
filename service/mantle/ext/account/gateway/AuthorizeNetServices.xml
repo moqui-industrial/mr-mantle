@@ -65,8 +65,7 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="get" noun="HostedProfileForm" allow-remote="false">
         <description>Shop P6 (F40): a form token of the hosted profile page (getHostedProfilePageRequest) where a payer adds a
             card to their customer profile (made now when the party has none), returning to returnUrl (https); never stored.
-            Answers the page's address and its form fields, which the caller's relay posts at once. Refused (CARD_ENTRY_BUSY) while
-            the page of another card entry of the payer may still take a card (CardEntries.js).</description>
+            Answers the page's address and its form fields, which the caller's relay posts at once.</description>
         <in-parameters>
             <parameter name="partyId" required="true"/>
             <parameter name="paymentGatewayConfigId" required="true"/>
@@ -86,8 +85,8 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="sync" noun="CustomerProfile" allow-remote="false">
         <description>Shop P6 (F40): the party's customer profile read after the hosted profile page (getCustomerProfileRequest,
-            by its kept reference, or the profile this instance made for the party); a payment profile that is new since the page was
-            given out is kept as a masked card method, unless it could be of another card entry (CardEntries.js).</description>
+            by its kept reference, or the profile this instance made for the party); each payment profile not kept yet is kept as a masked card
+            method. A party with no profile here adds none; the profile of a card staff added is not the party's (CardEntries.js).</description>
         <in-parameters>
             <parameter name="partyId" required="true"/>
             <parameter name="paymentGatewayConfigId" required="true"/>
@@ -252,20 +251,28 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <!-- hemp: mr-mantle:interface/AuthorizeNet -->
     <service verb="prepare" noun="CardEntry" allow-remote="false">
-        <description>Authorize.Net's own page to add a card to the customer's profile (Accept Customer), for a card staff add
-            (mantle.account.CardEntryServices). It sends the user back to an https address only.</description>
+        <description>Authorize.Net's own page to add a card to a customer profile made for the entry alone (Accept Customer), for a
+            card staff add (mantle.account.CardEntryServices). It sends the user back to an https address only.</description>
         <implements service="mantle.account.PaymentServices.prepare#CardEntry"/>
         <actions><script>ec.context.putAll(ec.resource
             .script('component://mr-mantle/service/mantle/ext/account/gateway/AuthorizeNet.js')
-            .execute('prepareCard', {paymentGatewayConfigId, checkOnly, siteUrl, returnUrl, partyId}))</script></actions>
+            .execute('prepareCard', {paymentGatewayConfigId, checkOnly, siteUrl, returnUrl, partyId, entryLabel, gatewayCustomerId}))</script></actions>
     </service>
     <!-- hemp: mr-mantle:interface/AuthorizeNet -->
     <service verb="find" noun="EnteredCards" allow-remote="false">
-        <description>The cards of the customer's profile at Authorize.Net, each masked and with its expiry.</description>
+        <description>The cards of an entry's own customer profile at Authorize.Net, or of the customer's, each masked and with its expiry.</description>
         <implements service="mantle.account.PaymentServices.find#EnteredCards"/>
         <actions><script>ec.context.putAll(ec.resource
             .script('component://mr-mantle/service/mantle/ext/account/gateway/AuthorizeNet.js')
-            .execute('findCards', {paymentGatewayConfigId, partyId}))</script></actions>
+            .execute('findCards', {paymentGatewayConfigId, partyId, entryLabel, gatewayCustomerId}))</script></actions>
+    </service>
+    <!-- hemp: mr-mantle:interface/AuthorizeNet -->
+    <service verb="remove" noun="EnteredCards" allow-remote="false">
+        <description>Deletes the customer profile made for one entry at Authorize.Net, with every card in it.</description>
+        <implements service="mantle.account.PaymentServices.remove#EnteredCards"/>
+        <actions><script>ec.context.putAll(ec.resource
+            .script('component://mr-mantle/service/mantle/ext/account/gateway/AuthorizeNet.js')
+            .execute('removeCards', {paymentGatewayConfigId, partyId, entryLabel, gatewayCustomerId}))</script></actions>
     </service>
 
     <!-- ========== Webhooks (SystemMessageType AuthorizeNetWebhook) ========== -->

@@ -37,7 +37,7 @@ const cardOf = row => {
         .map(card => card.creditCardTypeEnumId)
     return {
         gatewayCimId: "TEST-CARD-" + row.testCardId,
-        gatewayCustomerId: "TEST-" + row.partyId,
+        gatewayCustomerId: "TEST-" + (row.entryLabel || row.partyId),
         lastFour: row.lastFour,
         expireDate: row.expireDate,
         creditCardTypeEnumId
@@ -51,12 +51,12 @@ function prepare({paymentGatewayConfigId, returnUrl, checkOnly}) {
         ? Object.assign(out, {fieldsName: "test", fieldValues: {}, hosts: []})
         : Object.assign(out, {fieldsName: "test", pageFields: {returnUrl}, hosts: []})
 }
-// A card chosen on the test gateway's page: kept in the vault, unless the customer has the same one there, as a processor does.
+// A card chosen on the test gateway's page: kept in the vault, unless the record it goes in has the same one, as a processor does.
 function add({paymentGatewayConfigId, partyId, entryLabel, choice}) {
     configOf(paymentGatewayConfigId)
     if (!Object.hasOwn(cards, choice)) denied("TEST_CARD_UNAVAILABLE", "Choose one of the test cards")
     const {lastFour, expireDate} = cards[choice]
-    if (!entryLabel && rows(CARD, {paymentGatewayConfigId, partyId, lastFour}).length) return null
+    if (rows(CARD, {paymentGatewayConfigId, partyId, entryLabel, lastFour}).length) return null
     const value = ec.entity.makeValue(CARD).setAll({paymentGatewayConfigId, partyId, entryLabel, lastFour, expireDate})
     value.setSequencedIdPrimary().create()
     return value
@@ -73,8 +73,12 @@ function store({paymentGatewayConfigId, partyId, entryLabel, paymentToken}) {
 }
 function findCards({paymentGatewayConfigId, partyId, entryLabel}) {
     configOf(paymentGatewayConfigId)
-    const conditions = Object.assign({paymentGatewayConfigId, partyId}, entryLabel ? {entryLabel} : {})
-    return {known: true, cards: rows(CARD, conditions).map(cardOf)}
+    return {known: true, cards: rows(CARD, {paymentGatewayConfigId, partyId, entryLabel: entryLabel || null}).map(cardOf)}
+}
+function removeCards({paymentGatewayConfigId, entryLabel}) {
+    configOf(paymentGatewayConfigId)
+    if (entryLabel) find(CARD, {paymentGatewayConfigId, entryLabel}).deleteAll()
+    return {removed: !!entryLabel}
 }
 // The card of an ended payment method removed, as each gateway's rule after delete#PaymentMethod does.
 function remove({paymentMethodId}) {
@@ -84,7 +88,7 @@ function remove({paymentMethodId}) {
     lib.call("update#mantle.account.method.PaymentMethod", {paymentMethodId, gatewayCimId: null})
     return {}
 }
-const operations = {prepare, add, store, find: findCards, remove}
+const operations = {prepare, add, store, find: findCards, removeCards, remove}
 ;({
     execute: (op, p) => {
         const was = ec.artifactExecution.disableAuthz()

@@ -1277,7 +1277,9 @@ feature(
             lost("/v3/customer/create/pt-protect")
             const unknown = store(secondId)
             const again = refusal(S + "store#CardEntry", {paymentCardEntryId: secondId, paymentToken: protectToken()})
-            const label = "card-entry-" + secondId
+            const labelOf = paymentCardEntryId =>
+                ec.entity.find("mantle.account.method.PaymentCardEntry").condition({paymentCardEntryId}).one().entryLabel
+            const label = labelOf(secondId)
             reply("POST", "/v3/customer/export", {}, {status: 500})
             const unread = lookedFor()
             reply("POST", "/v3/customer/export", [{customer_label: label, email: ""}])
@@ -1312,6 +1314,7 @@ feature(
             )
             return {
                 told,
+                firstLabel: labelOf(paymentCardEntryId),
                 asked,
                 page,
                 refused,
@@ -1341,7 +1344,7 @@ feature(
             r.page.hosts.join() == "https://protect.sandbox.paytrace.com"
             r.refused.state == "open" && r.refused.reasonText.includes("valid credit card number")
             r.done.state == "done"
-            r.request.customer_label == "card-entry-" + r.paymentCardEntryId
+            r.request.customer_label == r.firstLabel && r.firstLabel.startsWith("card-")
             r.request.billing_address.street_address == "1 Spec Street"
             r.card.cardNumber == "XXXX1111" && r.card.expireDate == "08/2031" && r.card.creditCardTypeEnumId == "CctVisa"
             r.unknown.state == "unknown"

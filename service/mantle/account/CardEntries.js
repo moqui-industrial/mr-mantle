@@ -19,13 +19,12 @@
 //   page, store and status are for the user who opened the entry, and for no agent.
 // - An entry (PaymentCardEntry) keeps what the customer agreed to. A card that is for its order alone is used for nothing else
 //   (requireFor), and is removed here and at the gateway once the order's payments are done (removeDone).
-// - A gateway's own page does not say which card came from it, and it goes on taking one until its time is over, whatever this server
-//   knows of its window. So only a card that was not at the gateway when the entry was opened counts, and once the page of an entry is
-//   given out no other entry begins there for the customer, in BOSS or the Shop (customerPage), until its card is found or its time
-//   is over (endOthers). One's own entry for the same order goes on in place of a new one (goOn). A card that could still be of two
-//   entries is for this order only when one of them is. With fields each entry has its own label at the gateway.
-// - An answer that is lost, a window closed too early and a card saved just before the time was over are found by the job
-//   (finishAll), which asks the gateway again.
+// - Each entry has a record of its own at the gateway, under a label nobody else has (entryLabel): a customer record made for it alone,
+//   whose page is given out, or the vault customer that its token is stored as. Whatever card is in it is the entry's, with the
+//   entry's agreement, whenever it is found and whoever else adds a card. The party's own customer record there is the customer's:
+//   the Shop's page and a payment whose payer keeps the card (payerCard) add to it, and staff never do.
+// - An answer that is lost, a window closed too early and a card saved at the last moment are found by the job (finishAll), which asks
+//   the gateway again.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {blank, rowsIn, textOrNull: text, yes} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const G = ec.resource.script("component://mr-mantle/service/mantle/ext/account/gateway/GatewayLib.js")
@@ -46,8 +45,10 @@ const live = [OPEN, SENT, UNKNOWN]
 const MINUTE = 60000
 const HOUR = 60 * MINUTE
 const DAY = 24 * HOUR
-// a card may still be on its way at the gateway for this long after the page's time was over
+// the job looks for the card of a page this long after its window was closed or its time was over
 const LATE = 2 * MINUTE
+// a page can surely save no card any more this long after its time was over; the gateway does not say when
+const PAGE_OVER = DAY
 // a token on its way to be stored is waited for this long before the gateway is asked about it
 const STORING = MINUTE
 // a page that waits for an answer that is not known has the gateway asked this often at most
@@ -64,7 +65,10 @@ const finishedOrders = ["OrderCompleted", "OrderCancelled", "OrderRejected"]
 const now = () => ms(ec.user.nowTimestamp)
 const past = (date, wait = 0) => date != null && now() - ms(date) >= wait
 const nameOf = config => config.description || config.paymentGatewayConfigId
-const labelOf = entry => "card-entry-" + entry.paymentCardEntryId
+// A label for an entry's record at the gateway, at most 20 characters: Authorize.Net's limit of a merchantCustomerId. A gateway
+// account may be shared, and a reloaded database uses ids again, so the id alone is not enough.
+const newLabel = paymentCardEntryId =>
+    "card-" + String(paymentCardEntryId).slice(-8) + "-" + ec.user.randomString(6).replace(/[^A-Za-z0-9]/g, "x")
 // whether the gateway's fields give a token that is stored under the entry's label
 const labelled = config => !!config.cardStoreServiceName
 const keeps = config => !!(config?.cardEntryServiceName && config.cardFindServiceName)
@@ -128,34 +132,35 @@ const consentTexts = partyId => ({
 })
 
 // ===== the gateway's cards =====
-// {known, cards} of the customer, or of the entry's label; known false when the gateway could not say.
-function cardsOf(config, entry) {
+// {known, cards} of the entry's own record there, or of the customer's when it has none; known false when the gateway could not say.
+function cardsOf(config, {partyId, entryLabel, gatewayCustomerId, sentDate}) {
     try {
         const out = call(config.cardFindServiceName, {
             paymentGatewayConfigId: config.paymentGatewayConfigId,
-            partyId: entry.partyId,
-            entryLabel: labelled(config) ? labelOf(entry) : null,
-            sentDate: entry.sentDate
+            partyId,
+            entryLabel,
+            gatewayCustomerId,
+            sentDate
         })
         return {known: out.known === true, cards: Array.from(out.cards || [])}
     } catch (error) {
         ec.message.clearErrors()
-        ec.logger.warn(
-            "Card entry " + entry.paymentCardEntryId + ": the gateway could not be asked: " + G.clip(error.message, 200)
-        )
+        ec.logger.warn("The cards of customer " + partyId + " could not be asked of the gateway: " + G.clip(error.message, 200))
         return {known: false, cards: []}
     }
 }
-const isKept = (config, card) =>
-    find(METHOD, {
-        paymentGatewayConfigId: config.paymentGatewayConfigId,
-        gatewayCustomerId: card.gatewayCustomerId,
-        gatewayCimId: card.gatewayCimId
-    }).count() > 0
-// The payment methods of the cards, each with the entry's agreement: the first on the entry itself, any other, typed in the same
-// window, on an entry of its own.
+// Removes the entry's own customer record at the gateway with whatever is in it: true once it is gone, or where a card is all there
+// is of it.
+function removeRecord(config, {partyId, entryLabel, gatewayCustomerId}) {
+    if (!entryLabel || !config?.cardRemoveServiceName) return true
+    const {paymentGatewayConfigId, cardRemoveServiceName} = config
+    return call(cardRemoveServiceName, {paymentGatewayConfigId, partyId, entryLabel, gatewayCustomerId}).removed === true
+}
+// The payment methods of the cards that have none yet, each with the entry's agreement: the first on the entry itself, any other, from
+// the same page, on a copy of it. How many.
 function keepCards(config, entry, cards) {
-    cards.forEach((card, index) => {
+    const added = cards.filter(card => !G.isKept(config.paymentGatewayConfigId, card))
+    for (const card of added) {
         const paymentMethodId = G.createCardMethod(
             entry.partyId,
             {
@@ -177,59 +182,48 @@ function keepCards(config, entry, cards) {
             {resultSuccess: "Y", reasonMessage: "Card added by " + entry.userId, referenceNum: card.gatewayCimId}
         )
         const values = {statusId: DONE, paymentMethodId, finishedDate: ec.user.nowTimestamp, reasonText: null}
-        if (index === 0) change(entry, values)
+        if (entry.entryLabel) values.gatewayCustomerId = card.gatewayCustomerId
+        if (entry.statusId !== DONE) change(entry, values)
         else
             ec.entity
                 .makeValue(ENTRY)
                 .setAll(Object.assign(lib.map(entry), values, {paymentCardEntryId: null, lastUpdatedStamp: null}))
                 .setSequencedIdPrimary()
                 .create()
-    })
-    return entry
+    }
+    return added.length
 }
-const liveEntries = (paymentGatewayConfigId, partyId) => rowsIn(ENTRY, "statusId", live, {paymentGatewayConfigId, partyId})
-// Whether a new card at the gateway is left for another live entry of the customer that it could be of. A payer's own entry
-// (payerCard), which has no list of the cards there were before, leaves it to a page's entry; one that keeps its card leaves it to one
-// for this order only; and both wait while a payment is storing its card, whose answer says which it is.
-function leftToAnother(entry) {
-    const others = liveEntries(entry.paymentGatewayConfigId, entry.partyId).filter(
-        row => row.paymentCardEntryId !== entry.paymentCardEntryId && row.statusId !== OPEN
-    )
-    if (entry.knownReferences == null) return others.some(row => row.knownReferences != null)
-    return others.some(row =>
-        row.knownReferences == null
-            ? row.statusId === SENT && !past(row.sentDate, LATE)
-            : entry.keepCard === "Y" && row.keepCard === "N"
-    )
-}
-// What became of a live entry, asked of its gateway: a new card is kept, and an entry that can have none any more ends. last ends one
-// whose page was never given out, for another to begin.
-function settle(paymentCardEntryId, last = false) {
+// What became of a live entry, asked of its gateway: a new card is kept, and an entry that can have none any more ends.
+function settle(paymentCardEntryId) {
     const entry = locked(paymentCardEntryId)
     if (!live.includes(entry.statusId)) return entry
-    const timeOver = past(entry.expiresDate)
-    if (entry.statusId === OPEN)
-        return last || timeOver || entry.closedDate ? ended(entry, timeOver ? L("Time ran out") : L("No card was added")) : entry
+    if (entry.statusId === OPEN) {
+        const timeOver = past(entry.expiresDate)
+        return timeOver || entry.closedDate ? ended(entry, L(timeOver ? "Time ran out" : "No card was added")) : entry
+    }
     const config = configOf(entry.paymentGatewayConfigId)
     if (labelled(config) && entry.statusId === SENT && !past(entry.sentDate, STORING)) return entry
-    if (!labelled(config) && leftToAnother(entry)) return entry
     const found = cardsOf(config, entry)
-    const before = new Set(lib.json(entry.knownReferences, []))
-    const added = found.cards.filter(card => !before.has(card.gatewayCimId) && !isKept(config, card))
-    if (added.length) return keepCards(config, entry, added)
+    if (keepCards(config, entry, newCards(entry, found.cards))) return entry
+    if (!found.known) return labelled(config) && entry.statusId === SENT ? change(entry, {statusId: UNKNOWN}) : entry
     // a closed window is no end of a page: it may be open elsewhere
-    const over = labelled(config) || past(entry.expiresDate, LATE)
-    if (found.known && over)
-        return ended(entry, L(labelled(config) ? "No card was added" : "No new card was added. It may be on file already"))
-    return labelled(config) && entry.statusId === SENT ? change(entry, {statusId: UNKNOWN}) : entry
+    const isPage = entry.entryLabel && !labelled(config)
+    if (isPage && !(past(entry.expiresDate, PAGE_OVER) && removeRecord(config, entry))) return entry
+    return ended(entry, L("No card was added"))
+}
+// Of the cards at the gateway those of the entry: all in a record of its own. In the customer's record only one that was not there
+// before is of a payment, and none when that is not known.
+function newCards({entryLabel, knownReferences}, cards) {
+    if (entryLabel) return cards
+    const known = lib.json(knownReferences, null)
+    return known ? cards.filter(card => !known.includes(card.gatewayCimId)) : []
 }
 
 // ===== an entry =====
 // The caller's own entry, for no agent.
-function own(paymentCardEntryId, lock = false) {
+function own(paymentCardEntryId) {
     if (ec.llm.inAgentRun()) denied("AGENT_REFUSED", "A card is added by a person")
-    const key = {paymentCardEntryId: String(paymentCardEntryId || "")}
-    const entry = lock ? locked(key.paymentCardEntryId) : one(ENTRY, key)
+    const entry = one(ENTRY, {paymentCardEntryId: String(paymentCardEntryId || "")})
     if (!entry || !ec.user.userId || entry.userId !== ec.user.userId)
         denied("CARD_ENTRY_UNAVAILABLE", "This card entry is not available; press New card again")
     return entry
@@ -246,145 +240,75 @@ function open(p) {
     if (!can.ready) denied(can.code, can.reasonText)
     const keepCard = yes(p.keepCard) ? "Y" : "N"
     if (blank(p.keepCard) || (keepCard === "N" && !p.orderId)) denied("CONSENT_REQUIRED", "Choose what the customer agreed to")
-    const config = configOf(p.paymentGatewayConfigId)
-    const values = {
-        partyId,
-        organizationPartyId: p.organizationPartyId,
-        userId,
-        orderId: p.orderId,
-        orderPartSeqId: p.orderPartSeqId,
-        postalContactMechId: can.kind === "fields" ? p.postalContactMechId : null,
-        keepCard,
-        consentText: consentTexts(partyId)[keepCard === "Y" ? "keep" : "order"]
-    }
-    const paymentCardEntryId = goOn(config, values, can.minutes) || begin(config, values, can.minutes)
-    return {paymentCardEntryId, gatewayName: can.gatewayName, minutes: can.minutes}
-}
-// One's own entry for the same order whose page may still take a card goes on, so a card of either window has the one agreement. It
-// becomes one for this order only when that is asked now, and never the other way round. Its id, or null when there is none.
-function goOn(config, values, minutes) {
-    if (labelled(config)) return null
-    const {keepCard, consentText} = values
-    const found = liveEntries(config.paymentGatewayConfigId, values.partyId).find(
-        row =>
-            row.statusId === SENT &&
-            row.knownReferences != null &&
-            ["userId", "orderId", "orderPartSeqId"].every(name => (row[name] || null) === (values[name] || null)) &&
-            (keepCard === "N" || row.keepCard === "Y")
-    )
-    if (!found) return null
-    return apart(() => {
-        const entry = settle(found.paymentCardEntryId)
-        if (!live.includes(entry.statusId)) return null
-        change(entry, {keepCard, consentText, closedDate: null, expiresDate: new Date(now() + minutes * MINUTE)})
-        return entry.paymentCardEntryId
-    })
-}
-// A new entry, once no other can have a card of the customer there: its id.
-function begin(config, values, minutes) {
-    const {partyId} = values
     const start = now()
     const paymentCardEntryId = apart(() => {
-        const value = ec.entity.makeValue(ENTRY).setAll(
-            Object.assign(
-                {
-                    statusId: OPEN,
-                    paymentGatewayConfigId: config.paymentGatewayConfigId,
-                    openedDate: new Date(start),
-                    expiresDate: new Date(start + minutes * MINUTE)
-                },
-                values
-            )
-        )
-        value.setSequencedIdPrimary().create()
+        const value = ec.entity.makeValue(ENTRY).setAll({
+            statusId: OPEN,
+            paymentGatewayConfigId: p.paymentGatewayConfigId,
+            partyId,
+            organizationPartyId: p.organizationPartyId,
+            userId,
+            orderId: p.orderId,
+            orderPartSeqId: p.orderPartSeqId,
+            postalContactMechId: can.kind === "fields" ? p.postalContactMechId : null,
+            keepCard,
+            consentText: consentTexts(partyId)[keepCard === "Y" ? "keep" : "order"],
+            openedDate: new Date(start),
+            expiresDate: new Date(start + can.minutes * MINUTE)
+        })
+        value.setSequencedIdPrimary()
+        value.set("entryLabel", newLabel(value.paymentCardEntryId))
+        value.create()
         return value.paymentCardEntryId
     })
-    // the new entry is there for others from here on, so of two opened at the same moment one at least sees the other
-    try {
-        endOthers(config, partyId, paymentCardEntryId)
-        if (!labelled(config)) {
-            const found = cardsOf(config, {paymentCardEntryId, partyId})
-            if (!found.known) denied("GATEWAY_UNAVAILABLE", nameOf(config) + " could not be reached; try again in a moment")
-            const knownReferences = JSON.stringify(found.cards.map(card => card.gatewayCimId))
-            apart(() => change(locked(paymentCardEntryId), {knownReferences}))
-        }
-    } catch (error) {
-        apart(() => ended(locked(paymentCardEntryId), String(error.message).replace(/^[A-Z_]+: /, "")))
-        throw error
-    }
-    return paymentCardEntryId
+    return {paymentCardEntryId, gatewayName: can.gatewayName, minutes: can.minutes}
 }
-// The other live entries of the customer at the gateway, each asked about: with labels only one's own matter. At a gateway's page one
-// that may still take a card is waited for, whoever's it is; one's own whose page was never given out ends.
-function endOthers(config, partyId, paymentCardEntryId) {
-    const others = liveEntries(config.paymentGatewayConfigId, partyId).filter(
-        row => row.paymentCardEntryId !== paymentCardEntryId
-    )
-    for (const row of others) {
-        const mine = row.userId === ec.user.userId
-        if (!mine && labelled(config)) continue
-        const entry = apart(() => settle(row.paymentCardEntryId, mine))
-        if (!live.includes(entry.statusId)) continue
-        const until = ms(entry.expiresDate) + (entry.statusId === OPEN ? 0 : LATE)
-        if (!labelled(config) && until > now()) denied("CARD_ENTRY_BUSY", busyText(entry, until))
-        // what was sent and not answered is not sent a second time, and a page that is not read yet may have a card
-        denied(
-            "CARD_ENTRY_PENDING",
-            nameOf(config) + " has not said yet what became of the card before this one. Try again in a few minutes"
-        )
-    }
-}
-// Whose page is waited for, and until when: to the minute after it.
-function busyText(entry, until) {
-    const partyOf = userId => (userId ? one("moqui.security.UserAccount", {userId})?.partyId : null)
-    const time = ec.l10n.format(new Date(until + MINUTE - 1), "HH:mm")
-    if (partyOf(ec.user.userId) === entry.partyId)
-        return "A card is being added for you at the payment provider. Try again after " + time
-    const onOrder = entry.orderId ? " on order " + entry.orderId : ""
-    const others =
-        partyOf(entry.userId) === entry.partyId
-            ? "The customer is adding a card themselves"
-            : userName(entry.userId) + " is adding a card for this customer"
-    const what =
-        entry.userId === ec.user.userId
-            ? "The card page you opened for this customer" + onOrder + " may still save a card"
-            : others
-    return what + ". Try again when that is done, or after " + time + ". Until then use another way to pay"
-}
-function userName(userId) {
-    const user = one("moqui.security.UserAccount", {userId})
-    return user?.userFullName || user?.username || "Another user"
-}
-// page#CardEntry: what the user's window shows to take the card. Asked again (the window was loaded again) it is given anew.
+// page#CardEntry: what the user's window shows to take the card. Asked again (the window was loaded again) it is given anew, for the
+// same record at the gateway.
 function page(p) {
-    const entry = own(p.paymentCardEntryId, true)
-    if (![OPEN, SENT].includes(entry.statusId) || past(entry.expiresDate) || entry.closedDate)
-        denied("CARD_ENTRY_OVER", "Time ran out, or the card was added already. Press New card again")
-    const config = configOf(entry.paymentGatewayConfigId)
-    if (labelled(config) && entry.statusId === SENT) denied("CARD_ENTRY_PENDING", "The card is being saved")
-    const returnKey = entry.returnKey || ec.user.randomString(32)
+    const {paymentCardEntryId} = own(p.paymentCardEntryId)
+    // a page counts as given out before it is asked for: when the answer is lost, or this call fails, its record is still looked at
+    // and removed
+    const {entry, config} = apart(() => {
+        const entry = locked(paymentCardEntryId)
+        const config = configOf(entry.paymentGatewayConfigId)
+        if (![OPEN, SENT].includes(entry.statusId) || past(entry.expiresDate) || entry.closedDate)
+            denied("CARD_ENTRY_OVER", "Time ran out, or the card was added already. Press New card again")
+        if (labelled(config) && entry.statusId === SENT) denied("CARD_ENTRY_PENDING", "The card is being saved")
+        change(
+            entry,
+            Object.assign(
+                {returnKey: entry.returnKey || ec.user.randomString(32)},
+                labelled(config) ? {} : {statusId: SENT, sentDate: ec.user.nowTimestamp}
+            )
+        )
+        return {entry: lib.map(entry), config}
+    })
     const returnUrl = text(p.returnUrl)
+    const {partyId, entryLabel, gatewayCustomerId, returnKey} = entry
     const out = call(config.cardEntryServiceName, {
         paymentGatewayConfigId: config.paymentGatewayConfigId,
-        partyId: entry.partyId,
+        partyId,
+        entryLabel,
+        gatewayCustomerId,
         checkOnly: false,
         siteUrl: siteUrlOf(p),
         returnUrl: returnUrl && returnUrl + (returnUrl.includes("?") ? "&" : "?") + "returnKey=" + encodeURIComponent(returnKey)
     })
     if (out.reasonCode) {
-        ec.logger.warn("Card entry " + entry.paymentCardEntryId + ": " + G.clip(out.reasonText, 200))
+        ec.logger.warn("Card entry " + paymentCardEntryId + ": " + G.clip(out.reasonText, 200))
         denied("GATEWAY_UNAVAILABLE", nameOf(config) + " could not show its card page. Close this window and try again")
     }
     change(
-        entry,
+        locked(paymentCardEntryId),
         Object.assign(
-            {returnKey, expiresDate: new Date(now() + (Number(out.minutes) || 15) * MINUTE)},
-            labelled(config) ? {} : {statusId: SENT, sentDate: ec.user.nowTimestamp}
+            {expiresDate: new Date(now() + (Number(out.minutes) || 15) * MINUTE)},
+            out.gatewayCustomerId ? {gatewayCustomerId: out.gatewayCustomerId} : {}
         )
     )
     return {
         gatewayName: nameOf(config),
-        cardOwnerName: lib.partyName(entry.partyId),
+        cardOwnerName: lib.partyName(partyId),
         kind: out.kind,
         pageUrl: out.pageUrl,
         pageFields: out.pageFields,
@@ -437,7 +361,7 @@ function store(p) {
         out = call(config.cardStoreServiceName, {
             paymentGatewayConfigId: config.paymentGatewayConfigId,
             partyId: entry.partyId,
-            entryLabel: labelOf(entry),
+            entryLabel: entry.entryLabel,
             paymentToken,
             postalContactMechId: entry.postalContactMechId
         })
@@ -446,16 +370,16 @@ function store(p) {
         ec.logger.warn("Card entry " + paymentCardEntryId + ": storing the card failed: " + G.clip(error.message, 200))
         out = {}
     }
+    // after a slow answer the job, or a status, may have looked for the card already
+    const waiting = values =>
+        apart(() => {
+            const entry = locked(paymentCardEntryId)
+            if (entry.statusId === SENT) change(entry, values)
+        })
     if (out.stored === true && out.card) keepCards(config, locked(paymentCardEntryId), [out.card])
     else if (out.stored === false)
-        apart(() =>
-            change(locked(paymentCardEntryId), {
-                statusId: OPEN,
-                sentDate: null,
-                reasonText: G.clip(out.reasonText || L("The card was not accepted"))
-            })
-        )
-    else apart(() => change(locked(paymentCardEntryId), {statusId: UNKNOWN}))
+        waiting({statusId: OPEN, sentDate: null, reasonText: G.clip(out.reasonText || L("The card was not accepted"))})
+    else waiting({statusId: UNKNOWN})
     return stateOf(one(ENTRY, {paymentCardEntryId}))
 }
 // What a page shows of an entry: state open, waiting (at the gateway), unknown, done or ended.
@@ -484,7 +408,7 @@ function status(p) {
     if (entry.statusId === SENT && !labelled(configOf(entry.paymentGatewayConfigId)))
         return Object.assign(out, {
             state: "ended",
-            reasonText: L(p.windowState === "returned" ? "No new card was added. It may be on file already" : "No card was added")
+            reasonText: L("No card was added")
         })
     return out
 }
@@ -534,7 +458,8 @@ function requireFor(paymentMethodId, orderId) {
 // days, removed here and at the gateway. One that is not placed keeps it while a payment is authorized with it, or may be at the
 // gateway; a payment only promised with it waits for another card (requireFor, removedCards).
 // Its payment method keeps the gateway's reference until the gateway confirmed it is gone (each gateway's rule after
-// delete#PaymentMethod), and is asked again until then. True once it is gone.
+// delete#PaymentMethod), and is asked again until then; then the entry's own record there goes, with any card in it that nobody saw.
+// True once all is gone.
 function removeDone(paymentCardEntryId) {
     const entry = locked(paymentCardEntryId)
     if (entry.removedDate) return true
@@ -557,7 +482,15 @@ function removeDone(paymentCardEntryId) {
         if (waiting.length) call("update#" + METHOD, {paymentMethodId, thruDate: ec.user.nowTimestamp})
         call("mantle.account.PaymentMethodServices.delete#PaymentMethod", {paymentMethodId})
     }
-    if (method()?.gatewayCimId) {
+    // the last card of the record takes it along
+    const others = entry.entryLabel
+        ? rows(ENTRY, {paymentGatewayConfigId: entry.paymentGatewayConfigId, entryLabel: entry.entryLabel})
+        : []
+    const cardsLeft = others.some(
+        row => row.paymentCardEntryId !== paymentCardEntryId && one(METHOD, {paymentMethodId: row.paymentMethodId})?.gatewayCimId
+    )
+    const gone = !method()?.gatewayCimId && (cardsLeft || removeRecord(configOf(entry.paymentGatewayConfigId), entry))
+    if (!gone) {
         if (past(entry.finishedDate, 2 * DAY))
             ec.logger.error(
                 "The card of payment method " +
@@ -586,12 +519,12 @@ const due = row =>
               past(row.expiresDate, LATE) ||
               past(row.closedDate, LATE) ||
               (past(row.sentDate, STORING) && labelled(configOf(row.paymentGatewayConfigId) || {})))
-// An entry whose gateway cannot say goes on for GIVE_UP; an administrator reads of it after a day.
+// An entry whose gateway cannot say goes on for GIVE_UP; an administrator reads of it after two days.
 const GIVE_UP = 30 * DAY
 function settleLate(paymentCardEntryId) {
     const entry = settle(paymentCardEntryId)
     if (!live.includes(entry.statusId)) return entry.statusId === DONE
-    if (past(entry.openedDate, DAY))
+    if (past(entry.expiresDate, 2 * DAY))
         ec.logger.error(
             "Card entry " +
                 paymentCardEntryId +
@@ -600,10 +533,30 @@ function settleLate(paymentCardEntryId) {
                 ": gateway " +
                 entry.paymentGatewayConfigId +
                 " has not said whether it keeps a card of it" +
-                (labelled(configOf(entry.paymentGatewayConfigId)) ? ", label " + labelOf(entry) : "")
+                (entry.entryLabel ? ", label " + entry.entryLabel : "")
         )
     if (past(entry.openedDate, GIVE_UP)) ended(entry, "The gateway never said whether it keeps the card")
     return false
+}
+// A card typed in a page whose first card is kept already: looked for once, when the page can save no more. A card of one order needs
+// no look, as its record is removed as a whole.
+const LOOKED_FOR = 7 * DAY
+const pagesOver = () =>
+    Array.from(
+        find(ENTRY, {statusId: DONE, keepCard: "Y"})
+            .condition("gatewayCustomerId", "is-not-null", null)
+            .condition("expiresDate", "less-than", new Date(now() - PAGE_OVER))
+            .condition("expiresDate", "greater-than", new Date(now() - LOOKED_FOR))
+            .list()
+    ).filter(
+        row =>
+            !labelled(configOf(row.paymentGatewayConfigId) || {}) &&
+            (row.lookupDate == null || ms(row.lookupDate) < ms(row.expiresDate) + PAGE_OVER)
+    )
+function lookOnceMore(paymentCardEntryId) {
+    const entry = locked(paymentCardEntryId)
+    const config = configOf(entry.paymentGatewayConfigId)
+    return keepCards(config, entry, cardsOf(config, entry).cards) > 0
 }
 // finish#CardEntries: the entries nobody waits for any more, and the cards of one order whose order is done, each in a transaction of
 // its own: {added, removed, failed}. Each row looked at goes to the end, one that failed or still waits too, so every row has its turn.
@@ -629,6 +582,7 @@ function finishAll(p) {
     }
     const list = conditions => Array.from(find(ENTRY, conditions).orderBy("lookupDate NULLS FIRST").orderBy("openedDate").list())
     each(live.flatMap(statusId => list({statusId})).filter(due), "added", settleLate)
+    each(pagesOver(), "added", lookOnceMore)
     each(
         list({statusId: DONE, keepCard: "N", removedDate: null}).filter(row => turn(row, "finishedDate", HOUR)),
         "removed",
@@ -637,55 +591,15 @@ function finishAll(p) {
     return out
 }
 
-// ===== the customer's own page =====
-// The page of a gateway where a customer keeps a card themselves (AuthorizeNet.js hostedProfileForm), with an entry as staff's have:
-// work() makes the page.
-function customerPage({paymentGatewayConfigId, partyId, minutes}, work) {
-    const config = configOf(paymentGatewayConfigId)
-    if (!config.cardFindServiceName) denied("NO_VAULT", nameOf(config) + " does not keep cards")
-    const values = {partyId, userId: ec.user.userId, keepCard: "Y", consentText: L("The customer keeps the card for later.")}
-    const going = goOn(config, values, minutes)
-    const paymentCardEntryId = going || begin(config, values, minutes)
-    const given = () =>
-        apart(() =>
-            change(locked(paymentCardEntryId), {
-                statusId: SENT,
-                sentDate: ec.user.nowTimestamp,
-                expiresDate: new Date(now() + minutes * MINUTE)
-            })
-        )
-    // before the page is asked for, as nothing here says so when the rest of the call fails
-    given()
-    try {
-        const out = work()
-        given()
-        return out
-    } catch (error) {
-        if (!going) apart(() => ended(locked(paymentCardEntryId), String(error.message).replace(/^[A-Z_]+: /, "")))
-        throw error
-    }
-}
-// The customer came back from it: their new card is kept, unless it could be of another entry. {added}, the entries that have a card.
-function customerReturned({paymentGatewayConfigId, partyId}) {
-    const mine = liveEntries(paymentGatewayConfigId, partyId).filter(
-        row => row.userId === ec.user.userId && !row.orderId && row.knownReferences != null && row.statusId === SENT
-    )
-    const settled = mine.map(({paymentCardEntryId}) =>
-        apart(() => {
-            change(locked(paymentCardEntryId), {closedDate: ec.user.nowTimestamp})
-            return settle(paymentCardEntryId)
-        })
-    )
-    return {added: settled.filter(entry => entry.statusId === DONE).length}
-}
-
 // ===== a card the payer keeps while they pay =====
 // The payment method of a card the payer keeps at a gateway by their own agreement (GatewayLib.js submitBrowserToken): work(entryLabel)
 // stores it and answers {paymentMethodId}. Its entry is there before, so when the answer is lost, or the payment method is rolled back
-// with the rest of the payment, the job finds the card at the gateway. A gateway that lists no cards has no entry.
+// with the rest of the payment, the job finds the card at the gateway: by its label, or as one that was not in the customer's record
+// before. A gateway that lists no cards has no entry.
 function payerCard(payment, paymentGatewayConfigId, work) {
     const config = configOf(paymentGatewayConfigId)
     if (!config.cardFindServiceName) return work(null)
+    const before = labelled(config) ? null : cardsOf(config, {partyId: payment.fromPartyId})
     const at = ec.user.nowTimestamp
     const entry = apart(() => {
         const value = ec.entity.makeValue(ENTRY).setAll({
@@ -701,15 +615,18 @@ function payerCard(payment, paymentGatewayConfigId, work) {
             openedDate: at,
             expiresDate: at,
             sentDate: at,
-            closedDate: at
+            closedDate: at,
+            knownReferences: before?.known ? JSON.stringify(before.cards.map(card => card.gatewayCimId)) : null
         })
-        value.setSequencedIdPrimary().create()
+        value.setSequencedIdPrimary()
+        if (labelled(config)) value.set("entryLabel", newLabel(value.paymentCardEntryId))
+        value.create()
         return lib.map(value)
     })
     const {paymentCardEntryId} = entry
     let stored
     try {
-        stored = work(labelOf(entry))
+        stored = work(entry.entryLabel)
     } catch (error) {
         const reasonText = G.clip(String(error.message).replace(/^[A-Z_]+: /, ""))
         apart(() => {
@@ -725,15 +642,6 @@ function payerCard(payment, paymentGatewayConfigId, work) {
     })
     return stored
 }
-// The customer keeps a card themselves that staff added for one order: it is an ordinary one from here on.
-function keptByCustomer(paymentMethodId) {
-    const entries = rows(ENTRY, {paymentMethodId, keepCard: "N"})
-    if (!entries.length) return
-    for (const {paymentCardEntryId} of entries)
-        change(locked(paymentCardEntryId), {keepCard: "Y", consentText: L("The customer keeps the card for later.")})
-    call("update#" + METHOD, {paymentMethodId, thruDateSetAuto: null})
-}
-
 // The entries of an organization's customers whose card the gateway may have and has not said, sent before a time: for the list of
 // what its gateways owe an answer about (GatewaySends.js openOf).
 function unanswered({organizationPartyId, before, limit}) {
@@ -742,7 +650,7 @@ function unanswered({organizationPartyId, before, limit}) {
         fromPartyId: row.partyId,
         paymentGatewayConfigId: row.paymentGatewayConfigId,
         sentDate: row.sentDate,
-        referenceNum: labelOf(row)
+        referenceNum: row.entryLabel
     }))
 }
 
@@ -750,10 +658,10 @@ function unanswered({organizationPartyId, before, limit}) {
 function addTestCard(p) {
     const entry = own(p.paymentCardEntryId)
     if (entry.statusId !== SENT) denied("CARD_ENTRY_OVER", "Time ran out, or the card was added already")
-    const {paymentGatewayConfigId, partyId} = entry
+    const {paymentGatewayConfigId, partyId, entryLabel} = entry
     ec.resource
         .script("component://mr-mantle/service/mantle/account/PaymentTestCards.js")
-        .execute("add", {paymentGatewayConfigId, partyId, choice: p.choice})
+        .execute("add", {paymentGatewayConfigId, partyId, entryLabel, choice: p.choice})
     return {}
 }
 
@@ -775,10 +683,7 @@ const operations = {page, cameBack, store, status, finishAll, addTestCard}
     ordinary,
     requireFor,
     removedCards,
-    customerPage,
-    customerReturned,
     payerCard,
-    keptByCustomer,
     unanswered,
     execute: (op, p) => {
         if (!operations[op]) throw new Error("Unknown card entry operation " + op)

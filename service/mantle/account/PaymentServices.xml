@@ -1685,6 +1685,10 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="siteUrl"><description>The address the user has this server open at</description></parameter>
             <parameter name="returnUrl"><description>For kind page, where the gateway sends the user back to</description></parameter>
             <parameter name="partyId"/>
+            <parameter name="entryLabel"><description>For kind page, the label of the customer record the gateway makes for this entry
+                alone (at most 20 characters); a second call with it answers the page of the same record</description></parameter>
+            <parameter name="gatewayCustomerId"><description>That record's reference, when an earlier call answered
+                it</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="reasonCode"><description>Why it cannot, else empty: NOT_SET_UP, NOT_HTTPS or
@@ -1693,6 +1697,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="kind"><description>page or fields</description></parameter>
             <parameter name="currencyUomId"><description>The one currency the gateway takes; empty for any</description></parameter>
             <parameter name="minutes" type="Integer"><description>How long the page or the fields take a card</description></parameter>
+            <parameter name="gatewayCustomerId"/>
             <parameter name="pageUrl"/>
             <parameter name="pageFields" type="Map"/>
             <parameter name="fieldsName"><description>For kind fields, which script of the app shows them</description></parameter>
@@ -1718,11 +1723,13 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
     </service>
     <service verb="find" noun="EnteredCards" type="interface">
-        <description>The cards the gateway keeps for a customer, or those under one label.</description>
+        <description>The cards the gateway keeps under one entry's label, or without a label in the customer's own record there, which
+            has none of an entry's.</description>
         <in-parameters>
             <parameter name="paymentGatewayConfigId" required="true"/>
             <parameter name="partyId" required="true"/>
             <parameter name="entryLabel"/>
+            <parameter name="gatewayCustomerId"><description>The reference of the label's record, when it is known</description></parameter>
             <parameter name="sentDate" type="Timestamp"><description>When the card of the label was sent: one just sent may not be
                 found yet</description></parameter>
         </in-parameters>
@@ -1732,6 +1739,18 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="cards" type="List"><description>Maps of gatewayCimId and gatewayCustomerId (the references a payment
                 method keeps), lastFour, expireDate (MM/yyyy), creditCardTypeEnumId, firstNameOnAccount, lastNameOnAccount and
                 companyNameOnAccount</description></parameter>
+        </out-parameters>
+    </service>
+    <service verb="remove" noun="EnteredCards" type="interface">
+        <description>Removes the customer record that prepare#CardEntry made for one entry, with every card in it.</description>
+        <in-parameters>
+            <parameter name="paymentGatewayConfigId" required="true"/>
+            <parameter name="partyId" required="true"/>
+            <parameter name="entryLabel" required="true"/>
+            <parameter name="gatewayCustomerId"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="removed" type="Boolean"><description>true: the gateway has none, or none any more</description></parameter>
         </out-parameters>
     </service>
 
