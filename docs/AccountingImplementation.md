@@ -1303,7 +1303,7 @@ authorization, capture and refund, `alwaysDecline#PaymentRelease`, `alwaysDeclin
 ./moq test mr-mantle --spec AccountingBudgets,BudgetServices
 ./moq test mr-mantle --spec AccountingCurrency,AccountingReports
 ./moq test mr-mantle --spec AccountingReturns,ReturnToResponseBasicFlow,OrderToCashBasicFlow
-./moq test mr-mantle --spec AccountingPortals
+./moq test mr-mantle --spec AccountingPortals --spec AccountingPortalPayments
 ./moq test mr-mantle --spec AccountingSetup
 ```
 
