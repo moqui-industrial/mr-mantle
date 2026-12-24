@@ -238,6 +238,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="customerDisabled" entity-alias="CUST" field="disabled"/>
         <alias name="customerRoleTypeId" entity-alias="CSTRL" field="roleTypeId"/>
         <alias name="customerInternalRoleTypeId" entity-alias="CINTL" field="roleTypeId"/>
+        <alias entity-alias="ORHD" name="orhdOrderId" field="orderId" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="OrderPartFindView" package="mantle.order">
