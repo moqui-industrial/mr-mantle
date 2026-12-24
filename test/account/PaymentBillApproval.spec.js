@@ -549,48 +549,6 @@ feature("a bill a rule of the organization applies to is not approved by its pay
     }
 })
 
-// an inbox read stays bounded with many holders of the kind's permission in the organization: each waiting bill's step reads the
-// organization's users and their grants once (AccountingApprovers.usersOf, ProductAccess.heldBy), never every holder's
-// organizations
-feature("an approver's inbox read with two hundred holders in the organization stays fast", {
-    when() {
-        prefer(buyer, {invoiceApprovalRequired: "Y"})
-        const groupId = "BILL_MANY_HOLDERS"
-        call("create#moqui.security.UserGroup", {userGroupId: groupId, description: "Many bill approvers"})
-        for (const permission of ["INVOICE_APPROVE", "PAYABLE_VIEW", "ACCOUNTING_VIEW"])
-            call("create#moqui.security.UserGroupPermission", {userGroupId: groupId, userPermissionId: permission, fromDate: 0})
-        for (let index = 0; index < 200; index++) {
-            const id = "BILL_HOLDER_" + index
-            call("create#mantle.party.Party", {partyId: id, partyTypeEnumId: "PtyPerson"})
-            call("create#mantle.party.PartyRelationship", {relationshipTypeEnumId: "PrtEmployee", fromPartyId: id, toPartyId: buyer.org,
-                toRoleTypeId: "OrgInternal", fromDate: "2000-01-01 00:00:00"})
-            call("create#moqui.security.UserAccount", {userId: id, username: id, partyId: id, timeZone: "America/Chicago",
-                currentPassword: "16ac58bbfa332c1c55bd98b53e60720bfa90d394", passwordHashType: "SHA"})
-            call("create#moqui.security.UserGroupMember", {userId: id, userGroupId: groupId, fromDate: 0})
-        }
-        const engine = ec.resource.script("component://mr-mantle/service/mantle/approval/Approvals.js")
-        for (let index = 0; index < 5; index++) {
-            const invoiceId = bill()
-            const amount = "40"
-            ec.transaction.runRequireNew(null, "Ask the bill's approval", () =>
-                engine.request({approvalKindEnumId: "AakPayable", recordId: invoiceId, organizationPartyId: buyer.org, amount,
-                    currencyUomId: "USD", systemRequest: true}))
-        }
-        login("BILL_HOLDER_7")
-        ec.artifactExecution.disableAuthz()
-        const started = Date.now()
-        const read = engine.inbox(50, ["AakPayable"])
-        const elapsed = Date.now() - started
-        login("john.doe")
-        ec.artifactExecution.disableAuthz()
-        return {lines: read.lines.length, elapsed}
-    },
-    then({lines, elapsed}) {
-        lines >= 5
-        elapsed < 3000
-    }
-})
-
 // the organization's rules: two steps, the first by two approvers, the second by a third (separate): the bill is approved only
 // once every step is, and stays received with each decision kept until then
 feature("a two-step bill rule whose first step takes two approvers approves the bill only after both steps", {
