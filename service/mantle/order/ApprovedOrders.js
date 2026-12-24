@@ -74,9 +74,8 @@ function gateRefusal({orderId, order, parts}) {
 }
 // Why the terms of an order, or of the part given, do not change now: {code, message}, or null. what is the page's refusal that
 // answers for a sales order: "part"; "facility", which a proposed change does not cover; or "order", for the order's own fields,
-// which a part approved before the others leaves open.
-function refusalOf(orderId, orderPartSeqId = null, what = "part") {
-    const facts = orderFacts().factsOf(orderId)
+// which a part approved before the others leaves open. facts: the order's, read once by who asks for several parts.
+function refusalOf(orderId, orderPartSeqId = null, what = "part", facts = orderFacts().factsOf(orderId)) {
     if (!facts.order || !facts.parts.length) return null
     const part = facts.parts.find(
         row =>
@@ -89,25 +88,24 @@ function refusalOf(orderId, orderPartSeqId = null, what = "part") {
 }
 // Why lines of a part are not cancelled now, {code, message}, or null: of a sales part as the order page cancels what is left of an
 // order (SalesOrderEdits.js remainderRefusal), of another as any change of it.
-function cancelRefusal(orderId, orderPartSeqId) {
-    const facts = orderFacts().factsOf(orderId)
+function cancelRefusal(orderId, orderPartSeqId, facts = orderFacts().factsOf(orderId)) {
     const part = facts.order && facts.parts.find(row => row.orderPartSeqId === String(orderPartSeqId))
     if (!part) return null
-    if (!sales().isSalesPart(part)) return refusalOf(orderId, orderPartSeqId)
+    if (!sales().isSalesPart(part)) return refusalOf(orderId, orderPartSeqId, "part", facts)
     if (part.statusId === "OrderCompleted") return pageRefusals().part(facts, part)
     const orderDesk = !!salesAccess().editableOrderOf(salesAccess().scope(), orderId)?.orderDesk
     return pageRefusals().remainder(Object.create(facts, {parts: {value: [part]}}), orderDesk)
 }
 // The same of a whole part: with other parts of the order left it is lines cancelled, and the last one (or one cancelled together
 // with the others, withPartSeqIds) is the order cancelled, which is not refused here.
-function partCancelRefusal(orderId, orderPartSeqId, withPartSeqIds = []) {
-    const left = rows(PART, {orderId}).filter(
+function partCancelRefusal(orderId, orderPartSeqId, withPartSeqIds = [], facts = orderFacts().factsOf(orderId)) {
+    const left = facts.parts.filter(
         row =>
             row.orderPartSeqId !== String(orderPartSeqId) &&
             !["OrderCancelled", "OrderRejected"].includes(row.statusId) &&
             !withPartSeqIds.includes(row.orderPartSeqId)
     )
-    return left.length ? cancelRefusal(orderId, orderPartSeqId) : null
+    return left.length ? cancelRefusal(orderId, orderPartSeqId, facts) : null
 }
 // Refused, or else the user is one of those who wrote an order that waits for its approval (recordAuthor)
 function allow(orderId, refused) {
