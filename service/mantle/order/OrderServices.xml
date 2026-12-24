@@ -2788,11 +2788,6 @@ General Order Placement and eCommerce Usage
             <!-- adjust child items (usually discount and tax) for new quantity -->
             <!-- NOTE this is simpler than other prorating because it is only done once, then the item is either completed if partially filled or cancelled otherwise -->
             <!-- NOTE skip discounts if isPromo=Y? those will be handled by order update triggers, if enabled; maybe best to calc here and disable promo calc (are disabled by default for orders Approved, etc) -->
-            <if condition="itemQuantity.eq(quantityCancelled)"><then>
-                <set field="childCancelRatio" from="toDecimal(1)"/>
-            </then><else>
-                <set field="childCancelRatio" from="toDecimal(quantityCancelled).divide(itemQuantity, 6, 'HALF_EVEN')"/>
-            </else></if>
             <set field="childOrderItemList" from="orderItem['Child#mantle.order.OrderItem']"/>
             <order-map-list list="childOrderItemList"><order-by field-name="orderItemSeqId"/></order-map-list>
             <iterate list="childOrderItemList" entry="childOrderItem">
@@ -2804,8 +2799,9 @@ General Order Placement and eCommerce Usage
                         quantityCancelled:toDecimal(quantityCancelled).add(childOrderItem.quantityCancelled ?? 0),
                         quantity:itemQuantity.subtract(quantityCancelled)}"/>
                 </then><else>
-                    <!-- quantity doesn't match, leave quantity alone and prorate unitAmount -->
-                    <set field="newUnitAmount" from="toDecimal(childOrderItem.unitAmount ?? 0).subtract(ec.l10n.roundCurrency(childCancelRatio.multiply(childOrderItem.unitAmount ?? 0), orderItem.header?.currencyUomId || null))"/>
+                    <!-- quantity doesn't match, leave quantity alone and prorate unitAmount, as an invoice of the line has its share -->
+                    <set field="newUnitAmount" from="ec.resource.script('component://mr-mantle/service/mantle/order/LineUnits.js').cutAmount(
+                        childOrderItem, orderItem, itemQuantity.subtract(quantityCancelled), orderItem.header?.currencyUomId)"/>
                     <service-call name="update#mantle.order.OrderItem" in-map="{orderId:orderId,
                         orderItemSeqId:childOrderItem.orderItemSeqId, unitAmount:newUnitAmount}"/>
                 </else></if>
@@ -3110,11 +3106,6 @@ General Order Placement and eCommerce Usage
             <!-- adjust child items (usually discount and tax) for new quantity -->
             <!-- NOTE this is simpler than other prorating because it is only done once, then the item is either completed if partially filled or cancelled otherwise -->
             <!-- NOTE skip discounts if isPromo=Y? those will be handled by order update triggers, if enabled; maybe best to calc here and disable promo calc (are disabled by default for orders Approved, etc) -->
-            <if condition="itemQuantity.eq(quantityCancelled)"><then>
-                <set field="childCancelRatio" from="toDecimal(1)"/>
-            </then><else>
-                <set field="childCancelRatio" from="toDecimal(quantityCancelled).divide(itemQuantity, 6, 'HALF_EVEN')"/>
-            </else></if>
             <set field="childOrderItemList" from="orderItem['Child#mantle.order.OrderItem']"/>
             <order-map-list list="childOrderItemList"><order-by field-name="orderItemSeqId"/></order-map-list>
             <iterate list="childOrderItemList" entry="childOrderItem">
@@ -3126,8 +3117,9 @@ General Order Placement and eCommerce Usage
                         quantityCancelled:toDecimal(quantityCancelled).add(childOrderItem.quantityCancelled ?? 0),
                         quantity:itemQuantity.subtract(quantityCancelled)}"/>
                 </then><else>
-                    <!-- quantity doesn't match, leave quantity alone and prorate unitAmount -->
-                    <set field="newUnitAmount" from="toDecimal(childOrderItem.unitAmount ?? 0).subtract(ec.l10n.roundCurrency(childCancelRatio.multiply(childOrderItem.unitAmount ?? 0), orderItem.header?.currencyUomId || null))"/>
+                    <!-- quantity doesn't match, leave quantity alone and prorate unitAmount, as an invoice of the line has its share -->
+                    <set field="newUnitAmount" from="ec.resource.script('component://mr-mantle/service/mantle/order/LineUnits.js').cutAmount(
+                        childOrderItem, orderItem, itemQuantity.subtract(quantityCancelled), orderItem.header?.currencyUomId)"/>
                     <service-call name="update#mantle.order.OrderItem" in-map="{orderId:orderId,
                         orderItemSeqId:childOrderItem.orderItemSeqId, unitAmount:newUnitAmount}"/>
                 </else></if>

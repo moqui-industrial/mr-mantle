@@ -226,6 +226,27 @@ function leftOf(orderItem, links, currencyUomId) {
     const one = toDecimal(1)
     return {share: one, quantity: one, amount: left, price: left}
 }
+// The unitAmount of a discount, charge or tax under a line, for a total and not for each of the line, once the line is cut to a
+// quantity of `left`: with exactly that much of the line billed what was billed of it, else its share, rounded as an invoice rounds it.
+function cutAmount(under, line, left, currencyUomId) {
+    const linksOf = ({orderId, orderItemSeqId}) =>
+        Array.from(ec.entity.find("mantle.order.OrderItemBilling").condition({orderId, orderItemSeqId}).disableAuthz().list())
+            .filter(row => !dec(row.quantity).isZero())
+    const count = of(under).quantity,
+        price = dec(under.unitAmount),
+        rest = of(line, {quantity: left}),
+        billed = rest.standing(linksOf(line), currencyUomId).quantity,
+        links = linksOf(under)
+    if (rest.quantity.isZero()) return zero()
+    const all = links.length > 0 && !rest.exceeds(billed, rest.quantity) && !rest.exceeds(rest.quantity, billed)
+    const total = all
+        ? standingOf(links, currencyUomId).money
+        : ec.l10n.roundCurrency(
+              count.multiply(price).multiply(rest.quantity).divide(of(line).quantity, 12, "HALF_UP"),
+              currencyUomId || null
+          )
+    return count.eq(1) ? total : total.divide(count, AMOUNT_SCALE, "HALF_UP")
+}
 // Whether an invoice line's quantity bills the same as the billing links' (see part): they differ by less than the
 // currency's smallest amount at the line's price.
 function billsSame(quantity, share, price, currencyUomId) {
@@ -264,4 +285,4 @@ function lock(rows, {alone = false} = {}) {
     return locked
 }
 
-;({of, ofReturnItems, creditedOf, leftOf, billsSame, amountOf, smallest, lock})
+;({of, ofReturnItems, creditedOf, leftOf, cutAmount, billsSame, amountOf, smallest, lock})

@@ -1,6 +1,6 @@
 // What is left to bill of an order that has an invoice: what was added after it is billed once, by the next shipment or by another
-// invoice from the order (ShipmentCharges.js, Payables.js), and a receipt matched to the supplier's bill is not billed again by its
-// shipment. Run: ./moq test mr-mantle --spec BilledRest
+// invoice from the order (ShipmentCharges.js, Payables.js), a line cut to what is billed has nothing left (LineUnits.js cutAmount), and
+// a receipt matched to the supplier's bill is not billed again by its shipment. Run: ./moq test mr-mantle --spec BilledRest
 const lib = ec.resource.script("component://mr-mantle/test/order/ReturnFixtures.js")
 const {I, O, S, INVOICE, ORDER_ITEM, num, sum} = lib
 const fx = lib.fixtures("BRST")
@@ -58,6 +58,36 @@ feature("a charge added under a line billed in full goes on the invoice of the p
         two == [10, 23]
         alone == [20]
         less == [20, 4]
+    }
+})
+feature("a line cut to what is billed of it leaves its discount at what was billed, so nothing is left to bill and all of it comes back", {
+    when() {
+        const cut = (o, cancelQuantity) => {
+            logout()
+            ec.artifactExecution.disableAuthz()
+            try {
+                svc(O + "cancel#OrderItem", {orderId: o.orderId, orderItemSeqId: "01", cancelQuantity})
+            } finally {
+                fx.signIn()
+            }
+        }
+        const under = o => num(one(ORDER_ITEM, {orderId: o.orderId, orderItemSeqId: "02"}).unitAmount)
+        // half of 0.97 is billed as 0.49
+        const o = fx.order([[0, 2, 59.99, [["ItemDiscount", 1, -0.97]]]])
+        fx.ship(o, {"01": 1})
+        cut(o, 1)
+        const rest = svc(I + "create#EntireOrderPartInvoice", fx.partOf(o)).invoiceId || null
+        // cut twice, to the three billed
+        const twice = fx.order([[0, 7, 10, [["ItemDiscount", 1, -1]]]])
+        fx.ship(twice, {"01": 3})
+        for (const quantity of [2, 2]) cut(twice, quantity)
+        return {under: [under(o), under(twice)], totals: [fx.totals(o), fx.totals(twice)], rest, back: fx.back(o, {"01": 1})}
+    },
+    then({under, totals, rest, back}) {
+        under == [-0.49, -0.43]
+        totals == [[59.5], [29.57]]
+        rest == null
+        back == 59.5
     }
 })
 feature("a line added after an order was invoiced is billed by another invoice from the order; with nothing left the last is named", {
