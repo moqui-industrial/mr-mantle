@@ -370,15 +370,22 @@ feature("team membership grants no permission; the team is read with its members
         // the project its repairs are charged to is one of the team's organization
         for (const [workEffortId, ownerPartyId] of [[prefix + "_PRJ", orgA], [prefix + "_OTHER_PRJ", orgB]])
             call("create#mantle.work.effort.WorkEffort", {
-                workEffortId, workEffortTypeEnumId: "WetProject", workEffortName: workEffortId, ownerPartyId, statusId: "WeInProgress"
+                workEffortId, workEffortTypeEnumId: "WetProject", workEffortName: "Pump hall rebuild", ownerPartyId, statusId: "WeInProgress"
             })
         const otherProject = as(state.supervisor, T + "store#MaintenanceTeamDefaults", {
             teamPartyId: team, projectWorkEffortId: prefix + "_OTHER_PRJ"
+        })
+        const unseen = as(state.supervisor, T + "store#MaintenanceTeamDefaults", {
+            teamPartyId: team, projectWorkEffortId: prefix + "_PRJ"
+        })
+        call("create#mantle.work.effort.WorkEffortParty", {
+            workEffortId: prefix + "_PRJ", partyId: prefix + "_P_SUPERVISOR", roleTypeId: "Manager", fromDate: 1000
         })
         const ownProject = as(state.supervisor, T + "store#MaintenanceTeamDefaults", {
             teamPartyId: team, projectWorkEffortId: prefix + "_PRJ"
         })
         const after = as(state.planner, T + "find#MaintenanceTeams", {teamPartyId: team}).teamList[0]
+        const bySupervisor = as(state.supervisor, T + "find#MaintenanceTeams", {teamPartyId: team}).teamList[0]
         const ranked = as(state.planner, S + "find#MaintenanceCandidates", {workEffortId: state.pump}).candidateList
         return {
             memberReads,
@@ -394,7 +401,9 @@ feature("team membership grants no permission; the team is read with its members
             written,
             otherFacility,
             otherProject,
+            unseen,
             ownProject,
+            bySupervisor,
             after,
             ranked
         }
@@ -405,7 +414,10 @@ feature("team membership grants no permission; the team is read with its members
         r.staleTeam == "RECORD_CHANGED"
         Number(r.written.thruDate) == r.future
         r.after.maintenanceTeamDefaultsId == r.ownProject.maintenanceTeamDefaultsId
-        r.otherProject == "PROJECT_INVALID" && r.after.defaults.projectName == prefix + "_PRJ"
+        // a project is chosen and named by who sees it; to another it is its id
+        r.otherProject == "PROJECT_INVALID" && r.unseen == "PROJECT_INVALID"
+        r.bySupervisor.defaults.projectName == "Pump hall rebuild"
+        r.after.defaults.projectName == prefix + "_PRJ"
         r.techReads == "NOT_ASSIGNED"
         const found = r.teams.teamList.find(row => row.teamPartyId == team)
         found.memberCount == 3 && found.leadName.includes("Away")

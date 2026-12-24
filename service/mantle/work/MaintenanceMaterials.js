@@ -100,8 +100,8 @@ function requireExecute(userScope, workEffortId) {
 
 // ===== the charge of a work order (store#MaintenanceWorkOrder's cost centre and project, design §3 "Charging a project") =====
 // The fields to write: a cost centre (the organization or an internal organization rolling up to it) and a project (a project of
-// the organization); empty clears one; VALUE_INVALID otherwise.
-function chargeFields(p, organizationPartyId) {
+// the organization that the user sees, or the one the work has); empty clears one; VALUE_INVALID otherwise.
+function chargeFields(p, organizationPartyId, currentProjectId = null) {
     const fields = {}
     if (p.costCenterId != null) {
         const costCenterId = text(p.costCenterId)
@@ -121,7 +121,8 @@ function chargeFields(p, organizationPartyId) {
         const projectWorkEffortId = text(p.projectWorkEffortId)
         if (projectWorkEffortId) {
             const project = one(WORK, {workEffortId: projectWorkEffortId})
-            if (!project || project.workEffortTypeEnumId !== "WetProject" || project.ownerPartyId !== organizationPartyId)
+            const chosen = projectWorkEffortId === currentProjectId || maintenanceAccess.seenProjects([projectWorkEffortId]).size
+            if (!project || project.workEffortTypeEnumId !== "WetProject" || project.ownerPartyId !== organizationPartyId || !chosen)
                 denied("VALUE_INVALID", "Project " + projectWorkEffortId + " is not one of the organization's")
         }
         fields.projectWorkEffortId = projectWorkEffortId
@@ -131,12 +132,11 @@ function chargeFields(p, organizationPartyId) {
 // The charge as get#MaintenanceWorkOrder shows it.
 function chargeOf(order) {
     const names = lib.partyNames([order.costCenterId])
-    const project = order.projectWorkEffortId ? one(WORK, {workEffortId: order.projectWorkEffortId}) : null
     return {
         costCenterId: order.costCenterId || null,
         costCenterName: order.costCenterId ? names[order.costCenterId] || order.costCenterId : "",
         projectWorkEffortId: order.projectWorkEffortId || null,
-        projectName: project ? project.workEffortName || project.workEffortId : ""
+        projectName: maintenanceAccess.projectName(order.projectWorkEffortId)
     }
 }
 

@@ -156,9 +156,7 @@ function defaultsDisplay(row, teamPartyId) {
         defaultAssigneeName: row.defaultAssigneePartyId ? names[row.defaultAssigneePartyId] || row.defaultAssigneePartyId : "",
         intakeTag,
         projectWorkEffortId: row.projectWorkEffortId || null,
-        projectName: row.projectWorkEffortId
-            ? one(WORK, {workEffortId: row.projectWorkEffortId})?.workEffortName || row.projectWorkEffortId
-            : "",
+        projectName: maintenanceAccess.projectName(row.projectWorkEffortId),
         comments: row.changeReason || null
     }
 }
@@ -222,7 +220,7 @@ function findTeams(p) {
 // (nothing is deleted): the resource scope (a facility of the team's organization), the default assignee (a current member of the
 // team), the intake address's plus-tag (the team's PartySetting MntIntakePlusTag, which the mail intake reads: lower case letters,
 // digits, dots, underscores and hyphens, unique among the teams; set or cleared when given, not dated) and the project (one of the
-// team's organization, as a work order's charge is). Each field not given is kept from the row in effect; an empty one clears it. Refused: a team out of
+// team's organization that the user sees, as a work order's charge is). Each field not given is kept from the row in effect; an empty one clears it. Refused: a team out of
 // scope (RECORD_UNAVAILABLE), a facility of another organization (FACILITY_INVALID), an assignee who is not a member
 // (ASSIGNEE_INVALID), a tag that is not one or taken (TAG_INVALID, TAG_TAKEN), a project that is not one of the organization
 // (PROJECT_INVALID).
@@ -266,7 +264,8 @@ function storeTeamDefaults(p) {
             !project ||
             project.workEffortTypeEnumId !== "WetProject" ||
             project.isTemplate === "Y" ||
-            project.ownerPartyId !== team.organizationPartyId
+            project.ownerPartyId !== team.organizationPartyId ||
+            (projectWorkEffortId !== current?.projectWorkEffortId && !maintenanceAccess.seenProjects([projectWorkEffortId]).size)
         )
             denied("PROJECT_INVALID", "Project " + projectWorkEffortId + " is not one of the team's organization")
     }
