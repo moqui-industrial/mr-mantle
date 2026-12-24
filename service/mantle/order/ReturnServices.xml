@@ -674,7 +674,8 @@ along with this software (see the LICENSE.md file). If not, see
         <description>Call receive#ReturnItem for all items returned on a Shipment, with what its receipts accepted and no call
             recorded yet. Called by SECA rule on Shipment status Delivered. A return of another organization, which the receiver
             does not find, is recorded once they may deliver the shipment, up to what was authorized and not yet received: the
-            receipt names the person, the records that follow are the system's.</description>
+            receipt names the person, the records that follow are the system's. A return whose organization settles returns
+            (get#ReturnSettlementMode) is left to sync#ReturnShipmentReceipts.</description>
         <in-parameters><parameter name="shipmentId" required="true"/></in-parameters>
         <actions>
             <entity-find-one entity-name="mantle.shipment.Shipment" value-field="shipment"/>
@@ -710,6 +711,9 @@ along with this software (see the LICENSE.md file). If not, see
             </iterate>
             <!-- in the order of their key, as each locks its return item -->
             <iterate list="Object.keys(receiptSummaryMap).sort().map((key) =&gt; receiptSummaryMap[key])" entry="summary">
+                <service-call name="mantle.order.ReturnServices.get#ReturnSettlementMode" out-map="settlementMode"
+                        in-map="{returnId:summary.returnId}"/>
+                <if condition="settlementMode.settlementRequired"><continue/></if>
                 <!-- a receipt recorded by a person before the delivery (receive#ReturnItem) is not recorded again -->
                 <script>summary.quantityAccepted = ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js')
                         .unrecordedReceipt(summary.returnId, summary.returnItemSeqId, summary.quantityAccepted)</script>
@@ -1827,30 +1831,18 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="get" noun="ReturnSettlementMode" allow-remote="false">
         <description>Whose return this is and whether its organization settles returns through settle#Return
             (AccountingPolicy.returnSettlementRequired, inherited as the other preferences): the organization is the
-            vendor of a customer return and the customer of a supplier (purchase) return. Takes the return, or a return
-            shipment (another shipment answers settlementRequired false). The return SECAs read it.</description>
+            vendor of a customer return and the customer of a supplier (purchase) return. The return SECAs read it, and the
+            services that receive a shipment, for each return on it.</description>
         <in-parameters>
             <parameter name="returnId"/>
-            <parameter name="shipmentId"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="returnId"/>
             <parameter name="organizationPartyId"/>
             <parameter name="supplierReturn" type="Boolean"/>
             <parameter name="settlementRequired" type="Boolean"/>
         </out-parameters>
         <actions>
             <set field="settlementRequired" from="false"/>
-            <if condition="!returnId &amp;&amp; shipmentId">
-                <entity-find-one entity-name="mantle.shipment.Shipment" value-field="shipment" disable-authz="true"/>
-                <if condition="!['ShpTpSalesReturn', 'ShpTpPurchaseReturn'].includes(shipment?.shipmentTypeEnumId)">
-                    <return/></if>
-                <entity-find entity-name="mantle.shipment.ShipmentItemSource" list="returnSources" limit="1" disable-authz="true">
-                    <econdition field-name="shipmentId"/>
-                    <econdition field-name="returnId" operator="is-not-null"/>
-                </entity-find>
-                <set field="returnId" from="returnSources[0]?.returnId"/>
-            </if>
             <if condition="!returnId"><return/></if>
             <entity-find-one entity-name="mantle.order.return.ReturnHeader" value-field="returnHeader" disable-authz="true"/>
             <if condition="returnHeader == null"><return/></if>
@@ -1878,11 +1870,12 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="sync" noun="ReturnShipmentReceipts" allow-remote="false">
-        <description>For an organization with returnSettlementRequired, a return shipment delivered after a receipt through
-            Mantle's own services (receive#ShipmentProduct, as a SimpleScreens receipt does): each item's received quantity
-            becomes what its receipts hold, accepted and rejected, never more than authorized and never less than recorded,
-            with no response processed, so settle#Return has it to settle. Run by ShipmentDeliveredReturnReceive in place
-            of receive#ReturnShipmentItems; what receive#ReturnItems recorded is not counted again.</description>
+        <description>For the returns of organizations with returnSettlementRequired on a return shipment delivered after a
+            receipt through Mantle's own services (receive#ShipmentProduct, as a SimpleScreens receipt does): each item's
+            received quantity becomes what its receipts hold, accepted and rejected, never more than authorized and never less
+            than recorded, with no response processed, so settle#Return has it to settle. Run by ShipmentDeliveredReturnReceive
+            beside receive#ReturnShipmentItems, which takes the other returns; what receive#ReturnItems recorded is not counted
+            again.</description>
         <in-parameters><parameter name="shipmentId" required="true"/></in-parameters>
         <out-parameters><parameter name="syncedItems" type="List"/></out-parameters>
         <actions>

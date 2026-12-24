@@ -99,8 +99,20 @@ function headerReceived(returnId) {
 }
 // Under returnSettlementRequired, a return shipment received through Mantle's own services (receive#ShipmentProduct and
 // deliver#Shipment, as a SimpleScreens receipt does) sets each item's received quantity to what its receipts hold,
-// accepted and rejected, and processes no response. What receive#ReturnItems already recorded is not counted again.
+// accepted and rejected, and processes no response. What receive#ReturnItems already recorded is not counted again. A return of
+// an organization without it, on the same shipment, is receive#ReturnShipmentItems' to record. A return of another organization,
+// which the receiver does not find, is recorded as the system once they may deliver the shipment, as it does there.
 function syncReceived(p) {
+    const shipment = one("mantle.shipment.Shipment", {shipmentId: p.shipmentId})
+    if (!["ShpTpSalesReturn", "ShpTpPurchaseReturn"].includes(shipment?.shipmentTypeEnumId)) return {syncedItems: []}
+    const settles = {}
+    const owned = {}
+    function forOwner(returnId, record) {
+        owned[returnId] ??= !ec.user.userId || !!ec.entity.find(RH).condition({returnId}).one()
+        if (owned[returnId]) return record()
+        ec.resource.script("component://mr-mantle/service/mantle/shipment/ShipmentRecords.js").requirePersonShip(p.shipmentId)
+        return ec.artifactExecution.runAsSystem(record)
+    }
     const keys = [
         ...new Set(
             rows("mantle.shipment.ShipmentItemSource", {shipmentId: p.shipmentId})
@@ -112,15 +124,17 @@ function syncReceived(p) {
     const syncedItems = []
     for (const key of keys) {
         const [returnId, returnItemSeqId] = key.split(":")
+        settles[returnId] ??= !!call("mantle.order.ReturnServices.get#ReturnSettlementMode", {returnId}).settlementRequired
+        if (!settles[returnId]) continue
         const item = find(RI, {returnId, returnItemSeqId}).forUpdate(true).one()
         if (!item || !receivableStatuses.includes(item.statusId)) continue
         const receipts = rows(AR, {returnId, returnItemSeqId})
         const received = min(sum(receipts, "quantityAccepted").add(sum(receipts, "quantityRejected")), dec(item.returnQuantity))
         if (received.compare(dec(item.receivedQuantity)) <= 0) continue
-        syncedItems.push(recordReceived(item, received))
+        syncedItems.push(forOwner(returnId, () => recordReceived(item, received)))
         touched.add(returnId)
     }
-    for (const returnId of touched) headerReceived(returnId)
+    for (const returnId of touched) forOwner(returnId, () => headerReceived(returnId))
     return {syncedItems}
 }
 

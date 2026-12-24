@@ -179,7 +179,8 @@ function coversParty(shipmentId, partyId) {
 // permissions and a shipment of the user's organizations; a facility given of them too; a change of its route segment's
 // addresses or facilities (a blank given clears one: a change) only while it is unshipped, and an address of its parties or
 // facilities; no status, which its own services change (schedule, pick, pack, ship, cancel); another from or to party only
-// while unshipped (SHIPMENT_PARTY_FIXED), and no internal organization but the user's (PARTY_UNAVAILABLE). Mantle's own
+// while unshipped (SHIPMENT_PARTY_FIXED), and no internal organization but the user's (PARTY_UNAVAILABLE); another type only
+// before stock is received or issued on it (SHIPMENT_TYPE_FIXED), as the type says what its delivery records. Mantle's own
 // callers beneath pass.
 const SEGMENT_ADDRESSES = [
     "originPostalContactMechId",
@@ -210,6 +211,13 @@ function requirePersonUpdate(p) {
     const shipment = shipmentOf(p.shipmentId, false)
     if (p.statusId != null && String(p.statusId) !== shipment.statusId)
         denied("STATUS_FLOW", "Shipment " + shipment.shipmentId + "'s status changes through its own actions, not an update")
+    const {shipmentId, shipmentTypeEnumId} = shipment
+    if (
+        p.shipmentTypeEnumId != null &&
+        String(p.shipmentTypeEnumId) !== String(shipmentTypeEnumId ?? "") &&
+        ["receipt.AssetReceipt", "issuance.AssetIssuance"].some(name => rows("mantle.product." + name, {shipmentId}).length)
+    )
+        denied("SHIPMENT_TYPE_FIXED", "Shipment " + shipmentId + " has stock received or issued on it; its type stays")
     const segments = segmentsOf(shipment.shipmentId).sort((a, b) =>
         String(a.shipmentRouteSegmentSeqId).localeCompare(String(b.shipmentRouteSegmentSeqId))
     )

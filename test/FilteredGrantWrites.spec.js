@@ -738,6 +738,30 @@ feature("our warehouse receives a sister company's return and a part more, and t
     }
 })
 
+feature("one shipment brings returns of two companies: ours is credited as it is delivered, the sister's waits for its settlement", {
+    when() {
+        const [settled, ours] = ["FGW_RET_SETTLED", "FGW_RET_OURS"]
+        call("mantle.ledger.LedgerServices.store#OrganizationSwitches", {
+            organizationPartyId: sister,
+            settings: {returnSettlementRequired: "Y"},
+            changeReason: "Spec switch"
+        })
+        customerReturn(settled, sister)
+        customerReturn(ours, org)
+        const [shipmentId, other] = [returnShipment(settled, sister), returnShipment(ours, org)]
+        ec.artifactExecution.disableEntityEca()
+        for (const entity of ["mantle.shipment.ShipmentItemSource", "mantle.product.receipt.AssetReceipt"])
+            ec.entity.find(entity).condition({shipmentId: other}).updateAll({shipmentId})
+        ec.artifactExecution.enableEntityEca()
+        as("FGW_FORWARDER", SHIPMENTS + "deliver#Shipment", {shipmentId})
+        return {items: [settled, ours].map(returnId => one("mantle.order.return.ReturnItem", {returnId}))}
+    },
+    then({items}) {
+        items.map(item => number(item.receivedQuantity)) == [2, 2]
+        items.map(item => item.statusId) == ["ReturnReceived", "ReturnCompleted"]
+    }
+})
+
 feature("a receiver records a return item from its receipt, once with the delivery, and one on no shipment", {
     when() {
         const [shipped, brought] = ["FGW_RET_SHIP", "FGW_RET_HAND"]
