@@ -57,6 +57,8 @@ const SETTINGS = {
     },
     ProjConventions: {
         keywordComplete: ["keywordComplete", "yn"],
+        commitTime: ["commitTime", "yn"],
+        commitWorkType: ["commitWorkTypeEnumId", "text"],
         branchPattern: ["branchPattern", "text"],
         mergeRequestMoves: ["mergeRequestMoves", "yn"]
     },

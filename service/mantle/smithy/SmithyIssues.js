@@ -1418,10 +1418,12 @@ kit => {
                 .list()
         ).some(row => !CLIENT_ROLES.includes(row.roleTypeId))
     }
+    const commitText = ec.resource.script("component://mr-mantle/service/mantle/work/CommitText.js")
     /* find#IssueReferences (§8.4): the issues a commit message pushed to a repository names. #n is the issue n of that
        repository; <repositoryPath>#n the issue n of another repository of the site, as a link only and only one that is
        public and that the pusher may view. A reference right after Fix, Close or Resolve (any form and case, an optional
-       colon) marks its issue to complete, and only an issue of the pushed repository. At most 50 are read. */
+       colon) marks its issue to complete, and only an issue of the pushed repository; not after a word that denies it (don't
+       fix #3). At most 50 are read. */
     function issueReferences(p) {
         const repo = p.repositoryId ? one(M + "SmithyRepository", {repositoryId: p.repositoryId}) : null
         if (!repo) return {known: false, referenceList: []}
@@ -1445,7 +1447,10 @@ kit => {
             let complete = false
             if (!path || path === repo.repositoryPath) {
                 issue = one(M + "SmithyIssue", {repositoryId: repo.repositoryId, issueNumber: number})
-                complete = !!issue && closes.test(message.slice(0, match.index + match[1].length))
+                const end = match.index + match[1].length
+                const lead = message.slice(Math.max(0, end - commitText.LEAD_CHARS), end)
+                const word = issue && closes.exec(lead)
+                complete = !!word && !commitText.isDenied(lead.slice(0, word.index))
             } else {
                 const other = one(M + "SmithyRepository", {siteId: repo.siteId, repositoryPath: path})
                 const candidate =
@@ -1552,6 +1557,21 @@ kit => {
             }))
             .sort((left, right) => left.issueNumber - right.issueNumber)
     }
+    /* What merging an open merge request does (WorkCommits.js mergeEffects), for one who may merge it: {issues, otherCount}. issues are
+       those of the repository that the caller reads, {issueNumber, commitId (null for the merge request's own)}, which it closes;
+       otherCount how many other items it changes, which are shown unnamed. */
+    function mergeEffects(r, mr, a) {
+        const effects = ec.resource.script("component://mr-mantle/service/mantle/work/WorkCommits.js").mergeEffects(mr)
+        const issues = new Map()
+        const others = new Set()
+        for (const {workEffortId, statusId, commitId} of effects) {
+            const issue = one(M + "SmithyIssue", {workEffortId})
+            const isShown = issue?.repositoryId === r.repo.repositoryId && r.repo.issuesEnabled === "Y" && !!heldIssue(r, issue, a)
+            if (!isShown || statusId !== "WeComplete") others.add(workEffortId)
+            else if (!issues.has(workEffortId)) issues.set(workEffortId, {issueNumber: Number(issue.issueNumber), commitId})
+        }
+        return {issues: Array.from(issues.values()).sort((left, right) => left.issueNumber - right.issueNumber), otherCount: others.size}
+    }
     /* get#TaskIssue: the issue of a task, for Projects: nothing for a task that is no issue's, and nothing for a
        confidential issue's task when the user is no Owner of its repository by its Smithy rows (an operator sees it). */
     function taskIssue(workEffortId, userId) {
@@ -1587,6 +1607,7 @@ kit => {
         issueReferences,
         commitIssues,
         linkedIssues,
-        issueSummaries
+        issueSummaries,
+        mergeEffects
     }
 }

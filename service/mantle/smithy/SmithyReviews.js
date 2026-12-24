@@ -304,6 +304,7 @@ kit => {
             },
             agreement: view,
             linkedIssues: linked,
+            mergeEffects: capable.canMerge ? kit.issues.mergeEffects(r, mr, core.actor()) : null,
             capabilities: capable,
             pending: held.pending
         }
@@ -829,7 +830,8 @@ kit => {
         const lines = {closed: "closed", reopened: "reopened", merged: "merged"}
         // the rule after the host's merge runs whether it merged or was refused: the line is of one that is merged
         const happened = {closed: "GmrClosed", merged: "GmrMerged"}[p.action]
-        if (lines[p.action] && (!happened || mr.statusId === happened)) eventLine(row, lines[p.action], me())
+        if (lines[p.action] && (!happened || mr.statusId === happened)) 
+            eventLine(row, lines[p.action], p.action === "merged" ? partyOfUser(mr.mergedByUserId) : me())
         if (had && ["synchronize", "updated", "reopened", "ready"].includes(p.action)) agreement().compute(mr.mergeRequestId)
         return {rootCommEventId: row.rootCommEventId}
     }
