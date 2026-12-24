@@ -25,7 +25,9 @@ set one directly.
 
 ## Which move
 - Open → Placed: Place. Placing a sales order and approving it are separate steps the user confirms each.
-- Placed or Processing → Approved: Approve (the `approve-placed-order` skill). Approved → Placed: Un-approve.
+- Placed or Processing → Approved: Approve (the `approve-placed-order` skill). Approved → Placed: Un-approve,
+  for a purchase order only. Nobody takes a sales order's approval back: it changes by a proposed change (Propose
+  change; `mantle.order.OrderChangeServices.propose#OrderChange`), so offer that when the user wants to edit it.
 - → Held: Hold. A hold with a reason is released, not approved (see `approve-placed-order`).
 - Close Order (`cancel#Order`): with nothing shipped the order is cancelled; partly shipped, each item is cut to what
   shipped and the order is completed. Its dialog lists what would be cancelled; say it first.

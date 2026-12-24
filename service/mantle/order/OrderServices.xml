@@ -1351,7 +1351,10 @@ General Order Placement and eCommerce Usage
     <service verb="update" noun="OrderStatus">
         <description>Set the status of an order or a part. A quote template never leaves Open; a sales quote not yet placed
             moves only by its own verbs (propose#Quote, respond#, withdraw#, revise#Quote), which run this inside
-            SalesQuoteGuard.js asQuoteVerb: any other call is refused (QUOTE_VERB_REQUIRED), as is place#Order's.</description>
+            SalesQuoteGuard.js asQuoteVerb: any other call is refused (QUOTE_VERB_REQUIRED), as is place#Order's. A person's call
+            needs the order's edit permission, and takes no approval of a sales order back: approved or sent, on hold too, or in
+            processing where its seller's approval setting is on, it changes by a proposed change (ORDER_APPROVED,
+            PART_NOT_EDITABLE, ORDER_NOT_EDITABLE). A purchase order goes back to Placed.</description>
         <in-parameters>
             <parameter name="orderId" required="true"/>
             <parameter name="orderPartSeqId"><description>With none, the order and its parts, but for those cancelled or rejected
@@ -1367,6 +1370,10 @@ General Order Placement and eCommerce Usage
         <actions>
             <!-- a person's call: the order's organization and the edit permission of its direction (OrderNotes.js) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonEdit(orderId, orderPartSeqId)</script>
+            <!-- nor does a person take a sales order's approval back (ApprovedOrders.js) -->
+            <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()"><script>
+                ec.resource.script('component://mr-mantle/service/mantle/order/ApprovedOrders.js').requireStatus(orderId, orderPartSeqId, statusId, holdReturnStatusId)
+            </script></if>
             <!-- the parts, then the header: the lock order of a hold, a pack and an edit -->
             <entity-find entity-name="mantle.order.OrderPart" list="orderPartList" for-update="true">
                 <econdition field-name="orderId"/>
@@ -1418,13 +1425,20 @@ General Order Placement and eCommerce Usage
         <implements service="mantle.order.OrderServices.change#OrderStatusInterface"/>
         <actions>
             <!-- a person's call: the order's organization and the edit permission of its direction (OrderNotes.js) -->
-            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonEdit(orderId, orderPartSeqId)</script>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonEdit(orderId, orderPartSeqId)
+                if (ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall())
+                    ec.resource.script('component://mr-mantle/service/mantle/order/ApprovedOrders.js').requireStatus(orderId, orderPartSeqId, 'OrderProposed')</script>
             <service-call name="mantle.order.OrderServices.update#OrderStatus" out-map="context" in-map="Object.assign({}, context, {statusId:'OrderProposed'})"/>
         </actions>
     </service>
     <!-- hemp: mr-mantle:interface/OrderRest mr-mantle:process/AnswerQuote mr-mantle:process/CheckOut
          mr-mantle:process/PlaceOrder mr-mantle:process/TakeChannelOrder -->
     <service verb="place" noun="Order" transaction="cache">
+        <description>Place an order or a part of it. A person's call needs the order's edit permission in its organization. It takes
+            an approved purchase order back to Placed, whose approvers are then asked again, but no sales order: approved or sent,
+            on hold too, or in processing where its seller's approval setting is on, that changes by a proposed change
+            (ORDER_APPROVED, PART_NOT_EDITABLE, ORDER_NOT_EDITABLE). An order with an open hold is released instead
+            (ORDER_HOLD_OPEN).</description>
         <!-- this used to use transaction="cache" but with record locks (for asset reservation) it is unreliable, gets old data from the TX cache -->
         <implements service="mantle.order.OrderServices.change#OrderStatusInterface"/>
         <in-parameters>
@@ -1438,6 +1452,8 @@ General Order Placement and eCommerce Usage
             <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()"><script>
                 ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonEdit(orderId, orderPartSeqId)
                 ec.resource.script('component://mr-mantle/service/mantle/order/Awards.js').requirePlaceable(orderId)
+                ec.resource.script('component://mr-mantle/service/mantle/order/ApprovedOrders.js').requireStatus(orderId, orderPartSeqId, 'OrderPlaced')
+                ec.resource.script('component://mr-mantle/service/mantle/order/OrderBatch.js').requireNoHold(orderId, orderPartSeqId)
             </script></if>
             <!-- a sales quote is placed only by its acceptance (respond#Quote; SalesQuoteGuard.js, MR Upgrade round 2) -->
             <entity-find-one entity-name="mantle.order.OrderHeader" value-field="placingHeader" disable-authz="true"/>
@@ -1706,6 +1722,11 @@ General Order Placement and eCommerce Usage
             <set field="holdRefusal" from="['OhtCredit', 'OhtPayment'].includes(holdTypeEnumId) ? null
                 : ec.resource.script('component://mr-mantle/service/mantle/order/PurchaseOrders.js').holdScopeRefusal(orderId, orderPartSeqId, holdTypeEnumId)"/>
             <if condition="holdRefusal"><return error="true" message="${holdRefusal}"/></if>
+            <!-- a person's hold of an approved sales order returns it to no status before its approval (ApprovedOrders.js) -->
+            <if condition="returnStatusId &amp;&amp; ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()">
+                <set field="returnRefusal" from="ec.resource.script('component://mr-mantle/service/mantle/order/ApprovedOrders.js')
+                    .statusRefusal(orderId, orderPartSeqId, 'OrderHold', returnStatusId)"/>
+                <if condition="returnRefusal"><return error="true" message="${returnRefusal.code}: ${returnRefusal.message}"/></if></if>
             <set field="currentStatusId" from="(orderPart ?? orderHeader).statusId"/>
             <!-- a sent purchase order un-sends to Approved first (D7): Mantle has no Sent to Hold transition -->
             <if condition="currentStatusId == 'OrderSent' &amp;&amp; ec.resource.script('component://mr-mantle/service/mantle/order/PurchaseOrders.js')
@@ -1868,7 +1889,7 @@ General Order Placement and eCommerce Usage
             purposes through SalesOrderServices.approve#SalesOrder, else approve#Order, whose credit check may hold it instead:
             outcome held), uncomplete (approve#Order from Completed), place (by purpose: a direct sales order draft through
             place#SalesOrder, a draft purchase order through PurchaseServices.place#PurchaseOrder, else place#Order),
-            unapprove (back to Placed), hold (hold#Order with a Manual, Change or Purchase type and a comment; a Credit or
+            unapprove (a purchase order back to Placed; a sales order changes by a proposed change, ApprovedOrders.js), hold (hold#Order with a Manual, Change or Purchase type and a comment; a Credit or
             Payment hold is its owner service's, HOLD_TYPE_INVALID), release (the Manual, Change and Purchase reasons of the
             part, release#OrderHold, with the comment; a Credit or Payment hold is released on the order, HOLD_TYPE_DENIED when
             it is the only one), send (a purchase order emailed to its supplier with its PDF, send#PurchaseOrder, whose refusals

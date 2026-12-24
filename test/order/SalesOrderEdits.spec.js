@@ -479,8 +479,9 @@ feature("a line on a shipment, billed or returned takes no edit, and a part on a
         call(O + "approve#Order", {orderId})
         const {shipmentId} = call("mantle.shipment.ShipmentServices.create#OrderPartShipment", {orderId, orderPartSeqId: "01"})
         const sourceOf = seq => rows("mantle.shipment.ShipmentItemSource", {orderId, orderItemSeqId: seq})[0]
-        // back to Placed: its approval withdrawn, its shipment still open
-        call(O + "update#OrderStatus", {orderId, statusId: "OrderPlaced"})
+        // placed with a shipment open: no service takes an approval back, so the statuses are written
+        for (const entity of ["mantle.order.OrderHeader", "mantle.order.OrderPart"])
+            find(entity, {orderId}).updateAll({statusId: "OrderPlaced"})
         const line = (seq, service = "store#SalesOrderLine") => code(edit(service, orderId, {orderItemSeqId: seq, quantity: 1}))
         const planned = {delete: line("02", "delete#SalesOrderLine")}
         planned.quantity = code(edit("store#SalesOrderLine", orderId, {orderItemSeqId: "02", quantity: 9}))

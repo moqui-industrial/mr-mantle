@@ -84,7 +84,8 @@ feature("of an approval and a change at the same moment, the change that waited 
             address: ["set#OrderPartAddress", {orderPartSeqId: "01", postalContactMechId: state.address2}],
             shippingInfo: ["set#OrderBillingShippingInfo", {orderPartSeqId: "01", shippingPostalContactMechId: state.address2}],
             line: ["update#OrderItem", {orderItemSeqId: "01", quantity: 5}],
-            cancelled: ["cancel#OrderItem", {orderItemSeqId: "01"}]
+            cancelled: ["cancel#OrderItem", {orderItemSeqId: "01"}],
+            placed: ["place#Order", {}]
         }
         const tried = Object.values(changes).map(([service, parameters]) => {
             const orderId = salesOrder([[productA, 2, 5]])
@@ -105,9 +106,9 @@ feature("of an approval and a change at the same moment, the change that waited 
         return {tried}
     },
     then({tried}) {
-        tried.map(row => row.approval) == ["", "", "", "", ""]
-        tried.map(row => row.change.includes("ORDER_APPROVED: ")) == [true, true, true, true, true]
-        tried.map(row => row.kept) == Array(5).fill(["OrderApproved", true, 2])
+        tried.map(row => row.approval) == Array(6).fill("")
+        tried.map(row => row.change.includes("ORDER_APPROVED: ")) == Array(6).fill(true)
+        tried.map(row => row.kept) == Array(6).fill(["OrderApproved", true, 2])
     }
 })
 

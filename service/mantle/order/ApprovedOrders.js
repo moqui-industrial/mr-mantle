@@ -4,14 +4,14 @@
 //
 // - A sales order, or a part of it, approved or sent, on hold too, or in processing where its seller's approval setting is on,
 //   changes by a proposed change (OrderChanges.js, SalesOrderChanges.js), whoever approved it: the order page's own refusals
-//   (SalesOrderEdits.js refusals), in its words. What is left of one that shipped in part may be cancelled at once.
-// - Where the organization has its orders approved by someone else (a purchase order whose buyer's approval gate is on,
-//   PurchaseOrders.js gatedParts; a sales order whose seller's approval setting is on, SalesOrders.js gatedParts), an approved one
-//   goes back to Placed first (its approvers are then asked at the new revision), and one sent changes by its revision
-//   (PurchaseRevisions.js) or order change, which ask them again.
+//   (SalesOrderEdits.js refusals), in its words. What is left of one that shipped in part may be cancelled at once. Nobody takes
+//   its approval back: a move to a status before it is refused in the same words (statusRefusal).
+// - A purchase order whose buyer's approval gate is on (PurchaseOrders.js gatedParts), once approved, changes by its revision
+//   (PurchaseRevisions.js) or order change, or goes back to Placed first; its approvers are then asked at the new revision. One sent
+//   changes by its revision or order change alone.
 //
 // Orders not yet approved, purchase orders with the gate off, how a sales part is handled (HANDLING), and Mantle's own services
-// beneath (personCall: a proposed change applied, a receipt, a drop shipment) go on.
+// beneath (personCall: a proposed change applied, a hold released, a receipt, a drop shipment) go on.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {find, one, rows, denied} = lib
 const ORDER = "mantle.order.OrderHeader",
@@ -68,12 +68,13 @@ function settled(facts, part = null) {
     const over = status => status === "OrderCompleted" || pageEdits().settled(facts, status)
     return over(standingStatus(facts)) || (!!part && over(standingStatus(facts, part)))
 }
+// Of a purchase order approved, and of a sales order that has another part approved
 function gateRefusal({orderId, order, parts}) {
     if (!gated(parts) || !approved(order, parts)) return null
-    return {
-        code: "ORDER_APPROVED",
-        message: "Order " + orderId + " is approved: change it by a revision or an order change, or take it back to Placed first"
-    }
+    const message = purchases().gatedParts(parts).length
+        ? " is approved: change it by a revision or an order change, or take it back to Placed first"
+        : " has an approved part; propose a change of it"
+    return {code: "ORDER_APPROVED", message: "Order " + orderId + message}
 }
 // Why the terms of an order, or of the part given, do not change now: {code, message}, or null. what is the page's refusal that
 // answers for a sales order: "part"; "facility", which a proposed change does not cover; or "order", for the order's own fields,
@@ -109,6 +110,26 @@ function partCancelRefusal(orderId, orderPartSeqId, withPartSeqIds = [], facts =
             !withPartSeqIds.includes(row.orderPartSeqId)
     )
     return left.length ? cancelRefusal(orderId, orderPartSeqId, facts) : null
+}
+// The statuses that take no approval away. A hold keeps it, unless it is told to return to another status.
+const afterApproval = ["OrderApproved", "OrderSent", "OrderHold", "OrderCompleted", "OrderCancelled", "OrderRejected"]
+// Why an order, or the part given, does not move to this status, {code, message}, or null: a sales part that counts as settled does
+// not go back to a status before its approval, nor onto a hold that returns there (holdReturnStatusId). A purchase order does.
+function statusRefusal(orderId, orderPartSeqId, statusId, holdReturnStatusId = null, facts = null) {
+    const moved = statusId === "OrderHold" && holdReturnStatusId ? holdReturnStatusId : statusId
+    if (!moved || afterApproval.includes(moved)) return null
+    const read = facts || orderFacts().factsOf(orderId)
+    if (!read.order) return null
+    const {standingStatus} = orderFacts()
+    const over = status => status === "OrderCompleted" || pageEdits().settled(read, status)
+    const part = read.parts.find(
+        row =>
+            (!orderPartSeqId || row.orderPartSeqId === String(orderPartSeqId)) &&
+            sales().isSalesPart(row) &&
+            row.statusId !== moved &&
+            (over(standingStatus(read, row)) || (!orderPartSeqId && over(standingStatus(read))))
+    )
+    return part ? pageRefusals().part(read, part) : null
 }
 // The order's shipments, parts and header locked in the order page's order (SalesOrderEdits.js open), so that an approval at the
 // same moment is either seen by what is read after this or waits. A deadlock is told as a change saved at the same moment.
@@ -151,6 +172,23 @@ function requirePartCancel(orderId, orderPartSeqId, withPartSeqIds = []) {
     lockOrder(orderId)
     allow(orderId, partCancelRefusal(orderId, orderPartSeqId, withPartSeqIds))
 }
+// A move of an order, or of the part given, to a status, asked before it. The services a person calls ask it on a person's call
+// (update#OrderStatus, place#Order, propose#Order); the order batch and change#OrderPartsStatus before they call one.
+function requireStatus(orderId, orderPartSeqId, statusId, holdReturnStatusId = null) {
+    if (afterApproval.includes(statusId) && !holdReturnStatusId) return
+    lockOrder(orderId)
+    const refused = statusRefusal(orderId, orderPartSeqId, statusId, holdReturnStatusId)
+    if (refused) denied(refused.code, refused.message)
+}
+// The same of a person's own write of the header or a part (the entity over REST, a screen's form), which no service of Mantle's
+// makes (Order.eecas.xml OrderStatusKept, OrderPartStatusKept). A script's with authorization off is the system's.
+function keepStatus(value) {
+    if (!ec.user.userId || ec.artifactExecution.authzDisabled() || lib.mantleInStack()) return
+    // a hold that keeps no status to return to counts as Placed (OrderFacts.js standingStatus)
+    const statusId = value.statusId === "OrderHold" ? value.holdReturnStatusId || "OrderPlaced" : value.statusId
+    const refused = statusRefusal(value.orderId, value.orderPartSeqId || null, statusId)
+    if (refused) denied(refused.code, refused.message)
+}
 // Who changed an order that waits for its approval, placed or on hold, is one of those who wrote it: its approval does not take them
 // as its approver. For the change here, and for the services that check it themselves (SalesOrderEdits.js).
 function recordAuthor(order, parts) {
@@ -186,6 +224,9 @@ function purchaseStands(order, organizationPartyId) {
     refusalOf,
     cancelRefusal,
     partCancelRefusal,
+    statusRefusal,
+    requireStatus,
+    keepStatus,
     lockOrder,
     requireChange,
     requireLineChange,
