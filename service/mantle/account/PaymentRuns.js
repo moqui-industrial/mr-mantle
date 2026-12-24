@@ -369,6 +369,9 @@ function approve(p) {
                 ? "You changed this payment run's bills; another finance approver must approve it"
                 : "Another finance approver must approve this payment run"
         )
+    // approving a run, starting it, and each part of that called by itself, ask for a recent sign-in (mr-moqui
+    // docs/security/Recent-Auth.md, "Money"): after who may not is told so
+    UserSecurityChecks.assertRecentAuth()
     const approvedTotal = total(selected)
     // the user's decision of the run at its selection's version (the engine's revision of it), with its total; the run is
     // approved once every step its organization's rules ask is (a quorum, a second step), and waits for them till then
@@ -440,7 +443,7 @@ function execute(p) {
     const operationKey = String(p.operationKey || "")
     if (!operationKey || operationKey.length > 40)
         denied("OPERATION_KEY_REQUIRED", "An operation key of at most 40 characters is required")
-    let run = runScope(p, "PAYMENT_EDIT")
+    const run = runScope(p, "PAYMENT_EDIT")
     // EntityLib's operation: InvoiceWorkflowLib's locks the organization, which the payments lock in their own transactions
     const op = lib.entityLib.operation({operationKey}, "PaymentRunExecute", run.organizationPartyId, {
         paymentRunId: run.paymentRunId
@@ -451,6 +454,12 @@ function execute(p) {
     const late = dayText(run.payDate) < today(run.organizationPartyId)
     if (late && !run.executeOperationKey)
         denied("PAY_DATE_PAST", "The pay date has passed; refresh the selection with a new pay date")
+    UserSecurityChecks.assertRecentAuth()
+    // asked once: the last suppliers of a long run are paid as the first
+    return UserSecurityChecks.recentAuthAnswered(() => executeConfirmed(run, op, operationKey, late, p))
+}
+function executeConfirmed(approved, op, operationKey, late, p) {
+    let run = approved
     probe(services + "claim#RunExecution", {
         paymentRunId: run.paymentRunId,
         operationKey,
@@ -517,6 +526,7 @@ function claim(p) {
     if (run.statusId !== "PrunApproved" || run.executeOperationKey) denied("RUN_NOT_APPROVED", "Only an approved run is executed")
     if (p.lastUpdatedStamp != null && p.lastUpdatedStamp !== "") lib.policy.revision(run, p.lastUpdatedStamp)
     if (!approvals().runHolds(run)) denied("RUN_CHANGED", "The run changed after its approval; approve it again")
+    UserSecurityChecks.assertRecentAuth()
     call("update#" + R, {paymentRunId: run.paymentRunId, executeOperationKey: p.operationKey})
     return {}
 }
@@ -544,6 +554,7 @@ function paySupplier(p) {
         denied("RUN_NOT_EXECUTING", "The payment run is not being executed")
     const list = selectedItems(run.paymentRunId).filter(row => row.supplierPartyId === p.supplierPartyId && !row.paymentId)
     if (!list.length) return {}
+    UserSecurityChecks.assertRecentAuth()
     const ach = run.paymentInstrumentEnumId === "PiAch",
         payTime = startOf(dayText(run.payDate), run.organizationPartyId)
     bankMethod(run.organizationPartyId, run.paymentMethodId, ach)
@@ -741,6 +752,8 @@ function writeFile(p) {
     ]
     const ach = run.paymentInstrumentEnumId === "PiAch"
     if (!run.paymentMethodFileId && paymentIdList.length) {
+        // the file tells the bank to pay; one written before is only read
+        UserSecurityChecks.assertRecentAuth()
         const bank = one("mantle.account.method.BankAccount", {paymentMethodId: run.paymentMethodId})
         const thruDate = ec.l10n.parseTimestamp(
             dayText(run.payDate) + " 23:59:59.999",

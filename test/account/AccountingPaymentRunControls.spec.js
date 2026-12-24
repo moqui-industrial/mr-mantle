@@ -640,3 +640,68 @@ feature("above the amount a run's payment goes by the run's approval; one change
         after == "PmntDelivered"
     }
 })
+
+// RecentAuthCalls.js: a person's own calls, with authorization on
+feature("approving a run, executing it and each step of that ask for a recent sign-in; making, sending and reading one do not", {
+    when() {
+        const {as, asked} = ec.resource.script("component://mr-mantle/test/RecentAuthCalls.js")
+        const S = "mantle.account.PaymentRunServices."
+        helper().call("mantle.ledger.LedgerServices.store#OrganizationSwitches", {
+            organizationPartyId: f.org,
+            settings: {paymentApprovalAmount: null},
+            changeReason: "Spec amount"
+        })
+        const supplierD = prefix + "_SUP_D"
+        supplier(supplierD, "4441005")
+        const billD = bill(supplierD, "400")
+        const made = as(users.ap, 6, S + "create#Run", {
+            organizationPartyId: f.org,
+            paymentMethodId: bankId,
+            paymentInstrumentEnumId: "PiCompanyCheck",
+            dueThroughDate: "2099-12-31",
+            payDate: today
+        })
+        const {paymentRunId} = made
+        const sent = as(users.ap, 6, S + "request#RunApproval", {paymentRunId})
+        const status = () => one("mantle.account.payment.PaymentRun", {paymentRunId}).statusId
+        // who may not approve is told so, not asked
+        const byMaker = as(users.ap, 6, S + "approve#Run", {paymentRunId, lastUpdatedStamp: stamp(paymentRunId)})
+        const approveStale = as(users.runApprover, 6, S + "approve#Run", {paymentRunId, lastUpdatedStamp: stamp(paymentRunId)})
+        const unapproved = status()
+        const approved = as(users.runApprover, 1, S + "approve#Run", {paymentRunId, lastUpdatedStamp: stamp(paymentRunId)})
+        const operationKey = prefix + "-RA-" + paymentRunId
+        const executeStale = as(users.treasury, 6, S + "execute#Run", {paymentRunId, operationKey})
+        const claimStale = as(users.treasury, 6, S + "claim#RunExecution", {paymentRunId, operationKey})
+        const unclaimed = one("mantle.account.payment.PaymentRun", {paymentRunId}).executeOperationKey
+        const claimed = as(users.treasury, 1, S + "claim#RunExecution", {paymentRunId, operationKey})
+        const payStale = as(users.treasury, 6, S + "pay#RunSupplier", {paymentRunId, supplierPartyId: supplierD})
+        const unpaid = runItem(paymentRunId, billD).paymentId
+        const executed = as(users.treasury, 1, S + "execute#Run", {paymentRunId, operationKey})
+        // what is done already is only read
+        const again = as(users.treasury, 6, S + "execute#Run", {paymentRunId, operationKey})
+        const read = as(users.treasury, 6, S + "get#Run", {paymentRunId})
+        // its bank file, which this run of checks has none of yet
+        const [writeStale, written] = [6, 1].map(minutes => as(users.treasury, minutes, S + "write#RunFile", {paymentRunId}))
+        return {
+            asked: [approveStale, executeStale, claimStale, payStale, writeStale].map(asked),
+            errors: [made, sent, approved, claimed, executed, again, read, written].map(out => out.error),
+            byMaker: [asked(byMaker), byMaker.error !== ""],
+            unapproved,
+            unclaimed,
+            unpaid,
+            executed,
+            again,
+            paid: runItem(paymentRunId, billD).paymentId
+        }
+    },
+    then(result) {
+        result.asked == [true, true, true, true, true]
+        result.errors == ["", "", "", "", "", "", "", ""]
+        result.byMaker == [false, true]
+        result.unapproved == "PrunDraft"
+        result.unclaimed == null && result.unpaid == null
+        result.executed.complete == true && result.executed.statusId == "PrunExecuted"
+        result.again.alreadyExecuted == true
+        result.paid != null
+    }
+})
