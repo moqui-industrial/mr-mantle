@@ -301,6 +301,32 @@ feature(
             )
                 .map(row => row.userId)
                 .sort()
+            // the note is on a project too: its activity has it for the case's people alone
+            const project = prefix + "_PROJECT"
+            call("create#mantle.work.effort.WorkEffort", {
+                workEffortId: project,
+                workEffortName: "Case spec project",
+                workEffortTypeEnumId: "WetProject",
+                statusId: "WeInProgress",
+                visibilityEnumId: "WevWorkGroup",
+                organizationPartyId: orgA
+            })
+            for (const partyId of [state.hal, state.hrParty])
+                call("create#mantle.work.effort.WorkEffortParty", {
+                    workEffortId: project,
+                    partyId,
+                    roleTypeId: "Programmer",
+                    fromDate: since,
+                    statusId: "WeptAssigned"
+                })
+            call("create#mantle.work.effort.WorkEffortCommEvent", {workEffortId: project, communicationEventId: eventId})
+            const activity = [state.handler, state.hr].map(username => {
+                const out = run(username, "mantle.work.ProjectServices.get#ProjectActivity", {
+                    workEffortId: project,
+                    kinds: "comment"
+                })
+                return out.error || Array.from(out.activityList, entry => entry.communicationEventId === eventId)
+            })
             // the search documents, as the feed assembles them: none of the case or its note, one of a plain request
             const plainId = call(R + "create#Request", {requestName: "Case spec plain request"}).requestId
             const documentsOf = (dataDocumentId, conditions) =>
@@ -311,6 +337,7 @@ feature(
                 file,
                 notified: Array.from(notified || []),
                 onTimeline: timeline.includes(eventId),
+                activity,
                 followHr: followHr.error,
                 followers,
                 documents: [
@@ -320,12 +347,13 @@ feature(
                 ]
             }
         },
-        then({record, event, file, notified, onTimeline, followHr, followers, documents}) {
+        then({record, event, file, notified, onTimeline, activity, followHr, followers, documents}) {
             record == [true, true, false, false, false, false]
             event == [true, true, false, false, false, false]
             file == [true, false]
             notified == [state.handler]
             onTimeline == false
+            activity == [[true], []]
             followHr == "Request " + state.requestId + " not found"
             followers == [state.filer, state.handler].sort()
             documents == [0, 1, 0]
