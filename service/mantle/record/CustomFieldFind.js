@@ -28,6 +28,24 @@ const asked = (names, get) =>
         return compared === name || !isBlank(compared) || get(compared + "_op") === "empty"
     })
 
+// What a find has of custom fields that are not among told, the definitions its user is told of: {name: null} for each, and the order
+// without them. A saved find is another's, so its names and values are not to come back in the links and forms of the page; get(name) is a
+// value of the find.
+function untold(names, get, told) {
+    const known = new Set(Array.from(told, ({name}) => name))
+    const isUntold = name => name.startsWith(PREFIX) && !known.has(/^customFields\.[A-Za-z0-9]*/.exec(name)[0])
+    const out = Object.fromEntries(names.filter(isUntold).map(name => [name, null]))
+    const order = String(get("orderByField") || "").split(",")
+    const left = order.filter(part => !isUntold(part.trim().replace(/^[-+^]+/, "")))
+    if (left.length < order.length) out.orderByField = left.join(",") || null
+    return out
+}
+// Takes them out of the parameters of a list's page: its actions call this before they read them, for every list with custom fields.
+function forgetUntold(told) {
+    const found = untold(Array.from(ec.context.keySet()), name => ec.context.get(name), told)
+    for (const [name, value] of Object.entries(found)) ec.context.put(name, value)
+}
+
 function of(entityName, customFind) {
     if (!customFind) return null
     const {place, values = {}} = customFind
@@ -112,4 +130,4 @@ function changedValue(entityName, changedFieldName, value) {
     return field ? wordsOf(field, value) : value
 }
 
-;({of, asked, changedText, changedValue, wordsOf})
+;({of, asked, untold, forgetUntold, changedText, changedValue, wordsOf})
