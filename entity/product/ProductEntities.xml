@@ -1105,7 +1105,7 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="contentType" type="text-short"/>
     <field name="byteSize" type="number-integer"/>
     <field name="createdDate" type="date-time"/>
-    <relationship type="one" related="mantle.product.ProductReview"/>
+    <relationship type="one" related="mantle.product.ProductReview" filter-through="all"/>
     <index name="PRODUCT_REVIEW_IMG_DIGEST" unique="true">
       <index-field name="digest"/>
     </index>

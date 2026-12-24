@@ -729,3 +729,23 @@ until then the settings are found as before, and the parts of a request are held
 What an application shows of these is its services' as before. A report, a data document or a screen of your own that reads
 them directly finds less for a user limited to an organization. A policy, type, route, rule, source or setting that names no
 organization is found by no such user; the services use none.
+
+## The organization filters cover the parts of sales, marketing, message and store records (December 2026)
+
+A user under `MANTLE_USER_ORG` or `MANTLE_ACTIVE_ORG`, or an application's set that rules the record, finds and stores the parts of these
+as they do the record itself (`relationship@filter-through`): a campaign's people, sends and experiments, a tracking code's visits and
+orders, a contact list's members, policy and links, an audience import, a segment, an automation's steps, a message delivery's attempts,
+receipts and reports, a message template's content, a deal's people, orders, work and competitors, a pipeline's stages, a forecast's
+lines, a sales policy's thresholds and approval rules, a store's promotions, feeds, approvals and themes, a review's images, and a
+proposed change of an order, which is found as its order is. The members of a mailbox are found by all, as the mailbox. The parties of a
+group of stores are its internal organization's, the one its `OrgInternal` row names; a group without such a row is found by no user
+limited to an organization.
+
+On a database made before, load `data/15-seed-initial/OrganizationFilters.xml` with the server stopped (Organization filters, above); until
+then the parties of a store group are found as before, and the other parts are held at once.
+
+The overview of consents (`find#Consents`) names the memberships of the user's organizations' lists only; one party's own consents
+(`get#PartyConsentState`) still have every list. Mantle's other services answer as before. A report, a data document or a screen of your own that reads these
+entities directly finds less for a user limited to an organization, and nothing of a list, segment, campaign, deal or delivery that names
+no organization. A person's own membership of a list is still theirs to end, and an unsubscribe link still works, whatever the
+list's organization.

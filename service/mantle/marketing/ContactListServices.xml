@@ -171,7 +171,7 @@ along with this software (see the LICENSE.md file). If not, see
             const mailboxes = Array.from(ec.entity.find('mantle.marketing.contact.ContactList').disableAuthz().condition('contactListTypeEnumId', 'MAILBOX')
                     .selectField('contactListId').selectField('isPublic').selectField('postingEnumId').list())
             if (mailboxes.length === 0) return
-            const memberOf = new Set(partyId ? Array.from(ec.entity.find('mantle.marketing.contact.ContactListParty')
+            const memberOf = new Set(partyId ? Array.from(ec.entity.find('mantle.marketing.contact.ContactListParty').disableAuthz()
                     .condition('partyId', partyId).condition('statusId', 'CLPT_ACCEPTED')
                     .condition(cf.makeConditionDate('fromDate', 'thruDate', null)).selectField('contactListId').list())
                     .map((row) => row.contactListId) : [])
@@ -248,7 +248,7 @@ along with this software (see the LICENSE.md file). If not, see
             if (!isMailbox) return
             const now = ec.user.nowTimestamp
             const addRow = (partyId, roleTypeId) => ec.service.sync().name('create#mantle.marketing.contact.ContactListParty').parameters({
-                contactListId: contactListId, partyId: partyId, fromDate: now, statusId: 'CLPT_ACCEPTED', roleTypeId: roleTypeId}).call()
+                contactListId: contactListId, partyId: partyId, fromDate: now, statusId: 'CLPT_ACCEPTED', roleTypeId: roleTypeId}).disableAuthz().call()
             if (creatorPartyId) addRow(creatorPartyId, 'ListOwner')
             const memberIds = memberPartyIdList == null ? [] : (typeof memberPartyIdList === 'string' ? memberPartyIdList.split(',') : Array.from(memberPartyIdList))
             const added = new Set([creatorPartyId])
@@ -340,7 +340,7 @@ along with this software (see the LICENSE.md file). If not, see
             const listIds = lists.map((list) => list.contactListId)
 
             const memberCounts = {}
-            for (const row of ec.entity.find('mantle.marketing.contact.ContactListParty').condition('contactListId', 'in', listIds)
+            for (const row of ec.entity.find('mantle.marketing.contact.ContactListParty').disableAuthz().condition('contactListId', 'in', listIds)
                     .condition('statusId', 'CLPT_ACCEPTED').condition(cf.makeConditionDate('fromDate', 'thruDate', null))
                     .selectField('contactListId').selectField('partyId').distinct(true).list())
                 memberCounts[row.contactListId] = (memberCounts[row.contactListId] || 0) + 1
@@ -411,7 +411,7 @@ along with this software (see the LICENSE.md file). If not, see
             if (access.isMailbox && !access.canReadAll && !access.isPublic) {
                 ec.message.addError('Only the members of this mailbox may see its members'); return }
             const list = access.contactList
-            const rows = Array.from(ec.entity.find('mantle.marketing.contact.ContactListParty').condition('contactListId', contactListId)
+            const rows = Array.from(ec.entity.find('mantle.marketing.contact.ContactListParty').disableAuthz().condition('contactListId', contactListId)
                     .condition('statusId', 'in', ['CLPT_ACCEPTED', 'CLPT_PENDING'])
                     .condition(cf.makeConditionDate('fromDate', 'thruDate', null)).orderBy('fromDate').list())
             const partyIds = Array.from(new Set(rows.map((row) => row.partyId)))
@@ -465,13 +465,13 @@ along with this software (see the LICENSE.md file). If not, see
                 // a current declined (or other) row: asked again
                 row.set('statusId', statusId)
                 row.set('revision', Number(row.revision || 0) + 1)
-                row.update()
+                ec.resource.script('component://mr-mantle/service/mantle/marketing/MarketingPartyPeriods.js').save(row)
                 fromDate = row.fromDate
                 return
             }
             fromDate = ec.user.nowTimestamp
             ec.service.sync().name('create#mantle.marketing.contact.ContactListParty').parameters({contactListId: contactListId,
-                partyId: partyId, fromDate: fromDate, statusId: statusId, revision: 1}).call()
+                partyId: partyId, fromDate: fromDate, statusId: statusId, revision: 1}).disableAuthz().call()
         ]]></script></actions>
     </service>
     <service verb="leave" noun="ContactList">
@@ -506,7 +506,7 @@ along with this software (see the LICENSE.md file). If not, see
             endedCount = 0
             const list = ec.entity.find('mantle.marketing.contact.ContactList').disableAuthz().condition('contactListId', contactListId).forNoKeyUpdate(true).one()
             if (list == null) { ec.message.addError(`Contact list ${contactListId} not found`); return }
-            const current = Array.from(ec.entity.find('mantle.marketing.contact.ContactListParty').condition('contactListId', contactListId)
+            const current = Array.from(ec.entity.find('mantle.marketing.contact.ContactListParty').disableAuthz().condition('contactListId', contactListId)
                     .condition(cf.makeConditionDate('fromDate', 'thruDate', null)).list())
             const mine = current.filter((row) => row.partyId === partyId)
             if (mine.length > 1 || (contactListPartyId && mine[0]?.contactListPartyId !== contactListPartyId)) {
@@ -525,7 +525,7 @@ along with this software (see the LICENSE.md file). If not, see
             for (const row of mine) {
                 row.set('thruDate', ec.user.nowTimestamp)
                 row.set('revision', Number(row.revision || 0) + 1)
-                row.update()
+                ec.resource.script('component://mr-mantle/service/mantle/marketing/MarketingPartyPeriods.js').save(row)
                 endedCount++
             }
         ]]></script></actions>
@@ -575,13 +575,13 @@ along with this software (see the LICENSE.md file). If not, see
                 if (!wasMember || access.isOwner || !access.isMailbox) row.set('roleTypeId', roleTypeId || null)
                 if (deliveryEnumId) row.set('deliveryEnumId', deliveryEnumId)
                 row.set('revision', Number(row.revision || 0) + 1)
-                row.update()
+                ec.resource.script('component://mr-mantle/service/mantle/marketing/MarketingPartyPeriods.js').save(row)
                 fromDate = row.fromDate
                 return
             }
             fromDate = ec.user.nowTimestamp
             ec.service.sync().name('create#mantle.marketing.contact.ContactListParty').parameters({contactListId: contactListId,
-                partyId: partyId, fromDate: fromDate, statusId: statusId, revision: 1, roleTypeId: roleTypeId || null, deliveryEnumId: deliveryEnumId || null}).call()
+                partyId: partyId, fromDate: fromDate, statusId: statusId, revision: 1, roleTypeId: roleTypeId || null, deliveryEnumId: deliveryEnumId || null}).disableAuthz().call()
         ]]></script></actions>
     </service>
     <service verb="remove" noun="ContactListParty">
@@ -627,7 +627,7 @@ along with this software (see the LICENSE.md file). If not, see
             if (row == null || row.statusId !== 'CLPT_PENDING') { ec.message.addError(`Party ${partyId} has no pending request for ${listName}`); return }
             row.set('statusId', 'CLPT_REJECTED')
             row.set('revision', Number(row.revision || 0) + 1)
-            row.update()
+            ec.resource.script('component://mr-mantle/service/mantle/marketing/MarketingPartyPeriods.js').save(row)
         ]]></script></actions>
     </service>
     <service verb="set" noun="ContactListPartyDelivery">
@@ -660,7 +660,7 @@ along with this software (see the LICENSE.md file). If not, see
                 ec.message.addError(`Party ${partyId} is not a member of ${access.contactList?.contactListName || contactListId}`); return }
             row.set('deliveryEnumId', deliveryEnumId || null)
             row.set('revision', Number(row.revision || 0) + 1)
-            row.update()
+            ec.resource.script('component://mr-mantle/service/mantle/marketing/MarketingPartyPeriods.js').save(row)
             effectiveDeliveryEnumId = deliveryEnumId || access.contactList.defaultDeliveryEnumId || 'CldInbox'
         ]]></script></actions>
     </service>
@@ -878,8 +878,12 @@ along with this software (see the LICENSE.md file). If not, see
             emailMessageId = out?.emailMessageId || null
             messageId = out?.messageId || null
             if (messageId) {
-                const tokenRow = ec.entity.find('mantle.marketing.contact.ContactListToken').condition('contactListTokenId', link.contactListTokenId).one()
-                if (tokenRow != null) { tokenRow.set('messageId', messageId); tokenRow.update() }
+                const tokenRow = ec.entity.find('mantle.marketing.contact.ContactListToken').disableAuthz()
+                        .condition('contactListTokenId', link.contactListTokenId).one()
+                if (tokenRow != null) {
+                    tokenRow.set('messageId', messageId)
+                    ec.resource.script('component://mr-mantle/service/mantle/marketing/MarketingPartyPeriods.js').save(tokenRow)
+                }
             }
         ]]></script></actions>
     </service>

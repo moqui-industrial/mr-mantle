@@ -16,7 +16,7 @@ const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/Enti
 const salesAccess = ec.resource.script("component://mr-mantle/service/mantle/sales/SalesAccess.js")
 const settings = ec.resource.script("component://mr-mantle/service/mantle/sales/SalesSettings.js")
 const opportunities = ec.resource.script("component://mr-mantle/service/mantle/sales/SalesOpportunities.js")
-const {checkedFind, find, one, rows, denied, call, ms} = lib
+const {checkedFind, find, one, rows, denied, call, uncheckedCall, ms} = lib
 
 const OPPORTUNITY = "mantle.sales.opportunity.SalesOpportunity"
 const OPPORTUNITY_PARTY = "mantle.sales.opportunity.SalesOpportunityParty"
@@ -408,9 +408,10 @@ function transferAssignment(p) {
         if (deal.statusId && deal.statusId !== openStatus) denied("RECORD_CLOSED", (deal.opportunityName || id) + " is closed")
         const toPartyId = newOwner(text(p.toUserId), deal.organizationPartyId)
         if (toPartyId === fromPartyId) return {transferred: false}
+        // the deal and its new owner were checked above: who gives it away may no longer see it after the first write
         for (const row of ownerRows)
-            call("update#" + OPPORTUNITY_PARTY, {salesOpportunityPartyId: row.salesOpportunityPartyId, thruDate: now})
-        call("create#" + OPPORTUNITY_PARTY, {salesOpportunityId: id, partyId: toPartyId, roleTypeId: roles.owner, fromDate: now})
+            uncheckedCall("update#" + OPPORTUNITY_PARTY, {salesOpportunityPartyId: row.salesOpportunityPartyId, thruDate: now})
+        uncheckedCall("create#" + OPPORTUNITY_PARTY, {salesOpportunityId: id, partyId: toPartyId, roleTypeId: roles.owner, fromDate: now})
         ec.logger.info(
             "Sales deal " +
                 id +

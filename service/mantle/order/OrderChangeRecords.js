@@ -1,8 +1,9 @@
 // The records of a proposed order change (mantle.order.OrderChangeServices): its Request with what only a proposal has
 // (OrderChangeRequest), and its lines, RequestItems with their action and proposed price (OrderChangeRequestItem). They are read
 // together in the views RequestAndOrderChange and RequestItemAndOrderChange; a write names the fields of both and is parted here
-// between the entities. The caller checks access.
-const {find, one, rows, call} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+// between the entities. The caller checks access to the order and the request: the change's own part, found as its order is, is
+// written past the filters, for a customer proposing a change and for one who works the request.
+const {find, one, rows, call, uncheckedCall} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const REQUEST = "mantle.request.Request",
     ITEM = "mantle.request.RequestItem",
     CHANGE = "mantle.order.OrderChangeRequest",
@@ -41,19 +42,19 @@ function parted(data, names) {
 function create(data) {
     const [own, request] = parted(data, changeFields)
     const requestId = call("create#" + REQUEST, request).requestId
-    call("create#" + CHANGE, Object.assign({requestId}, own))
+    uncheckedCall("create#" + CHANGE, Object.assign({requestId}, own))
     return requestId
 }
 function update(data) {
     const [own, request] = parted(data, changeFields),
         requestId = data.requestId
     if (Object.keys(request).length > 1) call("update#" + REQUEST, request)
-    if (Object.keys(own).length) call("update#" + CHANGE, Object.assign({requestId}, own))
+    if (Object.keys(own).length) uncheckedCall("update#" + CHANGE, Object.assign({requestId}, own))
 }
 function createItem(data) {
     const [own, item] = parted(data, itemFields)
     const {requestId, requestItemSeqId} = data
     call("create#" + ITEM, item)
-    call("create#" + CHANGE_ITEM, Object.assign({requestId, requestItemSeqId}, own))
+    uncheckedCall("create#" + CHANGE_ITEM, Object.assign({requestId, requestItemSeqId}, own))
 }
 ;({CHANGE, CHANGE_ITEM, VIEW, ITEM_VIEW, read, itemsOf, create, update, createItem})

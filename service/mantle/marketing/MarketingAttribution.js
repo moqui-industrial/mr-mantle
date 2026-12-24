@@ -244,7 +244,8 @@ function recordOrderAttribution(p) {
 function nativeOrderRow(order, chosen) {
     const trackingCodeTypeEnumId = chosen.link.trackingCodeTypeEnumId || "INTERNAL"
     if (one(CODE_ORDER, {orderId: order.orderId, trackingCodeTypeEnumId})) return
-    call("create#" + CODE_ORDER, {
+    // the seller's too, as the outcome link above
+    uncheckedCall("create#" + CODE_ORDER, {
         orderId: order.orderId,
         trackingCodeTypeEnumId,
         trackingCodeId: chosen.link.trackingCodeId,
