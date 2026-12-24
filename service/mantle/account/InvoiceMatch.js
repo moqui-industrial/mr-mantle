@@ -1121,7 +1121,7 @@ function reevaluate(p) {
     for (const row of kept)
         for (const code of [row.exceptionEnumId, ...String(row.exceptionCodes || "").split(",")].filter(Boolean))
             recorded.add(row.invoiceItemSeqId + "|" + code)
-    const same = (a, b) => a != null && b != null && dec(a).compare(dec(b)) == 0
+    const same = (a, b) => a != null && b != null && dec(a).compare(dec(b)) === 0
     // An exception the lines recorded holds again when it got worse than their snapshot: a price variance whose bill or
     // order price changed or whose size grew, or a line quantity variance whose bill line grew. The snapshot is updated.
     const fresh = []
