@@ -237,7 +237,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <select-field field-name="orderId,orderPartSeqId"/>
             </entity-find>
             <if condition="(sisOrderItemList?.length > 0)">
-                <entity-find-one entity-name="mantle.order.OrderPart" value-field="firstOrderPart">
+                <!-- its carrier and method, whatever organization's the order is -->
+                <entity-find-one entity-name="mantle.order.OrderPart" value-field="firstOrderPart" disable-authz="true">
                     <field-map field-name="orderId" from="sisOrderItemList[0].orderId"/>
                     <field-map field-name="orderPartSeqId" from="sisOrderItemList[0].orderPartSeqId"/>
                 </entity-find-one>
@@ -819,16 +820,20 @@ along with this software (see the LICENSE.md file). If not, see
                 if (shipmentItemSource.invoiceId &amp;&amp; !invoiceIdSet.includes(shipmentItemSource.invoiceId)) invoiceIdSet.push(shipmentItemSource.invoiceId)
                 </script>
                 <if condition="shipmentItemSource.orderId &amp;&amp; shipmentItemSource.orderItemSeqId">
-                    <entity-find-one entity-name="mantle.order.OrderItem" value-field="orderItem">
+                    <!-- what is packed is the shipment's, whatever organization's the order is; of the part, no amounts -->
+                    <entity-find-one entity-name="mantle.order.OrderItem" value-field="orderItem" disable-authz="true">
                         <field-map field-name="orderId" from="shipmentItemSource.orderId"/>
                         <field-map field-name="orderItemSeqId" from="shipmentItemSource.orderItemSeqId"/>
                     </entity-find-one>
                     <if condition="!orderItem"><continue/></if>
                     <set field="combinedPartId" from="orderItem.orderId + '::' + orderItem.orderPartSeqId"/>
                     <if condition="orderPartsById[combinedPartId] == null">
-                        <entity-find-one entity-name="mantle.order.OrderHeaderAndPart" value-field="orderHeaderAndPart">
+                        <entity-find-one entity-name="mantle.order.OrderHeaderAndPart" value-field="orderHeaderAndPart" disable-authz="true">
                             <field-map field-name="orderId" from="orderItem.orderId"/>
                             <field-map field-name="orderPartSeqId" from="orderItem.orderPartSeqId"/>
+                            <select-field field-name="orderId,orderPartSeqId,displayId,orderName,partName,otherPartyOrderId,productStoreId"/>
+                            <select-field field-name="placedDate,vendorPartyId,customerPartyId,facilityId,carrierPartyId"/>
+                            <select-field field-name="shipmentMethodEnumId,shipAfterDate,shipBeforeDate,shippingInstructions,giftMessage"/>
                         </entity-find-one>
                         <script>if (orderHeaderAndPart) orderPartsById[combinedPartId] = orderHeaderAndPart</script>
                     </if>
@@ -847,9 +852,9 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="billingContactBySource" from="{}"/>
             <iterate list="orderPartList" entry="part">
                 <service-call name="mantle.order.OrderInfoServices.get#OrderPartBillingAddress" out-map="billAddrOut" out-map-add-to-existing="false"
-                        in-map="{orderId:part.orderId, orderPartSeqId:part.orderPartSeqId, useCustomerBillTo:true}"/>
+                        disable-authz="true" in-map="{orderId:part.orderId, orderPartSeqId:part.orderPartSeqId, useCustomerBillTo:true}"/>
                 <if condition="billAddrOut.postalContactMechIdList?.length">
-                    <entity-find entity-name="mantle.order.OrderPartParty" list="billToParties">
+                    <entity-find entity-name="mantle.order.OrderPartParty" list="billToParties" disable-authz="true">
                         <econdition field-name="orderId" from="part.orderId"/>
                         <econdition field-name="orderPartSeqId" from="part.orderPartSeqId"/>
                         <econdition field-name="roleTypeId" value="CustomerBillTo"/>
@@ -1065,7 +1070,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <order-map-list list="productOtherLocationInfoList"><order-by field-name="${locationOrderBy}"/></order-map-list>
 
                 <set field="productIssuedLocationInfoMap" from="{}"/>
-                <entity-find entity-name="mantle.product.issuance.AssetIssuance" list="assetIssuanceList">
+                <entity-find entity-name="mantle.product.issuance.AssetIssuance" list="assetIssuanceList" disable-authz="true">
                     <econdition field-name="shipmentId"/><econdition field-name="productId" from="shipmentProduct.productId"/></entity-find>
                 <iterate list="assetIssuanceList" entry="assetIssuance">
                     <set field="issAsset" from="assetIssuance.asset"/>
@@ -1164,7 +1169,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <econdition field-name="enumGroupEnumId" value="EngItemsProduct"/></entity-find>
                 <set field="productItemTypes" from="productItemTypeEgms.map((egm) => egm.enumId)"/>
                 <!-- get total quantity ordered by product across all orders in shipment -->
-                <entity-find entity-name="mantle.order.OrderItemSummary" list="orderItemSummaryList">
+                <entity-find entity-name="mantle.order.OrderItemSummary" list="orderItemSummaryList" disable-authz="true">
                     <econdition field-name="orderId" operator="in" from="orderIdSet"/>
                     <econdition field-name="productId" operator="is-not-null"/>
                     <econdition field-name="itemTypeEnumId" operator="in" from="productItemTypes"/>
@@ -1173,7 +1178,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <iterate list="orderItemSummaryList" entry="oiSummary">
                     <script>orderedQuantityByProductId[oiSummary.productId] = oiSummary.quantity</script></iterate>
 
-                <entity-find entity-name="mantle.order.OrderItem" list="orderItemProductIdList">
+                <entity-find entity-name="mantle.order.OrderItem" list="orderItemProductIdList" disable-authz="true">
                     <econdition field-name="orderId" operator="in" from="orderIdSet"/>
                     <econdition field-name="productId" operator="is-not-null"/>
                     <econdition field-name="otherPartyProductId" operator="is-not-null"/>
@@ -1229,7 +1234,7 @@ along with this software (see the LICENSE.md file). If not, see
                 </entity-find>
                 <set field="orderIdSet" from="Array.from(new Set(shipmentItemSourceList.map((sis) => sis.orderId).filter((orderId) => orderId)))"/>
                 <if condition="orderIdSet.length">
-                    <entity-find entity-name="mantle.order.OrderHeader" list="orderHeaderList" distinct="true">
+                    <entity-find entity-name="mantle.order.OrderHeader" list="orderHeaderList" distinct="true" disable-authz="true">
                         <econdition field-name="orderId" operator="in" from="orderIdSet"/>
                         <econdition field-name="productStoreId" operator="is-not-null"/>
                         <select-field field-name="productStoreId"/>

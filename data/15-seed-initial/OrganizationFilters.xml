@@ -227,10 +227,11 @@
             filterMap="({organizationPartyId:(filterOrgIds || [])})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_3R" entityName="mantle.order.return.ReturnHeader"
             filterMap="({_join:'or', _list:[{organizationPartyId:(filterOrgIds || [])}, {intercompany:'Y', vendorPartyId:(filterOrgIds || [])}, {intercompany:'Y', customerPartyId:(filterOrgIds || [])}]})"/>
-    <!-- a shipment is its parties', and the facility's it is sent to: a warehouse receives for a sister organization -->
+    <!-- a shipment is its parties', and the facility's it leaves or is sent to: a warehouse ships and receives for a sister organization -->
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_4" entityName="mantle.shipment.Shipment"
             filterMap="({_join:'or', _list:[{fromPartyId:(filterOrgIds || [])}, {toPartyId:(filterOrgIds || [])},
-                {_exists:'mantle.shipment.ShipmentRouteSegment', _on:{shipmentId:'shipmentId'}, _where:{destinationFacilityId:(filterFacilityIds || [])}}]})"/>
+                {_exists:'mantle.shipment.ShipmentRouteSegment', _on:{shipmentId:'shipmentId'},
+                    _where:{_join:'or', _list:[{originFacilityId:(filterFacilityIds || [])}, {destinationFacilityId:(filterFacilityIds || [])}]}}]})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_5" entityName="mantle.account.financial.FinancialAccount" filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
     <!-- Accounting. The template chart and defaults are shared, balances and activity are scoped to their organization. -->
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_CustomerCreditPolicy" entityName="mantle.account.billing.CustomerCreditPolicy"
@@ -718,7 +719,8 @@
             filterMap="({_join:'or', _list:[{organizationPartyId:activeOrgId}, {intercompany:'Y', vendorPartyId:activeOrgId}, {intercompany:'Y', customerPartyId:activeOrgId}]})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_4" entityName="mantle.shipment.Shipment"
             filterMap="({_join:'or', _list:[{fromPartyId:activeOrgId}, {toPartyId:activeOrgId},
-                {_exists:'mantle.shipment.ShipmentRouteSegment', _on:{shipmentId:'shipmentId'}, _where:{destinationFacilityId:(activeFacilityIds || [])}}]})"/>
+                {_exists:'mantle.shipment.ShipmentRouteSegment', _on:{shipmentId:'shipmentId'},
+                    _where:{_join:'or', _list:[{originFacilityId:(activeFacilityIds || [])}, {destinationFacilityId:(activeFacilityIds || [])}]}}]})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_5" entityName="mantle.account.financial.FinancialAccount" filterMap="({organizationPartyId: activeOrgId})"/>
     <!-- Accounting. The template chart and defaults are shared, balances and activity are scoped to their organization. -->
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_CustomerCreditPolicy" entityName="mantle.account.billing.CustomerCreditPolicy"

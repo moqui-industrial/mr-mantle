@@ -1,0 +1,266 @@
+// A warehouse that works for a sister company, under a grant of the warehouse's organization alone (MANTLE_USER_ORG): what it
+// receives of the sister's purchase is the sister's, at the order's cost and in its books; the sister's shipment that leaves the
+// warehouse is found, packed and shipped, its order completed and billed; our shipment to the sister's warehouse shows that
+// warehouse's address; a cancelled line leaves a shipment in the sister's name.
+// Standalone: spec-local organizations, users, facilities and products. Run: ./moq test mr-mantle --spec SisterWarehouse
+const org = "SWH_ORG",
+    sister = "SWH_SISTER",
+    supplier = "SWH_SUPPLIER",
+    customer = "SWH_CUSTOMER",
+    ours = "SWH_OURS",
+    theirs = "SWH_THEIRS",
+    productId = "SWH_PART",
+    otherProductId = "SWH_BOLT",
+    since = "2000-01-01T00:00:00Z"
+const SHIPMENTS = "mantle.shipment.ShipmentServices.",
+    TASKS = "mantle.shipment.WarehouseTaskServices.",
+    ORDERS = "mantle.order.OrderServices.",
+    DISPLAY = "mantle.shipment.ShipmentInfoServices.get#ShipmentDisplayInfo"
+const grants = ec.resource.script("component://mr-mantle/test/ServiceGrants.js")
+const rows = (entity, conditions) => Array.from(ec.entity.find(entity).condition(conditions).disableAuthz().list())
+const one = (entity, conditions) => rows(entity, conditions)[0] || null
+const number = value => Number(String(value ?? 0))
+// a service as a user under the grant, in a transaction of its own, so what follows its commit runs too
+const as = (username, name, parameters) =>
+    grants.granted(username, () => {
+        const out = ec.service.sync().name(name).parameters(parameters).requireNewTransaction(true).call() || {}
+        if (!ec.message.hasError()) return out
+        const problem = ec.message.getErrorsString()
+        ec.message.clearErrors()
+        throw new Error(problem)
+    })
+function party(partyId, roleTypeId, ownerPartyId) {
+    call("create#mantle.party.Party", {partyId, partyTypeEnumId: "PtyOrganization", ownerPartyId})
+    call("create#mantle.party.Organization", {partyId, organizationName: partyId})
+    call("create#mantle.party.PartyRole", {partyId, roleTypeId})
+}
+function user(id, permissions, services) {
+    call("create#moqui.security.UserGroup", {userGroupId: id, description: "Sister warehouse " + id})
+    for (const userPermissionId of permissions)
+        call("create#moqui.security.UserGroupPermission", {userGroupId: id, userPermissionId, fromDate: since})
+    call("create#mantle.party.Party", {partyId: id, partyTypeEnumId: "PtyPerson", ownerPartyId: org})
+    call("create#mantle.party.Person", {partyId: id, firstName: id, lastName: "Spec"})
+    call("create#mantle.party.PartyRelationship", {
+        relationshipTypeEnumId: "PrtAgent",
+        fromPartyId: id,
+        toPartyId: org,
+        toRoleTypeId: "OrgInternal",
+        fromDate: since
+    })
+    call("create#moqui.security.UserAccount", {
+        userId: id,
+        username: id,
+        partyId: id,
+        currentPassword: "16ac58bbfa332c1c55bd98b53e60720bfa90d394",
+        passwordHashType: "SHA"
+    })
+    call("create#moqui.security.UserGroupMember", {userId: id, userGroupId: id, fromDate: since})
+    grants.services(id, services)
+}
+function fixture() {
+    login("john.doe")
+    ec.artifactExecution.disableAuthz()
+}
+// an approved order of one line at 5 a piece, and of two of another product when given
+function approvedOrder(vendorPartyId, customerPartyId, facilityId, quantity, alsoProductId) {
+    const {orderId, orderPartSeqId} = call(ORDERS + "create#Order", {
+        vendorPartyId,
+        customerPartyId,
+        facilityId,
+        currencyUomId: "USD"
+    })
+    const add = (id, itemQuantity) =>
+        call(ORDERS + "add#OrderProductQuantity", {
+            orderId,
+            orderPartSeqId,
+            productId: id,
+            quantity: itemQuantity,
+            unitAmount: 5,
+            itemTypeEnumId: customerPartyId === customer ? "ItemProduct" : "ItemInventory"
+        })
+    const {orderItemSeqId} = add(productId, quantity)
+    if (alsoProductId) add(alsoProductId, 2)
+    call(ORDERS + "place#Order", {orderId})
+    call(ORDERS + "approve#Order", {orderId})
+    return {orderId, orderPartSeqId, orderItemSeqId}
+}
+const stock = (ownerPartyId, facilityId, quantity) =>
+    call("mantle.product.AssetServices.receive#Asset", {
+        productId,
+        quantity,
+        facilityId,
+        ownerPartyId,
+        assetTypeEnumId: "AstTpInventory",
+        statusId: "AstAvailable",
+        acquireCost: 3
+    }).assetId
+
+spec({
+    setupSpec() {
+        fixture()
+        for (const partyId of [org, sister]) {
+            party(partyId, "OrgInternal", partyId)
+            call("mantle.ledger.LedgerServices.init#PartyAccountingConfiguration", {
+                organizationPartyId: partyId,
+                sourcePartyId: "DefaultSettings",
+                baseCurrencyUomId: "USD"
+            })
+        }
+        party(supplier, "Supplier", sister)
+        party(customer, "Customer", sister)
+        user("SWH_WORKER", ["STOCK_RECEIVE", "SHIPMENT_PACK", "SHIPMENT_SHIP", "SHIPMENT_VIEW"], [
+            TASKS + "receive#ShipmentStock",
+            SHIPMENTS + "pack#ShipmentProduct",
+            SHIPMENTS + "pack#Shipment",
+            SHIPMENTS + "ship#Shipment",
+            DISPLAY
+        ])
+        user("SWH_SELLER", ["SALES_ORDER_EDIT", "ORDER_APPROVE"], [ORDERS + "cancel#OrderItem"])
+        for (const [facilityId, ownerPartyId] of [
+            [ours, org],
+            [theirs, sister]
+        ])
+            call("create#mantle.facility.Facility", {
+                facilityId,
+                facilityName: "Warehouse " + facilityId,
+                facilityTypeEnumId: "FcTpWarehouse",
+                ownerPartyId,
+                assetAllowOtherOwner: "Y"
+            })
+        call("create#mantle.party.contact.ContactMech", {contactMechId: "SWH_ADDRESS", contactMechTypeEnumId: "CmtPostalAddress"})
+        call("create#mantle.party.contact.PostalAddress", {
+            contactMechId: "SWH_ADDRESS",
+            address1: "7 Sister Road",
+            city: "Orem",
+            stateProvinceGeoId: "USA_UT",
+            countryGeoId: "USA",
+            postalCode: "84058"
+        })
+        call("create#mantle.facility.FacilityContactMech", {
+            facilityId: theirs,
+            contactMechId: "SWH_ADDRESS",
+            contactMechPurposeId: "PostalShippingDest",
+            fromDate: since
+        })
+        for (const id of [productId, otherProductId])
+            call("create#mantle.product.Product", {
+                productId: id,
+                productName: "Sister Warehouse " + id,
+                productTypeEnumId: "PtAsset",
+                assetTypeEnumId: "AstTpInventory",
+                amountUomId: "OTH_ea"
+            })
+    },
+    setup() {
+        fixture()
+    },
+    cleanup() {
+        ec.message.clearErrors()
+        login("john.doe")
+        ec.artifactExecution.enableAuthz()
+    }
+})
+
+feature("our warehouse receives a sister company's purchase: the sister's stock, at the order's cost, in its books", {
+    when() {
+        const {orderId, orderPartSeqId} = approvedOrder(supplier, sister, ours, 4)
+        const {shipmentId} = call(SHIPMENTS + "create#OrderPartShipment", {orderId, orderPartSeqId, destinationFacilityId: ours})
+        const {result} = as("SWH_WORKER", TASKS + "receive#ShipmentStock", {
+            operationKey: "swh-receive-1",
+            shipmentId,
+            productId,
+            quantityAccepted: 4
+        })
+        const [receipt, ...more] = rows("mantle.product.receipt.AssetReceipt", {shipmentId})
+        return {
+            result,
+            receipt,
+            more,
+            asset: one("mantle.product.asset.Asset", {assetId: receipt?.assetId}),
+            details: rows("mantle.product.asset.AssetDetail", {assetReceiptId: receipt?.assetReceiptId})
+        }
+    },
+    then({result, receipt, more, asset, details}) {
+        result != null && more.length == 0
+        receipt.organizationPartyId == sister && receipt.receivedByUserId == "SWH_WORKER"
+        number(receipt.quantityAccepted) == 4
+        asset.ownerPartyId == sister && asset.facilityId == ours
+        number(asset.acquireCost) == 5 && number(asset.quantityOnHandTotal) == 4
+        details.length == 1 && number(details[0].unitCost) == 5
+    }
+})
+
+feature("our warehouse packs and ships what a sister company sold, and the sister's order is completed and billed", {
+    when() {
+        const assetId = stock(sister, ours, 5)
+        const {orderId, orderPartSeqId} = approvedOrder(sister, customer, ours, 2)
+        const {shipmentId} = call(SHIPMENTS + "create#OrderPartShipment", {
+            orderId,
+            orderPartSeqId,
+            originFacilityId: ours,
+            createPackage: true
+        })
+        as("SWH_WORKER", SHIPMENTS + "pack#ShipmentProduct", {shipmentId, productId, quantity: 2})
+        as("SWH_WORKER", SHIPMENTS + "pack#Shipment", {shipmentId})
+        as("SWH_WORKER", SHIPMENTS + "ship#Shipment", {shipmentId})
+        const [source] = rows("mantle.shipment.ShipmentItemSource", {shipmentId})
+        return {
+            shipment: one("mantle.shipment.Shipment", {shipmentId}),
+            part: one("mantle.order.OrderPart", {orderId, orderPartSeqId}),
+            issued: rows("mantle.product.issuance.AssetIssuance", {shipmentId}),
+            assetId,
+            invoice: one("mantle.account.invoice.Invoice", {invoiceId: source?.invoiceId || "none"})
+        }
+    },
+    then({shipment, part, issued, assetId, invoice}) {
+        shipment.statusId == "ShipShipped"
+        part.statusId == "OrderCompleted"
+        issued.length == 1 && issued[0].organizationPartyId == sister && number(issued[0].quantity) == 2
+        invoice.fromPartyId == sister && number(invoice.invoiceTotal) == 10
+    }
+})
+
+feature("our shipment to a sister company's warehouse shows that warehouse's address", {
+    when() {
+        const {shipmentId} = call(SHIPMENTS + "create#Shipment", {
+            shipmentTypeEnumId: "ShpTpTransfer",
+            statusId: "ShipInput",
+            fromPartyId: org,
+            toPartyId: sister,
+            originFacilityId: ours,
+            destinationFacilityId: theirs
+        })
+        return as("SWH_WORKER", DISPLAY, {shipmentId}).toContactInfo
+    },
+    then(toContactInfo) {
+        toContactInfo.postalAddress.address1 == "7 Sister Road"
+    }
+})
+
+feature("the cancelled lines of our order leave a shipment in a sister company's name", {
+    when() {
+        const {orderId, orderPartSeqId, orderItemSeqId} = approvedOrder(org, customer, ours, 3, otherProductId)
+        const {shipmentId} = call(SHIPMENTS + "create#OrderPartShipment", {orderId, orderPartSeqId, originFacilityId: ours})
+        const now = () => ({
+            status: one("mantle.shipment.Shipment", {shipmentId}).statusId,
+            quantities: [productId, otherProductId].map(id =>
+                number(one("mantle.shipment.ShipmentItem", {shipmentId, productId: id}).quantity)
+            )
+        })
+        const before = now()
+        ec.entity.find("mantle.shipment.Shipment").condition({shipmentId}).updateAll({fromPartyId: sister})
+        ec.entity.find("mantle.shipment.ShipmentRouteSegment").condition({shipmentId}).updateAll({originFacilityId: theirs})
+        const cancel = seqId => as("SWH_SELLER", ORDERS + "cancel#OrderItem", {orderId, orderItemSeqId: seqId})
+        cancel(orderItemSeqId)
+        const after = now()
+        const [other] = rows("mantle.order.OrderItem", {orderId, productId: otherProductId})
+        cancel(other.orderItemSeqId)
+        return {before, after, end: now()}
+    },
+    then({before, after, end}) {
+        before.quantities == [3, 2]
+        after.quantities == [0, 2] && after.status == before.status
+        // with nothing left on it the shipment is cancelled
+        end.quantities == [0, 0] && end.status == "ShipCancelled"
+    }
+})

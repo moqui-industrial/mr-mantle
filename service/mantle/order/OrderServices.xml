@@ -2723,24 +2723,26 @@ General Order Placement and eCommerce Usage
                 <set field="shipQuantityRemaining" from="shipQuantityRemaining.subtract(shipQuantityToReduce)"/>
             </iterate>
 
+            <!-- the order is checked: its lines leave a shipment in another organization's name too -->
             <iterate list="shipmentItemQuantityReducedMap" entry="shipmentItemQuantityReduced" key="shipmentId">
-                <entity-find-one entity-name="mantle.shipment.ShipmentItem" value-field="shipmentItem">
+                <entity-find-one entity-name="mantle.shipment.ShipmentItem" value-field="shipmentItem" disable-authz="true">
                     <field-map field-name="shipmentId"/><field-map field-name="productId" from="orderItem.productId"/></entity-find-one>
                 <if condition="shipmentItem != null">
                     <set field="newSiQuantity" from="toDecimal(shipmentItem.quantity ?? 0).compare(shipmentItemQuantityReduced) &gt; 0 ?
                                 toDecimal(shipmentItem.quantity).subtract(shipmentItemQuantityReduced) : toDecimal(0)"/>
-                    <service-call name="update#mantle.shipment.ShipmentItem"
+                    <service-call name="update#mantle.shipment.ShipmentItem" disable-authz="true"
                             in-map="{shipmentId:shipmentId, productId:orderItem.productId, quantity:newSiQuantity}"/>
 
                     <if condition="newSiQuantity.isZero()">
                         <!-- if no ShipmentItems have quantity greater than 0.0 cancel Shipment -->
-                        <entity-find-count entity-name="mantle.shipment.ShipmentItem" count-field="nonZeroShipItemCount">
+                        <entity-find-count entity-name="mantle.shipment.ShipmentItem" count-field="nonZeroShipItemCount" disable-authz="true">
                             <econdition field-name="shipmentId"/>
                             <econdition field-name="quantity" operator="greater" from="0"/>
                         </entity-find-count>
                         <if condition="nonZeroShipItemCount == 0">
                             <!-- cancel#Shipment won't do what it normally does reducing quantities, but just in case other cleanups needed -->
-                            <service-call name="mantle.shipment.ShipmentServices.cancel#Shipment" in-map="{shipmentId:shipmentId}"/>
+                            <script>ec.resource.script('component://mr-mantle/service/mantle/party/OtherCompany.js')
+                                .callForShipment(shipmentId, 'mantle.shipment.ShipmentServices.cancel#Shipment', {shipmentId:shipmentId})</script>
                         </if>
                     </if>
                 </if>
@@ -3023,24 +3025,26 @@ General Order Placement and eCommerce Usage
                 <set field="shipQuantityRemaining" from="shipQuantityRemaining.subtract(shipQuantityToReduce)"/>
             </iterate>
 
+            <!-- the order is checked: its lines leave a shipment in another organization's name too -->
             <iterate list="shipmentItemQuantityReducedMap" entry="shipmentItemQuantityReduced" key="shipmentId">
-                <entity-find-one entity-name="mantle.shipment.ShipmentItem" value-field="shipmentItem">
+                <entity-find-one entity-name="mantle.shipment.ShipmentItem" value-field="shipmentItem" disable-authz="true">
                     <field-map field-name="shipmentId"/><field-map field-name="productId" from="orderItem.productId"/></entity-find-one>
                 <if condition="shipmentItem != null">
                     <set field="newSiQuantity" from="toDecimal(shipmentItem.quantity ?? 0).compare(shipmentItemQuantityReduced) &gt; 0 ?
                                 toDecimal(shipmentItem.quantity).subtract(shipmentItemQuantityReduced) : toDecimal(0)"/>
-                    <service-call name="update#mantle.shipment.ShipmentItem"
+                    <service-call name="update#mantle.shipment.ShipmentItem" disable-authz="true"
                             in-map="{shipmentId:shipmentId, productId:orderItem.productId, quantity:newSiQuantity}"/>
 
                     <if condition="newSiQuantity.isZero()">
                         <!-- if no ShipmentItems have quantity greater than 0.0 cancel Shipment -->
-                        <entity-find-count entity-name="mantle.shipment.ShipmentItem" count-field="nonZeroShipItemCount">
+                        <entity-find-count entity-name="mantle.shipment.ShipmentItem" count-field="nonZeroShipItemCount" disable-authz="true">
                             <econdition field-name="shipmentId"/>
                             <econdition field-name="quantity" operator="greater" from="0"/>
                         </entity-find-count>
                         <if condition="nonZeroShipItemCount == 0">
                             <!-- cancel#Shipment won't do what it normally does reducing quantities, but just in case other cleanups needed -->
-                            <service-call name="mantle.shipment.ShipmentServices.cancel#Shipment" in-map="{shipmentId:shipmentId}"/>
+                            <script>ec.resource.script('component://mr-mantle/service/mantle/party/OtherCompany.js')
+                                .callForShipment(shipmentId, 'mantle.shipment.ShipmentServices.cancel#Shipment', {shipmentId:shipmentId})</script>
                         </if>
                     </if>
                 </if>
