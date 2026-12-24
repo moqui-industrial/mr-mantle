@@ -1235,7 +1235,9 @@ feature(
             }
             const told = [
                 cards.availability({...values, siteUrl: "http://boss.example.test"}),
-                cards.availability({...values, siteUrl, currencyUomId: "EUR"})
+                cards.availability({...values, siteUrl, currencyUomId: "EUR"}),
+                // its script would run at our own address
+                withConf("instance@purpose", "production", () => cards.availability({...values, siteUrl}))
             ]
             const open = () => cards.open({...values, siteUrl}).paymentCardEntryId
             const S = "mantle.account.CardEntryServices."
@@ -1330,7 +1332,8 @@ feature(
             }
         },
         then(r) {
-            r.told.map(row => row.code).join() == "NOT_HTTPS,OTHER_CURRENCY"
+            r.told.map(row => row.code).join() == "NOT_HTTPS,OTHER_CURRENCY,NOT_SET_UP"
+            r.told[2].adminText.includes("not shown on a production instance yet")
             r.asked == 0
             r.page.kind == "fields" && r.page.fieldsName == "paytrace"
             r.page.fieldValues.clientKey == "spec-client-key-3"

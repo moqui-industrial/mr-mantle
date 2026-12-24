@@ -205,6 +205,10 @@ feature("a gateway is a registered provider type with that type's services, and 
             out.cardEntry = [entryService(), field(ids.trace).value]
             store("paymentGateway", ids.trace, {cardEntry: "spec.Evil#Service"})
             out.cardEntry.push(entryService())
+            out.cardEntryLive = withConf("instance@purpose", "production", () =>
+                store("paymentGateway", ids.trace, {cardEntry: "Y"})
+            )
+            out.cardEntry.push(entryService())
             store("paymentGateway", ids.trace, {cardEntry: "Y"})
             out.cardEntry.push(entryService(), field(ids.trace).value)
             store("paymentGateway", ids.trace, {cardEntry: "N"})
@@ -291,7 +295,8 @@ feature("a gateway is a registered provider type with that type's services, and 
         out.currency.error.includes("not a currency")
         out.options.applied === true
         out.traceOptions.merchantId === "123456" && out.traceOptions.currencyUomId === "USD"
-        out.cardEntry.join() === ",N,,mantle.ext.account.gateway.PayTraceServices.prepare#CardEntry,Y,"
+        out.cardEntry.join() === ",N,,,mantle.ext.account.gateway.PayTraceServices.prepare#CardEntry,Y,"
+        out.cardEntryLive.error.includes("cannot be turned on for a production instance yet")
         out.cardEntryOther[0] == null && out.cardEntryOther[1].includes("cannot be set")
         out.shippo.applied === true
         out.shipping.requestLabelsServiceName === "mantle.ext.shipment.ShippoServices.request#ShippingLabels"

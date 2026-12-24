@@ -1363,6 +1363,9 @@ function clientKey(gw) {
 function prepareCard(p) {
     const gw = gateway(p.paymentGatewayConfigId)
     if (gw.problem) return {reasonCode: "NOT_SET_UP", reasonText: gw.problem}
+    // its script would run at BOSS's own address (GatewayConnections.js cardEntry, docs/PayTrace.md)
+    if (String(ec.factory.getConfValue("instance@purpose") || "") === "production")
+        return {reasonCode: "NOT_SET_UP", reasonText: "PayTrace's fields are not shown on a production instance yet"}
     if (!isHttps(p.siteUrl)) return {reasonCode: "NOT_HTTPS", reasonText: "PayTrace's fields are shown on an https address only"}
     const fields = {kind: "fields", minutes: 20, currencyUomId: gw.options.currencyUomId}
     if (p.checkOnly) return fields

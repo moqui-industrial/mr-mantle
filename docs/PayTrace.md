@@ -120,9 +120,15 @@ voided before the payment was authorized makes it Declined.
 window that holds nothing else, on an https address only. `store#EnteredCard` makes the vault customer under the entry's own
 label, `card-entry-` and its id, and reads the masked card from PayTrace. When the answer is lost `find#EnteredCards` looks for
 the label: the export (`POST /v3/customer/export`) says whether there is one, and the account's customer list (`GET
-/v3/customer`, 500 at a time, 20,000 at most) has its id. Nobody has checked this against PayTrace yet, so a gateway is started
-without it, and staff read that it keeps no cards. An administrator turns it on at the connection (Admin > Integrations, "Staff add customers' new cards"), after these checks with a
-sandbox account:
+/v3/customer`, 500 at a time, 20,000 at most) has its id. A gateway is started without it, and staff read that it keeps no cards.
+
+**Do not turn it on for real cards yet.** PayTrace's script runs in a page at BOSS's own address. It could read what the
+browser stores for BOSS, change the copies of BOSS's scripts that the browser keeps, and so act as the user on other pages,
+later too. The page's content policy does not prevent that. The switch at the connection (Admin > Integrations, "Staff add
+customers' new cards") is off as shipped, and an instance whose `instance@purpose` is `production` refuses it and shows no
+fields. It waits for a page at a host name of its own, or for PayTrace's fields shown to work in a sandboxed frame.
+
+Nobody has checked the fields against PayTrace either. On a test instance, with a sandbox account:
 
 1. The fields appear, and the browser's console names no address that the window's content policy refused.
 2. A card is saved: the order's payment has it chosen, with its last four digits and expiry, and PayTrace has the customer with

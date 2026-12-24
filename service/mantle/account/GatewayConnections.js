@@ -304,10 +304,18 @@ const paymentDefinition = {
                     {value: "Y", label: ec.l10n.localize("On")}
                 ],
                 // the one service it stands for, never a name that was entered
-                validate: value => (text(value) === "Y" ? ext + "PayTraceServices.prepare#CardEntry" : ""),
+                validate: value => {
+                    if (text(value) !== "Y") return ""
+                    if (production())
+                        throw new Error(
+                            "New cards by PayTrace cannot be turned on for a production instance yet: its script would run at BOSS's own address"
+                        )
+                    return ext + "PayTraceServices.prepare#CardEntry"
+                },
                 help:
-                    "Not checked against PayTrace's live service yet. Before you turn it on, add a card with a sandbox account: " +
-                    "PayTrace's fields appear, the order's payment shows the card's last four digits, and PayTrace lists the customer once"
+                    "For tests with a sandbox account only; a production instance refuses it. PayTrace's script runs at BOSS's own " +
+                    "address, so it could change what BOSS keeps in the browser and act as the user. Leave it off until PayTrace's " +
+                    "fields have a page at an address of their own. It was not checked against PayTrace's live service either"
             },
             {name: "sendEnhancedData", part: "payTrace", label: "Send level 2/3 data", kind: "flag"},
             {
