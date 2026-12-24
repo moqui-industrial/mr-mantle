@@ -273,7 +273,8 @@ feature("a gateway with no lookup: Accounting records what it did, with a reason
         r.alert.action === "recordOutcome"
         r.recorded.map(out => out.error) == ["", ""]
         r.after == ["PmntAuthorized 20", "PmntPromised 20"]
-        r.twice === "GATEWAY_ACTION_UNAVAILABLE"
+        // what is open now is its capture, which this gateway has no service for either
+        r.twice === "STALE_REVISION"
         r.paymentRefNum === "REF-1"
         r.story === "pan_finance: Seen at the gateway"
         r.again === "authorized"
