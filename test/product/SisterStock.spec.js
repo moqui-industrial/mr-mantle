@@ -384,7 +384,7 @@ feature(
 feature("a line that is short gives back all that was reserved for it", {
     when() {
         const assetId = stock(org, ours, theirPart, 6)
-        const {orderId, orderItemSeqId} = approvedOrder(org, ours, theirPart, 10)
+        const {orderId, orderItemSeqId} = approvedOrder(org, ours, theirPart, 20)
         const before = total(rows(RESERVATION, {orderId}), "quantity")
         as(STOCK + "remove#OrderItemReservations", {orderId, orderItemSeqId})
         return {
@@ -394,7 +394,7 @@ feature("a line that is short gives back all that was reserved for it", {
         }
     },
     then({before, left, free}) {
-        before == 10 && left == 0 && free == 6
+        before == 20 && left == 0 && free == 6
     }
 })
 
