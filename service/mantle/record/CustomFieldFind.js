@@ -13,6 +13,8 @@
 // A find that is distinct is ordered by what it selects, as it is: it calls custom.distinct(query) too.
 const FIELD = "customFields"
 const PREFIX = FIELD + "."
+// customFields.weight:number-decimal, as the entity engine takes it too, is customFields.weight
+const plainName = name => name.replace(/^([-+^]*customFields\.[A-Za-z0-9]+):[A-Za-z-]+/, "$1")
 const keyOf = entityName => ec.entity.getEntityDefinition(entityName).getPkFieldNames()[0]
 
 function of(entityName, customFind) {
@@ -24,14 +26,15 @@ function of(entityName, customFind) {
     if (!fields.length) return null
     const typed = new Map(fields.map(({name, typedKey}) => [name, PREFIX + typedKey]))
     const given = {}
-    for (const [name, value] of Object.entries(values)) {
+    for (const [spelled, value] of Object.entries(values)) {
+        const name = plainName(spelled)
         const [field] = /^customFields\.[A-Za-z0-9]+/.exec(name) || []
         if (field && typed.has(field) && value != null && value !== "") given[name] = value
     }
     // as a list's header asks: -customFields.weight, with ^ for a text whatever its case
     const ordered = String(values.orderByField || "")
         .split(",")
-        .map(part => /^([-+^]*)(customFields\.[A-Za-z0-9]+)$/.exec(part.trim()) || [])
+        .map(part => /^([-+^]*)(customFields\.[A-Za-z0-9]+)$/.exec(plainName(part.trim())) || [])
         .filter(([, , name]) => typed.has(name))
         .map(([, sign, name]) => ({sign, field: typed.get(name)}))
     return {
