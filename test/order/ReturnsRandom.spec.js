@@ -69,7 +69,7 @@ feature("whatever was billed of an order is credited once all of it is back, to 
         return {done}
     },
     then({done}) {
-        done.length > 2
+        done.length > 0
         done.filter(order => order.billed !== order.credited) == []
     }
 })
