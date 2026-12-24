@@ -156,6 +156,20 @@ function safeName(name) {
         .at(-1)
     return ec.resource.script("component://mr-mantle/service/mantle/record/RecordContent.js").fileName(last || "document.txt")
 }
+// The file of a product's document (location) copied for another product's row: into that product's own folder, content_<the row's
+// id>, where its text is edited and Shop reads it. Answers the copy's place.
+function copyFile(location, productId, productContentId) {
+    const root = String(ec.factory.getConfValue("mantle@content-root") || "dbresource://mantle/content").replace(/\/+$/, "")
+    const target = root + "/product/" + productId + "/content_" + productContentId + "/" + safeName(String(location).split("/").pop())
+    if (!owned({productId}, config({}), target)) throw new Error(ec.l10n.localize("A copied file's place is not its product's folder"))
+    const stream = ec.resource.getLocationReference(location).openStream()
+    try {
+        ec.resource.getLocationReference(target).putStream(stream)
+    } finally {
+        if (stream) stream.close()
+    }
+    return target
+}
 // The feature and store a document is limited to are ones the editor reads (a: access's answer).
 function requireLinks(p, a) {
     if (p.productFeatureId) {
@@ -859,6 +873,7 @@ function execute(op, p) {
     served,
     locationRefusal,
     safeName,
+    copyFile,
     requireEdit,
     checkText,
     given,

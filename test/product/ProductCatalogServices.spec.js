@@ -138,9 +138,17 @@ feature("product content from text", {
         call("mantle.product.ProductServices.update#ProductContent", { productContentId: prodFileId, contentFile: uploadedFile("p2.txt", "big image 2") })
         const catFileId = call("mantle.product.ProductServices.create#ProductCategoryContent", { productCategoryId: categoryId, productCategoryContentTypeEnumId: "PcctDescription", contentFile: uploadedFile("c.txt", "cat file") }).productCategoryContentId
         call("mantle.product.ProductServices.update#ProductCategoryContent", { productCategoryContentId: catFileId, contentFile: uploadedFile("c2.txt", "cat file 2") })
-        return { content, catContentId }
+        // a copy of the product has its own file, which changes alone
+        const copyId = call("mantle.product.ProductServices.clone#Product", { baseProductId: baseId, productName: "Copied Shirt" }).productId
+        const copied = ec.entity.find("mantle.product.ProductContent").condition("productId", copyId)
+                .condition("productContentTypeEnumId", "PcntDescriptionLong").one()
+        call("mantle.product.ProductServices.update#ProductContent", { productContentId: copied.productContentId, contentText: "<p>Linen</p>" })
+        const texts = [content, copied].map(row => ec.resource.getLocationText(row.contentLocation, false))
+        return { content, catContentId, copyId, copied, texts }
     },
-    then({ content, catContentId }) {
+    then({ content, catContentId, copyId, copied, texts }) {
+        copied.contentLocation.includes("/product/" + copyId + "/content_" + copied.productContentId + "/")
+        texts == ["<p>Softer cotton</p>", "<p>Linen</p>"]
         content.productId == baseId
         content.contentLocation != null
         catContentId != null
