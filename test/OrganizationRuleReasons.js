@@ -84,18 +84,6 @@
         "it is one person's kept draft of any record": [
             "mantle.product.ContentEditConflict"
         ],
-        "its service decides, as its area has no rule through a parent yet: the catalog": [
-            "mantle.product.ProductAssoc", "mantle.product.ProductCatalogOperationItem", "mantle.product.ProductContent",
-            "mantle.product.ProductGlAppl", "mantle.product.ProductIdentification", "mantle.product.ProductParty",
-            "mantle.product.ProductPriceListParty", "mantle.product.ProductPriceRule", "mantle.product.ProductUomDimension",
-            "mantle.product.ProductVariantIdentity", "mantle.product.bom.ProductBomItem",
-            "mantle.product.bom.ProductBomItemFeature", "mantle.product.category.ProductCategoryContent",
-            "mantle.product.category.ProductCategoryIdent", "mantle.product.category.ProductCategoryMember",
-            "mantle.product.category.ProductCategoryRollup", "mantle.product.feature.ProductCategoryFeatGrpAppl",
-            "mantle.product.feature.ProductFeatureAppl", "mantle.product.feature.ProductFeatureGroupAppl",
-            "mantle.product.feature.ProductFeatureIactn", "mantle.product.maintenance.ProductMaintenance",
-            "mantle.product.maintenance.ProductMeter", "mantle.product.subscription.ProductSubscriptionResource"
-        ],
         "its service decides, as its area has no rule through a parent yet: shipments and stock": [
             "mantle.shipment.carrier.ShippingGatewayConfig"
         ],

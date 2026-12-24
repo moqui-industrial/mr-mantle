@@ -221,7 +221,8 @@ along with this software (see the LICENSE.md file). If not, see
 
                 <!-- if Product is a Pick Assembly (productTypeEnumId=PtPickAssembly) add available inventory from BOM components -->
                 <if condition="product.productTypeEnumId == 'PtPickAssembly'">
-                    <entity-find entity-name="mantle.product.ProductAssoc" list="assocList">
+                    <!-- of the document's own product, whichever organization has it -->
+                    <entity-find entity-name="mantle.product.ProductAssoc" list="assocList" disable-authz="true">
                         <date-filter/>
                         <econdition field-name="productId" from="product.productId"/>
                         <econdition field-name="productAssocTypeEnumId" value="PatMfgBom"/>
@@ -291,7 +292,8 @@ along with this software (see the LICENSE.md file). If not, see
                         <select-field field-name="productId,quantity,quantityNotAvailable"/>
                     </entity-find>
 
-                    <entity-find entity-name="mantle.product.ProductAssoc" list="assocList" cache="true">
+                    <!-- of the document's own product, whichever organization has it -->
+                    <entity-find entity-name="mantle.product.ProductAssoc" list="assocList" cache="true" disable-authz="true">
                         <date-filter/>
                         <econdition field-name="productId" from="product.productId"/>
                         <econdition field-name="productAssocTypeEnumId" value="PatMfgBom"/>
@@ -351,7 +353,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <iterate list="productIdSet" entry="productId">
                     <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true"/>
                     <if condition="product.productTypeEnumId == 'PtVirtual'"><then>
-                        <entity-find entity-name="mantle.product.ProductAssoc" list="variantAssocList" cache="true">
+                        <!-- of the document's own product, whichever organization has it -->
+                        <entity-find entity-name="mantle.product.ProductAssoc" list="variantAssocList" cache="true" disable-authz="true">
                             <date-filter/>
                             <econdition field-name="productId"/>
                             <econdition field-name="productAssocTypeEnumId" value="PatVariant"/>
@@ -438,7 +441,8 @@ along with this software (see the LICENSE.md file). If not, see
                     <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true"/>
 
                     <if condition="product.productTypeEnumId == 'PtPickAssembly'">
-                        <entity-find entity-name="mantle.product.ProductAssoc" list="assocList">
+                        <!-- of the document's own product, whichever organization has it -->
+                        <entity-find entity-name="mantle.product.ProductAssoc" list="assocList" disable-authz="true">
                             <date-filter/>
                             <econdition field-name="productId" from="product.productId"/>
                             <econdition field-name="productAssocTypeEnumId" value="PatMfgBom"/>
@@ -1270,7 +1274,8 @@ along with this software (see the LICENSE.md file). If not, see
                 - if a BOM component does not have sufficient inventory do not available reservation per component
             -->
             <if condition="toDecimal(quantityRemaining).compare(0) &gt; 0 &amp;&amp; product.productTypeEnumId == 'PtPickAssembly'">
-                <entity-find entity-name="mantle.product.ProductAssoc" list="assocList">
+                <!-- of the document's own product, whichever organization has it -->
+                <entity-find entity-name="mantle.product.ProductAssoc" list="assocList" disable-authz="true">
                     <date-filter/>
                     <econdition field-name="productId" from="product.productId"/>
                     <econdition field-name="productAssocTypeEnumId" value="PatMfgBom"/>

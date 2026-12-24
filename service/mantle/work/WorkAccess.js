@@ -548,7 +548,8 @@ function projectSeen(project) {
     return parties.conditionDate("fromDate", "thruDate", null).disableAuthz().list().some(row => orgIds.includes(row.partyId))
 }
 /* create#ProductionRun's check (Find Run's Legacy run, REST; p: its parameters): PRODUCTION_PLAN, as create#ProductionOrder asks,
- * and the facilities and the owner, when given, of the user's organizations. Mantle's own callers pass, as above. */
+ * the facilities and the owner, when given, of the user's organizations, and the products ones the user finds. Mantle's own
+ * callers pass, as above. */
 function requireRunCreate(p) {
     if (systemCall()) return
     if (!ec.user.hasPermission("PRODUCTION_PLAN")) entityLib.denied("PERMISSION_DENIED", "PRODUCTION_PLAN is required")
@@ -560,6 +561,12 @@ function requireRunCreate(p) {
     for (const partyId of [p.ownerPartyId, p.organizationPartyId].filter(Boolean))
         if (!facilityScope.owns(userScope, partyId))
             entityLib.denied("RECORD_UNAVAILABLE", "Organization " + partyId + " is not available")
+    for (const productId of [p.consumeProductId, p.produceProductId].filter(Boolean)) requireProduct(productId)
+}
+/* a product that a person's call names: one the user finds; Mantle's own callers, for a stored run's products, pass */
+function requireProduct(productId) {
+    if (!systemCall() && !entityLib.checkedOne("mantle.product.Product", {productId}))
+        entityLib.denied("RECORD_UNAVAILABLE", "Product " + productId + " is not available")
 }
 /* whether a load has a shipment from or to one of the organizations */
 function shipsFor(workEffortId, organizationPartyIds) {
@@ -831,6 +838,7 @@ function requireCopy(workEffortId, p) {
     managesUnprojected,
     managesProjects,
     requireRunCreate,
+    requireProduct,
     copiedItems,
     createCopy,
     copiedParties,

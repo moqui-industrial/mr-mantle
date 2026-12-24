@@ -1192,7 +1192,8 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- ProductIdentification.idValue with check for multiples -->
             <if condition="!productId">
-                <entity-find entity-name="mantle.product.ProductIdentification" list="prodIdentList">
+                <!-- of the products in the shipment, whichever organization has it -->
+                <entity-find entity-name="mantle.product.ProductIdentification" list="prodIdentList" disable-authz="true">
                     <econdition field-name="idValue" from="scanInput"/>
                     <econdition field-name="productId" operator="in" from="productIdList"/>
                 </entity-find>
@@ -1249,7 +1250,8 @@ along with this software (see the LICENSE.md file). If not, see
                 </iterate>
 
                 <if condition="pickAssemblyIdList.length &gt; 0">
-                    <entity-find entity-name="mantle.product.ProductAssoc" list="bomAssocList">
+                    <!-- of the document's own product, whichever organization has it -->
+                    <entity-find entity-name="mantle.product.ProductAssoc" list="bomAssocList" disable-authz="true">
                         <date-filter/>
                         <econdition field-name="productId" operator="in" from="pickAssemblyIdList"/>
                         <econdition field-name="productAssocTypeEnumId" value="PatMfgBom"/>
@@ -1293,7 +1295,8 @@ along with this software (see the LICENSE.md file). If not, see
 
                     <!-- ProductIdentification.idValue with check for multiples -->
                     <if condition="!productId">
-                        <entity-find entity-name="mantle.product.ProductIdentification" list="prodIdentList">
+                        <!-- of the products in the shipment, whichever organization has it -->
+                        <entity-find entity-name="mantle.product.ProductIdentification" list="prodIdentList" disable-authz="true">
                             <econdition field-name="idValue" from="scanInput"/>
                             <econdition field-name="productId" operator="in" from="componentProductIds"/>
                         </entity-find>
@@ -1590,7 +1593,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <service-call name="update#mantle.shipment.Shipment" in-map="{shipmentId:shipmentId, statusId:'ShipPicked'}"/>
             </if>
 
-            <entity-find entity-name="mantle.shipment.ShipmentItemAssocView" list="componentItemList">
+            <!-- the parts of the shipment's own kits, whichever organization has it -->
+            <entity-find entity-name="mantle.shipment.ShipmentItemAssocView" list="componentItemList" disable-authz="true">
                 <!-- NOTE: this may need more constraint or further preprocessing to ensure there are not multiple records for the same assembly AND component (in this case one record per assembly) -->
                 <date-filter/>
                 <econdition field-name="shipmentId"/>

@@ -1005,7 +1005,8 @@ General Order Placement and eCommerce Usage
                     <field-map field-name="roleTypeId" value="OrgInternal"/>
                 </entity-find-one>
                 <if condition="vendorOrgRole != null &amp;&amp; orderPart.customerPartyId"><then>
-                    <entity-find entity-name="mantle.product.ProductParty" list="otherPartyItemIdList" cache="false">
+                    <!-- the item id of the order's own product, whichever organization has it -->
+                    <entity-find entity-name="mantle.product.ProductParty" list="otherPartyItemIdList" cache="false" disable-authz="true">
                         <date-filter/><econdition field-name="productId"/>
                         <econdition field-name="partyId" from="orderPart.customerPartyId"/>
                         <econdition field-name="roleTypeId" value="Customer"/>
@@ -1024,7 +1025,8 @@ General Order Placement and eCommerce Usage
                             <set field="otherPartyProductId" from="otherPartyItemIdList[0].otherPartyItemId"/></if>
                     </else></if>
                 </then><else-if condition="vendorOrgRole == null &amp;&amp; orderPart.vendorPartyId">
-                    <entity-find entity-name="mantle.product.ProductParty" list="otherPartyItemIdList" cache="false">
+                    <!-- the item id of the order's own product, whichever organization has it -->
+                    <entity-find entity-name="mantle.product.ProductParty" list="otherPartyItemIdList" cache="false" disable-authz="true">
                         <date-filter/><econdition field-name="productId"/>
                         <econdition field-name="partyId" from="orderPart.vendorPartyId"/>
                         <econdition field-name="roleTypeId" value="Supplier"/>
@@ -2267,7 +2269,8 @@ General Order Placement and eCommerce Usage
                             <econdition field-name="orderId"/><econdition field-name="orderItemSeqId"/></entity-find>
                     </if>
                     <entity-find-one entity-name="mantle.order.OrderHeader" value-field="orderHeader"/>
-                    <entity-find entity-name="mantle.product.subscription.ProductSubscriptionResource" list="productSubscriptionResourceList">
+                    <!-- what the ordered product gives, whichever organization has it -->
+                    <entity-find entity-name="mantle.product.subscription.ProductSubscriptionResource" list="productSubscriptionResourceList" disable-authz="true">
                         <date-filter valid-date="orderHeader.placedDate ?? ec.user.nowTimestamp"/>
                         <econdition field-name="productId" from="product.productId"/></entity-find>
                     <iterate list="productSubscriptionResourceList" entry="productSubscriptionResource">

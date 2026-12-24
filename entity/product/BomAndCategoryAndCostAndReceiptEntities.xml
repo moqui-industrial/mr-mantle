@@ -63,7 +63,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="legacyAssocKey" type="text-long" enable-audit-log="true"/>
         <field name="changeReason" type="text-medium" enable-audit-log="true"/>
-        <relationship type="one" related="mantle.product.bom.ProductBom"/>
+        <relationship type="one" related="mantle.product.bom.ProductBom" filter-through="all"/>
         <relationship type="one" related="mantle.product.Product"/>
         <relationship type="one-nofk" title="Replaces" related="mantle.product.bom.ProductBomItem"><key-map field-name="replacesBomItemId" related="productBomItemId"/></relationship>
         <relationship type="one-nofk" title="Component" related="mantle.product.bom.ProductBom"><key-map field-name="componentProductBomId" related="productBomId"/></relationship>
@@ -89,7 +89,7 @@ along with this software (see the LICENSE.md file). If not, see
             none applies to every product.</description>
         <field name="productBomItemId" type="id" is-pk="true"/>
         <field name="productFeatureId" type="id" is-pk="true"/>
-        <relationship type="one" related="mantle.product.bom.ProductBomItem"/>
+        <relationship type="one" related="mantle.product.bom.ProductBomItem" filter-through="all"/>
         <relationship type="one" related="mantle.product.feature.ProductFeature" short-alias="feature"/>
     </entity>
 
@@ -167,7 +167,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="description" enable-audit-log="update" type="text-long"/>
         <field name="sequenceNum" enable-audit-log="update" type="number-integer"/>
         <field name="userId" type="id" default="ec.user.userId"/>
-        <relationship type="one" related="mantle.product.category.ProductCategory"/>
+        <relationship type="one" related="mantle.product.category.ProductCategory" filter-through="all"/>
         <relationship type="one" title="ProductCategoryContentType" related="moqui.basic.Enumeration" short-alias="type">
             <key-map field-name="categoryContentTypeEnumId"/></relationship>
         <relationship type="one" related="mantle.product.store.ProductStore" short-alias="store"/>
@@ -210,7 +210,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="idValue" type="text-medium"/>
         <relationship type="one" title="ProductCategoryIdentType" related="moqui.basic.Enumeration" short-alias="type">
             <key-map field-name="identTypeEnumId"/></relationship>
-        <relationship type="one" related="mantle.product.category.ProductCategory" short-alias="productCategory"/>
+        <relationship type="one" related="mantle.product.category.ProductCategory" short-alias="productCategory" filter-through="all"/>
         <relationship type="one" related="mantle.product.store.ProductStore" short-alias="productStore"/>
         <relationship type="one" related="mantle.marketing.segment.MarketSegment" short-alias="marketSegment"/>
         <index name="PRODUCT_CAT_STR_ID_VAL" unique="false"><index-field name="idValue"/></index>
@@ -232,7 +232,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="comments" type="text-medium"/>
         <field name="sequenceNum" type="number-integer"/>
         <field name="quantity" type="number-decimal"/>
-        <relationship type="one" related="mantle.product.Product" short-alias="product"/>
+        <relationship type="one" related="mantle.product.Product" short-alias="product" filter-through="all"/>
         <relationship type="one" related="mantle.product.category.ProductCategory" short-alias="category"/>
         <relationship type="many" related="mantle.product.store.ProductStoreCategory" short-alias="stores">
             <key-map field-name="productCategoryId"/></relationship>
@@ -252,7 +252,7 @@ along with this software (see the LICENSE.md file). If not, see
                 audit-identity="true" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="sequenceNum" type="number-integer"/>
-        <relationship type="one" related="mantle.product.category.ProductCategory" short-alias="category"/>
+        <relationship type="one" related="mantle.product.category.ProductCategory" short-alias="category" filter-through="all"/>
         <relationship type="one" title="Parent" related="mantle.product.category.ProductCategory" short-alias="parent">
             <key-map field-name="parentProductCategoryId"/></relationship>
         <index name="PRDCR_PARPC">

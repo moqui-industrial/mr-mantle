@@ -1039,7 +1039,8 @@ along with this software (see the LICENSE.md file). If not, see
 
     <service verb="add" noun="WorkEffortProduct">
         <description>Add quantity to the current work product of this role, or start a new period when none is active. Called by a
-            person (not through another Mantle service), on a work effort they may change (WorkAccess.js requireChange).</description>
+            person (not through another Mantle service), on a work effort they may change (WorkAccess.js requireChange), for a
+            product they find (requireProduct).</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="productId" required="true"/>
@@ -1057,6 +1058,7 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="mantle.work.ProcessServices.check#ManagedWork" in-map="{workEffortId:workEffortId}"/>
             <if condition="ec.message.hasError()"><return/></if>
             <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireChange(workEffortId)"><return/></if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireProduct(productId)</script>
             <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkPeriods.js').lockWork(workEffortId)</script>
             <entity-find entity-name="mantle.work.effort.WorkEffortProduct" list="existingWepList">
                 <date-filter/><econdition field-name="workEffortId"/><econdition field-name="productId"/>
