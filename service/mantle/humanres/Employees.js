@@ -748,6 +748,22 @@ function emergencyContactsOf(partyId) {
         return row
     })
 }
+// The emergency contact's phone in place of the current one, written row by row: a service beneath store#PartyContactInfo checks
+// the user again, whom the filters refuse this party. The user stays in the rows' history.
+function replaceContactPhone(partyId, phone, now) {
+    const LINK = "mantle.party.contact.PartyContactMech"
+    const contactMechPurposeId = contactPurposes.phone
+    const {contactNumber} = call("mantle.party.ContactServices.clean#TelecomNumber", {contactNumber: phone})
+    const current = Array.from(find(LINK, {partyId, contactMechPurposeId}).list()).filter(row => lib.active(row, now))
+    for (const {partyContactMechId} of current) uncheckedCall("update#" + LINK, {partyContactMechId, thruDate: now})
+    const {contactMechId} = uncheckedCall("create#mantle.party.contact.ContactMech", {
+        contactMechTypeEnumId: "CmtTelecomNumber",
+        trustLevelEnumId: "CmtlNew",
+        replacesContactMechId: current[0]?.contactMechId || null
+    })
+    uncheckedCall("create#mantle.party.contact.TelecomNumber", {contactMechId, contactNumber})
+    uncheckedCall("create#" + LINK, {partyId, contactMechId, contactMechPurposeId, fromDate: now})
+}
 // Add, change or end one of the person's emergency contacts: the person themselves (PEOPLE_SELF_SERVICE) or an HR editor, as
 // store#PersonalInfo. A change or an end names the contact's revision read (REVISION_CHANGED); a contact
 // needs a name (NAME_REQUIRED) and a phone (PHONE_REQUIRED); a contact that is not one of the person's is refused as missing
@@ -806,17 +822,8 @@ function storeEmergencyContact(p) {
             call("update#mantle.party.PartyRelationship", {partyRelationshipId: link.partyRelationshipId, relationshipName})
     }
     const shownPhone = contactsOf([partyId], contactPurposes)[partyId]?.phone || ""
-    // the same number in another layout ("555 0101", "555-0101") is no change; the services beneath each check their user
-    // again, so the phone is written as the system
-    if (shownPhone.replace(/\D/g, "") !== phone.replace(/\D/g, ""))
-        ec.artifactExecution.runAsSystem(() =>
-            call("mantle.party.ContactServices.store#PartyContactInfo", {
-                partyId,
-                replaceByPurpose: true,
-                telecomContactMechPurposeId: contactPurposes.phone,
-                contactNumber: phone
-            })
-        )
+    // the same number in another layout ("555 0101", "555-0101") is no change
+    if (shownPhone.replace(/\D/g, "") !== phone.replace(/\D/g, "")) replaceContactPhone(partyId, phone, now)
     return {contactPartyId: partyId, ended: false}
 }
 

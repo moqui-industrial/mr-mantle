@@ -95,12 +95,12 @@ function areaAdminFor(userId, area) {
             .some(member => member.nameIsPattern !== "Y" && !member.filterMap))
 }
 // The user's own party when it is of an organization that is neither theirs nor the active one (get#PartyOrganizationInfo's
-// answer), else null: the Party filters name it beside the owners (filterOwnPartyId in the user context), so a user always
-// finds their own name, contact details and settings.
+// answer), or has no owner, else null: the Party filters name it beside the owners (filterOwnPartyId in the user context), so a
+// user always finds their own name, contact details and settings.
 function ownPartyApart({filterOrgIds, activeOrgId}) {
     const partyId = ec.user.userAccount?.partyId
     if (!partyId) return null
-    const owner = ec.entity.find("mantle.party.Party").condition({partyId}).useCache(true).disableAuthz().one()?.ownerPartyId || "_NA_"
+    const owner = ec.entity.find("mantle.party.Party").condition({partyId}).useCache(true).disableAuthz().one()?.ownerPartyId
     const found = owner === "_NA_" || (Array.from(filterOrgIds || []).includes(owner) && (!activeOrgId || activeOrgId === owner))
     return found ? null : partyId
 }

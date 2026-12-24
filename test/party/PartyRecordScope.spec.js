@@ -164,10 +164,13 @@ feature("a user finds their own party and what it has, also when it is of an org
             put(CONTACTS, {...kept[CONTACTS], partyId, partyContactMechId: partyId})
             call("update#mantle.party.Party", {partyId, ownerPartyId: orgB})
         })
-        return {all: names.join(), own: foundBy(partyId), colleague: foundBy(users.other), outside: foundBy(users.one)}
+        const found = {all: names.join(), own: foundBy(partyId), colleague: foundBy(users.other), outside: foundBy(users.one)}
+        system(() => ec.entity.find("mantle.party.Party").condition({partyId}).useCache(false).one().set("ownerPartyId", null).update())
+        return {...found, unowned: foundBy(partyId)}
     },
-    then({all, own, colleague, outside}) {
+    then({all, own, unowned, colleague, outside}) {
         own == all
+        unowned == all
         colleague == all
         outside == ""
     }

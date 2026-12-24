@@ -100,9 +100,8 @@ but who has it. Before, a find of these records by itself was not limited. What 
   permissions.
 
 A document keeps the name and address of its party (orders, shipments, invoices, facilities, transactions, comments), whichever
-organization has the party; so do the customer's classification in Marble's order, shipment and picklist lists and the pictures of
-a record's followers. `PartyRole`, `PartyRelationship` and `PartyRelationshipSetting` have no filter: whose a record is gets decided by
-them. A relationship's row also has its comment and the kind of relation (`relationshipName`), so give direct access to these entities
+organization has the party; so does the customer's classification in Marble's order, shipment and picklist lists. `PartyRole`,
+`PartyRelationship` and `PartyRelationshipSetting` have no filter: whose a record is gets decided by them. A relationship's row also has its comment and the kind of relation (`relationshipName`), so give direct access to these entities
 (REST, a list of an entity) only to who may read them for every organization.
 
 The marks of the entities need nothing loaded. The filters of the numbers and of the user's own party are initial data; on a
