@@ -6,7 +6,7 @@
 // changed after it was sent (ADMIN put into it) is refused with nothing written; another organization's staff or a site
 // identity needs ADMIN_IDENTITY_GLOBAL to invite, and the inviter's again at acceptance; a bundle requiring a factor leaves
 // the acceptance at the factor step, its key for the accepting session or the account only. The operators hold the framework's ADMIN_IDENTITY_* permissions through spec groups, never
-// an app group. New spec, no Groovy original.
+// an app group. Who invites confirms who they are (mr-moqui docs/security/Recent-Auth.md). New spec, no Groovy original.
 // Run: ./moq test mr-mantle --spec party/StaffInvitation
 const S = "mantle.party.IdentityServices."
 const dayMillis = 86400000
@@ -35,10 +35,13 @@ function result(name, params) {
         return {error: String(e.message)}
     }
 }
-// as username (null: no one signed in) with artifact authorization on, as a screen calls the services
-function as(username, action) {
-    if (username) ec.user.internalLoginUser(username)
-    else logout()
+// as username (null: no one signed in) with artifact authorization on, as a screen calls the services; their sign-in just now,
+// as an invitation asks of who sends it, or that many minutes ago
+function as(username, action, minutesAgo = 0) {
+    if (username) {
+        ec.user.internalLoginUser(username)
+        signedInAgo(minutesAgo)
+    } else logout()
     ec.artifactExecution.enableAuthz()
     try {
         return action()
@@ -156,12 +159,13 @@ feature(
 
 feature("with no mail server the link comes back once, its showing is audited, and no row keeps the token", {
     when() {
-        const first = invite("new", {
-            firstName: "Nell",
-            lastName: "New",
-            bundleGroupIdList: ["SINV_BUNDLE"],
-            operationKey: "SINV-" + run
-        })
+        const nell = {firstName: "Nell", lastName: "New", bundleGroupIdList: ["SINV_BUNDLE"], operationKey: "SINV-" + run}
+        const stale = as(
+            "sinv.operator." + run,
+            () => result(S + "invite#User", {...nell, emailAddress: email("new"), organizationPartyId: orgId}),
+            10
+        )
+        const first = invite("new", nell)
         const again = as("sinv.operator." + run, () => result(S + "reveal#InvitationLink", {invitationId: invitations.new}))
         const retry = as("sinv.operator." + run, () =>
             result(S + "invite#User", {
@@ -175,9 +179,10 @@ feature("with no mail server the link comes back once, its showing is audited, a
             changedEntityName: "mantle.party.UserInvitation",
             pkPrimaryValue: invitations.new
         })
-        return {first, again, retry, row: invitation(invitations.new), audits}
+        return {stale, first, again, retry, row: invitation(invitations.new), audits}
     },
-    then({first, again, retry, row, audits}) {
+    then({stale, first, again, retry, row, audits}) {
+        stale.error.includes("Confirm it is you") && !stale.invitationId
         first.sent.applied == true && first.sent.mailSent == false && first.sent.linkPending == true
         first.shown.applied == true && tokens.new.length == 43
         first.shown.acceptUrl.endsWith("/i/" + tokens.new)
@@ -375,7 +380,7 @@ feature("another organization's staff and a site identity need ADMIN_IDENTITY_GL
         const ended = rows("moqui.security.UserGroupMember", {userGroupId: "SINV_GLOBAL", userId: users.Global})[0]
         ended.set("thruDate", new Date(Date.now() - 1000))
         ended.update()
-        const accepted = as("sinv.site." + run, () => result(S + "accept#Invitation", {token: tokens.siteGlobal}))
+        const accepted = as("sinv.site." + run, () => result(S + "accept#Invitation", {token: tokens.siteGlobal}), 10)
         return {plain: plain.sent, site: site.sent, accepted}
     },
     then({plain, site, accepted}) {
@@ -413,7 +418,8 @@ feature("an existing account is linked after it signs in, not duplicated; a prop
         const next = effectiveTime + dayMillis
         const group = {userGroupId: "SINV_BUNDLE", userId: users.Existing}
         const future = call("create#moqui.security.UserGroupMember", {...group, fromDate: next})
-        const linked = as("sinv.existing." + run, () => result(S + "accept#Invitation", {token: tokens.existing}))
+        // who accepts gives nothing, so their sign-in may be old
+        const linked = as("sinv.existing." + run, () => result(S + "accept#Invitation", {token: tokens.existing}), 10)
         invite("tampered", {firstName: "Tom", lastName: "Tampered", bundleGroupIdList: ["SINV_BUNDLE"]})
         {
             // a bundle added to the proposal's rows behind the services is read at acceptance and refused

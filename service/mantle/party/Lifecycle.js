@@ -552,7 +552,11 @@ function runIdentityStep(operation, stepKind, reasonText, previousEnds = null) {
     const earlierEnds = previousEnds ? JSON.parse(previousEnds) : null
     let outcome
     try {
-        const reason = identitySteps[stepKind](operation, reasonText, membershipEnds, earlierEnds)
+        // what a step gives (a hire's groups, a withdrawn separation's again) is the lifecycle's rule, checked as every grant is
+        // but with no recent sign-in asked for in the middle of it (mr-moqui docs/security/Recent-Auth.md)
+        const reason = UserSecurityChecks.recentAuthAnswered(() =>
+            identitySteps[stepKind](operation, reasonText, membershipEnds, earlierEnds)
+        )
         outcome = {statusId: "UlstDone", reason: reason || null}
     } catch (error) {
         ec.logger.error("Lifecycle " + operation.userLifecycleOperationId + " step " + stepKind + " failed: " + error.message)
@@ -1777,7 +1781,8 @@ function withdrawAccessEnd(employmentChangeId, reasonText) {
                             null,
                             null
                         )
-                        value.update()
+                        // the lifecycle gives back what it ended: nobody is asked for a recent sign-in, as at its steps
+                        UserSecurityChecks.recentAuthAnswered(() => value.update())
                         if (restored > ended || restored === until) count++
                     }
                     if (passedOn.length)

@@ -305,7 +305,7 @@
             scopeService="mantle.party.IdentityServices.find#InvitationImportScopes"
             maxBytes="262144" maxRows="500" retentionDays="30"
             importPermission="ADMIN_TRANSFER_RUN,ADMIN_IDENTITY_MANAGE" viewPermission="ADMIN_TRANSFER_VIEW,ADMIN_IDENTITY_VIEW"
-            ownerRoute="adminInvitations" sequenceNum="20"/>
+            recentAuth="Y" ownerRoute="adminInvitations" sequenceNum="20"/>
 
     <!-- An account's lifecycle (mantle.party.IdentityServices; mr-boss impl-admin P6, design-admin §4.1 Offboarding, §17.2), named to
         load after 01OrganizationFilterSets.xml (its filter sets): the operation's kinds and states, the steps' states, the organization filters
