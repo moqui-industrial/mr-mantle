@@ -332,7 +332,6 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="orderId" required="true"/>
             <parameter name="orderItemSeqId" required="true"/>
-            <parameter name="orderItem" type="Map"/>
             <parameter name="orderItemBillingList" type="List"><parameter name="oib" type="Map"/></parameter>
             <parameter name="returnItemList" type="List"><parameter name="returnItem" type="Map"/></parameter>
         </in-parameters>
@@ -350,7 +349,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="returnableTotal" type="BigDecimal"/>
         </out-parameters>
         <actions>
-            <if condition="orderItem == null"><entity-find-one entity-name="mantle.order.OrderItem" value-field="orderItem"/></if>
+            <entity-find-one entity-name="mantle.order.OrderItem" value-field="orderItem"/>
             <if condition="orderItem == null"><return error="true" message="Could not find Order Item ${orderId}:${orderItemSeqId}"/></if>
             <!-- the order's currency, which each line's total rounds to (mr-moqui plans/Big-Reviews1.md 3.6) -->
             <entity-find-one entity-name="mantle.order.OrderHeader" value-field="returnOrderHeader" disable-authz="true">
@@ -530,7 +529,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <iterate list="childOrderItemList" entry="childOrderItem">
                 <service-call name="mantle.order.ReturnServices.calculate#OrderItemReturnable" out-map="childOut"
-                        in-map="{orderId:childOrderItem.orderId, orderItemSeqId:childOrderItem.orderItemSeqId, orderItem:childOrderItem}"/>
+                        in-map="{orderId:childOrderItem.orderId, orderItemSeqId:childOrderItem.orderItemSeqId}"/>
                 <!-- only add child to return if not a product item -->
                 <if condition="childOut.isProductItemType"><continue/></if>
 
@@ -682,8 +681,23 @@ along with this software (see the LICENSE.md file). If not, see
                 </script>
             </iterate>
             <iterate list="Object.values(receiptSummaryMap)" entry="summary">
-                <service-call name="mantle.order.ReturnServices.receive#ReturnItem" in-map="{returnId:summary.returnId,
-                        returnItemSeqId:summary.returnItemSeqId, receivedQuantity:summary.quantityAccepted}"/>
+                <set field="receivedItem" from="{returnId:summary.returnId, returnItemSeqId:summary.returnItemSeqId,
+                        receivedQuantity:summary.quantityAccepted}"/>
+                <entity-find-one entity-name="mantle.order.return.ReturnItem" value-field="ownReturnItem">
+                    <field-map field-name="returnId" from="summary.returnId"/>
+                    <field-map field-name="returnItemSeqId" from="summary.returnItemSeqId"/></entity-find-one>
+                <if condition="ownReturnItem != null || !ec.user.userId"><then>
+                    <service-call name="mantle.order.ReturnServices.receive#ReturnItem" in-map="receivedItem"/>
+                </then><else>
+                    <!-- a warehouse receives the return of another organization, whose return the receiver does not see: who may
+                        deliver the shipment decides, and the return and the responses its receipt starts are that organization's,
+                        so they are recorded as the system -->
+                    <script>
+                        ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').requirePersonShip(shipmentId)
+                        ec.artifactExecution.runAsSystem(() => ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
+                            .call('mantle.order.ReturnServices.receive#ReturnItem', receivedItem))
+                    </script>
+                </else></if>
             </iterate>
 
             <!-- TODO call mantle.order.ReturnServices.process#ReturnItemResponses for each Shipment instead of relaying on SECA rule on ReturnHeader status change to Received? -->
@@ -731,6 +745,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <if condition="toDecimal(receivedQuantity).isZero()"><return/></if>
             <entity-find-one entity-name="mantle.order.return.ReturnItem" value-field="returnItem" for-update="true"/>
+            <if condition="returnItem == null"><return error="true" message="Return item ${returnId}:${returnItemSeqId} not found"/></if>
 
             <if condition="returnItem.receivedQuantity != null">
                 <set field="receivedQuantity" from="toDecimal(receivedQuantity).add(returnItem.receivedQuantity)"/></if>
@@ -1318,7 +1333,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <entity-find-one entity-name="mantle.shipment.Shipment" value-field="returnShipment">
                     <field-map field-name="shipmentId" from="returnShipmentId"/></entity-find-one>
                 <if condition="returnShipment == null || !['ShipInput', 'ShipScheduled'].includes(returnShipment.statusId)"><continue/></if>
-                <entity-find entity-name="mantle.shipment.ShipmentItemSource" list="shipmentSourceList">
+                <entity-find entity-name="mantle.shipment.ShipmentItemSource" list="shipmentSourceList" disable-authz="true">
                     <econdition field-name="shipmentId" from="returnShipmentId"/></entity-find>
                 <if condition="Array.from(shipmentSourceList).some((sis) =&gt; sis.returnId != returnId)"><continue/></if>
                 <entity-find-count entity-name="mantle.product.receipt.AssetReceipt" count-field="returnReceiptCount" disable-authz="true">

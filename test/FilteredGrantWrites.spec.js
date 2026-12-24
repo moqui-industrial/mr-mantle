@@ -4,7 +4,8 @@
 // contact and on a message, where the one who added it and the one who wrote the message change it, is taken off with its comment,
 // and goes on a sister company's asset at our facility; our order takes stock a sister company owns there, issued and taken back
 // in the sister's books, a kit's components too, and an asset named for it; a sister company's order is packed at our facility,
-// and part of its stock is moved within it; a member of a sister company's project asks for a milestone's approval,
+// and part of its stock is moved within it; two companies ship one order line in turn, the second what the first left; our
+// warehouse receives a sister company's return, which is recorded and credited in the sister's books; a member of a sister company's project asks for a milestone's approval,
 // which its manager gives, and records a requirement.
 // Each service is granted by name, with the filters, as an application's screens grant it. Standalone: spec-local
 // organizations, users, facility, product and project. Run: ./moq test mr-mantle --spec FilteredGrantWrites
@@ -189,6 +190,8 @@ spec({
             ],
             [org]
         )
+        user("FGW_SENDER", ["SHIPMENT_PACK"], [SHIPMENTS + "create#OrderPartShipment", SHIPMENTS + "update#ShipmentItem"], [sister])
+        user("FGW_FORWARDER", ["SHIPMENT_PACK", "STOCK_RECEIVE"], [SHIPMENTS + "create#OrderPartShipment", SHIPMENTS + "deliver#Shipment"], [org])
         call("mantle.ledger.LedgerServices.init#PartyAccountingConfiguration", {
             organizationPartyId: sister,
             sourcePartyId: "DefaultSettings",
@@ -613,6 +616,111 @@ feature("a sister company's order is packed at our facility, and part of its sto
         owner == sister
         packages.length == 2
         packages.every(row => row.organizationPartyId == null)
+    }
+})
+
+feature("two companies ship one order line in turn, and the second ships what the first left", {
+    when() {
+        const part = {orderId: "FGW_TURNS", orderPartSeqId: "01"}
+        const [from, to] = ["FGW_TURNS_S", "FGW_TURNS_O"]
+        for (const [id, ownerPartyId] of [[from, sister], [to, org]])
+            call("create#mantle.facility.Facility", {
+                facilityId: id,
+                facilityName: "Filtered Writes " + id,
+                facilityTypeEnumId: "FcTpWarehouse",
+                ownerPartyId
+            })
+        call("create#mantle.order.OrderHeader", {
+            orderId: part.orderId,
+            statusId: "OrderApproved",
+            entryDate: ec.user.nowTimestamp,
+            currencyUomId: "USD"
+        })
+        call("create#mantle.order.OrderPart", {...part, vendorPartyId: sister, customerPartyId: org, statusId: "OrderApproved"})
+        call("create#mantle.order.OrderItem", {
+            ...part,
+            orderItemSeqId: "01",
+            itemTypeEnumId: "ItemProduct",
+            productId,
+            quantity: 5,
+            unitAmount: 5
+        })
+        const create = SHIPMENTS + "create#OrderPartShipment"
+        // the sister sends two of the five from one of its warehouses to another, and we the rest from ours
+        const first = as("FGW_SENDER", create, {...part, originFacilityId: from, destinationFacilityId: from}).shipmentId
+        as("FGW_SENDER", SHIPMENTS + "update#ShipmentItem", {shipmentId: first, productId, quantity: 2})
+        const second = as("FGW_FORWARDER", create, {...part, originFacilityId: to, destinationFacilityId: to}).shipmentId
+        let more = null
+        const said = grants.granted("FGW_FORWARDER", () => {
+            more = ec.service.sync().name(create).parameters(part).call()
+            const text = ec.message.messagesString
+            ec.message.clearAll()
+            return text
+        })
+        const shipped = shipmentId => rows("mantle.shipment.ShipmentItem", {shipmentId}).map(row => number(row.quantity))
+        return {first: shipped(first), second: shipped(second), more, said}
+    },
+    then({first, second, more, said}) {
+        first.join() == "2"
+        second.join() == "3"
+        !more?.shipmentId
+        said.includes("is already on shipments")
+    }
+})
+
+feature("our warehouse receives a sister company's return, which is credited in the sister's books", {
+    when() {
+        const returnId = "FGW_RETURN"
+        call("create#mantle.facility.Facility", {
+            facilityId: "FGW_RETURNS",
+            facilityName: "Filtered Writes Returns",
+            facilityTypeEnumId: "FcTpWarehouse",
+            ownerPartyId: org
+        })
+        call("create#mantle.order.return.ReturnHeader", {
+            returnId,
+            vendorPartyId: sister,
+            customerPartyId: customer,
+            facilityId: "FGW_RETURNS",
+            statusId: "ReturnCreated",
+            entryDate: ec.user.nowTimestamp,
+            currencyUomId: "USD"
+        })
+        call("create#mantle.order.return.ReturnItem", {
+            returnId,
+            returnItemSeqId: "01",
+            itemTypeEnumId: "ItemProduct",
+            productId,
+            returnQuantity: 2,
+            returnPrice: 5,
+            returnResponseEnumId: "RrspCredit",
+            statusId: "ReturnApproved"
+        })
+        ec.entity.find("mantle.order.return.ReturnHeader").condition({returnId}).updateAll({statusId: "ReturnApproved"})
+        // the customer sends it to us, who run the warehouse
+        const {shipmentId} = call(SHIPMENTS + "create#Shipment", {
+            shipmentTypeEnumId: "ShpTpSalesReturn",
+            fromPartyId: customer,
+            toPartyId: org,
+            destinationFacilityId: "FGW_RETURNS"
+        })
+        call("mantle.order.ReturnServices.add#ReturnToShipment", {returnId, shipmentId})
+        ec.entity.find("mantle.shipment.Shipment").condition({shipmentId}).updateAll({statusId: "ShipShipped"})
+        call(SHIPMENTS + "receive#ShipmentProduct", {shipmentId, productId, quantityAccepted: 2, ownerPartyId: sister,
+            facilityId: "FGW_RETURNS", statusId: "AstOnHold"})
+        as("FGW_FORWARDER", SHIPMENTS + "deliver#Shipment", {shipmentId})
+        return {
+            shipment: one("mantle.shipment.Shipment", {shipmentId}),
+            item: one("mantle.order.return.ReturnItem", {returnId}),
+            credits: rows("mantle.account.invoice.Invoice", {toPartyId: sister, fromPartyId: customer, invoiceTypeEnumId: "InvoiceReturn"})
+        }
+    },
+    then({shipment, item, credits}) {
+        shipment.statusId == "ShipDelivered"
+        number(item.receivedQuantity) == 2
+        ["ReturnReceived", "ReturnCompleted"].includes(item.statusId)
+        credits.length == 1
+        number(credits[0].invoiceTotal) == 10
     }
 })
 

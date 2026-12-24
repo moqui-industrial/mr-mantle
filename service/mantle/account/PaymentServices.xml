@@ -203,12 +203,14 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions>
             <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/>
-            <set field="paymentTotal" from="payment?.isGroupPayment === 'Y' ?
+            <if condition="payment == null"><return error="true" message="PAYMENT_UNAVAILABLE: Payment ${paymentId} not found"/></if>
+            <set field="paymentTotal" from="payment.isGroupPayment === 'Y' ?
                 ec.resource.script('component://mr-mantle/service/mantle/ledger/GroupPosting.js').captured(payment) : toDecimal(payment.amount ?? 0)"/>
 
             <!-- PaymentApplication by paymentId (expect either invoiceId to toPaymentId to be populated) -->
             <!-- PaymentApplication by toPaymentId (expect paymentId to be populated) -->
-            <entity-find entity-name="mantle.account.payment.PaymentApplication" list="paymentApplicationList">
+            <!-- the caller has the payment: what is applied is totalled whole, as the total is stored on it -->
+            <entity-find entity-name="mantle.account.payment.PaymentApplication" list="paymentApplicationList" disable-authz="true">
                 <econditions combine="or">
                     <econdition field-name="paymentId"/>
                     <econdition field-name="toPaymentId" from="paymentId"/>
@@ -219,7 +221,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="appliedTotal" from="appliedTotal.add(paymentApplication.amountApplied != null ? paymentApplication.amountApplied : 0)"/></iterate>
 
             <!-- a settlement between two organizations has nothing to apply (Accounting.eecas.xml PaymentUpdateTotals) -->
-            <set field="unappliedTotal" from="payment?.paymentTypeEnumId == 'PtOrgSettlement' ? toDecimal(0)
+            <set field="unappliedTotal" from="payment.paymentTypeEnumId == 'PtOrgSettlement' ? toDecimal(0)
                     : paymentTotal.subtract(appliedTotal)"/>
         </actions>
     </service>
@@ -228,7 +230,8 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters><parameter name="paymentId" required="true"/></in-parameters>
         <actions>
             <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/>
-            <service-call name="mantle.account.PaymentServices.get#PaymentTotals" in-map="{paymentId:paymentId}" out-map="totalOut"/>
+            <service-call name="mantle.account.PaymentServices.get#PaymentTotals" in-map="{paymentId:paymentId}" out-map="totalOut"
+                    disable-authz="true"/>
             <set field="payment.appliedTotal" from="totalOut.appliedTotal"/>
             <set field="payment.unappliedTotal" from="totalOut.unappliedTotal"/>
             <entity-update value-field="payment"/>
