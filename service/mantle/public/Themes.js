@@ -227,15 +227,13 @@ function draftFiles(theme) {
 // Write files into a theme's draft (path to text; null deletes) and advance its revision. The caller checked the
 // permission, the scope and the expected revision. Answers the new revision.
 function putDraftFiles(theme, changes, note) {
-    ec.resource.script("component://framework/service/org/moqui/resource/MalwareScan.js").check(
-        Object.entries(changes)
-            .filter(([, content]) => content != null && content !== "")
-            .map(([path, content]) => ({
-                content: isBinaryPath(path) ? StringUtilities.base64Decode(String(content)) : String(content),
-                fileName: path
-            })),
-        "a theme's file"
-    )
+    const files = Object.entries(changes)
+        .filter(([, content]) => content != null && content !== "")
+        .map(([path, content]) => ({
+            content: isBinaryPath(path) ? StringUtilities.base64Decode(String(content)) : String(content),
+            fileName: path
+        }))
+    ec.resource.script("component://framework/service/org/moqui/resource/MalwareScan.js").check(files, "a theme's file")
     asSystem(() => {
         for (const [path, content] of Object.entries(changes)) {
             if (!pathPattern.test(path) || path.split("/").includes("..") || !isPackagePath(path))
@@ -246,7 +244,8 @@ function putDraftFiles(theme, changes, note) {
             } else {
                 if (String(content).length > packageLimits.maxFileBytes)
                     refuse("PACKAGE_TOO_LARGE", path + " is over " + packageLimits.maxFileBytes + " bytes")
-                if (isBinaryPath(path)) ref.putBytes(StringUtilities.base64Decode(String(content)), note || null)
+                const kept = files.find(file => file.fileName === path)?.content
+                if (isBinaryPath(path)) ref.putBytes(kept ?? new Uint8Array(0), note || null)
                 else ref.putText(String(content), note || null)
             }
         }
