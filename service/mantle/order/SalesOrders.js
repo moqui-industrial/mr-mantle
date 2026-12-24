@@ -552,7 +552,9 @@ function findOrders(p) {
     }
     const internal = internalPartyIds()
     add("vendorPartyId", "in", internal)
-    add("customerPartyId", "is-not-null", null)
+    // the page's own rule (SalesAccess.js orderIn, isSalesOrder): every part sold by the order's organization, the first to a customer
+    conditions.push(orderFinds.oneSeller(), orderFinds.firstPart())
+    add("firstCustomerPartyId", "is-not-null", null)
     add("organizationPartyId", "in", organizationPartyId ? [organizationPartyId] : internal)
     // Sales' kind (SalesAccess.js isSalesOrder): no template or base, a quote once placed, an open order only when it is a direct draft
     or(
@@ -618,9 +620,10 @@ function findOrders(p) {
         )
     if (none) conditions.push(factory.makeCondition("orderId", "equals", "_NONE_"))
     const search = orderFinds.search(lineLists[list] || "all", conditions)
-    // the order's own fields, so an order is one row whatever its parts name
+    // the order's own fields and its first part's, so an order is one row whatever its parts name
     const fields =
-        "orderId,orderName,statusId,entryDate,placedDate,grandTotal,currencyUomId,orderRevision,productStoreId,orderPurposeEnumId"
+        "orderId,orderName,statusId,entryDate,placedDate,grandTotal,currencyUomId,orderRevision,productStoreId,orderPurposeEnumId," +
+        "firstVendorPartyId,firstCustomerPartyId,firstOtherPartyOrderId"
     const orderBy = text(p.orderByField)
     const sort =
         orderBy && /^[-+^]?(orderName|entryDate|placedDate|grandTotal)$/.test(orderBy)
@@ -630,14 +633,13 @@ function findOrders(p) {
         noLimitCap: 1000
     })
     const orderIds = paged.rows.map(row => row.orderId)
-    const firstPart = {}
-    if (orderIds.length)
-        for (const part of find(PART).condition("orderId", "in", orderIds).orderBy("orderPartSeqId").list())
-            firstPart[part.orderId] ??= part
-    const pageRows = paged.rows.map(row => {
-        const {vendorPartyId, customerPartyId, otherPartyOrderId} = firstPart[row.orderId]
-        return Object.assign(row.getMap(), {vendorPartyId, customerPartyId, otherPartyOrderId})
-    })
+    const pageRows = paged.rows.map(row =>
+        Object.assign(row.getMap(), {
+            vendorPartyId: row.firstVendorPartyId,
+            customerPartyId: row.firstCustomerPartyId,
+            otherPartyOrderId: row.firstOtherPartyOrderId
+        })
+    )
     const names = lib.partyNames(pageRows.flatMap(row => [row.vendorPartyId, row.customerPartyId]))
     const owners = {}
     if (orderIds.length)

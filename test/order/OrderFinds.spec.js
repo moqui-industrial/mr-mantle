@@ -1,6 +1,6 @@
 // The saved lists of orders (service/mantle/order/OrderFinds.js): which orders are to ship, part shipped, late and to invoice, by lines in
 // their product's stock unit and in another; the late list and the order page's alert agree; a count is of the rows; an order of which a
-// part is outside the scope is named; and Sales' list (find#SalesOrders) uses them. Rows made as they stand, under the prefix ORF.
+// part is outside the scope is left out; and Sales' list (find#SalesOrders) uses them. Rows made as they stand, under the prefix ORF.
 // Run: ./moq test mr-mantle --spec OrderFinds
 const finds = ec.resource.script("component://mr-mantle/service/mantle/order/OrderFinds.js")
 const facts = ec.resource.script("component://mr-mantle/service/mantle/order/OrderFacts.js")
@@ -116,6 +116,7 @@ spec({
         order("cancelled", "OrderCancelled", [{lines: [{}], shipBeforeDate: past}])
         order("empty", "OrderPlaced", [{}])
         order("mixed", "OrderApproved", [{lines: [{}]}, {lines: [{}], vendor: otherOrg}])
+        order("otherFirst", "OrderApproved", [{lines: [{}], vendor: otherOrg, otherPartyOrderId: "ORF-SECRET"}, {lines: [{}]}])
         order("mixedBuyer", "OrderApproved", [{lines: [{}]}, {lines: [{}], buyer: otherCustomer}])
         ec.artifactExecution.enableEntityEca()
         ec.artifactExecution.enableAuthz()
@@ -134,10 +135,10 @@ feature("each list has its orders, whatever unit their lines are in, and its cou
     },
     then(r) {
         r.open.names.join() ==
-            "placed,untouched,packed,half,shipped,work,boxesOpen,boxesSent,held,empty,mixed,mixedBuyer"
+            "placed,untouched,packed,half,shipped,work,boxesOpen,boxesSent,held,empty,mixed,otherFirst,mixedBuyer"
         r.held.names.join() == "held"
         r.awaiting.names.join() == "placed,empty"
-        r.toShip.names.join() == "untouched,packed,half,boxesOpen,mixed,mixedBuyer"
+        r.toShip.names.join() == "untouched,packed,half,boxesOpen,mixed,otherFirst,mixedBuyer"
         r.partShipped.names.join() == "half,boxesOpen"
         r.late.names.join() == "placed,packed,half,boxesOpen,held"
         r.toInvoice.names.join() == "half,shipped,boxesSent"
@@ -163,11 +164,25 @@ feature("the late list and the order page's alert name the same orders, with the
     }
 })
 
-feature("an order of which another part is outside the scope is named", {
-    expect() {
-        finds.partlyOutside([org], (vendor, buyer) => vendor === org && buyer === customer).sort().join() ==
-            [orders.mixed, orders.mixedBuyer].sort().join()
-        finds.partlyOutside([org], vendor => vendor === org).join() == orders.mixed
+feature("an order of which any part is outside the scope is left out", {
+    when() {
+        const left = (...outside) => {
+            const {names, rows, count} = listed("all", scope().concat(outside))
+            return {out: Object.keys(orders).filter(name => !names.includes(name)), same: rows === count}
+        }
+        const is = (...parts) => cf.makeCondition(...parts)
+        const sellers = is("eachVendorPartyId", "not-in", [org])
+        return {
+            sellers: left(finds.noneOutside(sellers)),
+            buyers: left(finds.noneOutside(is(sellers, "or", is("eachCustomerPartyId", "not-equals", customer)))),
+            oneSeller: left(finds.oneSeller())
+        }
+    },
+    then(r) {
+        r.sellers.out.join() == "mixed,otherFirst"
+        r.buyers.out.join() == "mixed,otherFirst,mixedBuyer"
+        r.oneSeller.out.join() == "mixed,otherFirst"
+        Object.values(r).every(find => find.same)
     }
 })
 
@@ -175,7 +190,11 @@ feature("Sales' lists are of the same orders, one shipped in part among those to
     when() {
         const find = list => {
             const out = call("mantle.sales.SalesWorkspaceServices.find#SalesOrders", {list, organizationPartyId: org, pageSize: 50})
-            return {ids: Array.from(out.orderList).map(row => row.orderId), count: out.orderListCount}
+            return {
+                ids: Array.from(out.orderList).map(row => row.orderId),
+                count: out.orderListCount,
+                told: JSON.stringify(Array.from(out.orderList))
+            }
         }
         return {toFulfill: find("toFulfill"), partFulfilled: find("partFulfilled"), toInvoice: find("toInvoice")}
     },
@@ -184,5 +203,9 @@ feature("Sales' lists are of the same orders, one shipped in part among those to
         r.toFulfill.count == r.toFulfill.ids.length
         r.partFulfilled.ids.sort().join() == [orders.half, orders.boxesOpen].sort().join()
         r.toInvoice.ids.sort().join() == [orders.half, orders.shipped, orders.boxesSent].sort().join()
+        // the order's page asks that one organization sells all of it, and so does the list, which tells nothing of another's part
+        !r.toFulfill.ids.includes(orders.mixed) && !r.toFulfill.ids.includes(orders.otherFirst)
+        !r.toFulfill.told.includes(otherOrg) && !r.toFulfill.told.includes("ORF-SECRET")
+        r.toFulfill.ids.includes(orders.mixedBuyer)
     }
 })

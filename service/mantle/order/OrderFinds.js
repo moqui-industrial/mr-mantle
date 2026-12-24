@@ -129,6 +129,15 @@ function search(list, conditions = []) {
         count: () => Number(start().selectField("orderId").distinct(true).count())
     }
 }
+// Which of the orders the conditions leave.
+const among = (orderIds, conditions) =>
+    orderIds.length
+        ? Array.from(
+              search("all", conditions.concat(within("orderId", orderIds)))
+                  .query("orderId", "orderId")
+                  .list()
+          ).map(row => row.orderId)
+        : []
 // How many orders each list has within the conditions given, by its name.
 const counts = (names, conditions = []) => Object.fromEntries(names.map(name => [name, search(name, conditions).count()]))
 // When the late ones among a page of orders were due, {orderId: milliseconds}: the first day over of what has not shipped.
@@ -153,30 +162,18 @@ function partShipped(orderIds) {
         .list()
     return new Set(Array.from(rows).map(row => row.orderId))
 }
-// The orders sold by one of the vendors of which another part is not within the scope: an app that shows an order only whole leaves
-// them out. inScope(vendorPartyId, customerPartyId) says it of a part.
-function partlyOutside(vendorIds, inScope) {
-    const others = ec.entity
-        .find("mantle.order.OrderPartAndOther")
-        .disableAuthz()
-        .condition(within("vendorPartyId", vendorIds))
-        .condition(
-            either(
-                orNull("otherVendorPartyId", "not-in", vendorIds),
-                cf.makeConditionToField("otherCustomerPartyId", "not-equals", "customerPartyId"),
-                both(is("customerPartyId", "is-null"), is("otherCustomerPartyId", "is-not-null"))
-            )
-        )
-        .selectField("orderId,otherVendorPartyId,otherCustomerPartyId")
-        .distinct(true)
-        .list()
-    return Array.from(
-        new Set(
-            Array.from(others)
-                .filter(row => !inScope(row.otherVendorPartyId, row.otherCustomerPartyId))
-                .map(row => row.orderId)
+// The condition that no part of the order is outside a scope, for an app that opens an order only whole. The parameter is the condition of
+// a part that is outside, on the view's each... fields.
+const noneOutside = outside => both(outside, is("outsideParts", "equals", 0))
+// each part is sold by the order's own organization
+const oneSeller = () =>
+    noneOutside(
+        either(
+            is("eachVendorPartyId", "is-null"),
+            cf.makeConditionToField("eachVendorPartyId", "not-equals", "eachOrganizationPartyId")
         )
     )
-}
+// The order's first part, whose vendor, customer and reference are the view's first... fields.
+const firstPart = () => cf.makeConditionToField("firstSeqId", "equals", "lowestSeqId")
 
-;({VIEW, openStatuses, lists: Object.keys(lists), search, counts, dueOf, partShipped, partlyOutside})
+;({VIEW, openStatuses, lists: Object.keys(lists), search, among, counts, dueOf, partShipped, noneOutside, oneSeller, firstPart})
