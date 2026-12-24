@@ -4,6 +4,17 @@ The table check adds new tables and columns on start, but never changes a primar
 `docs/Run-Deploy.md`, Upgrading). A Mantle entity whose key changed needs its table rebuilt once on a database made
 before the change. A new database needs nothing.
 
+## A work item's status goes along its own flow (December 2026)
+
+A status of a work item (a task of a project or of none, not a production run's, a work order's or a shipment's) changes only by a move that
+its own status flow has: its `statusFlowId`, else its project's, else Default. Before, `update#Task`, `update#WorkEffort`, REST and a
+write of the entity took a move that any flow had, so an item of the Development flow could go from In Planning to Complete.
+
+- A write by a user is refused with `STATUS_FLOW` and the message `set#TaskStatus` gives. A data load with no user passes.
+- `get#TaskStatusFlow` answers only the moves the user may make: one kept for a permission is left out for who does not hold it. From a status
+  that the flow does not have, it answers every open status of the flow, where it answered none.
+- An integration that sends a status an item may not go to gets a 400. Move the item step by step, or give the project a flow with the move.
+
 ## Organization filters: people, pay and rates (December 2026)
 
 A user held to their organizations finds, in lists, reports, searches and by REST, people's records (employment and its pay, leave,
