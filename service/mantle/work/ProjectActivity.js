@@ -91,10 +91,10 @@ function newest(select, dateField, end, take) {
 /* The changes: the newest rows of the log of each kind, then the others of their saves. A save is dated by its first row. */
 function changes({projectId, items, end, take, client, userIds, withTime}, names) {
     if (userIds && !userIds.length) return {entries: [], horizon: null}
-    const {WORK_FIELDS, ASSOC, PARTY, LABEL} = history
+    const {ofWorkFields, ASSOC, PARTY, LABEL} = history
     const parts = [
         () => {
-            const fields = make("changedFieldName", "in", client ? ["statusId"] : WORK_FIELDS)
+            const fields = client ? make("changedFieldName", "in", ["statusId"]) : ofWorkFields()
             const notSums = any([make("itemWorkEffortId", "not-equals", projectId), make("changedFieldName", "not-in", SUMS)])
             const work = all([make("changedEntityName", "equals", WORK), fields, notSums])
             return find(WORK + "Change")

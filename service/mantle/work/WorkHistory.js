@@ -7,6 +7,9 @@
 // The changes one save made are one entry: a user's rows of one transaction (changedInTransactionId), however long it took. An
 // entry's transactionId is for the code that asks, which gives it to no reader.
 //
+// The custom fields of an item are logged by the entity, one row a field; an entry names those that the user is told of (WorkCustomFields.js),
+// after the item's own.
+//
 // An entry is made for the current user: a link, parent, project or plan item the user may not open in an app of their own is
 // left out of it (WorkItems.js openable), and a change with nothing left to show is no part of the history.
 //
@@ -17,6 +20,7 @@ const {find, one, unique, toMillis, blank, enumText, statusText} = ec.resource.s
 const {WORK, itemOf, openable} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkItems.js")
 const {dateText} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {LEAD} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkComponents.js")
+const customs = ec.resource.script("component://mr-mantle/service/mantle/work/WorkCustomFields.js")
 const AUDIT = "moqui.entity.EntityAuditLog"
 const TIME = "mantle.work.time.TimeEntry"
 const ASSOC = WORK + "Assoc"
@@ -158,6 +162,15 @@ function linkOf(link, workEffortId) {
     const kind = LINKS[link.workEffortAssocTypeEnumId]?.[inward ? 1 : 0]
     return kind ? {kind, otherId: inward ? link.workEffortId : link.toWorkEffortId} : null
 }
+const fieldIn = names => ec.entity.conditionFactory.makeCondition("changedFieldName", "in", names)
+// The rows of the log of a work item's fields, the custom ones too when there are any.
+const ofWorkFields = () => {
+    const custom = customs.anyDefined()
+        ? ec.entity.conditionFactory.makeCondition("changedFieldName", "like", customs.PREFIX + "%")
+        : null
+    const own = fieldIn(READ[WORK])
+    return custom ? ec.entity.conditionFactory.makeCondition([own, custom], "or") : own
+}
 // The kinds of rows of the log about the item: a find of each, and what a row of it is about: a field of the item, or a link,
 // party or label.
 function kindsOf(workEffortId) {
@@ -173,7 +186,7 @@ function kindsOf(workEffortId) {
     const rowsOf = (entityName, ids) =>
         find(AUDIT, {changedEntityName: entityName})
             .condition("pkPrimaryValue", "in", ids)
-            .condition("changedFieldName", "in", READ[entityName])
+            .condition(entityName === WORK ? ofWorkFields() : fieldIn(READ[entityName]))
     return [
         {query: () => rowsOf(WORK, [workEffortId]), about: row => ({field: row.changedFieldName})},
         links.size && {query: () => rowsOf(ASSOC, Array.from(links.keys())), about: row => ({link: links.get(row.pkPrimaryValue)})},
@@ -245,8 +258,10 @@ function loggedTime(saves) {
     return new Set(Array.from(rows.list(), row => row.changedInTransactionId))
 }
 function byWork(logRows) {
+    const isRead = ({changedEntityName: entity, changedFieldName: name}) =>
+        !READ[entity] || READ[entity].includes(name) || (entity === WORK && customs.isCustom(name))
     const rows = logRows
-        .filter(row => !READ[row.changedEntityName] || READ[row.changedEntityName].includes(row.changedFieldName))
+        .filter(isRead)
         .map(row => itemOfRow(row))
         .sort(byTime)
     const byId = (entityName, key) => {
@@ -324,6 +339,8 @@ function reader(visible) {
     }
     return {
         ask,
+        // the custom fields that the user is told of, by name, in their order
+        customs: () => known("customs", () => new Map(customs.told().map(field => [field.name, field]))),
         // a work effort by its id and name; null for one the user may not see
         work: id =>
             known("work|" + id, () => {
@@ -362,7 +379,8 @@ function reader(visible) {
     }
 }
 function fieldChange(field, items, read) {
-    const [label, kind] = FIELDS[field]
+    const custom = FIELDS[field] ? null : read.customs().get(field)
+    const [label, kind] = FIELDS[field] || [custom.label, custom.type === "CftLongText" ? "longText" : "custom"]
     const oldValue = items[0].row.oldValueText ?? null
     const newValue = items[items.length - 1].row.newValueText ?? null
     if (kind === "longText") {
@@ -372,7 +390,9 @@ function fieldChange(field, items, read) {
         return {fieldName: field, label: L(label), oldValue, newValue, diffHtml: diff.html, diffStats: diff.stats, clipped}
     }
     if (oldValue === newValue) return null
-    const [oldText, newText] = [read.value(kind, oldValue), read.value(kind, newValue)]
+    const [oldText, newText] = [oldValue, newValue].map(value =>
+        custom ? customs.textOf(custom, value) || null : read.value(kind, value)
+    )
     if (oldText == null && newText == null) return null
     return {
         fieldName: field,
@@ -439,7 +459,9 @@ function rowChanges(items, read) {
 function changesOf(save, read = reader()) {
     const made = madeIn(save.items)
     const list = []
-    for (const field of made ? ["statusId"] : Object.keys(FIELDS)) {
+    const hasCustom = !made && save.items.some(({field}) => customs.isCustom(field))
+    const own = made ? ["statusId"] : Object.keys(FIELDS)
+    for (const field of hasCustom ? own.concat(Array.from(read.customs().keys())) : own) {
         const items = save.items.filter(item => item.field === field)
         const change = items.length ? fieldChange(field, items, read) : null
         if (change) list.push(change)
@@ -538,7 +560,7 @@ function entries(workEffortId, before, limit, withTime) {
     changesOf,
     workIds,
     reader,
-    WORK_FIELDS: READ[WORK],
+    ofWorkFields,
     AUDIT,
     ASSOC,
     PARTY,
