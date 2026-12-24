@@ -112,8 +112,8 @@ General Order Placement and eCommerce Usage
                     <econdition field-name="partyId" from="customerPartyId"/>
                     <econdition field-name="roleTypeId" value="OrgInternal"/></entity-find>
                 <if condition="(custOrgInternalList?.length > 0)">
-                    <service-call name="mantle.facility.ContactServices.get#FacilityDefaultShipDest"
-                            in-map="context" out-map="context"/></if>
+                    <service-call name="mantle.facility.ContactServices.get#FacilityDefaultShipDest" out-map="context"
+                            in-map="Object.assign({}, context, {facilityId:ec.resource.script('component://mr-mantle/service/mantle/facility/FacilityContacts.js').shown(facilityId)})"/></if>
 
                 <!-- if customer Party.shippingInstructions populate if none specified -->
                 <if condition="!shippingInstructions">
@@ -204,7 +204,8 @@ General Order Placement and eCommerce Usage
             <entity-find-one entity-name="mantle.party.PartyRole" value-field="customerOrgRole">
                 <field-map field-name="partyId" from="customerPartyId"/><field-map field-name="roleTypeId" value="OrgInternal"/></entity-find-one>
             <if condition="customerOrgRole != null">
-                <service-call name="mantle.facility.ContactServices.get#FacilityDefaultShipDest" in-map="context" out-map="context"/></if>
+                <service-call name="mantle.facility.ContactServices.get#FacilityDefaultShipDest" out-map="context"
+                        in-map="Object.assign({}, context, {facilityId:ec.resource.script('component://mr-mantle/service/mantle/facility/FacilityContacts.js').shown(facilityId)})"/></if>
 
             <!-- if customer Party.shippingInstructions populate if none specified -->
             <if condition="!shippingInstructions &amp;&amp; customerPartyId">
@@ -246,7 +247,8 @@ General Order Placement and eCommerce Usage
             <entity-find-one entity-name="mantle.party.PartyRole" value-field="customerOrgRole">
                 <field-map field-name="partyId" from="customerPartyId"/><field-map field-name="roleTypeId" value="OrgInternal"/></entity-find-one>
             <if condition="customerOrgRole != null">
-                <service-call name="mantle.facility.ContactServices.get#FacilityDefaultShipDest" in-map="context" out-map="context"/></if>
+                <service-call name="mantle.facility.ContactServices.get#FacilityDefaultShipDest" out-map="context"
+                        in-map="Object.assign({}, context, {facilityId:ec.resource.script('component://mr-mantle/service/mantle/facility/FacilityContacts.js').shown(facilityId)})"/></if>
             <service-call name="update#mantle.order.OrderPart" in-map="context" out-map="context"/>
         </actions>
     </service>
@@ -3914,14 +3916,15 @@ General Order Placement and eCommerce Usage
                 <return error="true" message="Request ${requestId} has no Facility set."/>
             </if>
 
-            <entity-find entity-name="mantle.facility.FacilityContactMech" list="postalList" cache="true">
+            <!-- the request's facility may be another company's of ours -->
+            <entity-find entity-name="mantle.facility.FacilityContactMech" list="postalList" cache="true" disable-authz="true">
                 <date-filter/><econdition field-name="facilityId" from="request.facilityId"/>
                 <econdition field-name="contactMechPurposeId" operator="in" value="PostalShippingDest,PostalGeneral"/>
                 <order-by field-name="-contactMechPurposeId,-fromDate"/><!-- prefer PostalShippingDest over PostalGeneral, get most recent -->
             </entity-find>
             <set field="shippingPostalContactMechId" from="postalList[0]?.contactMechId"/>
 
-            <entity-find entity-name="mantle.facility.FacilityContactMech" list="phoneList" cache="true">
+            <entity-find entity-name="mantle.facility.FacilityContactMech" list="phoneList" cache="true" disable-authz="true">
                 <date-filter/><econdition field-name="facilityId" from="request.facilityId"/>
                 <econdition field-name="contactMechPurposeId" operator="in" value="PhoneShippingDest,PhonePrimary"/>
                 <order-by field-name="-contactMechPurposeId,-fromDate"/><!-- prefer PhoneShippingDest over PhonePrimary, get most recent -->
