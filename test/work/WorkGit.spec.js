@@ -370,10 +370,10 @@ feature("a merge is of who pushed it, whoever's event finds it, and one who may 
         const [dan, eva] = [account("dan", PROJECT), account("eva", PROJECT, "GITQ")]
         const by = ({ username }, body) => { login(username, password); ec.artifactExecution.disableAuthz(); try { return body() } finally { login("john.doe"); ec.artifactExecution.disableAuthz() } }
         const task = (root) => call("mantle.work.TaskServices.create#Task", { rootWorkEffortId: root, workEffortName: "Merged", statusId: "WeInProgress" }).workEffortId
-        // a merge request of Dan's for an item of the other project, on a branch of its own
-        const open = (name, item) => {
+        // a merge request, Dan's when not said, for an item of the other project, on a branch of its own
+        const open = (name, item, who = dan) => {
             commitFiles("Work", { [`merge/${name}.txt`]: name + "\n" }, { newBranch: name })
-            return by(dan, () => call("org.moqui.git.GitReviewServices.create#MergeRequest", { repositoryId, sourceRef: name, targetRef: "main", title: `Closes ${item}` })).mergeRequestId
+            return by(who, () => call("org.moqui.git.GitReviewServices.create#MergeRequest", { repositoryId, sourceRef: name, targetRef: "main", title: `Closes ${item}` })).mergeRequestId
         }
         const push = (who, name) => by(who, () => call("org.moqui.git.GitServices.merge#GitRefs", { repositoryId, source: name, target: "main" }))
         const typo = (who, name) => by(who, () => call("org.moqui.git.GitServices.commit#GitFiles", { repositoryId, message: "Typo", fileMap: { [`merge/${name}.md`]: "typo\n" } }))
@@ -383,15 +383,20 @@ feature("a merge is of who pushed it, whoever's event finds it, and one who may 
             const { statusId, mergedByUserId, mergeUpdateId } = ec.entity.find("moqui.resource.GitMergeRequest").condition("mergeRequestId", mergeRequestId).useCache(false).one()
             return [statusId, { [dan.userId]: "Dan", [eva.userId]: "Eva" }[mergedByUserId] || null, !!mergeUpdateId]
         }
-        const run = (name, body) => {
+        const run = (name, body, who) => {
             const item = task("GITQ")
-            const mergeRequestId = open(name, item)
-            together(() => body(name))
+            const mergeRequestId = open(name, item, who)
+            together(() => body(name, mergeRequestId, item))
             return [workEffort(item).statusId, ...mergerOf(mergeRequestId)]
         }
         const disabled = (who, value) => call("update#moqui.security.UserAccount", { userId: who.userId, disabled: value })
         const raced = run("raced", (name) => { typo(eva, name); push(dan, name) })
-        const honest = run("honest", (name) => { typo(dan, name); push(eva, name) })
+        const honest = run("honest", (name) => { typo(dan, name); push(eva, name) }, eva)
+        // Dan's, or with a text that he changed last, which Eva pushes without its page, and which she merges on it
+        const byPush = run("bypusheva", (name) => push(eva, name))
+        const retitle = (mergeRequestId, title) => call("org.moqui.git.GitReviewServices.update#MergeRequest", { mergeRequestId, title })
+        const edited = run("edited", (name, mergeRequestId, item) => { by(eva, () => retitle(mergeRequestId, "Tidy")); by(dan, () => retitle(mergeRequestId, `Fixes ${item}`)); push(eva, name) }, eva)
+        const onPage = run("onpage", (name, mergeRequestId) => by(eva, () => call("org.moqui.git.GitReviewServices.merge#MergeRequest", { mergeRequestId })))
         const before = toldOf(dan.userId).length
         const absent = run("absent", (name) => { push(dan, name); disabled(dan, "Y") })
         disabled(dan, "N")
@@ -409,18 +414,22 @@ feature("a merge is of who pushed it, whoever's event finds it, and one who may 
                 return text
             })
         })
-        return { raced, honest, absent, word: workEffort(item).statusId, refused, toldDan: toldOf(dan.userId).slice(before).flat(), toldEva: toldOf(eva.userId).flat() }
+        return { raced, honest, byPush, edited, onPage, absent, word: workEffort(item).statusId, refused, toldDan: toldOf(dan.userId).slice(before).flat(), toldEva: toldOf(eva.userId).flat() }
     },
-    then({ raced, honest, absent, word, refused, toldDan, toldEva }) {
+    then({ raced, honest, byPush, edited, onPage, absent, word, refused, toldDan, toldEva }) {
         failures() == []
         raced == ["WeInProgress", "GmrMerged", "Dan", true]
         honest == ["WeComplete", "GmrMerged", "Eva", true]
+        byPush == ["WeInProgress", "GmrMerged", "Eva", true]
+        edited == ["WeInProgress", "GmrMerged", "Eva", true]
+        onPage == ["WeComplete", "GmrMerged", "Eva", false]
         absent == ["WeInProgress", "GmrMerged", "Dan", true]
         toldDan.length == 1
         toldDan[0].includes("Who merged the merge request may not sign in now")
         word == "WeInProgress"
-        toldEva.length == 1
-        toldEva[0].includes("may not sign in now")
+        toldEva.length == 3
+        toldEva.slice(0, 2).every((text) => text.includes("who named the item there may not change it")) == true
+        toldEva[2].includes("may not sign in now")
         refused.every((text) => text.includes("Only Git events can dispatch this operation")) == true
     },
 })

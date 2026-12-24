@@ -99,9 +99,37 @@ const asPerson = (userId, body) =>
         },
         () => ({refusal: L("the account may not sign in now")})
     )
-// Moves an item that a merged merge request completes, in the name of who merged it: {moved, refusal}. Nobody has merged it where the
-// change that did (mergeUpdateId) names no user; without one, who merged it is not known, whose rights it would take.
-function moveMerged(mr, workEffortId) {
+// Why an account may not change an item, null when it may.
+const refusalOf = (userId, workEffortId, repositoryId) => {
+    const check = () => {
+        const call = ec.service
+            .sync()
+            .name("mantle.work.GitServices.move#TaskFromCommit")
+            .parameters({workEffortId, repositoryId, isCheck: true})
+        const {out, error} = quiet(call.requireNewTransaction(true).disableAuthz())
+        return {refusal: error || out.refusal || null}
+    }
+    return asPerson(userId, check).refusal
+}
+// Why an item that a push merged is not completed: who pushed may not have seen that the merge request names it, as its page shows
+// before a merge there. So whoever named it has to be one who may change it too: the merge request's author, and who last changed
+// the text that names it; for an item linked by hand, who linked it. Null when they may, and for an issue of the repository, which
+// has the rights of a push.
+function writerRefusal(mr, {workEffortId, linkSourceEnumId, linkedByUserId}) {
+    const {repositoryId, mergedByUserId} = mr
+    if (!mr.mergeUpdateId || isOwnIssue(workEffortId, repositoryId) || DONE.includes(one(WORK, {workEffortId})?.statusId)) return null
+    // first who merged: of an item that is not theirs to know of they are told no more than that
+    const refusal = mergedByUserId && refusalOf(mergedByUserId, workEffortId, repositoryId)
+    if (refusal) return refusal
+    const writers = [linkSourceEnumId === "WglsExplicit" ? null : mr.authorUserId, linkedByUserId].filter(Boolean)
+    const may = userId => userId === mergedByUserId || !refusalOf(userId, workEffortId, repositoryId)
+    if (writers.length && writers.every(may)) return null
+    return L("${workEffortId} is left as it is: a push merged the merge request, and who named the item there may not change it", {workEffortId})
+}
+// Moves the item of a link that a merged merge request completes, in the name of who merged it: {moved, refusal}. Nobody has merged it
+// where the change that did (mergeUpdateId) names no user; without one, who merged it is not known, whose rights it would take.
+function moveMerged(mr, link) {
+    const {workEffortId} = link
     const userId = mr.mergedByUserId || null
     const isNoPersons = !userId && !!mr.mergeUpdateId
     if (!userId && !isNoPersons)
@@ -115,7 +143,8 @@ function moveMerged(mr, workEffortId) {
             moved: false,
             refusal: L("Who merged the merge request may not sign in now, so ${workEffortId} is left as it is", {workEffortId})
         }
-    return move(workEffortId, "WeComplete", {userId, repositoryId: mr.repositoryId})
+    const refusal = writerRefusal(mr, link)
+    return refusal ? {moved: false, refusal} : move(workEffortId, "WeComplete", {userId, repositoryId: mr.repositoryId})
 }
 // Moves an item to a status in the name of an account, or of no person (userId null), in a transaction of its own, so an item that
 // any rule refuses takes neither the others back nor what named it; joined, in the caller's: {moved, refusal}.
@@ -437,6 +466,7 @@ function mergeEffects(mr) {
     move,
     moveSignedIn,
     moveMerged,
+    accessRefusal,
     runAfterEvent,
     isEventWork,
     textOf,

@@ -682,6 +682,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="workEffortId" required="true"/>
             <parameter name="statusId" default-value="WeComplete"/>
             <parameter name="repositoryId"/>
+            <parameter name="isCheck" type="Boolean" default="false"><description>Only whether they may change the task (refusal): nothing
+                moves</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="moved" type="Boolean"/>
@@ -690,7 +692,8 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <if condition="!ec.artifactExecution.authzDisabled()">
                 <return error="true" message="Only Git events can dispatch this operation"/></if>
-            <script>const made = ec.resource.script('component://mr-mantle/service/mantle/work/WorkCommits.js').moveSignedIn(workEffortId, statusId, repositoryId)
+            <script>const commits = ec.resource.script('component://mr-mantle/service/mantle/work/WorkCommits.js')
+                const made = isCheck ? {moved: false, refusal: commits.accessRefusal(workEffortId, repositoryId)} : commits.moveSignedIn(workEffortId, statusId, repositoryId)
                 moved = made.moved
                 refusal = made.refusal</script>
         </actions>
@@ -793,7 +796,10 @@ along with this software (see the LICENSE.md file). If not, see
                 const complete = (link.complete && wordsAct(link.rootWorkEffortId)) || (completeItems != null ? !!completeItems : movesOf(link.rootWorkEffortId))
                 const row = existing.find((one) => one.workEffortId === workEffortId)
                 if (row) {
-                    if ((row.completeOnMerge === 'Y') !== complete && row.linkSourceEnumId !== 'WglsExplicit') { row.completeOnMerge = complete ? 'Y' : 'N'; row.update() }
+                    if ((row.completeOnMerge === 'Y') !== complete && row.linkSourceEnumId !== 'WglsExplicit') {
+                        row.setFields({completeOnMerge: complete ? 'Y' : 'N', linkedByUserId: ec.user.userId || null}, true, null, null)
+                        row.update()
+                    }
                 } else {
                     ec.service.sync().name('create#mantle.work.effort.WorkEffortGitMergeRequest').parameters({workEffortId, mergeRequestId,
                         repositoryId: mr.repositoryId, linkSourceEnumId: link.source, completeOnMerge: complete ? 'Y' : 'N',
@@ -826,7 +832,11 @@ along with this software (see the LICENSE.md file). If not, see
             if (task == null || task.workEffortTypeEnumId !== 'WetTask') { ec.message.addError(ec.resource.expand('Work item ${workEffortId} not found', '', {workEffortId})); return }
             const row = ec.entity.find('mantle.work.effort.WorkEffortGitMergeRequest').condition({workEffortId, mergeRequestId}).disableAuthz().one()
             const complete = completeOnMerge === 'Y' || completeOnMerge === true ? 'Y' : 'N'
-            if (row) { row.linkSourceEnumId = 'WglsExplicit'; row.completeOnMerge = complete; row.update(); return }
+            if (row) {
+                row.setFields({linkSourceEnumId: 'WglsExplicit', completeOnMerge: complete, linkedByUserId: ec.user.userId || null}, true, null, null)
+                row.update()
+                return
+            }
             ec.service.sync().name('create#mantle.work.effort.WorkEffortGitMergeRequest').parameters({workEffortId, mergeRequestId, repositoryId: mr.repositoryId,
                 linkSourceEnumId: 'WglsExplicit', completeOnMerge: complete, linkedByUserId: ec.user.userId || null, linkedDate: ec.user.nowTimestamp}).disableAuthz().call()
         ]]></script></actions>
@@ -887,7 +897,8 @@ along with this software (see the LICENSE.md file). If not, see
         <description>On a merged merge request, complete (and resolve) its work items linked with completeOnMerge Y, each in a
             transaction of its own and where who merged it (its mergedByUserId), signed in here, may change it and its status flow
             allows them (WorkCommits.js moveMerged); an item that does not complete is logged and told to them (topic
-            CommitCommandRefused), and the others still do. None does when who merged it is not known, of which its author is told, or
+            CommitCommandRefused), and the others still do. For a merge by a push, whose merge request nobody need have looked at, who
+            named the item there has to be one who may change it too. None does when who merged it is not known, of which its author is told, or
             may not sign in now; for a change that no user made (a mirror's fetch) those do whose move is kept for no role.
             handle#MergeRequestEvent has it run once the merge is committed, and nothing else may.</description>
         <in-parameters><parameter name="mergeRequestId" required="true"/><parameter name="pass"/></in-parameters>
@@ -902,7 +913,7 @@ along with this software (see the LICENSE.md file). If not, see
             const commitId = mr.mergeCommitId || mr.headCommitId
             for (const link of Array.from(ec.entity.find('mantle.work.effort.WorkEffortGitMergeRequest').condition('mergeRequestId', mergeRequestId)
                     .condition('completeOnMerge', 'Y').disableAuthz().list())) {
-                const {moved, refusal} = commits.moveMerged(mr, link.workEffortId)
+                const {moved, refusal} = commits.moveMerged(mr, link)
                 if (moved) completedIdList.push(link.workEffortId)
                 else if (refusal) refusals.push({workEffortId: link.workEffortId, commitId, text: refusal})
             }
