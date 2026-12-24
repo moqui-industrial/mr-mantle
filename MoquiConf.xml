@@ -120,6 +120,8 @@
         <custom-field-record type="CftParty" entity-name="mantle.party.PartyDetail" text="PartyNameTemplate"/>
         <shell-providers>
             <sms-consent name="mantle.consent" service="mantle.party.MessageSmsServices.check#SmsConsent"/>
+            <!-- whose full names a user sees at a record both have open: those who work for the same organization -->
+            <same-organization name="mantle.employers" service="mantle.party.PartyServices.filter#SameOrganization"/>
         </shell-providers>
     </screen-facade>
     <webapp-list><webapp name="webroot">

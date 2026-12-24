@@ -637,6 +637,16 @@ along with this software (see the LICENSE.md file). If not, see
         ]]></script></actions>
     </service>
 
+    <service verb="filter" noun="SameOrganization" allow-remote="false">
+        <description>Of userIdList, the users who work for the same internal organization as the current user: the organizations
+            both work for now (an agent, employee or member relationship) have one top-level organization (the PrtOrgRollup root),
+            and it or the employer has the OrgInternal role. Nobody for a user with no party, and nobody of a customer's or
+            supplier's people. Mantle's answer to the framework's same-organization hook (MoquiConf.xml): whose full names a
+            user sees at a record both have open. Answers only ids it was asked of.</description>
+        <implements service="org.moqui.comms.ProviderInterfaces.same#Organization"/>
+        <actions><script>sameUserIdList = ec.resource.script('component://mr-mantle/service/mantle/party/PartyReach.js').sameOrganization(userIdList)</script></actions>
+    </service>
+
     <service verb="get" noun="PartyInternalOrgIds">
         <description>The internal organizations a party works in: the targets of its agent, employee and member
             relationships that have the OrgInternal role, and their direct child organizations (PrtOrgRollup) that have it too:
