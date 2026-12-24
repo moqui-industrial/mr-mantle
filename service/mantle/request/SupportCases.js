@@ -235,8 +235,9 @@ function ensure(p) {
         )
     // the rule chose the organization and queue, not the user, who need not work for that organization
     if (Object.keys(fields).length) uncheckedCall("update#" + REQUEST, Object.assign({requestId: p.requestId}, fields))
+    // its customer and profile are the rule's too: the queue chosen may be one the user does not see
     if (found.inferred)
-        call("create#" + PARTY, {requestId: p.requestId, partyId: found.customerPartyId, roleTypeId: "Customer", fromDate: now()})
+        uncheckedCall("create#" + PARTY, {requestId: p.requestId, partyId: found.customerPartyId, roleTypeId: "Customer", fromDate: now()})
     // the accepted intake time: the received date of the mail it came by (the one given, filed or not yet), else the request
     // date (F84: the clocks start from it, P6)
     const intakeMailId =
@@ -251,7 +252,7 @@ function ensure(p) {
             "communicationEventId",
             "entryDate"
         )
-    call("create#" + PROFILE, {
+    uncheckedCall("create#" + PROFILE, {
         requestId: p.requestId,
         servicePolicyId: found.policy.servicePolicyId,
         caseWorkflowId,
@@ -547,7 +548,13 @@ function writeAssignee(theCase, assigneePartyId) {
             row.set("thruDate", now())
             row.update()
         }
-        call("create#" + PARTY, {requestId: theCase.requestId, partyId: assigneePartyId, roleTypeId: "Assignee", fromDate: now()})
+        // its caller checked the change (update#Case, or the queue's rule): one who gives the case away may no longer see it
+        uncheckedCall("create#" + PARTY, {
+            requestId: theCase.requestId,
+            partyId: assigneePartyId,
+            roleTypeId: "Assignee",
+            fromDate: now()
+        })
         notifyAssigned(theCase, assigneePartyId)
     } else {
         for (const row of theCase.parties.filter(row => row.roleTypeId === "Assignee")) {

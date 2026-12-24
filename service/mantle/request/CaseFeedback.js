@@ -33,7 +33,7 @@ const forms = ec.resource.script("component://mr-mantle/service/mantle/party/For
 const publications = ec.resource.script("component://mr-mantle/service/mantle/party/FormPublication.js")
 const externalAccess = () => ec.resource.script("component://mr-mantle/service/mantle/party/ExternalAccess.js")
 const apps = () => ec.resource.script("component://mr-mantle/service/mantle/public/PublicApps.js")
-const {find, one, oneWith, rows, call, denied, access, ms} = lib
+const {find, one, oneWith, rows, call, uncheckedCall, denied, access, ms} = lib
 
 const FORM = "moqui.screen.form.DbForm",
     FIELD = "moqui.screen.form.DbFormField",
@@ -404,7 +404,8 @@ function createInvitation(p) {
     if (earlier) return {created: false, reason: "ALREADY_INVITED", invitationId: earlier.formInvitationId}
     const publicationId = publications.publicationFor(organizationPartyId, policy.formId, PUBLICATION_PURPOSE, L("Case feedback"))
     const scheduledMs = nowMs() + Number(policy.delayMinutes || 0) * 60000
-    const invitationId = call("create#" + INVITATION, {
+    // the policy's invitation, whoever resolved the case
+    const invitationId = uncheckedCall("create#" + INVITATION, {
         formPublicationId: publicationId,
         formId: policy.formId,
         organizationPartyId,
@@ -805,7 +806,8 @@ function followUp(invitation, score, policy, rating) {
     const teamPartyId =
         policy.followUpTeamPartyId || cases.queueOf(request?.requestCategoryId)?.queue?.responsibleTeamPartyId || null
     const managers = managersOf(teamPartyId)
-    const followUpId = call("create#" + FOLLOW_UP, {
+    // the policy's follow-up of the customer's answer, who sees no follow-up
+    const followUpId = uncheckedCall("create#" + FOLLOW_UP, {
         formInvitationId: invitation.formInvitationId,
         formResponseId: invitation.formResponseId,
         requestId: invitation.recordId,

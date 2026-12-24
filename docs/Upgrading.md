@@ -700,3 +700,23 @@ zero issues nothing; leave the quantity out for all that is available.
 `get#FullCalendarData` of EventServices and TaskServices fills two places in `titleGString` and `urlGString`,
 `${workEffort.workEffortName}` and `${workEffort.workEffortId}`, each with the other one or a quoted text after `||` for when it is
 empty. A caller that gave another expression there puts its titles together from the answer instead.
+
+## The organization filters cover the parts of a request and customer service's settings (December 2026)
+
+A user under `MANTLE_USER_ORG`, `MANTLE_ACTIVE_ORG` or `MANTLE_PRIVATE_CONTACT` finds and stores the parts of a request as they do the
+request (`relationship@filter-through`; `service/mantle/request/RequestScope.js`): its lines, people, messages, mail, work, records,
+pages, order lines and stock, its case profile, clocks and their events, warranty claim and decision, and the follow-up of its feedback.
+So a case in a restricted queue stays with its team in every list, and a confidential case with its people. A relation of two cases
+is found by who finds both.
+
+`MANTLE_USER_ORG` and `MANTLE_ACTIVE_ORG` have a rule of their own for `ServicePolicy`, `ServiceRequestType`, `ServiceRoute`,
+`ServiceAssignmentRule`, `ServiceKnowledgeSource`, `FeedbackDeliveryPolicy`, `ArticleFeedback`, `SupportAppSetting` and `SavedReply`: each is
+its organization's, and a saved reply of no organization is its owner's and the group's that its text is shared with. What
+belongs to one of them (a rule's conditions, a reply's actions, a policy's queues) is found as it is.
+
+On a database made before, load `data/15-seed-initial/OrganizationFilters.xml` with the server stopped (Organization filters, above);
+until then the settings are found as before, and the parts of a request are held at once.
+
+What an application shows of these is its services' as before. A report, a data document or a screen of your own that reads
+them directly finds less for a user limited to an organization. A policy, type, route, rule, source or setting that names no
+organization is found by no such user; the services use none.

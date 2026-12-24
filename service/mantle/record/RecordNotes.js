@@ -1,6 +1,8 @@
 // Domain services check access to the parent before using this module. Pass only the fields
 // the service accepts, never an unfiltered web request. Cloning and import can preserve an actor.
-const {find, call, denied, access, personCall} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const {find, call, uncheckedCall, denied, access, personCall} = ec.resource.script(
+    "component://mr-mantle/service/mantle/ledger/EntityLib.js"
+)
 const EVENT = "mantle.party.communication.CommunicationEvent"
 const PARTY = "mantle.party.Party"
 const ORDER = "mantle.order.OrderHeader"
@@ -147,7 +149,9 @@ function content(fields) {
     if (fields.subject !== undefined) result.subject = fields.subject
     return result
 }
-function create(recordEntityName, recordId, fields) {
+// options.linkUnchecked: the note of an operation that checked its records itself, on one the user may not find afterwards; its
+// link is written past their filters. Never from a service's parameters.
+function create(recordEntityName, recordId, fields, options = {}) {
     return ec.transaction.runUseOrBegin(null, "Record a note", () => {
         const {entity, key} = link(recordEntityName, recordId)
         if (entity === EVENT + "Record") {
@@ -180,7 +184,7 @@ function create(recordEntityName, recordId, fields) {
         })
         if (entity === EVENT + "Record")
             Object.assign(key, {linkedByUserId: ec.user.userId || null, linkedDate: ec.user.nowTimestamp})
-        call("create#" + entity, {...key, communicationEventId})
+        ;(options.linkUnchecked ? uncheckedCall : call)("create#" + entity, {...key, communicationEventId})
         // a copy keeps its original's writer's organization (OrderNotes.js copy)
         if (fields.noteWriterOrganizationPartyId && !find(EVENT, {communicationEventId}).one()?.noteWriterOrganizationPartyId)
             setWriter(communicationEventId, fields.noteWriterOrganizationPartyId)

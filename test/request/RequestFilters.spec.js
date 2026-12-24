@@ -1,0 +1,344 @@
+// The organization filters' rules for the parts of a request and for customer service's settings (relationship@filter-through on
+// their entities; MANTLE_USER_ORG and MANTLE_ACTIVE_ORG): what each person of two organizations finds. A part is found by those
+// who find its request: a restricted queue's by its team, a confidential case's by its people, a customer's by the customer too, a
+// request of no organization by whom RequestScope.js says; a relation of two cases by who finds both; a setting by its
+// organization's people, a saved reply of no organization by its owner and the group it is shared with. Then what a person writes
+// under them: a part of a request they see, a request given away, a confidential case filed and given a second handler.
+// Standalone: spec-local organizations, people, grants and records. Run: ./moq test mr-mantle --spec RequestFilters
+const orgA = "RQF_ORG_A",
+    orgB = "RQF_ORG_B",
+    since = "2001-01-01T00:00:00Z"
+// the artifact a find runs under, authorized by the spec's grants with their filter sets
+const artifact = "mantle.spec.RequestFilters"
+const REQUESTS = "mantle.request.RequestServices.",
+    REQUEST = "mantle.request.Request",
+    PARTY = "mantle.request.RequestParty",
+    SUPPORT = "mantle.request.support."
+const grants = ec.resource.script("component://mr-mantle/test/ServiceGrants.js")
+const make = (entity, values) => call("create#" + entity, values)
+
+function party(partyId, organization, fields = {}) {
+    make("mantle.party.Party", {partyId, partyTypeEnumId: organization ? "PtyOrganization" : "PtyPerson", ...fields})
+    if (organization) make("mantle.party.Organization", {partyId, organizationName: partyId})
+    else make("mantle.party.Person", {partyId, firstName: "Request filter", lastName: partyId})
+}
+const relation = (fromPartyId, toPartyId, relationshipTypeEnumId, fields = {}) =>
+    make("mantle.party.PartyRelationship", {fromPartyId, toPartyId, relationshipTypeEnumId, fromDate: since, ...fields})
+// a person with an account: of the organizations, in a grant's group and one of their own holding the permissions
+function person(id, organizationPartyIds, grantGroupId, permissions = []) {
+    party(id, false)
+    for (const toPartyId of organizationPartyIds) relation(id, toPartyId, "PrtAgent", {toRoleTypeId: "OrgInternal"})
+    make("moqui.security.UserGroup", {userGroupId: id, description: "Request filters " + id})
+    for (const userPermissionId of permissions)
+        make("moqui.security.UserGroupPermission", {userGroupId: id, userPermissionId, fromDate: since})
+    make("moqui.security.UserAccount", {
+        userId: id,
+        username: id,
+        partyId: id,
+        currentPassword: "16ac58bbfa332c1c55bd98b53e60720bfa90d394",
+        passwordHashType: "SHA"
+    })
+    for (const userGroupId of [id, grantGroupId]) make("moqui.security.UserGroupMember", {userId: id, userGroupId, fromDate: since})
+}
+function grant(groupId, authzTypeEnumId, entityFilterSetId) {
+    make("moqui.security.UserGroup", {userGroupId: groupId, description: "Request filters grant"})
+    make("moqui.security.ArtifactAuthz", {
+        artifactAuthzId: groupId,
+        userGroupId: groupId,
+        artifactGroupId: "RQF_ARTIFACT",
+        authzTypeEnumId,
+        authzActionEnumId: "AUTHZA_ALL"
+    })
+    make("moqui.security.ArtifactAuthzFilter", {artifactAuthzId: groupId, entityFilterSetId})
+}
+// a request that is done, with a line, its people and a case profile
+function request(requestId, fields, people = []) {
+    make(REQUEST, {requestId, requestName: requestId, requestTypeEnumId: "RqtSupport", statusId: "ReqCompleted", ...fields})
+    make("mantle.request.RequestItem", {requestId, requestItemSeqId: "01", description: requestId})
+    for (const [partyId, roleTypeId] of people) make(PARTY, {requestId, partyId, roleTypeId, fromDate: since})
+    make(SUPPORT + "CaseProfile", {requestId})
+}
+const relate = (caseRelationId, fromRequestId, toRequestId) => {
+    make(SUPPORT + "CaseRelation", {caseRelationId, fromRequestId, toRequestId, relationTypeEnumId: "CrtSplit"})
+    make(SUPPORT + "CaseRelationItem", {caseRelationId, caseRelationItemSeqId: "001", toRequestId, itemTypeEnumId: "CriRecord"})
+}
+function reply(emailTextBlockId, organizationPartyId, ownerUserId, userGroupId = null) {
+    make("moqui.basic.email.EmailTextBlock", {emailTextBlockId, ownerUserId, userGroupId, title: emailTextBlockId})
+    make(SUPPORT + "SavedReply", {emailTextBlockId, organizationPartyId})
+    make(SUPPORT + "SavedReplyAction", {savedReplyActionId: emailTextBlockId, emailTextBlockId, actionEnumId: "SraAssignSelf"})
+}
+
+// What the user reads or does under the spec's artifact, with authorization on and their organizations in the user context, as an
+// application's root puts them there.
+function under(username, activeOrganizationPartyId, action) {
+    login(username)
+    ec.user.setPreference("ACTIVE_ORGANIZATION", activeOrganizationPartyId)
+    ec.artifactExecution.disableAuthz()
+    call("mantle.party.PartyServices.setup#UserOrganizationInfo", {})
+    ec.artifactExecution.enableAuthz()
+    ec.artifactExecution.push(artifact, "AT_OTHER", "AUTHZA_VIEW", true)
+    try {
+        return action()
+    } finally {
+        ec.artifactExecution.pop()
+        ec.user.setPreference("ACTIVE_ORGANIZATION", null)
+        for (const name of ["userOrgIds", "filterOrgIds", "activeOrgId"]) ec.user.context.remove(name)
+        login("john.doe")
+    }
+}
+const idsOf = (entity, field) =>
+    Array.from(new Set(Array.from(ec.entity.find(entity).condition(field, "like", "RQF_%").list(), row => row[field].substring(4))))
+        .sort()
+        .join(" ")
+const found = (username, activeOrganizationPartyId = null) =>
+    under(username, activeOrganizationPartyId, () => ({
+        requests: idsOf(REQUEST, "requestId"),
+        lines: idsOf("mantle.request.RequestItem", "requestId"),
+        profiles: idsOf(SUPPORT + "CaseProfile", "requestId"),
+        people: idsOf(PARTY, "requestId"),
+        relations: idsOf(SUPPORT + "CaseRelation", "caseRelationId"),
+        relationItems: idsOf(SUPPORT + "CaseRelationItem", "caseRelationId"),
+        types: idsOf(SUPPORT + "ServiceRequestType", "serviceRequestTypeId"),
+        rules: idsOf(SUPPORT + "ServiceAssignmentRule", "assignmentRuleId"),
+        conditions: idsOf(SUPPORT + "ServiceAssignmentCondition", "assignmentRuleId"),
+        replies: idsOf(SUPPORT + "SavedReply", "emailTextBlockId"),
+        replyActions: idsOf(SUPPORT + "SavedReplyAction", "emailTextBlockId")
+    }))
+// a service as a user granted it with the filters, in a transaction of its own, so what follows its commit runs too
+const as = (username, name, parameters) =>
+    grants.granted(username, () => {
+        const out = ec.service.sync().name(name).parameters(parameters).requireNewTransaction(true).call() || {}
+        const problem = ec.message.hasError() ? ec.message.getErrorsString() : null
+        ec.message.clearErrors()
+        return {...out, problem}
+    })
+const peopleOf = requestId =>
+    Array.from(ec.entity.find(PARTY).condition("requestId", requestId).conditionDate("fromDate", "thruDate", null).disableAuthz().list())
+        .map(row => row.roleTypeId + " " + row.partyId.substring(4))
+        .sort()
+        .join(", ")
+
+spec({
+    setupSpec() {
+        login("john.doe")
+        ec.artifactExecution.disableAuthz()
+        try {
+            for (const id of [orgA, orgB]) {
+                party(id, true, {ownerPartyId: id})
+                make("mantle.party.PartyRole", {partyId: id, roleTypeId: "OrgInternal"})
+            }
+            make("moqui.security.ArtifactGroup", {artifactGroupId: "RQF_ARTIFACT", description: "Request filters spec"})
+            make("moqui.security.ArtifactGroupMember", {
+                artifactGroupId: "RQF_ARTIFACT",
+                artifactName: artifact,
+                artifactTypeEnumId: "AT_OTHER",
+                nameIsPattern: "N",
+                inheritAuthz: "Y"
+            })
+            grant("RQF_USER_GRANT", "AUTHZT_ALLOW", "MANTLE_USER_ORG")
+            grant("RQF_ACTIVE_GRANT", "AUTHZT_ALWAYS", "MANTLE_ACTIVE_ORG")
+            // Ann and Tea of A, Tea in the team of A's restricted queue; Bob and Ben of B; a customer of A, of no organization of
+            // ours; one of both; Eva, an employee of A who files a case, and Hal and Hope who handle A's
+            person("RQF_ANN", [orgA], "RQF_USER_GRANT")
+            person("RQF_TEA", [orgA], "RQF_USER_GRANT")
+            person("RQF_BOB", [orgB], "RQF_USER_GRANT", ["PROJECT_MANAGE"])
+            person("RQF_BEN", [orgB], "RQF_USER_GRANT")
+            person("RQF_CUS", [], "RQF_USER_GRANT")
+            person("RQF_DUO", [orgA, orgB], "RQF_ACTIVE_GRANT")
+            for (const [id, permission] of [
+                ["RQF_EVA", "PEOPLE_SELF_SERVICE"],
+                ["RQF_HAL", "PEOPLE_CASE_HANDLE"],
+                ["RQF_HOPE", "PEOPLE_CASE_HANDLE"]
+            ]) {
+                person(id, [], "RQF_USER_GRANT", [permission])
+                call("mantle.humanres.EmploymentServices.create#Employment", {fromPartyId: id, toPartyId: orgA, fromDate: since})
+            }
+            make("mantle.party.PartySetting", {partyId: orgA, partySettingTypeId: "PeopleCaseIntake", settingValue: "RQF_HAL"})
+            // a restricted queue of A, and one of B whose requests only its team and their assignee see
+            for (const [letter, ownerPartyId, visibilityEnumId] of [["A", orgA, "SqvRestricted"], ["B", orgB, "SqvTeam"]]) {
+                party("RQF_TEAM_" + letter, true, {ownerPartyId})
+                make("mantle.request.RequestCategory", {
+                    requestCategoryId: "RQF_Q" + letter,
+                    description: "Request filters " + letter,
+                    ownerPartyId
+                })
+                make(SUPPORT + "ServiceQueue", {
+                    serviceQueueId: "RQF_Q" + letter,
+                    requestCategoryId: "RQF_Q" + letter,
+                    responsibleTeamPartyId: "RQF_TEAM_" + letter,
+                    visibilityEnumId,
+                    fromDate: since
+                })
+                // settings of each organization
+                make(SUPPORT + "ServiceRequestType", {
+                    serviceRequestTypeId: "RQF_" + letter,
+                    organizationPartyId: ownerPartyId,
+                    requestTypeEnumId: "RqtSupport"
+                })
+                make(SUPPORT + "ServiceAssignmentRule", {assignmentRuleId: "RQF_" + letter, organizationPartyId: ownerPartyId})
+                make(SUPPORT + "ServiceAssignmentCondition", {assignmentRuleId: "RQF_" + letter, assignmentConditionSeqId: "01"})
+            }
+            relation("RQF_TEA", "RQF_TEAM_A", "PrtServiceTeam")
+            request("RQF_A1", {organizationPartyId: orgA}, [["RQF_CUS", "Customer"]])
+            request("RQF_A2", {organizationPartyId: orgA}, [["RQF_ANN", "Assignee"]])
+            request("RQF_AR", {organizationPartyId: orgA, requestCategoryId: "RQF_QA"}, [["RQF_ANN", "Reporter"]])
+            request("RQF_B1", {organizationPartyId: orgB}, [["RQF_BEN", "Assignee"]])
+            // nobody's yet: Bob's own, which no one of A has a part in
+            request("RQF_NEW", {filedByPartyId: "RQF_BOB"}, [["RQF_BOB", "Reporter"]])
+            relate("RQF_A1A2", "RQF_A1", "RQF_A2")
+            relate("RQF_A1AR", "RQF_A1", "RQF_AR")
+            // a reply of A, one of nobody's organization that Ann shares with Bob's group, and one only Ann's
+            reply("RQF_ORG", orgA, "RQF_TEA")
+            reply("RQF_SHARED", null, "RQF_ANN", "RQF_BOB")
+            reply("RQF_OWN", null, "RQF_ANN")
+            // Bob's request in the queue of a team he is not in, open, which he gives to Ben
+            make(REQUEST, {
+                requestId: "RQF_BQ",
+                requestName: "Given away",
+                requestTypeEnumId: "RqtSupport",
+                statusId: "ReqSubmitted",
+                organizationPartyId: orgB,
+                requestCategoryId: "RQF_QB"
+            })
+            make(PARTY, {requestId: "RQF_BQ", partyId: "RQF_BOB", roleTypeId: "Assignee", fromDate: since})
+            grants.services("RQF_BOB", [REQUESTS + "replace#RequestParty"])
+            grants.services("RQF_EVA", [REQUESTS + "create#PeopleCase"])
+            grants.services("RQF_HAL", ["get#PeopleCase", "assign#PeopleCaseHandler"].map(name => REQUESTS + name))
+        } finally {
+            ec.artifactExecution.enableAuthz()
+        }
+    },
+    cleanup() {
+        login("john.doe")
+    }
+})
+
+feature("the parts of a request are found by those who find the request, and a restricted queue's by its team alone", {
+    when() {
+        return {ann: found("RQF_ANN"), tea: found("RQF_TEA"), ben: found("RQF_BEN")}
+    },
+    then({ann, tea, ben}) {
+        ann.requests == "A1 A2"
+        ann.lines == "A1 A2"
+        ann.profiles == "A1 A2"
+        ann.people == "A1 A2"
+        ann.relations == "A1A2"
+        ann.relationItems == "A1A2"
+        tea.requests == "A1 A2 AR"
+        tea.lines == "A1 A2 AR"
+        tea.people == "A1 A2 AR"
+        tea.relations == "A1A2 A1AR"
+        tea.relationItems == "A1A2 A1AR"
+        ben.requests == "B1"
+        ben.lines == "B1"
+        ben.people == "B1"
+        ben.relations == ""
+    }
+})
+
+feature("a customer finds the parts of their own request, and who filed one of no organization finds its parts", {
+    when() {
+        return {customer: found("RQF_CUS"), bob: found("RQF_BOB")}
+    },
+    then({customer, bob}) {
+        customer.lines == customer.requests
+        customer.people == customer.requests
+        customer.types == ""
+        customer.rules == ""
+        bob.requests == "B1 BQ NEW"
+        bob.lines == "B1 NEW"
+        bob.people == "B1 BQ NEW"
+    }
+})
+
+feature("customer service's settings are found by their organization's people, a reply of no organization by whom it is for", {
+    when() {
+        return {ann: found("RQF_ANN"), tea: found("RQF_TEA"), bob: found("RQF_BOB"), ben: found("RQF_BEN")}
+    },
+    then({ann, tea, bob, ben}) {
+        ann.types == "A"
+        ann.rules == "A"
+        ann.conditions == "A"
+        ann.replies == "ORG OWN SHARED"
+        ann.replyActions == "ORG OWN SHARED"
+        tea.replies == "ORG"
+        bob.types == "B"
+        bob.conditions == "B"
+        bob.replies == "SHARED"
+        bob.replyActions == "SHARED"
+        ben.replies == ""
+    }
+})
+
+feature("with an organization selected the settings are that organization's", {
+    when() {
+        return {a: found("RQF_DUO", orgA), b: found("RQF_DUO", orgB)}
+    },
+    then({a, b}) {
+        a.types == "A"
+        a.conditions == "A"
+        a.replies == "ORG"
+        b.types == "B"
+        b.conditions == "B"
+        b.replies == ""
+    }
+})
+
+feature("a person adds a line and a person to a request they see", {
+    when() {
+        const problem = under("RQF_ANN", null, () => {
+            for (const [entity, fields] of [
+                ["mantle.request.RequestItem", {requestItemSeqId: "02", description: "Ann's"}],
+                [PARTY, {partyId: "RQF_TEA", roleTypeId: "Reporter", fromDate: since}]
+            ])
+                ec.service.sync().name("create#" + entity).parameters({requestId: "RQF_A1", ...fields}).call()
+            const text = ec.message.hasError() ? ec.message.getErrorsString() : null
+            ec.message.clearErrors()
+            return text
+        })
+        return {problem, people: peopleOf("RQF_A1")}
+    },
+    then({problem, people}) {
+        problem == null
+        people == "Customer CUS, Reporter TEA"
+    }
+})
+
+feature("who sees a request only as its assignee gives it to another", {
+    when() {
+        const {problem} = as("RQF_BOB", REQUESTS + "replace#RequestParty", {
+            requestId: "RQF_BQ",
+            roleTypeId: "Assignee",
+            newPartyId: "RQF_BEN"
+        })
+        return {problem, people: peopleOf("RQF_BQ"), requests: found("RQF_BEN").requests}
+    },
+    then({problem, people, requests}) {
+        problem == null
+        people == "Assignee BEN"
+        requests == "B1 BQ"
+    }
+})
+
+feature("an employee files a confidential case, its handler adds another, and its people alone find it and its parts", {
+    when() {
+        const filed = as("RQF_EVA", REQUESTS + "create#PeopleCase", {subject: "Request filters: a late shift", details: "Loud"})
+        const {requestId} = filed
+        const expectedRevision = as("RQF_HAL", REQUESTS + "get#PeopleCase", {requestId}).peopleCase?.revision
+        const added = as("RQF_HAL", REQUESTS + "assign#PeopleCaseHandler", {requestId, partyId: "RQF_HOPE", expectedRevision})
+        const parts = username =>
+            under(username, null, () => ec.entity.find(PARTY).condition("requestId", requestId).count())
+        return {
+            filed: filed.problem,
+            added: added.problem,
+            people: peopleOf(requestId),
+            counts: ["RQF_EVA", "RQF_HAL", "RQF_HOPE", "RQF_ANN", "RQF_BOB"].map(parts).join(" ")
+        }
+    },
+    then({filed, added, people, counts}) {
+        filed == null
+        added == null
+        people == "Assignee HAL, Assignee HOPE, Reporter EVA"
+        counts == "3 3 3 0 0"
+    }
+})
