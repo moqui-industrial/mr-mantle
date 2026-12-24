@@ -111,7 +111,7 @@ spec({
                 assetTypeEnumId: "AstTpInventory", amountUomId: "OTH_ea"})
             svc("mantle.product.AssetServices.receive#Asset", {productId, facilityId: facility, ownerPartyId: f.org, quantity: 100})
         }
-        for (const size of [2, 3, 4]) {
+        for (const size of [2, 3, 4, 12, 2.2046226]) {
             svc("create#moqui.basic.Uom", {uomId: prefix + "_bx" + size, abbreviation: "bx" + size, uomTypeEnumId: "UT_OTHER_MEASURE"})
             svc("create#moqui.basic.UomConversion", {uomId: prefix + "_bx" + size, toUomId: "OTH_ea", conversionFactor: size})
         }
@@ -331,5 +331,35 @@ feature("freight is returned by the amounts given for it, up to what was billed"
     },
     then({more}) {
         more.includes("already returned 50.00")
+    }
+})
+// three boxes of twelve with 34 pieces shipped are 2.833333 boxes, and a kilogram of three 2.204622 pounds
+feature("all that was shipped of a line in another unit comes back, also when the rest of the line is cancelled", {
+    when() {
+        const boxes = sale([[piece, 3, 60, prefix + "_bx12"]])
+        ship(boxes, {[piece]: 34})
+        svc("mantle.order.SalesOrderServices.cancel#SalesOrderRemainder", {orderId: boxes,
+            orderRevision: one("mantle.order.OrderHeader", {orderId: boxes}).orderRevision})
+        // all at once, and that return cancelled
+        svc("mantle.order.ReturnPolicyServices.cancel#CustomerReturn", {returnId: returned(boxes, {[piece]: 34}), reason: "Spec"})
+        const totals = [33, 1].map(quantity => {
+            const returnId = returned(boxes, {[piece]: quantity})
+            receive(returnId, piece, quantity)
+            return settle(returnId, piece).total
+        })
+        const kilos = sale([[piece, 3, 10, prefix + "_bx2.2046226"]])
+        ship(kilos, {[piece]: 2.204622})
+        const {outcome} = svc("mantle.order.ReturnPolicyServices.evaluate#ReturnPolicy", {orderId: kilos,
+            lineList: [{orderItemSeqId: itemSeq(kilos, piece), quantity: 2.204622}]})
+        const kiloReturn = returned(kilos, {[piece]: 2.204622})
+        const stockOf = quantity => ec.resource.script("component://mr-mantle/service/mantle/order/LineUnits.js")
+            .of({productId: piece, quantityUomId: prefix + "_bx2.2046226", quantity}).stockQuantity
+        return {totals, outcome, kilos: rows("mantle.order.return.ReturnItem", {returnId: kiloReturn}), kilo: number(stockOf(1))}
+    },
+    then({totals, outcome, kilos, kilo}) {
+        totals == [165, 5]
+        outcome == "ManualReview"
+        kilos.length == 1
+        kilo == 2.204623
     }
 })

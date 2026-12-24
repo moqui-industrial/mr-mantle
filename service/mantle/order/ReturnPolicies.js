@@ -436,7 +436,8 @@ function lineFacts(orderId, orderItemSeqId, exceptItem = null, lock = false) {
         .filter(row => row.statusId !== "ReturnCancelled")
         .filter(row => !exceptItem || row.returnId !== exceptItem.returnId || row.returnItemSeqId !== exceptItem.returnItemSeqId)
         .reduce((sum, row) => sum.add(dec(row.returnQuantity ?? 1)), zero())
-    const ceiling = shippable ? (shipped.compare(invoiced) < 0 ? shipped : invoiced) : invoiced
+    // all that was shipped, where what is invoiced misses it by no more than the rounding of the line's unit
+    const ceiling = shippable && units.covers(invoiced, shipped) ? shipped : invoiced
     const eligible = ceiling.subtract(returned)
     const shippedMs = issuances.reduce((latest, row) => Math.max(latest, msOf(row.issuedDate) || 0), 0) || null
     return {

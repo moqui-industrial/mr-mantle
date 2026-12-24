@@ -68,14 +68,18 @@ function of(line, changed = null) {
     const factor = factorOf(orderItem),
         converted = factor != null
     const selected = dec(orderItem.selectedAmount)
-    // what the line bills in all, and the stock it moves
+    // what the line bills in all
     const quantity = dec(orderItem.quantity ?? 1).multiply(selected.isZero() ? 1 : selected)
-    const stockQuantity = converted ? plain(quantity.multiply(factor).setScale(SCALE, "HALF_UP")) : quantity
     // the decimals a quantity of each unit is known to after a trip through the other
     const size = converted ? Math.log10(factor.toNumber()) : 0
     const lineDigits = Math.max(0, SCALE - Math.max(0, Math.ceil(-size))),
         stockDigits = Math.max(0, SCALE - Math.max(0, Math.ceil(size)))
     const step = converted ? toDecimal(1).divide(toDecimal(10 ** stockDigits), SCALE, "HALF_UP") : zero()
+    // The stock the line moves, with no more decimals than say its quantity: 2.833333 boxes of twelve, what is left of three with
+    // 34 pieces shipped, are 34 pieces and not 33.999996, where a kilogram of 2.2046226 pounds is 2.204623 and not 2.20462.
+    const inStock = digits => plain(quantity.multiply(factor).setScale(digits, "HALF_UP"))
+    const isQuantity = value => value.divide(factor, SCALE, "HALF_UP").compare(quantity.setScale(SCALE, "HALF_UP")) === 0
+    const stockQuantity = !converted ? quantity : isQuantity(inStock(stockDigits)) ? inStock(stockDigits) : inStock(SCALE)
     const near = (a, b) => a.subtract(b).abs().compare(step) <= 0
     const covers = (a, b) => dec(a).add(step).compare(dec(b)) >= 0
     // stock in the line's unit: all of the line's stock is all of the line

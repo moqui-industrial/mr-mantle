@@ -492,9 +492,11 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="returnTotal" from="responseAmount != null ? toDecimal(responseAmount) :
                     ec.l10n.roundCurrency(toDecimal(returnQuantity ?? 1).multiply(returnPrice), returnHeader?.currencyUomId || null)"/>
 
+            <!-- what was billed in the line's unit may miss what was shipped by the rounding of the unit (LineUnits.js covers) -->
+            <set field="units" from="ec.resource.script('component://mr-mantle/service/mantle/order/LineUnits.js').of(isProductItemType ? orderItem : null)"/>
             <if condition="isProductItemType"><then>
                 <!-- make sure returnQuantity + returnedQuantity is not greater than invoiceQuantity -->
-                <if condition="toDecimal(returnedQuantity).add(returnQuantity).compare(invoiceQuantity) &gt; 0">
+                <if condition="!units.covers(invoiceQuantity, toDecimal(returnedQuantity).add(returnQuantity))">
                     <return error="true" message="Tried to return more than is returnable; quantity billed ${invoiceQuantity}, already returned ${returnedQuantity}, tried to return ${returnQuantity}"/></if>
                 <!-- and, for a sale of a shipped product, not greater than what was shipped (issued) either: an invoiced line
                     never shipped returns nothing (SEC-BAP-93; the ceiling Customer Service's ReturnPolicies.js lineFacts uses) -->
@@ -550,7 +552,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <!-- NOTE what if OrderItem not fully invoiced? for that reason prorate based on invoice values -->
                 <set field="childRetAmount" from="toDecimal(0)"/>
                 <if condition="isProductItemType"><then>
-                    <if condition="toDecimal(returnQuantity).compare(toDecimal(invoiceQuantity).subtract(returnedQuantity)) &gt;= 0"><then>
+                    <if condition="units.covers(returnQuantity, toDecimal(invoiceQuantity).subtract(returnedQuantity))"><then>
                         <!-- all returned, use remaining child item amount -->
                         <set field="childRetAmount" from="childOut.returnableTotal"/>
                     </then><else>

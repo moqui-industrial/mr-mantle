@@ -303,7 +303,9 @@ quantity is what is billed with it less what stands billed before it, and its mo
 half up, less what the parts before it came to. So the parts of a line add up to the line, also after one of them is
 cancelled and billed again. A box of three at 10.00 shipped by the piece is billed 3.33, 3.34 and 3.33; where the part's
 quantity does not come to that amount, the invoice line has the nearest one that does (0.334) and the billing link the
-part's own (0.333334).
+part's own (0.333334). The stock of a line has no more decimals than its quantity says: 2.833333 boxes of twelve, what is
+left of three with 34 pieces shipped and the rest cancelled, are 34 pieces. All that was shipped comes back, also where what
+was billed of it misses that by the rounding of the unit.
 
 What a part came to is kept on its billing link (`OrderItemBilling.partAmount`, `ReturnItemBilling.partAmount`), without the
 discounts, charges and tax under the line. The next part is counted from it and not from the invoice, so what a person takes
