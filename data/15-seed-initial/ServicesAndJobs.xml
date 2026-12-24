@@ -71,6 +71,10 @@
     <moqui.service.job.ServiceJob jobName="send_MissingTimeReminders" description="Send Missing Time Reminders"
             serviceName="mantle.work.TimesheetServices.send#MissingTimeReminders" cronExpression="0 0 * * * ?" paused="N"
             transactionTimeout="600"/>
+    <!-- Service Job: Fill Timesheet Organizations - every night at 1:20; a week made before its person's employment was recorded -->
+    <moqui.service.job.ServiceJob jobName="fill_TimesheetOrganizations" description="Give Weeks Their Organization"
+            serviceName="mantle.work.TimesheetServices.fill#TimesheetOrganizations" cronExpression="0 20 1 * * ?" paused="N"
+            transactionTimeout="600"/>
     <!-- Service Job: Fetch Calendar Subscriptions that are due (each its own refresh interval) - every 15 minutes; nothing is
         fetched until the framework's ICalendar tool exists -->
     <moqui.service.job.ServiceJob jobName="fetch_CalendarSubscriptions" description="Fetch Calendar Subscriptions"

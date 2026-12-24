@@ -47,7 +47,7 @@ along with this software (see the LICENSE.md file). If not, see
         <link type="maps" artifact="field:mantle.account.method.PaymentGatewayResponse.idempotencyKey"/>
     </field>
     <field id="f55pp" label="opaqueData">
-        <description>the single use token the browser got for the card</description>
+        <description>the single use token the browser got for the card, sent to Mantle as paymentToken</description>
     </field>
     <field id="f86k8" label="customerPaymentProfileId">
         <description>a card the customer agreed to keep, by its reference at Authorize.Net</description>

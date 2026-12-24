@@ -137,14 +137,13 @@ feature("#grouping grouping links manual-rate sources exactly once and releases 
             rateTypeEnumId: "RatpStandard",
             hasModifiedRates: "Y"
         }).timeEntryId
-        const selectedIds = ids.concat(unratedId)
         const unrated = () => {
             const entry = one("mantle.work.time.TimeEntry", {timeEntryId: unratedId})
             return {invoiceId: entry.invoiceId || null, seq: entry.invoiceItemSeqId || null}
         }
         const fields = {
             workEffortId: projectId,
-            timeEntryIdList: selectedIds,
+            timeEntryIdList: ids,
             approvedOnly: true,
             billableOnly: true,
             createItemPerWorker: grouping === "worker",
@@ -153,7 +152,7 @@ feature("#grouping grouping links manual-rate sources exactly once and releases 
         }
         const created = call(INVOICE + ".create#ProjectInvoiceItems", {
             workEffortId: projectId,
-            timeEntryIdList: selectedIds,
+            timeEntryIdList: ids,
             approvedOnly: true,
             billableOnly: true,
             includeExpenses: false,
@@ -173,11 +172,29 @@ feature("#grouping grouping links manual-rate sources exactly once and releases 
             ec.entity.find("mantle.account.invoice.InvoiceItem").condition("invoiceId", created.invoiceId).list()
         )
         const amount = items.reduce((total, item) => total + Number(String(item.amount)) * Number(String(item.quantity)), 0)
-        const again = call(INVOICE + ".create#TimeEntryInvoiceItems", Object.assign({}, fields, {invoiceId: created.invoiceId}))
+        // what is named and cannot be billed is refused with its reason; an entry found, not named, is left out
+        const refusal = extra => {
+            ec.message.pushErrors()
+            try {
+                call(INVOICE + ".create#TimeEntryInvoiceItems", Object.assign({}, fields, {invoiceId: created.invoiceId}, extra))
+                return null
+            } catch (error) {
+                return String(error.message)
+            } finally {
+                ec.message.clearErrors()
+                ec.message.popErrors()
+            }
+        }
+        const again = refusal({})
+        const named = refusal({timeEntryIdList: [unratedId]})
+        const found = call(
+            INVOICE + ".create#TimeEntryInvoiceItems",
+            Object.assign({}, fields, {invoiceId: created.invoiceId, timeEntryIdList: null})
+        )
         const itemsAfterRetry = count("mantle.account.invoice.InvoiceItem", {invoiceId: created.invoiceId})
         const unbilledAfterRetry = ec.entity
             .find("mantle.work.time.TimeEntry")
-            .condition("timeEntryId", "in", selectedIds)
+            .condition("timeEntryId", "in", ids.concat(unratedId))
             .condition("invoiceId", "is-null", null)
             .count()
         call(INVOICE + ".delete#InvoiceItem", {invoiceId: created.invoiceId, invoiceItemSeqId: items[0].invoiceItemSeqId})
@@ -199,6 +216,8 @@ feature("#grouping grouping links manual-rate sources exactly once and releases 
             detail,
             amount,
             again,
+            named,
+            found,
             itemsAfterRetry,
             unbilledAfterRetry,
             removed,
@@ -216,6 +235,8 @@ feature("#grouping grouping links manual-rate sources exactly once and releases 
         detail,
         amount,
         again,
+        named,
+        found,
         itemsAfterRetry,
         unbilledAfterRetry,
         removed,
@@ -231,7 +252,9 @@ feature("#grouping grouping links manual-rate sources exactly once and releases 
         unratedAfterCreate.invoiceId == null && unratedAfterCreate.seq == null
         detail.entryList.map(row => row.timeEntryId).sort() == ids.slice().sort()
         Number(String(detail.hours)) == 4
-        again.invoiceItemCreatedCount == 0
+        again.includes("TIME_NOT_BILLED") && again.includes("is on an invoice already")
+        named.includes("TIME_NOT_BILLED") && named.includes("has no rate")
+        found.invoiceItemCreatedCount == 0
         itemsAfterRetry == 1
         unbilledAfterRetry == 1
         removed.every(row => row.invoiceId == null && row.seq == null)

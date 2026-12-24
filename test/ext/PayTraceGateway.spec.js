@@ -478,6 +478,33 @@ feature("a release voids the authorization, and a void PayTrace refuses as alrea
     }
 })
 
+feature("an authorization PayTrace voided ends its payment, also when the answer of its capture was lost", {
+    when() {
+        const authorized = (amount, transactionId) => {
+            const paymentId = cardPayment(amount)
+            reply("POST", "/v3/card/authorize/pt-protect", approved(transactionId))
+            call(P + "authorize#SinglePayment", {paymentId, paymentToken: protectToken()})
+            return paymentId
+        }
+        const voided = (paymentId, transactionId) => {
+            readTx(transactionId, transaction(transactionId, "V", "auth_only"))
+            call(P + "get#SinglePaymentGatewayDetails", {paymentId})
+            return payment(paymentId).statusId
+        }
+        const statusId = voided(authorized(26, "70022"), "70022")
+        const captureId = authorized(27, "70023")
+        readTx("70023", transaction("70023", "A", "auth_only"))
+        lost("/v3/card/batch/capture")
+        const capture = call(P + "capture#SinglePayment", {paymentId: captureId})
+        return {statusId, captured: voided(captureId, "70023"), capture: response(capture.paymentGatewayResponseId)}
+    },
+    then({statusId, captured, capture}) {
+        statusId == "PmntVoid"
+        captured == "PmntVoid"
+        capture.resultUnknown == "Y" && capture.outcomeFound == "N"
+    }
+})
+
 feature("a settled sale refunds linked by a refund authorization; before settlement the whole is voided and a part refused", {
     when() {
         const settledId = cardPayment(40, "PT_SPEC_SALE")
@@ -695,9 +722,23 @@ feature("a lost answer whose transaction PayTrace still holds stays open with it
         const voided = found("V")
         reply("POST", "/v3/card/authorize/pt-protect", approved("70501"))
         authorize()
-        return {held, blocked, voided, after: payment(paymentId)}
+        const after = payment(paymentId)
+        // whatever has become of the payment, the voided one is told as ended, the other not
+        const ended = ["V", "P"].map(status => {
+            readTx("70500", transaction("70500", status, "auth_only", {requested_amount: 29, invoice_number: key}))
+            const {operationEnded} = call(T + "get#PaymentGatewayDetails", {
+                paymentId,
+                paymentGatewayConfigId: after.paymentGatewayConfigId,
+                idempotencyKey: key,
+                referenceNum: "70500",
+                paymentOperationEnumId: "PgoAuthorize"
+            })
+            return operationEnded
+        })
+        return {held, blocked, voided, after, ended}
     },
-    then({held, blocked, voided, after}) {
+    then({held, blocked, voided, after, ended}) {
+        ended == [true, false]
         held == ["PmntPromised", "70500"]
         blocked == "GATEWAY_OUTCOME_UNKNOWN"
         voided[0] == "PmntDeclined"
@@ -1144,8 +1185,7 @@ feature("a payer pays in the browser with a Protect.js token and keeps the card;
         const before = sent().length
         const paid = call(T + "submit#BrowserPaymentToken", {
             paymentId: ownId,
-            hpfToken: token.hpf_token,
-            encKey: token.enc_key,
+            paymentToken: token,
             savePaymentMethod: true,
             operationId: "spec-page-0001"
         })
@@ -1153,14 +1193,14 @@ feature("a payer pays in the browser with a Protect.js token and keeps the card;
         const refused = refusal(T + "get#BrowserPaymentConfig", {paymentId: othersId})
         const refusedSubmit = refusal(T + "submit#BrowserPaymentToken", {
             paymentId: othersId,
-            hpfToken: "spec-hpf-refused",
-            encKey: "spec-enc-refused"
+            paymentToken: {hpf_token: "spec-hpf-refused", enc_key: "spec-enc-refused"}
         })
+        const untokenized = refusal(T + "submit#BrowserPaymentToken", {paymentId: othersId, paymentToken: {hpf_token: token.hpf_token}})
         tokensSent.push("spec-hpf-refused", "spec-enc-refused")
         login("john.doe")
-        return {config, rest, paid, requests, refused, refusedSubmit, sentCount: sent().length - before, other: payment(othersId)}
+        return {config, rest, paid, requests, refused, refusedSubmit, untokenized, sentCount: sent().length - before, other: payment(othersId)}
     },
-    then({config, rest, paid, requests, refused, refusedSubmit, sentCount, other}) {
+    then({config, rest, paid, requests, refused, refusedSubmit, untokenized, sentCount, other}) {
         config.clientKey == "spec-client-key-1"
         config.protectJsUrl == "https://protect.sandbox.paytrace.com/js/protect.min.js"
         config.currencyUomId == "USD"
@@ -1171,6 +1211,7 @@ feature("a payer pays in the browser with a Protect.js token and keeps the card;
         requests == "POST /v3/customer/create/pt-protect,GET /v3/customer/81002,POST /v3/card/authorize/customer/81002"
         refused.includes("PERMISSION_DENIED")
         refusedSubmit.includes("PERMISSION_DENIED")
+        untokenized.includes("TOKEN_REQUIRED")
         sentCount == 3
         other.statusId == "PmntPromised"
     }

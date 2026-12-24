@@ -1,6 +1,7 @@
 // Called after Expense.js has authorized the claim. A draft points at a working
 // record file. Reviewers and downloads of submitted claims use the submitted bytes.
-const {find, one, rows, denied, call, active} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const {find, one, rows, denied, active} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const {call} = ec.resource.script("component://mr-mantle/service/mantle/humanres/PeopleRecords.js")
 const INVOICE = "mantle.account.invoice.Invoice",
     CLAIM = "mantle.humanres.expense.ExpenseClaim"
 const CONTENT = "mantle.record.RecordContent",

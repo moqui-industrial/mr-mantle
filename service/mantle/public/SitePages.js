@@ -40,7 +40,7 @@ const roleWord = page => words.wordOf("pageRole", page?.pageRoleEnumId)
 const roleId = role => words.idOf("pageRole", role)
 const merchandising = () => ec.resource.script("component://mr-mantle/service/mantle/product/StoreMerchandising.js")
 const marketingAccess = () => ec.resource.script("component://mr-mantle/service/mantle/marketing/MarketingAccess.js")
-const {find, one, rows, call, access} = lib
+const {find, one, rows, call, uncheckedCall, access} = lib
 const P = "mantle.public."
 const PAGE = P + "PublicSitePage"
 const SITE = P + "PublicSite"
@@ -269,11 +269,12 @@ function pageOf(sitePageId, need = null, forUpdate = false) {
     if (permission && !access.has(permission)) refuse("PERMISSION_DENIED", permission + " is required")
     return found
 }
-// Advance a site's generation in the caller's transaction; the new generation.
+// Advance a site's generation in the caller's transaction; the new generation. A mount may be on a site of another
+// organization, whose record the mount's staff do not write otherwise.
 function advance(siteId, write = call) {
     const site = find(SITE, {siteId}).forUpdate(true).one()
     const generation = Number(site?.generation || 0) + 1
-    write("update#" + SITE, {siteId, generation})
+    ;(write === call ? uncheckedCall : write)("update#" + SITE, {siteId, generation})
     return generation
 }
 const mountBase = mount => (mount.pathPrefix === "/" ? "" : mount.pathPrefix || "")

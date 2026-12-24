@@ -87,6 +87,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="referenceNum" from="detailsOut.referenceNum"/>
             <set field="approvalCode" from="detailsOut.approvalCode"/>
             <set field="operationFound" from="detailsOut.operationFound"/>
+            <set field="operationEnded" from="detailsOut.operationEnded"/>
             <set field="gatewayStatusId" from="detailsOut.gatewayStatusId"/>
             <set field="settlementDate" from="detailsOut.settlementDate"/>
         </actions>
@@ -226,7 +227,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <!-- hemp: mr-mantle:interface/PayTrace -->
     <service verb="submit" noun="BrowserPaymentToken">
-        <description>Authorize the payment with the browser's single-use Protect.js token (hpfToken, encKey); with
+        <description>Authorize the payment with the browser's single-use Protect.js token; with
             savePaymentMethod (the payer's consent to keep the card; ignored for anyone but the payer), first make a vault
             customer from it, put that method on the payment and authorize with it, and delete it again when the card is
             declined. The payment is locked and checked again; a replay, or an earlier authorization still pending or
@@ -236,8 +237,8 @@ along with this software (see the LICENSE.md file). If not, see
             response's state: approved, declined, pending, unknown or error. Access as get#BrowserPaymentConfig.</description>
         <in-parameters>
             <parameter name="paymentId" required="true"/>
-            <parameter name="hpfToken" required="true"/>
-            <parameter name="encKey" required="true"/>
+            <parameter name="paymentToken" type="Map" required="true"><description>What Protect.js answered: hpf_token and
+                enc_key. Named for a token, it is left out of what is logged of a request</description></parameter>
             <parameter name="savePaymentMethod" type="Boolean" default="false"/>
             <parameter name="operationId">
                 <description>8 to 40 letters, digits, - or _, made once per attempt</description>

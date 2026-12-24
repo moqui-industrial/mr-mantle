@@ -15,7 +15,9 @@
 //   started, under a lock of the organization's Party row. Out: settingValue. An unknown setting or key is refused.
 
 const POLICY = "mantle.work.effort.ProjectPolicy"
-const ICON = "mantle.work.effort.ProjectWorkItemTypeIcon"
+const TYPE = "mantle.work.effort.ProjectWorkItemType"
+// what ProjWorkItemTypes has by type, each a map of its own in the setting
+const BY_TYPE = {icons: "iconName", templates: "descriptionTemplate"}
 
 // each setting's keys: [column, kind]; a kind is how the value is kept and given back (list: comma text; yn: Y or N;
 // bool: Y or N kept, true or false given; int, number; text)
@@ -137,11 +139,11 @@ function settingOf(row, organizationPartyId, settingTypeId) {
         set = true
     }
     if (settingTypeId === "ProjWorkItemTypes") {
-        const icons = {}
-        for (const icon of ec.entity.find(ICON).condition("organizationPartyId", organizationPartyId).list())
-            if (!blank(icon.iconName)) icons[icon.workItemTypeEnumId] = icon.iconName
-        if (Object.keys(icons).length) {
-            out.icons = icons
+        const rows = Array.from(ec.entity.find(TYPE).condition("organizationPartyId", organizationPartyId).list())
+        for (const [key, column] of Object.entries(BY_TYPE)) {
+            const chosen = rows.filter(row => !blank(row[column])).map(row => [row.workItemTypeEnumId, row[column]])
+            if (!chosen.length) continue
+            out[key] = Object.fromEntries(chosen)
             set = true
         }
     }
@@ -176,9 +178,9 @@ function organizationsWith(p) {
         for (const row of find.list())
             if (Object.values(keys).some(([column]) => !blank(row[column]))) out.add(row.organizationPartyId)
         if (p.settingTypeId === "ProjWorkItemTypes")
-            for (const icon of ec.entity.find(ICON).list())
-                if (p.organizationPartyIdList == null || Array.from(p.organizationPartyIdList).includes(icon.organizationPartyId))
-                    out.add(icon.organizationPartyId)
+            for (const {organizationPartyId} of ec.entity.find(TYPE).list())
+                if (p.organizationPartyIdList == null || Array.from(p.organizationPartyIdList).includes(organizationPartyId))
+                    out.add(organizationPartyId)
         return {organizationPartyIdList: Array.from(out)}
     })
 }
@@ -191,7 +193,7 @@ function store(p) {
     if (value == null || typeof value !== "object" || Array.isArray(value)) throw new Error("A Projects setting is an object")
     const values = {}
     for (const [key, raw] of Object.entries(value)) {
-        if (key === "icons" && p.settingTypeId === "ProjWorkItemTypes") continue
+        if (BY_TYPE[key] && p.settingTypeId === "ProjWorkItemTypes") continue
         if (!keys[key]) throw new Error(`${key} is not a key of ${p.settingTypeId}`)
         const [column, kind] = keys[key]
         const stored = kept(raw, kind)
@@ -215,15 +217,17 @@ function store(p) {
         next.setFields(fields, true, null, null)
         next.setSequencedIdPrimary()
         next.create()
-        // the icons are the setting's too: those it names, no others
+        // the icons and templates are the setting's too: those it names, no others
         if (p.settingTypeId === "ProjWorkItemTypes") {
-            ec.entity.find(ICON).condition("organizationPartyId", organizationPartyId).deleteAll()
-            const icons = value.icons && typeof value.icons === "object" ? value.icons : {}
-            for (const [workItemTypeEnumId, iconName] of Object.entries(icons)) {
-                if (blank(iconName)) continue
-                const icon = ec.entity.makeValue(ICON)
-                icon.setFields({organizationPartyId, workItemTypeEnumId, iconName: String(iconName)}, true, null, null)
-                icon.create()
+            ec.entity.find(TYPE).condition("organizationPartyId", organizationPartyId).deleteAll()
+            const byType = {}
+            for (const [key, column] of Object.entries(BY_TYPE))
+                for (const [workItemTypeEnumId, chosen] of Object.entries(value[key] || {}))
+                    if (!blank(chosen)) (byType[workItemTypeEnumId] ??= {})[column] = String(chosen)
+            for (const [workItemTypeEnumId, columns] of Object.entries(byType)) {
+                const row = ec.entity.makeValue(TYPE)
+                row.setFields({organizationPartyId, workItemTypeEnumId, ...columns}, true, null, null)
+                row.create()
             }
         }
         const found = settingOf(next, organizationPartyId, p.settingTypeId)

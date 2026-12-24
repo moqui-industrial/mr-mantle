@@ -231,6 +231,7 @@ feature("Smithy answers only on a site that mounts it, and a site that lost its 
         // a site of other apps: an open site, a confirmed member with a handle, and no Smithy mount
         lib.make("mantle.public.PublicSite", {
             siteId: "SCP_BARE",
+            ownerPartyId: "ORG_ZIZI_SERVICES",
             name: "SCP_BARE",
             statusId: "PsiPublished",
             registrationModeEnumId: "PrmClosed",

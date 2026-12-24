@@ -764,7 +764,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <order-by field-name="orderItemSeqId"/>
             </entity-find>
             <service-call name="mantle.order.ReturnServices.calculate#OrderItemReturnable" out-map="returnableOut"
-                    in-map="{orderId:orderItem.orderId, orderItemSeqId:orderItem.orderItemSeqId, orderItemBillingList:orderItemBillingList, returnItemList:returnItemList}"/>
+                    in-map="{orderId:orderItem.orderId, orderItemSeqId:orderItem.orderItemSeqId}"/>
             <set field="returnIdSet" from="[]"/>
             <iterate list="returnItemList" entry="returnItem">
                 <if condition="returnItem.orderItemSeqId != orderItemSeqId"><continue/></if>
@@ -823,7 +823,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <econdition field-name="paymentMethodId" operator="is-not-null"/>
                 </entity-find>
                 <if condition="(paymentList?.length > 0)">
-                    <entity-find entity-name="mantle.account.method.PaymentMethod" list="paymentMethodList">
+                    <entity-find entity-name="mantle.account.method.PaymentMethod" list="paymentMethodList" disable-authz="true">
                         <econdition field-name="paymentMethodId" operator="in" from="paymentList.map((it) =&gt; it.paymentMethodId)"/>
                         <econdition field-name="postalContactMechId" operator="is-not-null"/>
                     </entity-find>
@@ -846,13 +846,13 @@ along with this software (see the LICENSE.md file). If not, see
                     <set field="billToPartyId" from="orderPart.customerPartyId"/>
                 </if>
                 <if condition="billToPartyId">
-                    <entity-find entity-name="mantle.party.contact.PartyContactMech" list="postalPcmList">
+                    <entity-find entity-name="mantle.party.contact.PartyContactMech" list="postalPcmList" disable-authz="true">
                         <date-filter/><econdition field-name="partyId" from="billToPartyId"/>
                         <econdition field-name="contactMechPurposeId" value="PostalBilling"/>
                         <order-by field-name="-fromDate"/>
                     </entity-find>
                     <if condition="!postalPcmList?.length">
-                        <entity-find entity-name="mantle.party.contact.PartyContactMech" list="postalPcmList">
+                        <entity-find entity-name="mantle.party.contact.PartyContactMech" list="postalPcmList" disable-authz="true">
                             <date-filter/><econdition field-name="partyId" from="billToPartyId"/>
                             <econdition field-name="contactMechPurposeId" value="PostalPrimary"/>
                             <order-by field-name="-fromDate"/>
@@ -955,8 +955,8 @@ along with this software (see the LICENSE.md file). If not, see
             </iterate>
             <if condition="noCustomerOrVendor"><return/></if>
 
-            <!-- get all PaymentMethods -->
-            <entity-find entity-name="mantle.account.method.PaymentMethod" list="paymentMethodList">
+            <!-- get all PaymentMethods, another company's of ours too: the warnings are about the order's payments -->
+            <entity-find entity-name="mantle.account.method.PaymentMethod" list="paymentMethodList" disable-authz="true">
                 <econdition field-name="paymentMethodId" operator="in" from="paymentMethodIdSet"/></entity-find>
 
             <!-- get all billing addresses -->

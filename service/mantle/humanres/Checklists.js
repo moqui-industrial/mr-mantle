@@ -23,7 +23,11 @@
 const people = ec.resource.script("component://mr-mantle/service/mantle/humanres/People.js")
 const processes = () => ec.resource.script("component://mr-mantle/service/mantle/work/WorkProcesses.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {find, one, rows, denied, call, dateText} = lib
+// The rows of the work a page here keeps are written past the user's filters (uncheckedCall): it is of no organization, so none
+// of the organization's people find it, and each service answers for the employer or the change first (hrScope, templateIn,
+// appliedChange).
+const {find, one, rows, denied, uncheckedCall, dateText} = lib
+const {call} = ec.resource.script("component://mr-mantle/service/mantle/humanres/PeopleRecords.js")
 
 const WORK = "mantle.work.effort.WorkEffort"
 const TEMPLATE = "mantle.humanres.checklist.ChecklistTemplate"
@@ -220,7 +224,7 @@ function storeChecklist(p) {
                 call("update#" + TEMPLATE, {workEffortId: id, thruDate: stamp(at), thruDate_changeReason: text(p.reason) || null})
                 const policy = processes().processPolicyOf(id, at)
                 if (policy)
-                    call("update#mantle.work.effort.WorkEffortProcessPolicy", {
+                    uncheckedCall("update#mantle.work.effort.WorkEffortProcessPolicy", {
                         workEffortId: id,
                         thruDate: stamp(at)
                     })
@@ -233,7 +237,7 @@ function storeChecklist(p) {
             fields.workEffortName = text(p.workEffortName)
         }
         if (p.description != null) fields.description = text(p.description) || null
-        if (Object.keys(fields).length > 1) call("update#" + WORK, fields)
+        if (Object.keys(fields).length > 1) uncheckedCall("update#" + WORK, fields)
         return {workEffortId: id, ended: false}
     }
     const organizationPartyId = text(p.organizationPartyId)
@@ -243,7 +247,7 @@ function storeChecklist(p) {
     if (!Object.hasOwn(kindTexts, kind)) denied("KIND_INVALID", "Choose onboarding, transfer or offboarding")
     const name = text(p.workEffortName)
     if (!name) denied("NAME_REQUIRED", "Name the checklist")
-    const workEffortId = call("create#" + WORK, {
+    const workEffortId = uncheckedCall("create#" + WORK, {
         workEffortTypeEnumId: "WetTask",
         purposeEnumId: "WepPrOrgMgmt",
         isTemplate: "Y",
@@ -253,7 +257,7 @@ function storeChecklist(p) {
         workEffortName: name,
         description: text(p.description) || null
     }).workEffortId
-    call("create#mantle.work.effort.WorkEffortProcessPolicy", {
+    uncheckedCall("create#mantle.work.effort.WorkEffortProcessPolicy", {
         workEffortId,
         fromDate: stamp(at),
         processPolicyEnumId: policyId,
@@ -370,7 +374,7 @@ function clearOwners(workEffortIds) {
     for (const row of Array.from(
         find(WORK).condition("workEffortId", "in", workEffortIds).condition("ownerPartyId", "is-not-null", null).list()
     ))
-        call("update#" + WORK, {workEffortId: row.workEffortId, ownerPartyId: null})
+        uncheckedCall("update#" + WORK, {workEffortId: row.workEffortId, ownerPartyId: null})
 }
 function appliedChange(employmentChangeId) {
     const change = text(employmentChangeId) ? one(CHANGE, {employmentChangeId: text(employmentChangeId)}) : null
@@ -449,7 +453,7 @@ function startChecklist(p) {
         })
         const role = processes().stepPolicyOf(taskId)?.roleTypeId
         if (role && !namedRoles.includes(role) && fact.assigneePartyId)
-            call("create#" + PARTY, {
+            uncheckedCall("create#" + PARTY, {
                 workEffortId: taskId,
                 partyId: fact.assigneePartyId,
                 roleTypeId: "Assignee",
@@ -491,7 +495,7 @@ function startEquipmentReturn(p) {
     const receiver = parties.Manager || parties.HumanResourcesManager
     let rootId = rows(RUN, {employmentChangeId: change.employmentChangeId}).find(row => !row.templateWorkEffortId)?.workEffortId
     if (!rootId) {
-        rootId = call("create#" + WORK, {
+        rootId = uncheckedCall("create#" + WORK, {
             workEffortTypeEnumId: "WetTask",
             purposeEnumId: "WepPrOrgMgmt",
             statusId: "WeInPlanning",
@@ -499,7 +503,7 @@ function startEquipmentReturn(p) {
             workEffortName: "Equipment return: " + personName,
             estimatedCompletionDate: stamp(at)
         }).workEffortId
-        call("create#mantle.work.effort.WorkEffortProcessPolicy", {
+        uncheckedCall("create#mantle.work.effort.WorkEffortProcessPolicy", {
             workEffortId: rootId,
             fromDate: ec.user.nowTimestamp,
             processPolicyEnumId: policyId,
@@ -525,7 +529,7 @@ function startEquipmentReturn(p) {
     )
     for (const assignment of pending) {
         const asset = assets.get(assignment.assetId) || {}
-        const taskId = call("create#" + WORK, {
+        const taskId = uncheckedCall("create#" + WORK, {
             workEffortTypeEnumId: "WetTask",
             purposeEnumId: "WepTask",
             statusId: "WeInPlanning",
@@ -541,20 +545,20 @@ function startEquipmentReturn(p) {
                 personName,
             estimatedCompletionDate: stamp(at)
         }).workEffortId
-        call("create#" + ASSET_TASK, {
+        uncheckedCall("create#" + ASSET_TASK, {
             workEffortId: taskId,
             assetId: assignment.assetId,
             fromDate: ec.user.nowTimestamp,
             statusId: "WeaaAssigned"
         })
-        call("create#" + PARTY, {
+        uncheckedCall("create#" + PARTY, {
             workEffortId: taskId,
             partyId: assignment.partyId,
             roleTypeId: assignment.roleTypeId,
             fromDate: ec.user.nowTimestamp
         })
         if (receiver)
-            call("create#" + PARTY, {
+            uncheckedCall("create#" + PARTY, {
                 workEffortId: taskId,
                 partyId: receiver,
                 roleTypeId: "Assignee",
@@ -594,7 +598,8 @@ function openReturnTasks(assetId, partyId, roleTypeId) {
 }
 // complete#ReturnTasks (Mantle's rule on an AssetPartyAssignment ended, whoever ends it): the open return tasks of the asset,
 // holder and role completed through set#TaskStatus, each in a transaction and error frame of its own, so a task that cannot be
-// completed never marks the custody change's transaction for rollback nor touches its caller's messages (P7 review). Never
+// completed never marks the custody change's transaction for rollback nor touches its caller's messages (P7 review). As the
+// system: the task is of no organization, so who ends the holding (Warehouse, Maintenance, People) need not find it. Never
 // refuses: a failure is logged by task and the custody change stands.
 function completeReturnTasks(p) {
     let completed = 0
@@ -606,7 +611,9 @@ function completeReturnTasks(p) {
     }
     for (const workEffortId of taskIds) {
         try {
-            lib.probe("mantle.work.TaskServices.set#TaskStatus", {workEffortId, statusId: "WeComplete"})
+            ec.artifactExecution.runAsSystem(() =>
+                lib.probe("mantle.work.TaskServices.set#TaskStatus", {workEffortId, statusId: "WeComplete"})
+            )
             completed++
         } catch (error) {
             ec.logger.error(
@@ -801,9 +808,10 @@ function submitExitInterview(p) {
     const values = typeof p.values === "string" ? lib.json(p.values, {}) : Object.assign({}, p.values || {})
     const formResponseId = forms().recordAnswer(formId, values)
     const answered = {formResponseId, responseDate: ec.user.nowTimestamp, statusId: "FinResponded"}
-    if (earlier) call("update#" + INVITATION, Object.assign({formInvitationId: earlier.formInvitationId}, answered))
+    // one of the task's people may work for another organization than the leaver's
+    if (earlier) uncheckedCall("update#" + INVITATION, Object.assign({formInvitationId: earlier.formInvitationId}, answered))
     else
-        call(
+        uncheckedCall(
             "create#" + INVITATION,
             Object.assign(
                 {
@@ -1022,7 +1030,7 @@ function cancelChecklists(employmentChangeId) {
             )
             .list()
     )
-    for (const row of open) call("update#" + WORK, {workEffortId: row.workEffortId, statusId: "WeCancelled"})
+    for (const row of open) uncheckedCall("update#" + WORK, {workEffortId: row.workEffortId, statusId: "WeCancelled"})
     return {cancelled: open.length}
 }
 

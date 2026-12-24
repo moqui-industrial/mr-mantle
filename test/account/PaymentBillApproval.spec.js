@@ -103,7 +103,7 @@ feature("a bill whose approval would fail refuses its payment before the gateway
     then({refusals, asked, declined, unapproved, paid}) {
         refusals.capture.includes("INVOICE_HELD") && refusals.authorize.includes("INVOICE_HELD")
         refusals.empty.includes("INVOICE_EMPTY") && refusals.sale.includes("INVOICE_EMPTY")
-        asked.includes("none#PaymentCapture")
+        asked.includes("names no service that captures")
         // the check approves nothing: a declined card leaves the bill as it was
         declined == "PmntDeclined" && unapproved.statusId == "InvoiceReceived" && unapproved.approvedByUserId == null
         paid.statusId == "InvoicePmtSent" && paid.approvedByUserId != null && paid.isSelfApproved == "Y"

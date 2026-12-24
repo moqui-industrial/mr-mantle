@@ -34,7 +34,7 @@ const gatewaySends = () => ec.resource.script("component://mr-mantle/service/man
 const settings = () => ec.resource.script("component://mr-mantle/service/mantle/product/StoreCheckout.js")
 const admin = () => ec.resource.script("component://mr-mantle/service/mantle/product/StoreAdmin.js")
 const publicApps = () => ec.resource.script("component://mr-mantle/service/mantle/public/PublicApps.js")
-const {find, one, oneWith, rows, call, ms} = lib
+const {find, one, oneWith, rows, call, uncheckedCall, ms} = lib
 const SUB = "mantle.product.subscription."
 const OFFER = SUB + "StoreRecurringOffer"
 const CONTRACT = SUB + "StoreRecurringContract"
@@ -236,7 +236,9 @@ function subscriptionAddresses(productStoreId) {
             const kept = text(site.subscriptionUrl)
             if (kept && !shopAddress(mount, kept)) continue
             const wanted = offered ? ours : null
-            if ((kept || null) !== wanted) call("update#mantle.public.PublicSite", {siteId: site.siteId, subscriptionUrl: wanted})
+            // the store may sell on a site of another organization
+            if ((kept || null) !== wanted)
+                uncheckedCall("update#mantle.public.PublicSite", {siteId: site.siteId, subscriptionUrl: wanted})
         } catch (error) {
             ec.message.clearErrors()
             ec.logger.error("Subscription address of site " + mount.siteId + " not kept: " + firstLine(error.message))

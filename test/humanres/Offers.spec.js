@@ -580,3 +580,57 @@ feature(
         }
     }
 )
+
+feature("an HR officer who sees no recruiting drafts an offer and hires from it, under a grant with the filters of an application's", {
+    when() {
+        const grants = ec.resource.script("component://mr-mantle/test/ServiceGrants.js")
+        login("john.doe")
+        ec.artifactExecution.disableAuthz()
+        const officer = user("OFFICER", orgA, [])
+        for (const userPermissionId of ["PEOPLE_HR_VIEW", "PEOPLE_HR_EDIT"])
+            call("create#moqui.security.UserGroupPermission", {userGroupId: officer.userId, userPermissionId, fromDate: since})
+        grants.services(officer.userId, [R + "store#Offer", P + "hire#Employee"], ["MANTLE_USER_ORG", "MANTLE_HR_ORG"])
+        const opening = run(state.recruiter.userId, R + "store#Opening", {
+            organizationPartyId: orgA,
+            title: "Spec officer's associate",
+            emplPositionIds: state.otherSeat,
+            action: "open"
+        })
+        const made = run(state.recruiter.userId, R + "create#Application", {
+            jobOpeningId: opening.jobOpeningId,
+            firstName: "Hanna",
+            lastName: "Hired"
+        })
+        const employmentApplicationId = made.employmentApplicationId
+        for (const statusId of ["EaScreening", "EaInterview"])
+            call("update#mantle.humanres.employment.EmploymentApplication", {employmentApplicationId, statusId})
+        const as = (service, parameters) =>
+            grants.granted(officer.userId, () => {
+                const out = ec.service.sync().name(service).parameters(parameters).requireNewTransaction(true).call() || {}
+                const error = ec.message.getErrorsString()
+                ec.message.clearErrors()
+                return Object.assign({}, out, {error})
+            })
+        const stage = () => read("mantle.humanres.employment.EmploymentApplication", {employmentApplicationId}).statusId
+        const drafted = as(R + "store#Offer", {employmentApplicationId, emplPositionId: state.otherSeat, fromDate: day(30)})
+        const offered = stage()
+        // approved, issued and accepted, as the feature above does it
+        login("john.doe")
+        ec.artifactExecution.disableAuthz()
+        const offer = read(OFFER, {employmentOfferId: drafted.employmentOfferId})
+        offer.statusId = "OfrAccepted"
+        offer.update()
+        const hired = as(P + "hire#Employee", {employmentOfferId: drafted.employmentOfferId, operationKey: "OFFER-SPEC-OFFICER"})
+        login("john.doe")
+        ec.artifactExecution.disableAuthz()
+        return {drafted, offered, hired, offer: read(OFFER, {employmentOfferId: drafted.employmentOfferId}).statusId, stage: stage()}
+    },
+    then({drafted, offered, hired, offer, stage}) {
+        drafted.error == ""
+        offered == "EaOffer"
+        hired.error == ""
+        !!hired.partyRelationshipId
+        offer == "OfrHired"
+        stage == "EaHired"
+    }
+})

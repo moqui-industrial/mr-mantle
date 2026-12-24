@@ -1,21 +1,23 @@
 // The amount applied is commercial and counted once. Only an issued receivable and an
 // approved payable may settle. A shared finalized header alone never approves a bill.
 const organizations = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js")
-const {access, call, denied, errorsError, find, one} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const {access, call, denied, errorsError, find, map, one} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 // issued and not yet paid (InvoiceBalances openStatuses)
-const issued = ec.resource.script("component://mr-mantle/service/mantle/ledger/InvoiceBalances.js").openStatuses
+const balances = ec.resource.script("component://mr-mantle/service/mantle/ledger/InvoiceBalances.js")
+const issued = balances.openStatuses
 const seller = invoiceId => organizations.forInvoice(invoiceId).some(side => side.direction === "receivable")
 const keys = side => ({invoiceId: side.invoiceId, organizationPartyId: side.organizationPartyId, direction: side.direction})
 // The organization can issue its own payable credit (a prompt discount or a recovered employee advance).
 // A supplier credit received through InvoiceIncoming waits for AP approval like any other supplier document.
-const credit = invoiceId => one("mantle.account.invoice.Invoice", {invoiceId})?.invoiceTypeEnumId === "InvoiceCreditMemo"
-const issue = (invoiceId, oldStatusId) => seller(invoiceId) || (oldStatusId === "InvoiceInProcess" && credit(invoiceId))
+const credit = book => balances.isCredit({...map(one("mantle.account.invoice.Invoice", {invoiceId: book.invoiceId})), ...keys(book)})
+const issue = (invoiceId, oldStatusId) =>
+    seller(invoiceId) || (oldStatusId === "InvoiceInProcess" && organizations.forInvoice(invoiceId).some(credit))
 function status(invoiceId) {
     const sides = organizations.forInvoice(invoiceId)
     const ar = sides.find(side => side.direction === "receivable")
     if (ar) return ar.statusId
     const ap = sides.find(side => side.direction === "payable")
-    return ap && issued.includes(ap.statusId) && !credit(invoiceId) ? "InvoiceReceived" : ap?.statusId
+    return ap && issued.includes(ap.statusId) && !credit(ap) ? "InvoiceReceived" : ap?.statusId
 }
 // ---- The buyer's approval a payment needs (R39) ----
 // Money about to move may be refused; money that has already moved is always recorded.
@@ -23,8 +25,8 @@ function status(invoiceId) {
 // shared status is the seller's, a draft too. An organization's own payable credit needs no approval.
 const awaitsApproval = book => book.direction === "payable" &&
     (["InvoiceIncoming", "InvoiceReceived"].includes(book.statusId) ||
-        (issued.includes(book.statusId) && !credit(book.invoiceId)) ||
-        (book.statusId === "InvoiceInProcess" && seller(book.invoiceId) && !credit(book.invoiceId)))
+        (issued.includes(book.statusId) && !credit(book)) ||
+        (book.statusId === "InvoiceInProcess" && seller(book.invoiceId) && !credit(book)))
 // Whether a payment of the book's invoice can be delivered by the user: approved, or approved by paying it (approveByPayer).
 const accountingPolicy = organizationPartyId =>
     call("mantle.ledger.LedgerServices.find#AccountingPolicy", {organizationPartyId}).accountingPolicy
@@ -286,7 +288,7 @@ function paid(invoiceId, unpaidTotal, paidDate = null) {
         const receivable = side.direction === "receivable"
         const statusId = receivable ? "InvoicePmtRecvd" : "InvoicePmtSent"
         const ready = receivable ? issued.includes(side.statusId) : side.statusId === "InvoiceApproved" ||
-            (side.statusId === "InvoiceFinalized" && credit(invoiceId) && !seller(invoiceId))
+            (side.statusId === "InvoiceFinalized" && credit(side) && !seller(invoiceId))
         if (!ready && !(side.statusId === statusId && paidDate)) continue
         organizations.set({...keys(side), statusId, paidDate: paidDate || side.paidDate || ec.user.nowTimestamp})
     }

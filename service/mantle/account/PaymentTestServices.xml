@@ -136,6 +136,18 @@ along with this software (see the LICENSE.md file). If not, see
                         resultBadCardNumber:'N'}"/>
         </actions>
     </service>
+    <service verb="alwaysError" noun="PaymentCapture">
+        <description>Answers a capture with an error: the gateway did not do it, and it may be asked again.</description>
+        <implements service="mantle.account.PaymentServices.capture#Payment"/>
+        <actions>
+            <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/>
+            <service-call name="create#mantle.account.method.PaymentGatewayResponse" out-map="context"
+                    in-map="{paymentGatewayConfigId:paymentGatewayConfigId, paymentOperationEnumId:'PgoCapture',
+                        paymentId:payment.paymentId, paymentMethodId:payment.paymentMethodId, amount:(amount || payment.amount),
+                        amountUomId:payment.amountUomId, transactionDate:ec.user.nowTimestamp, idempotencyKey:idempotencyKey,
+                        reasonMessage:'Try again later', resultSuccess:'N', resultDeclined:'N', resultError:'Y'}"/>
+        </actions>
+    </service>
     <service verb="alwaysPending" noun="PaymentCapture">
         <description>Answers that the gateway has the request but has not decided it yet: neither approved nor declined,
             with a reference get#PaymentGatewayDetails can look up (alwaysApprove#PaymentDetails approves it).</description>
@@ -208,6 +220,11 @@ along with this software (see the LICENSE.md file). If not, see
             <return error="true" message="The test gateway failed the request before it was sent"/>
         </actions>
     </service>
+    <service verb="silent" noun="PaymentOperation">
+        <description>An adapter that asks its gateway and answers nothing: no response of its own, and no error.</description>
+        <implements service="mantle.account.PaymentServices.authorize#Payment"/>
+        <actions><log message="The test gateway was asked about payment ${paymentId} and answers nothing"/></actions>
+    </service>
     <service verb="alwaysUnknown" noun="PaymentAuthorization">
         <description>The answer is lost after the request went out (a timeout): resultUnknown, no reference, so only a details
             lookup by the idempotency key tells what the gateway did (alwaysApprove#PaymentDetails finds it approved,
@@ -217,7 +234,7 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/>
             <service-call name="create#mantle.account.method.PaymentGatewayResponse" out-map="context"
                     in-map="{paymentGatewayConfigId:paymentGatewayConfigId, paymentOperationEnumId:'PgoAuthorize',
-                        paymentId:payment.paymentId, paymentMethodId:payment.paymentMethodId, amount:payment.amount,
+                        paymentId:payment.paymentId, paymentMethodId:payment.paymentMethodId, amount:(amount ?? payment.amount),
                         amountUomId:payment.amountUomId, transactionDate:ec.user.nowTimestamp, idempotencyKey:idempotencyKey,
                         reasonCode:'TIMEOUT', reasonMessage:'The test gateway did not answer', resultSuccess:'N',
                         resultDeclined:'N', resultError:'N', resultUnknown:'Y', resultNsf:'N', resultBadExpire:'N',
@@ -421,6 +438,21 @@ along with this software (see the LICENSE.md file). If not, see
                         resultSuccess:'N', resultDeclined:'N', resultNsf:'N', resultBadExpire:'N', resultBadCardNumber:'N'}"/>
         </actions>
     </service>
+    <service verb="pageLeft" noun="PaymentDetails">
+        <description>Answers that nobody paid on the hosted page, which nobody can use any more.</description>
+        <implements service="mantle.account.PaymentServices.get#PaymentGatewayDetails"/>
+        <actions><set field="gatewayStatusId" value="PmntCancelled"/></actions>
+    </service>
+    <service verb="expired" noun="PaymentDetails">
+        <description>Answers that the payment's authorization, held or approved, expired at the gateway.</description>
+        <implements service="mantle.account.PaymentServices.get#PaymentGatewayDetails"/>
+        <actions>
+            <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/>
+            <set field="gatewayStatusId" value="PmntPromised"/>
+            <set field="operationFound" from="true"/>
+            <set field="referenceNum" from="payment.paymentRefNum"/>
+        </actions>
+    </service>
     <service verb="alwaysDecline" noun="PaymentDetails">
         <description>Answers that the gateway declined the payment.</description>
         <implements service="mantle.account.PaymentServices.get#PaymentGatewayDetails"/>
@@ -485,5 +517,37 @@ along with this software (see the LICENSE.md file). If not, see
                     gatewayCustomerId:'TEST-' + payment.fromPartyId}, '1111', 'CctVisa')"/>
             <service-call name="update#mantle.account.payment.Payment" in-map="{paymentId:paymentId, paymentMethodId:paymentMethodId}"/>
         </actions>
+    </service>
+
+    <!-- The gateway with transactions of its own (PaymentTestGateway.js), which a spec compares with the books. -->
+    <service verb="ledger" noun="PaymentAuthorization">
+        <implements service="mantle.account.PaymentServices.authorize#Payment"/>
+        <actions><script>ec.context.putAll(ec.resource
+            .script('component://mr-mantle/service/mantle/account/PaymentTestGateway.js')
+            .run('authorize', {paymentId, paymentGatewayConfigId, idempotencyKey, operationKey}) || {})</script></actions>
+    </service>
+    <service verb="ledger" noun="PaymentCapture">
+        <implements service="mantle.account.PaymentServices.capture#Payment"/>
+        <actions><script>ec.context.putAll(ec.resource
+            .script('component://mr-mantle/service/mantle/account/PaymentTestGateway.js')
+            .run('capture', {paymentId, paymentGatewayConfigId, idempotencyKey, operationKey, amount}) || {})</script></actions>
+    </service>
+    <service verb="ledger" noun="PaymentRelease">
+        <implements service="mantle.account.PaymentServices.release#Payment"/>
+        <actions><script>ec.context.putAll(ec.resource
+            .script('component://mr-mantle/service/mantle/account/PaymentTestGateway.js')
+            .run('release', {paymentId, paymentGatewayConfigId, idempotencyKey, operationKey}) || {})</script></actions>
+    </service>
+    <service verb="ledger" noun="PaymentRefund">
+        <implements service="mantle.account.PaymentServices.refund#Payment"/>
+        <actions><script>ec.context.putAll(ec.resource
+            .script('component://mr-mantle/service/mantle/account/PaymentTestGateway.js')
+            .run('refund', {paymentId, paymentGatewayConfigId, idempotencyKey, operationKey, amount, refundPaymentId}) || {})</script></actions>
+    </service>
+    <service verb="ledger" noun="PaymentDetails">
+        <implements service="mantle.account.PaymentServices.get#PaymentGatewayDetails"/>
+        <actions><script>ec.context.putAll(ec.resource
+            .script('component://mr-mantle/service/mantle/account/PaymentTestGateway.js')
+            .details({paymentId, paymentGatewayConfigId, idempotencyKey, paymentOperationEnumId, referenceNum}) || {})</script></actions>
     </service>
 </services>

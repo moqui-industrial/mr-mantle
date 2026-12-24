@@ -8,6 +8,7 @@ const SVC = "mantle.account.PaymentServices."
 const zero = toDecimal(0)
 const unavailable = () => denied("GROUP_CAPTURE_INVALID", "Check the shared payment, seller and invoice allocation")
 const books = () => ec.resource.script("component://mr-mantle/service/mantle/account/PaymentOrganizations.js")
+const gatewaySends = () => ec.resource.script("component://mr-mantle/service/mantle/account/GatewaySends.js")
 const responses = (paymentId, kinds) => Array.from(find(RESP, {paymentId}).condition("paymentOperationEnumId", "in", kinds)
     .useCache(false).orderBy("-transactionDate,-paymentGatewayResponseId").list())
 function captured(paymentId) {
@@ -43,9 +44,12 @@ function record(paymentId) {
         payment.set("amount", gross).set("effectiveDate", payment.effectiveDate || ec.user.nowTimestamp).set("statusId", "PmntDelivered").update()
     })
 }
-// What a lookup of a shared payment found of a capture whose answer was pending or lost. The gateway names the capture
-// (operationFound), or says the payment's money was taken when this is the only capture asked of it.
-function found(paymentId, {paymentGatewayResponseId, operationFound, gatewayStatusId}) {
+// What a lookup of a shared payment found of a capture whose answer was pending or lost, or of a renewal. The gateway names the
+// capture (operationFound), or says the payment's money was taken when this is the only capture asked of it.
+function found(paymentId, details) {
+    const {paymentGatewayResponseId, operationFound, gatewayStatusId} = details
+    if (operationFound && one(RESP, {paymentGatewayResponseId})?.paymentOperationEnumId === "PgoAuthorize")
+        return foundRenewal(paymentId, details)
     const request = books().openCaptures(paymentId).find(row => row.paymentGatewayResponseId === paymentGatewayResponseId)
     if (!request) return
     const taken = ["PmntDelivered", "PmntConfirmed"].includes(gatewayStatusId) && !books().captureRows(paymentId).length
@@ -54,6 +58,16 @@ function found(paymentId, {paymentGatewayResponseId, operationFound, gatewayStat
     else return
     request.set("outcomeResolvedDate", request.outcomeResolvedDate || ec.user.nowTimestamp).update()
     record(paymentId)
+}
+// The renewal of an authorized payment's authorization: the next capture is taken from it, or its shipment held when it was refused.
+function foundRenewal(paymentId, {paymentGatewayResponseId, gatewayStatusId, referenceNum, approvalCode}) {
+    const payment = reload(paymentId)
+    if (payment.statusId !== "PmntAuthorized" || !["PmntAuthorized", "PmntDeclined"].includes(gatewayStatusId)) return
+    const done = gatewayStatusId === "PmntAuthorized" && !!referenceNum
+    const answer = one(RESP, {paymentGatewayResponseId})
+    if (!done) return void answer.set("resultDeclined", "Y").update()
+    answer.set("resultSuccess", "Y").set("referenceNum", referenceNum).set("approvalCode", approvalCode || null).update()
+    payment.set("paymentRefNum", referenceNum).set("paymentAuthCode", approvalCode || null).update()
 }
 // Whether the gateway may hold only a part of the authorization, so its status says nothing of the payment's own
 const partly = payment => payment.isGroupPayment === "Y" && !["PmntDelivered", "PmntConfirmed"].includes(payment.statusId) &&
@@ -80,25 +94,16 @@ function send(payment, config, operation, amount, identity) {
     if (refusal) denied("GATEWAY_UNAVAILABLE", refusal)
     const {idempotencyKey} = call(SVC + "make#GatewayIdempotencyKey", {...opts, payment, paymentGatewayConfigId})
     const parameters = {paymentId, paymentGatewayConfigId, amount, operationKey, idempotencyKey}
+    const captureInvoiceId = capture ? identity : null
     const {paymentGatewayResponseId} = begin.replay
         ? begin.paymentGatewayResponse
-        : capture
-          ? call(service, parameters)
-          : ec.resource
-                .script("component://mr-mantle/service/mantle/account/GatewaySends.js")
-                .authorize({payment, config, parameters})
+        : gatewaySends().send({operation, payment, config, parameters, captureInvoiceId}) || {}
     const row = paymentGatewayResponseId && one(RESP, {paymentGatewayResponseId})
     if (!row || row.paymentId !== paymentId || row.paymentGatewayConfigId !== paymentGatewayConfigId ||
         row.paymentOperationEnumId !== (capture ? "PgoCapture" : "PgoAuthorize") ||
         (row.operationKey && row.operationKey !== operationKey) || (row.idempotencyKey && row.idempotencyKey !== idempotencyKey) ||
         row.amountUomId !== payment.amountUomId || row.amount == null || !amount.eq(row.amount)) unavailable()
-    if (begin.replay) {
-        if (capture && row.captureInvoiceId !== identity) unavailable()
-        return row
-    }
-    row.set("operationKey", operationKey)
-    if (capture) row.set("captureInvoiceId", identity)
-    row.update()
+    if (capture && row.captureInvoiceId !== identity) unavailable()
     return row
 }
 function captureGroup({orderId, orderPartSeqId, paymentId, invoiceId, amount}) {
@@ -111,6 +116,8 @@ function captureGroup({orderId, orderPartSeqId, paymentId, invoiceId, amount}) {
         invoice.fromPartyId !== order.organizationPartyId || invoice.toPartyId !== payment.fromPartyId ||
         payment.amountUomId !== invoice.currencyUomId || wanted.compare(0) <= 0 ||
         !ec.l10n.roundCurrency(wanted, payment.amountUomId).eq(wanted)) unavailable()
+    // what the gateway did for a change that then failed counts first, for whichever invoice it was
+    gatewaySends().recordLost(paymentId)
     record(paymentId)
     let gross = captured(paymentId)
     const result = held => ({held, capturedAmount: gross, availableAmount: available(paymentId, gross)})
@@ -166,4 +173,4 @@ function captureGroup({orderId, orderPartSeqId, paymentId, invoiceId, amount}) {
     record(paymentId)
     return result(unposted(paymentId))
 }
-;({captured, available, captureGroup, applicable, found, partly})
+;({captured, available, captureGroup, applicable, record, found, partly})

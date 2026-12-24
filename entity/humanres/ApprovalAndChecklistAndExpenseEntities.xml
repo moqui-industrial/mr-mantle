@@ -147,7 +147,7 @@ along with this software (see the LICENSE.md file). If not, see
             assigned to</description></field>
         <field name="userLifecycleOperationId" type="id"><description>A task's: the Admin lifecycle operation (UserLifecycleOperation) of
             its IT access request</description></field>
-        <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
+        <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort" filter-through="all"/>
         <relationship type="one" title="ChecklistSourceLink" related="moqui.basic.Enumeration" short-alias="sourceLink">
             <key-map field-name="sourceLinkEnumId" related="enumId"/></relationship>
         <relationship type="one" title="ChecklistVisibility" related="moqui.basic.Enumeration" short-alias="visibility">
@@ -242,7 +242,7 @@ along with this software (see the LICENSE.md file). If not, see
             is an ApprovalContributor of it, who does not decide it (SEC-BOS-119)</description></field>
         <field name="createdDate" type="date-time"/>
         <field name="operationKey" type="text-medium"/>
-        <relationship type="one" related="mantle.account.invoice.Invoice" short-alias="invoice"/>
+        <relationship type="one" related="mantle.account.invoice.Invoice" short-alias="invoice" filter-through="all"/>
         <relationship type="one" title="ExpenseClaimStatus" related="moqui.basic.StatusItem" short-alias="status"/>
         <relationship type="one" title="ExpenseClaimRoute" related="moqui.basic.Enumeration" short-alias="route">
             <key-map field-name="routeEnumId" related="enumId"/></relationship>
@@ -297,7 +297,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="contentHash" type="id-long" not-null="true"/>
         <field name="fileName" type="text-medium" not-null="true"/>
         <field name="capturedDate" type="date-time" default="ec.user.nowTimestamp"/>
-        <relationship type="one" related="mantle.humanres.expense.ExpenseClaim"/>
+        <relationship type="one" related="mantle.humanres.expense.ExpenseClaim" filter-through="all"/>
         <relationship type="one-nofk" related="mantle.record.RecordContent"/>
         <relationship type="one-nofk" related="moqui.resource.ProtectedContentUse"/>
         <relationship type="one-nofk" related="mantle.account.invoice.InvoiceItem"/>
@@ -324,6 +324,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="sourceEnumId" type="id"><description>ExpenseLineSource</description></field>
         <field name="sourceKey" type="text-medium"><description>Unique: the mail message or chat event it was made from</description></field>
         <field name="reviewNeeded" type="text-indicator"><description>Y until the claimant reviews the line</description></field>
+        <relationship type="one-nofk" related="mantle.humanres.expense.ExpenseClaim" filter-through="all"/>
         <relationship type="one-nofk" related="mantle.account.invoice.InvoiceItem" short-alias="item"/>
         <relationship type="one-nofk" title="Receipt" related="mantle.record.RecordContent" short-alias="receipt">
             <key-map field-name="receiptContentId" related="recordContentId"/></relationship>
@@ -404,7 +405,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="invoiceId" type="id"><description>The claim's invoice</description></field>
         <field name="appliedDate" type="date-time"/>
         <field name="appliedByUserId" type="id"/>
-        <relationship type="one" related="mantle.humanres.expense.EmployeeAdvance" short-alias="advance"/>
+        <relationship type="one" related="mantle.humanres.expense.EmployeeAdvance" short-alias="advance" filter-through="all"/>
         <relationship type="one-nofk" title="Credit" related="mantle.account.invoice.Invoice" short-alias="credit">
             <key-map field-name="creditInvoiceId" related="invoiceId"/></relationship>
         <relationship type="one-nofk" related="mantle.account.invoice.Invoice"/>

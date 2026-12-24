@@ -46,7 +46,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="caseRequestId" type="id"><description>The case it was asked for from, when any</description></field>
         <field name="appliedDate" type="date-time"/>
         <relationship type="one" related="mantle.request.Request" short-alias="request"/>
-        <relationship type="one" related="mantle.order.OrderHeader" short-alias="order"/>
+        <relationship type="one" related="mantle.order.OrderHeader" filter-through="all" short-alias="order"/>
         <relationship type="one-nofk" related="mantle.order.OrderPart" short-alias="orderPart"/>
         <relationship type="one" title="OrderChangeKind" related="moqui.basic.Enumeration" short-alias="orderChangeKind">
             <key-map field-name="orderChangeKindEnumId" related="enumId"/></relationship>
@@ -72,7 +72,7 @@ along with this software (see the LICENSE.md file). If not, see
             ItemMiscCharge; what it is for is the RequestItem's description</description></field>
         <!-- hemp: mr-mantle:data-statement/OrderChange#d3cw5 -->
         <field name="pickExceptionId" type="id"><description>A substitute line: the short pick it answers</description></field>
-        <relationship type="one" related="mantle.order.OrderChangeRequest"/>
+        <relationship type="one" related="mantle.order.OrderChangeRequest" filter-through="all"/>
         <relationship type="one" related="mantle.request.RequestItem" short-alias="requestItem"/>
         <relationship type="one" title="OrderChangeAction" related="moqui.basic.Enumeration" short-alias="changeAction">
             <key-map field-name="changeActionEnumId" related="enumId"/></relationship>

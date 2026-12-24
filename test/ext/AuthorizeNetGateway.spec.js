@@ -290,6 +290,46 @@ feature("a release voids the authorization", {
     }
 })
 
+feature("an authorization that expired, held or approved, ends: promised again without its reference, and it may be sent again", {
+    when() {
+        const authorize = paymentId => call(P + "authorize#SinglePayment", {paymentId, paymentToken: token()})
+        const ended = paymentId => {
+            call(P + "get#SinglePaymentGatewayDetails", {paymentId})
+            const {statusId, paymentRefNum, paymentAuthCode} = payment(paymentId)
+            return [statusId, paymentRefNum, paymentAuthCode]
+        }
+        const heldId = cardPayment(25),
+            approvedId = cardPayment(26),
+            captureId = cardPayment(27)
+        answer("authOnlyTransaction", transaction("4", "60021", "252"))
+        authorize(heldId)
+        answer('"transId":"60021"', details("60021", "expired"))
+        const held = ended(heldId)
+        answer("authOnlyTransaction", transaction("1", "60022"))
+        authorize(approvedId)
+        answer('"transId":"60022"', details("60022", "expired"))
+        const approved = ended(approvedId)
+        // a capture whose answer was lost, of an authorization that had expired
+        answer("authOnlyTransaction", transaction("1", "60023"))
+        authorize(captureId)
+        answer('"transId":"60023"', details("60023", "authorizedPendingCapture"))
+        lostRequest("priorAuthCaptureTransaction")
+        const capture = call(P + "capture#SinglePayment", {paymentId: captureId})
+        answer('"transId":"60023"', details("60023", "expired"))
+        const captured = ended(captureId)
+        answer("authOnlyTransaction", transaction("1", "60024"))
+        authorize(heldId)
+        return {held, approved, captured, capture: response(capture.paymentGatewayResponseId), again: payment(heldId)}
+    },
+    then({held, approved, captured, capture, again}) {
+        held == ["PmntPromised", null, null]
+        approved == ["PmntPromised", null, null]
+        captured == ["PmntPromised", null, null]
+        capture.resultUnknown == "Y" && capture.outcomeFound == "N"
+        again.statusId == "PmntAuthorized" && again.paymentRefNum == "60024"
+    }
+})
+
 feature("a settled sale refunds linked to its transaction; before settlement the whole amount is voided and a part refused", {
     when() {
         const settledId = cardPayment(40, "ANET_SPEC_SALE")
@@ -607,9 +647,50 @@ feature("a webhook is kept once per notification, and consuming it reconciles th
             .find("moqui.service.message.SystemMessage")
             .condition("systemMessageId", other.systemMessageIdList[0])
             .one()
-        return {first, again, message, after: payment(paymentId), otherMessage, lookups: sent().length}
+        const lookups = sent().length
+        // held, recorded as not done by hand and sent again: a notice of the first finds it by its answer's reference
+        const RESPONSE = "mantle.account.method.PaymentGatewayResponse"
+        const twiceId = cardPayment(28)
+        const responses = () =>
+            Array.from(
+                ec.entity
+                    .find(RESPONSE)
+                    .condition({paymentId: twiceId, paymentOperationEnumId: "PgoAuthorize"})
+                    .orderBy("transactionDate")
+                    .list()
+            )
+        answer("authOnlyTransaction", transaction("4", "60071", "252"))
+        call(P + "authorize#SinglePayment", {paymentId: twiceId, paymentToken: token()})
+        call("update#" + RESPONSE, {
+            paymentGatewayResponseId: responses()[0].paymentGatewayResponseId,
+            outcomeResolvedDate: ec.user.nowTimestamp,
+            outcomeFound: "N",
+            outcomeByHand: "Y"
+        })
+        answer("authOnlyTransaction", transaction("1", "60072"))
+        call(P + "authorize#SinglePayment", {paymentId: twiceId, paymentToken: token()})
+        const late = call(A + "receive#Webhook", {
+            systemMessageTypeId: "AuthorizeNetWebhook",
+            systemMessageRemoteId: "ANET_SPEC",
+            messageText: JSON.stringify({
+                notificationId: "spec-notification-3",
+                eventType: "net.authorize.payment.fraud.approved",
+                payload: {entityName: "transaction", id: "60071"}
+            })
+        })
+        answer('"transId":"60071"', details("60071", "authorizedPendingCapture", {authAmount: 28}))
+        answer('"transId":"60072"', details("60072", "authorizedPendingCapture", {authAmount: 28}))
+        call("org.moqui.impl.SystemMessageServices.consume#ReceivedSystemMessage", {systemMessageId: late.systemMessageIdList[0]})
+        const twice = [payment(twiceId).statusId, payment(twiceId).paymentRefNum, responses().map(row => !!row.approvedLaterDate)]
+        // released there once the other is captured
+        answer("priorAuthCaptureTransaction", transaction("1", "60072"))
+        call(P + "capture#SinglePayment", {paymentId: twiceId})
+        answer('"transId":"60071"', details("60071", "voided", {authAmount: 28}))
+        call(P + "ask#PaymentNotDone", {paymentGatewayResponseId: responses()[0].paymentGatewayResponseId})
+        twice.push(payment(twiceId).statusId, responses().map(row => !!row.approvedLaterDate))
+        return {first, again, message, after: payment(paymentId), otherMessage, lookups, twice}
     },
-    then({first, again, message, after, otherMessage, lookups}) {
+    then({first, again, message, after, otherMessage, lookups, twice}) {
         first.systemMessageIdList.length == 1
         again.systemMessageIdList.length == 0
         again.duplicateOfId == first.systemMessageIdList[0]
@@ -619,6 +700,7 @@ feature("a webhook is kept once per notification, and consuming it reconciles th
         after.paymentAuthCode == "SPC123"
         otherMessage.statusId == "SmsgConsumed"
         lookups == 2
+        twice == ["PmntAuthorized", "60072", [true, false], "PmntDelivered", [false, false]]
     }
 })
 
@@ -643,8 +725,7 @@ feature("a payer pays in the browser with a token and keeps the card; another cu
         const browserToken = token()
         const paid = call(A + "submit#BrowserPaymentToken", {
             paymentId: ownId,
-            dataDescriptor: browserToken.dataDescriptor,
-            dataValue: browserToken.dataValue,
+            paymentToken: browserToken,
             savePaymentMethod: true,
             operationId: "spec-page-0001"
         })
@@ -652,13 +733,13 @@ feature("a payer pays in the browser with a token and keeps the card; another cu
         const refused = refusal(A + "get#BrowserPaymentConfig", {paymentId: othersId})
         const refusedSubmit = refusal(A + "submit#BrowserPaymentToken", {
             paymentId: othersId,
-            dataDescriptor: browserToken.dataDescriptor,
-            dataValue: "spec-opaque-refused"
+            paymentToken: {...browserToken, dataValue: "spec-opaque-refused"}
         })
+        const untokenized = refusal(A + "submit#BrowserPaymentToken", {paymentId: othersId, paymentToken: {...browserToken, dataValue: ""}})
         login("john.doe")
-        return {config, rest, paid, requests, refused, refusedSubmit, sentCount: sent().length, other: payment(othersId)}
+        return {config, rest, paid, requests, refused, refusedSubmit, untokenized, sentCount: sent().length, other: payment(othersId)}
     },
-    then({config, rest, paid, requests, refused, refusedSubmit, sentCount, other}) {
+    then({config, rest, paid, requests, refused, refusedSubmit, untokenized, sentCount, other}) {
         rest.status == 200
         rest.output.includes("spec-public-client-key")
         !rest.output.includes(SECRETS[0])
@@ -672,6 +753,7 @@ feature("a payer pays in the browser with a token and keeps the card; another cu
         requests.join() == "createCustomerProfileRequest,getCustomerPaymentProfileRequest,createTransactionRequest"
         refused.includes("PERMISSION_DENIED")
         refusedSubmit.includes("PERMISSION_DENIED")
+        untokenized.includes("TOKEN_REQUIRED")
         sentCount == 3
         other.statusId == "PmntPromised"
     }
@@ -680,7 +762,8 @@ feature("a payer pays in the browser with a token and keeps the card; another cu
 feature("a duplicate refusal is unknown, and the lookup by transrefId finds the first transaction", {
     when() {
         const paymentId = cardPayment(31)
-        answer("authOnlyTransaction", transaction("3", "0", "11"))
+        // with the ID of a transaction that is not this payment's: it is not looked up by that
+        answer("authOnlyTransaction", transaction("3", "60999", "11"))
         const duplicate = call(P + "authorize#SinglePayment", {paymentId, paymentToken: token(), operationKey: "anet-d-1"})
         const refId = response(duplicate.paymentGatewayResponseId).idempotencyKey.slice(0, 20)
         answer("transrefId", details("60090", "authorizedPendingCapture", {authAmount: 31, order: {invoiceNumber: refId}}))
@@ -913,14 +996,7 @@ feature("a held authorization is not sent again; only the payer keeps a card, an
         const heldId = cardPayment(39, "ANET_SPEC", {fromPartyId: "CustJqp"})
         login("joe@public.com")
         const submit = (paymentId, operationId, savePaymentMethod = false) => {
-            const browserToken = token()
-            return call(A + "submit#BrowserPaymentToken", {
-                paymentId,
-                dataDescriptor: browserToken.dataDescriptor,
-                dataValue: browserToken.dataValue,
-                savePaymentMethod,
-                operationId
-            })
+            return call(A + "submit#BrowserPaymentToken", {paymentId, paymentToken: token(), savePaymentMethod, operationId})
         }
         answer("authOnlyTransaction", transaction("4", "60140", "252"))
         const held = submit(heldId, "spec-held-0001")

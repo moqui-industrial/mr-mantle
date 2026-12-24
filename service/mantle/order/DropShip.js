@@ -16,6 +16,7 @@
 // Unreceived Inventory) and completes a purchase order delivered in full; a retry changes nothing. "Drop-ship from supplier"
 // (route#OrderItemToDropShip) moves a customer line to a supplier's drop-ship facility, reserves it there and, on an
 // approved order, makes the purchase order at once. An organization with no drop-ship facility sees no change.
+// What follows an approval runs as the system: whoever approves a sales order sells, and need not find a purchase order.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
 const policy = ec.resource.script("component://mr-mantle/service/mantle/order/PurchasePolicy.js")
@@ -122,6 +123,7 @@ function supplierPrice(supplierPartyId, organizationPartyId, item, currencyUomId
 // internal owner (INTERNAL_OWNER), a supplier the buying policy stops (its reason code, as SUPPLIER_BLOCKED); a line with
 // no current price from the supplier is named in unpricedItems and its order stays Open for the buyer to price and place. No
 // permission check: it runs after the sales order's approval commits (DropShip.secas.xml) or in route#OrderItemToDropShip.
+// Entered by the caller, or, when the system makes it, by who approved the sales order (enteredByPartyId).
 function create(p) {
     const salesOrderId = text(p.salesOrderId)
     const result = {purchaseOrderIds: [], createdOrderIds: [], skippedItems: [], unpricedItems: []}
@@ -129,8 +131,9 @@ function create(p) {
     const header = salesOrderId ? find(ORDER, {orderId: salesOrderId}).forUpdate(true).one() : null
     if (!header) return result
     const groups = plan(header, result)
+    const enteredByPartyId = ec.user.userId ? ec.user.userAccount?.partyId || null : text(p.enteredByPartyId)
     for (const group of groups) {
-        const made = makeOrder(header, group, result)
+        const made = makeOrder(header, group, result, enteredByPartyId)
         result.createdOrderIds.push(made.orderId)
         result.purchaseOrderIds.push(made.orderId)
     }
@@ -217,7 +220,7 @@ function plan(header, result) {
 }
 // The purchase order of one sales part's lines at one drop-ship facility, placed, then approved (gate off) or sent to its
 // approvers (gate on); left Open for the buyer when a line has no supplier price.
-function makeOrder(header, group, result) {
+function makeOrder(header, group, result, enteredByPartyId) {
     const {part, facility, items} = group
     const supplierPartyId = facility.ownerPartyId,
         organizationPartyId = part.vendorPartyId
@@ -225,6 +228,7 @@ function makeOrder(header, group, result) {
         parentOrderId: header.orderId,
         orderName: "Drop-ship for order " + header.orderId,
         entryDate: now(),
+        enteredByPartyId,
         statusId: "OrderOpen",
         currencyUomId: header.currencyUomId,
         orderRevision: 1,
@@ -331,7 +335,13 @@ function makeOrder(header, group, result) {
 // nothing here can undo the approval): a drop-ship purchase order goes to its supplier (send); a sales order with lines
 // reserved at a drop-ship facility gets its purchase orders (create) in a transaction of their own, a failure logged with
 // the order and the lines it leaves for the buyer. An organization with no drop-ship facility costs one count of them.
+// As the system: the purchase is the organization's own follow-up of the approval, whatever records the approver finds. The
+// order names the approver as who entered it, for the rules on approving one's own purchase.
 function approved(p) {
+    const enteredByPartyId = ec.user.userAccount?.partyId || null
+    return ec.artifactExecution.runAsSystem(() => followApproval(p, enteredByPartyId))
+}
+function followApproval(p, enteredByPartyId) {
     const orderId = text(p.orderId)
     const order = orderId ? one(ORDER, {orderId}) : null
     if (!order || order.statusId !== "OrderApproved") return {}
@@ -346,7 +356,7 @@ function approved(p) {
             ec.service
                 .sync()
                 .name("mantle.order.OrderServices.create#DropShipPurchaseOrder")
-                .parameters({salesOrderId: orderId})
+                .parameters({salesOrderId: orderId, enteredByPartyId})
                 .disableAuthz()
                 .requireNewTransaction(true)
                 .call() || {}
@@ -379,7 +389,7 @@ function approved(p) {
 // An approved drop-ship purchase order to its supplier, run once the approval commits: the drop-ship facility's remote's
 // send service (send#DropShipPurchaseOrderPart) when the facility names one, else by email to the supplier's order address
 // (send#PurchaseOrder's path). A send that fails is logged and the order stays approved for the buyer to send; no
-// permission check (the approver's or the sales approver's commit runs it).
+// permission check (the commit of the approval runs it, as the system).
 function send(p) {
     const orderId = text(p.orderId)
     const order = orderId ? one(ORDER, {orderId}) : null

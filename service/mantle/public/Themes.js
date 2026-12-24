@@ -18,7 +18,7 @@
 // draftFiles/putDraftFiles and validateTheme, publishTheme and restoreThemeRelease rather than writing these rows.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const stores = ec.resource.script("component://mr-mantle/service/mantle/product/StoreAdmin.js")
-const {find, one, rows, call, access} = lib
+const {find, one, rows, call, uncheckedCall, access} = lib
 const P = "mantle.public."
 const THEME = P + "PublicTheme"
 const RELEASE = P + "PublicThemeRelease"
@@ -563,7 +563,8 @@ function lockedBinding(siteId, appMountId, expectedActiveRevision) {
 function activate(site, mount, held, release, activation) {
     const locked = find(SITE, {siteId: site.siteId}).forUpdate(true).one()
     const generation = Number(locked.generation || 0) + 1
-    call("update#" + SITE, {siteId: site.siteId, generation})
+    // the mount's store may sell on a site of another organization
+    uncheckedCall("update#" + SITE, {siteId: site.siteId, generation})
     const values = {
         siteId: site.siteId,
         appMountId: mount.appMountId,

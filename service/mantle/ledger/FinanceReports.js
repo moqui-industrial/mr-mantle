@@ -537,15 +537,16 @@ function invoiceReconciliation(p) {
         rowPayments.set(reportRows[reportRows.length - 1], row.paymentId)
     }
     // the aging's open total against the ledger at the period's end, summed in the queries
-    const signedSum = (view, field) => {
+    const sumOf = (view, field, credits) => {
         let query = balances.scope(lib.find(view), org, payable)
             .condition("currencyUomId", currency)
             .condition("invoiceDate", "less", afterStamp)
-            .selectField("invoiceTypeEnumId")
+            .condition(balances.creditCondition(credits))
             .selectField(field)
         if (field === "amountAppliedSum") query = query.condition("appliedDate", "less", afterStamp)
-        return Array.from(query.list()).reduce((total, row) => total.add(balances.signed(row, row[field])), toDecimal(0))
+        return Array.from(query.list()).reduce((total, row) => total.add(row[field] ?? 0), toDecimal(0))
     }
+    const signedSum = (view, field) => sumOf(view, field, false).subtract(sumOf(view, field, true))
     let agingOpen = signedSum("mantle.account.invoice.InvoiceTotalSum", "invoiceTotalSum")
         .subtract(signedSum("mantle.account.payment.InvoiceAppliedSum", "amountAppliedSum"))
         .subtract(signedSum("mantle.account.payment.PaymentApplicationToInvoice", "amountAppliedSum"))

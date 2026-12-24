@@ -3,6 +3,7 @@
 const {find, denied, ms, active} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const periods = ec.resource.script("component://mr-mantle/service/mantle/work/WorkPeriods.js")
 const PARTY = "mantle.work.effort.WorkEffortParty"
+const rowsOf = () => ec.resource.script("component://mr-mantle/service/mantle/work/WorkRows.js")
 const TRANSFER = "WorkEffortPartyTransfer"
 
 function guard(key, period, original) {
@@ -28,9 +29,9 @@ function transfer(row, partyId) {
     }
 }
 
-// The assignments of a work effort that match the fields given, read with the caller's filters.
+// The assignments of a work effort that match the fields given, past the user's filters: the callers have answered for the work.
 function matching({workEffortId, partyId, roleTypeId, workEffortPartyId, fromDate}) {
-    const query = ec.entity.find(PARTY).condition("workEffortId", workEffortId).orderBy("fromDate")
+    const query = rowsOf().find(PARTY).condition("workEffortId", workEffortId).orderBy("fromDate")
     for (const [name, value] of Object.entries({partyId, roleTypeId, workEffortPartyId, fromDate})) if (value) query.condition(name, value)
     return Array.from(query.list())
 }
@@ -52,7 +53,7 @@ function end(p) {
     if (p.workEffortPartyId && !rows.length) throw new Error("Choose a current assignment on this work effort")
     for (const row of rows) {
         row.set("thruDate", ms(row.fromDate) > ms(now) ? row.fromDate : now)
-        row.update()
+        rowsOf().save(row)
     }
 }
 function list(p) {

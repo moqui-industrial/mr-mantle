@@ -825,7 +825,7 @@ Protect.js client key) and `PUT /v3/invoice/by-transaction-id/{id}` (Enhanced Da
   `maxAttempts` (5) sends a payment and never for a capture voided before settlement, each in its own transaction.
 - *Browser.* `get#BrowserPaymentConfig` makes a Protect.js client key per page (valid 20 minutes, a browser key never
   kept or logged) and gives the script of the remote's environment (`protect.sandbox.paytrace.com` /
-  `protect.paytrace.com`); `submit#BrowserPaymentToken` takes `hpfToken`, `encKey`, `savePaymentMethod`, `operationId`.
+  `protect.paytrace.com`); `submit#BrowserPaymentToken` takes `paymentToken`, `savePaymentMethod`, `operationId`.
   The example page is static (no qvt/tui surface), as P1's.
 - *No webhooks.* PayTrace has no card transaction webhook in v3 (`silent_post` is for Trace AR invoices); the poll job
   is the path after the call.

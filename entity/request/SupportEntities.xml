@@ -28,7 +28,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="calendarId" type="id" enable-audit-log="true"/>
         <field name="fromDate" type="date-time" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
-        <relationship type="one" title="Team" related="mantle.party.Party" short-alias="team">
+        <relationship type="one" title="Team" related="mantle.party.Party" short-alias="team" filter-through="all">
             <key-map field-name="teamPartyId" related="partyId"/></relationship>
         <relationship type="one" related="mantle.party.Party" short-alias="party"/>
         <relationship type="one-nofk" title="Substitute" related="mantle.party.Party" short-alias="substitute">
@@ -110,7 +110,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="assignmentRuleId" type="id" is-pk="true"/>
         <field name="partyId" type="id" is-pk="true" enable-audit-log="true"/>
         <field name="sequenceNum" type="number-integer"/>
-        <relationship type="one" related="mantle.request.support.ServiceAssignmentRule" short-alias="rule"/>
+        <relationship type="one" related="mantle.request.support.ServiceAssignmentRule" short-alias="rule" filter-through="all"/>
         <relationship type="one" related="mantle.party.Party"/>
         <index name="SVC_ASSIGN_RULE_PARTY"><index-field name="partyId"/></index>
     </entity>
@@ -125,7 +125,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="fieldEnumId" type="id"/>
         <field name="operatorEnumId" type="id"/>
         <field name="conditionValue" type="text-medium"/>
-        <relationship type="one" related="mantle.request.support.ServiceAssignmentRule" short-alias="rule"/>
+        <relationship type="one" related="mantle.request.support.ServiceAssignmentRule" short-alias="rule" filter-through="all"/>
         <relationship type="one" title="AssignmentConditionField" related="moqui.basic.Enumeration" short-alias="field">
             <key-map field-name="fieldEnumId" related="enumId"/></relationship>
         <relationship type="one" title="AssignmentConditionOperator" related="moqui.basic.Enumeration" short-alias="operator">
@@ -202,7 +202,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="assigneePartyId" type="id"/>
         <field name="priority" type="number-integer"/>
         <field name="noteText" type="text-long"/>
-        <relationship type="one" related="mantle.request.support.SavedReply" short-alias="reply"/>
+        <relationship type="one" related="mantle.request.support.SavedReply" short-alias="reply" filter-through="all"/>
         <relationship type="one" related="mantle.record.RecordTagDefinition" short-alias="tag"/>
         <relationship type="one" title="SavedReplyAction" related="moqui.basic.Enumeration" short-alias="action">
             <key-map field-name="actionEnumId" related="enumId"/></relationship>
@@ -240,7 +240,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="formResponseId" type="id"><description>The case's template values (P7): a FormResponse of templateFormId,
             read as of its response date (SupportCaseServices.get#CaseTemplateValues)</description></field>
         <field name="closedDate" type="date-time"/>
-        <relationship type="one" related="mantle.request.Request" short-alias="request"/>
+        <relationship type="one" related="mantle.request.Request" short-alias="request" filter-through="all"/>
         <relationship type="one-nofk" related="mantle.request.support.ServicePolicy" short-alias="policy"/>
         <relationship type="one-nofk" title="Template" related="moqui.screen.form.DbForm" short-alias="template">
             <key-map field-name="templateFormId" related="formId"/></relationship>
@@ -328,7 +328,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="changeReason" type="text-long" enable-audit-log="true"/>
         <field name="createdByUserId" type="id" create-only="true"/>
-        <relationship type="one" related="mantle.request.RequestCategory" short-alias="category"/>
+        <relationship type="one" related="mantle.request.RequestCategory" short-alias="category" filter-through="all"/>
         <relationship type="one" title="ServiceQueueVisibility" related="moqui.basic.Enumeration" short-alias="visibility">
             <key-map field-name="visibilityEnumId" related="enumId"/></relationship>
         <relationship type="one" title="Team" related="mantle.party.Party" short-alias="team">
@@ -549,7 +549,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="serviceRouteId" type="id" is-pk="true"/>
         <field name="lastErrorText" type="text-medium"/>
         <field name="lastErrorDate" type="date-time"/>
-        <relationship type="one" related="mantle.request.support.ServiceRoute" short-alias="route"/>
+        <relationship type="one" related="mantle.request.support.ServiceRoute" short-alias="route" filter-through="all"/>
     </entity>
 
 <!-- Case feedback (design-customer-service §7 SatisfactionResults, ResponseDetail, §8 Feedback, §9 FeedbackDeliveryPolicy;
@@ -613,7 +613,7 @@ along with this software (see the LICENSE.md file). If not, see
             every queue.</description>
         <field name="feedbackDeliveryPolicyId" type="id" is-pk="true"/>
         <field name="requestCategoryId" type="id" is-pk="true" enable-audit-log="true"/>
-        <relationship type="one" related="mantle.request.support.FeedbackDeliveryPolicy" short-alias="policy"/>
+        <relationship type="one" related="mantle.request.support.FeedbackDeliveryPolicy" short-alias="policy" filter-through="all"/>
         <relationship type="one-nofk" related="mantle.request.RequestCategory" short-alias="queue"/>
         <index name="FEEDBACK_POL_QUEUE"><index-field name="requestCategoryId"/></index>
     </entity>
@@ -638,7 +638,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="createdDate" type="date-time"/>
         <field name="closedDate" type="date-time"/>
         <relationship type="one" related="mantle.party.FormInvitation" short-alias="invitation"/>
-        <relationship type="one-nofk" related="mantle.request.Request" short-alias="request"/>
+        <relationship type="one-nofk" related="mantle.request.Request" short-alias="request" filter-through="all"/>
         <relationship type="one-nofk" title="Team" related="mantle.party.Party" short-alias="team">
             <key-map field-name="teamPartyId" related="partyId"/></relationship>
         <relationship type="one-nofk" title="Assignee" related="mantle.party.Party" short-alias="assignee">
@@ -906,7 +906,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="supportAppSettingId" type="id" is-pk="true"/>
         <field name="requestCategoryId" type="id" is-pk="true" enable-audit-log="true"/>
         <field name="sequenceNum" type="number-integer"/>
-        <relationship type="one" related="mantle.request.support.SupportAppSetting" short-alias="setting"/>
+        <relationship type="one" related="mantle.request.support.SupportAppSetting" short-alias="setting" filter-through="all"/>
         <relationship type="one-nofk" related="mantle.request.RequestCategory" short-alias="queue"/>
         <index name="SUPPORT_APP_QUEUE_CAT"><index-field name="requestCategoryId"/></index>
     </entity>
@@ -914,7 +914,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>A wiki space whose customer and public knowledge sources the mount's help pages read.</description>
         <field name="supportAppSettingId" type="id" is-pk="true"/>
         <field name="wikiSpaceId" type="id" is-pk="true" enable-audit-log="true"/>
-        <relationship type="one" related="mantle.request.support.SupportAppSetting" short-alias="setting"/>
+        <relationship type="one" related="mantle.request.support.SupportAppSetting" short-alias="setting" filter-through="all"/>
         <relationship type="one-nofk" related="moqui.resource.wiki.WikiSpace" short-alias="space"/>
         <index name="SUPPORT_APP_SPACE_WIKI"><index-field name="wikiSpaceId"/></index>
     </entity>
@@ -947,9 +947,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="operationKey" type="text-medium"/>
         <field name="fromRevision" type="text-short"><description>The source case's revision the relation was made against
             (SupportCases.js revisionOf)</description></field>
-        <relationship type="one" title="From" related="mantle.request.Request" short-alias="fromRequest">
+        <relationship type="one" title="From" related="mantle.request.Request" short-alias="fromRequest" filter-through="all">
             <key-map field-name="fromRequestId" related="requestId"/></relationship>
-        <relationship type="one" title="To" related="mantle.request.Request" short-alias="toRequest">
+        <relationship type="one" title="To" related="mantle.request.Request" short-alias="toRequest" filter-through="all">
             <key-map field-name="toRequestId" related="requestId"/></relationship>
         <relationship type="one" title="CaseRelationType" related="moqui.basic.Enumeration" short-alias="type">
             <key-map field-name="relationTypeEnumId" related="enumId"/></relationship>
@@ -987,7 +987,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="caseSlaEpisodeId" type="id"><description>The source's clock (CriClock)</description></field>
         <field name="carriedEpisodeId" type="id"><description>Its carried copy on the case kept, when it was open</description></field>
         <field name="audienceEnumId" type="id"/>
-        <relationship type="one" related="mantle.request.support.CaseRelation" short-alias="relation"/>
+        <relationship type="one" related="mantle.request.support.CaseRelation" short-alias="relation" filter-through="all"/>
         <relationship type="one" title="CaseRelationItemType" related="moqui.basic.Enumeration" short-alias="type">
             <key-map field-name="itemTypeEnumId" related="enumId"/></relationship>
         <relationship type="one-nofk" related="mantle.party.communication.CommunicationEvent" short-alias="communicationEvent"/>
@@ -1093,7 +1093,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="firstResponseMinutes" type="number-integer" enable-audit-log="true"/>
         <field name="resolutionMinutes" type="number-integer" enable-audit-log="true"/>
         <field name="warningMinutes" type="number-integer" enable-audit-log="true"/>
-        <relationship type="one" related="mantle.request.support.ServiceLevelPolicy" short-alias="policy"/>
+        <relationship type="one" related="mantle.request.support.ServiceLevelPolicy" short-alias="policy" filter-through="all"/>
         <relationship type="one" title="CasePriorityBand" related="moqui.basic.Enumeration" short-alias="band">
             <key-map field-name="priorityBandEnumId" related="enumId"/></relationship>
         <index name="SLA_TARGET_POLICY"><index-field name="serviceLevelPolicyId"/></index>
@@ -1129,7 +1129,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="warnedDate" type="date-time"/>
         <field name="breachedDate" type="date-time"/>
         <field name="statusId" type="id"/>
-        <relationship type="one" related="mantle.request.Request" short-alias="request"/>
+        <relationship type="one" related="mantle.request.Request" short-alias="request" filter-through="all"/>
         <relationship type="one" title="SlaClock" related="moqui.basic.Enumeration" short-alias="clock">
             <key-map field-name="clockEnumId" related="enumId"/></relationship>
         <relationship type="one-nofk" related="mantle.request.support.ServiceLevelPolicy" short-alias="policy"/>
@@ -1194,7 +1194,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="reasonText" type="text-medium"/>
         <field name="userId" type="id"/>
         <field name="eventKey" type="text-medium"/>
-        <relationship type="one" related="mantle.request.Request" short-alias="request"/>
+        <relationship type="one" related="mantle.request.Request" short-alias="request" filter-through="all"/>
         <relationship type="one-nofk" related="mantle.request.support.CaseSlaEpisode" short-alias="episode"/>
         <relationship type="one" title="CaseSlaEventType" related="moqui.basic.Enumeration" short-alias="type">
             <key-map field-name="eventTypeEnumId" related="enumId"/></relationship>
@@ -1272,7 +1272,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="nextDueDate" type="date-time"/>
         <field name="operationKey" type="text-medium"/>
         <field name="supersededDate" type="date-time"/>
-        <relationship type="one" related="mantle.request.Request" short-alias="request"/>
+        <relationship type="one" related="mantle.request.Request" short-alias="request" filter-through="all"/>
         <relationship type="one" title="WarrantyDecision" related="moqui.basic.Enumeration" short-alias="decision">
             <key-map field-name="decisionEnumId" related="enumId"/></relationship>
         <relationship type="one-nofk" title="WarrantyCoverageBasis" related="moqui.basic.Enumeration" short-alias="basis">

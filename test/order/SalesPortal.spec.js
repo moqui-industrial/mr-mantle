@@ -109,6 +109,7 @@ spec({
         system(() => {
             make("mantle.public.PublicSite", {
                 siteId,
+                ownerPartyId: f.orgA,
                 name: "Sales portal spec",
                 statusId: "PsiPublished",
                 registrationModeEnumId: "PrmInvitation",

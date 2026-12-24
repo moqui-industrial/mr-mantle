@@ -55,7 +55,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <view-entity entity-name="RequestPartyAndPerson" package="mantle.request">
         <member-entity entity-alias="RQP" entity-name="mantle.request.RequestParty"/>
-        <member-entity entity-alias="PER" entity-name="mantle.party.Person" join-from-alias="RQP">
+        <member-entity entity-alias="PER" entity-name="mantle.party.Person" join-from-alias="RQP" filter-through="RQP">
             <key-map field-name="partyId"/></member-entity>
         <alias-all entity-alias="RQP"/>
         <alias-all entity-alias="PER"><exclude field="partyId"/><exclude field="birthDate"/><exclude field="gender"/></alias-all>
@@ -67,15 +67,18 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="requestId"/></member-entity>
         <member-entity entity-alias="PTY" entity-name="mantle.party.Party" join-from-alias="RQP">
             <key-map field-name="partyId"/></member-entity>
-        <member-entity entity-alias="ORG" entity-name="mantle.party.Organization" join-from-alias="RQP" join-optional="true">
+        <member-entity entity-alias="ORG" entity-name="mantle.party.Organization" join-from-alias="RQP" join-optional="true"
+                filter-through="PTY">
             <key-map field-name="partyId"/></member-entity>
-        <member-entity entity-alias="PER" entity-name="mantle.party.Person" join-from-alias="RQP" join-optional="true">
+        <member-entity entity-alias="PER" entity-name="mantle.party.Person" join-from-alias="RQP" join-optional="true"
+                filter-through="PTY">
             <key-map field-name="partyId"/></member-entity>
         <member-entity entity-alias="USRACT" entity-name="moqui.security.UserAccount" join-from-alias="RQP" join-optional="true">
             <key-map field-name="partyId"/></member-entity>
         <alias-all entity-alias="RQP"/>
         <alias-all entity-alias="REQ"/>
         <alias-all entity-alias="PTY"/>
+        <alias entity-alias="PTY" name="ptyPartyId" field="partyId" default-select="false" is-pk="false"/>
         <alias-all entity-alias="PER"><exclude field="birthDate"/><exclude field="gender"/></alias-all>
         <alias-all entity-alias="ORG"/>
         <alias name="username" entity-alias="USRACT"/>

@@ -62,6 +62,8 @@ const refundStatus = {
     declined: "PmntDeclined",
     voided: "PmntVoid"
 }
+// Those that hold and took nothing any more.
+const endedStatuses = ["voided", "expired", "declined", "failedReview"]
 const capturedStatuses = [
     "capturedPendingSettlement",
     "pendingSettlement",
@@ -538,6 +540,7 @@ function detailsOut(gw, payment, tx, gatewayStatusId, extra = {}) {
             gatewayStatusId,
             referenceNum: String(tx.transId),
             approvalCode: tx.authCode || null,
+            operationEnded: endedStatuses.includes(tx.transactionStatus),
             settlementDate: settlementDate(tx)
         },
         extra
@@ -570,11 +573,16 @@ function resolve(gw, payment, p) {
         // a found void: get#SinglePaymentGatewayDetails makes the payment promised again, without its references
         if (done && op === "PgoRelease") return {operationFound: true, gatewayStatusId: "PmntPromised"}
         if (done) return detailsOut(gw, payment, got.transaction, paymentStatus[status], {operationFound: true})
+        // the authorization ended without it
+        if (status === "expired" || status === "voided")
+            return {operationFound: false, gatewayStatusId: statusFor(payment, got.transaction)}
         if (status === "authorizedPendingCapture") return {operationFound: false, gatewayStatusId: payment.statusId}
         return {}
     }
     const lost = G.lostResponse(p.idempotencyKey)
-    const found = findByReference(gw, reference(p.idempotencyKey), lost?.transactionDate)
+    const found = p.referenceNum
+        ? transactionDetails(gw, {transId: p.referenceNum})
+        : findByReference(gw, reference(p.idempotencyKey), lost?.transactionDate)
     if (found.transaction) {
         const tx = found.transaction
         return detailsOut(gw, payment, tx, statusFor(payment, tx), {operationFound: true})
@@ -856,6 +864,14 @@ function consumeWebhook(p) {
         )
         for (const response of lost) paymentIds.add(response.refundPaymentId || response.paymentId)
     }
+    // a transaction a response keeps and its payment does not: one recorded as not done by hand, or sent again since
+    if (!paymentIds.size)
+        for (const response of Array.from(
+            find(R, {referenceNum: String(payload.id)})
+                .condition("paymentGatewayConfigId", "in", gatewayIds)
+                .list()
+        ))
+            paymentIds.add(response.refundPaymentId || response.paymentId)
     // Accept Hosted (F39): a payment still waiting at its hosted page has no transaction id yet; it is matched by its
     // reference, the payload's merchantReferenceId or else the transaction's invoice number (getTransactionDetails)
     if (!paymentIds.size) {
@@ -877,6 +893,8 @@ function consumeWebhook(p) {
     for (const paymentId of paymentIds) {
         try {
             lib.probe("mantle.account.PaymentServices.get#SinglePaymentGatewayDetails", {paymentId})
+            // and what a person recorded as not done, of which the notice may be
+            ec.resource.script("component://mr-mantle/service/mantle/account/GatewaySends.js").askEachNotDone(paymentId)
         } catch (error) {
             ec.logger.error(
                 "Authorize.Net " + event.eventType + ": lookup of payment " + paymentId + " failed: " + clip(error.message, 200)
@@ -1224,13 +1242,13 @@ function browserConfig(p) {
 // submit#BrowserPaymentToken: authorize the payment with the browser's single-use opaque data (GatewayLib's
 // submitBrowserToken: the lock and recheck, begin# before a profile, the payer's consent to keep the card).
 function submitToken(p) {
-    if (!p.dataDescriptor || !p.dataValue) throw new Error("TOKEN_REQUIRED: No card details were tokenized")
+    if (!p.paymentToken?.dataDescriptor || !p.paymentToken.dataValue) throw new Error("TOKEN_REQUIRED: No card details were tokenized")
     return G.submitBrowserToken({
         paymentId: p.paymentId,
         gatewayOf: gateway,
         operationPrefix: "anet",
         operationId: p.operationId,
-        paymentToken: {dataDescriptor: p.dataDescriptor, dataValue: p.dataValue},
+        paymentToken: p.paymentToken,
         savePaymentMethod: p.savePaymentMethod,
         storeProfile: (paymentToken, payment, gw) =>
             storeProfile({partyId: payment.fromPartyId, paymentGatewayConfigId: gw.id, paymentToken}),

@@ -6,7 +6,7 @@
     },
     createSite: {
         service: 'mantle.public.SiteServices.create#Site',
-        fields: ['name', 'ownerPartyId', 'locale', 'timeZone'],
+        fields: ['name', 'ownerPartyId', 'ownerOrganizationId', 'locale', 'timeZone'],
     },
     updateSite: {
         service: 'mantle.public.SiteServices.update#Site',
@@ -14,6 +14,7 @@
             'siteId',
             'expectedRevision',
             'name',
+            'ownerOrganizationId',
             'locale',
             'timeZone',
             'state',

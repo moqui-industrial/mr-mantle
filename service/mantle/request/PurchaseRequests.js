@@ -21,7 +21,7 @@ const policyModule = ec.resource.script("component://mr-mantle/service/mantle/or
 const approvals = () => ec.resource.script("component://mr-mantle/service/mantle/order/PurchaseApprovals.js")
 const orders = () => ec.resource.script("component://mr-mantle/service/mantle/order/PurchaseOrders.js")
 const planning = () => ec.resource.script("component://mr-mantle/service/mantle/product/SupplyPlanning.js")
-const {find, one, rows, call, probe, denied, access, ms, dateText} = lib
+const {find, one, rows, call, uncheckedCall, probe, denied, access, ms, dateText} = lib
 
 const REQUEST = "mantle.request.Request",
     ITEM = "mantle.request.RequestItem",
@@ -129,6 +129,8 @@ function requireEdit(pr) {
 // The request's status set by an action its service has checked: the requester's, a buyer's of the organization, or the approver's
 // whose step waits. A buyer or an approver need not be in the project the request is for, which their entity filters ask, so
 // the one write runs with authorization off.
+// The status and the lines of a purchase request are written past the user's filters, after purchaseRequest and the caller's
+// permission: its approver and its buyer need not be on the project it is for.
 function setStatus(pr, statusId) {
     ec.service
         .sync()
@@ -368,7 +370,7 @@ function storeItem(p) {
         )
     let requestItemSeqId = item?.requestItemSeqId
     if (!item) {
-        const created = call(
+        const created = uncheckedCall(
             "create#" + ITEM,
             Object.assign({requestId: pr.requestId, statusId: status}, changes, {
                 description: changes.description ?? (product ? product.productName || productId : null)
@@ -376,7 +378,7 @@ function storeItem(p) {
         )
         requestItemSeqId = created.requestItemSeqId
     } else if (Object.keys(changes).length) {
-        call("update#" + ITEM, Object.assign({requestId: pr.requestId, requestItemSeqId}, changes))
+        uncheckedCall("update#" + ITEM, Object.assign({requestId: pr.requestId, requestItemSeqId}, changes))
     }
     // a submitted request changed goes back to its approvers at its new revision; earlier decisions no longer count
     if (
@@ -395,7 +397,7 @@ function removeItem(p) {
         denied("REQUEST_NOT_DRAFT", "Purchase request " + pr.requestId + " is submitted; change the line's quantity instead")
     if (blank(p.requestItemSeqId) || !one(ITEM, {requestId: pr.requestId, requestItemSeqId: p.requestItemSeqId}))
         denied("ITEM_UNAVAILABLE", "Line " + (p.requestItemSeqId || "") + " is not on purchase request " + pr.requestId)
-    call("delete#" + ITEM, {requestId: pr.requestId, requestItemSeqId: String(p.requestItemSeqId)})
+    uncheckedCall("delete#" + ITEM, {requestId: pr.requestId, requestItemSeqId: String(p.requestItemSeqId)})
     return {requestId: pr.requestId}
 }
 
@@ -488,7 +490,7 @@ function submit(p) {
             denied("ITEM_INVALID", "Line " + item.requestItemSeqId + " needs a product or description and a quantity")
     setStatus(pr, "ReqSubmitted")
     for (const item of items)
-        call("update#" + ITEM, {requestId: pr.requestId, requestItemSeqId: item.requestItemSeqId, statusId: "ReqSubmitted"})
+        uncheckedCall("update#" + ITEM, {requestId: pr.requestId, requestItemSeqId: item.requestItemSeqId, statusId: "ReqSubmitted"})
     const source = requestSource(purchaseRequest(pr.requestId))
     const notified = approvals().notify(source)
     return {
@@ -665,7 +667,7 @@ function decide(p) {
             result.reservedCount = reserveRequest(pr, source.revision, p.budgetOverrideReason)
             setStatus(pr, "ReqInProgress")
             for (const item of itemsOf(pr.requestId))
-                call("update#" + ITEM, {
+                uncheckedCall("update#" + ITEM, {
                     requestId: pr.requestId,
                     requestItemSeqId: item.requestItemSeqId,
                     statusId: "ReqInProgress"
@@ -1309,7 +1311,7 @@ function convert(p) {
 // A sourced line's lineage: the RequestItemOrder, the RequirementSupply under the operation, the requirement Ordered once it
 // is covered.
 function linkLine(demand, orderId, orderItemSeqId, quantity, operationKey) {
-    call("create#" + ITEM_ORDER, {
+    uncheckedCall("create#" + ITEM_ORDER, {
         requestId: demand.requestId,
         requestItemSeqId: demand.requestItemSeqId,
         orderId,

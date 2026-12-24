@@ -193,7 +193,7 @@ along with this software (see the LICENSE.md file). If not, see
     <entity entity-name="RequestCommEvent" package="mantle.request" cache="never">
         <field name="requestId" type="id" is-pk="true"/>
         <field name="communicationEventId" type="id" is-pk="true"/>
-        <relationship type="one" related="mantle.request.Request" short-alias="request"/>
+        <relationship type="one" related="mantle.request.Request" short-alias="request" filter-through="all"/>
         <relationship type="one" related="mantle.party.communication.CommunicationEvent" short-alias="communicationEvent"/>
     </entity>
 
@@ -204,7 +204,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="partyId" type="id"/>
         <field name="statusId" type="id"/>
 
-        <relationship type="one" related="mantle.request.Request" short-alias="request"/>
+        <relationship type="one" related="mantle.request.Request" short-alias="request" filter-through="all"/>
         <relationship type="one" related="moqui.basic.email.EmailMessage" short-alias="emailMessage"/>
         <relationship type="one" related="mantle.party.Party" short-alias="party"/>
         <relationship type="one" title="Request" related="moqui.basic.StatusItem" short-alias="status"/>
@@ -235,7 +235,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="description" type="text-medium"/>
         <field name="supplierPartyId" type="id"/>
 
-        <relationship type="one" related="mantle.request.Request" short-alias="request"/>
+        <relationship type="one" related="mantle.request.Request" short-alias="request" filter-through="all"/>
         <relationship type="one" title="Request" related="moqui.basic.StatusItem" short-alias="status"/>
         <relationship type="one" related="mantle.product.Product" short-alias="product"/>
         <relationship type="one" title="Supplier" related="mantle.party.Party" short-alias="supplier">
@@ -248,7 +248,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="otherRequestId" type="id" is-pk="true"/>
         <field name="otherRequestItemSeqId" type="id" is-pk="true"/>
         <field name="quantity" type="number-decimal"/>
-        <relationship type="one" related="mantle.request.RequestItem" short-alias="item"/>
+        <relationship type="one" related="mantle.request.RequestItem" short-alias="item" filter-through="all"/>
         <relationship type="one" title="Other" related="mantle.request.RequestItem" short-alias="otherItem">
             <key-map field-name="otherRequestId" related="requestId"/>
             <key-map field-name="otherRequestItemSeqId" related="requestItemSeqId"/>
@@ -263,7 +263,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="orderId" type="id"/>
         <field name="orderItemSeqId" type="id"/>
         <field name="quantity" type="number-decimal"/>
-        <relationship type="one" related="mantle.request.RequestItem" short-alias="requestItem">
+        <relationship type="one" related="mantle.request.RequestItem" short-alias="requestItem" filter-through="all">
             <key-map field-name="requestId"/>
             <key-map field-name="requestItemSeqId"/>
         </relationship>
@@ -282,7 +282,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="fromDate" type="date-time" not-null="true" default="ec.user.nowTimestamp" audit-identity="true" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="receiveNotifications" type="text-indicator"/>
-        <relationship type="one" related="mantle.request.Request" short-alias="request"/>
+        <relationship type="one" related="mantle.request.Request" short-alias="request" filter-through="all"/>
         <relationship type="one" related="mantle.party.Party" short-alias="party"/>
         <relationship type="one" related="mantle.party.RoleType" short-alias="role"/>
         <relationship type="one-nofk" related="mantle.party.Person" short-alias="person"/>
@@ -306,7 +306,7 @@ along with this software (see the LICENSE.md file). If not, see
     <entity entity-name="RequestWorkEffort" package="mantle.request" cache="never">
         <field name="requestId" type="id" is-pk="true"/>
         <field name="workEffortId" type="id" is-pk="true"/>
-        <relationship type="one" related="mantle.request.Request" short-alias="request"/>
+        <relationship type="one" related="mantle.request.Request" short-alias="request" filter-through="all"/>
         <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
     </entity>
 
@@ -320,7 +320,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="recordId" type="id" is-pk="true"/>
         <field name="linkedByUserId" type="id"/>
         <field name="linkedDate" type="date-time"/>
-        <relationship type="one" related="mantle.request.Request" short-alias="request"/>
+        <relationship type="one" related="mantle.request.Request" short-alias="request" filter-through="all"/>
         <relationship type="one-nofk" title="LinkedBy" related="moqui.security.UserAccount" short-alias="linkedByUser">
             <key-map field-name="linkedByUserId" related="userId"/></relationship>
         <index name="REQUEST_REC_RECORD" unique="false"><index-field name="recordEntityName"/><index-field name="recordId"/></index>
@@ -330,7 +330,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="wikiPageId" type="id" is-pk="true"/>
         <field name="requestId" type="id" is-pk="true"/>
         <relationship type="one" related="moqui.resource.wiki.WikiPage"/>
-        <relationship type="one" related="mantle.request.Request"/>
+        <relationship type="one" related="mantle.request.Request" filter-through="all"/>
     </entity>
 
     <!-- hemp: mr-mantle:data-statement/Requirement#dnms1 -->
@@ -352,7 +352,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="operationKey" type="text-medium"><description>The posting operation that allocated it.</description></field>
         <field name="allocatedByUserId" type="id"/>
         <field name="allocatedDate" type="date-time"/>
-        <relationship type="one" related="mantle.request.RequestItem" short-alias="requestItem">
+        <relationship type="one" related="mantle.request.RequestItem" short-alias="requestItem" filter-through="all">
             <key-map field-name="requestId"/><key-map field-name="requestItemSeqId"/></relationship>
         <relationship type="one" title="InventoryRequestAllocationType" related="moqui.basic.Enumeration" short-alias="type">
             <key-map field-name="allocationTypeEnumId"/></relationship>

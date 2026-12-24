@@ -77,7 +77,8 @@ const taskAccess = workEffortId =>
 
 // ===== the subjects =====
 // Who may change a requirement is its subject's rule (write below), and a project's team may be of several companies while the
-// requirement is the project's organization's: once the subject has answered, it is written past the filters of the user's grant.
+// requirement is the project's organization's: once the subject has answered, it and its links to work are written past the
+// filters of the user's grant.
 // Each subject kind reads its record (read), checks a change (write; answering the new requirement's organization) and checks
 // a work effort that would meet a requirement of it (work), answering the work effort.
 const kinds = {
@@ -292,9 +293,9 @@ function link(p) {
     const existing = one(LINK, key)
     if (existing) {
         if (existing.fulfillmentTypeEnumId !== fulfillmentTypeEnumId)
-            call("update#" + LINK, Object.assign({fulfillmentTypeEnumId}, key))
+            uncheckedCall("update#" + LINK, Object.assign({fulfillmentTypeEnumId}, key))
     } else {
-        call(
+        uncheckedCall(
             "create#" + LINK,
             Object.assign({fulfillmentTypeEnumId, linkedByUserId: ec.user.userId, linkedDate: ec.user.nowTimestamp}, key)
         )
@@ -307,7 +308,7 @@ function unlink(p) {
     const key = {requirementId: requirement.requirementId, workEffortId: str(p.workEffortId)}
     if (!key.workEffortId || !one(LINK, key)) unavailable("Link to work", p.workEffortId)
     workFor(requirement, kind, key.workEffortId, true)
-    call("delete#" + LINK, key)
+    uncheckedCall("delete#" + LINK, key)
     return Object.assign({statusId: settle(requirement.requirementId)}, key)
 }
 

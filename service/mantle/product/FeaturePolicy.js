@@ -1,4 +1,5 @@
-// Feature-pair domain rules. Application services check owner and grant before calling these private operations.
+// Feature-pair domain rules. A person's call (EntityLib.personCall: an application's service, a screen) stores a rule within the
+// user's catalog authority (guard); a Mantle service's call and the system's pass as they come.
 const entity = "mantle.product.feature.ProductFeatureIactn"
 const rows = (name, p) =>
     Array.from(
@@ -30,7 +31,17 @@ function validateRules(rules) {
         )
             throw new Error("Feature dependency conflicts with incompatible rule " + key(row))
 }
+// Catalog edit over the rule's product, whose features the user reads; a rule of no product holds for all, so it needs edit over
+// both features (a shared one: catalog administration).
+function guard(p) {
+    if (!ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js").personCall()) return
+    const policy = ec.resource.script("component://mr-mantle/service/mantle/product/CatalogPolicy.js")
+    const s = policy.scope({}, "edit")
+    if (p.productId) policy.product(p.productId, s, true)
+    for (const id of [p.productFeatureId, p.toProductFeatureId]) policy.master("feature", id, s, !p.productId)
+}
 function store(p) {
+    guard(p)
     if (p.productFeatureId === p.toProductFeatureId) throw new Error("A feature cannot interact with itself")
     for (const id of [p.productFeatureId, p.toProductFeatureId])
         if (!one("mantle.product.feature.ProductFeature", {productFeatureId: id})) throw new Error("Feature is not available")
@@ -60,10 +71,12 @@ function store(p) {
     const candidate = all.filter(row => row !== old).concat([data])
     const scopes = new Set([null, ...candidate.map(row => row.productId || null)])
     for (const scope of scopes) validateRules(candidate.filter(row => !row.productId || row.productId === scope))
+    // a rule of no product is every organization's to read and nobody's to write under the filters
     ec.service
         .sync()
         .name("store#" + entity)
         .parameters(data)
+        .disableAuthz()
         .call()
     return data
 }

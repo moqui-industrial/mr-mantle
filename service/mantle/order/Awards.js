@@ -32,7 +32,7 @@ const documentsScript = () => ec.resource.script("component://mr-mantle/service/
 const planningScript = () => ec.resource.script("component://mr-mantle/service/mantle/product/SupplyPlanning.js")
 const currenciesScript = () => ec.resource.script("component://mr-mantle/service/mantle/ledger/Currencies.js")
 const catalogScript = () => ec.resource.script("component://mr-mantle/service/mantle/product/CatalogPolicy.js")
-const {find, one, rows, call, probe, denied, access, ms, dateText} = lib
+const {find, one, rows, call, uncheckedCall, probe, denied, access, ms, dateText} = lib
 
 const S = "mantle.order.SourcingServices."
 const REQUEST = "mantle.request.Request",
@@ -1483,7 +1483,8 @@ function commitGroup(p) {
                 quantity: demandQuantity
             })
         if (entry.item.requirementId) {
-            call("create#" + ITEM_ORDER, {
+            // the purchase request behind the RFQ may be of a project the buyer is not on; the award was checked on the RFQ
+            uncheckedCall("create#" + ITEM_ORDER, {
                 requestId: entry.item.sourceRequestId,
                 requestItemSeqId: entry.item.sourceRequestItemSeqId,
                 orderId: po.orderId,

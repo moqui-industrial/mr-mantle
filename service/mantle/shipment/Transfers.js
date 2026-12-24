@@ -16,6 +16,7 @@
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const posting = ec.resource.script("component://mr-mantle/service/mantle/shipment/StockPosting.js")
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
+const stockOwnership = ec.resource.script("component://mr-mantle/service/mantle/product/StockOwnership.js")
 const {find, one, rows, call, denied} = lib
 
 const SHIPMENT = "mantle.shipment.Shipment",
@@ -521,7 +522,12 @@ function postPieces(tr, plan, p) {
                 rejectionReasonEnumId: p.rejectionReasonEnumId || null
             }).assetReceiptId
         if (receiptId) {
-            call("update#" + RECEIPT, {assetReceiptId: receiptId, sourceAssetIssuanceId: piece.issuance.assetIssuanceId})
+            // the stock may be another company's of ours, kept at both facilities (StockOwnership.js)
+            const {organizationPartyId} = one(RECEIPT, {assetReceiptId: receiptId})
+            stockOwnership.writeReceipt("update", organizationPartyId, {
+                assetReceiptId: receiptId,
+                sourceAssetIssuanceId: piece.issuance.assetIssuanceId
+            })
             receiptIds.push(receiptId)
         }
     }

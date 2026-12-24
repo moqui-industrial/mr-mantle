@@ -755,7 +755,13 @@ function details(p) {
 function detailsOut(gw, payment, tx, gatewayStatusId, extra = {}) {
     const transactionStatus = clip(String(tx.status || "") + (tx.action ? "/" + tx.action : ""), 60)
     const out = Object.assign(
-        {gatewayStatusId, referenceNum: String(tx.transaction_id), approvalCode: null, settlementDate: settlementDate(tx)},
+        {
+            gatewayStatusId,
+            referenceNum: String(tx.transaction_id),
+            approvalCode: null,
+            operationEnded: ["voided", "declined"].includes(stateOf(tx)),
+            settlementDate: settlementDate(tx)
+        },
         extra
     )
     const statusChange = gatewayStatusId != null && gatewayStatusId !== payment.statusId
@@ -824,10 +830,14 @@ function resolve(gw, payment, p) {
             return detailsOut(gw, payment, got.transaction, "PmntDelivered", {operationFound: true})
         }
         if (state === "authorized") return {operationFound: false, gatewayStatusId: payment.statusId}
+        // the authorization ended without the capture
+        if (state === "voided") return {operationFound: false, gatewayStatusId: statusFor(payment, got.transaction)}
         return {}
     }
     const lost = G.lostResponse(p.idempotencyKey)
-    const found = findByReference(gw, p.idempotencyKey, lost?.transactionDate)
+    const found = p.referenceNum
+        ? readTransaction(gw, p.referenceNum)
+        : findByReference(gw, p.idempotencyKey, lost?.transactionDate)
     if (found.transaction) {
         if (op === "PgoAuthAndCapture" && stateOf(found.transaction) === "captured")
             afterCapture(gw, payment, lost?.amount ?? payment.amount, String(found.transaction.transaction_id))
@@ -1325,13 +1335,13 @@ function browserConfig(p) {
 // submit#BrowserPaymentToken: authorize the payment with the browser's single-use Protect.js token (GatewayLib's
 // submitBrowserToken: the lock and recheck, begin# before a profile, the payer's consent to keep the card).
 function submitToken(p) {
-    if (!p.hpfToken || !p.encKey) throw new Error("TOKEN_REQUIRED: No card details were tokenized")
+    if (!p.paymentToken?.hpf_token || !p.paymentToken.enc_key) throw new Error("TOKEN_REQUIRED: No card details were tokenized")
     return G.submitBrowserToken({
         paymentId: p.paymentId,
         gatewayOf: gateway,
         operationPrefix: "ptrace",
         operationId: p.operationId,
-        paymentToken: {hpf_token: p.hpfToken, enc_key: p.encKey},
+        paymentToken: p.paymentToken,
         savePaymentMethod: p.savePaymentMethod,
         storeProfile: (paymentToken, payment, gw) =>
             storeProfile({partyId: payment.fromPartyId, paymentGatewayConfigId: gw.id, paymentToken}),

@@ -591,3 +591,50 @@ feature("a person's time goes on work they see: their project's, an open project
         outside.includes("Work item WTTWG-1 is not available")
     }
 })
+
+feature("the work of a bulk time entry is stored by its organizer, and in a project by one who manages it", {
+    when() {
+        const STORE = "mantle.work.TimeServices.store#TimeEntryWorkEffort"
+        const bulk = {actualStartDate: effectiveTime - 40 * 3600000, clientPartyId: "WTT_ORG"}
+        const row = id => ec.entity.find("mantle.work.effort.WorkEffort").condition("workEffortId", id).one()
+        const mia = as("wtt.mia", () => {
+            const {workEffortId} = call(STORE, {...bulk, workEffortName: "Mia's shift", actualWorkDuration: 6})
+            call(STORE, {...bulk, workEffortId, actualWorkDuration: 7})
+            return workEffortId
+        })
+        const nate = as("wtt.nate", () =>
+            call(STORE, {...bulk, workEffortName: "Crew shift", actualWorkDuration: 5, rootWorkEffortId: "WTTWG"})
+        ).workEffortId
+        return {own: row(mia), crew: row(nate)}
+    },
+    then({own, crew}) {
+        own.ownerPartyId == parties.Mia
+        String(own.actualWorkDuration) == "7"
+        crew.rootWorkEffortId == "WTTWG"
+        crew.organizationPartyId == "WTT_ORG"
+    }
+})
+
+feature("time that names no person is changed and deleted by one who manages its project", {
+    when() {
+        const entry = () => ec.entity.find("mantle.work.time.TimeEntry").condition("timeEntryId", "WTT_CREW").one()
+        call("create#mantle.work.time.TimeEntry", {
+            timeEntryId: "WTT_CREW",
+            workEffortId: "WTTWG-1",
+            fromDate: effectiveTime - 6 * 3600000,
+            thruDate: effectiveTime - 4 * 3600000,
+            hours: 2
+        })
+        const TIME = "mantle.work.TimeServices."
+        const changed = errorOfAs("wtt.nate", TIME + "store#TimeEntry", {timeEntryId: "WTT_CREW", comments: "Crew of three"})
+        const comments = entry().comments
+        const deleted = errorOfAs("wtt.nate", TIME + "delete#TimeEntry", {timeEntryId: "WTT_CREW"})
+        return {changed, comments, deleted, left: entry()}
+    },
+    then({changed, comments, deleted, left}) {
+        changed == null
+        comments == "Crew of three"
+        deleted == null
+        left == null
+    }
+})

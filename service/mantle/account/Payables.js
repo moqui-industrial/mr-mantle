@@ -53,7 +53,7 @@ function payableQuery(p) {
     if (queue === "incoming") add("statusId", "equals", "InvoiceIncoming")
     else if (queue === "review") add("statusId", "equals", "InvoiceReceived")
     else if (queue === "held") add("heldInvoiceId", "is-not-null", null)
-    else if (queue === "credits") add("invoiceTypeEnumId", "equals", "InvoiceCreditMemo")
+    else if (queue === "credits") conditions.push(ec.resource.script("component://mr-mantle/service/mantle/ledger/InvoiceBalances.js").creditCondition())
     else if (queue === "expenses") {
         add("fromPartyTypeEnumId", "equals", "PtyPerson")
         if (!p.statusId) add("statusId", "in", ["InvoiceIncoming", "InvoiceReceived"])
@@ -726,13 +726,15 @@ function organizationUsers(permission, organizationPartyId) {
 // Send an approval notification about a bill (or another record: recordEntityName, recordId) to the organization's users
 // who may decide it.
 function notify(p) {
+    // a list of permissions: those who have each of them
+    const users = [p.permission].flat().map(permission => organizationUsers(permission, p.organizationPartyId))
     const notification = ec
         .makeNotificationMessage()
         .topic(p.topic)
         .message(p.message)
         .record(p.recordEntityName || I, p.recordId || p.invoiceId)
         .actorUserId(ec.user.userId)
-        .userIds(organizationUsers(p.permission, p.organizationPartyId))
+        .userIds(users[0].filter(userId => users.every(list => list.includes(userId))))
     notification.send()
     return {notificationMessageId: notification.getNotificationMessageId()}
 }

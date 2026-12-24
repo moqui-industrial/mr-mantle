@@ -494,6 +494,24 @@ function sourceOf(userScope, orderId) {
     if (!salesAccess.covers(userScope, parts[0].vendorPartyId)) return null
     return {order, part: parts[0], parts, organizationPartyId: parts[0].vendorPartyId, customerPartyId: parts[0].customerPartyId}
 }
+// Run action as the making of a new base from its source order: until the base has its recurrence row, by which a keeper sees it,
+// the sales rule of the organization filters (AreaFilters.js) admits it by these marks. clone#Order sets the base's when it makes it.
+function whileNewBase(sourceOrderId, baseOrderId, action) {
+    const shared = ec.context.sharedMap
+    const previous = {salesRecurringSourceId: shared.salesRecurringSourceId, salesRecurringBaseId: shared.salesRecurringBaseId}
+    const mark = marks => {
+        for (const [name, orderId] of Object.entries(marks)) {
+            if (orderId) shared[name] = orderId
+            else delete shared[name]
+        }
+    }
+    mark({salesRecurringSourceId: sourceOrderId, salesRecurringBaseId: baseOrderId})
+    try {
+        return action()
+    } finally {
+        mark(previous)
+    }
+}
 function makeBase(userScope, sourceOrderId) {
     const source = sourceOf(userScope, sourceOrderId)
     if (!source) denied("RECORD_UNAVAILABLE", "Order " + (sourceOrderId || "") + " is not available")
@@ -506,12 +524,8 @@ function makeBase(userScope, sourceOrderId) {
         denied("RECORD_UNAVAILABLE", "Order " + sourceOrderId + " is not available")
     // A recurrence keeper can repeat a scoped, approved sale without being its rep. After checking
     // every part, copy its lines, charges and discounts into the base, excluding payments and files.
-    const shared = ec.context.sharedMap
-    const previousSource = shared.salesRecurringSourceId
-    const previousBase = shared.salesRecurringBaseId
-    shared.salesRecurringSourceId = source.order.orderId
-    try {
-        const baseOrderId = ec.service.sync().name("mantle.order.OrderServices.clone#Order").parameters({
+    const baseOrderId = whileNewBase(source.order.orderId, null, () =>
+        ec.service.sync().name("mantle.order.OrderServices.clone#Order").parameters({
             baseOrderId: source.order.orderId,
             orderPurposeEnumId: basePurpose,
             productItemsOnly: false,
@@ -521,12 +535,12 @@ function makeBase(userScope, sourceOrderId) {
             statusId: "OrderApproved",
             orderName: (source.order.orderName || L("Order") + " " + source.order.orderId) + " · " + L("recurring")
         }).disableAuthz().throwOnError(true).call().orderId
-        return {baseOrderId, organizationPartyId: source.organizationPartyId, customerPartyId: source.customerPartyId}
-    } finally {
-        if (previousSource) shared.salesRecurringSourceId = previousSource
-        else delete shared.salesRecurringSourceId
-        if (previousBase) shared.salesRecurringBaseId = previousBase
-        else delete shared.salesRecurringBaseId
+    )
+    return {
+        baseOrderId,
+        sourceOrderId: source.order.orderId,
+        organizationPartyId: source.organizationPartyId,
+        customerPartyId: source.customerPartyId
     }
 }
 function storeSalesRecurrence(p) {
@@ -540,7 +554,8 @@ function storeSalesRecurrence(p) {
     const autoInvoice = flag(p.recurAutoInvoice)
     const reason = text(p.reason)
     let found
-    let created = false
+    // the order a new base is made from
+    let madeFrom = null
     if (text(p.baseOrderId)) {
         found = salesAccess.requireRecurrence(userScope, text(p.baseOrderId), true)
         requireRevision(found.order, p.recurRevision)
@@ -555,7 +570,7 @@ function storeSalesRecurrence(p) {
             requireRevision(found.order, p.recurRevision)
         } else {
             const source = makeBase(userScope, sourceOrderId)
-            created = true
+            madeFrom = source.sourceOrderId
             found = {
                 order: one(ORDER, {orderId: source.baseOrderId}),
                 organizationPartyId: source.organizationPartyId,
@@ -571,11 +586,15 @@ function storeSalesRecurrence(p) {
         ? agreementParam(userScope, text(p.recurAgreementId), found.organizationPartyId, found.customerPartyId)
         : base.recurAgreementId || null
     // the native writer: cadence and auto-invoice, the billed and shipped refusals, reservations removed
-    call("mantle.order.OrderServices.update#OrderRecur", {
-        orderId: base.orderId,
-        recurCronExpression: cron,
-        recurAutoInvoice: autoInvoice ? "Y" : "N"
-    })
+    const writeRecurrence = () =>
+        call("mantle.order.OrderServices.update#OrderRecur", {
+            orderId: base.orderId,
+            recurCronExpression: cron,
+            recurAutoInvoice: autoInvoice ? "Y" : "N"
+        })
+    if (madeFrom) whileNewBase(madeFrom, base.orderId, writeRecurrence)
+    else writeRecurrence()
+    const created = madeFrom != null
     const revision = created ? 1 : Number(base.recurRevision ?? 1) + 1
     const fields = {
         orderPurposeEnumId: basePurpose,
@@ -806,13 +825,16 @@ function addSubscriptionFollowUp(p) {
     const assignee = text(p.assignToPartyId) || userScope.partyId
     if (!assignee || !salesSettings().worksFor(assignee, row.organizationPartyId))
         denied("OWNER_INVALID", "The follow-up goes to a person who works for the organization")
-    const workEffortId = call("mantle.work.TaskServices.create#SimpleTask", {
-        workEffortName,
-        description: text(p.description),
-        estimatedCompletionDate:
-            dateOf(p.estimatedCompletionDate, "The due date") == null ? null : new Date(ms(p.estimatedCompletionDate)),
-        assignToPartyId: assignee
-    }).workEffortId
+    const {forOrganization} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkAccess.js")
+    const {workEffortId} = forOrganization(row.organizationPartyId, () =>
+        call("mantle.work.TaskServices.create#SimpleTask", {
+            workEffortName,
+            description: text(p.description),
+            estimatedCompletionDate:
+                dateOf(p.estimatedCompletionDate, "The due date") == null ? null : new Date(ms(p.estimatedCompletionDate)),
+            assignToPartyId: assignee
+        })
+    )
     if (row.customerPartyId)
         call("mantle.work.WorkEffortServices.link#WorkEffortRecord", {
             workEffortId,

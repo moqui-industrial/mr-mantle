@@ -147,6 +147,7 @@ spec({
         defaults(true)
         call("create#mantle.public.PublicSite", {
             siteId,
+            ownerPartyId: org,
             name: "Immediate cancel walk",
             statusId: "PsiPublished",
             registrationModeEnumId: "PrmInvitation",

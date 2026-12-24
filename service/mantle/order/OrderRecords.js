@@ -549,8 +549,11 @@ function paymentRows(facts, audience, editor) {
             referenceNum: audience.finance ? row.referenceNum || "" : "",
             approvalCode: audience.finance ? row.approvalCode || "" : ""
         }))
-        const open = audience.finance || editor ? gatewaySends().openOperation(payment) : null
-        const actions = outcomeActions(payment.paymentId, open)
+        const operation = audience.finance || editor ? gatewaySends().openOperation(payment) : null
+        // an authorized payment its gateway no longer captures is settled in Accounting; nothing of it waits for an answer
+        const open = operation?.authorized ? null : operation
+        const late = audience.finance || editor ? gatewaySends().approvedLater(payment) : []
+        const actions = outcomeActions(payment.paymentId, open || late[0])
         const shown = editor && payment.isGroupPayment !== "Y"
         // promised again after its authorization expired or was released, refused without a decline, or changed since it was sent
         const waits = payment.statusId === "PmntPromised" && (audience.finance || editor)
@@ -571,6 +574,10 @@ function paymentRows(facts, audience, editor) {
             lastUpdated: payment.lastUpdatedStamp == null ? null : ms(payment.lastUpdatedStamp),
             outcomeUnknown: !!open && !open.held,
             gatewayHeld: !!open?.held && gatewaySends().held(payment),
+            approvalStands: (audience.finance || editor) && !!gatewaySends().standing(payment),
+            approvedLaterText: late
+                .map(row => [amount(row.amount, row.amountUomId), audience.finance ? row.referenceNum : ""].filter(Boolean).join(" · "))
+                .join("; "),
             gatewayText: open
                 ? L("No answer yet") + ": " + enumText(open.paymentOperationEnumId) + " · " + dateText(open.sentDate)
                 : gatewayHistory.length
@@ -670,6 +677,15 @@ function alertsOf(facts, record, audience) {
                 paymentId: payment.paymentId
             }
         )
+    for (const payment of record.payments.filter(row => row.approvedLaterText))
+        add(
+            "paymentApprovedLater",
+            "warning",
+            L("A gateway approved a payment that was recorded as not done, after it was sent again or ended; release it at the gateway") +
+                ": " +
+                payment.approvedLaterText,
+            {action: payment.can.lookup.allowed ? "lookup" : null, paymentId: payment.paymentId}
+        )
     if (ended) {
         if (secured.compare(0) > 0)
             add(
@@ -691,7 +707,8 @@ function alertsOf(facts, record, audience) {
                 [
                     L("Payment declined") + ": " + (payment.methodText || payment.instrumentText),
                     payment.amountText,
-                    ...payment.gatewayHistory.slice(0, 1).map(row => row.message)
+                    ...payment.gatewayHistory.slice(0, 1).map(row => row.message),
+                    payment.approvalStands ? L("The gateway may still hold its amount; Accounting releases it") : ""
                 ]
                     .filter(Boolean)
                     .join(" · "),

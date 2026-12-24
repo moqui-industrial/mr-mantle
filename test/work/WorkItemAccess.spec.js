@@ -25,6 +25,15 @@ spec({
             ownerPartyId: "WIA_ORG",
             statusId: "WeInProgress"
         })
+        for (const [first, roleTypeId] of [
+            ["Tess", "Worker"],
+            ["Mara", "ProjectManager"],
+            ["Cleo", "ClientManager"]
+        ]) {
+            const {userId, partyId} = employee("wia." + first.toLowerCase(), first, "WIA_ORG")
+            Object.assign(state, {[first]: partyId, [first + "User"]: userId})
+            call("create#mantle.work.effort.WorkEffortParty", {workEffortId: "WIAWG", partyId, roleTypeId, fromDate: 0})
+        }
         call("mantle.work.TaskServices.create#Task", {
             rootWorkEffortId: "WIAWG",
             workEffortId: "WIAWG-1",
@@ -35,6 +44,15 @@ spec({
         state.rita = userId
         grants.workItemScreen("WIAN_SCREEN")
         grants.services("WIAN_SCREEN", [ADD])
+        const PS = "mantle.work.ProjectServices."
+        call("create#moqui.security.UserGroup", {userGroupId: "WIA_TEAM", description: "Spec team"})
+        for (const userId of [state.TessUser, state.MaraUser])
+            call("create#moqui.security.UserGroupMember", {userGroupId: "WIA_TEAM", userId, fromDate: 0})
+        grants.services("WIA_TEAM", [
+            PS + "create#Component",
+            PS + "update#Milestone",
+            "mantle.work.WorkEffortServices.add#WorkEffortParty"
+        ])
         for (const userId of [state.rita, "EX_JOHN_DOE"])
             call("create#moqui.security.UserGroupMember", {userGroupId: "WIAN_SCREEN", userId, fromDate: 0})
         call("mantle.work.TaskServices.create#Task", {workEffortId: "WIAN1", workEffortName: "Rita's own", ownerPartyId: partyId})
@@ -77,6 +95,56 @@ feature("a comment is added by one who sees the task or the project, not by anot
         unsaid == []
         errors == [null, null]
         left == [0, 0, 0, 0, 1, 1]
+    }
+})
+
+feature("a component's lead is one of the project's team, chosen by those who manage it, one at a time", {
+    when() {
+        const PS = "mantle.work.ProjectServices."
+        const {leads, leadOf} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkComponents.js")
+        const {Tess, Mara, Cleo} = state
+        const make = (username, fields) => errorOfAs(username, PS + "create#Component", {rootWorkEffortId: "WIAWG", ...fields})
+        const byTeam = [
+            make("wia.tess", {workEffortId: "WIAWG-A", workEffortName: "Api"}),
+            make("wia.tess", {workEffortName: "Led", leadPartyId: Tess})
+        ]
+        const component = "WIAWG-A"
+        const change = (username, fields) => errorOfAs(username, PS + "update#Milestone", {workEffortId: component, ...fields})
+        const add = errorOfAs("wia.tess", "mantle.work.WorkEffortServices.add#WorkEffortParty", {
+            workEffortId: component,
+            partyId: Tess,
+            roleTypeId: "DefaultAssignee"
+        })
+        const refused = [change("wia.tess", {leadPartyId: Tess}), add, change("wia.mara", {leadPartyId: Cleo})]
+        const now = () => leads([component]).get(component) || null
+        const steps = [now()]
+        for (const fields of [{leadPartyId: Tess}, {leadPartyId: Mara}, {clearFields: "leadPartyId"}, {leadPartyId: Tess}])
+            steps.push(change("wia.mara", fields) || now())
+        const active = leadOf(component)
+        const [role] = ec.entity
+            .find("mantle.work.effort.WorkEffortParty")
+            .condition({workEffortId: "WIAWG", partyId: Tess})
+            .list()
+        role.thruDate = ec.user.nowTimestamp
+        role.update()
+        return {
+            byTeam,
+            refused,
+            steps,
+            active,
+            gone: [now(), leadOf(component)],
+            parties: [null, Tess, Mara, null, Tess],
+            tess: Tess
+        }
+    },
+    then({byTeam, refused, steps, active, gone, parties, tess}) {
+        ;[byTeam[0], byTeam[1].includes("Only the managers of WIAWG")] == [null, true]
+        refused.map((text, index) =>
+            String(text).includes(["Only the managers of WIAWG", "PERMISSION_DENIED", "does not work on project WIAWG"][index])
+        ) == [true, true, true]
+        steps == parties
+        active == tess
+        gone == [tess, null]
     }
 })
 
@@ -188,7 +256,13 @@ feature(
                     imported: call(IMPORT, {fileText, rootWorkEffortId: "WIALB"})
                 }
             })
-            const rows = (entity, fields) => Array.from(ec.entity.find("mantle.work.effort." + entity).condition(fields).list())
+            const rows = (entity, fields) =>
+                Array.from(
+                    ec.entity
+                        .find("mantle.work.effort." + entity)
+                        .condition(fields)
+                        .list()
+                )
             const labels = rows("WorkEffortCategory", {ownerPartyId: "WIA_ORG2", categoryTypeEnumId: "WcatLabel"})
             const nameOf = id => labels.find(row => row.workEffortCategoryId === id)?.description
             const labelsOf = workEffortId =>
@@ -209,6 +283,39 @@ feature(
         }
     }
 )
+
+feature("an organization's label is changed by its people, and one that all organizations share by an administrator of all", {
+    when() {
+        const TASK = "mantle.work.TaskServices."
+        const label = (description, ownerPartyId) =>
+            call(TASK + "create#Label", {description, ownerPartyId}).workEffortCategoryId
+        const [own, second, shared] = [label("WIA own", "WIA_ORG"), label("WIA second", "WIA_ORG"), label("WIA shared")]
+        grants.services("WIA_LABELS", [TASK + "create#Label", TASK + "update#Label", TASK + "merge#Labels", TASK + "delete#Label"])
+        const member = {userGroupId: "WIA_LABELS", userId: "EX_JOHN_DOE"}
+        call("create#moqui.security.UserGroupMember", {...member, fromDate: 0})
+        const lena = as("wia.lena", () => [
+            errorOf(TASK + "update#Label", {workEffortCategoryId: own, description: "WIA ours"}),
+            errorOf(TASK + "merge#Labels", {fromCategoryId: second, intoCategoryId: own})
+        ])
+        const nameOf = workEffortCategoryId =>
+            ec.entity.find("mantle.work.effort.WorkEffortCategory").condition({workEffortCategoryId}).one()?.description ?? null
+        const renamed = nameOf(own)
+        const john = [
+            errorOfAs("john.doe", TASK + "create#Label", {description: "WIA made for all"}),
+            errorOfAs("john.doe", TASK + "update#Label", {workEffortCategoryId: shared, description: "WIA for all"}),
+            errorOfAs("john.doe", TASK + "delete#Label", {workEffortCategoryId: shared})
+        ]
+        ec.entity.find("moqui.security.UserGroupMember").condition(member).deleteAll()
+        return {lena, renamed, second: nameOf(second), john, shared: nameOf(shared)}
+    },
+    then({lena, renamed, second, john, shared}) {
+        lena == [null, null]
+        renamed == "WIA ours"
+        second == null
+        john == [null, null, null]
+        shared == null
+    }
+})
 
 feature("an app whose grant has no organization filter tells of no work item, and is reported unless a filter set stands in", {
     when() {

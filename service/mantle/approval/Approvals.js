@@ -827,7 +827,7 @@ function reconcile(approval, kind = kindOf(approval.approvalKindEnumId), callerU
     for (const item of uncovered) {
         const requirement = item.requirement
         const split = !!state.exclusions.byPolicy[policyKey(requirement)]
-        const created = call("create#" + STEP, {
+        const created = uncheckedCall("create#" + STEP, {
             approvalId: approval.approvalId,
             approvalPolicyId: requirement.approvalPolicyId,
             sequenceNum: requirement.sequenceNum,
@@ -865,7 +865,7 @@ function reconcile(approval, kind = kindOf(approval.approvalKindEnumId), callerU
                 : []
         )
         for (const userId of item.contributors.userIds)
-            call("create#" + STEP_CONTRIBUTOR, {
+            uncheckedCall("create#" + STEP_CONTRIBUTOR, {
                 approvalStepId: created.approvalStepId,
                 userId,
                 partyId: accounts[userId] || null
@@ -1787,7 +1787,7 @@ function reask(approvalKindEnumId, recordId, organizationPartyId = null) {
         const own = decisions.filter(row => row.approvalStepId === step.approvalStepId)
         if (own[own.length - 1]?.decisionEnumId !== "AdrRefused") continue
         const asked = lib.json(step.requirementsJson, {})
-        call("update#" + STEP, {
+        uncheckedCall("update#" + STEP, {
             approvalStepId: step.approvalStepId,
             requirementsJson: JSON.stringify(Object.assign(asked, {withdrawn: true, withdrawnDate: nowMs()}))
         })
@@ -1899,7 +1899,7 @@ function record(p) {
         activeKey: null
     })
     const approvalId = created.approvalId
-    const step = call("create#" + STEP, {
+    const step = uncheckedCall("create#" + STEP, {
         approvalId,
         sequenceNum: 1,
         ruleRevision: "recorded:" + source,
@@ -1993,7 +1993,7 @@ function assignStep(p) {
         denied("ASSIGNER_INVALID", "An approver of the step does not choose who decides it in their place")
     if (!item.route.unresolved)
         denied("STEP_DECIDABLE", "This step has the approvers it needs; it is given to someone else only when it has not")
-    const created = call("create#" + ASSIGNMENT, {
+    const created = uncheckedCall("create#" + ASSIGNMENT, {
         approvalStepId: step.approvalStepId,
         assignedUserId,
         assignedByUserId: ec.user.userId,

@@ -154,7 +154,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="automationRevision" type="number-integer"><description>The automation's revision this set of steps made</description></field>
         <field name="fromDate" type="date-time"/>
         <field name="thruDate" type="date-time"/>
-        <relationship type="one" related="mantle.marketing.automation.MarketingAutomation"/>
+        <relationship type="one" related="mantle.marketing.automation.MarketingAutomation" filter-through="all"/>
         <relationship type="one" related="mantle.marketing.campaign.CampaignSend"/>
         <relationship type="one" related="mantle.party.MessageTemplate"/>
         <relationship type="one" title="AutomationStepKind" related="moqui.basic.Enumeration"><key-map field-name="stepKindEnumId"/></relationship>
@@ -296,7 +296,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="campaignSendId" type="id"/>
         <field name="campaignRecipientId" type="id"/>
         <field name="messageDeliveryId" type="id"/>
-        <relationship type="one" related="mantle.marketing.automation.AutomationEnrollment"/>
+        <relationship type="one" related="mantle.marketing.automation.AutomationEnrollment" filter-through="all"/>
         <relationship type="one" related="mantle.marketing.automation.MarketingAutomationStep"/>
         <relationship type="one" title="AutomationStepOutcome" related="moqui.basic.Enumeration"><key-map field-name="outcomeEnumId"/></relationship>
         <relationship type="one" related="mantle.marketing.campaign.CampaignRecipient"/>

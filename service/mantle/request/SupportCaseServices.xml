@@ -1056,12 +1056,12 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- hemp: mr-mantle:process/CloseCase -->
     <service verb="split" noun="Case">
         <description>A new case from some of a case's evidence (design SplitCase SplitNewCase), atomically: the source's
-            customer, contact and organization, the subject (NAME_REQUIRED), type, queue (one of the organization's:
-            QUEUE_UNAVAILABLE, TYPE_NOT_OFFERED), priority (PRIORITY_INVALID) and description given; its clocks from the
+            customer, contact and organization, the subject (NAME_REQUIRED), type, queue (any of the organization's, also one
+            whose team the user is not in, a restricted one too: QUEUE_UNAVAILABLE, TYPE_NOT_OFFERED), priority (PRIORITY_INVALID) and description given; its clocks from the
             earliest chosen message's receipt, or from a start a manager gives with its reason (SUPPORT_CASE_MANAGE,
             START_REASON_REQUIRED, DATE_INVALID for a time ahead), else now; assigned by the queue's rules unless an assignee
-            is given (ASSIGNEE_UNAVAILABLE); no template values unless they are given (then checked:
-            TEMPLATE_VALUES_INVALID). The chosen messages are referenced on it with their audience (the same customer reads
+            is given (ASSIGNEE_UNAVAILABLE, for anybody when the user does not work the queue); no template values unless they
+            are given (then checked: TEMPLATE_VALUES_INVALID). The chosen messages are referenced on it with their audience (the same customer reads
             both cases), records and work linked, files listed; the relation (CrtSplit) and its items; the source stays open.
             Needs SUPPORT_CASE_EDIT (another agent's case SUPPORT_CASE_MANAGE), the case of the user's organizations
             (RECORD_UNAVAILABLE), open and not merged, an operation key (a retry answers the first result) and its revision
@@ -1085,11 +1085,16 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters>
             <parameter name="requestId"><description>The new case</description></parameter>
             <parameter name="caseRelationId"/>
+            <parameter name="queueName"><description>The new case's queue</description></parameter>
+            <parameter name="canOpen" type="Boolean"><description>Whether the user sees the new case: a queue of a team they are
+                not in may keep it to its team</description></parameter>
             <parameter name="alreadyApplied" type="Boolean"/>
         </out-parameters>
         <actions>
             <set field="relations" from="ec.resource.script('component://mr-mantle/service/mantle/request/CaseRelations.js')"/>
             <set field="out" from="relations.execute('split', context)"/>
+            <set field="queueName" from="out.queueName"/>
+            <set field="canOpen" from="!!out.canOpen"/>
             <set field="requestId" from="out.requestId"/>
             <set field="caseRelationId" from="out.caseRelationId"/>
             <set field="alreadyApplied" from="!!out.alreadyApplied"/>
@@ -1097,23 +1102,31 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="create" noun="FollowUpCase">
         <description>An agent's follow-up case of a closed or cancelled case, or one past its reopen window (design
-            StatusCategories: a cancelled case is only followed up): the same customer, organization and contact, the case's
-            queue while it is one, assigned by its rules, linked by the relation (CrtFollowUp). Needs SUPPORT_CASE_EDIT and the
+            StatusCategories: a cancelled case is only followed up): the same customer, organization and contact, the queue given
+            (any of the organization's, as split#Case has it: QUEUE_UNAVAILABLE) or the case's while it is one, the type given
+            (TYPE_UNAVAILABLE, TYPE_NOT_OFFERED) or the case's when the queue takes it (else TYPE_REQUIRED), assigned by the
+            queue's rules, linked by the relation (CrtFollowUp). Needs SUPPORT_CASE_EDIT and the
             case of the user's organizations (RECORD_UNAVAILABLE); refuses an open case (CASE_OPEN), one that can still be
             reopened (CASE_REOPENABLE) and a merged one (CASE_MERGED).</description>
         <in-parameters>
             <parameter name="requestId" required="true"/>
             <parameter name="requestName"/>
             <parameter name="description"/>
+            <parameter name="requestCategoryId"/>
+            <parameter name="requestTypeEnumId"><description>Required when the queue does not take the case's type</description></parameter>
             <parameter name="reason"/>
         </in-parameters>
         <out-parameters>
             <parameter name="requestId"/>
             <parameter name="caseRelationId"/>
+            <parameter name="queueName"/>
+            <parameter name="canOpen" type="Boolean"><description>As split#Case</description></parameter>
         </out-parameters>
         <actions>
             <set field="relations" from="ec.resource.script('component://mr-mantle/service/mantle/request/CaseRelations.js')"/>
             <set field="out" from="relations.execute('createFollowUp', context)"/>
+            <set field="queueName" from="out.queueName"/>
+            <set field="canOpen" from="!!out.canOpen"/>
             <set field="requestId" from="out.requestId"/>
             <set field="caseRelationId" from="out.caseRelationId"/>
         </actions>
@@ -1135,8 +1148,8 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="get" noun="CaseLineage">
         <description>A case's lineage (design CaseDetail's lineage): each relation from or to it (merged into or from, split
-            into or from, followed up by or a follow-up of) with the other case, who, when, why and its items with their
-            audience; the case it was merged into (its redirect); whether it is closed, cancelled or resolved, may still be
+            into or from, followed up by or a follow-up of) with the other case (its name and status only when the user sees
+            it, canOpen, else its id and queue), who, when, why and its items with their audience; the case it was merged into (its redirect); whether it is closed, cancelled or resolved, may still be
             reopened (the reopen window) or followed up, and whether it is still worked (actionable). A case of the user's
             organizations only (RECORD_UNAVAILABLE).</description>
         <in-parameters><parameter name="requestId" required="true"/></in-parameters>

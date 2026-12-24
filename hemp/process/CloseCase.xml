@@ -48,7 +48,7 @@ along with this software (see the LICENSE.md file). If not, see
     <step id="tjir2"><text>When a manager merges cases, close the others, and send later replies on them to the case
         that is kept.</text></step>
     <step id="tj2af"><text>When one is split, take the messages chosen to a new case, whose clocks start at the
-        earliest of them.</text></step>
+        earliest of them; its queue may be another team's.</text></step>
     <step id="t8a78"><text>Some time after the solution, ask the customer how they were helped, and remind them if
         they do not answer.</text></step>
     <step id="tkejk"><text>When the score is low, make a follow-up for the team that looks after these.</text></step>

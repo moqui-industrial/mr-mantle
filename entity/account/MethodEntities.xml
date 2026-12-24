@@ -69,7 +69,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="paymentMethodTypeEnumId"/></relationship>
         <relationship type="one" title="PaymentMethodPurpose" related="moqui.basic.Enumeration" short-alias="methodPurpose">
             <key-map field-name="purposeEnumId"/></relationship>
-        <relationship type="one" title="Owner" related="mantle.party.Party" short-alias="ownerParty">
+        <relationship type="one" title="Owner" related="mantle.party.Party" short-alias="ownerParty" filter-through="all">
             <key-map field-name="ownerPartyId"/></relationship>
         <relationship type="one" title="Currency" related="moqui.basic.Uom">
             <key-map field-name="currencyUomId"/></relationship>
@@ -156,7 +156,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="payrollOrigin" type="text-indicator"><description>Y: a cancelled file whose payments included payroll, read
             only with PAYROLL_VIEW (mantle/account/PayrollOrigin.js); a file not cancelled is known by its payments</description></field>
 
-        <relationship type="one" related="mantle.account.method.PaymentMethod" short-alias="paymentMethod"/>
+        <relationship type="one" related="mantle.account.method.PaymentMethod" short-alias="paymentMethod"
+                filter-through="all"/>
         <relationship type="one" title="PaymentMethodFileType" related="moqui.basic.Enumeration" short-alias="fileTypeEnum">
             <key-map field-name="fileTypeEnumId"/></relationship>
         <relationship type="one-nofk" related="mantle.account.method.PaymentMethodFileType" short-alias="paymentMethodFileType">
@@ -183,7 +184,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="fileTypeEnumId" type="id" is-pk="true"/>
         <field name="systemMessageTypeId" type="id"/>
         <field name="systemMessageRemoteId" type="id"/>
-        <relationship type="one" related="mantle.account.method.PaymentMethod" short-alias="paymentMethod"/>
+        <relationship type="one" related="mantle.account.method.PaymentMethod" short-alias="paymentMethod"
+                filter-through="all"/>
         <relationship type="one" title="PaymentMethodFileType" related="moqui.basic.Enumeration" short-alias="fileTypeEnum">
             <key-map field-name="fileTypeEnumId"/></relationship>
         <relationship type="one" related="moqui.service.message.SystemMessageType" short-alias="type"/>
@@ -290,7 +292,7 @@ along with this software (see the LICENSE.md file). If not, see
             <description>Number specified by bank to identify bank in positive pay files</description></field>
         <field name="posPayFormatEnumId" type="id"/>
 
-        <relationship type="one" related="mantle.account.method.PaymentMethod"/>
+        <relationship type="one" related="mantle.account.method.PaymentMethod" filter-through="all"/>
         <relationship type="one" title="Bank" related="mantle.party.Party">
             <key-map field-name="bankPartyId"/></relationship>
         <relationship type="one" title="BankAccountType" related="moqui.basic.Enumeration">
@@ -357,7 +359,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="lastFailedAuthDate" type="date-time"/>
         <field name="consecutiveFailedNsf" type="number-integer"/>
         <field name="lastFailedNsfDate" type="date-time"/>
-        <relationship type="one" related="mantle.account.method.PaymentMethod"/>
+        <relationship type="one" related="mantle.account.method.PaymentMethod" filter-through="all"/>
         <relationship type="one" title="CreditCardType" related="moqui.basic.Enumeration" short-alias="type">
             <key-map field-name="creditCardTypeEnumId"/></relationship>
         <seed-data>
@@ -512,36 +514,49 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="PaymentGatewaySend" package="mantle.account.method" cache="never">
-        <description>A payment sent to its gateway whose answer is not recorded (GatewaySends.js): stored in a transaction of its
-            own just before the send and deleted with the answer, so a row that stays is a send whose transaction did not end
-            well. The payment's next gateway operation or lookup turns it into a PaymentGatewayResponse, with the answer when the
+        <description>An operation of a payment sent to its gateway whose answer is not recorded (GatewaySends.js): stored in a
+            transaction of its own just before the send and deleted with the answer, so a row that stays is a send whose
+            transaction did not end well. The payment's next gateway operation or lookup turns it into a PaymentGatewayResponse, with the answer when the
             gateway gave one, else with resultUnknown Y. No foreign keys: the transaction that sends holds the payment's row, and
             may have made the payment.</description>
         <field name="paymentGatewaySendId" type="id" is-pk="true"/>
         <field name="paymentGatewayConfigId" type="id"/>
         <field name="paymentOperationEnumId" type="id"/>
         <field name="paymentId" type="id"/>
+        <field name="refundPaymentId" type="id"><description>For a refund, its own payment when it had one.</description></field>
         <field name="paymentMethodId" type="id"/>
         <field name="finAccountId" type="id"/>
         <field name="amount" type="currency-amount"/>
         <field name="amountUomId" type="id"/>
+        <field name="fromPartyId" type="id"/>
+        <field name="toPartyId" type="id"/>
+        <field name="organizationPartyId" type="id"><description>The side the payment is made in, as its caller named it, for an
+            invoice between two internal organizations.</description></field>
+        <field name="captureInvoiceId" type="id"><description>For a shared payment's capture, the invoice it is taken
+            for.</description></field>
         <field name="operationKey" type="text-medium"/>
         <field name="idempotencyKey" type="text-short"><description>The key the gateway was given for the operation, which a
             lookup finds it by (PaymentGatewayResponse.idempotencyKey).</description></field>
         <field name="sentDate" type="date-time"/>
         <field name="answeredDate" type="date-time"><description>When the gateway answered; the fields after it are the answer's,
             as on PaymentGatewayResponse, stored in a transaction of their own. Empty: the answer is not known.</description></field>
+        <field name="lookupDate" type="date-time"><description>For one whose payment was never saved, when finance was told
+            (PaymentFoundLate); it is kept for mantle@payment-not-done-days.</description></field>
         <field name="referenceNum" type="text-short"/>
+        <field name="altReference" type="text-short"/>
         <field name="approvalCode" type="text-short"/>
+        <field name="reasonCode" type="text-short"/>
+        <field name="authorizationExpiresDate" type="date-time"/>
         <field name="resultSuccess" type="text-indicator"/>
         <field name="resultDeclined" type="text-indicator"/>
         <field name="resultError" type="text-indicator"/>
         <field name="resultNsf" type="text-indicator"/>
         <field name="resultBadExpire" type="text-indicator"/>
         <field name="resultBadCardNumber" type="text-indicator"/>
-        <relationship type="one-nofk" related="mantle.account.payment.Payment"/>
+        <relationship type="one-nofk" related="mantle.account.payment.Payment" filter-through="all"/>
         <relationship type="one-nofk" related="mantle.account.method.PaymentGatewayConfig"/>
         <index name="PMT_GTWR_SEND_PMT"><index-field name="paymentId"/></index>
+        <index name="PMT_GTWR_SEND_RFD"><index-field name="refundPaymentId"/></index>
     </entity>
 
     <entity entity-name="PaymentGatewayOrganization" package="mantle.account.method" cache="never">
@@ -685,7 +700,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="bankReconciliationId" type="id"/>
         <field name="clearedByUserId" type="id"/>
         <field name="clearedDate" type="date-time"/>
-        <relationship type="one" related="mantle.account.method.BankReconciliation" short-alias="reconciliation"/>
+        <relationship type="one" related="mantle.account.method.BankReconciliation" short-alias="reconciliation"
+                filter-through="all"/>
         <relationship type="one-nofk" title="ClearedBy" related="moqui.security.UserAccount">
             <key-map field-name="clearedByUserId" related="userId"/></relationship>
         <relationship type="one" related="mantle.account.method.PaymentMethodTrans" short-alias="trans"/>
@@ -757,7 +773,7 @@ along with this software (see the LICENSE.md file). If not, see
             before a lookup that finds no transaction for its reference answers that the provider has none (not
             done); a younger one stays unknown, as the provider may still be processing it. Empty is 300; it is always at
             least duplicateWindow plus 60, as a resend inside the duplicate window would be refused.</description></field>
-        <relationship type="one" related="mantle.account.method.PaymentGatewayConfig"/>
+        <relationship type="one" related="mantle.account.method.PaymentGatewayConfig" filter-through="all"/>
         <seed-data>
             <moqui.basic.Enumeration description="Authorize.Net" enumId="PgtAuthorizeNet" enumTypeId="PaymentGatewayType"/>
         </seed-data>
@@ -792,7 +808,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="customerLabelPrefix" type="text-short"><description>Put before the vault customer label
             ("mantle-" and the payment method id), for instances sharing one PayTrace account (their method ids can
             repeat).</description></field>
-        <relationship type="one" related="mantle.account.method.PaymentGatewayConfig"/>
+        <relationship type="one" related="mantle.account.method.PaymentGatewayConfig" filter-through="all"/>
         <relationship type="one" title="Account" related="moqui.basic.Uom">
             <key-map field-name="currencyUomId" related="uomId"/>
         </relationship>

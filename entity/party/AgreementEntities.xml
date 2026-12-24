@@ -96,8 +96,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="agreementAssocTypeEnumId" type="id"/>
         <field name="geoId" type="id"/>
 
-        <relationship type="one" related="mantle.party.agreement.Agreement" short-alias="agreement"/>
-        <relationship type="one" title="To" related="mantle.party.agreement.Agreement" short-alias="toAgreement">
+        <relationship type="one" related="mantle.party.agreement.Agreement" short-alias="agreement" filter-through="all"/>
+        <relationship type="one" title="To" related="mantle.party.agreement.Agreement" short-alias="toAgreement" filter-through="all">
             <key-map field-name="toAgreementId"/></relationship>
         <relationship type="one" related="moqui.basic.Geo" short-alias="geo">
             <key-map field-name="geoId"/></relationship>
@@ -126,7 +126,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="agreementId" type="id" is-pk="true"/>
         <field name="partyId" type="id" is-pk="true"/>
         <field name="roleTypeId" type="id" is-pk="true"/>
-        <relationship type="one" related="mantle.party.agreement.Agreement" short-alias="agreement"/>
+        <relationship type="one" related="mantle.party.agreement.Agreement" short-alias="agreement" filter-through="all"/>
         <relationship type="one" related="mantle.party.Party" short-alias="party"/>
         <relationship type="one" related="mantle.party.RoleType" short-alias="roleType"/>
     </entity>
@@ -141,7 +141,7 @@ along with this software (see the LICENSE.md file). If not, see
         <!-- Really need these? redundant with fields on Agreement: <field name="fromDate" type="date-time"/><field name="thruDate" type="date-time"/> -->
         <field name="termText" type="text-long"/>
         <field name="termNumber" type="number-decimal"/>
-        <relationship type="one" related="mantle.party.agreement.Agreement"/>
+        <relationship type="one" related="mantle.party.agreement.Agreement" filter-through="all"/>
         <relationship type="one-nofk" related="mantle.party.agreement.AgreementItem">
             <key-map field-name="agreementId"/><key-map field-name="agreementItemSeqId"/></relationship>
         <relationship type="one" related="mantle.account.invoice.SettlementTerm"/>
@@ -162,7 +162,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="quantity" type="number-decimal" enable-audit-log="true"/>
         <field name="quantityUomId" type="id"/>
         <field name="itemText" type="text-very-long"/>
-        <relationship type="one" related="mantle.party.agreement.Agreement"/>
+        <relationship type="one" related="mantle.party.agreement.Agreement" filter-through="all"/>
         <relationship type="one" title="AgreementItemType" related="moqui.basic.Enumeration">
             <key-map field-name="agreementItemTypeEnumId"/></relationship>
         <relationship type="one" related="mantle.product.Product" short-alias="product"/>

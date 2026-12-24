@@ -104,7 +104,7 @@ typed into PayTrace's iframe, and the page posts only the `hpf_token` and `enc_k
 | Endpoint | Service |
 | --- | --- |
 | `GET /rest/s1/mantle/my/payments/{paymentId}/payTrace` | `get#BrowserPaymentConfig`: the Protect.js script address, a client key (`/v3/payment-fields/token`, valid 20 minutes), the amount |
-| `POST /rest/s1/mantle/my/payments/{paymentId}/payTrace` | `submit#BrowserPaymentToken`: `hpfToken`, `encKey`, `savePaymentMethod`, `operationId`; answers `state` (approved, pending, declined, unknown, error) |
+| `POST /rest/s1/mantle/my/payments/{paymentId}/payTrace` | `submit#BrowserPaymentToken`: `paymentToken` (`hpf_token`, `enc_key`), `savePaymentMethod`, `operationId`; answers `state` (approved, pending, declined, unknown, error) |
 
 The endpoints share the Authorize.Net ones' rules (`GatewayLib.js`): the payment decides the organization, gateway,
 amount and currency; only its payer, or a user with treasury authority over the organization paid, may use them; the
@@ -116,7 +116,8 @@ The lookup of a transaction PayTrace still holds decides nothing: the payment st
 voided before the payment was authorized makes it Declined.
 
 PayTrace has no card transaction webhooks (its `silent_post` is for Trace AR invoices); the poll job
-(`poll#PaymentGatewayDetails`) is the path for status changes after the call.
+(`poll#PaymentGatewayDetails`) is the path for status changes after the call, and the job `run_PaymentGatewayLookups` for payments
+whose answer is still owed.
 
 ## Tests
 
