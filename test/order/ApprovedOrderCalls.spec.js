@@ -1,8 +1,9 @@
 // A person's change of an approved sales order (ApprovedOrders.js) as it comes in: over the REST API with authorization on, at the
-// same moment as the approval, which it then waits for and is refused by. ApprovedOrders has the rule itself. Fixtures: SalesOrderEditFixtures.
+// same moment as the approval, which it then waits for and is refused by, and through what works out the order's shipping and tax or
+// gives a part another payment term. ApprovedOrders has the rule itself. Fixtures: SalesOrderEditFixtures.
 // Run: ./moq test mr-mantle --spec ApprovedOrderCalls
 const lib = ec.resource.script("component://mr-mantle/test/order/SalesOrderEditFixtures.js")
-const {O, n, race, orderOf, partOf, itemOf} = lib
+const {O, n, code, run, race, orderOf, partOf, itemOf} = lib
 const fx = lib.fixtures("SAC")
 const {org, productA, state, salesOrder} = fx
 
@@ -46,6 +47,10 @@ feature("over REST an approved order's ship-to, facility and lines are refused a
             shippingInfo: send("put", "/shippingBilling", {shippingPostalContactMechId: state.address2}),
             quantity: send("patch", "/items/01", {quantity: 1}),
             deleted: send("delete", "/items/01", {}),
+            shipping: send("post", "/shipping/calculate", {}),
+            partShipping: send("post", "/parts/01/shipping/calculate", {}),
+            salesTax: send("post", "/salesTax/calculate", {}),
+            paymentTerm: send("post", "/parts/01/payments", {settlementTermId: "Net30"})
         }
         const handling = send("patch", "/parts/01", {priority: 2, facilityId: "SAC_FAC"})
         ec.artifactExecution.disableAuthz()
@@ -97,5 +102,29 @@ feature("of an approval and a change at the same moment, the change that waited 
         tried.map(row => row.approval) == ["", "", "", "", ""]
         tried.map(row => row.change.includes("ORDER_APPROVED: ")) == [true, true, true, true, true]
         tried.map(row => row.kept) == Array(5).fill(["OrderApproved", true, 2])
+    }
+})
+
+feature("a person's payment term, shipping and tax on an order take the order's edit permission, and Mantle's own go on", {
+    when() {
+        const orderId = salesOrder([[productA, 2, 5]])
+        const part = {orderId, orderPartSeqId: "01"}
+        const calculations = username => [
+            run(username, "mantle.shipment.CarrierServices.calculate#OrderPartShipping", part),
+            run(username, "mantle.shipment.CarrierServices.calculate#OrderShipping", {orderId}),
+            run(username, "mantle.other.TaxServices.calculate#OrderSalesTax", {orderId})
+        ]
+        const agent = calculations(state.agent)
+        const placed = calculations(state.desk)
+        const term = run("john.doe", O + "add#OrderPartPayment", {...part, settlementTermId: "Net30"})
+        call(O + "approve#Order", {orderId})
+        // a payment with no other term is no change of the order
+        const payment = run("john.doe", O + "add#OrderPartPayment", {...part, amount: 1})
+        return {agent, placed, term, payment, approved: calculations(state.desk)}
+    },
+    then(r) {
+        r.agent.map(code) == ["PERMISSION_DENIED", "PERMISSION_DENIED", "PERMISSION_DENIED"]
+        r.placed.map(out => out.error) == ["", "", ""] && r.term.error === "" && r.payment.error === ""
+        r.approved.map(code) == ["ORDER_APPROVED", "ORDER_APPROVED", "ORDER_APPROVED"]
     }
 })

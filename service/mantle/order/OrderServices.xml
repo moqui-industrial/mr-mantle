@@ -1272,6 +1272,12 @@ General Order Placement and eCommerce Usage
                 ec.resource.script('component://mr-mantle/service/mantle/account/PaymentRuns.js').requirePersonPayment(
                     {fromPartyId, toPartyId, statusId, paymentMethodId, toPaymentMethodId, finAccountId,
                         payers: [orderPart.customerPartyId].concat(Array.from(billToList || []).map((row) => row.partyId))})</script>
+            <!-- another settlement term is a change of the part's terms: a person's by the order's edit permission (OrderNotes.js),
+                and on an approved order by its revision (ApprovedOrders.js) -->
+            <if condition="settlementTermId &amp;&amp; settlementTermId != orderPart.settlementTermId"><script>
+                ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonEdit(orderId, orderPartSeqId)
+                ec.resource.script('component://mr-mantle/service/mantle/order/ApprovedOrders.js').requireChange(orderId, orderPartSeqId)
+            </script></if>
 
             <if condition="settlementTermId">
                 <entity-find-one entity-name="mantle.account.invoice.SettlementTerm" value-field="settlementTerm" cache="true"/>
