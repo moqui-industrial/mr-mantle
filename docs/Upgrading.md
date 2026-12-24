@@ -756,3 +756,12 @@ zero issues nothing; leave the quantity out for all that is available.
 `get#FullCalendarData` of EventServices and TaskServices fills two places in `titleGString` and `urlGString`,
 `${workEffort.workEffortName}` and `${workEffort.workEffortId}`, each with the other one or a quoted text after `||` for when it is
 empty. A caller that gave another expression there puts its titles together from the answer instead.
+
+## A change of an approved order passes the order rules (December 2026)
+
+A seller with approval rules for sales orders (purpose "Sales order approval") has a proposed change of an approved order decided
+by them: a new line, a new price or a higher quantity that meets the discount, floor or free line rule, and a higher total at or
+above an amount rule's. The rule's approver decides (`SALES_ORDER_APPROVE` or `ORDER_APPROVE`, in the rule's group) and never who
+wrote the change; `SALES_APPROVE` alone no longer does. `propose#OrderChange` with `applyNow` answers `waiting` with the rules it
+meets. A change that meets none, and a seller without such rules, are as before. A change approved before the upgrade and not
+applied yet is approved again when it meets a rule.

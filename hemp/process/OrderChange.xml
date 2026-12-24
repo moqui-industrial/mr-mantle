@@ -32,12 +32,15 @@ along with this software (see the LICENSE.md file). If not, see
     <step id="t0s1i"><text>Keep the change with the revision of the order it was made for; a substitute needs the
         customer's consent.</text></step>
     <step id="tsuzs"><text>Work out the new prices, tax and total.</text></step>
+    <step id="tq4rw"><text>Check what the change alters against the seller's approval rules for sales orders: a discount, a
+        price under its floor, a free line, a higher total. Who decides such a rule on an order decides the change, never who
+        wrote it.</text></step>
     <step id="tjpl2"><text>Have someone else approve it; the approval holds for some days. A customer's own
         cancellation of an order not approved yet is applied at once where the organization allows that.</text></step>
     <step id="tn7qk"><text>Where the organization lets people approve their own changes and the clerk may approve and
-        apply this kind, propose, approve and apply it in one step; otherwise leave it waiting and say why.</text></step>
+        apply this kind and it meets no such rule, propose, approve and apply it in one step; otherwise leave it waiting and say why.</text></step>
     <step id="tls5y"><text>Refuse when the order, its stock, its shipments or its invoices changed since the
-        proposal.</text></step>
+        proposal, or an approval rule now asks for more than was approved.</text></step>
     <step id="t8ukj"><text>Hold the order while the change is applied.</text></step>
     <step id="thbe0"><text>Change the items, cancel or reserve stock to match, and keep a PDF of the
         change.</text></step>

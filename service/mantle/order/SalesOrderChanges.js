@@ -490,33 +490,53 @@ function checkLines(ch, lineRows, strict, tools) {
     return {lines: checked, conflicts, version, partChange}
 }
 
+// ===== the order as the change would make it =====
+// The lines a checked change alters or adds, as rows of them, and the order's total before and after with the tax at the order's
+// effective rate (an estimate; the gateway calculates it when the change is applied): {changed, added, before, after, delta, taxed,
+// taxDelta}. lines: a commercial change's (checkLines), or a substitute's, which has the price it is sold at (substitutePrice).
+function altered(so, lines, substitutePrice = () => null) {
+    const {amountOf} = ec.resource.script("component://mr-mantle/service/mantle/order/SalesApprovals.js")
+    const changed = [],
+        added = []
+    let delta = toDecimal(0)
+    const add = (productId, quantity, unitAmount, orderPartSeqId) => {
+        if (unitAmount == null) return
+        const row = {orderItemSeqId: null, orderPartSeqId, itemTypeEnumId: "ItemProduct", productId, quantity, unitAmount}
+        added.push(row)
+        delta = delta.add(amountOf(row))
+    }
+    for (const line of lines) {
+        const {item} = line.facts
+        if (line.newLine) {
+            add(line.newLine.productId, line.newLine.quantity, line.newLine.price, line.newLine.orderPartSeqId)
+            continue
+        }
+        const row = Object.assign({}, lib.map(item))
+        if (line.newPrice != null && !line.newPrice.eq(item.unitAmount ?? 0))
+            Object.assign(row, {unitAmount: line.newPrice, priceSource: line.newPrice.isZero() ? "free" : "manual"})
+        if (line.newQuantity != null) row.quantity = line.newQuantity
+        else if (line.cancelQuantity > 0) row.quantity = Math.max(0, number(item.quantity) - line.cancelQuantity)
+        changed.push(row)
+        delta = delta.add(amountOf(row).subtract(amountOf(item)))
+        if (line.substitute) add(line.substitute.productId, line.substitute.quantity, substitutePrice(line), item.orderPartSeqId)
+    }
+    const items = rows(ORDER_ITEM, {orderId: so.orderId})
+    const total = found => found.reduce((sum, row) => sum.add(amountOf(row)), toDecimal(0))
+    const taxTotal = total(items.filter(row => row.itemTypeEnumId === "ItemSalesTax"))
+    const productTotal = total(items.filter(row => row.productId && row.itemTypeEnumId !== "ItemSalesTax"))
+    const taxed = !taxTotal.isZero() && !productTotal.isZero()
+    const taxDelta = taxed ? delta.multiply(taxTotal).divide(productTotal, 6) : toDecimal(0)
+    const before = toDecimal(so.order.grandTotal ?? 0)
+    return {changed, added, delta, taxed, taxDelta, before, after: before.add(delta).add(taxDelta)}
+}
+
 // ===== the preview's effects =====
 // The order total before and after, the change of it, and the tax, freight and credit effects, in words; amounts only for a reader of
 // them (amounts false: the texts without figures).
 function effects(ch, checked, amounts) {
     const so = ch.so
     const currency = so.currencyUomId
-    let delta = toDecimal(0)
-    for (const line of checked.lines) {
-        const f = line.facts
-        const unit = toDecimal(f.item.unitAmount ?? 0)
-        if (line.newPrice != null) delta = delta.add(line.newPrice.subtract(unit).multiply(toDecimal(f.quantity)))
-        else if (line.newQuantity != null) delta = delta.add(unit.multiply(toDecimal(line.newQuantity - f.quantity)))
-        else if (line.newLine && line.newLine.price != null)
-            delta = delta.add(toDecimal(line.newLine.price).multiply(toDecimal(line.newLine.quantity)))
-    }
-    const before = toDecimal(so.order.grandTotal ?? 0)
-    // the order's effective tax rate on its product lines, for an estimate; the gateway recalculates it when the change applies
-    const items = rows(ORDER_ITEM, {orderId: so.orderId})
-    const lineAmount = row => toDecimal(row.unitAmount ?? 0).multiply(toDecimal(row.quantity ?? 0))
-    const taxTotal = items
-        .filter(row => row.itemTypeEnumId === "ItemSalesTax")
-        .reduce((sum, row) => sum.add(lineAmount(row)), toDecimal(0))
-    const productTotal = items
-        .filter(row => row.productId && row.itemTypeEnumId !== "ItemSalesTax")
-        .reduce((sum, row) => sum.add(lineAmount(row)), toDecimal(0))
-    const taxed = !taxTotal.isZero() && !productTotal.isZero()
-    const taxDelta = taxed ? delta.multiply(taxTotal).divide(productTotal, 6) : toDecimal(0)
+    const {delta, taxed, taxDelta, before, after} = altered(so, checked.lines)
     const storeless = !so.order.productStoreId
     const result = {
         changesTotal: !delta.isZero(),
@@ -529,7 +549,7 @@ function effects(ch, checked, amounts) {
             : "The store's shipping charges are calculated again when the change is applied",
         creditText: "",
         beforeText: amounts ? money(before, currency) : null,
-        afterText: amounts ? money(before.add(delta).add(taxDelta), currency) : null,
+        afterText: amounts ? money(after, currency) : null,
         deltaText: amounts ? money(delta, currency) : null
     }
     // the customer's credit standing only for a reader of it (Accounting's CUSTOMER_CREDIT_VIEW, a finance reader) or an approver, who
@@ -814,6 +834,7 @@ function checkInvoice(p) {
     mayApply,
     validateSave,
     checkLines,
+    altered,
     effects,
     apply,
     deliveryOptions,
