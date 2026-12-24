@@ -403,7 +403,9 @@ feature(
             const confirm = {purchaseOrderId: poId, trackingCode: "1ZDROPSHIP01"}
             const noPermission = run(state.none, O + "finalize#DropShipPurchaseOrder", confirm)
             const otherOrg = run(state.gateBuyer, O + "finalize#DropShipPurchaseOrder", confirm)
-            const done = run(state.buyer, O + "finalize#DropShipPurchaseOrder", confirm)
+            // under the filters of the buyer's organization, whose books are its parent's
+            const {held} = ec.resource.script("component://mr-mantle/test/ServiceGrants.js")
+            const done = held(state.buyer, O + "finalize#DropShipPurchaseOrder", confirm)
             const retry = run(state.buyer, O + "finalize#DropShipPurchaseOrder", confirm)
             const delivery = one("mantle.shipment.Shipment", {shipmentId: done.shipmentId})
             const deliverySources = rows("mantle.shipment.ShipmentItemSource", {shipmentId: done.shipmentId})
