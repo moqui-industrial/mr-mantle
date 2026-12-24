@@ -12,6 +12,7 @@ const org = "PNS_ORG",
     productId = "PNS_PART",
     kitId = "PNS_KIT",
     componentId = "PNS_BOLT",
+    pairId = "PNS_PAIR",
     packer = "PNS_PACKER",
     since = "2000-01-01T00:00:00Z"
 const ASSETS = "mantle.product.AssetServices.",
@@ -145,21 +146,25 @@ spec({
                 ownerPartyId: org,
                 assetAllowOtherOwner
             })
-        for (const id of [productId, kitId, componentId])
+        for (const id of [productId, kitId, pairId, componentId])
             call("create#mantle.product.Product", {
                 productId: id,
                 productName: id,
-                productTypeEnumId: id === kitId ? "PtPickAssembly" : "PtAsset",
+                productTypeEnumId: [kitId, pairId].includes(id) ? "PtPickAssembly" : "PtAsset",
                 assetTypeEnumId: "AstTpInventory",
                 amountUomId: "OTH_ea"
             })
-        call("create#mantle.product.ProductAssoc", {
-            productId: kitId,
-            toProductId: componentId,
-            productAssocTypeEnumId: "PatMfgBom",
-            fromDate: since,
-            quantity: 1
-        })
+        for (const [id, quantity] of [
+            [kitId, 1],
+            [pairId, 2]
+        ])
+            call("create#mantle.product.ProductAssoc", {
+                productId: id,
+                toProductId: componentId,
+                productAssocTypeEnumId: "PatMfgBom",
+                fromDate: since,
+                quantity
+            })
         call("create#moqui.security.UserGroup", {userGroupId: packer, description: "Named stock"})
         for (const userPermissionId of ["SHIPMENT_PACK", "SALES_ORDER_EDIT"])
             call("create#moqui.security.UserGroupPermission", {userGroupId: packer, userPermissionId, fromDate: since})
@@ -275,9 +280,26 @@ feature("a component named for a kit on two lines, packed for one kit at a time,
             })
             return one("mantle.product.asset.Asset", {assetId}).quantityOnHandTotal.toNumber()
         })
-        return {left, kits: rows("mantle.product.issuance.AssetIssuance", {shipmentId}).map(row => row.quantity.toNumber())}
+        // a kit of two takes both from the component named
+        const pairShipmentId = shipment(org, pairId, shop)
+        const both = receive(componentId, org, shop, 2)
+        as(WAREHOUSE + "pack#ShipmentAssembly", {
+            operationKey: "pns-" + ++sequence,
+            shipmentId: pairShipmentId,
+            productId: componentId,
+            quantity: 2,
+            assetId: both
+        })
+        const {assemblyWorkEffortId: workEffortId} = one("mantle.shipment.Shipment", {shipmentId: pairShipmentId})
+        return {
+            left,
+            kits: rows("mantle.product.issuance.AssetIssuance", {shipmentId}).map(row => row.quantity.toNumber()),
+            both,
+            pair: rows("mantle.product.issuance.AssetIssuance", {workEffortId}).map(row => [row.assetId, row.quantity.toNumber()])
+        }
     },
-    then({left, kits}) {
+    then({left, kits, both, pair}) {
+        pair == [[both, 2]]
         left == [4, 3]
         kits == [1, 1]
     }
