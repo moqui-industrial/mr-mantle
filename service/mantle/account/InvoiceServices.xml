@@ -848,8 +848,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="otherPartyId" from="isFromPartyOrgInternal ? invoice.toPartyId : invoice.fromPartyId"/>
 
                 <!-- get agreed on settlement term if none specified -->
-                <!-- find an AgreementTerm with a settlementTermId -->
-                <entity-find entity-name="mantle.party.agreement.AgreementAndTerm" list="agreementAndTermList">
+                <!-- find an AgreementTerm with a settlementTermId (it holds whoever makes the invoice) -->
+                <entity-find entity-name="mantle.party.agreement.AgreementAndTerm" list="agreementAndTermList" disable-authz="true">
                     <date-filter/>
                     <econdition field-name="organizationPartyId"/><econdition field-name="otherPartyId"/>
                     <!-- agreement roles a little funny, anything other than Customer is a vendor of some sort so look for Customer or other -->

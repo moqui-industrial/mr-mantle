@@ -206,10 +206,9 @@ along with this software (see the LICENSE.md file). If not, see
     an extension (plans/archive/Data-Model-Review.md K5, 12 #2), so the worker's stamps no longer change the audited order row (D4). -->
     <!-- hemp: mr-mantle:data-statement/OrderChange#d8ro5 -->
     <entity entity-name="OrderRecurrence" package="mantle.order" cache="never">
-        <description>A recurring base's recurrence, an extension of its order (K5). It has no organization of its own (an order
-            is filtered by its seller or buyer): outside Mantle's order services it is read only through
-            OrderHeaderAndRecurrence, whose OrderHeader member the organization filters bound, so the order's filter carries
-            the protection of these fields.</description>
+        <description>A recurring base's recurrence, an extension of its order (K5). It has no organization of its own: the
+            organization filters hold a row as its order (filter-through of the orderHeader relationship), and
+            OrderHeaderAndRecurrence by its OrderHeader member.</description>
         <field name="orderId" type="id" is-pk="true"/>
         <field name="recurCronExpression" type="text-medium"><description>The base's cadence: an approved base with one is
             ordered again on it</description></field>
