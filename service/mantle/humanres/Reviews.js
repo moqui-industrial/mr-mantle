@@ -37,7 +37,7 @@ const people = ec.resource.script("component://mr-mantle/service/mantle/humanres
 const approvals = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/Approvals.js")
 const forms = () => ec.resource.script("component://mr-mantle/service/mantle/party/FormDefinitions.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {find, one, rows, denied, call, dateText} = lib
+const {find, one, rows, denied, call, uncheckedCall, dateText} = lib
 
 const TEMPLATE = "mantle.humanres.ability.ReviewTemplate"
 const CYCLE = "mantle.humanres.ability.ReviewCycle"
@@ -1060,7 +1060,8 @@ function submitStep(review, step, p, userScope, ratingAllowed) {
     if (step.formId) {
         if (!Object.keys(values).length) denied("ASSESSMENT_REQUIRED", "Answer the review form")
         formResponseId = forms().recordAnswer(step.formId, values)
-        invitationId = call("create#" + INVITATION, {
+        // a reviewer may work for another organization than the person's
+        invitationId = uncheckedCall("create#" + INVITATION, {
             formId: step.formId,
             organizationPartyId: review.organizationPartyId,
             partyId: review.partyId,

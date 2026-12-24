@@ -1635,7 +1635,7 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions>
             <entity-find-one entity-name="mantle.party.PartyBadge" value-field="partyBadge"/>
-            <if condition="partyBadge.partyId">
+            <if condition="partyBadge?.partyId">
                 <entity-find-one entity-name="mantle.party.Person" value-field="person">
                     <field-map field-name="partyId" from="partyBadge.partyId"/></entity-find-one>
 
@@ -1643,7 +1643,7 @@ along with this software (see the LICENSE.md file). If not, see
                     in-map="{partyId:partyBadge.partyId, partyContentTypeEnumIdList:['PcntFaceImage', 'PcntPrimaryImage']}"/>
                 <set field="faceImageLocation" from="faceOut.contentLocation"/>
             </if>
-            <if condition="partyBadge.organizationPartyId">
+            <if condition="partyBadge?.organizationPartyId">
                 <service-call name="mantle.party.PartyServices.get#PartyContentLocation" out-map="logoOut"
                     in-map="{partyId:partyBadge.organizationPartyId, partyContentTypeEnumIdList:['PcntLogoImage', 'PcntPrimaryImage']}"/>
                 <set field="logoImageLocation" from="logoOut.contentLocation"/>

@@ -25,7 +25,7 @@
 // hemp: mr-mantle:process/DeliverMessage
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const suppressions = ec.resource.script("component://mr-mantle/service/mantle/party/MessageSuppressions.js")
-const {find, one, call, ms} = lib
+const {find, one, call, uncheckedCall, ms} = lib
 const D = "mantle.party.MessageDelivery"
 const ATTEMPT = "mantle.party.MessageDeliveryAttempt"
 const RECEIPT = "mantle.party.MessageDeliveryReceipt"
@@ -113,7 +113,7 @@ function recordReceipt(delivery, receiptEnumId, reportId, detail) {
     })
     const locked = find(D, {messageDeliveryId: delivery.messageDeliveryId}).forUpdate(true).one()
     if (!locked.receiptEnumId || ranks[receiptEnumId] > (ranks[locked.receiptEnumId] || 0))
-        call("update#" + D, {messageDeliveryId: delivery.messageDeliveryId, receiptEnumId, receiptDate: ec.user.nowTimestamp})
+        uncheckedCall("update#" + D, {messageDeliveryId: delivery.messageDeliveryId, receiptEnumId, receiptDate: ec.user.nowTimestamp})
     return {recorded: true}
 }
 // The suppression a hard bounce or a complaint makes: one block of the delivery's address (store#Suppression's rule, as the

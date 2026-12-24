@@ -3016,7 +3016,7 @@ along with this software (see the LICENSE.md file). If not, see
 
                 <!-- see if the target location's type has an autoStatusId in the Facility -->
                 <if condition="checkFacLoc.locationTypeEnumId">
-                    <entity-find-one entity-name="mantle.facility.FacilityLocationType" value-field="facLocType">
+                    <entity-find-one entity-name="mantle.facility.FacilityLocationType" value-field="facLocType" disable-authz="true">
                         <field-map field-name="facilityId"/>
                         <field-map field-name="locationTypeEnumId" from="checkFacLoc.locationTypeEnumId"/>
                     </entity-find-one>
@@ -3604,7 +3604,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- see if the target location's type has an autoStatusId in the Facility -->
             <if condition="checkFacLoc?.locationTypeEnumId">
-                <entity-find-one entity-name="mantle.facility.FacilityLocationType" value-field="facLocType">
+                <entity-find-one entity-name="mantle.facility.FacilityLocationType" value-field="facLocType" disable-authz="true">
                     <field-map field-name="facilityId"/>
                     <field-map field-name="locationTypeEnumId" from="checkFacLoc.locationTypeEnumId"/>
                 </entity-find-one>

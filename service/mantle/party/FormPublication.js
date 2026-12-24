@@ -7,7 +7,7 @@
 // accessEnumIds); a purpose that lists none (People's: the interview scorecard, the review, the training assessment, the exit
 // interview) is answered only by the respondents an app's service assigns, so it has no publication and no link at all.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {find, one, rows, call, denied} = lib
+const {find, one, rows, call, uncheckedCall, denied} = lib
 
 const PUBLICATION = "mantle.party.FormPublication",
     INVITATION = "mantle.party.FormInvitation",
@@ -475,7 +475,8 @@ function acceptSubmission(p) {
         responseDate: submittedDate,
         responseMap: checked.values
     }).formResponseId
-    const formSubmissionId = call("create#" + SUBMISSION, {
+    // the publisher's, whoever answers
+    const formSubmissionId = uncheckedCall("create#" + SUBMISSION, {
         formPublicationId: publication.formPublicationId,
         formId: publication.formId,
         organizationPartyId: publication.organizationPartyId,
@@ -499,7 +500,7 @@ function acceptSubmission(p) {
 }
 // A submission's effects recorded (an app's after-acceptance work): applied, or failed with why (no answer text).
 function recordEffects(formSubmissionId, failed, effectsText) {
-    call("update#" + SUBMISSION, {
+    uncheckedCall("update#" + SUBMISSION, {
         formSubmissionId,
         statusId: failed ? "FsbEffectFailed" : "FsbApplied",
         effectsText: text(effectsText) ? String(effectsText).substring(0, 255) : null
