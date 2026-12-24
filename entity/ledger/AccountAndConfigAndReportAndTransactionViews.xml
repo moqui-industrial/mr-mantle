@@ -337,6 +337,9 @@ along with this software (see the LICENSE.md file). If not, see
                 join-optional="true"><key-map field-name="timePeriodId"/></member-entity>
         <alias entity-alias="TP" name="timePeriodId"/>
         <alias entity-alias="TP" name="periodIsClosed" field="isClosed"/>
+        <!-- for the organization filter, only compared -->
+        <alias entity-alias="TP" name="periodPartyId" field="partyId" default-select="false"/>
+        <alias entity-alias="TP" name="periodTypeId" field="timePeriodTypeId" default-select="false"/>
         <alias-all entity-alias="ACR"><exclude field="timePeriodId"/></alias-all>
         <alias entity-alias="ACR" name="lastUpdatedStamp"/>
     </view-entity>
