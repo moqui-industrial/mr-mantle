@@ -323,6 +323,14 @@ function unrecordedReceipt(returnId, returnItemSeqId, quantity) {
 // What a return item may have received: its quantity or, while it has no response, the one it was authorized for, which a
 // receipt of a part lowered (receive#ReturnItem)
 const receivableOf = item => (item.responseDate ? null : item.authorizedQuantity) ?? item.returnQuantity
+// What a return item still waits for: up to its receivable quantity while it is out, and after a receipt of a part closed it, until
+// its response or the close of the rest (ReturnPolicies.js closeRemainder)
+function awaitedOf(item) {
+    const isOut = ["ReturnApproved", "ReturnShipped"].includes(item.statusId)
+    if (!isOut && !(["ReturnReceived", "ReturnManResp"].includes(item.statusId) && item.authorizedQuantity != null)) return toDecimal(0)
+    const left = toDecimal(receivableOf(item) ?? 0).subtract(toDecimal(item.receivedQuantity ?? 0))
+    return left.compare(0) > 0 ? left : toDecimal(0)
+}
 // A return item of another organization, received by a warehouse whose delivery was checked: recorded as the system, as the
 // return and the responses its receipt starts are that organization's, up to what was authorized and not yet received. What is
 // over stays in the receipt. Answers whether it was; what the services said names that organization's records, so it is logged.
@@ -451,6 +459,8 @@ const operations = {update}
     requirePersonReceiptOf,
     requirePersonReceived,
     unrecordedReceipt,
+    receivableOf,
+    awaitedOf,
     receiveForOther,
     noteLineAuthor,
     priceOf,

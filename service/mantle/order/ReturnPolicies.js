@@ -436,7 +436,7 @@ function lineFacts(orderId, orderItemSeqId, exceptItem = null, lock = false) {
     const returned = rows(ITEM, {orderId, orderItemSeqId})
         .filter(row => row.statusId !== "ReturnCancelled")
         .filter(row => !exceptItem || row.returnId !== exceptItem.returnId || row.returnItemSeqId !== exceptItem.returnItemSeqId)
-        .reduce((sum, row) => sum.add(dec(row.returnQuantity ?? 1)), zero())
+        .reduce((sum, row) => sum.add(dec(returnHeaders().receivableOf(row) ?? 1)), zero())
     // all that was shipped, where what is invoiced misses it by no more than the rounding of the line's unit
     const ceiling = shippable && units.covers(invoiced, shipped) ? shipped : invoiced
     const eligible = ceiling.subtract(returned)
@@ -1382,14 +1382,16 @@ function cancelReturn(p) {
     clearNotices(header.returnId)
     return {returnId: header.returnId, statusId: one(HEADER, {returnId: header.returnId}).statusId}
 }
-// close#ReturnRemainder (RETURN_AUTHORIZE): what will not come back of an authorized item, closed with a reason: its authorized
-// quantity becomes what was received, so it is Received (or cancelled when nothing came), its shipment source no longer waits
-// for the rest, and the return is Received when every item is; an open return shipment with nothing left to come is delivered,
-// or cancelled when nothing came at all.
+// close#ReturnRemainder (RETURN_AUTHORIZE): what will not come back of an authorized item, or of one a receipt of a part closed
+// (ReturnHeaders.js awaitedOf), closed with a reason: its authorized quantity becomes what was received, so it is Received (or
+// cancelled when nothing came), its shipment source no longer waits for the rest, and the return is Received when every item is;
+// an open return shipment with nothing left to come is delivered, or cancelled when nothing came at all.
 function closeRemainder(p) {
     requirePermission("RETURN_AUTHORIZE")
     const header = customerReturn(p.returnId, true)
-    if (!["ReturnApproved", "ReturnShipped"].includes(header.statusId))
+    const isOut = ({statusId}) => ["ReturnApproved", "ReturnShipped"].includes(statusId)
+    const isAwaited = item => returnHeaders().awaitedOf(item).compare(0) > 0
+    if (!isOut(header) && !topItems(header.returnId).some(isAwaited))
         denied("RETURN_NOT_AWAITING", "Return " + header.returnId + " waits for no goods")
     if (blank(p.reason)) denied("REASON_REQUIRED", "Give the reason the rest will not come back")
     const revision = revisionOf(header.returnId)
@@ -1398,10 +1400,16 @@ function closeRemainder(p) {
     )
     const closed = []
     for (const item of items) {
-        if (!["ReturnApproved", "ReturnShipped"].includes(item.statusId)) continue
+        if (!isAwaited(item)) continue
         const received = dec(item.receivedQuantity)
-        if (received.compare(dec(item.returnQuantity)) >= 0) continue
-        if (received.compare(0) === 0) {
+        if (!isOut(item)) {
+            // its quantity is what came already; its response and the return's status go on
+            call("update#" + ITEM, {
+                returnId: header.returnId,
+                returnItemSeqId: item.returnItemSeqId,
+                authorizedQuantity: null
+            })
+        } else if (received.compare(0) === 0) {
             call("mantle.order.ReturnServices.cancel#ReturnItem", {
                 returnId: header.returnId,
                 returnItemSeqId: item.returnItemSeqId
@@ -1443,14 +1451,15 @@ function closeRemainder(p) {
                 statusId: hasHandled ? "SisReceived" : "SisCancelled"
             })
         }
-        closed.push({returnItemSeqId: item.returnItemSeqId, closedQuantity: qty(dec(item.returnQuantity).subtract(received))})
+        closed.push({returnItemSeqId: item.returnItemSeqId, closedQuantity: qty(returnHeaders().awaitedOf(item))})
     }
     if (!closed.length) denied("NOTHING_TO_CLOSE", "No item of return " + header.returnId + " waits for more goods")
-    call("mantle.order.ReturnServices.checkUpdate#ReturnHeaderStatus", {
-        returnId: header.returnId,
-        statusId: "ReturnReceived",
-        itemStatusIds: ["ReturnReceived", "ReturnManResp", "ReturnCompleted", "ReturnCancelled"]
-    })
+    if (isOut(header))
+        call("mantle.order.ReturnServices.checkUpdate#ReturnHeaderStatus", {
+            returnId: header.returnId,
+            statusId: "ReturnReceived",
+            itemStatusIds: ["ReturnReceived", "ReturnManResp", "ReturnCompleted", "ReturnCancelled"]
+        })
     if (topItems(header.returnId).length === 0) call("update#" + HEADER, {returnId: header.returnId, statusId: "ReturnCancelled"})
     for (const shipmentId of new Set(
         rows("mantle.shipment.ShipmentItemSource", {returnId: header.returnId}).map(row => row.shipmentId)
@@ -1511,7 +1520,7 @@ const statusColors = {
 // exception waiting; the credited amount only for an amount reader (PRICE_VIEW, ACCOUNTING_VIEW or RECEIVABLE_VIEW).
 function returnRow(header, amounts) {
     const items = topItems(header.returnId)
-    const authorized = items.reduce((sum, item) => sum.add(dec(item.returnQuantity)), zero())
+    const authorized = items.reduce((sum, item) => sum.add(dec(returnHeaders().receivableOf(item))), zero())
     const received = items.reduce((sum, item) => sum.add(dec(item.receivedQuantity)), zero())
     const receipts = rows("mantle.product.receipt.AssetReceipt", {returnId: header.returnId})
     const accepted = receipts.reduce((sum, row) => sum.add(dec(row.quantityAccepted)), zero())
@@ -1748,7 +1757,7 @@ function printOf(header) {
             productText: product
                 ? [product.pseudoId || product.productId, product.productName].filter(Boolean).join(" · ")
                 : item.description,
-            quantityText: qty(item.returnQuantity),
+            quantityText: qty(returnHeaders().receivableOf(item)),
             reasonText: enumText(item.returnReasonEnumId),
             responseText: enumText(item.returnResponseEnumId)
         }

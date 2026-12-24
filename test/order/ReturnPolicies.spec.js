@@ -744,6 +744,48 @@ feature("closing a return remainder keeps only handled shipment quantities and c
     }
 })
 
+feature("the rest of a return received in part is still expected: no other return takes it until it is closed", {
+    when() {
+        const orderId = sale([[productA, 3, 20]])
+        const submit = (quantity, response) =>
+            run(users.agent, P + "submit#CustomerReturn", {
+                operationKey: key(),
+                orderId,
+                draft: quantity < 3,
+                lineList: [line(orderId, productA, quantity, "RrsnDefective", response)]
+            })
+        const {returnId} = submit(3, "RrspManual")
+        run(users.authorizer, P + "authorize#Return", {operationKey: key(), returnId, reason: "Three come back"})
+        const shipmentId = shipmentOf(returnId)
+        svc("mantle.shipment.ShipmentServices.receive#ShipmentProduct", {
+            ...{shipmentId, productId: productA, facilityId: facility, quantityAccepted: 1, statusId: "AstOnHold"}
+        })
+        svc("mantle.shipment.ShipmentServices.deliver#Shipment", {shipmentId})
+        const part = items(returnId)[0]
+        const left = () =>
+            toDecimal(
+                svc("mantle.order.ReturnServices.calculate#OrderItemReturnable", {orderId, orderItemSeqId: part.orderItemSeqId})
+                    .returnableQuantity
+            ).toNumber()
+        const expected = left()
+        const found = run(users.agent, P + "find#ServiceReturns", {view: "manual", orderId}).returnRows
+        const early = submit(2, "RrspCredit")
+        const closed = run(users.authorizer, P + "close#ReturnRemainder", {returnId, reason: "Two stay out"})
+        const [item] = items(returnId)
+        return {part, expected, row: found[0], early, closed, item, left: left(), later: submit(2, "RrspCredit")}
+    },
+    then({part, expected, row, early, closed, item, left, later}) {
+        part.statusId == "ReturnManResp" && part.returnQuantity == 1 && part.receivedQuantity == 1
+        expected == 0
+        row.authorizedQuantity == "3"
+        code(early) == "QUANTITY_EXCEEDS_ELIGIBLE"
+        closed.error == "" && closed.statusId == "ReturnManResp" && closed.closedItems[0].closedQuantity == "2"
+        item.statusId == "ReturnManResp" && item.returnQuantity == 1
+        left == 2
+        later.error == ""
+    }
+})
+
 feature("a replacement at authorization where the organization does not settle separately: only an advance replacement", {
     when() {
         // the unit the cancelled exception return freed, for a replacement

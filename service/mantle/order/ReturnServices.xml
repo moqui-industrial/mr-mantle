@@ -288,6 +288,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <order-by field-name="orderId,orderItemSeqId"/>
             </entity-find>
 
+            <set field="returnHeaders" from="ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js')"/>
             <set field="orderItemInfoList" from="[]"/>
             <iterate list="returnableItems" entry="item">
                 <if condition="item.invoiceQuantity != null &amp;&amp; toDecimal(item.invoiceQuantity).isZero()"><continue/></if>
@@ -301,14 +302,13 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="returnedQuantity" from="toDecimal(0)"/>
                 <set field="returnedTotal" from="toDecimal(0)"/>
                 <!-- what counts is all of it, whoever may see it: the caller has the order -->
-                <entity-find entity-name="mantle.order.return.ReturnItemQuantity" list="riqList" disable-authz="true">
+                <entity-find entity-name="mantle.order.return.ReturnItem" list="riqList" disable-authz="true">
                     <econdition field-name="orderId" from="item.orderId"/>
                     <econdition field-name="orderItemSeqId" from="item.orderItemSeqId"/>
                     <econdition field-name="statusId" operator="not-equals" value="ReturnCancelled"/>
-                    <select-field field-name="returnQuantity,responseAmount"/>
                 </entity-find>
                 <iterate list="riqList" entry="riq">
-                    <set field="retQuantity" from="toDecimal(riq.returnQuantity ?? 1)"/>
+                    <set field="retQuantity" from="toDecimal(returnHeaders.receivableOf(riq) ?? 1)"/>
                     <set field="returnedQuantity" from="returnedQuantity.add(retQuantity)"/>
                     <set field="returnedTotal" from="returnedTotal.add(ec.l10n.roundCurrency(retQuantity.multiply(riq.responseAmount ?? 0), returnHeader?.currencyUomId || null))"/>
                 </iterate>
@@ -408,10 +408,12 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="statusId" operator="not-equals" value="ReturnCancelled"/>
                 <order-by field-name="orderItemSeqId"/>
             </entity-find>
+            <set field="returnHeaders" from="ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js')"/>
             <iterate list="returnItemList" entry="returnItem">
                 <if condition="exceptReturnItemSeqId &amp;&amp; returnItem.returnId == exceptReturnId
                         &amp;&amp; returnItem.returnItemSeqId == exceptReturnItemSeqId"><continue/></if>
-                <set field="retQuantity" from="toDecimal(returnItem.returnQuantity ?? 1)"/>
+                <!-- with what it still waits for after a receipt of a part -->
+                <set field="retQuantity" from="toDecimal(returnHeaders.receivableOf(returnItem) ?? 1)"/>
                 <set field="returnedQuantity" from="returnedQuantity.add(retQuantity)"/>
                 <!-- a zero returnPrice falls through to the order item unitAmount, as the Groovy || did -->
                 <set field="retPrice" from="returnItem.returnPrice != null &amp;&amp; !toDecimal(returnItem.returnPrice).isZero() ? returnItem.returnPrice : (orderItem.unitAmount ?? 0)"/>

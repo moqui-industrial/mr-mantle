@@ -402,7 +402,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="close" noun="ReturnRemainder" allow-remote="false">
         <description>What will not come back of an authorized customer return (design ReturnDetail Receipt), closed with a reason
             (REASON_REQUIRED): each waiting item (or the one given) authorizes what was received and is Received, or is cancelled
-            when nothing came; its shipment sources stop waiting, the return is Received when every item is, and a return
+            when nothing came; so is one that a receipt of a part made Received or Manual Response while its response is open.
+            Its shipment sources stop waiting, the return is Received when every item is, and a return
             shipment with nothing left to come is delivered (or cancelled with nothing received). Refuses a return waiting for no
             goods (RETURN_NOT_AWAITING, NOTHING_TO_CLOSE). The decision is recorded. Needs RETURN_AUTHORIZE.</description>
         <in-parameters>
