@@ -212,6 +212,30 @@ function accountWideRefusal(found) {
         )
     return null
 }
+// Whether a person's change of another's account outside the identity services (its sign-in fields, its enabling and disabling, a
+// group given or ended: Marble's party pages, PartyServices update#PartyUserAccount and update#Account) is refused, for the reason
+// answered, or null: one of a person who works for an organization the caller does not administer needs ADMIN_IDENTITY_GLOBAL, as a
+// hire's groups do (Lifecycle.js grants). With accountWide false (a reset password mailed to the person) working for one the caller
+// administers is enough. An account whose person works for none, as a customer's, is not limited here. One's own account, a caller
+// whose authorization limits them to no organization (administered: null) or who is an instance administrator, and work with
+// authorization disabled are not asked. The permission of the change, and an account holding access the caller lacks, are the
+// changing service's to check.
+function accountChangeRefusal(userId, accountWide = true) {
+    if (!ec.user.userId || text(userId) === ec.user.userId || ec.artifactExecution.authzDisabled() || access.systemAdmin()) return null
+    const mine = administered()
+    if (!mine || ec.user.hasPermission(GLOBAL)) return null
+    const account = text(userId) ? one(ACCOUNT, {userId: text(userId)}) : null
+    const owners = partyOrganizations(account?.partyId)
+    const outside = owners.filter(id => !mine.includes(id))
+    if (!outside.length || (!accountWide && outside.length < owners.length)) return null
+    return refused("IDENTITY_GLOBAL", "This person works for an organization you do not administer: changing their access needs " + GLOBAL)
+}
+// Refuses such a change, first without the permission named.
+function requireAccountChange(userId, permission = null, accountWide = true) {
+    if (permission && !ec.artifactExecution.authzDisabled()) requirePermission(permission)
+    const refusal = accountChangeRefusal(userId, accountWide)
+    if (refusal) denied(refusal.reasonCode, refusal.reason)
+}
 // An account-wide change of an identity holding access the caller could not be given (a privileged group the caller is not
 // in, a group only the holders of a permission the caller lacks assign, a sealed permission the caller lacks): refused (a
 // reason), so a delegated operator cannot change an administrator's email or username and mail it a reset, end its factor or
@@ -383,6 +407,8 @@ function getAccount(p) {
     const global = ec.user.hasPermission(GLOBAL)
     const held = manage ? heldBeyondRefusal(found) : null
     const state = accountState(account)
+    const recovery = callAuthorized("org.moqui.impl.FactorRecoveryServices.find#Recoveries", {userId: account.userId})
+    const canChangeAccount = manage && (!found.shared || global) && !held
     return {
         account: {
             userId: account.userId,
@@ -413,7 +439,12 @@ function getAccount(p) {
         singleUseCodeCount: credentials.singleUseCodeCount || 0,
         credentialList: credentials.credentialList || [],
         canManage: manage,
-        canChangeAccount: manage && (!found.shared || global) && !held,
+        canChangeAccount,
+        // the recoveries of a lost second factor, and what the caller may do to each
+        recoveryList: Array.from(recovery.recoveryList || []).map(row =>
+            Object.assign({}, lib.map(row), canChangeAccount ? {} : {canApprove: false, canReveal: false, canCancel: false})
+        ),
+        canRecoverFactor: canChangeAccount && !!recovery.canRequest,
         accountChangeReason:
             manage && found.shared && !global
                 ? "This identity also works for an organization you do not administer: account-wide changes need " + GLOBAL
@@ -782,12 +813,11 @@ function storeAccount(p) {
 // ===== reset#Authentication =====
 // A sign-in reset of the identity (design §4 UserDetail Authentication): resetKind password sends the change-only reset
 // password reset#Password mails (the current password stays valid and no password is set; the user acts on it), allowed for
-// any identity in scope; factor ends one factor (invalidate#UserAuthcFactorEntry) and lock releases a tarpit lock (the
-// account's failed-login lock and its artifact velocity locks, not a permanent disable), each account-wide, so a shared
-// identity needs ADMIN_IDENTITY_GLOBAL, and a factor's end is checked against the administration path.
-// A reset changes no audit-logged field of the account (a mailed reset password, an ended factor, a released lock that was
-// not a disable), so each is a row of the audit log on the account: who, the session, the reason; never a password or a factor's
-// secret (mr-boss impl-admin P17).
+// any identity in scope; lock releases a tarpit lock (the account's failed-login lock and its artifact velocity locks, not a
+// permanent disable), account-wide, so a shared identity needs ADMIN_IDENTITY_GLOBAL. No kind ends a second factor: a lost
+// one is recovered (recoverFactor below; ASVS v5.0.0-6.4.4), as ending it would leave the account with its password alone.
+// A reset changes no audit-logged field of the account (a mailed reset password, a released lock that was not a disable), so
+// each is a row of the audit log on the account: who, the session, the reason; never a password (mr-boss impl-admin P17).
 function resetEvidence(account, fieldName, summary, reason) {
     ec.resource
         .script("component://framework/service/org/moqui/admin/ConfigurationLib.js")
@@ -814,27 +844,8 @@ function resetAuthentication(p) {
     }
     const wide = accountWideRefusal(found) || heldBeyondRefusal(found)
     if (wide) return wide
-    if (kind === "factor") {
-        const factorId = text(p.factorId)
-        const factor = factorId ? one("moqui.security.UserAuthcFactor", {factorId}) : null
-        if (!factor || factor.userId !== account.userId) denied("RECORD_UNAVAILABLE", "The factor is not available")
-        const path = ec.resource
-            .script("component://framework/service/org/moqui/admin/Identity.js")
-            .administrationPath({endedFactorIds: [factorId]})
-        if (!path.allowed) return refused(path.reasonCode, path.reason)
-        callAuthorized("org.moqui.impl.UserServices.invalidate#UserAuthcFactorEntry", {factorId, userId: account.userId})
-        ec.logger.info(
-            "Factor " + factorId + " of " + account.username + " reset by " + ec.user.username + (reason ? ": " + reason : "")
-        )
-        resetEvidence(account, "factorReset", "Factor " + factorId + " ended", reason)
-        return {
-            applied: true,
-            reasonCode: null,
-            reason: null,
-            resetKind: kind,
-            message: "The factor was ended; the user enrols a new one at their next sign-in"
-        }
-    }
+    if (kind === "factor")
+        return refused("FACTOR_RECOVERY", "A second factor is not ended for another user: recover a lost one (request#FactorRecovery)")
     if (kind === "lock") {
         if (account.disabled === "Y" && !account.disabledDateTime)
             return refused("ACCOUNT_DISABLED", "The account is disabled, not locked: it is restored through its lifecycle")
@@ -883,6 +894,51 @@ function resetAuthentication(p) {
     throw new Error("Unknown reset " + kind)
 }
 
+// ===== request#FactorRecovery, approve#FactorRecovery, reveal#FactorRecoveryCode, cancel#FactorRecovery =====
+// The recovery of a lost second factor (mr-moqui docs/security/Factor-Recovery.md) for an identity in scope: the framework's
+// FactorRecoveryServices has the rules (who verified the person and how, the second administrator of an account with sealed
+// access, the recent sign-in, the code shown once, the notices); here only what it cannot know, the caller's organizations. It
+// is account-wide, so a shared identity needs ADMIN_IDENTITY_GLOBAL.
+const recoverySteps = {request: "request#StaffRecovery", approve: "approve#StaffRecovery", reveal: "reveal#StaffCode", cancel: "cancel#Recovery"}
+function recoverFactor(p) {
+    requirePermission(MANAGE)
+    const factorRecoveryId = text(p.factorRecoveryId)
+    const recovery = factorRecoveryId ? one("moqui.security.FactorRecovery", {factorRecoveryId}) : null
+    if (p.step !== "request" && (!recovery || recovery.userId !== text(p.userId)))
+        denied("RECORD_UNAVAILABLE", "The recovery is not available")
+    const found = identity(p.userId)
+    const wide = accountWideRefusal(found)
+    if (wide) return wide
+    return callAuthorized("org.moqui.impl.FactorRecoveryServices." + recoverySteps[p.step], {
+        userId: found.account.userId,
+        factorRecoveryId,
+        verifyMethodEnumId: p.verifyMethodEnumId,
+        verifyNote: p.verifyNote
+    })
+}
+// filter#AdministratorsInReach (user-facade/factor-recovery@approver-scope-service): of these administrators, those whose own
+// pages reach the account for an account-wide change. The rule of identity() and accountWideRefusal above, for other users than
+// the caller: an administrator of the instance reaches every account; one of the ADMIN area every account of an organization;
+// another the accounts of the organizations they belong to (what MANTLE_USER_ORG filters by), and an account that also works for
+// one beyond those only with ADMIN_IDENTITY_GLOBAL.
+function administratorsInReach(p) {
+    const ids = Array.from(p.administratorIds || []).map(text)
+    const owners = partyOrganizations(one(ACCOUNT, {userId: text(p.userId)})?.partyId)
+    const instance = new Set(rows(MEMBER, {userGroupId: "ADMIN"}).filter(row => openAt(row, nowMs())).map(row => row.userId))
+    const global = new Set(access.heldBy(ids, [GLOBAL]))
+    const reaches = userId => {
+        if (instance.has(userId)) return true
+        if (!owners.length) return false
+        if (access.areaAdminFor(userId, "ADMIN")) return true
+        const partyId = one(ACCOUNT, {userId})?.partyId
+        if (!partyId) return false
+        const own = ec.service.sync().name("mantle.party.PartyServices.get#PartyInternalOrgIds").parameters({partyId}).disableAuthz().call()
+        const within = owners.filter(id => Array.from(own?.userOrgIds || []).includes(id))
+        return within.length > 0 && (within.length === owners.length || global.has(userId))
+    }
+    return {administratorIds: ids.filter(reaches)}
+}
+
 const operations = {
     findUsers,
     getAccount,
@@ -890,7 +946,9 @@ const operations = {
     storeOrganizationMembership,
     createStaffAccount,
     storeAccount,
-    resetAuthentication
+    resetAuthentication,
+    recoverFactor,
+    administratorsInReach
 }
 ;({
     // for another package (invitations, the lifecycle): the organizations administered, an identity as the caller may
@@ -904,6 +962,9 @@ const operations = {
     // ADMIN_IDENTITY_GLOBAL, or holding access the caller could not be given (for the lifecycle, P6)
     accountWideRefusal,
     heldBeyondRefusal,
+    // a person's change of an account outside these services: the reason it is refused (for a page), and the check
+    accountChangeRefusal,
+    requireAccountChange,
     // refuses a person's call that would make an account the caller may not (PartyServices)
     requireNewAccount,
     partyOrganizations,

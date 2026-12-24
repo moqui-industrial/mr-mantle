@@ -163,6 +163,8 @@ function gateway(paymentGatewayConfigId) {
     else if (!remote) problem = "Gateway " + paymentGatewayConfigId + " has no connection (SystemMessageRemote)"
     else if (!remote.sendUrl || !remote.username || !remote.password)
         problem = "The connection " + remote.systemMessageRemoteId + " needs its API base address, API user and password"
+    else if (remote.isUnreadable("password"))
+        problem = "The password of the connection " + remote.systemMessageRemoteId + " could not be decrypted: set it again"
     // a connection an administrator disabled, or whose address or sign-in changed and has not passed a test since (Admin
     // Connections; the framework's ConfigurationServices.store#Connection), takes no request
     else if (remote.disabled === "Y")
@@ -242,7 +244,12 @@ function accessToken(gw, fresh) {
         dropToken(gw)
     } else {
         const kept = heldToken(gw)
-        if (kept?.accessToken && Number(kept.expireDate) - TOKEN_MARGIN_SECONDS * 1000 > now) return {token: kept.accessToken}
+        if (
+            kept?.accessToken &&
+            !kept.isUnreadable("accessToken") &&
+            Number(kept.expireDate) - TOKEN_MARGIN_SECONDS * 1000 > now
+        )
+            return {token: kept.accessToken}
     }
     const form =
         "grant_type=client_credentials&client_id=" + encode(gw.remote.username) + "&client_secret=" + encode(gw.remote.password)

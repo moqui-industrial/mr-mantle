@@ -240,6 +240,11 @@ function storeInstruction(p) {
         date = p.fromDate || now
     if (g.template.methodArchived === "Y") throw new Error("An archived template takes no new instruction")
     if (!p.contentFile && !String(p.contentText || "").trim()) throw new Error("Choose an instruction file or enter its text")
+    // an uploaded file was scanned for malware as it arrived
+    if (!p.contentFile)
+        ec.resource
+            .script("component://framework/service/org/moqui/resource/MalwareScan.js")
+            .check([{content: String(p.contentText), fileName: filename(p)}], "an operation's instruction")
     if (ms(date) < ms(now) - 1000) throw new Error("An instruction takes effect now or later")
     find(W, {workEffortId: g.template.workEffortId}).forUpdate(true).one()
     if (p.expectedRevision && revision(g.template) !== p.expectedRevision)

@@ -99,6 +99,8 @@ function gateway(paymentGatewayConfigId) {
     else if (!remote) problem = "Gateway " + paymentGatewayConfigId + " has no connection (SystemMessageRemote)"
     else if (!remote.sendUrl || !remote.username || !remote.password)
         problem = "The connection " + remote.systemMessageRemoteId + " needs its API endpoint, API login id and transaction key"
+    else if (remote.isUnreadable("password"))
+        problem = "The transaction key of the connection " + remote.systemMessageRemoteId + " could not be decrypted: set it again"
     // a connection an administrator disabled, or whose address or sign-in changed and has not passed a test since (Admin
     // Connections; the framework's ConfigurationServices.store#Connection), takes no request
     else if (remote.disabled === "Y")

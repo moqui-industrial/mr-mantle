@@ -392,6 +392,36 @@ feature("a card's PHOTO is the contact's photo: served with its id, kept when se
     },
 })
 
+// With a malware scanner set (mr-moqui docs/security/Attack-Surface-Files.md, "The malware scan"): the card's photo is Base64 in
+// its text, which the scan of a DAV file does not decode. The EICAR test string is in two halves, so that no scanner takes the
+// repository for infected.
+feature("a card's photo that the malware scan refuses is left out, and the card is stored", {
+    when() {
+        const EICAR = ["X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR", "-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*"].join("")
+        const scanner = ec.factory.getTool("MalwareScanner")
+        const bytes = StringUtilities.base64Decode(RED_PNG)
+        const photo = (tail) => `PHOTO;ENCODING=b;TYPE=PNG:${StringUtilities.base64Encode(
+            Uint8Array.from([...bytes, ...Array.from(tail, (c) => c.charCodeAt(0))]))}`
+        const put = (name, tail) => {
+            const res = dav("PUT", `/dav/addressbooks/dv.ana/${s.bookId}/${name}.vcf`, vcard(name, "Sam", name, [photo(tail)]))
+            const row = ec.entity.find("mantle.party.contact.ContactBookParty").condition("contactBookId", s.bookId).condition("davName", `${name}.vcf`).one()
+            const photos = row == null ? null : ec.entity.find("mantle.party.PartyContent").condition("partyId", row.partyId)
+                .condition("partyContentTypeEnumId", "PcntFaceImage").count()
+            return { status: res.status, photos }
+        }
+        const [bad, good] = withConf("resource-facade/malware-scan@address", scanner.start(), () => [put("scan-bad", EICAR), put("scan-good", "1")])
+        return { bad, good, off: put("scan-off", EICAR) }
+    },
+    then({ bad, good, off }) {
+        bad.status == 201
+        bad.photos == 0
+        good.status == 201
+        good.photos == 1
+        // with no scanner the same photo is kept: the scan is what left it out
+        off.photos == 1
+    },
+})
+
 // a phone's change of a task goes through the task services (update#Task, set#TaskStatus along its status flow): a completion
 // the flow has not is refused (409) and the task is as it was; one it has sets the resolution and the completion date; a reopen
 // goes to the first open status the flow allows

@@ -145,14 +145,14 @@ function storeAddress(p) {
     if (!partyId || ![shipment.toPartyId, shipment.fromPartyId].includes(partyId))
         denied("PARTY_UNAVAILABLE", "Party " + (partyId || "") + " is not the shipment's")
     // the shipping address and phone only, the address changed only when the shipment goes to or from it now; anything else
-    // is the party's own (requirePartyEdit; PartyContacts.requireOwn for the ids)
+    // is the party's own (requireContactEdit; PartyContacts.requireOwn for the ids)
     const partyNotes = ec.resource.script("component://mr-mantle/service/mantle/party/PartyNotes.js")
     const currentIds = segmentsOf(shipment.shipmentId)
         .flatMap(segment => [segment.originPostalContactMechId, segment.destPostalContactMechId])
         .filter(Boolean)
     const {contact, extras} = partyNotes.shipToContact(info, currentIds)
     if (extras.length && lib.personCall()) {
-        partyNotes.requirePartyEdit(partyId)
+        partyNotes.requireContactEdit(partyId)
         const {requireOwn} = ec.resource.script("component://mr-mantle/service/mantle/party/PartyContacts.js")
         requireOwn(partyId, {...contact, postalContactMechId: null})
     }
@@ -379,16 +379,19 @@ function requirePersonProduce(workEffortId, shipmentId) {
 // its own guarded service (a purchase receipt: receive#ShipmentStock or receive#ExpectedShipment; a customer return:
 // receive#ReturnItems; a transfer: receive#TransferStock), which a system administrator may still receive here (REST, the
 // demo loads); the facility received into, the shipment's last destination (a facility given must be it), one of the user's
-// organizations, and an owner given one of them too. Mantle's own receipts beneath (those services, receive#EntireShipment's
-// lines) and a call with no user pass.
+// organizations, and an owner given one of them too; a cost given by hand only with financial read, as receive#Asset takes it
+// (COST_NOT_PERMITTED; with none the receipt takes the order's). Mantle's own receipts beneath (those services,
+// receive#EntireShipment's lines) and a call with no user pass.
 const GUARDED_RECEIPTS = {
     ShpTpPurchase: "receive#ShipmentStock or receive#ExpectedShipment",
     ShpTpSalesReturn: "receive#ReturnItems",
     ShpTpTransfer: "receive#TransferStock"
 }
-function requirePersonReceive(shipmentId, facilityId, ownerPartyId) {
+function requirePersonReceive(shipmentId, facilityId, ownerPartyId, acquireCost) {
     if (!lib.personCall()) return
     posting.requirePermission("STOCK_RECEIVE")
+    const stockScope = ec.resource.script("component://mr-mantle/service/mantle/product/StockScope.js")
+    stockScope.requireCostRead(acquireCost)
     const shipment = blank(shipmentId) ? null : one("mantle.shipment.Shipment", {shipmentId})
     if (!shipment) denied("RECORD_UNAVAILABLE", "Shipment " + (shipmentId || "") + " is not available")
     const type = shipment.shipmentTypeEnumId
@@ -408,9 +411,7 @@ function requirePersonReceive(shipmentId, facilityId, ownerPartyId) {
     posting.facility(userScope, blank(facilityId) ? destination : facilityId)
     // an owner of the user's organizations, or one outside the install (a supplier's consignment stock, as Receive Item
     // offers), as receive#Asset takes it
-    ec.resource
-        .script("component://mr-mantle/service/mantle/product/StockScope.js")
-        .requireReceiptOwner(userScope.organizationPartyIds, ownerPartyId)
+    stockScope.requireReceiptOwner(userScope.organizationPartyIds, ownerPartyId)
 }
 // cancel#Shipment's check for a person's call: one of the warehouse permissions of a shipment's work and a shipment of a
 // facility of the user's organizations (its first origin, else its last destination; a drop shipment, which passes through

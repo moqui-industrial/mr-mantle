@@ -195,7 +195,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="get" noun="CaseDocumentData" authenticate="anonymous-all" allow-remote="false">
         <description>The manual data service of the search documents MantleRequest and MantleCommunicationEvent: a confidential case's
             request, and a message or note filed on one, gain the field confidentialCase, which each document's post-query condition
-            leaves out of the index, so no case text is searched. Any other document is unchanged.</description>
+            leaves out of the index, so no case text is searched. A support case's request is indexed without its internal notes and
+            messages (CaseNotes.js). Any other document is unchanged.</description>
         <in-parameters>
             <parameter name="dataDocumentId"/>
             <parameter name="document" type="Map"/>
@@ -205,6 +206,9 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="given" from="document"/>
             <set field="found" from="ec.resource.script('component://mr-mantle/service/mantle/request/PeopleCases.js').execute('documentData', context)"/>
             <set field="document" from="found.document"/>
+            <if condition="dataDocumentId === 'MantleRequest' &amp;&amp; !document?.confidentialCase">
+                <set field="document" from="ec.resource.script('component://mr-mantle/service/mantle/request/CaseNotes.js').documentData(given) || document"/>
+            </if>
             <!-- A party link does not grant a search of another record's notes. Party notes have a separate scoped search. -->
             <if condition="dataDocumentId === 'MantleCommunicationEvent' &amp;&amp; given?.isRecordNote === 'Y'">
                 <set field="document" from="Object.assign({}, given, {confidentialCase:'Y'})"/>

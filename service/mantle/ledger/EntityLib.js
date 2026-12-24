@@ -274,12 +274,18 @@ function internalOrganizationOf(record) {
 }
 // What is shown of a number that most readers may not have (a bank account, an identification, a card): its last four characters,
 // and of a short one, of which they would be half or more, only how long it is. maskedCard has a star for each hidden character.
+// An encrypted number that could not be decrypted reads as a placeholder that begins so (EntityValue isUnreadable, for a caller that
+// has the row): it is shown as not readable, never by the placeholder's own characters.
+const isPlaceholder = value => String(value ?? "").startsWith("_DECRYPT_FAILED_")
+const notReadable = () => ec.l10n.localize("not readable")
 const isShort = text => text.length < 8
 function masked(value) {
+    if (isPlaceholder(value)) return "•••• " + notReadable()
     const text = String(value ?? "")
     return isShort(text) ? "•".repeat(text.length) : "•••• " + text.slice(-4)
 }
 function maskedCard(value) {
+    if (isPlaceholder(value)) return "**** " + notReadable()
     const text = String(value ?? "")
     return isShort(text) ? "*".repeat(text.length) : "*".repeat(text.length - 4) + text.slice(-4)
 }
@@ -298,7 +304,8 @@ const accountOf = account =>
 function accountCodeText(account) {
     const row = accountOf(account)
     if (!row?.finAccountCode) return null
-    return readsNumbers(row.ownerChangedDate ? null : row.ownerPartyId) ? row.finAccountCode : masked(row.finAccountCode)
+    const whole = !isPlaceholder(row.finAccountCode) && readsNumbers(row.ownerChangedDate ? null : row.ownerPartyId)
+    return whole ? row.finAccountCode : masked(row.finAccountCode)
 }
 // The same for what leaves with others, as a check's stub does: masked, whoever prints it.
 const accountCodeMasked = account => (accountOf(account)?.finAccountCode ? masked(accountOf(account).finAccountCode) : null)
@@ -309,6 +316,14 @@ const withoutAccountCode = account =>
               Object.entries(account.getMap()).filter(([name]) => name !== "finAccountCode" && name !== "finAccountPin")
           )
         : null
+// The last four digits of a card's number as stored (whole, or masked by its gateway), "" with no number
+function lastFour(value) {
+    return isPlaceholder(value)
+        ? notReadable()
+        : String(value ?? "")
+              .replace(/\D/g, "")
+              .slice(-4)
+}
 // A row for a screen: a plain map with <field>Text for each date and stamp, since JSON drops their types. Not for
 // fingerprints, which use map.
 function display(row) {
@@ -635,6 +650,7 @@ function previous(op) {
     accountCodeText,
     accountCodeMasked,
     withoutAccountCode,
+    lastFour,
     display,
     personName,
     partyNames,

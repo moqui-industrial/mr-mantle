@@ -72,9 +72,11 @@ if (/\.vcf$/i.test(name || "") || /^\s*BEGIN:VCARD/i.test(content)) {
     const cards = Array.from(ec.factory.getTool("VCard").parse(content) || [])
     const seen = new Set()
     for (const card of cards) for (const key of Object.keys(card)) if (!seen.has(key)) { seen.add(key); headers.push(key) }
+    if (files.tooManyColumns(headers.length)) return
+    // a row has the columns its card has: every column of every card in each row would grow with both
     rows = cards.map((card) => {
         const values = {}
-        for (const key of headers) values[key] = card[key] == null ? null : String(card[key])
+        for (const key of Object.keys(card)) values[key] = card[key] == null ? null : String(card[key])
         return values
     })
     presetId = "vcard"
@@ -112,6 +114,7 @@ if (/\.vcf$/i.test(name || "") || /^\s*BEGIN:VCARD/i.test(content)) {
     const nonEmpty = records.filter((rec) => rec.some((value) => value.trim() !== ""))
     if (files.tooManyRecords(records, nonEmpty)) return
     if (!nonEmpty.length) { ec.message.addError("The contact file has no header line"); return }
+    if (files.tooManyColumns(nonEmpty[0].length)) return
     // a repeated column name gets a number, so each column keeps its values
     const counts = {}
     headers = nonEmpty[0].map((header) => {
@@ -120,8 +123,9 @@ if (/\.vcf$/i.test(name || "") || /^\s*BEGIN:VCARD/i.test(content)) {
         return counts[base] > 1 ? `${base} (${counts[base]})` : base
     })
     rows = nonEmpty.slice(1).map((rec) => {
+        // a short record has no value for the columns after its last
         const values = {}
-        headers.forEach((header, index) => { values[header] = rec[index] == null ? null : unguarded(rec[index]) })
+        for (let index = 0; index < Math.min(rec.length, headers.length); index++) values[headers[index]] = unguarded(rec[index])
         return values
     })
 }
@@ -203,7 +207,7 @@ for (const header of headers) {
 columnMapping = mapping
 const sampleCount = maxRows != null ? Math.max(0, Number(maxRows)) : rows.length
 columnList = headers.map((header, index) => ({columnIndex: index, columnName: header, targetField: mapping[header],
-    sampleValues: rows.slice(0, Math.min(3, sampleCount)).map((values) => values[header])}))
+    sampleValues: rows.slice(0, Math.min(3, sampleCount)).map((values) => values[header] ?? null)}))
 
 // ===== a row as a contact
 const geoRegions = new Map()
@@ -284,11 +288,14 @@ const parseBirthday = (text, problems) => {
 }
 const splitValues = (value) => value.split(":::").map((item) => item.trim()).filter((item) => item)
 
+const columnOrder = new Map(headers.map((header, index) => [header, index]))
 const contactOf = (values) => {
     const problems = []
     const scalars = {}
     const slots = {email: {}, phone: {}, address: {}, website: {}}
-    for (const [column, target] of Object.entries(mapping)) {
+    const columns = Object.keys(values).sort((left, right) => columnOrder.get(left) - columnOrder.get(right))
+    for (const column of columns) {
+        const target = mapping[column]
         if (!target) continue
         const raw = values[column]
         if (raw == null || String(raw).trim() === "") continue
@@ -320,11 +327,13 @@ const contactOf = (values) => {
 
     const emails = []
     const emailSlots = ordered(slots.email)
+    let hasPrimary = false
     const hasMarkedPrimary = emailSlots.some((slot) => String(slot.label || "").trim().startsWith("*"))
     for (const slot of emailSlots) {
         for (const address of splitValues(slot.value || "")) {
             const primary = hasMarkedPrimary ? String(slot.label || "").trim().startsWith("*") : emails.length === 0
-            const purposeId = slot.purposeId || (primary && !emails.some((email) => email.contactMechPurposeId === "EmailPrimary") ? "EmailPrimary" : "EmailOther")
+            const purposeId = slot.purposeId || (primary && !hasPrimary ? "EmailPrimary" : "EmailOther")
+            if (purposeId === "EmailPrimary") hasPrimary = true
             if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) problems.push(`Email ${address} is not a valid address`)
             emails.push({emailAddress: address, contactMechPurposeId: purposeId})
         }
@@ -364,9 +373,10 @@ const contactOf = (values) => {
     // categories (";" between them), or commas
     let isFavorite = false
     const groupNames = []
+    const groupsSeen = new Set()
     for (const group of String(scalars.groups || "").split(/:::|;|,/).map((item) => item.trim()).filter((item) => item)) {
         if (group.startsWith("*")) { if (/starred/i.test(group)) isFavorite = true; continue }
-        if (!groupNames.some((existing) => existing.toLowerCase() === group.toLowerCase())) groupNames.push(group)
+        if (!groupsSeen.has(group.toLowerCase())) { groupsSeen.add(group.toLowerCase()); groupNames.push(group) }
     }
 
     let empty = false
