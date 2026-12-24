@@ -145,6 +145,14 @@ function dueOf(orderIds) {
             due[row.orderId] = Math.min(due[row.orderId] ?? Infinity, ms(date))
     return due
 }
+// Those among a page of orders of which some has shipped and some is left to ship.
+function partShipped(orderIds) {
+    if (!orderIds.length) return new Set()
+    const rows = search("partShipped", [is("orderId", "in", orderIds)])
+        .query("orderId", "orderId")
+        .list()
+    return new Set(Array.from(rows).map(row => row.orderId))
+}
 // The orders sold by one of the vendors of which another part is not within the scope: an app that shows an order only whole leaves
 // them out. inScope(vendorPartyId, customerPartyId) says it of a part.
 function partlyOutside(vendorIds, inScope) {
@@ -171,4 +179,4 @@ function partlyOutside(vendorIds, inScope) {
     )
 }
 
-;({VIEW, openStatuses, lists: Object.keys(lists), search, counts, dueOf, partlyOutside})
+;({VIEW, openStatuses, lists: Object.keys(lists), search, counts, dueOf, partShipped, partlyOutside})

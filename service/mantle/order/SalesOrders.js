@@ -12,8 +12,8 @@
 //   order, purpose OrpSalesOrder, through create#Order), its draft lines (SalesQuotes.js' line editor), place#SalesOrder (place#Order),
 //   approve#SalesOrder (the order rules decided, then approve#Order and its credit check), hold#SalesOrder and release#SalesOrderHold
 //   (a Manual or a Change hold only, through hold#Order and release#OrderHold, which check the permission of the type), cancel of the
-//   remainder (cancel#OrderItem of each open line), clone#SalesOrder and apply#SalesOrderBatch (approve or close remainders, each
-//   order on its own through the verbs above, so none skips the credit check, F12).
+//   remainder (cancel#OrderItem of each open line), clone#SalesOrder and apply#SalesOrderBatch (approve, close remainders, hold
+//   or release, each order on its own through the verbs above, so none skips the credit check, F12).
 // - Access (SalesAccess.js orderOf): an order of the caller's sales scope, theirs, their team's or (SALES_TEAM_VIEW) the
 //   organization's; an approver (SALES_ORDER_APPROVE) sees one awaiting approval or on hold, to decide it. Another's is missing.
 // - find#SalesOrders (OrderList): the scoped orders by saved list (awaiting approval, held, to fulfill, part fulfilled, to invoice,
@@ -451,13 +451,53 @@ function cloneOrder(p) {
 }
 
 // ===== apply#SalesOrderBatch =====
-// Approve or close the remainders of the orders chosen ("orderId@revision"), each on its own through approve#SalesOrder (so its
-// credit check runs, F12) or cancel#SalesOrderRemainder, in its own transaction with its own operation key; a refused one is named
-// with its reason and the rest go on.
+// One operation on the orders chosen ("orderId@revision", or an ID alone where the operation needs no revision), each on its own
+// through its verb, in its own transaction; a refused one is named with its reason and the rest go on. approve goes through
+// approve#SalesOrder with its own operation key, so its credit check runs (F12), and close through cancel#SalesOrderRemainder: both
+// for who reads orders in Sales. hold places a Manual hold, a Change hold for who may only place that, and release releases what
+// people placed by hand: both for the order desk too.
+const batchVerbs = {
+    approve: ({orderId, orderRevision, operationKey}) =>
+        lib.probe("mantle.order.SalesOrderServices.approve#SalesOrder", {orderId, orderRevision, operationKey}),
+    close: ({orderId, orderRevision}) =>
+        lib.probe("mantle.order.SalesOrderServices.cancel#SalesOrderRemainder", {orderId, orderRevision}),
+    hold: ({orderId, orderRevision, reason}) =>
+        lib.probe("mantle.order.SalesOrderServices.hold#SalesOrder", {
+            orderId,
+            orderRevision,
+            holdTypeEnumId: handHoldType(orderId),
+            holdComment: reason
+        }),
+    release: ({orderId, reason}) => {
+        if (!salesAccess.editableOrderOf(salesAccess.scope(), orderId))
+            denied("RECORD_UNAVAILABLE", "Order " + orderId + " is not available")
+        const holds = rows(HOLD, {orderId}).filter(byHand)
+        if (!holds.length) denied("NO_HOLD", "Order " + orderId + " has no hold that a person placed")
+        // those the caller may release, and with none of them the refusal of the first
+        const own = holds.filter(holdRules().releaseAllowed)
+        let out = null
+        for (const {orderHoldReasonId} of own.length ? own : holds.slice(0, 1))
+            out = lib.probe("mantle.order.SalesOrderServices.release#SalesOrderHold", {orderHoldReasonId, releaseComment: reason})
+        return out
+    }
+}
+// an open hold a person placed, not one that goes with a change or a revision of the order
+const byHand = hold =>
+    !hold.releasedDate && salesHolds.includes(hold.holdTypeEnumId) && blank(hold.recordId) && blank(hold.startedRevision)
+// the hold the caller may place on the order: hold#Order checks it again
+const holdRules = () => ec.resource.script("component://mr-mantle/service/mantle/order/PurchaseOrders.js")
+const handHoldType = orderId =>
+    salesHolds.find(type =>
+        holdRules().holdAllowed(orderId, null, type, one("moqui.basic.Enumeration", {enumId: type})?.enumCode)
+    ) || salesHolds[0]
 function applyBatch(p) {
-    salesAccess.requireCapability(salesAccess.scope(), "anyRead")
     const operation = text(p.operation)
-    if (!["approve", "close"].includes(operation)) denied("OPERATION_INVALID", "Choose approve or close")
+    if (!Object.hasOwn(batchVerbs, operation)) denied("OPERATION_INVALID", "Choose approve, close, hold or release")
+    const userScope = salesAccess.scope()
+    const byReason = ["hold", "release"].includes(operation)
+    if (!byReason || !salesAccess.deskScope(userScope)) salesAccess.requireCapability(userScope, "anyRead")
+    const reason = text(p.reason)
+    if (byReason && !reason) denied("COMMENT_REQUIRED", "Give the reason for the " + operation)
     if (blank(p.operationKey)) denied("OPERATION_KEY_REQUIRED", "A batch carries an operation key")
     const value = p.orderKeys
     const keys = Array.from(
@@ -470,25 +510,14 @@ function applyBatch(p) {
     if (!keys.length) denied("SELECTION_REQUIRED", "Choose the orders")
     const results = []
     for (const key of keys) {
-        const [orderId, orderRevision] = key.split("@")
-        const itemKey = (String(p.operationKey) + "-" + orderId).slice(-40)
+        const [orderId, orderRevision = ""] = key.split("@")
+        const operationKey = (String(p.operationKey) + "-" + orderId).slice(-40)
         try {
-            if (operation === "approve") {
-                const out = lib.probe("mantle.order.SalesOrderServices.approve#SalesOrder", {
-                    orderId,
-                    orderRevision: orderRevision || "",
-                    operationKey: itemKey
-                })
-                results.push({orderId, ok: true, reasonCode: null, outcome: out.outcome, message: L(out.outcome || "")})
-            } else {
-                const out = lib.probe("mantle.order.SalesOrderServices.cancel#SalesOrderRemainder", {
-                    orderId,
-                    orderRevision: orderRevision || ""
-                })
-                results.push({orderId, ok: true, reasonCode: null, outcome: out.outcome, message: ""})
-            }
+            const {outcome} = batchVerbs[operation]({orderId, orderRevision, operationKey, reason})
+            results.push({orderId, ok: true, reasonCode: null, outcome, message: operation === "approve" ? L(outcome || "") : ""})
         } catch (error) {
-            results.push({orderId, ok: false, reasonCode: lib.reasonCode(error), message: String(error.message || error)})
+            const message = String(error.message || error).replace(/^Error: /, "")
+            results.push({orderId, ok: false, reasonCode: lib.reasonCode(message), message})
         }
     }
     return {results, successCount: results.filter(row => row.ok).length}
