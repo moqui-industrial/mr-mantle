@@ -1099,6 +1099,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="repositoryDismissStale" type="text-indicator"/>
         <!-- ProjConventions -->
         <field name="keywordComplete" type="text-indicator"/>
+        <field name="commitTime" type="text-indicator"><description>Y: PROJ-12 @2h in a commit logs the time of who pushed it, its
+            author; not when empty</description></field>
+        <field name="commitWorkTypeEnumId" type="id"><description>The work type of that time</description></field>
         <field name="branchPattern" type="text-medium"/>
         <field name="mergeRequestMoves" type="text-indicator"/>
         <!-- ProjIntake: the RequestType ids offered and triaged with no project -->
@@ -1458,6 +1461,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="commitDate" type="date-time"/>
         <field name="keywordDate" type="date-time"><description>When its word for the item (Fixes PROJ-12) was acted on, once for all
             commits of the same author and authorDate (WorkCommits.js)</description></field>
+        <field name="timeEntryId" type="id"><description>The time it logged on the item (PROJ-12 @2h), once in the same way</description></field>
         <field name="refName" type="text-medium"><description>The branch or tag the commit came on</description></field>
         <field name="linkSourceEnumId" type="id"/>
         <field name="linkedByUserId" type="id"/>
@@ -1468,6 +1472,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="linkSourceEnumId"/></relationship>
         <relationship type="one-nofk" title="LinkedBy" related="moqui.security.UserAccount" short-alias="linkedByUser">
             <key-map field-name="linkedByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" related="mantle.work.time.TimeEntry" short-alias="timeEntry"/>
         <index name="WORKEFF_GIT_COMMIT"><index-field name="repositoryId"/><index-field name="commitId"/></index>
         <seed-data>
             <moqui.basic.EnumerationType description="Work Effort Git Link Source" enumTypeId="WorkEffortGitLinkSource"/>

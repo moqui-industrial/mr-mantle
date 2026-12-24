@@ -420,7 +420,8 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <!-- hemp: mr-mantle:process/LinkCodeToWork -->
     <service verb="link" noun="CommitReferences" allow-remote="false">
-        <description>For the commit gitECA event: link the commit to each task its message names. A commit's message,
+        <description>For the commit gitECA event: link the commit to each task its message names, and log the time it has for
+            one (PROJ-12 @2h) where the project's organization has commits log time (WorkCommits.js logTimes). A commit's message,
             summary and names are text as their author wrote them (a '&lt;' among them), never markup.</description>
         <implements service="org.moqui.GitServices.process#GitEca"/>
         <in-parameters>
@@ -457,6 +458,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <service-call name="mantle.work.GitServices.store#TaskCommit" disable-authz="true" in-map="{workEffortId:reference.workEffortId,
                         repositoryId:repositoryId, commit:commit, refName:refName, linkSourceEnumId:reference.linkSourceEnumId}"/>
             </iterate>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkCommits.js')
+                .logTimes({repositoryId, commit, userId, source, referenceList:refOut.referenceList, linkList:projectOut.linkList})</script>
         </actions>
     </service>
 
@@ -655,8 +658,8 @@ along with this software (see the LICENSE.md file). If not, see
             word (Fixes PROJ-12) the word's status (find#TaskReferences), in the name of whoever pushed: one who may change the
             task, by a move that its status flow has for them (WorkCommits.js). Only commits made after the repository was linked to it, so the first fetch of a mirror
             does not change tasks from old history. A commit acts once on a task, also after a rebase, an amend or a cherry-pick; one
-            that reverts another changes nothing; a task already done is left. Whoever pushed is told of what was not
-            done, in one notice (topic CommitCommandRefused).</description>
+            that reverts another changes nothing; a task already done is left. notify#CommitCommands tells whoever pushed what was
+            not done.</description>
         <implements service="org.moqui.GitServices.process#GitEca"/>
         <actions>
             <if condition="!ec.artifactExecution.authzDisabled()">
@@ -684,6 +687,39 @@ along with this software (see the LICENSE.md file). If not, see
             <script>const made = ec.resource.script('component://mr-mantle/service/mantle/work/WorkCommits.js').moveSignedIn(workEffortId, statusId, repositoryId)
                 moved = made.moved
                 refusal = made.refusal</script>
+        </actions>
+    </service>
+
+    <!-- hemp: mr-mantle:process/LinkCodeToWork -->
+    <service verb="log" noun="CommitTime" authenticate="anonymous-all" allow-remote="false">
+        <description>Logs time that a commit has for a task as the signed-in user's, who pushed it and wrote it: on a task they may
+            change, on the day it was written, by the rules of any time of theirs (check#TimeDay, check#TimeItem and
+            store#TimeEntry of mantle.work.TimeServices). For WorkCommits.js logTimes, which signs them in.</description>
+        <in-parameters>
+            <parameter name="workEffortId" required="true"/>
+            <parameter name="hours" type="BigDecimal" required="true"/>
+            <parameter name="date" type="Timestamp" required="true"/>
+            <parameter name="workTypeEnumId"/>
+            <parameter name="comments" allow-html="any"/>
+        </in-parameters>
+        <out-parameters><parameter name="timeEntryId"/><parameter name="refusal"/></out-parameters>
+        <actions>
+            <if condition="!ec.artifactExecution.authzDisabled()">
+                <return error="true" message="Only Git events can dispatch this operation"/></if>
+            <script>const made = ec.resource.script('component://mr-mantle/service/mantle/work/WorkCommits.js')
+                    .logSignedIn({workEffortId, hours, date, workTypeEnumId, comments})
+                timeEntryId = made.timeEntryId
+                refusal = made.refusal</script>
+        </actions>
+    </service>
+    <service verb="notify" noun="CommitCommands" allow-remote="false">
+        <description>For the post-receive gitECA event, after the others of the change: tells whoever pushed, alone, what the words and
+            the times in its commits did not do and why, in one notice (topic CommitCommandRefused; WorkCommits.js).</description>
+        <implements service="org.moqui.GitServices.process#GitEca"/>
+        <actions>
+            <if condition="!ec.artifactExecution.authzDisabled()">
+                <return error="true" message="Only Git events can dispatch this operation"/></if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkCommits.js').tellRefused(userId, repositoryId)</script>
         </actions>
     </service>
 
@@ -845,9 +881,9 @@ along with this software (see the LICENSE.md file). If not, see
                 const {moved, refusal} = userId === (mr.mergedByUserId || null)
                     ? commits.move(link.workEffortId, 'WeComplete', {userId, repositoryId: mr.repositoryId}) : commits.unknownMerger(link.workEffortId)
                 if (moved) completedIdList.push(link.workEffortId)
-                else if (refusal) refusals.push({workEffortId: link.workEffortId, text: refusal})
+                else if (refusal) refusals.push({workEffortId: link.workEffortId, commitId, text: refusal})
             }
-            commits.tell(userId, mr.repositoryId, commitId, refusals)
+            commits.tell(userId, mr.repositoryId, refusals)
         ]]></script></actions>
     </service>
     <service verb="move" noun="MergeRequestItemsToReview" authenticate="anonymous-all" allow-remote="false" transaction="ignore">

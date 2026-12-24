@@ -98,9 +98,12 @@ feature("Fixes and Closes complete their tasks on the default branch", {
     },
 })
 
-// The rule of a push to the default branch, as the git events run it: signed in as who pushed, with authorization on but for the
+// The rules of a push to the default branch, as the git events run them: signed in as who pushed, with authorization on but for the
 // rule's own call. The commit itself is written by the spec's user.
-const pushed = (account, commitId) => event(account, "apply#CommitKeywords", { repositoryId, userId: account.userId, newId: commitId, newCommitIds: [commitId] })
+function pushed(account, commitId) {
+    event(account, "apply#CommitKeywords", { repositoryId, userId: account.userId, newId: commitId, newCommitIds: [commitId] })
+    event(account, "notify#CommitCommands", { repositoryId, userId: account.userId })
+}
 function event({ username, password }, name, parameters) {
     login(username, password)
     ec.artifactExecution.enableAuthz()
@@ -227,6 +230,61 @@ feature("each organization has its own words for commits and their statuses, by 
         refused[1].includes("is not a status of a work item")
         // "tested" is no word of the first project, "fixes" none of the other any more
         statuses == ["WeComplete", "WeInReview", "WeInTesting", "WeInTesting"]
+    },
+})
+
+feature("a pushed commit logs the time it has for an item once, for its author alone, where the organization has commits log time", {
+    when() {
+        const password = "Lantern-quartz-41!"
+        const cara = { username: "git.cara", password, ...call("mantle.party.PartyServices.create#Account", { firstName: "Cara", lastName: "Pusher",
+            emailAddress: "Git.Cara@test.com", username: "git.cara", newPassword: password, newPasswordVerify: password, loginAfterCreate: false }) }
+        call("create#mantle.work.effort.WorkEffortParty", { workEffortId: "GITQ", partyId: cara.partyId, roleTypeId: "Programmer", fromDate: ec.user.nowTimestamp })
+        const item = call("mantle.work.TaskServices.create#Task", { rootWorkEffortId: "GITQ", workEffortName: "Timed", statusId: "WeInProgress", estimatedWorkTime: 8 }).workEffortId
+        const conventions = (setting) => call("mantle.work.ProjectPolicyServices.store#ProjectSetting", { organizationPartyId: "ORG_ZIZI_SERVICES", settingTypeId: "ProjConventions", setting })
+        const { commit } = call("org.moqui.git.GitServices.get#GitCommit", { repositoryId, commitId: "main", stats: false })
+        const at = ec.user.timestampMillis(ec.user.nowTimestamp)
+        // the event of a pushed commit of Cara's; each has an id and a second of its own
+        let made = 0
+        const push = (text, more) => {
+            made++
+            event(cara, "link#CommitReferences", { repositoryId, userId: cara.userId, source: "push", refName: "refs/heads/timed", commit: { ...commit, commitId: String(made).padStart(40, "a"),
+                authorEmail: "git.cara@TEST.com", authorDate: new Date(at + made * 1000), committerDate: new Date(at + made * 1000), message: text, summary: text.split("\n")[0], ...more } })
+            event(cara, "notify#CommitCommands", { repositoryId, userId: cara.userId })
+        }
+        const entries = () => Array.from(ec.entity.find("mantle.work.time.TimeEntry").condition("workEffortId", item).orderBy("fromDate,hours").list(),
+            ({ partyId, hours, workTypeEnumId, comments }) => [partyId === cara.partyId, Number(String(hours)), workTypeEnumId, comments])
+        const text = `${item} @1h30 the form`
+        push(text)
+        const off = entries()
+        conventions({ keywordComplete: "Y", commitTime: "Y", commitWorkType: "WktpProgramming" })
+        push(text)
+        const same = { authorDate: new Date(at + made * 1000) }
+        const logged = entries()
+        // amended; a merge; a squash made by git; a revert; more than a day; another's commit
+        push(text + " again", same)
+        push("Merge " + text, { parentIds: ["b".repeat(40), "c".repeat(40)] })
+        push("All of it\n\nSquashed commit of the following:\n\n    " + text)
+        push(`Revert "${text}"\n\nThis reverts commit ${"a".repeat(40)}.`)
+        push(`${item} @25h`)
+        push(text, { authorEmail: "git.ann@test.com" })
+        const after = entries()
+        // a submitted week takes no time
+        const { timesheetId } = ec.entity.find("mantle.work.time.TimeEntry").condition("workEffortId", item).one()
+        call("update#mantle.work.time.Timesheet", { timesheetId, statusId: "TmshCompleted" })
+        push(`${item} @2h`)
+        const locked = entries()
+        conventions({})
+        return { item, off, logged, after, locked, told: toldOf(cara.userId).flat() }
+    },
+    then({ item, off, logged, after, locked, told }) {
+        off == []
+        logged == [[true, 1.5, "WktpProgramming", `${item} @1h30 the form`]]
+        after == logged
+        locked == logged
+        told.length == 3
+        told[0] == `${item}: 25 h on ${item} not logged: Hours are more than 0 and at most 24`
+        told[1] == `${item}: 1.5 h on ${item} not logged: its author, git.ann@test.com, did not push it`
+        told[2] == `${item}: 2 h on ${item} not logged: This week is submitted: return or reopen it to change its time`
     },
 })
 

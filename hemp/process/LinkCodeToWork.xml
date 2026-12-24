@@ -21,11 +21,14 @@ along with this software (see the LICENSE.md file). If not, see
     <link type="implements" artifact="service:mantle.work.GitServices.link#MergeRequestItems"/>
     <link type="implements" artifact="service:mantle.work.GitServices.complete#MergeRequestItems"/>
     <link type="implements" artifact="service:mantle.work.GitServices.move#TaskFromCommit"/>
+    <link type="implements" artifact="service:mantle.work.GitServices.log#CommitTime"/>
     <link type="implements" artifact="seca:component://mr-mantle/service/WorkGit.secas.xml#GitMergeRequestEvent"/>
     <link type="implements" artifact="seca:component://mr-mantle/service/WorkGit.secas.xml#GitMergeRequestMerged"/>
     <trigger>Someone pushes commits or opens a merge request in a repository of a project.</trigger>
     <step id="to7te"><text>Link the commit to each task its message names, and the merge request to the tasks its
         branch, title or description name.</text></step>
+    <step id="tq7rm"><text>Log the time a pushed commit has for a task, once, as the time of whoever wrote and pushed it, if the
+        organization wants that.</text></step>
     <step id="th5vb"><text>When a merge request is opened, move its tasks in progress to In Review, if the project
         wants that.</text></step>
     <step id="tko3z"><text>When it is merged, or a commit with one of the organization's words before a task (Fixes)
