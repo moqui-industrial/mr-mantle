@@ -26,6 +26,11 @@ along with this software (see the LICENSE.md file). If not, see
     <link type="implements" artifact="service:mantle.party.IdentityServices.retry#LifecycleStep"/>
     <link type="implements" artifact="service:mantle.party.IdentityServices.request#Provisioning"/>
     <link type="implements" artifact="service:mantle.party.IdentityServices.request#AccessEnd"/>
+    <link type="implements" artifact="service:mantle.party.IdentityServices.request#FactorRecovery"/>
+    <link type="implements" artifact="service:mantle.party.IdentityServices.approve#FactorRecovery"/>
+    <link type="implements" artifact="service:mantle.party.IdentityServices.reveal#FactorRecoveryCode"/>
+    <link type="implements" artifact="service:mantle.party.IdentityServices.cancel#FactorRecovery"/>
+    <link type="implements" artifact="service:mantle.party.IdentityServices.filter#AdministratorsInReach"/>
     <trigger>Someone is hired, moves, or leaves the organization.</trigger>
     <step id="twkw6"><text>Mail an invitation that names the organization and the access proposed; its link works
         for one person and a limited time.</text></step>

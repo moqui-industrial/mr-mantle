@@ -274,6 +274,18 @@ along with this software (see the LICENSE.md file). If not, see
             created = false; etag = null; status = null
             // a projected address book is read only (the DAV server refuses it first)
             if (String(collectionId).startsWith('projected-')) { status = 403; return }
+            // one card, which in vCard 2.1 may hold others (AGENT): a file of many is refused before it is read
+            if ((String(data).match(/^BEGIN:VCARD\b/gim) || []).length > 10) { status = 400; return }
+            // the card's photo by the malware scan, when the server has a scanner, before a database connection is held: a photo it
+            // refuses is left out, and the rest of the card is stored
+            let photoRefused = false
+            if (ec.factory.getConfValue('resource-facade/malware-scan@address') && ec.factory.getToolFactory('VCard') != null) {
+                const photo = Array.from(ec.factory.getTool('VCard').parse(String(data)) || [])[0]?.photo
+                let content = null
+                try { content = photo ? StringUtilities.base64Decode(String(photo).replace(/\s+/g, '')) : null } catch (err) { /* store#CardPhoto says so */ }
+                if (content?.length) photoRefused = !!ec.service.sync().name('org.moqui.resource.MalwareServices.scan#File').parameters({content,
+                    fileName: `${objectName} PHOTO`, place: `DAV address book ${collectionId}`}).call()?.message
+            }
             const cf = ec.entity.conditionFactory
             const userId = ec.user.userId
             const access = ec.service.sync().name('mantle.party.ContactBookServices.check#ContactBookAccess').parameters({contactBookId: collectionId}).call()
@@ -285,8 +297,6 @@ along with this software (see the LICENSE.md file). If not, see
             if (ifNoneMatch && bare(ifNoneMatch) === '*' && existing) { status = 412; return }
             if (ifMatch && (!existing || (bare(ifMatch) !== '*' && bare(ifMatch) !== existing.etag))) { status = 412; return }
             if (ec.factory.getToolFactory('VCard') == null) { ec.message.addError('The VCard tool is not available'); return }
-            // one card, which in vCard 2.1 may hold others (AGENT): a file of many is refused before it is read
-            if ((String(data).match(/^BEGIN:VCARD\b/gim) || []).length > 10) { status = 400; return }
             const cards = Array.from(ec.factory.getTool('VCard').parse(String(data)) || [])
             if (cards.length !== 1) { status = 400; return }
             const uid = cards[0].uid || null
@@ -447,7 +457,8 @@ along with this software (see the LICENSE.md file). If not, see
             // or a WebP) cannot have removed it
             const card = cards[0]
             const photoData = card.photo ? String(card.photo).replace(/\s+/g, '') : ''
-            if (photoData) {
+            if (photoRefused) ec.logger.warn(`The photo of the card ${objectName} of party ${partyId} was refused by the malware scan; the photo is kept as it was`)
+            else if (photoData) {
                 const served = ec.service.sync().name('mantle.party.ContactDavServices.match#CardPhoto').parameters({partyId: partyId, photoData: photoData}).call()
                 if (!served?.matches) ec.service.sync().name('mantle.party.ContactDavServices.store#CardPhoto').parameters({partyId: partyId,
                     photoData: photoData}).call()

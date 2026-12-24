@@ -849,9 +849,10 @@ approved. A return takes a quantity above zero, and a price or an amount below z
 only for a line billed below zero; `update#ReturnItem` no longer takes `receivedQuantity`, which is the receipt's.
 
 The older `ShipmentServices` and `CarrierServices` ask the step's permission (`SHIPMENT_PACK`, `SHIPMENT_SHIP`, for an incoming
-shipment `STOCK_RECEIVE`) and a shipment of the user's organizations. `create#ProductionRun` needs `PRODUCTION_PLAN`, and
-`issue#AssetToWorkEffort` and `issue#AnyAssetToWorkEffort` `STOCK_ISSUE`. A planned product of a run is changed or ended by
-`WorkEffortServices.update#WorkEffortProduct`, which asks what `add#WorkEffortProduct` does.
+shipment `STOCK_RECEIVE`) and a shipment of the user's organizations. A cost given with `receive#ShipmentProduct` needs
+`ACCOUNTING_VIEW` too (`COST_NOT_PERMITTED`), as `receive#Asset` asks; a receipt with none takes the order's.
+`create#ProductionRun` needs `PRODUCTION_PLAN`, and `issue#AssetToWorkEffort` and `issue#AnyAssetToWorkEffort` `STOCK_ISSUE`. A
+planned product of a run is changed or ended by `WorkEffortServices.update#WorkEffortProduct`, which asks what `add#WorkEffortProduct` does.
 
 `create#ShipmentItem` and `update#ShipmentItem` no longer take `returnId` and `returnItemSeqId`: a return's items go on a shipment by
 `add#ReturnToShipment`, which needs the return's edit permission or `STOCK_RECEIVE`, and the shipment's step. `receive#ReturnItem`

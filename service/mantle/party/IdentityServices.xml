@@ -67,6 +67,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="canManage" type="Boolean"/>
             <parameter name="canChangeAccount" type="Boolean"/>
             <parameter name="accountChangeReason"/>
+            <parameter name="recoveryList" type="List"/>
+            <parameter name="canRecoverFactor" type="Boolean"/>
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/Identity.js').execute('getAccount', context))</script></actions>
     </service>
@@ -176,14 +178,12 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="reset" noun="Authentication" allow-remote="false">
         <description>A sign-in reset of an identity in scope. resetKind password (the default) sends the change-only reset password
             org.moqui.impl.UserServices.reset#Password mails (no password is set; the current one stays valid), for any identity
-            in scope; factor ends factorId (invalidate#UserAuthcFactorEntry), checked against the administration path; lock
-            releases a failed-login lock and the account's artifact velocity locks (never a permanent disable). A factor or lock
-            reset is account-wide: an identity shared with an organization the caller does not administer needs
-            ADMIN_IDENTITY_GLOBAL. Needs ADMIN_IDENTITY_MANAGE.</description>
+            in scope; lock releases a failed-login lock and the account's artifact velocity locks (never a permanent disable),
+            account-wide: an identity shared with an organization the caller does not administer needs ADMIN_IDENTITY_GLOBAL. A
+            second factor is not reset (reasonCode FACTOR_RECOVERY): request#FactorRecovery. Needs ADMIN_IDENTITY_MANAGE.</description>
         <in-parameters>
             <parameter name="userId" required="true"/>
             <parameter name="resetKind" default-value="password"/>
-            <parameter name="factorId"/>
             <parameter name="reason"/>
         </in-parameters>
         <out-parameters>
@@ -195,6 +195,89 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="message"/>
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/Identity.js').execute('resetAuthentication', context))</script></actions>
+    </service>
+    <!-- hemp: mr-mantle:process/GiveAccess -->
+    <service verb="request" noun="FactorRecovery" allow-remote="false">
+        <description>Start the recovery of a lost second factor of an identity in scope, whose user the caller verified in person, by a
+            video call or by a call to the number on their employee record (verifyMethodEnumId, verifyNote; both are kept). Its
+            factors work until the recovery is used. approvalRequired: a second administrator approves before the code
+            (org.moqui.impl.FactorRecoveryServices.request#StaffRecovery has the rules). Needs ADMIN_IDENTITY_MANAGE, a recent
+            sign-in, and for a shared identity ADMIN_IDENTITY_GLOBAL.</description>
+        <in-parameters>
+            <parameter name="userId" required="true"/>
+            <parameter name="verifyMethodEnumId"/>
+            <parameter name="verifyNote"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="applied" type="Boolean"/>
+            <parameter name="reasonCode"/>
+            <parameter name="reason"/>
+            <parameter name="factorRecoveryId"/>
+            <parameter name="approvalRequired" type="Boolean"/>
+            <parameter name="operatorApproves" type="Boolean"/>
+            <parameter name="personTold" type="Boolean"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/Identity.js').execute('recoverFactor', Object.assign({}, context, {step: 'request'})))</script></actions>
+    </service>
+    <!-- hemp: mr-mantle:process/GiveAccess -->
+    <service verb="approve" noun="FactorRecovery" allow-remote="false">
+        <description>The approval of a second administrator, neither who asked nor the account's own user.</description>
+        <in-parameters>
+            <parameter name="userId" required="true"/>
+            <parameter name="factorRecoveryId" required="true"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="applied" type="Boolean"/>
+            <parameter name="reasonCode"/>
+            <parameter name="reason"/>
+            <parameter name="factorRecoveryId"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/Identity.js').execute('recoverFactor', Object.assign({}, context, {step: 'approve'})))</script></actions>
+    </service>
+    <!-- hemp: mr-mantle:process/GiveAccess -->
+    <service verb="reveal" noun="FactorRecoveryCode" allow-remote="false">
+        <description>The recovery's code, made and answered this once, to who asked for the recovery.</description>
+        <in-parameters>
+            <parameter name="userId" required="true"/>
+            <parameter name="factorRecoveryId" required="true"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="applied" type="Boolean"/>
+            <parameter name="reasonCode"/>
+            <parameter name="reason"/>
+            <parameter name="factorRecoveryId"/>
+            <parameter name="recoveryCode"/>
+            <parameter name="codeExpireDate" type="Timestamp"/>
+            <parameter name="username"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/Identity.js').execute('recoverFactor', Object.assign({}, context, {step: 'reveal'})))</script></actions>
+    </service>
+    <!-- hemp: mr-mantle:process/GiveAccess -->
+    <service verb="cancel" noun="FactorRecovery" allow-remote="false">
+        <description>Cancel an open recovery, an administrator's or a customer's own.</description>
+        <in-parameters>
+            <parameter name="userId" required="true"/>
+            <parameter name="factorRecoveryId" required="true"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="applied" type="Boolean"/>
+            <parameter name="reasonCode"/>
+            <parameter name="reason"/>
+            <parameter name="factorRecoveryId"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/Identity.js').execute('recoverFactor', Object.assign({}, context, {step: 'cancel'})))</script></actions>
+    </service>
+    <!-- hemp: mr-mantle:process/GiveAccess -->
+    <service verb="filter" noun="AdministratorsInReach" allow-remote="false">
+        <description>Of these administrators, those whose own pages reach the account for an account-wide change, by the organizations
+            they administer (user-facade/factor-recovery@approver-scope-service of MoquiConf.xml): who could approve a recovery of
+            a second factor, for the page that says so and for moqui operator, which acts only where nobody could.</description>
+        <in-parameters>
+            <parameter name="userId" required="true"/>
+            <parameter name="administratorIds" type="List" required="true"/>
+        </in-parameters>
+        <out-parameters><parameter name="administratorIds" type="List"/></out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/Identity.js').execute('administratorsInReach', {userId, administratorIds}))</script></actions>
     </service>
     <!-- Staff invitations (impl-admin P5; design-admin §4.1 Invitations, §4 Invitations and AcceptInvitation, §16): the bodies are
         Invitations.js. invite#User, find#Invitations, resend#Invitation, revoke#Invitation and reveal#InvitationLink are the
