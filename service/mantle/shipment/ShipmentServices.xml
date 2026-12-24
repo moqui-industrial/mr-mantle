@@ -298,10 +298,8 @@ along with this software (see the LICENSE.md file). If not, see
                             <field-map field-name="orderItemSeqId" from="sis.orderItemSeqId"/>
                         </entity-find-one>
 
-                        <service-call name="mantle.order.OrderServices.get#OrderItemStockFactor" out-map="stockUnit"
-                                out-map-add-to-existing="false" in-map="{orderItem:orderItem}"/>
-                        <set field="itemQuantityRemaining" from="toDecimal(orderItem.quantity ?? 0)
-                                .multiply(stockUnit.stockFactor).subtract(itemShipmentQuantity)"/>
+                        <set field="itemQuantityRemaining" from="ec.resource.script('component://mr-mantle/service/mantle/order/LineUnits.js')
+                                .of(orderItem).stockQuantity.subtract(itemShipmentQuantity)"/>
 
                         <set field="currentChange" from="increaseRemaining.compare(itemQuantityRemaining) &gt; 0 ?
                                 itemQuantityRemaining : increaseRemaining"/>
@@ -682,13 +680,9 @@ along with this software (see the LICENSE.md file). If not, see
                 <if condition="!(['PtAsset', 'PtDigitalAsset', 'PtAssetUse', 'PtPickAssembly'].includes(product.productTypeEnumId))"><continue/></if>
 
                 <!-- determine quantityNotShipped -->
-                <!-- in the product's stock unit: the item's unit converted (1 with none or the same; impl-warehouse F186) -->
-                <service-call name="mantle.order.OrderServices.get#OrderItemStockFactor" out-map="stockUnit"
-                        out-map-add-to-existing="false" in-map="{orderItem:orderItem}"/>
-                <set field="quantityNotShipped" from="toDecimal(orderItem.quantity ?? 1).multiply(
-                        (orderItem.selectedAmount == null || toDecimal(orderItem.selectedAmount).isZero())
-                            ? 1 : orderItem.selectedAmount)
-                        .multiply(stockUnit.stockFactor)"/>
+                <!-- in the product's stock unit, all of a line in another unit (LineUnits.js; impl-warehouse F186) -->
+                <set field="quantityNotShipped" from="ec.resource.script('component://mr-mantle/service/mantle/order/LineUnits.js')
+                        .of(orderItem).stockQuantity"/>
                 <!-- on every shipment, whoever sent it: another organization may have shipped part of the line -->
                 <entity-find entity-name="mantle.shipment.ShipmentAndItemSource" list="existingSisList" disable-authz="true">
                     <econdition field-name="orderId"/><econdition field-name="orderItemSeqId" from="orderItem.orderItemSeqId"/>
@@ -856,13 +850,9 @@ along with this software (see the LICENSE.md file). If not, see
                 <if condition="!(['PtAsset', 'PtDigitalAsset', 'PtAssetUse', 'PtPickAssembly'].includes(product.productTypeEnumId))"><continue/></if>
 
                 <!-- determine quantityNotShipped -->
-                <!-- in the product's stock unit: the item's unit converted (1 with none or the same; impl-warehouse F186) -->
-                <service-call name="mantle.order.OrderServices.get#OrderItemStockFactor" out-map="stockUnit"
-                        out-map-add-to-existing="false" in-map="{orderItem:orderItem}"/>
-                <set field="quantityNotShipped" from="toDecimal(orderItem.quantity ?? 1).multiply(
-                        (orderItem.selectedAmount == null || toDecimal(orderItem.selectedAmount).isZero())
-                            ? 1 : orderItem.selectedAmount)
-                        .multiply(stockUnit.stockFactor)"/>
+                <!-- in the product's stock unit, all of a line in another unit (LineUnits.js; impl-warehouse F186) -->
+                <set field="quantityNotShipped" from="ec.resource.script('component://mr-mantle/service/mantle/order/LineUnits.js')
+                        .of(orderItem).stockQuantity"/>
                 <!-- on every shipment, whoever sent it: another organization may have shipped part of the line -->
                 <entity-find entity-name="mantle.shipment.ShipmentAndItemSource" list="existingSisList" disable-authz="true">
                     <econdition field-name="orderId"/><econdition field-name="orderItemSeqId" from="orderItem.orderItemSeqId"/>

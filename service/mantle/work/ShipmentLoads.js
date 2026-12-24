@@ -135,11 +135,11 @@ function evaluate(part, facilityId, options, lock = false) {
             )
                 return exclude("ON_PICKLIST", "Order " + partKey(part) + " is already on picklist or shipment " + shipment.shipmentId)
         }
-        const factor = number(call("mantle.order.OrderServices.get#OrderItemStockFactor", {orderItem: item}).stockFactor) || 1
+        const needs = number(ec.resource.script("component://mr-mantle/service/mantle/order/LineUnits.js").of(item).needs)
         const issued = rows("mantle.product.issuance.AssetIssuance", {orderId: item.orderId, orderItemSeqId: item.orderItemSeqId})
             .reduce((sum, row) => sum + number(row.quantity), 0)
         issuedTotal += issued
-        needed += Math.max(0, number(item.quantity) * factor - issued)
+        needed += Math.max(0, needs - issued)
         for (const reservation of rows("mantle.product.issuance.AssetReservation", {
             orderId: item.orderId,
             orderItemSeqId: item.orderItemSeqId

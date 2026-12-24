@@ -2395,11 +2395,9 @@ General Order Placement and eCommerce Usage
                     <iterate list="currentAssetReceiptList" entry="currentAssetReceipt">
                         <set field="currentQuantityTotal" from="currentQuantityTotal.add(currentAssetReceipt.quantityAccepted ?? 0)"/>
                     </iterate>
-                    <!-- issuances and receipts are in the product's stock unit: the line's quantity in it (F186) -->
-                    <service-call name="mantle.order.OrderServices.get#OrderItemStockFactor" out-map="stockUnit"
-                            out-map-add-to-existing="false" in-map="{orderItem:orderItem}"/>
-                    <if condition="currentQuantityTotal.compare(toDecimal(orderItem.quantity ?? 0)
-                            .multiply(stockUnit.stockFactor)) &lt; 0">
+                    <!-- issuances and receipts are in the product's stock unit: the line's quantity in it (F186; LineUnits.js) -->
+                    <set field="units" from="ec.resource.script('component://mr-mantle/service/mantle/order/LineUnits.js').of(orderItem)"/>
+                    <if condition="!units.covers(currentQuantityTotal, units.needs)">
                         <set field="isFulfilled" from="false"/>
                     </if>
                 </if>
@@ -2763,10 +2761,9 @@ General Order Placement and eCommerce Usage
             <iterate list="itemAssetIssuanceList" entry="itemAssetIssuance">
                 <set field="itemQuantityIssued" from="itemQuantityIssued.add(itemAssetIssuance.quantity ?? 0)"/></iterate>
             <set field="hasIssuedQuantity" from="itemQuantityIssued.compare(0) &gt; 0"/>
-            <!-- issuances and shipment sources are in the product's stock unit, the item's quantity in its own (F186) -->
-            <service-call name="mantle.order.OrderServices.get#OrderItemStockFactor" out-map="stockUnit"
-                    out-map-add-to-existing="false" in-map="{orderItem:orderItem}"/>
-            <set field="itemQuantityIssued" from="itemQuantityIssued.divide(stockUnit.stockFactor, 6, 'HALF_UP')"/>
+            <!-- issuances and shipment sources are in the product's stock unit, the item's quantity in its own (F186; LineUnits.js) -->
+            <set field="units" from="ec.resource.script('component://mr-mantle/service/mantle/order/LineUnits.js').of(orderItem)"/>
+            <set field="itemQuantityIssued" from="units.line(itemQuantityIssued)"/>
 
             <!-- determine quantity to cancel -->
             <set field="itemQuantity" from="toDecimal(orderItem.quantity ?? 1)"/>
@@ -2830,7 +2827,7 @@ General Order Placement and eCommerce Usage
             </else></if>
 
             <set field="shipmentItemQuantityReducedMap" from="{}"/>
-            <set field="shipQuantityRemaining" from="toDecimal(quantityCancelled).multiply(stockUnit.stockFactor)"/>
+            <set field="shipQuantityRemaining" from="units.stock(quantityCancelled)"/>
             <iterate list="itemShipmentItemSourceList" entry="itemShipmentItemSource">
                 <set field="shipQuantityToReduce" from="shipQuantityRemaining.compare(itemShipmentItemSource.quantityNotHandled ?? 0) &gt; 0 ?
                         toDecimal(itemShipmentItemSource.quantityNotHandled ?? 0) : shipQuantityRemaining"/>

@@ -309,6 +309,28 @@ feature("what a person takes off an invoice, or puts on it, is not billed or tak
         changed == [[4.5, 5], [5.75, 5], [3, 5, 5], [7, 5, 5]]
     }
 })
+feature("a line of a part of a box ships whole pieces, fewer once a piece is cancelled, and is then complete", {
+    when() {
+        const key = soldIn("SHS_bx3", 1.666667, 6, 5)
+        const {shipmentId, shipmentPackageSeqId} = call(service + "create#OrderPartShipment", {...key, createPackage: true})
+        const pieces = () => String(toDecimal(lines(shipmentId)[0].quantity).toNumber())
+        const all = pieces()
+        logout()
+        ec.artifactExecution.disableAuthz()
+        call(order + "cancel#OrderItem", {orderId: key.orderId, orderItemSeqId: "01", cancelQuantity: 0.333333})
+        login("john.doe")
+        ec.artifactExecution.disableAuthz()
+        const left = pieces()
+        call(service + "pack#ShipmentItemSource", {shipmentItemSourceId: lines(shipmentId)[0].shipmentItemSourceId, shipmentPackageSeqId, quantity: 4})
+        call(service + "pack#Shipment", {shipmentId})
+        call(service + "ship#Shipment", {shipmentId})
+        return {all, left, statusId: rows("mantle.order.OrderPart", {orderId: key.orderId})[0].statusId}
+    },
+    then({all, left, statusId}) {
+        all == "5" && left == "4"
+        statusId == "OrderCompleted"
+    }
+})
 feature("a line of boxes with an amount for each keeps the quantity that is packed of it, and no more", {
     when() {
         // two lots of two and a half boxes of four
