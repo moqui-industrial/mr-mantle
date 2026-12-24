@@ -1055,8 +1055,7 @@ function acceptInvitation(p) {
     let factorId = null
     if (needsFactor)
         factorId = callService("org.moqui.impl.UserServices.create#UserAuthcFactorTotp", {
-            userId: account.userId,
-            needsValidation: "Y"
+            userId: account.userId
         }).factorId
     ec.context.putAll({statusId_changeReason: created ? "Accepted with a new account" : "Accepted by " + account.username})
     // The invitation is the inviting organization's, which the entity filters of who accepts it do not reach: the token and
