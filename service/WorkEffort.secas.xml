@@ -46,6 +46,22 @@ along with this software (see the LICENSE.md file). If not, see
                 in-map="{workEffortId:workEffortId, partyId:partyId}"/></actions>
     </seca>
 
+    <!-- The changes of work items, told once a transaction when it is committed (WorkNotices.js): each write of the log's rows
+         comes here by its first row. -->
+    <seca id="WorkItemChangedNotify" service="create#moqui.entity.EntityAuditLog" when="post-service">
+        <condition><expression>auditHistorySeqId != null &amp;&amp; auditHistorySeqId == changeId &amp;&amp;
+            ['mantle.work.effort.WorkEffort', 'mantle.work.effort.WorkEffortAssoc', 'mantle.work.effort.WorkEffortParty',
+                'mantle.work.effort.WorkEffortCategoryAppl'].includes(changedEntityName)</expression></condition>
+        <actions><script><![CDATA[
+            try {
+                ec.resource.script('component://mr-mantle/service/mantle/work/WorkNotices.js').changed({auditHistorySeqId,
+                    changedEntityName, pkPrimaryValue, changeOperation, changedDate, changedInTransactionId})
+            } catch (error) {
+                ec.logger.error(`The change ${changeId} of ${changedEntityName} ${pkPrimaryValue} is told to no one: ${error}`)
+            }
+        ]]></script></actions>
+    </seca>
+
     <!-- Validate every task completion, including Git's. This read-only constraint on the
          pending write must run even if the actor cannot open the shipment module. -->
     <seca id="WorkEffortShipLoadStatusCheck" service="update#mantle.work.effort.WorkEffort" when="pre-validate">

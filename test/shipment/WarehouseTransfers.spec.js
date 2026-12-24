@@ -232,6 +232,11 @@ feature("the origin picks and issues from two assets of different cost, and ship
         // no asset named: the stock the line's pick took
         const fromPick = run("wtr_issuer", T + "issue#TransferStock", {operationKey: key(), shipmentId: state.transfer,
             shipmentItemSourceId: state.lineA, quantity: 3})
+        // one of the three put back and sent again: three are sent all the same
+        run("john.doe", "mantle.product.AssetServices.cancel#AssetIssuance", {reserveAsset: false, quantityToCancel: 1,
+            assetIssuanceId: rows("mantle.product.issuance.AssetIssuance", {shipmentId: state.transfer})[0].assetIssuanceId})
+        const again = run("wtr_issuer", T + "issue#TransferStock", {operationKey: key(), shipmentId: state.transfer,
+            shipmentItemSourceId: state.lineA, assetId: state.cheap, quantity: 1})
         const tooMuch = run("wtr_issuer", T + "issue#TransferStock", {operationKey: key(), shipmentId: state.transfer,
             shipmentItemSourceId: state.lineA, assetId: state.dear, quantity: 4})
         const wrongProduct = run("wtr_issuer", T + "issue#TransferStock", {operationKey: key(), shipmentId: state.transfer,
@@ -242,14 +247,15 @@ feature("the origin picks and issues from two assets of different cost, and ship
         const shipped = run("wtr_issuer", T + "ship#Transfer", {operationKey: key(), shipmentId: state.transfer, shipShort: true})
         const late = run("wtr_issuer", T + "issue#TransferStock", {operationKey: key(), shipmentId: state.transfer,
             shipmentItemSourceId: state.lineA, assetId: state.dear, quantity: 1})
-        return {picked, fromPick, tooMuch, wrongProduct, second, outstanding, shipped, late,
+        return {picked, fromPick, again, tooMuch, wrongProduct, second, outstanding, shipped, late,
             shipment: one("mantle.shipment.Shipment", {shipmentId: state.transfer}),
             lineB: one("mantle.shipment.ShipmentItemSource", {shipmentItemSourceId: state.lineB}),
             cheap: asset(state.cheap), dear: asset(state.dear)}
     },
-    then({picked, fromPick, tooMuch, wrongProduct, second, outstanding, shipped, late, shipment, lineB, cheap, dear}) {
+    then({picked, fromPick, again, tooMuch, wrongProduct, second, outstanding, shipped, late, shipment, lineB, cheap, dear}) {
         picked.error === "" && picked.result.resultCode === "PICKED"
         fromPick.error === "" && fromPick.result.assetId === state.cheap
+        again.error === "" && again.result.remainingQuantity === "3"
         tooMuch.error.includes("QUANTITY_EXCEEDS_REMAINING")
         wrongProduct.error.includes("PRODUCT_MISMATCH")
         second.error === "" && second.result.remainingQuantity === "0"

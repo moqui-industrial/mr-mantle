@@ -232,6 +232,8 @@ spec({
         receipt("WRP_R1", "WRP_A1", "WRP_P", 10, june(1), "WRP_SHIP_IN")
         receipt("WRP_R2", "WRP_A1", "WRP_P", 5, june(12), "WRP_SHIP_IN", 1)
         issuance("WRP_I1", "WRP_A1", "WRP_P", 3, june(15), "WRP_SHIP_OUT")
+        // two more were put back before it left
+        call("update#mantle.product.issuance.AssetIssuance", {assetIssuanceId: "WRP_I1", quantityCancelled: 2})
         detail("WRP_ADJ", "WRP_A1", "WRP_P", -1, june(18), {physicalInventoryId: "WRP_PI", varianceReasonEnumId: "InVrDamaged"})
         asset("WRP_A2", "WRP_P", wh, "A1", {lotId})
         split("WRP_REVAL", "WRP_A1", "WRP_A2", 6, june(20))

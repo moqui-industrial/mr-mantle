@@ -629,11 +629,11 @@ function orderActions(o, siteId) {
         cancellationRequested: openCancel
     }
 }
-// The order's confirmation as placed (Customer Service's stored PDF, OctOrderConfirmation, the one the confirmation mail attached),
+// The order's newest confirmation (Customer Service's stored PDF, OctOrderConfirmation, the one the last confirmation mail attached),
 // or null: never made here.
 const orderDocument = orderId =>
     rows(CONTENT, {orderId, orderContentTypeEnumId: "OctOrderConfirmation"}).sort(
-        (a, b) => Number(ms(a.contentDate)) - Number(ms(b.contentDate))
+        (a, b) => Number(ms(b.contentDate)) - Number(ms(a.contentDate))
     )[0] || null
 const contentFileName = location => String(location || "").substring(String(location || "").lastIndexOf("/") + 1)
 // The quote the order was accepted from (a placed quote: its accepted issue and response), or null.

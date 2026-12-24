@@ -112,6 +112,9 @@ payment is locked and checked again, and `begin#PaymentGatewayOperation` answers
 authorization before any vault customer is made; `savePaymentMethod` is the payer's consent to keep the card, ignored for
 anyone else, and a declined card is not kept. A browser's "paid" is not proof of payment.
 
+The lookup of a transaction PayTrace still holds decides nothing: the payment stays as it is, with the transaction's id. One
+voided before the payment was authorized makes it Declined.
+
 PayTrace has no card transaction webhooks (its `silent_post` is for Trace AR invoices); the poll job
 (`poll#PaymentGatewayDetails`) is the path for status changes after the call.
 

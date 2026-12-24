@@ -16,6 +16,9 @@ along with this software (see the LICENSE.md file). If not, see
 
     <!-- hemp: mr-mantle:process/PostFromWork -->
     <service verb="post" noun="Payment">
+        <description>Post a payment's cash in each of its organizations' books that has none yet. A person's own call needs
+            PAYMENT_EDIT, ACCOUNTING_GL_POST or ACCOUNTING_ADMIN in an organization of the payment (PaymentRuns.js
+            personPost).</description>
         <in-parameters>
             <parameter name="paymentId" required="true"/>
             <parameter name="captureResponseId"/>
@@ -24,6 +27,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment" for-update="true"/>
             <if condition="payment == null"><return error="true" message="Payment is unavailable"/></if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentRuns.js').personPost(payment)</script>
             <set field="posting" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/PaymentPosting.js')"/>
             <set field="capture" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/GroupPosting.js')
                 .resolve(payment, captureResponseId)"/>

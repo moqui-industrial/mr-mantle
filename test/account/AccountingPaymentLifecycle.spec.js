@@ -401,6 +401,52 @@ feature("manual delivery refuses gateway instruments and legacy for-invoice auto
         view.capabilities.canDeliver == false
     }
 })
+// An ordinary promised payment made for a bill goes out in three steps: off its bill, delivered, applied to it. The bill's approval
+// comes first where it is still to be given.
+feature("a promised payment made for a bill is taken off it by its editor, delivered and applied to the bill", {
+    when() {
+        const h = helper()
+        const promised = invoiceId =>
+            h.native("create#Payment", {
+                fromPartyId: f.org,
+                toPartyId: f.customer,
+                forInvoiceId: invoiceId,
+                statusId: "PmntPromised",
+                paymentTypeEnumId: "PtInvoicePayment",
+                paymentInstrumentEnumId: "PiOther",
+                paymentMethodId: f.methodId,
+                toPaymentMethodId: f.customerMethodId,
+                amount: "40",
+                amountUomId: "USD",
+                effectiveDate: f.timestamp
+            }).paymentId
+        const billId = h.settlement.invoice(f, "40", "payable"),
+            waitingId = h.settlement.invoice(f, "40", "payable")
+        ec.resource
+            .script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js")
+            .set({invoiceId: waitingId, organizationPartyId: f.org, direction: "payable", statusId: "InvoiceReceived"})
+        const paymentId = promised(billId),
+            waitingPaymentId = promised(waitingId)
+        login(f.users.treasury)
+        const waits = h.rejected("update#Payment", {paymentId: waitingPaymentId, forInvoiceId: ""})
+        const before = h.detail(f, paymentId).capabilities.canDeliver
+        h.native("update#Payment", {paymentId, forInvoiceId: ""})
+        const after = h.detail(f, paymentId).capabilities.canDeliver
+        h.confirm(h.preview(f, paymentId, "deliver"))
+        const applied = h.native("apply#InvoicePayment", {paymentId, invoiceId: billId})
+        login("john.doe")
+        const row = id => h.lib.one("mantle.account.payment.Payment", {paymentId: id})
+        return {waits, before, after, applied, payment: row(paymentId), waiting: row(waitingPaymentId), waitingId,
+            bill: h.lib.one("mantle.account.invoice.Invoice", {invoiceId: billId})}
+    },
+    then({waits, before, after, applied, payment, waiting, waitingId, bill}) {
+        waits.includes("APPROVAL_REQUIRED") && waiting.forInvoiceId == waitingId
+        before == false && after == true
+        payment.statusId == "PmntDelivered" && payment.forInvoiceId == null
+        toDecimal(applied.amountApplied).eq(40)
+        toDecimal(bill.unpaidTotal).isZero()
+    }
+})
 feature("payment method choices search ignoring case before paging, keep selected rows and stay masked", {
     when() {
         const h = helper()

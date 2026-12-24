@@ -126,6 +126,25 @@ function requireEdit(pr) {
             "Purchase request " + pr.requestId + " is its requester's, or PURCHASE_ORDER_EDIT is required"
         )
 }
+// Whether these rules are a request's: a purchase request of an organization. The general request pages (mr-marble) send its
+// lines here (store#, delete#PurchaseRequestItem) and ask requirePeople of its parties; another request's are their own.
+function governs(requestId) {
+    const request = blank(requestId) ? null : one(REQUEST, {requestId})
+    return request?.requestTypeEnumId === purchaseType && !!request.organizationPartyId
+}
+// A change of a purchase request's people by those pages, before it is made. A party of the request may edit its lines, so its
+// people change as its lines do: by its requester or a buyer, and no more once it is approved, but for its assignee, who works
+// on it until it is closed. newPartyId: the one party the role is given (replace#RequestParty), no change when it holds it.
+function requirePeople({requestId, roleTypeId, newPartyId}) {
+    if (!governs(requestId)) return
+    const holds = row => row.roleTypeId === roleTypeId && row.partyId === newPartyId && lib.active(row)
+    if (newPartyId && rows(REQUEST_PARTY, {requestId}).some(holds)) return
+    const pr = purchaseRequest(requestId)
+    requireEdit(pr)
+    const status = pr.request.statusId
+    if (editableStatuses.includes(status) || (roleTypeId === "Assignee" && !closedStatuses.includes(status))) return
+    denied("REQUEST_CLOSED", "Purchase request " + pr.requestId + " is " + requestText(status) + "; its parties are fixed")
+}
 function requireRead(pr) {
     if (!pr.own && !readPermissions.some(permission => access.has(permission)))
         denied("PERMISSION_DENIED", "Purchase request " + pr.requestId + " is its people's, or " + readPermissions.join(" or "))
@@ -217,12 +236,12 @@ function create(p) {
     return {requestId: created.requestId}
 }
 
-// Whether a value given for a line's field is the one it has: an amount by its value, a date by its time, else as text.
-function sameValue(field, given, current) {
-    if (blank(given) || blank(current)) return blank(given) && blank(current)
-    if (field === "quantity" || field === "maximumAmount") return dec(given).compare(dec(current)) === 0
-    if (field === "requiredByDate") return ms(given) === ms(current)
-    return String(given) === String(current)
+// Whether a line's field given is the stored one: a form sends every field back, a time to the minute it showed.
+function unchanged(field, value, stored) {
+    if (value == null || stored == null) return (value ?? null) === (stored ?? null)
+    if (["quantity", "maximumAmount"].includes(field)) return dec(value).compare(dec(stored)) === 0
+    if (field === "requiredByDate") return dateText(value) === dateText(stored)
+    return String(value).replace(/\r\n/g, "\n") === String(stored).replace(/\r\n/g, "\n")
 }
 
 // store#PurchaseRequestItem: a line of a draft or submitted request (new, or changed), or on an approved request the
@@ -244,12 +263,6 @@ function storeItem(p) {
         // an approved line keeps its demand: a buyer chooses its supplier or cost centre for sourcing
         requirePermission("PURCHASE_ORDER_EDIT")
         if (!item) denied("REQUEST_CLOSED", "Purchase request " + pr.requestId + " is approved; add a line on a new request")
-        // an emptied field is a change of it too; an empty quantity is not one, as it is kept below
-        const fixed = ["productId", "description", "quantity", "quantityUomId", "requiredByDate", "maximumAmount"].filter(
-            field => given(field) && !(field === "quantity" && blank(p.quantity)) && !sameValue(field, p[field], item[field])
-        )
-        if (fixed.length)
-            denied("REQUEST_APPROVED", "An approved line keeps its " + fixed.join(", ") + "; cancel and request again")
     }
     const changes = {}
     const productId = given("productId") ? text(p.productId) : (item?.productId ?? null)
@@ -273,6 +286,9 @@ function storeItem(p) {
     if (given("costCenterId")) changes.costCenterId = orders().costCenterOf(pr.organizationPartyId, text(p.costCenterId))
     if (given("maximumAmount")) changes.maximumAmount = blank(p.maximumAmount) ? null : decimal(p.maximumAmount, "amount", true)
     if (given("description")) changes.description = text(p.description)
+    if (item) for (const field of Object.keys(changes)) if (unchanged(field, changes[field], item[field])) delete changes[field]
+    const fixed = sourcingOnly ? Object.keys(changes).filter(field => !["supplierPartyId", "costCenterId"].includes(field)) : []
+    if (fixed.length) denied("REQUEST_APPROVED", "An approved line keeps its " + fixed.join(", ") + "; cancel and request again")
     if (!item && !productId && !changes.description) denied("ITEM_INVALID", "Choose a product or describe the line")
     // a product line is one the organization may buy (Products' check#ProductUsable, usage Purchase)
     if (productId && (changes.productId || changes.quantity || !item)) {
@@ -757,9 +773,7 @@ function orderLinesOf(requestId, requestItemSeqId) {
         if (!part || !isPurchasePart(part)) continue
         const order = one(ORDER, {orderId: link.orderId})
         const item = one(ORDER_ITEM, {orderId: link.orderId, orderItemSeqId: link.orderItemSeqId})
-        const ordered = deadOrderStatuses.includes(order.statusId)
-            ? zero()
-            : dec(item?.quantity).subtract(dec(item?.quantityCancelled))
+        const ordered = deadOrderStatuses.includes(order.statusId) ? zero() : dec(item?.quantity)
         const received = rows("mantle.product.receipt.AssetReceipt", {
             orderId: link.orderId,
             orderItemSeqId: link.orderItemSeqId
@@ -1369,7 +1383,7 @@ function convertOrderCommitments(po, revision, overrideReason) {
     for (const link of links) {
         const item = one(ORDER_ITEM, {orderId: po.orderId, orderItemSeqId: link.orderItemSeqId})
         if (!item) continue
-        const amount = dec(item.quantity).subtract(dec(item.quantityCancelled)).multiply(dec(item.unitAmount))
+        const amount = dec(item.quantity).multiply(dec(item.unitAmount))
         if (amount.compare(0) <= 0) continue
         const glAccountId =
             item.overrideGlAccountId ||
@@ -1460,6 +1474,8 @@ const operations = {create, storeItem, removeItem, submit, decide, cancel, compl
     revisionOf,
     refusedAtRevision,
     purchaseRequest,
+    governs,
+    requirePeople,
     // Maintenance's get#PurchaseRequestWork reads a request under this rule (impl-maintenance P10 review)
     requireRead,
     convertOrderCommitments,

@@ -130,10 +130,12 @@ function hasAccountRole(partyId) {
         lib.find("mantle.party.PartyRole").condition("partyId", partyId).condition("roleTypeId", "in", accountRoles).count() > 0
     )
 }
-// The party as a party the caller may see: not disabled, not another user's personal contact, owned by an organization of the
+// The party as a party the caller may see (a Sales reader only): partyIn.
+const visibleParty = (userScope, partyId) => (userScope.capabilities.anyRead ? partyIn(userScope, partyId) : null)
+// The party in the scope's organizations: not disabled, not another user's personal contact, owned by an organization of the
 // scope or by none (_NA_).
-function visibleParty(userScope, partyId) {
-    if (!partyId || !userScope.capabilities.anyRead) return null
+function partyIn(userScope, partyId) {
+    if (!partyId) return null
     const party = lib.one("mantle.party.Party", {partyId})
     if (!party || party.disabled === "Y" || party.mergedToPartyId) return null
     if (party.privateOwnerUserId && party.privateOwnerUserId !== ec.user.userId) return null
@@ -142,9 +144,9 @@ function visibleParty(userScope, partyId) {
     return party
 }
 // The account, or null: {party, organizationPartyId (its owner, null when shared), shared}.
-function accountOf(userScope, partyId) {
-    const party = visibleParty(userScope, partyId)
-    if (!party || !hasAccountRole(partyId) || isInternal(partyId)) return null
+const accountOf = (userScope, partyId) => accountFrom(visibleParty(userScope, partyId))
+function accountFrom(party) {
+    if (!party || !hasAccountRole(party.partyId) || isInternal(party.partyId)) return null
     const ownerPartyId = party.ownerPartyId || sharedOwner
     return {party, organizationPartyId: ownerPartyId === sharedOwner ? null : ownerPartyId, shared: ownerPartyId === sharedOwner}
 }
@@ -401,10 +403,9 @@ function assignedOrderIds(userScope) {
 function orderApprover(userScope) {
     return !!userScope.capabilities.orderApprove || access.has("ORDER_APPROVE")
 }
-// The order as the caller may see it, or null: {order, part, parts, organizationPartyId, customerPartyId, canEdit, approverOnly}.
-function orderOf(userScope, orderId) {
-    if (!orderId || !userScope.capabilities.anyRead) return null
-    const order = lib.one("mantle.order.OrderHeader", {orderId})
+// A sales order (isSalesOrder) of an organization of the scope, every part sold by it: {order, part, parts}, or null.
+function orderIn(userScope, orderId) {
+    const order = orderId ? lib.one("mantle.order.OrderHeader", {orderId}) : null
     if (!order) return null
     const parts = Array.from(lib.find("mantle.order.OrderPart").condition("orderId", orderId).orderBy("orderPartSeqId").list())
     const part = parts[0]
@@ -414,6 +415,13 @@ function orderOf(userScope, orderId) {
         !parts.every(row => row.vendorPartyId === order.organizationPartyId)
     )
         return null
+    return {order, part, parts}
+}
+// The order as the caller may see it, or null: {order, part, parts, organizationPartyId, customerPartyId, canEdit, approverOnly}.
+function orderOf(userScope, orderId) {
+    const found = orderId && userScope.capabilities.anyRead ? orderIn(userScope, orderId) : null
+    if (!found) return null
+    const {order, part, parts} = found
     let approverOnly = false
     if (!userScope.capabilities.teamRead) {
         const partyIds = assignmentParties(userScope)
@@ -453,6 +461,70 @@ function requireOrder(userScope, orderId, edit = false) {
     if (edit) requireCapability(userScope, "orderEdit")
     if (edit && !found.canEdit) denied("PERMISSION_DENIED", "Order " + orderId + " is for you to decide, not to change")
     return found
+}
+
+// ===== the order desk =====
+// The order desk (Customer Service's) takes and changes sales orders without a Sales read: SALES_ORDER_EDIT with
+// ORDER_CHANGE_APPLY, for the sales orders of the caller's own organizations sold to an outside customer. It is not a Sales
+// read: scope() stays as it is (anyRead false, no organizations), so orderOf, the lists, counts, reports, links and choices of
+// Sales answer such a caller nothing. Only the verbs that take and change an order (SalesOrders.js, SalesOrderEdits.js,
+// create#SalesOrder) and the order record (OrderRecords.js) ask for it, by editableOrderOf and deskScope.
+const orderDeskPermission = "ORDER_CHANGE_APPLY"
+// The caller's scope as the order desk, over their own organizations, or null when they are not of it.
+function deskScope(userScope) {
+    if (!userScope.capabilities.orderEdit || !access.has(orderDeskPermission)) return null
+    const own = ownOrganizations()
+    return Object.assign({}, userScope, {
+        orderDesk: true,
+        allOrganizations: false,
+        activeOrganizationPartyId: own.activeOrganizationPartyId,
+        organizationPartyIds: own.organizationPartyIds
+    })
+}
+// The order as the order desk may change it, or null, in orderOf's shape.
+function deskOrderOf(userScope, orderId) {
+    const desk = deskScope(userScope)
+    const found = desk ? orderIn(desk, orderId) : null
+    if (!found || found.parts.some(part => !part.customerPartyId || isInternal(part.customerPartyId))) return null
+    return Object.assign(found, {
+        organizationPartyId: found.part.vendorPartyId,
+        customerPartyId: found.part.customerPartyId,
+        canEdit: true,
+        approverOnly: false,
+        orderDesk: true
+    })
+}
+// The order as the caller may see it in Sales or change it at the order desk, or null; the one they may change first.
+function editableOrderOf(userScope, orderId) {
+    const found = orderOf(userScope, orderId)
+    return found?.canEdit ? found : deskOrderOf(userScope, orderId) || found
+}
+// The order the caller may change, or a refusal as requireOrder's.
+function requireEditableOrder(userScope, orderId) {
+    const found = editableOrderOf(userScope, orderId)
+    if (!found) denied("RECORD_UNAVAILABLE", "Order " + (orderId || "") + " is not available")
+    requireCapability(userScope, "orderEdit")
+    if (!found.canEdit) denied("PERMISSION_DENIED", "Order " + orderId + " is for you to decide, not to change")
+    return found
+}
+// The customer an order desk takes an order for, in requireAccount's shape: an account of the desk's organizations or a shared one.
+function requireDeskAccount(desk, partyId) {
+    const account = accountFrom(partyIn(desk, partyId))
+    if (!account) denied("RECORD_UNAVAILABLE", "Customer " + (partyId || "") + " is not available")
+    return account
+}
+// Whether a person is a current contact of the customer, as the order desk may name one on an order.
+function deskContact(desk, contactPartyId, customerPartyId) {
+    return (
+        !!partyIn(desk, contactPartyId) &&
+        lib
+            .rows("mantle.party.PartyRelationship", {
+                fromPartyId: contactPartyId,
+                toPartyId: customerPartyId,
+                relationshipTypeEnumId: "PrtContact"
+            })
+            .some(row => lib.active(row))
+    )
 }
 
 // ===== P8: requests for quote (impl-sales P8; design-sales §1.1, §5 QuoteRequests) =====
@@ -873,6 +945,12 @@ function requireForecast(userScope, salesForecastId) {
     changeStatuses,
     orderOf,
     requireOrder,
+    // the order desk: only for the verbs that take and change an order and the order record
+    deskScope,
+    editableOrderOf,
+    requireEditableOrder,
+    requireDeskAccount,
+    deskContact,
     // P12: quote templates; the orders an approver decided
     templatePurpose,
     templateManager,

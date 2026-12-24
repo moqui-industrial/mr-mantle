@@ -4097,7 +4097,9 @@ const TOP_PERIODS = {
     year: 365 * 86400000,
     all: 0,
 }
-const REACTIONS = ['like', 'thanks', 'insightful', 'agree', 'laugh']
+const REACTIONS = ec.resource.script(
+    'component://mr-mantle/service/mantle/party/NoteReactions.js',
+).KEYS
 const tagKey = (name) =>
     String(name || '')
         .trim()
