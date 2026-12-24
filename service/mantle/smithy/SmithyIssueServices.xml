@@ -230,18 +230,4 @@
         <out-parameters><parameter name="issueNumber" type="Integer"/><parameter name="rootCommEventId"/><parameter name="state"/></out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script("component://mr-mantle/service/mantle/smithy/Smithy.js").fileMailReport({routeId, username, title, body, spam, spamReason, operationId}))</script></actions>
     </service>
-    <!-- anonymous-all: file#MailReport runs it in a scope of the sender's login (ForumCore.asUser), where there is no other
-         grant for the services it calls to inherit; it checks the account and the route itself -->
-    <!-- hemp: mr-mantle:process/PostByMail -->
-    <service verb="file" noun="OwnMailReport" authenticate="anonymous-all" allow-remote="false">
-        <description>Not an operation: file#MailReport's work, as the signed-in account: a confidential issue of the report address's repository. Refused as claim#HeldReport is, for an account that may not write in the site or a repository that takes no reports.</description>
-        <in-parameters>
-            <parameter name="routeId" required="true"/>
-            <parameter name="title"/><parameter name="body" allow-html="any"/>
-            <parameter name="spam" type="Boolean"/><parameter name="spamReason"/>
-            <parameter name="operationId" required="true"/>
-        </in-parameters>
-        <out-parameters><parameter name="issueNumber" type="Integer"/><parameter name="rootCommEventId"/><parameter name="state"/></out-parameters>
-        <actions><script>ec.context.putAll(ec.resource.script("component://mr-mantle/service/mantle/smithy/Smithy.js").fileOwnMailReport({routeId, title, body, spam, spamReason, operationId}))</script></actions>
-    </service>
 </services>

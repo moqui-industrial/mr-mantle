@@ -94,9 +94,7 @@
 
     <!-- Not operations -->
     <!-- hemp: mr-mantle:interface/GithubImport mr-mantle:process/ImportRepository -->
-    <!-- anonymous-all: the job runs it in a scope of the starter's login (ForumCore.asUser), where there is no other grant
-         for the services it calls to inherit; it checks the account itself -->
-    <service verb="run" noun="Import" authenticate="anonymous-all" allow-remote="false" transaction="ignore">
+    <service verb="run" noun="Import" authenticate="false" allow-remote="false" transaction="ignore">
         <description>A step of an import, as the account that started it (another account's call does nothing): at most
             budget API requests (10) from where its cursor is, each source item written in a transaction of its own, and
             the cursor saved. Nothing while GitHub's rate limit holds the run (waitingUntil) or while another step runs.

@@ -114,8 +114,6 @@ function ruleBeneath() {
 // request or a job, whose own sign-in is not touched. refused() is what it answers when there is no such user or they cannot
 // sign in now (disabled, terminated, a password change owed); an error of body is thrown as it is. Authorization is on there
 // and nothing is inherited from the caller: body turns it off (until the scope ends) where the caller's checks cover it.
-// That covers body and the services it calls itself, not the ones those call in turn, which are checked again: a service with
-// such calls has a grant of its own for them to inherit (authenticate anonymous-all, with its own checks), or opts out on each.
 // body is under no service there: a service it calls may begin a system scope (runAsSystem), body itself may not, and the
 // first Mantle service body calls has no Mantle service beneath, so it counts as a person's call (personCall).
 function inLogin(userId, body, refused) {
