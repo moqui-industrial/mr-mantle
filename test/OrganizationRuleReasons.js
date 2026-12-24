@@ -35,7 +35,8 @@
             "mantle.shipment.carrier.ShippingGatewayBoxType", "mantle.shipment.carrier.ShippingGatewayCarrier",
             "mantle.shipment.carrier.ShippingGatewayMethod", "mantle.shipment.carrier.ShippingGatewayOption",
             "mantle.work.calendar.CalendarProjection", "mantle.work.calendar.EventManager",
-            "mantle.work.effort.WorkFlow", "mantle.work.effort.WorkFlowMoveRole",
+            "mantle.work.effort.WorkFlow", "mantle.work.effort.WorkFlowMoveRole", "mantle.work.effort.WorkFieldRule",
+            "mantle.work.effort.WorkFieldRuleRole",
             "mantle.work.maintenance.MaintenanceLookupApplicability", "mantle.work.measurement.MeasurementType"
         ],
         "no page or service of a person finds it": [

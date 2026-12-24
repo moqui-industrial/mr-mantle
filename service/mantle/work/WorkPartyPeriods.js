@@ -4,6 +4,7 @@ const {find, denied, ms, active} = ec.resource.script("component://mr-mantle/ser
 const periods = ec.resource.script("component://mr-mantle/service/mantle/work/WorkPeriods.js")
 const PARTY = "mantle.work.effort.WorkEffortParty"
 const rowsOf = () => ec.resource.script("component://mr-mantle/service/mantle/work/WorkRows.js")
+const fieldRules = () => ec.resource.script("component://mr-mantle/service/mantle/work/WorkFieldRules.js")
 const TRANSFER = "WorkEffortPartyTransfer"
 
 function guard(key, period, original) {
@@ -44,6 +45,13 @@ function selected(p) {
 }
 // Whether the change opens an ended assignment or lengthens it, which gives its party the work as a new assignment does.
 const lengthens = (row, p) => Object.keys(p).includes("thruDate") && (ms(p.thruDate) ?? Infinity) > (ms(row.thruDate) ?? Infinity)
+// Why the change (update#WorkEffortParty) is not made of an assignment, by the field rules of the item: it takes on or off an assignee.
+function assigneeRefusal(row, p) {
+    const {AWAY, assigneeRefusal: refusal} = fieldRules()
+    const thruDate = Object.keys(p).includes("thruDate") ? p.thruDate : row.thruDate
+    const isOff = AWAY.includes(p.statusId || row.statusId) || (thruDate && ms(thruDate) <= ms(ec.user.nowTimestamp))
+    return refusal(row.workEffortId, row.roleTypeId, ids => (isOff ? ids.filter(id => id !== row.partyId) : ids.concat(row.partyId)))
+}
 // remove#WorkEffortParty: a scheduled assignment is cancelled at its start only when its ID is given.
 function end(p) {
     periods.lockWork(p.workEffortId)
@@ -51,6 +59,11 @@ function end(p) {
     const open = row => (p.workEffortPartyId ? (ms(row.thruDate) ?? Infinity) > Math.max(ms(now), ms(row.fromDate)) : active(row))
     const rows = matching(p).filter(open)
     if (p.workEffortPartyId && !rows.length) throw new Error("Choose a current assignment on this work effort")
+    const leaving = rows.filter(row => row.roleTypeId === "Assignee").map(row => row.partyId)
+    const refusal = leaving.length
+        ? fieldRules().assigneeRefusal(p.workEffortId, "Assignee", ids => ids.filter(id => !leaving.includes(id)))
+        : null
+    if (refusal) return void ec.message.addError(refusal)
     for (const row of rows) {
         row.set("thruDate", ms(row.fromDate) > ms(now) ? row.fromDate : now)
         rowsOf().save(row)
@@ -64,4 +77,4 @@ function list(p) {
     return matching(p).map(row => row.getMap())
 }
 
-;({guard, transfer, selected, lengthens, end, list})
+;({guard, transfer, selected, lengthens, assigneeRefusal, end, list})

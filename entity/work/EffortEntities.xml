@@ -1168,6 +1168,41 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration enumId="WrrItem" description="On the item" sequenceNum="2" enumTypeId="WorkRuleRoleOf"/>
         </seed-data>
     </entity>
+    <entity entity-name="WorkFieldRule" package="mantle.work.effort" use="configuration" cache="true">
+        <description>A field of work items that is required or read only in a flow of WorkFlow, for a status and a type or for all
+            (service/mantle/work/WorkFieldRules.js). It holds for everyone but the holders of its roles.</description>
+        <field name="workFieldRuleId" type="id" is-pk="true"/>
+        <field name="statusFlowId" type="id" not-null="true" enable-audit-log="true"/>
+        <field name="statusId" type="id" enable-audit-log="true"><description>Empty: every status of the flow</description></field>
+        <field name="purposeEnumId" type="id" enable-audit-log="true"><description>Empty: every type</description></field>
+        <field name="fieldName" type="text-medium" not-null="true" enable-audit-log="true"><description>A field by its name in
+            WorkFieldRules.js (estimate, component), or custom: and the key of a custom field</description></field>
+        <field name="ruleEnumId" type="id" not-null="true" enable-audit-log="true"/>
+        <relationship type="one" related="mantle.work.effort.WorkFlow" short-alias="workFlow"/>
+        <relationship type="one" title="WorkEffort" related="moqui.basic.StatusItem" short-alias="status"/>
+        <relationship type="one" title="WorkEffortPurpose" related="moqui.basic.Enumeration" short-alias="purpose">
+            <key-map field-name="purposeEnumId"/></relationship>
+        <relationship type="one" title="WorkFieldRule" related="moqui.basic.Enumeration" short-alias="rule">
+            <key-map field-name="ruleEnumId"/></relationship>
+        <relationship type="many" related="mantle.work.effort.WorkFieldRuleRole" short-alias="roles">
+            <key-map field-name="workFieldRuleId"/></relationship>
+        <seed-data>
+            <moqui.basic.EnumerationType description="Work Field Rule" enumTypeId="WorkFieldRule"/>
+            <moqui.basic.Enumeration enumId="WfrRequired" description="Required" sequenceNum="1" enumTypeId="WorkFieldRule"/>
+            <moqui.basic.Enumeration enumId="WfrReadOnly" description="Read only" sequenceNum="2" enumTypeId="WorkFieldRule"/>
+        </seed-data>
+    </entity>
+    <entity entity-name="WorkFieldRuleRole" package="mantle.work.effort" use="configuration" cache="true">
+        <description>A role whose holders a field rule does not hold for.</description>
+        <field name="workFieldRuleId" type="id" is-pk="true"/>
+        <field name="roleOfEnumId" type="id" is-pk="true"><description>Where the role is held: on the project or on the
+            item.</description></field>
+        <field name="roleTypeId" type="id" is-pk="true" enable-audit-log="true"/>
+        <relationship type="one" related="mantle.work.effort.WorkFieldRule" short-alias="fieldRule"/>
+        <relationship type="one" title="WorkRuleRoleOf" related="moqui.basic.Enumeration" short-alias="roleOfEnum">
+            <key-map field-name="roleOfEnumId" related="enumId"/></relationship>
+        <relationship type="one" related="mantle.party.RoleType" short-alias="roleType"/>
+    </entity>
     <entity entity-name="WorkTypeFlow" package="mantle.work.effort" cache="true">
         <description>The status flow of a project's work items of a type; without a row they have the project's own (its
             statusFlowId, else Default). An item with a statusFlowId of its own keeps that.</description>

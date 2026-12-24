@@ -16,6 +16,7 @@ const {find, one, blank, statusText} = ec.resource.script("component://framework
 const {active, denied, inLogin} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {WORK, DONE, itemOf, ownAccess} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkItems.js")
 const ASKED = "WorkRules|asked"
+const GROUP = "WorkRules|group"
 const NOBODY = "_NA_"
 const MOVE = "moqui.basic.StatusFlowTransition"
 const ON_PROJECT = "WrrProject"
@@ -31,10 +32,12 @@ const typeFlow = (workEffortId, purposeEnumId) =>
 // The flow of a task: a row, or a map with its statusFlowId, rootWorkEffortId and purposeEnumId.
 const flowOf = task =>
     task.statusFlowId ||
-    (task.rootWorkEffortId &&
-        (typeFlow(task.rootWorkEffortId, task.purposeEnumId) ||
-            one(WORK, {workEffortId: task.rootWorkEffortId})?.statusFlowId)) ||
+    (task.rootWorkEffortId && (typeFlow(task.rootWorkEffortId, task.purposeEnumId) || projectFlow(task.rootWorkEffortId))) ||
     "Default"
+const projectFlow = projectId => {
+    const group = groupOf(projectId)
+    return group ? group.flows[projectId] : one(WORK, {workEffortId: projectId})?.statusFlowId
+}
 // The flows a project may take, {statusFlowId, description}: Default and the projects' own that have not ended, with those given that
 // a project or a type of it has now.
 function choices(...current) {
@@ -110,24 +113,61 @@ const moveRoles = (statusFlowId, statusId, toStatusId) =>
     cached("mantle.work.effort.WorkFlowMoveRole", {statusFlowId}).filter(
         row => row.statusId === statusId && row.toStatusId === toStatusId
     )
-const rolesOn = (workEffortId, partyIds) =>
-    partyIds.length && workEffortId
+const partiesOn = (workEffortIds, partyIds) =>
+    partyIds.length && workEffortIds.length
         ? Array.from(
-              find(WORK + "Party", {workEffortId})
+              find(WORK + "Party")
+                  .condition("workEffortId", "in", workEffortIds)
                   .condition("partyId", "in", partyIds)
                   .conditionDate("fromDate", "thruDate", null)
                   .list()
           )
               .filter(row => !["WeptDeclined", "WeptUnassigned"].includes(row.statusId))
-              .map(row => row.roleTypeId)
+              .map(({workEffortId, partyId, roleTypeId}) => ({workEffortId, partyId, roleTypeId}))
         : []
+const rolesOn = (workEffortId, partyIds) =>
+    (groupOf(workEffortId)?.parties || partiesOn(workEffortId ? [workEffortId] : [], partyIds))
+        .filter(row => row.workEffortId === workEffortId && partyIds.includes(row.partyId))
+        .map(row => row.roleTypeId)
 const teamsOf = partyId =>
+    ec.context.sharedMap[GROUP]?.teams ||
     Array.from(
         find("mantle.party.PartyRelationship", {fromPartyId: partyId, relationshipTypeEnumId: "PrtMember"})
             .conditionDate("fromDate", "thruDate", null)
             .list(),
         row => row.toPartyId
     )
+// Runs body, a change of the tasks of workEffortIds, and of the projects named, one after the other: the flows of their projects and what the user holds on them
+// all are read at the first question, once, as they are then.
+function together(workEffortIds, body) {
+    const before = ec.context.sharedMap[GROUP] ?? null
+    ec.context.sharedMap[GROUP] = {ids: Array.from(workEffortIds, String), userId: ec.user.userId}
+    try {
+        return body()
+    } finally {
+        ec.context.sharedMap[GROUP] = before
+    }
+}
+// What together has read, when the task or project is one of its; else null.
+function groupOf(workEffortId) {
+    let group = ec.context.sharedMap[GROUP]
+    if (!group || !workEffortId || group.userId !== ec.user.userId) return null
+    if (!group.parties) {
+        const read = ids =>
+            ids.length
+                ? Array.from(find(WORK).condition("workEffortId", "in", ids).selectField("workEffortId,rootWorkEffortId,statusFlowId").list())
+                : []
+        const rows = read(group.ids)
+        const roots = new Set(rows.map(row => row.rootWorkEffortId).filter(id => id && !group.ids.includes(id)))
+        const flows = Object.fromEntries(rows.concat(read(Array.from(roots))).map(row => [row.workEffortId, row.statusFlowId || null]))
+        const partyId = ec.user.userAccount?.partyId
+        const teams = partyId ? teamsOf(partyId) : []
+        const ids = Object.keys(flows)
+        group = {...group, ids, flows, teams, parties: partyId ? partiesOn(ids, [partyId, ...teams]) : []}
+        ec.context.sharedMap[GROUP] = group
+    }
+    return group.ids.includes(workEffortId) ? group : null
+}
 // Whether the user manages the projects' work: an administrator of Projects, a manager of the project, or one who manages projects
 // and sees it.
 function manages(projectId) {
@@ -140,9 +180,9 @@ function manages(projectId) {
         (among(info.visibleProjectIds) && ec.user.hasPermission("PROJECT_MANAGE"))
     )
 }
-// What the user holds for a task, read once for all of its moves: (roles) => whether one of them is theirs, or needs none. A call
-// with no user holds every role.
-function holderOf(task) {
+// Whether the user holds a role on a task, or on its project: (role) => true or false, what decides it read once. Who makes a task
+// (one with no id yet) is its reporter.
+function rolesOf(task) {
     const partyId = ec.user.userAccount?.partyId
     const read = {}
     const once = (name, get) => read[name] ?? (read[name] = get())
@@ -151,13 +191,19 @@ function holderOf(task) {
         once("project", () => new Set(rolesOn(task.rootWorkEffortId, own).filter(roleTypeId => roleTypeId !== "OrgTeam")))
     const team = () => once("team", () => partyId && rolesOn(task.rootWorkEffortId, teamsOf(partyId)).includes("OrgTeam"))
     const item = () =>
-        once("item", () => new Set(rolesOn(task.workEffortId, own).concat(partyId && task.ownerPartyId === partyId ? ["Owner"] : [])))
-    const holds = ({roleOfEnumId, roleTypeId}) =>
+        once("item", () => new Set((task.workEffortId ? rolesOn(task.workEffortId, own) : ["Reporter"]).concat(partyId && task.ownerPartyId === partyId ? ["Owner"] : [])))
+    return ({roleOfEnumId, roleTypeId}) =>
         roleOfEnumId === ON_PROJECT
             ? project().has(roleTypeId) || (roleTypeId === "OrgTeam" && team())
             : item().has(roleTypeId)
+}
+// The same for the moves of a task: (roles) => whether one of them is the user's, or needs none, or the user manages the project. A
+// call with no user holds every role.
+function holderOf(task) {
+    const holds = rolesOf(task)
+    let managing
     return roles =>
-        !roles.length || !ec.user.userId || roles.some(holds) || once("manages", () => manages(task.rootWorkEffortId))
+        !roles.length || !ec.user.userId || roles.some(holds) || (managing ?? (managing = manages(task.rootWorkEffortId)))
 }
 // The moves the user may make of a task from where it is, {toStatusId, transitionName}.
 function movesOfUser(task) {
@@ -257,4 +303,4 @@ function guard(workEffortId, original, toStatusId) {
     if (!otherWorkMoves(original, toStatusId)) denied("STATUS_FLOW", notAllowed(original.statusId, toStatusId))
 }
 
-;({flowOf, flowOfAll, statusesOf, firstStatuses, firstStatus, choices, isChoice, strandedCount, manages, movesOfUser, mayMoveAs, refusalOf, moveRefusal, asked, guard})
+;({flowOf, together, rolesOf, roleText, flowOfAll, statusesOf, firstStatuses, firstStatus, choices, isChoice, strandedCount, manages, movesOfUser, mayMoveAs, refusalOf, moveRefusal, asked, guard})

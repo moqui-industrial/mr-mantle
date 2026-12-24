@@ -699,7 +699,8 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="complete" noun="TaskFromCommit">
         <description>Complete and resolve a task when its status flow allows it from where it is, by who may make the move
-            (WorkRules.js), and nothing under it or blocking it is open (WorkClosing.js).</description>
+            (WorkRules.js), nothing under it or blocking it is open (WorkClosing.js), and it has the fields that its flow requires
+            of who makes it (WorkFieldRules.js); else it stays, and the log says why.</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="commitId"/>
@@ -723,12 +724,18 @@ along with this software (see the LICENSE.md file). If not, see
                 <log level="info" message="Commit ${commitId} does not complete task ${workEffortId}: ${refusal}"/>
                 <return/>
             </if>
+            <set field="fieldRules" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkFieldRules.js')"/>
+            <set field="refusal" from="fieldRules.refusalAs(task, {status:'WeComplete', resolution:'WerCompleted'}, actorUserId)"/>
+            <if condition="refusal">
+                <log level="info" message="Commit ${commitId} does not complete task ${workEffortId}: ${refusal}"/>
+                <return/>
+            </if>
             <script><![CDATA[
                 // The event has already checked the task, repository, pusher and status.
                 const write = ec.service.sync().name('update#mantle.work.effort.WorkEffort')
                     .parameters({workEffortId:workEffortId, statusId:'WeComplete', resolutionEnumId:'WerCompleted'})
                 if (ec.artifactExecution.authzDisabled()) write.disableAuthz()
-                rules.asked(workEffortId, 'WeComplete', () => write.call())
+                rules.asked(workEffortId, 'WeComplete', () => fieldRules.settled(workEffortId, () => write.call()))
             ]]></script>
             <set field="completed" from="true"/>
         </actions>
@@ -910,6 +917,7 @@ along with this software (see the LICENSE.md file). If not, see
             movedIdList = []
             const moves = {}
             const rules = ec.resource.script('component://mr-mantle/service/mantle/work/WorkRules.js')
+            const fieldRules = ec.resource.script('component://mr-mantle/service/mantle/work/WorkFieldRules.js')
             for (const link of Array.from(ec.entity.find('mantle.work.effort.WorkEffortGitMergeRequest').condition('mergeRequestId', mergeRequestId).disableAuthz().list())) {
                 const task = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', link.workEffortId).disableAuthz().one()
                 if (task == null || !['WeInProgress', 'WeApproved'].includes(task.statusId) || !task.rootWorkEffortId) continue
@@ -919,8 +927,10 @@ along with this software (see the LICENSE.md file). If not, see
                 ec.message.pushErrors()
                 try {
                     if (!rules.mayMoveAs(task, 'WeInReview', actorUserId)) continue
-                    rules.asked(task.workEffortId, 'WeInReview', () => ec.service.sync().name('mantle.work.TaskServices.set#TaskStatus')
-                            .parameters({workEffortId: task.workEffortId, statusId: 'WeInReview'}).disableAuthz().call())
+                    const refusal = fieldRules.refusalAs(task, {status: 'WeInReview'}, actorUserId)
+                    if (refusal) { ec.logger.info(`Merge request ${mergeRequestId} does not move work item ${task.workEffortId} to In Review: ${refusal}`); continue }
+                    rules.asked(task.workEffortId, 'WeInReview', () => fieldRules.settled(task.workEffortId, () => ec.service.sync().name('mantle.work.TaskServices.set#TaskStatus')
+                            .parameters({workEffortId: task.workEffortId, statusId: 'WeInReview'}).disableAuthz().call()))
                     if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
                     movedIdList.push(task.workEffortId)
                 } catch (err) {

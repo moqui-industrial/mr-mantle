@@ -192,11 +192,14 @@ kit => {
                 if (!subtree.includes(child.workEffortId)) subtree.push(child.workEffortId)
         if (subtree.slice(1).some(workEffortId => one(M + "SmithyIssue", {workEffortId})))
             invalid("This issue's task has a sub-task that is an issue of its own; move that out in Projects first")
-        call("update#" + WORK + "WorkEffort", {
-            workEffortId: issue.workEffortId,
-            rootWorkEffortId: target,
-            visibilityEnumId: confidential ? "WevConfidential" : "WevGeneral"
-        })
+        // the project and the audience of the task follow the issue's, whatever its field rules say
+        fieldRules().settled(issue.workEffortId, () =>
+            call("update#" + WORK + "WorkEffort", {
+                workEffortId: issue.workEffortId,
+                rootWorkEffortId: target,
+                visibilityEnumId: confidential ? "WevConfidential" : "WevGeneral"
+            })
+        )
         call("mantle.work.TaskServices.move#TaskSubtreeProject", {
             workEffortId: issue.workEffortId,
             rootWorkEffortId: target,
@@ -205,7 +208,9 @@ kit => {
         if (confidential) {
             // nothing internal follows the sub-tasks in as public, and nobody but an Owner stays a party of the task
             for (const workEffortId of subtree.slice(1))
-                update(one(WORK + "WorkEffort", {workEffortId}), {visibilityEnumId: "WevConfidential"})
+                fieldRules().settled(workEffortId, () =>
+                    update(one(WORK + "WorkEffort", {workEffortId}), {visibilityEnumId: "WevConfidential"})
+                )
             syncConfidentialMembers(one(M + "SmithyRepository", {repositoryId: repo.repositoryId}))
         }
     }
@@ -690,9 +695,12 @@ kit => {
                 draftId: p.draftId
             })
             const issue = one(M + "SmithyIssue", {repositoryId: r.repo.repositoryId, issueNumber: filed.issueNumber})
-            if (labelIds.length) applyLabels(r, issue, labelIds)
-            if (handles.length) applyAssignees(r, issue, handles)
-            if (p.milestoneId) applyMilestone(r, issue, p.milestoneId)
+            // a new issue is made whatever its project's field rules ask of an item
+            fieldRules().settled(issue.workEffortId, () => {
+                if (labelIds.length) applyLabels(r, issue, labelIds)
+                if (handles.length) applyAssignees(r, issue, handles)
+                if (p.milestoneId) applyMilestone(r, issue, p.milestoneId)
+            })
             return {issueNumber: filed.issueNumber, rootCommEventId: filed.rootCommEventId, state: filed.state}
         })
     }
@@ -875,11 +883,20 @@ kit => {
         name: label.description || "",
         color: label.colorName || "grey"
     })
+    const fieldRules = () => ec.resource.script("component://mr-mantle/service/mantle/work/WorkFieldRules.js")
+    // Refuses a change of a field of the issue's task that the field rules of its flow do not allow the caller.
+    function allowField(issue, field, value) {
+        const refusal = fieldRules().refusalOf(issue.workEffortId, () => ({[field]: value}))
+        if (refusal) invalid(refusal)
+    }
     function applyLabels(r, issue, labelIds) {
         const known = new Set(labelRows(r).map(row => row.label.workEffortCategoryId))
         for (const labelId of labelIds) if (!known.has(labelId)) invalid("labelIds names a label this repository does not have")
         const key = {workEffortId: issue.workEffortId}
         const had = rows(WORK + "WorkEffortCategoryAppl", key, 200)
+        const before = had.map(appl => appl.workEffortCategoryId)
+        const after = before.filter(id => !known.has(id) || labelIds.includes(id)).concat(labelIds.filter(id => !before.includes(id)))
+        if (after.join() !== before.join()) allowField(issue, "labels", after)
         for (const appl of had)
             if (known.has(appl.workEffortCategoryId) && !labelIds.includes(appl.workEffortCategoryId)) appl.delete()
         for (const labelId of labelIds)
@@ -902,6 +919,8 @@ kit => {
                 .conditionDate("fromDate", "thruDate", null)
                 .list()
         )
+        if (current.length !== partyIds.length || current.some(row => !partyIds.includes(row.partyId)))
+            allowField(issue, "assignees", partyIds)
         for (const row of current) if (!partyIds.includes(row.partyId)) update(row, {thruDate: now()})
         for (const partyId of partyIds)
             if (!current.some(row => row.partyId === partyId))
@@ -928,14 +947,15 @@ kit => {
                 workEffortId: issue.workEffortId,
                 milestoneWorkEffortId: milestoneId
             })
-        } else
-            for (const assoc of find(WORK + "WorkEffortAssoc", {
-                toWorkEffortId: issue.workEffortId,
-                workEffortAssocTypeEnumId: "WeatMilestone"
-            })
-                .conditionDate("fromDate", "thruDate", null)
-                .list())
-                update(assoc, {thruDate: now()})
+        } else {
+            const ending = Array.from(
+                find(WORK + "WorkEffortAssoc", {toWorkEffortId: issue.workEffortId, workEffortAssocTypeEnumId: "WeatMilestone"})
+                    .conditionDate("fromDate", "thruDate", null)
+                    .list()
+            )
+            if (ending.length) allowField(issue, "milestone", null)
+            for (const assoc of ending) update(assoc, {thruDate: now()})
+        }
     }
     const itemOf = issue => publicItems([issue.workEffortId], false).get(issue.workEffortId) || missing()
     methods.setIssueLabels = p => {

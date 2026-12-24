@@ -24,6 +24,10 @@ write of the entity took a move that any flow had, so an item of the Development
   its flow as that of its tasks.
 - A person makes a task (`create#Task`, `create#SimpleTask`) in one of the first statuses of its flow (`StatusFlowItem.isInitial`), or in any open
   one when none is marked: a task is not made Complete by REST or a form any more. One given no status gets the flow's first.
+- A flow with a `WorkFlow` row may have rules of fields (`WorkFieldRule`, but for the roles of `WorkFieldRuleRole`; `WorkFieldRules.js`): a field, a custom
+  one too, is required or read only in a status and for a type. No flow has any until one is added in Projects › Settings › Workflows. A write by a user
+  that they refuse gets a 400 with the field's name from `update#Task`, `set#TaskStatus`, `create#Task`, `clone#WorkEffort`, the services of a task's
+  people, labels and plan items, and `FIELD_RULE` from the entity. A service of your own that writes a value it works out runs the write in `settled`.
 - Who makes a restricted or confidential task of a project (`create#Task`) is its reporter, so they see what they made.
 
 ## Organization filters: people, pay and rates (December 2026)

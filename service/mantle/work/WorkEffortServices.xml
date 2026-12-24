@@ -127,6 +127,12 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="workEffort.actualStartDate" from="actualStartDate"/>
                 <set field="workEffort.actualCompletionDate" from="actualCompletionDate"/>
             </if>
+            <!-- a person's copy of an item is a new item, with what its flow requires there -->
+            <if condition="workEffort.workEffortTypeEnumId == 'WetTask' &amp;&amp; !ec.resource.script(workAccess).systemCall()">
+                <set field="fieldRules" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkFieldRules.js')"/>
+                <set field="refusal" from="fieldRules.newRefusal(workEffort, copyParty ? {assignees:fieldRules.assigneesOf(baseWorkEffortId)} : {})"/>
+                <if condition="refusal"><script>ec.message.addError(refusal)</script><return/></if>
+            </if>
             <if condition="workEffortId &amp;&amp; workEffortId != baseWorkEffortId"><then>
                 <set field="workEffort.workEffortId" from="workEffortId"/>
             </then><else>
@@ -404,6 +410,9 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="workEffortPartyId" from="wepList[0].workEffortPartyId"/>
                 <set field="fromDate" from="wepList[0].fromDate"/>
             </then><else>
+                <set field="refusal" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkFieldRules.js')
+                        .assigneeRefusal(workEffortId, roleTypeId, ids =&gt; ids.concat(partyId))"/>
+                <if condition="refusal"><script>ec.message.addError(refusal)</script><return/></if>
                 <set field="fromDate" from="fromDate ?? ec.user.nowTimestamp"/>
                 <service-call name="create#mantle.work.effort.WorkEffortParty" in-map="context" out-map="context" disable-authz="true"/>
             </else></if>
@@ -451,6 +460,8 @@ along with this software (see the LICENSE.md file). If not, see
                         in-map="{workEffortId:workEffortId, partyId:assignment.partyId}"/>
                 <if condition="ec.message.hasError()"><return/></if>
             </if>
+            <set field="refusal" from="assignments.assigneeRefusal(assignment, context)"/>
+            <if condition="refusal"><script>ec.message.addError(refusal)</script><return/></if>
             <!-- past the user's filters: requirePartyAdd has answered for the work, and the assignment is on it -->
             <service-call name="update#mantle.work.effort.WorkEffortParty" in-map="context" disable-authz="true"/>
         </actions>
@@ -501,6 +512,8 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find entity-name="mantle.work.effort.WorkEffortParty" list="wepList" disable-authz="true">
                 <date-filter/><econdition field-name="workEffortId"/><econdition field-name="roleTypeId"/>
             </entity-find>
+            <set field="refusal" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkFieldRules.js').assigneeRefusal(workEffortId, roleTypeId, () =&gt; [newPartyId])"/>
+            <if condition="refusal"><script>ec.message.addError(refusal)</script><return/></if>
             <set field="foundExisting" from="false"/>
             <iterate list="wepList" entry="wepValue">
                 <if condition="wepValue.partyId != newPartyId">

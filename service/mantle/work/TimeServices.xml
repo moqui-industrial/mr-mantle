@@ -456,7 +456,9 @@ along with this software (see the LICENSE.md file). If not, see
                     <if condition="task?.remainingWorkTime != null &amp;&amp; !toDecimal(task.remainingWorkTime).isZero()">
                         <set field="newRemainingWorkTime" from="toDecimal(task.remainingWorkTime).subtract(hours)"/>
                         <set field="task.remainingWorkTime" from="newRemainingWorkTime.compare(0) &lt; 0 ? toDecimal(0) : newRemainingWorkTime"/>
-                        <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkRows.js').save(task)</script>
+                        <!-- worked out from the time, so no field rule of the item holds it (WorkFieldRules.js) -->
+                        <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkFieldRules.js').settled(workEffortId, () =&gt;
+                            ec.resource.script('component://mr-mantle/service/mantle/work/WorkRows.js').save(task))</script>
                     </if>
                 </else-if></if>
             </if>

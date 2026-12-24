@@ -128,12 +128,30 @@ feature("a label, an assignee and a milestone are a Reporter's, a label's making
             name: "1.0",
             operationId: "smi-ms-1"
         })
+        // the field rules of the task's flow hold here too, and an account from outside is told of no field
+        const ruled = () => {
+            const [flow, {workEffortId, statusFlowId}] = [{statusFlowId: "SMI_RULED"}, task(2)]
+            lib.run("create#moqui.basic.StatusFlow", {...flow, statusTypeId: "WorkEffort", description: "SMI ruled"})
+            lib.run("create#mantle.work.effort.WorkFlow", flow)
+            for (const fieldName of ["labels", "assignees", "milestone"])
+                lib.run("create#mantle.work.effort.WorkFieldRule", {...flow, fieldName, ruleEnumId: "WfrReadOnly"})
+            lib.set("mantle.work.effort.WorkEffort", {workEffortId}, flow)
+            const refused = [
+                write("SMI_REPORTER", "setIssueLabels", 2, {labelIds: []}),
+                write("SMI_REPORTER", "setIssueAssignees", 2, {assigneeHandles: []}),
+                write("SMI_REPORTER", "setIssueMilestone", 2, {milestoneId: null}),
+                write("SMI_REPORTER", "setIssueLabels", 2, {labelIds: [made.labelId]})
+            ]
+            lib.set("mantle.work.effort.WorkEffort", {workEffortId}, {statusFlowId: statusFlowId || null})
+            return refused
+        }
         return {
             byReporter,
             labelled: write("SMI_REPORTER", "setIssueLabels", 2, {labelIds: [made.labelId]}),
             byAuthor: write("SMI_STRANGER", "setIssueLabels", 2, {labelIds: [made.labelId]}),
             assigned: write("SMI_REPORTER", "setIssueAssignees", 2, {assigneeHandles: ["smimaint"]}),
             planned: write("SMI_REPORTER", "setIssueMilestone", 2, {milestoneId: milestone.milestoneId}),
+            ruled: ruled(),
             renamed: write("SMI_STRANGER", "updateIssue", 2, {title: "Second, renamed"}),
             byOther: write("SMI_AUTHOR", "updateIssue", 2, {title: "Not mine"}),
             read: issue(null, 2).issue,
@@ -142,12 +160,14 @@ feature("a label, an assignee and a milestone are a Reporter's, a label's making
                 .issueList
         }
     },
-    then({byReporter, labelled, byAuthor, assigned, planned, renamed, byOther, read, labels, byLabel}) {
+    then({byReporter, labelled, byAuthor, assigned, planned, ruled, renamed, byOther, read, labels, byLabel}) {
         byReporter.reason == "accessDenied"
         labelled.labels.map(label => label.name) == ["bug"]
         byAuthor.reason == "accessDenied"
         assigned.assignees.map(profile => profile.handle) == ["smimaint"]
         planned.milestone.name == "1.0"
+        ruled.slice(0, 3).map(answer => JSON.stringify(answer).includes("The rules of the project do not allow this change now")) == [true, true, true]
+        ruled[3].labels.length == 1
         renamed.kind == null
         byOther.reason == "accessDenied"
         read.title == "Second, renamed"

@@ -138,6 +138,13 @@ function startsInFlow(p) {
     const names = first.map(statusId => ec.l10n.localize(statusText(statusId))).join(", ")
     return refused(ec.resource.expand("A new item starts in one of the first statuses of its flow: ${names}", "", {names}))
 }
+/* a new task (p) has the fields that its flow requires in its first status (WorkFieldRules.js) */
+function startsComplete(p) {
+    const {firstStatus} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkRules.js")
+    const {newRefusal} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkFieldRules.js")
+    const refusal = newRefusal(Object.assign({}, p, {statusId: p.statusId || firstStatus(p)}))
+    return !refusal || refused(refusal)
+}
 /* a task (row) changed by the fields given (p) goes into another project, by its root or under a parent there, only where the user
  * may make one (requireTaskProject); one that stays in its project passes */
 function entersProject(row, p) {
@@ -334,7 +341,7 @@ function taskOrganization(p) {
  * (requireRequest). */
 function requireCreate(p) {
     if (systemCall()) return true
-    if (!requireRequest(p.requestId) || !takesFlow(p) || !startsInFlow(p)) return false
+    if (!requireRequest(p.requestId) || !takesFlow(p) || !startsInFlow(p) || !startsComplete(p)) return false
     const refuse = message => {
         ec.message.addError("PERMISSION_DENIED: " + message)
         return false

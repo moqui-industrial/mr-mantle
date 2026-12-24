@@ -394,7 +394,9 @@ along with this software (see the LICENSE.md file). If not, see
                         roleTypeId:assignRoleTypeId, fromDate:ec.user.nowTimestamp, statusId:assignStatusId}"/>
             </if>
             <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').putMakerOn(workEffortId, context)</script>
-            <if condition="milestoneWorkEffortId"><service-call name="mantle.work.TaskServices.set#TaskMilestone" in-map="context"/></if>
+            <!-- requireCreate has asked the field rules for the milestone too -->
+            <if condition="milestoneWorkEffortId"><script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkFieldRules.js').settled(workEffortId, () =&gt; ec.service.sync()
+                .name('mantle.work.TaskServices.set#TaskMilestone').parameters({workEffortId, milestoneWorkEffortId}).call())</script></if>
             <if condition="requestId"><service-call name="create#mantle.request.RequestWorkEffort" disable-authz="true"
                     in-map="{workEffortId:workEffortId, requestId:requestId}"/></if>
             <if condition="assetId"><service-call name="create#mantle.work.effort.WorkEffortAssetAssign" disable-authz="true"
@@ -464,7 +466,8 @@ along with this software (see the LICENSE.md file). If not, see
             where they may make a task (create#Task: a member of the project or one who manages it, PERMISSION_DENIED; not a
             closed one, PROJECT_CLOSED), and under another task, or a root that is no project, only when they may change that one
             too (WorkAccess.js requireTaskUpdate). A status given is one that a work item's own flow goes to from where it is
-            (WorkRules.js); set#TaskStatus is the service of a change of status, with its resolution and dates.</description>
+            (WorkRules.js); set#TaskStatus is the service of a change of status, with its resolution and dates. A field that the flow
+            has read only in the task's status keeps its value, and one it requires is not emptied (WorkFieldRules.js).</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <auto-parameters entity-name="mantle.work.effort.WorkEffort" include="nonpk"/>
@@ -484,7 +487,8 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="ec.message.hasError()"><return/></if>
             <!-- who may change it, and put it there (WorkAccess.js requireTaskUpdate; Mantle's own callers pass) -->
             <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireTaskUpdate(context)"><return/></if>
-            <set field="refusal" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkRules.js').refusalOf(workEffortId, statusId)"/>
+            <set field="refusal" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkRules.js').refusalOf(workEffortId, statusId)
+                    || ec.resource.script('component://mr-mantle/service/mantle/work/WorkFieldRules.js').updateRefusal(workEffortId, name =&gt; context.containsKey(name) ? context[name] : undefined)"/>
             <if condition="refusal"><script>ec.message.addError(refusal)</script><return/></if>
             <!-- a task's parent is a task (impl-people follow-up 2: never a goal, an event, a project or a milestone) -->
             <if condition="parentWorkEffortId">
@@ -536,6 +540,8 @@ along with this software (see the LICENSE.md file). If not, see
             // past the user's filters: update#Task has asked for the task and the project it goes to (WorkAccess.js requireTaskUpdate),
             // and what is under it goes along, a restricted sub-task the user does not find too
             const workRows = ec.resource.script('component://mr-mantle/service/mantle/work/WorkRows.js')
+            // what goes along is worked out here, so no field rule holds it (WorkFieldRules.js)
+            ec.resource.script('component://mr-mantle/service/mantle/work/WorkFieldRules.js').settled(null, () => {
             if (clearParent) ec.service.sync().name('update#mantle.work.effort.WorkEffort').parameters({workEffortId: workEffortId, parentWorkEffortId: null}).disableAuthz().call()
             const subtree = [workEffortId]
             for (let i = 0; i < subtree.length && i < 100000; i++) {
@@ -554,6 +560,7 @@ along with this software (see the LICENSE.md file). If not, see
                 assoc.set('thruDate', ec.user.nowTimestamp)
                 workRows.save(assoc)
             }
+            })
         ]]></script></actions>
     </service>
     <service verb="set" noun="TaskMilestone">
@@ -603,11 +610,17 @@ along with this software (see the LICENSE.md file). If not, see
                     return
                 }
             }
+            const fieldRules = ec.resource.script('component://mr-mantle/service/mantle/work/WorkFieldRules.js')
+            const field = fieldRules.planField(assocTypeEnumId)
             let found = false
             // the one it is in now, found by the user or not, or it would be in two
             const workRows = ec.resource.script('component://mr-mantle/service/mantle/work/WorkRows.js')
-            for (const assoc of ec.entity.find('mantle.work.effort.WorkEffortAssoc').condition('toWorkEffortId', workEffortId)
-                    .condition('workEffortAssocTypeEnumId', assocTypeEnumId).conditionDate('fromDate', 'thruDate', null).disableAuthz().list()) {
+            const current = Array.from(ec.entity.find('mantle.work.effort.WorkEffortAssoc').condition('toWorkEffortId', workEffortId)
+                    .condition('workEffortAssocTypeEnumId', assocTypeEnumId).conditionDate('fromDate', 'thruDate', null).disableAuthz().list())
+            const isSame = current.length < 2 && (current[0]?.workEffortId || null) === (planWorkEffortId || null)
+            const refusal = isSame ? null : fieldRules.refusalOf(workEffortId, () => ({[field]: planWorkEffortId || null}))
+            if (refusal) { ec.message.addError(refusal); return }
+            for (const assoc of current) {
                 if (planWorkEffortId && assoc.workEffortId === planWorkEffortId) { found = true; continue }
                 assoc.set('thruDate', ec.user.nowTimestamp)
                 workRows.save(assoc)
@@ -919,6 +932,7 @@ along with this software (see the LICENSE.md file). If not, see
             const stamp = (day, old) => day ? ec.l10n.parseTimestamp(day + ' ' + timeOf(old), 'yyyy-MM-dd HH:mm:ss.SSS') : null
             const addDays = (text, days) => { const d = new Date(text + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + days); return d.toISOString().substring(0, 10) }
             const daysBetween = (from, to) => Math.round((Date.parse(to + 'T12:00:00Z') - Date.parse(from + 'T12:00:00Z')) / 86400000)
+            const fieldRules = ec.resource.script('component://mr-mantle/service/mantle/work/WorkFieldRules.js')
             const write = (row, start, due) => {
                 const fields = {workEffortId: row.workEffortId}
                 const oldStart = dayOf(row.estimatedStartDate)
@@ -926,6 +940,9 @@ along with this software (see the LICENSE.md file). If not, see
                 if (start !== undefined && start !== oldStart) fields.estimatedStartDate = stamp(start, row.estimatedStartDate)
                 if (due !== undefined && due !== oldDue) fields.estimatedCompletionDate = stamp(due, row.estimatedCompletionDate)
                 if (Object.keys(fields).length === 1) return false
+                const refusal = fieldRules.refusal(row, {...('estimatedStartDate' in fields ? {start: fields.estimatedStartDate} : {}),
+                    ...('estimatedCompletionDate' in fields ? {due: fields.estimatedCompletionDate} : {})})
+                if (refusal) { ec.message.addError(row === item ? refusal : row.workEffortId + ': ' + refusal); return false }
                 ec.service.sync().name('update#mantle.work.effort.WorkEffort').parameters(fields).disableAuthz().call()
                 if (ec.message.hasError()) return false
                 movedList.push({workEffortId: row.workEffortId, startDay: start !== undefined ? start : oldStart, dueDay: due !== undefined ? due : oldDue})
@@ -1066,7 +1083,7 @@ along with this software (see the LICENSE.md file). If not, see
             resolution given, else Won't Complete; going back to an open status from Complete, Closed or Cancelled clears them.
             The update#WorkEffort it makes runs the status rules (recurring tasks, the dates). A work item is not completed while
             a sub-item or a blocker is open, nor cancelled while a sub-item is, and completing one completes its duplicates
-            (WorkClosing.js). A user (authorization on, not through
+            (WorkClosing.js). One that lacks a field its flow requires in the new status stays where it is (WorkFieldRules.js). A user (authorization on, not through
             another Mantle service) changes only a task they may update (get#TaskAccess; WorkAccess.js).</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
@@ -1096,6 +1113,9 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="refusal"><script>ec.message.addError(refusal)</script><return/></if>
             <set field="refusal" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkClosing.js').refusal(workEffortId, statusId)"/>
             <if condition="refusal"><script>ec.message.addError(refusal)</script><return/></if>
+            <set field="fieldRules" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkFieldRules.js')"/>
+            <set field="refusal" from="fieldRules.refusal(task, {status:statusId, ...(resolutionEnumId ? {resolution:resolutionEnumId} : {})})"/>
+            <if condition="refusal"><script>ec.message.addError(refusal)</script><return/></if>
             <script><![CDATA[
                 const fields = {workEffortId: workEffortId, statusId: statusId}
                 const done = ['WeComplete', 'WeClosed', 'WeCancelled']
@@ -1103,7 +1123,8 @@ along with this software (see the LICENSE.md file). If not, see
                 else if (statusId === 'WeCancelled') fields.resolutionEnumId = resolutionEnumId || 'WerWontComplete'
                 else if (statusId === 'WeClosed') { if (resolutionEnumId) fields.resolutionEnumId = resolutionEnumId }
                 else if (done.includes(oldStatusId)) Object.assign(fields, {resolutionEnumId: 'WerUnresolved', actualCompletionDate: null})
-                rules.asked(workEffortId, statusId, () => ec.service.sync().name('mantle.work.TaskServices.update#Task').parameters(fields).call())
+                rules.asked(workEffortId, statusId, () => fieldRules.settled(workEffortId, () => ec.service.sync().name('mantle.work.TaskServices.update#Task')
+                    .parameters(fields).call()))
             ]]></script>
         </actions>
     </service>
@@ -1162,6 +1183,8 @@ along with this software (see the LICENSE.md file). If not, see
             }
             oldParentWorkEffortId = task.parentWorkEffortId || null
             if (oldParentWorkEffortId !== parentId) {
+                const refusal = ec.resource.script('component://mr-mantle/service/mantle/work/WorkFieldRules.js').refusal(task, {parent: parentId})
+                if (refusal) { ec.message.addError(refusal); return }
                 ec.service.sync().name('update#mantle.work.effort.WorkEffort').parameters({workEffortId: workEffortId, parentWorkEffortId: parentId}).call()
                 if (ec.message.hasError()) return
             }
@@ -1252,6 +1275,9 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkPeriods.js').lockWork(workEffortId)</script>
             <entity-find-one entity-name="mantle.work.effort.WorkEffortCategoryAppl" value-field="appl"/>
             <if condition="appl == null">
+                <set field="fieldRules" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkFieldRules.js')"/>
+                <set field="refusal" from="fieldRules.refusalOf(workEffortId, () =&gt; ({labels:[workEffortCategoryId]}))"/>
+                <if condition="refusal"><script>ec.message.addError(refusal)</script><return/></if>
                 <service-call name="create#mantle.work.effort.WorkEffortCategoryAppl" in-map="{workEffortId:workEffortId, workEffortCategoryId:workEffortCategoryId}"/></if>
         </actions>
     </service>
@@ -1268,7 +1294,11 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireTask(workEffortId)"><return/></if>
             <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkPeriods.js').lockWork(workEffortId)</script>
             <entity-find-one entity-name="mantle.work.effort.WorkEffortCategoryAppl" value-field="appl"/>
-            <if condition="appl != null"><entity-delete value-field="appl"/></if>
+            <if condition="appl != null">
+                <set field="fieldRules" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkFieldRules.js')"/>
+                <set field="refusal" from="fieldRules.refusalOf(workEffortId, () =&gt; ({labels:fieldRules.labelsOf(workEffortId).filter(id =&gt; id != workEffortCategoryId)}))"/>
+                <if condition="refusal"><script>ec.message.addError(refusal)</script><return/></if>
+                <entity-delete value-field="appl"/></if>
         </actions>
     </service>
 
