@@ -41,12 +41,13 @@ each partner, and never the account of a person who also enters orders.
 
 ## A purchase request's assignee (December 2026)
 
-An organization's purchase request is given its assignee, and its other parties, by its requester or a holder of `PURCHASE_ORDER_EDIT`
-everywhere (the owner's decision of December 2026). Marble asked this before; now `RequestServices.replace#RequestParty`,
-`update#Request` (`assignToPartyId`, `customerPartyId`), and by REST `update#` and `end#RequestPartyPeriod`
-(`requests/{requestId}/parties/{requestPartyId}`) do too, in place of the project team's or `PROJECT_MANAGE`'s right. The assignee may
-change until the request is closed, another party until it is approved. A request of another type is as before. A page of a component
-offers the assignee by `PurchaseRequests.js` `mayAssign`, and asks `requirePeople` before it ends one itself.
+An organization's purchase request is given its assignee, and its other parties, by its requester (who filed it, or is one of its
+parties) or a holder of `PURCHASE_ORDER_EDIT` everywhere (the owner's decision of December 2026). Marble asked this before; now
+`RequestServices.replace#RequestParty`, `update#Request` (`assignToPartyId`, `customerPartyId`), and by REST `update#` and
+`end#RequestPartyPeriod` (`requests/{requestId}/parties/{requestPartyId}`) do too, in place of the project team's or
+`PROJECT_MANAGE`'s right. The assignee may change until the request is closed, another party until it is approved. A request of
+another type is as before. A page of a component offers the assignee by `PurchaseRequests.js` `mayAssign`, and asks `requirePeople`
+before it ends one itself.
 
 ## An order's issued files are kept, and more changes are audited (December 2026)
 
