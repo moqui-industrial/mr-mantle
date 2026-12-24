@@ -980,8 +980,8 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="contentDescription" value=""/>
 
             <iterate list="quantityByProductId" key="productId" entry="quantity">
-                <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true">
-                    <field-map field-name="productId"/></entity-find-one>
+                <set field="product" from="ec.resource.script('component://mr-mantle/service/mantle/product/ProductReads.js').named(productId)"/>
+                <if condition="product == null"><return error="true" message="Product ${productId} not found"/></if>
                 <if condition="product.shippingInsuranceReqd == 'Y'"><set field="insuranceRequired" from="true"/></if>
 
                 <!-- NOTE: PptAverage = Average Cost -->

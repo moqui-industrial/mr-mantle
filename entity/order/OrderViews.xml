@@ -724,7 +724,9 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="vendorPartyId" related="partyId"/></member-entity>
         <member-entity entity-alias="PROD" entity-name="mantle.product.Product" join-from-alias="OITM">
             <key-map field-name="productId"/></member-entity>
-        <member-entity entity-alias="ASI" entity-name="mantle.product.issuance.AssetIssuance" join-from-alias="OITM" join-optional="true" sub-select="true">
+        <!-- what was issued for the line, whoever owned the stock: a sister company's is in its books, and counts here -->
+        <member-entity entity-alias="ASI" entity-name="mantle.product.issuance.AssetIssuance" join-from-alias="OITM" join-optional="true" sub-select="true"
+                filter-through="OITM">
             <key-map field-name="orderId"/><key-map field-name="orderItemSeqId"/></member-entity>
         <member-entity entity-alias="OIB" entity-name="mantle.order.OrderItemBilling" join-from-alias="OITM" join-optional="true" sub-select="true"
                 filter-through="OITM">
@@ -736,8 +738,6 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="OHDR" name="ohdrOrderId" field="orderId" default-select="false"/>
         <alias entity-alias="OPRT" name="oprtOrganizationPartyId" field="organizationPartyId" default-select="false"/>
         <alias entity-alias="OPRT" name="oprtBuyerOrganizationPartyId" field="buyerOrganizationPartyId" default-select="false"/>
-        <alias entity-alias="ASI" name="joinedAssetIssuanceId" field="assetIssuanceId" function="min" default-select="false"/>
-        <alias entity-alias="ASI" name="issuanceOrganizationPartyId" field="organizationPartyId" default-select="false"/>
         <alias-all entity-alias="OITM"/>
         <alias name="placedDate" entity-alias="OHDR"/>
         <alias name="statusId" entity-alias="OHDR"/>

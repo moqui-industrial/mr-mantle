@@ -734,7 +734,9 @@ feature("a replacement at authorization where the organization does not settle s
         const refusedStatus = one("mantle.order.return.ReturnHeader", {returnId: submitted.returnId}).statusId
         // the policy changed from now to allow an advance replacement
         const changed = run(users.admin, P + "save#Policy", {returnPolicyId: ids.policyId, advanceReplacement: "Y"})
-        const authorized = run(users.authorizer, P + "authorize#Return", {operationKey: key(), returnId: submitted.returnId})
+        // the product to replace is another organization's: under the filters of the authorizer's own
+        const {held} = ec.resource.script("component://mr-mantle/test/ServiceGrants.js")
+        const authorized = held(users.authorizer, P + "authorize#Return", {operationKey: key(), returnId: submitted.returnId})
         // the replacing row names the one it replaces as previousReturnPolicyId (K3); find#Policies keeps previousPolicyId
         const replacing = one("mantle.order.return.ReturnPolicy", {returnPolicyId: changed.returnPolicyId})
         const shown = run(users.authorizer, P + "find#Policies", {organizationPartyId: org, returnPolicyId: changed.returnPolicyId})

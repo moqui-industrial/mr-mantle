@@ -7,13 +7,34 @@ before the change. A new database needs nothing.
 ## A work item's status goes along its own flow (December 2026)
 
 A status of a work item (a task of a project or of none, not a production run's, a work order's or a shipment's) changes only by a move that
-its own status flow has: its `statusFlowId`, else its project's, else Default. Before, `update#Task`, `update#WorkEffort`, REST and a
+its own status flow has: its `statusFlowId`, else that of its type in its project (`WorkTypeFlow`), else its project's, else Default. Before, `update#Task`, `update#WorkEffort`, REST and a
 write of the entity took a move that any flow had, so an item of the Development flow could go from In Planning to Complete.
 
 - A write by a user is refused with `STATUS_FLOW` and the message `set#TaskStatus` gives. A data load with no user passes.
 - `get#TaskStatusFlow` answers only the moves the user may make: one kept for a permission is left out for who does not hold it. From a status
-  that the flow does not have, it answers every open status of the flow, where it answered none.
+  that the flow does not have, or an open one that no move leaves, it answers the open statuses of the flow, but those that a kept move
+  leads to, where it answered none; `update#Task` and `set#TaskStatus` make each of them.
 - An integration that sends a status an item may not go to gets a 400. Move the item step by step, or give the project a flow with the move.
+- A flow with a `WorkFlow` row is the projects' own (WorkEffortDevelopment is). Other work (a project itself, a run, a work order) does not make a
+  move that only such flows have, unless its record names the flow. Other flows of your own open their moves to it as before.
+- A move with rows in `WorkFlowMoveRole` is made by a holder of one of the roles on the project or the item, by the project's managers and by an
+  administrator of Projects. The commit keyword and merge requests have the rights of who pushed, merged or opened.
+- A word in a commit (`Fixes PROJ-12`) completes an item only for who pushed it and may change the item: a member of one project
+  of a shared repository no longer completes another project's. `WstKeywordComplete` N, on the project or its organization, now turns the words off, in
+  merge requests too. A commit acts once on an item, also after a rebase, and a revert not at all. Who pushed is told of what was not done on
+  the topic `CommitCommandRefused`. `move#TaskFromCommit` takes the place of `complete#TaskFromCommit`, and only git events call it.
+- A person gives a project (`statusFlowId`), a type of it (`store#ProjectTypeFlows`) or an item a flow that projects take: Default or one with
+  a `WorkFlow` row that has not ended; an item's is given by a manager of its project. Marble shows a project's own status along Default, and
+  its flow as that of its tasks.
+- A person makes a task (`create#Task`, `create#SimpleTask`) in one of the first statuses of its flow (`StatusFlowItem.isInitial`), or in any open
+  one when none is marked: a task is not made Complete by REST or a form any more. One given no status gets the flow's first.
+- Where the flow an item has, or would get, keeps a move for a role, only a manager of the project changes its type, its project or its own
+  flow once work on it has begun (`STATUS_FLOW`), and only a manager makes someone its reporter or owner when that is the role. An
+  import leaves such a row and names it.
+- `clone#WorkEffort` starts a task's copy in the first status of its flow when none is given, and a person gives it a first one.
+- A task made from a request or an email has no flow of its own any more: it follows its type's or its project's.
+- Who makes a restricted or confidential task of a project (`create#Task`), or one whose flow keeps a move for the reporter, is its
+  reporter.
 
 ## Organization filters: people, pay and rates (December 2026)
 

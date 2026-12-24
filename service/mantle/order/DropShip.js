@@ -25,7 +25,7 @@ const approvals = () => ec.resource.script("component://mr-mantle/service/mantle
 const documents = () => ec.resource.script("component://mr-mantle/service/mantle/order/PurchaseOrderDocuments.js")
 const orderParts = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderParts.js")
 const orderScope = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderScope.js")
-const {find, one, rows, call, denied, access} = lib
+const {find, one, rows, call, uncheckedCall, denied, access} = lib
 
 const ORDER = "mantle.order.OrderHeader",
     PART = "mantle.order.OrderPart",
@@ -655,7 +655,10 @@ function salesShipments(po, moved, lines, p) {
 // organization's error journal.
 function postDeliveryCost(po, shipmentId, confirmed, lines, shipDate) {
     const organizationPartyId = po.organizationPartyId
-    const preference = call("mantle.ledger.LedgerServices.find#PartyAcctgPreference", {organizationPartyId}).partyAcctgPreference
+    // the buyer's own books, which may be a parent organization's the user has no part in
+    const preference = ec.resource
+        .script("component://mr-mantle/service/mantle/ledger/OrganizationPolicies.js")
+        .postingPreference(organizationPartyId)
     if (!preference) return null
     const currencyUomId = po.order.currencyUomId
     const amounts = lines
@@ -666,7 +669,7 @@ function postDeliveryCost(po, shipmentId, confirmed, lines, shipDate) {
         .filter(row => !row.amount.isZero())
     if (!amounts.length) return null
     const account = glAccountTypeEnumId =>
-        call("mantle.ledger.LedgerServices.get#DefaultGlAccountByType", {
+        uncheckedCall("mantle.ledger.LedgerServices.get#DefaultGlAccountByType", {
             glAccountTypeEnumId,
             acctgTransTypeEnumId: "AttDropShipDelivery",
             organizationPartyId,

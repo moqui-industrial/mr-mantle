@@ -35,6 +35,7 @@
             "mantle.shipment.carrier.ShippingGatewayBoxType", "mantle.shipment.carrier.ShippingGatewayCarrier",
             "mantle.shipment.carrier.ShippingGatewayMethod", "mantle.shipment.carrier.ShippingGatewayOption",
             "mantle.work.calendar.CalendarProjection", "mantle.work.calendar.EventManager",
+            "mantle.work.effort.WorkFlow", "mantle.work.effort.WorkFlowMoveRole",
             "mantle.work.maintenance.MaintenanceLookupApplicability", "mantle.work.measurement.MeasurementType"
         ],
         "no page or service of a person finds it": [
@@ -162,5 +163,9 @@
         "mantle.order.OrderFindView", "mantle.order.OrderItemSalesSummary",
         "mantle.order.OrderPartFindView", "mantle.shipment.ShipmentPackageSummary",
         "mantle.work.effort.WorkItemFindView", "mantle.work.effort.WorkItemTotalsView"
-    ]
+    ],
+    // the views that find nothing for a user under the filters; read by ClosedViews.spec.js
+    closed: {
+        "OrderFinds.js alone reads it, past the filters, with its callers' own scope": ["mantle.order.OrderFindView"]
+    }
 })

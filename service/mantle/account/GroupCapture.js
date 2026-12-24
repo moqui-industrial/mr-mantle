@@ -8,6 +8,10 @@ const SVC = "mantle.account.PaymentServices."
 const zero = toDecimal(0)
 const unavailable = () => denied("GROUP_CAPTURE_INVALID", "Check the shared payment, seller and invoice allocation")
 const books = () => ec.resource.script("component://mr-mantle/service/mantle/account/PaymentOrganizations.js")
+// A shared payment is to its first seller, whose the captures of it are too: who ships for another seller has no part in it, so its
+// gateway is asked in the system's name (OtherCompany.js), once captureGroup has checked the invoice and the order.
+const ofPayment = ({fromPartyId, toPartyId}, work) =>
+    ec.resource.script("component://mr-mantle/service/mantle/party/OtherCompany.js").run([[fromPartyId, toPartyId]], work)
 const gatewaySends = () => ec.resource.script("component://mr-mantle/service/mantle/account/GatewaySends.js")
 const responses = (paymentId, kinds) => Array.from(find(RESP, {paymentId}).condition("paymentOperationEnumId", "in", kinds)
     .useCache(false).orderBy("-transactionDate,-paymentGatewayResponseId").list())
@@ -132,7 +136,7 @@ function captureGroup({orderId, orderPartSeqId, paymentId, invoiceId, amount}) {
     let free = available(paymentId, gross)
     // a capture with no answer yet is looked up, not asked again: this shipment may need another amount than it did
     if (free.compare(wanted) < 0 && books().openCaptures(paymentId).length) {
-        call(SVC + "get#SinglePaymentGatewayDetails", {paymentId})
+        ofPayment(payment, () => call(SVC + "get#SinglePaymentGatewayDetails", {paymentId}))
         if (books().openCaptures(paymentId).length) return hold()
         gross = captured(paymentId)
         free = available(paymentId, gross)
@@ -160,13 +164,15 @@ function captureGroup({orderId, orderPartSeqId, paymentId, invoiceId, amount}) {
     const auth = responses(paymentId, ["PgoAuthorize"]).find(r => r.resultSuccess === "Y")
     const expired = auth?.authorizationExpiresDate && ms(auth.authorizationExpiresDate) <= ms(ec.user.nowTimestamp)
     if (expired || payment.statusId === "PmntPromised" || (!auth && !payment.paymentRefNum)) {
-        const renewed = send(payment, config, "authorize", multi ? remaining : charge, auth?.paymentGatewayResponseId || "initial")
+        const renewed = ofPayment(payment, () =>
+            send(payment, config, "authorize", multi ? remaining : charge, auth?.paymentGatewayResponseId || "initial")
+        )
         if (renewed?.resultSuccess !== "Y" || !renewed.referenceNum) return hold()
         payment = reload(paymentId)
         payment.set("paymentRefNum", renewed.referenceNum).set("paymentAuthCode", renewed.approvalCode || null)
             .set("statusId", "PmntAuthorized").update()
     }
-    const receipt = send(payment, config, "capture", charge, invoiceId)
+    const receipt = ofPayment(payment, () => send(payment, config, "capture", charge, invoiceId))
     if (receipt?.resultSuccess !== "Y") return hold()
     gross = captured(paymentId)
     if (gross.compare(payment.amount) > 0) unavailable()

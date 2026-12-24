@@ -672,7 +672,7 @@ function writeLine(userScope, quote, p, cleared = []) {
     }
     if (itemTypeEnumId !== kinds.product) denied("ITEM_TYPE_INVALID", "A line is a product or a shipping charge")
     const productId = text(p.productId)
-    if (!productId || !one("mantle.product.Product", {productId})) denied("PRODUCT_REQUIRED", "Choose a product")
+    if (!productId || !lib.checkedOne("mantle.product.Product", {productId})) denied("PRODUCT_REQUIRED", "Choose a product")
     const quantity = decimal(blank(p.quantity) ? 1 : p.quantity, "quantity", false)
     const usable = call("mantle.product.ProductServices.check#ProductUsable", {
         productId,
