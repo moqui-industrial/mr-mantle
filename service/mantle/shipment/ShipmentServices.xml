@@ -583,6 +583,8 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonShipPart(orderId, orderPartSeqId)</script>
             <!-- the order's shipments and parts locked before its lines, as an invoice of it locks them (Payables.js) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderChanges.js').lockShipmentsOf(orderId)</script>
+            <entity-find-one entity-name="mantle.order.OrderPart" value-field="orderPart"/>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentSources.js').requireOutgoing(orderPart)</script>
             <!-- create#OrderPartShipment has transaction=cache so make it not init the tx cache with transaction=use-or-begin -->
             <service-call name="mantle.shipment.ShipmentServices.create#OrderPartShipment" out-map="context"
                     in-map="{orderId:orderId, orderPartSeqId:orderPartSeqId, entryDate:shipDate, tryAutoPackage:tryAutoPackage}"/>

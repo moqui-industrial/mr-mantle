@@ -396,16 +396,55 @@ feature("a new outgoing shipment needs SHIPMENT_LOAD_EDIT and an order that is n
 
 feature("a purchase order is received, never shipped out; an order between two of our organizations ships", {
     when() {
-        const [purchase, internal] = as("john.doe", () => [approvedOrder(customer, org), approvedOrder(org, "WPK_OTHER")])
+        const approvedInternal = () => as("john.doe", () => approvedOrder(org, "WPK_OTHER"))
+        const [purchase, internal] = [as("john.doe", () => approvedOrder(customer, org)), approvedInternal()]
         const ship = orderId => run("wpk_supervisor", T + "create#OutgoingShipment", {operationKey: key(), orderId})
+        const load = run("wpk_supervisor", W + "store#ShipmentLoad", {
+            facilityId: facility,
+            workEffortName: "Purchases"
+        }).workEffortId
+        const part = {orderId: purchase, orderPartSeqId: "01"}
+        const S = "mantle.shipment.ShipmentServices."
+        const preview = run("wpk_supervisor", W + "preview#ShipmentLoadsForOrders", {facilityId: facility, orderParts: [part]})
+        const outgoing = as("john.doe", () =>
+            call(S + "create#OrderPartShipment", {orderId: approvedOrder(org, customer), orderPartSeqId: "01"})
+        ).shipmentId
+        const refused = [
+            ship(purchase),
+            run("wpk_supervisor", W + "edit#ShipmentLoadMember", {workEffortId: load, memberAction: "addOrder", ...part}),
+            run("john.doe", W + "add#OrderPartToShipmentLoad", {workEffortId: load, ...part}),
+            run("john.doe", S + "ship#OrderPart", part),
+            run("john.doe", S + "add#OrderPartToShipment", {shipmentId: outgoing, ...part})
+        ].map(({error}) => error)
+        const sources = rows("mantle.shipment.ShipmentItemSource", {orderId: purchase}).length
+        // its receipt is no picklist's either
+        const receipt = as("john.doe", () => call(S + "create#OrderPartShipment", part)).shipmentId
         return {
-            purchase: ship(purchase),
-            sources: rows("mantle.shipment.ShipmentItemSource", {orderId: purchase}).length,
-            internal: ship(internal)
+            refused,
+            excluded: Array.from(preview.excludedRows || []).map(row => row.reasonCode),
+            sources,
+            receipt: [
+                run("john.doe", W + "add#ShipmentToShipmentLoad", {workEffortId: load, shipmentId: receipt}),
+                run("john.doe", W + "create#ShipmentLoadShip", {
+                    facilityId: facility,
+                    estimatedStartDate: ec.user.nowTimestamp,
+                    shipmentIdList: [receipt]
+                })
+            ].map(({error}) => error),
+            internal: ship(internal),
+            loaded: run("wpk_supervisor", W + "edit#ShipmentLoadMember", {
+                workEffortId: load,
+                memberAction: "addOrder",
+                orderId: approvedInternal(),
+                orderPartSeqId: "01"
+            })
         }
     },
-    then({purchase, sources, internal}) {
-        purchase.error.includes("IS_PURCHASE") && sources === 0
+    then({refused, excluded, sources, receipt, internal, loaded}) {
+        loaded.error === "" && loaded.shipmentIds.length === 1
+        refused.every(error => error.includes("IS_PURCHASE")) && sources === 0
+        excluded == ["IS_PURCHASE"]
+        receipt.every(error => error.includes("SHIPMENT_INCOMING"))
         internal.error === "" && internal.result.resultCode === "CREATED"
     }
 })

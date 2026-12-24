@@ -975,10 +975,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="home" from="posting.facility(userScope, orderPart.facilityId)"/>
             <set field="result" from="posting.settled(begun.op)"/>
             <if condition="result"><return/></if>
-            <set field="lib" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')"/>
-            <if condition="lib.isInternalParty(orderPart.customerPartyId) &amp;&amp; !lib.isInternalParty(orderPart.vendorPartyId)">
-                <return error="true" message="IS_PURCHASE: Order ${orderId} is a purchase order: it is received, not shipped"/>
-            </if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentSources.js').requireOutgoing(orderPart)</script>
             <if condition="orderHeader.statusId == 'OrderHold' || orderPart.statusId == 'OrderHold'">
                 <return error="true" message="ORDER_HELD: Order ${orderId} is on hold and gets no new shipment"/>
             </if>
