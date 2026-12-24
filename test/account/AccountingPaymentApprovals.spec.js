@@ -181,3 +181,30 @@ feature("a refund above the amount waits promised and is delivered and applied o
         toDecimal(original.totals.unappliedTotal).isZero()
     }
 })
+
+feature("a refund that its gateway made is the gateway's, as the payment it gives back is", {
+    when() {
+        const h = helper(),
+            sent = paymentId => ec.resource.script("component://mr-mantle/service/mantle/account/GatewaySends.js").everSent(paymentId)
+        limit(null)
+        login(f.users.treasury)
+        const paymentId = h.delivered(f, {amount: "40"}),
+            refundPaymentId = h.delivered(f, {cashDirection: "outgoing", amount: "40"}),
+            byHand = [sent(paymentId), sent(refundPaymentId)]
+        login("john.doe")
+        h.lib.call("create#mantle.account.method.PaymentGatewayResponse", {
+            paymentOperationEnumId: "PgoRefund",
+            paymentId,
+            refundPaymentId,
+            amount: "40",
+            amountUomId: "USD",
+            resultSuccess: "Y",
+            transactionDate: ec.user.nowTimestamp
+        })
+        return {byHand, atGateway: [sent(paymentId), sent(refundPaymentId)]}
+    },
+    then({byHand, atGateway}) {
+        byHand == [false, false]
+        atGateway == [true, true]
+    }
+})

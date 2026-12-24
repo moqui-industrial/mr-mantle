@@ -78,6 +78,7 @@ if (field !== "" || record.length) { record.push(field); records.push(record) }
 const nonEmpty = records.filter((rec) => rec.some((value) => String(value).trim() !== ""))
 if (files.tooManyRecords(records, nonEmpty)) return
 if (!nonEmpty.length) { ec.message.addError(L("The work item file has no header line")); return }
+if (files.tooManyColumns(nonEmpty[0].length)) return
 const headerCells = nonEmpty[0].map((header) => String(header).trim())
 // the columns by name, a repeated name once with its indexes
 const names = []

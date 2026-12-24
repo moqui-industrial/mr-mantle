@@ -361,7 +361,7 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <!-- hemp: mr-mantle:data-statement/Requirement#dm66m -->
-    <entity entity-name="PlanSchedule" package="mantle.request.requirement" cache="never">
+    <entity entity-name="PlanSchedule" package="mantle.request.requirement" cache="never" generic-access="read">
         <description>When an organization's supply is planned for some of its facilities (D20; it replaces Purchasing's
             proposed ReorderSchedule): its facilities (PlanScheduleFacility), how often (every intervalHours; when next
             is PlanScheduleState's), the horizon, whether it is active, and the option to net held quantity whose inspection is due within the lead
