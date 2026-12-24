@@ -35,7 +35,8 @@ product store takes cards with it through a `ProductStorePaymentGateway`.
   (300 by default, and always the duplicate window plus 60).
 - **Held for review** (response code 4) is pending with its transaction id on the payment, and the payment is not
   authorized again meanwhile (`GATEWAY_OUTCOME_PENDING`); the details lookup or the fraud webhook finishes it, as an
-  approved answer would (approval code, security code cleared).
+  approved answer would (approval code, security code cleared). One declined in the review is voided there, and the payment
+  becomes Declined. A lost answer whose transaction is held stays unknown, with its transaction id on the payment.
 - **Refunds** are linked (`refTransId`); unlinked credits are not used. The settlement state decides: a settled
   transaction is refunded (any amount up to what is left); a captured, unsettled one can only be voided whole, recorded as
   the refund (`VOID_BEFORE_SETTLEMENT`; the original stays Delivered with its refund applied); a partial refund before

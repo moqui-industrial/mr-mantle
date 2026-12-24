@@ -109,8 +109,6 @@ along with this software (see the LICENSE.md file). If not, see
                 </else-if></if>
             </if>
 
-            <!-- TODO Should we allow negative numbers? -->
-
             <!-- calculate thruDate from fromDate/hours/breakHours, fromDate from thruDate/hours/breakHours, or hours from
                  fromDate/thruDate/breakHours; a timestamp reaches a script as epoch millis text -->
             <script><![CDATA[
@@ -136,6 +134,8 @@ along with this software (see the LICENSE.md file). If not, see
             ]]></script>
             <if condition="fromAfterThru">
                 <return error="true" message="From date ${ec.l10n.format(fromDate, 'yyyy-MM-dd HH:mm:ss.SSS')} is after thru date ${ec.l10n.format(thruDate, 'yyyy-MM-dd HH:mm:ss.SSS')}"/></if>
+            <!-- time below zero (a break longer than the time too) is no entry; a week is corrected on its own entries -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').requireQuantity({hours, breakHours, pieceCount})</script>
             <!-- another person's time, the stored entry's and the one it goes to, only by one who approves their week
                 (check#TimeEntryPerson, as get#TimerAccess); a Mantle service calling checks its own -->
             <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()">
@@ -839,7 +839,6 @@ along with this software (see the LICENSE.md file). If not, see
                 </if>
             </if>
 
-            <!-- TODO Should we allow negative numbers? -->
             <entity-find-one entity-name="mantle.party.Party" value-field="party"/>
             <if condition="party.disabled == 'Y'"><return error="true" message="Time Entry not created, ${party.pseudoId} is not active."/></if>
 
@@ -2487,7 +2486,8 @@ along with this software (see the LICENSE.md file). If not, see
         <description>A RecordTimelineSource (ServiceRegister of data/15-seed-initial/Access.xml; mantle.party.CommunicationServices
             get#RecordTimeline): the time logged on a work effort, as entries of kind time, newest first, each {date (when the
             work ended), entryKey (the timeEntryId), authorPartyId (who logged it), title, body (the comment), hours, workTypeEnumId,
-            workTypeLabel, billable, fromDate, thruDate, timeEntryId}. No rates. A running timer is left out, and so is every
+            workTypeLabel, billable, fromDate, thruDate, timeEntryId}, the title with the hours that remained when logging it set
+            only those (WorkHistory.js remainingOf). No rates. A running timer is left out, and so is every
             record that is not a WorkEffort, and a request for kinds without time.</description>
         <in-parameters>
             <parameter name="recordEntityName" required="true"/>
@@ -2510,11 +2510,15 @@ along with this software (see the LICENSE.md file). If not, see
                 if (beforeDate != null) find = find.condition('thruDate', 'less-than', beforeDate)
                 const types = {}
                 for (const type of ec.entity.find('moqui.basic.Enumeration').condition('enumTypeId', 'WorkType').useCache(true).list()) types[type.enumId] = type.description || type.enumId
-                for (const entry of find.orderBy('-thruDate').limit(Math.max(1, Number(limit) || 50)).list()) {
+                const rows = Array.from(find.orderBy('-thruDate').limit(Math.max(1, Number(limit) || 50)).list())
+                const remaining = ec.resource.script('component://mr-mantle/service/mantle/work/WorkHistory.js')
+                        .remainingOf(recordId, rows.map((row) => row.timeEntryId))
+                for (const entry of rows) {
                     const hours = Number(String(entry.hours ?? 0))
                     const label = entry.workTypeEnumId ? (types[entry.workTypeEnumId] || entry.workTypeEnumId) : ''
                     entryList.push({kind: 'time', date: entry.thruDate, entryKey: entry.timeEntryId, authorPartyId: entry.partyId, authorUserId: null,
-                        title: ec.l10n.format(hours, '#,##0.##') + ' h' + (label ? ' · ' + label : ''), body: entry.comments || null, contentType: 'text/plain',
+                        title: ec.resource.expand(remaining.has(entry.timeEntryId) ? '${hours} h, remaining ${left} h' : '${hours} h', '',
+                                {hours: ec.l10n.format(hours, '#,##0.##'), left: remaining.get(entry.timeEntryId)}) + (label ? ' · ' + label : ''), body: entry.comments || null, contentType: 'text/plain',
                         statusId: null, hours: hours, workTypeEnumId: entry.workTypeEnumId || null, workTypeLabel: label, billable: entry.rateTypeEnumId !== 'RatpNoCharge',
                         fromDate: entry.fromDate, thruDate: entry.thruDate, timeEntryId: entry.timeEntryId})
                 }

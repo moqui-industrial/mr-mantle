@@ -1131,7 +1131,7 @@ kit => {
         const body = textOf(ctx, item.body)
         const postId = openRecord(ctx, author, created, title, body)
         const projectId = ctx.cursor.projectId
-        const workEffortId = projectId + "-" + ec.entity.sequencedIdPrimary("Project_" + projectId, null, 1)
+        const workEffortId = ec.resource.script("component://mr-mantle/service/mantle/work/WorkNumbers.js").next(projectId)
         // the row first: the task's own rule (ensure#Issue) then finds its issue there
         create(M + "SmithyIssue", {
             repositoryId: ctx.repositoryId,

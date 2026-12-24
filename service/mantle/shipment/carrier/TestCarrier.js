@@ -12,7 +12,7 @@
 // On a production instance every operation is refused, unless the operator allows test gateways (account/TestGateways.js).
 // A request that repeats a reference the carrier already issued a label for answers that label and buys no second one.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {find, one, rows, denied, call, probe} = lib
+const {find, one, rows, denied, call, probe, uncheckedCall} = lib
 
 const LABEL = "mantle.shipment.carrier.TestCarrierLabel",
     ROUTE_SEG = "mantle.shipment.ShipmentPackageRouteSeg",
@@ -224,7 +224,7 @@ function fillPackage(segment, label, withImage) {
             shipmentPackageSeqId: label.shipmentPackageSeqId
         })
     }
-    call("update#" + ROUTE_SEG, values)
+    uncheckedCall("update#" + ROUTE_SEG, values)
 }
 // request#ShippingLabels: a label per package of the segment (or the one given)
 function requestLabels(p) {
@@ -339,7 +339,7 @@ function refundLabels(p) {
         if (!label) denied("NO_LABEL", "The test carrier issued no label " + routeSeg.gatewayLabelId)
         if (!label.refundedDate)
             probe("update#" + LABEL, {testCarrierLabelId: label.testCarrierLabelId, refundedDate: ec.user.nowTimestamp})
-        call("update#" + ROUTE_SEG, {
+        uncheckedCall("update#" + ROUTE_SEG, {
             shipmentId: routeSeg.shipmentId,
             shipmentPackageSeqId: routeSeg.shipmentPackageSeqId,
             shipmentRouteSegmentSeqId: routeSeg.shipmentRouteSegmentSeqId,
@@ -360,7 +360,7 @@ function trackLabels(p) {
         if (!label) continue
         const refunded = label.refundedDate != null
         const days = daysOf(label.shipmentMethodEnumId, number(label.zone)) || 3
-        call("update#" + ROUTE_SEG, {
+        uncheckedCall("update#" + ROUTE_SEG, {
             shipmentId: routeSeg.shipmentId,
             shipmentPackageSeqId: routeSeg.shipmentPackageSeqId,
             shipmentRouteSegmentSeqId: routeSeg.shipmentRouteSegmentSeqId,

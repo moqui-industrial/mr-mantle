@@ -1,9 +1,12 @@
 // A sales order's confirmation as placed (design-customer-service §4 OrderDetail; impl-customer-service §2, §4, P3, F29, F55;
-// OrderConfirmationServices.xml). Sales orders have no commercial revision (F55), so the version a customer was sent is the order
-// as placed: its lines read back from the audit log as of the placed time (product, quantity and unit price are audit-logged on
-// create and update), rendered to a PDF and stored once as the order's OrderContent of type OctOrderConfirmation: at placement
-// for an organization with orderConfirmationOnPlace (off by default), else by the first store or resend, rendered as of the
-// order's placed time; and every later resend attaches the stored PDF, never a new render. A resend goes to a checked recipient
+// OrderConfirmationServices.xml). Sales orders have no commercial revision (F55), so the version a customer was sent is a stored
+// PDF, the order's OrderContent of type OctOrderConfirmation. The rules of a placed order (an organization with
+// orderConfirmationOnPlace, off by default, and the storeless confirmation) store the order as it is, and again when it is placed or
+// approved with other content than the newest stored one tells (OrderNotices.js contentDigest), as after a change during a hold.
+// store#OrderConfirmation of an order with none stored renders it as placed: its lines read back from the audit log as of the placed
+// time (product, quantity and unit price are audit-logged on create and update). A resend attaches the order as it is: the newest
+// stored PDF while that tells it, else a new one (of an order cancelled or rejected, the newest stored one as it is). It goes to a
+// checked recipient
 // (an email of the order's customer or of a current contact or employee of it) as a mail client draft of an account the user may
 // send from, through send#EmailDraft, filed on the order, and is recorded as an OrderEmailMessage naming the recipient's party
 // and the stored content it sent; the message keeps the address and its result. The same operation key answers the first result.
@@ -19,6 +22,8 @@ const ORDER = "mantle.order.OrderHeader",
     CONTENT = "mantle.order.OrderContent",
     EMAIL = "mantle.order.OrderEmailMessage"
 const contentType = "OctOrderConfirmation"
+const orderFacts = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderFacts.js")
+const notices = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderNotices.js")
 const permissions = ["SUPPORT_CASE_EDIT", "ORDER_APPROVE", "SALES_ORDER_APPROVE"]
 // who reads the print's prices and total (§2: an amount the user may not read is not in the answer)
 const amountPermissions = ["PRICE_VIEW", "ACCOUNTING_VIEW", "ORDER_APPROVE", "SALES_ORDER_APPROVE"]
@@ -114,12 +119,41 @@ function linesAsPlaced(so) {
     }
     return lines
 }
-// The confirmation's print: the order as placed, its HTML, a hash of it and the file name.
-function printOf(so) {
+// The order's lines as they are now, without those cancelled whole.
+const linesNow = so =>
+    rows(ITEM, {orderId: so.orderId})
+        .filter(item => !orderFacts().cancelledWhole(item))
+        .sort((a, b) => String(a.orderItemSeqId).localeCompare(String(b.orderItemSeqId)))
+        .map(item => ({
+            orderItemSeqId: item.orderItemSeqId,
+            productId: item.productId,
+            itemDescription: item.itemDescription || "",
+            quantity: toDecimal(item.quantity ?? 0),
+            unitAmount: toDecimal(item.unitAmount ?? 0),
+            quantityUomId: item.quantityUomId,
+            requiredByDate: item.requiredByDate
+        }))
+// How and when a part is delivered, as it is now.
+function deliveryText(part) {
+    const day = (label, value) => (value ? ec.l10n.localize(label) + " " + lib.dateText(value) : "")
+    const method = part.shipmentMethodEnumId ? one("moqui.basic.Enumeration", {enumId: part.shipmentMethodEnumId}) : null
+    return [
+        [part.carrierPartyId === "_NA_" ? "" : partyName(part.carrierPartyId), method?.description].filter(Boolean).join(" "),
+        day("ship after", part.shipAfterDate),
+        day("ship by", part.shipBeforeDate),
+        day("estimated ship date", part.estimatedShipDate),
+        day("estimated delivery", part.estimatedDeliveryDate)
+    ]
+        .filter(Boolean)
+        .join(", ")
+}
+// The confirmation's print: the order as placed, or with asNow as it is now, changedDate when it replaces one stored before: its
+// HTML, a hash of it and the file name.
+function printOf(so, {asNow = false, changedDate = null} = {}) {
     if (!so.order.placedDate) denied("ORDER_NOT_PLACED", "Order " + so.orderId + " has not been placed")
     const currencyUomId = so.order.currencyUomId
     let total = toDecimal(0)
-    const lines = linesAsPlaced(so).map(line => {
+    const lines = (asNow ? linesNow(so) : linesAsPlaced(so)).map(line => {
         const product = line.productId ? one("mantle.product.Product", {productId: line.productId}) : null
         const productText = product
             ? [product.pseudoId || product.productId, product.productName].filter(Boolean).join(" · ")
@@ -149,6 +183,8 @@ function printOf(so) {
         customerName: so.customerPartyIds.map(partyName).join(", "),
         customerReference: part.otherPartyOrderId || "",
         placedText: lib.dateText(so.order.placedDate),
+        changedText: lib.dateText(changedDate),
+        deliveryText: asNow ? deliveryText(part) : "",
         shipToText: shipTo
             ? [shipTo.toName, shipTo.address1, shipTo.address2, [shipTo.city, shipTo.postalCode].filter(Boolean).join(" ")]
                   .filter(Boolean)
@@ -167,30 +203,56 @@ function printOf(so) {
 }
 
 // ===== the stored confirmation =====
+// The order's files of the type, oldest first.
+const versionsOf = orderId =>
+    rows(CONTENT, {orderId, orderContentTypeEnumId: contentType}).sort((a, b) => ms(a.contentDate) - ms(b.contentDate))
+// The order's confirmation, or null: the newest file of the type that storeVersion generated for this order and that is still as it
+// was stored. The customer's page and download, staff's, the delivery ledger and a manual resend all read it here.
 function storedOf(orderId) {
-    const stored = rows(CONTENT, {orderId, orderContentTypeEnumId: contentType})
-        .sort((a, b) => ms(a.contentDate) - ms(b.contentDate))[0]
-    if (!stored) return null
-    // Both the delivery ledger and a manual resend attach only an order-specific PDF generated by storeOf.
-    const prefix = "dbresource://mantle/content/order-confirmation/" + orderId + "/"
-    const location = String(stored.contentLocation)
-    const key = location.slice(prefix.length).split("/")[0]
-    if (!/^[A-Za-z0-9]{1,24}$/.test(key) || location !== prefix + key + "/OrderConfirmation-" + orderId + ".pdf")
-        denied("RECORD_UNAVAILABLE", "The stored order confirmation is not available")
-    return stored
+    return (
+        versionsOf(orderId)
+            .reverse()
+            .find(row => {
+                if (generated(orderId, String(row.contentLocation)) && unchanged(row)) return true
+                ec.logger.warn("File " + row.orderContentId + " of order " + orderId + " is not its confirmation as it was stored, so it is left out")
+                return false
+            }) || null
+    )
 }
-// The order's stored confirmation, made once: an order with none is rendered as of its placed time and stored. The render
-// (a PDF) runs before the order's lock, which is taken only to check again and store, so a slow render never holds up the
-// order's next change (an approval right after placement); a render that loses the race is dropped.
-function storeOf(so) {
+function generated(orderId, location) {
+    const prefix = "dbresource://mantle/content/order-confirmation/" + orderId + "/"
+    const key = location.slice(prefix.length).split("/")[0]
+    return /^[A-Za-z0-9]{1,24}$/.test(key) && location === prefix + key + "/OrderConfirmation-" + orderId + ".pdf"
+}
+// one stored before its hash was kept has none to compare
+function unchanged(content) {
+    if (!content.contentHash) return true
+    const file = ec.resource.getLocationReference(content.contentLocation)
+    return file.getExists() && ec.resource.digest(content.contentLocation, "sha256") === content.contentHash
+}
+// The order's stored confirmation: the newest one, else the order as placed.
+const storeOf = so => storeVersion(so, {}, stored => !!stored)
+// The stored confirmation of the order as it is now: the newest one while the order's content is what it tells, else a new one.
+function storeNow(so) {
+    const contentDigest = notices().contentDigest(so.orderId)
+    const changedDate = storedOf(so.orderId) ? ec.user.nowTimestamp : null
+    return storeVersion(so, {asNow: true, changedDate, contentDigest}, stored => stored?.contentDigest === contentDigest)
+}
+// The newest stored confirmation when it holds, else one printed and stored. The render (a PDF) runs before the order's lock,
+// which is taken only to check again and store, so a slow render never holds up the order's next change (an approval right after
+// placement); a render that loses the race is dropped.
+function storeVersion(so, print, holds) {
     const existing = storedOf(so.orderId)
-    if (existing) return {content: existing, stored: false}
-    const printed = printOf(so)
+    if (holds(existing)) return {content: existing, stored: false}
+    const printed = printOf(so, print)
     const pdf = ec.resource.xslFoTransform(printed.printHtml, null, null, "application/pdf")
     salesOrder(so.orderId, true, so.scoped)
     const again = storedOf(so.orderId)
-    if (again) return {content: again, stored: false}
-    const key = printed.contentHash.replace(/[^A-Za-z0-9]/g, "").slice(0, 24)
+    if (holds(again)) return {content: again, stored: false}
+    const key = lib
+        .hash([printed.contentHash, versionsOf(so.orderId).length])
+        .replace(/[^A-Za-z0-9]/g, "")
+        .slice(0, 24)
     const location = "dbresource://mantle/content/order-confirmation/" + so.orderId + "/" + key + "/" + printed.fileName
     ec.resource.getLocationReference(location).putBytes(pdf)
     const content = {
@@ -200,14 +262,27 @@ function storeOf(so) {
         roleTypeId: so.customerPartyIds.length ? "Customer" : null,
         contentLocation: location,
         contentDate: ec.user.nowTimestamp,
+        contentDigest: print.contentDigest || null,
         userId: ec.user.userId,
-        description: "Confirmation of order " + so.orderId + " as placed " + lib.dateText(so.order.placedDate)
+        description:
+            "Confirmation of order " +
+            so.orderId +
+            (print.changedDate
+                ? " as changed " + lib.dateText(print.changedDate)
+                : " as placed " + lib.dateText(so.order.placedDate))
     }
     // At placement and on a delivery attempt the server stores its own document under the order lock.
     // A manual store or resend uses the caller's ordinary grant.
-    const created = !so.scoped && ec.artifactExecution.authzDisabled()
-        ? ec.service.sync().name("create#" + CONTENT).parameters(content).disableAuthz().throwOnError(true).call()
-        : call("create#" + CONTENT, content)
+    const created =
+        !so.scoped && ec.artifactExecution.authzDisabled()
+            ? ec.service
+                  .sync()
+                  .name("create#" + CONTENT)
+                  .parameters(content)
+                  .disableAuthz()
+                  .throwOnError(true)
+                  .call()
+            : call("create#" + CONTENT, content)
     const orderContentId = created.orderContentId
     return {content: one(CONTENT, {orderContentId}), stored: true}
 }
@@ -263,20 +338,27 @@ function senderAccount(emailAccountId, organizationPartyId) {
     return account
 }
 
-// The addresses a person gives for a store's email of orders: each one of their customers, of the customers' contacts or of the
-// orders' checkouts
-function requireAddresses(orderIds, toAddresses) {
-    const given = String(toAddresses || "")
-        .split(",")
+// The addresses a person gives for an email to customers: each one of theirs or of their contacts, or one of others.
+const addressList = addresses =>
+    addresses
+        .flatMap(address => String(address || "").split(","))
         .map(address => address.trim().toLowerCase())
         .filter(Boolean)
+function requireCustomerAddresses(customerPartyIds, addresses, others = [], whose = "the") {
+    const given = addressList(addresses)
     if (!given.length) return
-    const parts = orderIds.flatMap(orderId => rows("mantle.order.OrderPart", {orderId}))
-    const allowed = allowedRecipients([...new Set(parts.map(part => part.customerPartyId).filter(Boolean))])
-    const checkouts = orderIds.map(orderId => String(one("mantle.order.StoreCheckout", {orderId})?.contactEmail || "").toLowerCase())
+    const allowed = allowedRecipients(customerPartyIds)
     for (const address of given)
-        if (!allowed.has(address) && !checkouts.includes(address))
-            denied("RECIPIENT_UNCHECKED", address + " is not an address of the order's customer or of its contacts")
+        if (!allowed.has(address) && !others.includes(address))
+            denied("RECIPIENT_UNCHECKED", address + " is not an address of " + whose + " customer or of its contacts")
+}
+// for a store's email of orders: their customers' and contacts', or the orders' checkouts'
+function requireAddresses(orderIds, toAddresses) {
+    if (!addressList([toAddresses]).length) return
+    const parts = orderIds.flatMap(orderId => rows("mantle.order.OrderPart", {orderId}))
+    const checkouts = orderIds.map(orderId => String(one("mantle.order.StoreCheckout", {orderId})?.contactEmail || "").toLowerCase())
+    const customerPartyIds = [...new Set(parts.map(part => part.customerPartyId).filter(Boolean))]
+    requireCustomerAddresses(customerPartyIds, [toAddresses], checkouts, "the order's")
 }
 // send#OrderStoreEmail's check for a person's call (Order Detail's Email): the order's edit permission in its organization, and
 // the addresses given. The rules that send on a status pass: after the commit they run as whoever changed it (a customer who
@@ -305,13 +387,14 @@ function print(p) {
     const so = salesOrder(p.orderId)
     return Object.assign({orderId: so.orderId}, printOf(so))
 }
-// store#OrderConfirmation: the stored confirmation, made once.
+// store#OrderConfirmation: the newest stored confirmation, one as placed made for an order with none.
 function store(p) {
     requirePermission()
     const so = salesOrder(p.orderId)
     return contentResult(so, storeOf(so))
 }
-// resend#OrderConfirmation: the stored confirmation to a checked recipient.
+// resend#OrderConfirmation: the confirmation of the order as it is to a checked recipient; one cancelled or rejected has nothing left
+// to tell, so what was stored of it goes.
 function resend(p) {
     requirePermission()
     const so = salesOrder(p.orderId)
@@ -331,7 +414,7 @@ function resend(p) {
         )
     if (!so.order.placedDate) denied("ORDER_NOT_PLACED", "Order " + so.orderId + " has not been placed")
     const account = senderAccount(p.emailAccountId, so.organizationPartyId)
-    const stored = storeOf(so)
+    const stored = ["OrderCancelled", "OrderRejected"].includes(so.order.statusId) ? storeOf(so) : storeNow(so)
     const content = stored.content
     const fileName = "OrderConfirmation-" + so.orderId + ".pdf"
     const organizationName = partyName(so.organizationPartyId)
@@ -342,8 +425,8 @@ function resend(p) {
             ec.l10n.localize("Attached is the confirmation of your order") +
                 " " +
                 so.orderId +
-                " " +
-                ec.l10n.localize("as placed on") +
+                ", " +
+                ec.l10n.localize("placed on") +
                 " " +
                 lib.dateText(so.order.placedDate) +
                 "."
@@ -351,13 +434,19 @@ function resend(p) {
         "</p>"
     // the draft in the user's account with the stored PDF (a file of the order, not of the account: authorization off), then
     // the mail client's send, filed on the order once it is sent
-    const draft = ec.service.sync().name("org.moqui.mail.EmailClientServices.save#Draft").parameters({
-        emailAccountId: account.emailAccountId,
-        toAddresses: recipient,
-        subject: p.subject || ec.l10n.localize("Your order") + " " + so.orderId + " · " + organizationName,
-        body,
-        attachmentList: [{attachmentLocation: content.contentLocation, fileName, contentType: "application/pdf"}]
-    }).disableAuthz().throwOnError(true).call()
+    const draft = ec.service
+        .sync()
+        .name("org.moqui.mail.EmailClientServices.save#Draft")
+        .parameters({
+            emailAccountId: account.emailAccountId,
+            toAddresses: recipient,
+            subject: p.subject || ec.l10n.localize("Your order") + " " + so.orderId + " · " + organizationName,
+            body,
+            attachmentList: [{attachmentLocation: content.contentLocation, fileName, contentType: "application/pdf"}]
+        })
+        .disableAuthz()
+        .throwOnError(true)
+        .call()
     const sent = lib.call("mantle.party.CommunicationServices.send#EmailDraft", {
         emailMessageId: draft.emailMessageId,
         recordEntityName: ORDER,
@@ -391,7 +480,7 @@ function storeOnPlace(p) {
         if (!part || !isInternal(part.vendorPartyId) || isInternal(part.customerPartyId)) return {stored: false}
         const sales = ec.resource.script("component://mr-mantle/service/mantle/order/SalesApprovals.js")
         if (!sales.switchOn(part.vendorPartyId, "orderConfirmationOnPlace")) return {stored: false}
-        const out = storeOf(salesOrder(p.orderId, false, false))
+        const out = storeNow(salesOrder(p.orderId, false, false))
         return {orderContentId: out.content.orderContentId, stored: out.stored}
     } catch (error) {
         ec.logger.error("Order " + p.orderId + "'s confirmation was not stored at placement: " + error.message)
@@ -417,17 +506,21 @@ function cancelFailedSend(p) {
 const operations = {print, store, resend, storeOnPlace, cancelFailed}
 ;({
     allowedRecipients,
+    storedOf,
+    versionsOf,
     // P10: the order-change confirmation's sender (OrderChanges.js confirm)
     senderAccount,
     requirePersonSend,
     requirePersonShipmentSend,
-    // Sales P11: the storeless confirmation's build (SalesOrders.js), after its own order checks: the stored confirmation as placed,
-    // made once, with no user check (the delivery ledger's attempt runs as the system)
+    requireCustomerAddresses,
+    // Sales P11: the storeless confirmation's build (SalesOrders.js), after its own order checks: the stored confirmation of the
+    // order as it is, with no user check (the delivery ledger's attempt runs as the system)
     storeAsSystem: orderId => {
-        const stored = storeOf(salesOrder(orderId, false, false))
+        const stored = storeNow(salesOrder(orderId, false, false))
         return {
             orderContentId: stored.content.orderContentId,
             contentLocation: stored.content.contentLocation,
+            contentDigest: stored.content.contentDigest,
             stored: stored.stored
         }
     },

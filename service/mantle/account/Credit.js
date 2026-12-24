@@ -11,6 +11,7 @@ const POLICY = "mantle.account.billing.CustomerCreditPolicy"
 const KIND = "AakCreditHold"
 const RELEASE = "mantle.account.billing.CreditHoldRelease"
 const approvals = () => ec.resource.script("component://mr-mantle/service/mantle/approval/Approvals.js")
+const orderFacts = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderFacts.js")
 const I = lib.invoiceEntity
 const aging = () => ec.resource.script("component://mr-mantle/service/mantle/ledger/Aging.js")
 const HOLD = "mantle.order.OrderHoldReason"
@@ -152,10 +153,9 @@ function judge(policy, numbers, orderCurrency, customerName) {
 }
 
 // The credit check of an order: each sales part (an internal organization selling to an outside customer), or the part
-// given, against its customer's policy. A part released by a credit decision that has not expired passes (for an order
-// change, only while the exposure is not above the decision's). With
-// placeHold a Hold result holds the part (the whole order when it has one part) and notifies the organization's credit
-// managers (CreditHoldRelease). The answer is the part found worst, with every part held.
+// given, against its customer's policy. A part released by a credit decision that has not expired passes while the exposure is not
+// above the decision's. With placeHold a Hold result holds the part (the whole order when it has one part) and notifies the
+// organization's credit managers (CreditHoldRelease). The answer is the part found worst, with every part held.
 function evaluate(p) {
     const pass = {resultEnumId: "pass", reasons: [], warning: null, held: false, heldPartSeqIds: []}
     const header = one("mantle.order.OrderHeader", {orderId: p.orderId})
@@ -165,22 +165,15 @@ function evaluate(p) {
     // most organizations have no credit policy: one indexed count and the check is done
     if (!vendors.length || !find(POLICY).condition("organizationPartyId", "in", vendors).count()) return pass
     const internal = partyId => !!partyId && !!one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
-    // an order change (SEC-BAP-91): a part held by the change's own Change hold alone is checked as the status it returns to,
-    // and a change (or its preview, forChange) checks an approved part too
-    const changeHold = p.changeHoldReasonId ? one(HOLD, {orderHoldReasonId: p.changeHoldReasonId}) : null
-    const openHolds = changeHold ? rows(HOLD, {orderId: p.orderId}).filter(row => !row.releasedDate) : []
-    const statusOf = part =>
-        changeHold &&
-        part.statusId === "OrderHold" &&
-        (!changeHold.orderPartSeqId || changeHold.orderPartSeqId === part.orderPartSeqId) &&
-        openHolds.every(row => row.orderHoldReasonId === changeHold.orderHoldReasonId)
-            ? changeHold.returnStatusId || "OrderPlaced"
-            : part.statusId
-    const checked = ["OrderPlaced", "OrderProcessing"].concat(changeHold || p.forChange ? ["OrderApproved"] : [])
+    // an edit of an order (forEdit, SalesOrderEdits.js) and an order change or its preview (forChange, SEC-BAP-91): a part on hold,
+    // whatever holds it, is checked as the status its holds return it to; a change checks an approved part too
+    const facts = p.forEdit || p.forChange ? orderFacts().factsOf(p.orderId) : null
+    const statusOf = part => (facts ? orderFacts().standingStatus(facts, part) : part.statusId)
+    const checked = ["OrderPlaced", "OrderProcessing"].concat(p.forChange ? ["OrderApproved"] : [])
     const salesParts = allParts.filter(
         part =>
             (!p.orderPartSeqId || part.orderPartSeqId === p.orderPartSeqId) &&
-            // only a part awaiting approval: an approved, held or completed part is never checked or held, but for a change
+            // only a part awaiting approval: an approved, held or completed part is never checked or held, but for an edit or a change
             checked.includes(statusOf(part)) &&
             internal(part.vendorPartyId) &&
             part.customerPartyId &&
@@ -245,13 +238,11 @@ function evaluatePart(p, header, part, multiPart) {
     // a part not yet counted as open (an approval of an order in another state) adds its own total
     if (!OPEN_ORDER_STATUSES.includes(part.statusId) && header.currencyUomId === currencyUomId)
         numbers.exposure = numbers.exposure.add(part.partTotal ?? header.grandTotal ?? 0)
-    // a release covers the exposure it was decided on (exposureAmount): for an order change (SEC-BAP-91) one the customer's
-    // exposure has since risen past, in the decision's currency, does not stand, and the order is checked again
+    // a release covers the exposure it was decided on (exposureAmount): one the customer's exposure has since risen past, in the
+    // decision's currency, does not stand, and the order is checked again
     const decision = standingRelease(p.orderId, part.orderPartSeqId)
-    const forChange = !!(p.changeHoldReasonId || p.forChange)
     const outgrown =
         !!decision &&
-        forChange &&
         (decision.exposureAmount == null ||
             (decision.currencyUomId || currencyUomId) !== currencyUomId ||
             numbers.exposure.compare(toDecimal(decision.exposureAmount)) > 0)
@@ -316,10 +307,11 @@ const accountingApprovers = () => ec.resource.script("component://mr-mantle/serv
 // Release a credit hold with a reason: its approval (kind AakCreditHold) is asked by the hold itself and decided by the caller
 // at once, who must be a candidate of its step (a holder of CREDIT_HOLD_RELEASE among the organization's users, or an
 // all-organizations holder, with no rule) and not the order's enterer or placer unless the organization allows self-approval (SELF_APPROVAL); the decision stands until
-// expireDate (the credit check passes the order, or its part, while it does) and CreditHoldRelease keeps the exposure and
-// limit it was made on. The hold is then released (release#OrderHold, which returns the order to where it was when no other
-// reason is open) and its notifications marked read. An order back in Placed then goes through Mantle's automatic approval
-// (autoApprove#Order), which approves it when its payments cover it and its checks pass; otherwise it waits for an approver.
+// expireDate (the credit check passes the order, or its part, while it does and the customer's exposure is not above the one it was
+// made on) and CreditHoldRelease keeps the exposure and limit it was made on. The hold is then released (release#OrderHold, which
+// returns the order to where it was when no other reason is open) and its notifications marked read. An order back in Placed then
+// goes through Mantle's automatic approval (autoApprove#Order), which approves it when its payments cover it and its checks pass;
+// otherwise it waits for an approver.
 // An organization whose rules ask for more than one approver keeps the hold until the approval is complete (pending).
 function release(p) {
     const reasonText = String(p.reason || "").trim()
@@ -474,7 +466,8 @@ function answerKind(p) {
     }
     throw new Error("Unknown approval hook operation " + p.hookOperation)
 }
-// The users who entered or placed an order: the enterer party's accounts and whoever moved it to Placed (its audit log).
+// The users who entered or placed an order: the enterer party's accounts and whoever moved it to Placed (its audit log), but for a
+// hold's release, which places nothing: who released one credit hold may release the next.
 function orderAuthors(orderId) {
     const header = one("mantle.order.OrderHeader", {orderId})
     if (!header) return []
@@ -487,7 +480,7 @@ function orderAuthors(orderId) {
             newValueText: "OrderPlaced"
         }).list()
     ))
-        if (row.changedByUserId) users.push(row.changedByUserId)
+        if (row.changedByUserId && row.oldValueText !== "OrderHold") users.push(row.changedByUserId)
     return [...new Set(users)]
 }
 

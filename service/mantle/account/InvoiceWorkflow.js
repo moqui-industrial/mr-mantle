@@ -6,6 +6,7 @@ const guard = ec.resource.script("component://mr-mantle/service/mantle/ledger/Po
 const {find, one, rows, call, denied, has} = lib
 const books = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js")
 const balances = ec.resource.script("component://mr-mantle/service/mantle/ledger/InvoiceBalances.js")
+const gatewaySends = () => ec.resource.script("component://mr-mantle/service/mantle/account/GatewaySends.js")
 // a book's approval on the one approval model (AakInvoice, AakPayable) and the invoice's contributors
 const approvals = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceApprovals.js")
 const I = lib.invoiceEntity
@@ -50,6 +51,42 @@ function legacyEdit(p) {
         denied("INVOICE_POSTED", "Invoice " + p.invoiceId + " is posted; correct it with a linked credit")
     // a person's edit of a draft: they are its contributor, as the draft stores' (recordChange)
     if (person && !p.closed) recordChange(p)
+    return {}
+}
+// The split of a line by facility, asset or party (create#, update#, delete# and distribute#InvoiceItemDetail): the checks
+// of create# and delete#InvoiceItem, the invoice locked, legacyEdit's for a person, and for anyone a status in which lines change.
+function splitEdit(p) {
+    const invoice = p.invoiceId ? ec.entity.find(I).condition("invoiceId", p.invoiceId).forUpdate(true).one() : null
+    if (!invoice) denied("INVOICE_UNAVAILABLE", "Invoice " + (p.invoiceId || "") + " not found")
+    legacyEdit({invoiceId: p.invoiceId, organizationPartyId: p.organizationPartyId, personOnly: true})
+    if (!books.editable(invoice))
+        denied("INVOICE_NOT_EDITABLE", "Invoice " + p.invoiceId + " is not in a status that allows change")
+    return {}
+}
+// A person's link of an invoice's lines to an order or a shipment, or its end (apply# and unapply#InvoiceItem...; Marble): the edit
+// permission of the invoice's side in an organization the user works in, whatever its status, since a bill is linked once entered.
+function linkEdit(p) {
+    if (lib.entityLib.personCall()) lib.writeInvoice({invoiceId: p.invoiceId, organizationPartyId: p.organizationPartyId || null})
+    return {}
+}
+// post#Invoice as a person calls it (Edit Invoice's Post, REST), for an issued invoice or approved bill whose posting did not
+// happen: the side's edit permission, which issues it, or the ledger's authority over a document's posting (PostingGuard.js
+// mayPostDocument), in an organization the user works in. The rules that post it (AccountingLedger.secas.xml) go on.
+function posting(p) {
+    if (!lib.entityLib.personCall() || lib.entityLib.ruleBeneath()) return {}
+    const {permission} = lib.invoice({invoiceId: p.invoiceId})
+    if (!has(permission) && !guard.mayPostDocument())
+        denied("PERMISSION_DENIED", permission + " or ACCOUNTING_GL_POST is required to post an invoice")
+    return {}
+}
+// send#CustomerPastDueEmail as a person calls it (Edit Invoice): RECEIVABLE_EDIT in the organization owed, and the addresses given
+// only the customer's and its contacts', as an order's email takes them (OrderConfirmations.js).
+function pastDueSend(p) {
+    if (!lib.entityLib.personCall()) return {}
+    lib.organization(p.fromPartyId, "RECEIVABLE_EDIT")
+    ec.resource
+        .script("component://mr-mantle/service/mantle/order/OrderConfirmations.js")
+        .requireCustomerAddresses([p.toPartyId], Array.from(p.toAddresses || []))
     return {}
 }
 // create#Invoice as a person calls it: the side's edit permission in an organization the user works in, the books' one.
@@ -467,6 +504,8 @@ function cancelWithPayments(scope, p) {
     if (record.statusId === "InvoiceCancelled") denied("STATE_TRANSITION_INVALID", "This invoice is already cancelled")
     if (!String(p.changeReason || "").trim()) denied("REASON_REQUIRED", "Give a reason for this invoice change")
     const paymentIds = invoicePaymentIds(record.invoiceId)
+    // one its gateway has not answered is not ended
+    for (const payment of endedPayments(paymentIds)) gatewaySends().requireAnswered(payment)
     const paymentPosted = paymentIds.some(paymentId => find(T, {paymentId, isPosted: "Y"}).count() > 0)
     if (isPosted(record.invoiceId) || paymentPosted) guard.requirePostedEdit("Cancelling a posted invoice with its payments")
     return "InvoiceCancelled"
@@ -474,17 +513,22 @@ function cancelWithPayments(scope, p) {
 // After the invoice is cancelled: each of its payments is cancelled, or voided once authorized or delivered. A payment
 // shared by a seller group (isGroupPayment) stays: the cancel's own rule (cancel#Invoice) has unapplied it from this
 // invoice, and the other sellers' orders and applications still stand on it.
+const endedPayments = paymentIds =>
+    paymentIds
+        .map(paymentId => one("mantle.account.payment.Payment", {paymentId}))
+        .filter(
+            payment =>
+                payment &&
+                !["PmntCancelled", "PmntVoid", "PmntDeclined"].includes(payment.statusId) &&
+                payment.isGroupPayment !== "Y"
+        )
 function endPayments(invoiceId, reason) {
-    for (const paymentId of invoicePaymentIds(invoiceId)) {
-        const payment = one("mantle.account.payment.Payment", {paymentId})
-        if (!payment || ["PmntCancelled", "PmntVoid", "PmntDeclined"].includes(payment.statusId)) continue
-        if (payment.isGroupPayment === "Y") continue
+    for (const {paymentId, statusId} of endedPayments(invoicePaymentIds(invoiceId)))
         call("update#mantle.account.payment.Payment", {
             paymentId,
-            statusId: ["PmntProposed", "PmntPromised"].includes(payment.statusId) ? "PmntCancelled" : "PmntVoid",
+            statusId: ["PmntProposed", "PmntPromised"].includes(statusId) ? "PmntCancelled" : "PmntVoid",
             statusId_changeReason: reason
         })
-    }
 }
 // A cancelled invoice back to its draft status (the InvoiceSpecial flow's Uncancel): a customer invoice to In Process, a
 // bill to Received, with a reason.
@@ -670,7 +714,7 @@ function cancelPaymentWithInvoices(p) {
     // gateway's instruction, a reconciled one
     if (record.refundForPaymentId || record.paymentTypeEnumId !== "PtInvoicePayment" || payment.tradeExcluded)
         denied("PAYMENT_SLICE_UNAVAILABLE", "This payment uses a later lifecycle workflow")
-    if (find("mantle.account.method.PaymentGatewayResponse", {paymentId: record.paymentId}).count() > 0)
+    if (gatewaySends().everSent(record.paymentId))
         denied("GATEWAY_PAYMENT_MANAGED", "Existing provider instructions require the gateway workflow")
     if (ec.resource.script("component://mr-mantle/service/mantle/account/PaymentOrganizations.js").hasMatch(record.paymentId))
         denied("PAYMENT_RECONCILED", "A reconciled payment needs a reconciliation correction first")
@@ -1111,6 +1155,10 @@ function batch(p) {
 const operations = {
     scope,
     legacyEdit,
+    splitEdit,
+    linkEdit,
+    posting,
+    pastDueSend,
     creation,
     serviceKept,
     application,

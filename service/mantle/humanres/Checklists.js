@@ -75,6 +75,16 @@ function templateIn(userScope, workEffortId) {
         denied("RECORD_UNAVAILABLE", "Checklist " + id + " is not available")
     return row
 }
+// A checklist's process changed or instantiated by its own services (store#ProcessStep, instantiate#WorkProcess: WorkProcesses.js),
+// asked as store#ChecklistStep asks: an HR editor of its employer, or of its organization or owner where no ChecklistTemplate
+// names one.
+function requireProcess(workEffortId) {
+    const userScope = hrScope(true, "Changing a checklist")
+    if (one(TEMPLATE, {workEffortId})) return void templateIn(userScope, workEffortId)
+    const work = one(WORK, {workEffortId})
+    if (!userScope.organizationPartyIds.includes(work?.organizationPartyId || work?.ownerPartyId))
+        denied("RECORD_UNAVAILABLE", "Checklist " + workEffortId + " is not available")
+}
 // Whether the caller reads a person as HR: an employer in their scope employs or employed them (its leavers too).
 const hrReads = (userScope, partyId) =>
     !!userScope.capabilities.hrView &&
@@ -667,7 +677,13 @@ function getChecklistTask(p) {
         const operationId = fact.userLifecycleOperationId || change.accessOperationId || null
         const operation = operationId ? one("mantle.party.UserLifecycleOperation", {userLifecycleOperationId: operationId}) : null
         const steps = operation ? rows("mantle.party.UserLifecycleOperationStep", {userLifecycleOperationId: operationId}) : []
-        const stepNames = {UlstDone: "Done", UlstWaiting: "Waiting", UlstFailed: "Failed", UlstSkipped: "Skipped"}
+        const stepNames = {
+            UlstDone: "Done",
+            UlstWaiting: "Waiting",
+            UlstFailed: "Failed",
+            UlstSkipped: "Skipped",
+            UlstScheduled: "On the date"
+        }
         out.access = operation
             ? {
                   operationId,
@@ -1136,6 +1152,8 @@ const operations = {
         if (!Object.hasOwn(operations, op)) throw new Error("Unknown checklist operation " + op)
         return operations[op](parameters || {})
     },
+    // for WorkProcesses.js: a checklist's process changed or instantiated by its own services
+    requireProcess,
     // for CalendarDavServices.get#TaskObjectTags and Employees.js
     protectedTaskIds,
     // for the generic task listings and get#RecordLinkInfo (P7 review)

@@ -35,8 +35,6 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="customerClassificationIds" type="List"><parameter name="customerClassificationId"/></parameter>
             <parameter name="productIds" type="List"><parameter name="productId"/></parameter>
             <parameter name="dateFormat" default-value="dd MMM yyyy"/>
-            <parameter name="indexName" default-value="mantle_sales"/>
-            <parameter name="documentType" default-value="MantleSalesOrderItem"/>
             <parameter name="dateField" default-value="placedDate"/>
             <parameter name="clusterName" default-value="default"/>
         </in-parameters>
@@ -122,7 +120,7 @@ along with this software (see the LICENSE.md file). If not, see
             // a RecurringTemplate base (X5) is the next period's template, never a placed sale (mr-pass impl-shop P7, F139)
             // nor a Sales quote template (impl-sales P12), never placed
             const notBase = [{field: {name: 'orderPurposeEnumId', op: 'in', values: ['OrpRecurringTemplate', 'OrpSalesQuoteTemplate']}}]
-            const aggregationsMap = ec.search.aggregate({documentType:documentType, filter:{bool:{all:filterList, none:notBase}}, aggs:aggsMap})
+            const aggregationsMap = ec.search.aggregate({documentType:'MantleSalesOrderItem', filter:{bool:{all:filterList, none:notBase}}, aggs:aggsMap})
 
             // one currency's lines: its periods oldest first (the newest is not in the total and average), then its average
             // and total lines; this, last and prior are its three newest periods
@@ -234,9 +232,6 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="customerClassificationIds" type="List"><parameter name="customerClassificationId"/></parameter>
             <parameter name="productIds" type="List"><parameter name="productId"/></parameter>
             <parameter name="dateFormat" default-value="dd MMM yyyy"/>
-            <parameter name="indexName" default-value="mantle_sales"/>
-            <parameter name="invoiceDocumentType" default-value="MantleSalesInvoice"/>
-            <parameter name="itemDocumentType" default-value="MantleSalesInvoiceItem"/>
             <parameter name="dateField" default-value="invoiceDate"/>
             <parameter name="clusterName" default-value="default"/>
         </in-parameters>
@@ -304,7 +299,7 @@ along with this software (see the LICENSE.md file). If not, see
             const currencyOf = (bucket) => bucket.key === '_NA_' ? null : bucket.key
             const invHistoMap = {field:dateField, calendar_interval:('1' + interval), format:dateFormat, order:{_key:'desc'}, min_doc_count:1}
             if (offset) invHistoMap.offset = offset
-            const invAggregationsMap = ec.search.aggregate({documentType:invoiceDocumentType, filter:filter, aggs:byCurrency({
+            const invAggregationsMap = ec.search.aggregate({documentType:'MantleSalesInvoice', filter:filter, aggs:byCurrency({
                 DateOuter:{date_histogram:invHistoMap, aggs:{
                     invoiceTotal: {sum:{field:'invoiceTotal'}},
                     invoicePaymentsApplied: {sum:{field:'appliedPaymentsTotal'}},
@@ -313,7 +308,7 @@ along with this software (see the LICENSE.md file). If not, see
             const itemHistoMap = {field:dateField, calendar_interval:('1' + interval), format:dateFormat, order:{_key:'desc'}}
             if (offset) itemHistoMap.offset = offset
             const discountTypes = ['ItemDiscount', 'ItemPromptDiscount', 'ItemCouponCredit', 'ItemPromoDiscount', 'ItemFreeFills', 'ItemSlottingFees', 'ItemAdjAdvertising', 'ItemAdjJointAdv']
-            const itemAggregationsMap = ec.search.aggregate({documentType:itemDocumentType, filter:filter, aggs:byCurrency({
+            const itemAggregationsMap = ec.search.aggregate({documentType:'MantleSalesInvoiceItem', filter:filter, aggs:byCurrency({
                 DateOuter:{date_histogram:itemHistoMap, aggs:{
                     invoiceIdCount: {cardinality:{field:'invoiceId'}},
                     totalSales: {sum:{field:'itemSaleTotal'}},
@@ -493,8 +488,6 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="interval" default-value="M"/><!-- day = d, week = w, month = M, quarter = q, year = y -->
             <parameter name="thruDate" type="Date" default="ec.user.nowTimestamp"/>
-            <parameter name="indexName" default-value="mantle_sales"/>
-            <parameter name="documentType" default-value="MantleSalesOrderItem"/>
             <parameter name="topLimit" type="Integer" default="10"/>
             <parameter name="vendorPartyIds" type="List"><description>The selling organizations, so the top products are
                 theirs only (F6)</description><parameter name="vendorPartyId"/></parameter>
@@ -545,7 +538,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             if (!ec.search.isAvailable()) { ec.message.addMessage("Search is not configured, no top products", "danger"); return }
             // each currency's top products apart, never one sum of two (Big-Reviews1 3.4)
-            const aggregationsMap = ec.search.aggregate({documentType:documentType, filter:filter, aggs:{
+            const aggregationsMap = ec.search.aggregate({documentType:'MantleSalesOrderItem', filter:filter, aggs:{
                 Currency:{terms:{field:'currencyUomId', size:100, missing:'_NA_'}, aggs:{
                     totalSales: {sum:{field:'itemSaleTotal'}},
                     TopTerms:{terms:{field:'productId', size:topLimit, order:{[orderByField]:'desc'}}, aggs:{
@@ -582,9 +575,6 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="interval" default-value="M"/><!-- day = d, week = w, month = M, quarter = q, year = y -->
             <parameter name="thruDate" type="Date" default="ec.user.nowTimestamp"/>
-            <parameter name="indexName" default-value="mantle_sales"/>
-            <parameter name="invoiceDocumentType" default-value="MantleSalesInvoice"/>
-            <parameter name="itemDocumentType" default-value="MantleSalesInvoiceItem"/>
             <parameter name="topLimit" type="Integer" default="100"/><!-- high limit to show all customer classes -->
             <parameter name="fromPartyIds" type="List"><description>The invoicing organizations, so the customer classes are
                 theirs only (F6)</description><parameter name="fromPartyId"/></parameter>
@@ -634,13 +624,13 @@ along with this software (see the LICENSE.md file). If not, see
             if (!ec.search.isAvailable()) { ec.message.addMessage("Search is not configured, no invoices by customer class", "danger"); return }
             // each currency's classes apart, never one sum of two (Big-Reviews1 3.4)
             const byCurrency = (aggs) => ({Currency:{terms:{field:'currencyUomId', size:100, missing:'_NA_'}, aggs:aggs}})
-            const invAggregationsMap = ec.search.aggregate({documentType:invoiceDocumentType, filter:filter, aggs:byCurrency({
+            const invAggregationsMap = ec.search.aggregate({documentType:'MantleSalesInvoice', filter:filter, aggs:byCurrency({
                 TopTerms:{terms:{field:'customerClassId', size:topLimit}, aggs:{
                     invoiceTotal: {sum:{field:'invoiceTotal'}},
                     invoicePaymentsApplied: {sum:{field:'appliedPaymentsTotal'}}}}})})
 
             const discountTypes = ['ItemDiscount', 'ItemPromptDiscount', 'ItemCouponCredit', 'ItemPromoDiscount', 'ItemFreeFills', 'ItemSlottingFees', 'ItemAdjAdvertising', 'ItemAdjJointAdv']
-            const itemAggregationsMap = ec.search.aggregate({documentType:itemDocumentType, filter:filter, aggs:byCurrency({
+            const itemAggregationsMap = ec.search.aggregate({documentType:'MantleSalesInvoiceItem', filter:filter, aggs:byCurrency({
                 TopTerms:{terms:{field:'customerClassId', size:topLimit}, aggs:{
                     invoiceIdCount: {cardinality:{field:'invoiceId'}},
                     totalSales: {sum:{field:'itemSaleTotal'}},

@@ -92,6 +92,7 @@ spec({
         gateway("ACCT_PORTAL_WAIT", "hostedPending", "alwaysPending")
         gateway("ACCT_PORTAL_DECLINE", "alwaysDecline", "alwaysApprove")
         gateway("ACCT_PORTAL_LOST", "alwaysUnknown", "alwaysApprove")
+        gateway("ACCT_PORTAL_CONFLICT", "alwaysConflict", "alwaysApprove")
         capture.enable()
     },
     setup() {
@@ -652,6 +653,33 @@ feature("a lost authorization answer stays pending, never cancelled, and the inv
         whileLost == "PmntPromised"
         after == "PmntDelivered"
         view.invoice.statusText == "Paid"
+    }
+})
+
+feature("a refusal kept when the change that sent the payment failed ends the attempt, so the payer can try again", {
+    when() {
+        const invoiceId = invoice("48")
+        login(f.users.ar)
+        const token = access("create#AccessCapability", {recordType: "Invoice", recordId: invoiceId, scopes: "InvoicePay"}).token
+        login("john.doe")
+        payThrough("ACCT_PORTAL_CONFLICT")
+        logout()
+        portal("start#InvoicePayment", {siteId: site, token, operationId: "portal-kept-0001", confirm: true})
+        login("john.doe")
+        ec.artifactExecution.disableAuthz()
+        const attemptId = one("mantle.account.payment.PortalPaymentAttempt", {invoiceId}).paymentId
+        ec.entity
+            .find("mantle.account.method.PaymentGatewaySend")
+            .condition({paymentId: attemptId})
+            .updateAll({answeredDate: ec.user.nowTimestamp, resultSuccess: "N", resultDeclined: "Y"})
+        logout()
+        const {attempt} = portal("get#PaymentResult", {siteId: site, token, attemptId})
+        login("john.doe")
+        return attempt
+    },
+    then(attempt) {
+        attempt.state == "declined"
+        attempt.nextAction == "retry"
     }
 })
 

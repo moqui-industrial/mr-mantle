@@ -473,6 +473,10 @@ feature("components dispatched to the vendor-custody facility stay the organizat
         // the walk's demo places the order until Purchasing does
         login("john.doe")
         ec.artifactExecution.disableAuthz()
+        // two more of the service ordered and cancelled again: 3 are left to accept
+        const line = {orderId: state.orderId, orderItemSeqId: state.orderItemSeqId}
+        call("mantle.order.OrderServices.update#OrderItem", Object.assign({quantity: 5, unitAmount: 4}, line))
+        call("mantle.order.OrderServices.cancel#OrderItem", Object.assign({cancelQuantity: 2}, line))
         call("mantle.order.OrderServices.place#Order", {orderId: state.orderId})
         call("mantle.order.OrderServices.approve#Order", {orderId: state.orderId})
         const keys = {
@@ -561,6 +565,7 @@ feature("the output receipt issues the components, holds the output, accepts the
         accruals[0].operationWorkEffortId == state.first.opId
         status.error == ""
         status.stateText == "Accepted"
+        status.serviceLines[0].quantity == "3"
         status.serviceLines[0].acceptedQuantity == "3"
         status.output.receipts[0].held == true
     }
@@ -645,6 +650,7 @@ feature("a run reader without a buyer's permission sees no purchase price; the b
         readerOrder.subcontractOrder.items.every(row => row.unitAmount === undefined)
         readerOrder.subcontractOrder.items[0].links[0].operationWorkEffortId == state.first.opId
         buyerOrder.subcontractOrder.items[0].unitAmount == "4"
+        buyerOrder.subcontractOrder.items.find(row => row.orderItemSeqId == state.orderItemSeqId).quantity == "3"
         outsider.error.includes("RECORD_UNAVAILABLE")
     }
 })

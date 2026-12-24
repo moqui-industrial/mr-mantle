@@ -52,7 +52,7 @@ function accept(userScope, p) {
         denied("ACCEPTOR_INVALID", "Party " + acceptorPartyId + " is not a person of " + part.customerPartyId)
     const quantity = blank(p.acceptedQuantity) ? zero() : dec(p.acceptedQuantity)
     if (quantity.compare(0) <= 0) denied("QUANTITY_INVALID", "Give the quantity accepted")
-    const ordered = dec(item.quantity).subtract(dec(item.quantityCancelled))
+    const ordered = dec(item.quantity)
     const accepted = rows(ACCEPTANCE, {orderId: item.orderId, orderItemSeqId: item.orderItemSeqId}).reduce(
         (sum, row) => sum.add(dec(row.acceptedQuantity)),
         zero()

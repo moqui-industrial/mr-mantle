@@ -22,6 +22,7 @@ const policy = ec.resource.script("component://mr-mantle/service/mantle/order/Pu
 const orders = () => ec.resource.script("component://mr-mantle/service/mantle/order/PurchaseOrders.js")
 const approvals = () => ec.resource.script("component://mr-mantle/service/mantle/order/PurchaseApprovals.js")
 const documents = () => ec.resource.script("component://mr-mantle/service/mantle/order/PurchaseOrderDocuments.js")
+const orderScope = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderScope.js")
 const {find, one, rows, call, denied, access} = lib
 
 const ORDER = "mantle.order.OrderHeader",
@@ -51,7 +52,8 @@ function productItemTypes() {
         itemTypes = new Set(rows("moqui.basic.EnumGroupMember", {enumGroupEnumId: "EngItemsProduct"}).map(row => row.enumId))
     return itemTypes
 }
-const openQuantity = item => dec(item.quantity ?? 1).subtract(dec(item.quantityCancelled))
+// What a line orders: a cancel takes its quantity off the line.
+const openQuantity = item => dec(item.quantity ?? 1)
 const isProductLine = item => !!item.productId && productItemTypes().has(item.itemTypeEnumId) && !item.parentItemSeqId
 function dropShipFacility(facilityId) {
     const facility = blank(facilityId) ? null : one(FACILITY, {facilityId})
@@ -222,7 +224,9 @@ function makeOrder(header, group, result) {
         entryDate: now(),
         statusId: "OrderOpen",
         currencyUomId: header.currencyUomId,
-        orderRevision: 1
+        orderRevision: 1,
+        // the buyer's organization from the start, as its part gives it (a user's entity filters hold an order to theirs)
+        ...orderScope().scope({vendorPartyId: supplierPartyId, customerPartyId: organizationPartyId})
     }).orderId
     const orderPartSeqId = "01"
     call("create#" + PART, {

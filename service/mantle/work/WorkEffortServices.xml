@@ -76,7 +76,9 @@ along with this software (see the LICENSE.md file). If not, see
             user may make, for its owner and organization and in its project (WorkAccess.js requireCopy: the rules of
             create#Project, create#Task, create#Event and create#ProductionRun; a copy beside a work effort the user may change
             needs no more). Notes and restricted items the user may not see are not copied, nor to another project or its tasks a
-            party the user may not put on it (copiedParties). Mantle's services beneath check their own.</description>
+            party the user may not put on it (copiedParties). Mantle's services beneath check their own. A task or an event of a
+            project takes the project's next number (KEY-n), as a new one does, when neither a workEffortId nor an idPrefix is
+            given, and so do the items copied with a project. An id that is taken is refused.</description>
         <in-parameters>
             <parameter name="workEffortId"><description>The new workEffortId unless no baseWorkEffortId is specified then this is
                 the base and a sequenced ID will be generated for the new ID</description></parameter>
@@ -126,14 +128,18 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="workEffortId &amp;&amp; workEffortId != baseWorkEffortId"><then>
                 <set field="workEffort.workEffortId" from="workEffortId"/>
             </then><else>
+                <if condition="!idPrefix &amp;&amp; workEffort.rootWorkEffortId &amp;&amp; ['WetTask', 'WetEvent'].includes(workEffort.workEffortTypeEnumId)">
+                    <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="project" disable-authz="true">
+                        <field-map field-name="workEffortId" from="workEffort.rootWorkEffortId"/></entity-find-one>
+                    <if condition="project?.workEffortTypeEnumId == 'WetProject'"><set field="idPrefix" from="workEffort.rootWorkEffortId"/></if>
+                </if>
                 <if condition="idPrefix"><then>
                     <if condition="baseIdPrefix &amp;&amp; baseWorkEffortId.startsWith(baseIdPrefix)"><then>
                         <set field="idRest" from="baseWorkEffortId.substring(baseIdPrefix.length + 1)"/>
                         <if condition="idRest &amp;&amp; idRest.charAt(0) === '-'"><set field="idRest" from="idRest.substring(1)"/></if>
                         <set field="workEffort.workEffortId" value="${idPrefix}-${idRest}"/>
                     </then><else>
-                        <set field="seqName" value="Project_${idPrefix}"/>
-                        <set field="workEffort.workEffortId" value="${idPrefix}-${ec.entity.sequencedIdPrimary(seqName, null, 1)}"/>
+                        <set field="workEffort.workEffortId" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkNumbers.js').next(idPrefix)"/>
                     </else></if>
                 </then><else>
                     <set field="workEffort.workEffortId" from="null"/>
@@ -143,9 +149,13 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen"
                     in-map="{rootWorkEffortId:workEffort.rootWorkEffortId, parentWorkEffortId:workEffort.parentWorkEffortId}"/>
             <if condition="ec.message.hasError()"><return/></if>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkNumbers.js').free(workEffort.workEffortId)"><return/></if>
             <!-- <log level="warn" message="Cloning ${baseWorkEffortId} to ${workEffort.workEffortId}"/> -->
-            <entity-create value-field="workEffort"/>
+            <script>ec.resource.script(workAccess).createCopy(workEffort)</script>
             <set field="workEffortId" from="workEffort.workEffortId"/>
+            <!-- the numbers of a project's copies and of its new tasks start at 1, unless clone#Project started them after the highest -->
+            <if condition="workEffort.workEffortTypeEnumId == 'WetProject'">
+                <service-call name="mantle.work.ProjectServices.init#ProjectSequence" in-map="{workEffortId:workEffortId}"/></if>
 
             <if condition="copyAssetAssign">
                 <entity-find entity-name="mantle.work.effort.WorkEffortAssetAssign" list="valueList">
@@ -327,11 +337,13 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="(workEffortParties?.length > 0) &amp;&amp; !deleteWorkEffortParties">
                 <message error="true">Cannot delete work effort ${workEffortId}. Found Work Efforty Parties.</message></if>
 
-            <set field="relatedValues" from="workEffort.findRelatedFk(
-                ['mantle.work.effort.WorkEffort', 'mantle.work.time.TimeEntry', 'mantle.work.effort.WorkEffortParty'])"/>
+            <!-- a CommunicationEvent that names the item itself is a private note, which goes with it unsaid (PrivateNotes.js) -->
+            <set field="relatedValues" from="workEffort.findRelatedFk(['mantle.work.effort.WorkEffort', 'mantle.work.time.TimeEntry',
+                'mantle.work.effort.WorkEffortParty', 'mantle.party.communication.CommunicationEvent'])"/>
             <iterate list="relatedValues" entry="relatedValue">
                 <message error="true">Cannot delete work effort ${workEffortId}. Found ${relatedValue.getEntityNamePretty()}.</message></iterate>
             <check-errors/>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/work/PrivateNotes.js').removeAll(workEffortId)</script>
 
             <iterate list="childWorkEfforts" entry="childWorkEffort">
                 <service-call name="mantle.work.WorkEffortServices.delete#WorkEffort" ignore-error="true"
@@ -1058,6 +1070,32 @@ along with this software (see the LICENSE.md file). If not, see
                     <service-call name="create#mantle.work.effort.WorkEffortProduct" in-map="context" out-map="context"/>
                 </else>
             </if>
+        </actions>
+    </service>
+
+    <service verb="update" noun="WorkEffortProduct">
+        <description>Change the planned quantity of a product of a work effort, or with endNow end it. The checks of
+            add#WorkEffortProduct, for the work effort the row is on (RECORD_UNAVAILABLE for a row not found or ended).</description>
+        <in-parameters>
+            <parameter name="workEffortProductId" required="true"/>
+            <parameter name="estimatedQuantity" type="BigDecimal"/>
+            <parameter name="endNow" type="Boolean"/>
+        </in-parameters>
+        <actions>
+            <entity-find entity-name="mantle.work.effort.WorkEffortProduct" list="currentList">
+                <date-filter/><econdition field-name="workEffortProductId"/></entity-find>
+            <set field="workEffortId" from="currentList[0]?.workEffortId"/>
+            <if condition="!workEffortId">
+                <return error="true" message="RECORD_UNAVAILABLE: Work effort product ${workEffortProductId} is not available"/></if>
+            <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="{workEffortId:workEffortId}"/>
+            <if condition="ec.message.hasError()"><return/></if>
+            <service-call name="mantle.work.ProcessServices.check#ManagedWork" in-map="{workEffortId:workEffortId}"/>
+            <if condition="ec.message.hasError()"><return/></if>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireChange(workEffortId)"><return/></if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkPeriods.js').lockWork(workEffortId)</script>
+            <service-call name="update#mantle.work.effort.WorkEffortProduct"
+                    in-map="endNow ? {workEffortProductId:workEffortProductId, thruDate:ec.user.nowTimestamp} :
+                        {workEffortProductId:workEffortProductId, estimatedQuantity:estimatedQuantity ?? null}"/>
         </actions>
     </service>
 

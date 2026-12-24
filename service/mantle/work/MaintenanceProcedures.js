@@ -192,6 +192,11 @@ function dependenciesOf(nodeIds, at = nowMs()) {
     ).filter(row => openAt(row, at))
 }
 
+// A change of a procedure's or a step's own WorkEffort row, after requireProcedure and the check that the step is of it. It
+// is not held to the caller's entity filters: those of Maintenance list work, and a procedure is none.
+const updateNode = fields =>
+    ec.service.sync().name("update#" + WORK).parameters(fields).disableAuthz().throwOnError(true).call()
+
 // ===== an author's change =====
 // Before an author's change: a retired procedure takes none; an approved one goes back to Draft (amended) and a request waiting
 // is withdrawn; the caller is an author of the draft (an ApprovalContributor row of the root), whom its approval refuses.
@@ -199,7 +204,7 @@ function touch(found) {
     const {root} = found
     if (root.statusId === "WeClosed")
         denied("PROCESS_RETIRED", "Procedure " + root.workEffortId + " is retired; clone it to change it")
-    if (root.statusId === "WeApproved") call("update#" + WORK, {workEffortId: root.workEffortId, statusId: "WeInPlanning"})
+    if (root.statusId === "WeApproved") updateNode({workEffortId: root.workEffortId, statusId: "WeInPlanning"})
     approvals().withdraw(KIND, root.workEffortId, "The procedure was changed")
     clearNotices(root.workEffortId)
     approvals().contribute(WORK, root.workEffortId)
@@ -911,7 +916,7 @@ function storeProcess(p) {
         for (const field of ["workEffortName", "description", "estimatedWorkTime"])
             if (p[field] != null) fields[field] = blank(p[field]) ? null : p[field]
         if (fields.workEffortName === null) denied("NAME_REQUIRED", "Name the procedure")
-        if (Object.keys(fields).length > 1) call("update#" + WORK, fields)
+        if (Object.keys(fields).length > 1) updateNode(fields)
         const policyFields = {workEffortId: found.policy.workEffortId}
         for (const field of applicabilityFields) if (p[field] != null) policyFields[field] = text(p[field])
         if (Object.keys(policyFields).length > 1) call("update#" + PROCESS, policyFields)
@@ -1038,7 +1043,7 @@ function storeProcessStep(p) {
     }
     const out = workProcesses.storeStep(parameters)
     if (blank(p.workEffortId))
-        call("update#" + WORK, {workEffortId: out.workEffortId, ownerPartyId: found.root.ownerPartyId, timeUomId: "TF_hr"})
+        updateNode({workEffortId: out.workEffortId, ownerPartyId: found.root.ownerPartyId, timeUomId: "TF_hr"})
     return out
 }
 // move#ProcessStep: a step one place up or down among its siblings (the order is sequenceNum, renumbered by tens).
@@ -1064,7 +1069,7 @@ function moveStep(p) {
     order.forEach((siblingId, index) => {
         const row = siblings.find(sibling => sibling.workEffortId === siblingId)
         if (number(row.sequenceNum) !== (index + 1) * 10)
-            call("update#" + WORK, {workEffortId: siblingId, sequenceNum: (index + 1) * 10})
+            updateNode({workEffortId: siblingId, sequenceNum: (index + 1) * 10})
     })
     return {workEffortId: id, moved: true}
 }
@@ -1410,7 +1415,7 @@ function approveProcess(p) {
     const decided = approvals().decide(KIND, id, "approve", text(p.comments))
     if (!decided.complete)
         return {workEffortId: id, statusId: root.statusId, approvalId: request.approvalId, approvalStatusId: decided.statusId}
-    call("update#" + WORK, {workEffortId: id, statusId: "WeApproved"})
+    updateNode({workEffortId: id, statusId: "WeApproved"})
     const published = publishInstructions(root, effectiveMs)
     call("update#" + PROCESS, {
         workEffortId: policy.workEffortId,
@@ -1452,7 +1457,7 @@ function retireProcess(p) {
     if (root.statusId === "WeClosed") return {workEffortId: root.workEffortId, statusId: "WeClosed", repeated: true}
     approvals().withdraw(KIND, root.workEffortId, "The procedure was retired")
     clearNotices(root.workEffortId)
-    call("update#" + WORK, {workEffortId: root.workEffortId, statusId: "WeClosed"})
+    updateNode({workEffortId: root.workEffortId, statusId: "WeClosed"})
     call("update#" + PROCESS, {
         workEffortId: policy.workEffortId,
         effectiveThruDate: ec.user.nowTimestamp,

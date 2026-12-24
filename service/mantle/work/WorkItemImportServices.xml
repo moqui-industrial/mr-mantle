@@ -147,9 +147,11 @@ along with this software (see the LICENSE.md file). If not, see
                 if (!plans[row.workEffortTypeEnumId].has(name)) plans[row.workEffortTypeEnumId].set(name, {workEffortId: row.workEffortId, statusId: row.statusId})
             }
             const labels = new Map()
-            for (const row of ec.entity.find('mantle.work.effort.WorkEffortCategory').condition('categoryTypeEnumId', 'WcatLabel')
-                    .condition(cf.makeCondition([cf.makeCondition('ownerPartyId', 'is-null', null), cf.makeCondition('ownerPartyId', 'equals', project.ownerPartyId || '_NA_')], 'or'))
-                    .selectField('workEffortCategoryId,description').list()) {
+            const workLabels = ec.resource.script('component://mr-mantle/service/mantle/work/WorkLabels.js')
+            const found = Array.from(workLabels.labels(false).condition(cf.makeCondition([cf.makeCondition('ownerPartyId', 'is-null', null),
+                    cf.makeCondition('ownerPartyId', 'equals', project.ownerPartyId || '_NA_')], 'or')).list())
+            // the project's owner's, also of an organization that is not the user's, when the user manages the project
+            for (const row of found.concat(workLabels.ofManaged(rootWorkEffortId))) {
                 const name = String(row.description || '').toLowerCase()
                 if (name && !labels.has(name)) labels.set(name, row.workEffortCategoryId)
             }
@@ -379,7 +381,7 @@ along with this software (see the LICENSE.md file). If not, see
                 row.sprintId = resolve('WetSprint', row.sprint)
                 row.earlierSprintIds = row.earlierSprints.map((plan) => resolve('WetSprint', plan)).filter((id) => id)
                 row.labelIds = row.labelList.map((label) => label.labelId || make('label', label.name, () =>
-                    separately('mantle.work.TaskServices.create#Label', {description: label.name, ownerPartyId: project.ownerPartyId || null})?.workEffortCategoryId)).filter((id) => id)
+                    separately('mantle.work.TaskServices.create#Label', {description: label.name, ownerPartyId: project.ownerPartyId || null, rootWorkEffortId: rootWorkEffortId})?.workEffortCategoryId)).filter((id) => id)
             }
 
             // ===== the rows, each in its own transaction
@@ -400,68 +402,75 @@ along with this software (see the LICENSE.md file). If not, see
             }
             const idByKey = new Map()
             let rowsDone = 0
-            for (const row of planned) {
-                if (rowsDone > 0 && rowsDone % 25 === 0) progress(rowsDone, false)
-                rowsDone++
-                for (const warning of row.warnings) warningList.push({rowNumber: row.rowNumber, key: row.key, warning: warning})
-                if (row.action === 'fail') {
-                    failedCount++
-                    const error = row.problems.join('; ')
-                    ec.logger.warn(`Work item import into ${rootWorkEffortId}: row ${row.rowNumber} ${row.key || ''} failed: ${error}`)
-                    failureList.push({rowNumber: row.rowNumber, key: row.key, title: row.title, values: row.values, error: error})
-                    resultList.push({rowNumber: row.rowNumber, key: row.key, action: 'fail', workEffortId: null})
-                    continue
+            // the items the file changes, a sub-item or a blocker before the item its status holds open (WorkClosing.js)
+            const changed = new Map(planned.filter((row) => row.action === 'update').map((row) => [String(row.existingWorkEffortId), row]))
+            const closing = ec.resource.script('component://mr-mantle/service/mantle/work/WorkClosing.js').order(Array.from(changed.keys()))
+            const inOrder = planned.map((row) => changed.get(String(row.existingWorkEffortId)) === row ? changed.get(closing.shift()) : row)
+            // one notice a user for all the rows and their parents
+            ec.resource.script('component://mr-mantle/service/mantle/work/WorkClosing.js').together(() => {
+                for (const row of inOrder) {
+                    if (rowsDone > 0 && rowsDone % 25 === 0) progress(rowsDone, false)
+                    rowsDone++
+                    for (const warning of row.warnings) warningList.push({rowNumber: row.rowNumber, key: row.key, warning: warning})
+                    if (row.action === 'fail') {
+                        failedCount++
+                        const error = row.problems.join('; ')
+                        ec.logger.warn(`Work item import into ${rootWorkEffortId}: row ${row.rowNumber} ${row.key || ''} failed: ${error}`)
+                        failureList.push({rowNumber: row.rowNumber, key: row.key, title: row.title, values: row.values, error: error})
+                        resultList.push({rowNumber: row.rowNumber, key: row.key, action: 'fail', workEffortId: null})
+                        continue
+                    }
+                    if (row.action === 'skip') {
+                        skippedCount++
+                        if (row.key) idByKey.set(String(row.key), row.existingWorkEffortId)
+                        if (row.sourceId) idByKey.set(String(row.sourceId), row.existingWorkEffortId)
+                        resultList.push({rowNumber: row.rowNumber, key: row.key, action: 'skip', workEffortId: row.existingWorkEffortId})
+                        continue
+                    }
+                    if (row.action === 'create') { rank += 1000; row.sequenceNum = rank }
+                    try {
+                        const out = ec.service.sync().name('mantle.work.WorkItemImportServices.import#WorkItemRow').parameters({row: row, rootWorkEffortId: rootWorkEffortId,
+                            visibilityEnumId: visibilityEnumId}).requireNewTransaction(true).call()
+                        if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
+                        if (row.action === 'create') createdCount++
+                        else updatedCount++
+                        for (const warning of Array.from(out?.warningList || [])) warningList.push({rowNumber: row.rowNumber, key: row.key, warning: warning})
+                        if (row.key) idByKey.set(String(row.key), out.workEffortId)
+                        if (row.sourceId) idByKey.set(String(row.sourceId), out.workEffortId)
+                        row.workEffortId = out.workEffortId
+                        resultList.push({rowNumber: row.rowNumber, key: row.key, action: row.action, workEffortId: out.workEffortId})
+                    } catch (err) {
+                        const error = errorText(err)
+                        ec.message.clearErrors()
+                        ec.logger.warn(`Work item import into ${rootWorkEffortId}: row ${row.rowNumber} ${row.key || ''} failed: ${error}`)
+                        failedCount++
+                        failureList.push({rowNumber: row.rowNumber, key: row.key, title: row.title, values: row.values, error: error})
+                        resultList.push({rowNumber: row.rowNumber, key: row.key, action: 'fail', workEffortId: null})
+                    }
                 }
-                if (row.action === 'skip') {
-                    skippedCount++
-                    if (row.key) idByKey.set(String(row.key), row.existingWorkEffortId)
-                    if (row.sourceId) idByKey.set(String(row.sourceId), row.existingWorkEffortId)
-                    resultList.push({rowNumber: row.rowNumber, key: row.key, action: 'skip', workEffortId: row.existingWorkEffortId})
-                    continue
-                }
-                if (row.action === 'create') { rank += 1000; row.sequenceNum = rank }
-                try {
-                    const out = ec.service.sync().name('mantle.work.WorkItemImportServices.import#WorkItemRow').parameters({row: row, rootWorkEffortId: rootWorkEffortId,
-                        visibilityEnumId: visibilityEnumId}).requireNewTransaction(true).call()
-                    if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
-                    if (row.action === 'create') createdCount++
-                    else updatedCount++
-                    for (const warning of Array.from(out?.warningList || [])) warningList.push({rowNumber: row.rowNumber, key: row.key, warning: warning})
-                    if (row.key) idByKey.set(String(row.key), out.workEffortId)
-                    if (row.sourceId) idByKey.set(String(row.sourceId), out.workEffortId)
-                    row.workEffortId = out.workEffortId
-                    resultList.push({rowNumber: row.rowNumber, key: row.key, action: row.action, workEffortId: out.workEffortId})
-                } catch (err) {
-                    const error = errorText(err)
-                    ec.message.clearErrors()
-                    ec.logger.warn(`Work item import into ${rootWorkEffortId}: row ${row.rowNumber} ${row.key || ''} failed: ${error}`)
-                    failedCount++
-                    failureList.push({rowNumber: row.rowNumber, key: row.key, title: row.title, values: row.values, error: error})
-                    resultList.push({rowNumber: row.rowNumber, key: row.key, action: 'fail', workEffortId: null})
-                }
-            }
 
-            // ===== the parents, each on its own
-            for (const row of planned) {
-                if (!row.workEffortId || !row.parentKey) continue
-                const parentId = row.parentInFile ? idByKey.get(String(row.parentKey)) : row.parentWorkEffortId
-                if (!parentId) {
-                    if (row.parentInFile) warningList.push({rowNumber: row.rowNumber, key: row.key, warning: L('The parent ${parent} was not imported; at the top level', {parent: row.parentKey})})
-                    continue
+                // ===== the parents, each on its own
+                for (const row of planned) {
+                    if (!row.workEffortId || !row.parentKey) continue
+                    const parentId = row.parentInFile ? idByKey.get(String(row.parentKey)) : row.parentWorkEffortId
+                    if (!parentId) {
+                        if (row.parentInFile) warningList.push({rowNumber: row.rowNumber, key: row.key, warning: L('The parent ${parent} was not imported; at the top level', {parent: row.parentKey})})
+                        continue
+                    }
+                    try {
+                        const current = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', row.workEffortId).one()
+                        if (current.parentWorkEffortId === parentId) continue
+                        ec.service.sync().name('mantle.work.TaskServices.move#Task').parameters({workEffortId: row.workEffortId, parentWorkEffortId: parentId})
+                                .requireNewTransaction(true).call()
+                        if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
+                    } catch (err) {
+                        const error = errorText(err)
+                        ec.message.clearErrors()
+                        ec.logger.warn(`Work item import into ${rootWorkEffortId}: row ${row.rowNumber} not put under ${parentId}: ${error}`)
+                        warningList.push({rowNumber: row.rowNumber, key: row.key, warning: L('Not put under ${parent}: ${error}', {parent: row.parentKey, error})})
+                    }
                 }
-                try {
-                    const current = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', row.workEffortId).one()
-                    if (current.parentWorkEffortId === parentId) continue
-                    ec.service.sync().name('mantle.work.TaskServices.move#Task').parameters({workEffortId: row.workEffortId, parentWorkEffortId: parentId})
-                            .requireNewTransaction(true).call()
-                    if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
-                } catch (err) {
-                    const error = errorText(err)
-                    ec.message.clearErrors()
-                    ec.logger.warn(`Work item import into ${rootWorkEffortId}: row ${row.rowNumber} not put under ${parentId}: ${error}`)
-                    warningList.push({rowNumber: row.rowNumber, key: row.key, warning: L('Not put under ${parent}: ${error}', {parent: row.parentKey, error})})
-                }
-            }
+            })
 
             // ===== the sprints the file shows as past: complete, now that their items are in them
             const pastSprintIds = new Set()

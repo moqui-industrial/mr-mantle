@@ -307,6 +307,21 @@ function setLeg(p) {
         return write(row, pick(p, legFields))
     })
 }
+// What the posting of a payment leaves on one of its movements (leg): its transaction, and on the movement's book the outcome.
+// Who posts a payment between two of our organizations may work for only one of them, so these two rows of a party of the
+// payment are written past the user's filters, as the user still. Those of any other book are held to them.
+function posted(leg, acctgTransId) {
+    const {paymentId, paymentLegId, organizationPartyId, direction} = leg
+    const acctgTransResultEnumId = acctgTransId ? "AtrSuccess" : "AtrNoAcctgPreference"
+    const record = () => {
+        if (leg.acctgTransId !== acctgTransId) setLeg({paymentLegId, acctgTransId})
+        if (requireSide(paymentId, organizationPartyId, direction).acctgTransResultEnumId !== acctgTransResultEnumId)
+            set({paymentId, organizationPartyId, direction, acctgTransResultEnumId})
+    }
+    const {fromPartyId, toPartyId} = one(HEADER, {paymentId})
+    if ([fromPartyId, toPartyId].includes(organizationPartyId)) maintain(record)
+    else record()
+}
 // One book of a payment. What only a movement has (its posting, deposit, bank file) is given where the book has one
 // movement; with several, reconcileStatusId says whether all, some or none of them are reconciled.
 function project(payment, book) {
@@ -412,6 +427,7 @@ function cancelFile(paymentLegId, paymentMethodFileId, outgoingStatusId, incomin
     set,
     restore: set,
     setLeg,
+    posted,
     hasMatch,
     overrides,
     remove
