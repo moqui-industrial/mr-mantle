@@ -20,6 +20,7 @@ along with this software (see the LICENSE.md file). If not, see
     <link type="implements" artifact="service:mantle.work.GitServices.apply#CommitKeywords"/>
     <link type="implements" artifact="service:mantle.work.GitServices.link#MergeRequestItems"/>
     <link type="implements" artifact="service:mantle.work.GitServices.complete#MergeRequestItems"/>
+    <link type="implements" artifact="service:mantle.work.GitServices.move#TaskFromCommit"/>
     <link type="implements" artifact="seca:component://mr-mantle/service/WorkGit.secas.xml#GitMergeRequestEvent"/>
     <link type="implements" artifact="seca:component://mr-mantle/service/WorkGit.secas.xml#GitMergeRequestMerged"/>
     <trigger>Someone pushes commits or opens a merge request in a repository of a project.</trigger>
@@ -28,7 +29,9 @@ along with this software (see the LICENSE.md file). If not, see
     <step id="th5vb"><text>When a merge request is opened, move its tasks in progress to In Review, if the project
         wants that.</text></step>
     <step id="tko3z"><text>When it is merged, or a commit with Fixes, Closes or Resolves before a task reaches the
-        main branch, complete that task.</text></step>
+        main branch, complete that task, if whoever merged or pushed may change it and the project lets words complete
+        its tasks. A commit does so once, also after a rebase.</text></step>
     <step id="tog5k"><text>A task that is done, or that its statuses do not let complete from where it is, stays as
-        it is; old commits from before the repository was linked complete nothing.</text></step>
+        it is; old commits from before the repository was linked, and one that takes another back, complete nothing. Whoever
+        pushed or merged, and nobody else, is told what was not done and why.</text></step>
 </process-outline>
