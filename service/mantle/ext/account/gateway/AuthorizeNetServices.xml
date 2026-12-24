@@ -141,8 +141,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="store" noun="HostedPaymentProfile" allow-remote="false">
         <description>After an approved Accept Hosted payment its payer asked to keep (F40): the transaction's customer payment
             profile, else one made from it (createCustomerProfileFromTransactionRequest, onto the party's customer profile
-            when it has one), kept on a new payment method (references and masked card only) that the payment then
-            names.</description>
+            when it has one), kept on a payment method (references and masked card only) that the payment then names:
+            the payer's own when that card is kept here already, else a new one.</description>
         <in-parameters>
             <parameter name="paymentId" required="true"/>
         </in-parameters>

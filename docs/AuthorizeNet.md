@@ -88,7 +88,8 @@ the reference (a webhook with no `merchantReferenceId` is matched by the transac
 transaction's amount and `networkTransId` are kept on its details response. When nothing is found and no issued token can
 still be used (15 minutes and the lookup grace), the payment is cancelled. After an approved payment its payer asked to
 keep, `store#HostedPaymentProfile` takes the transaction's customer payment profile, or makes one from it
-(`createCustomerProfileFromTransactionRequest`).
+(`createCustomerProfileFromTransactionRequest`). A card kept here already stays the one payment method: one the payer gave
+staff for a single order becomes theirs for any order, as they asked to keep it.
 
 One page per reference (Shop P6): `get#HostedPaymentForm` searches the reference's transactions first (the unsettled
 lists) and issues no new token once one exists, paid, declined or held, so two pages open at once cannot each take a

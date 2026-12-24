@@ -1133,7 +1133,8 @@ const DUPLICATES_CHECKED = "DUPLICATES_CHECKED"
 // store#HostedPaymentProfile (F40): after an approved hosted payment a signed-in buyer asked to keep, the transaction's
 // customer payment profile (when the page made one), else one made from the transaction
 // (createCustomerProfileFromTransactionRequest, onto the party's customer profile when it has one); the method keeps the
-// references and the masked card, and the payment names it.
+// references and the masked card, and the payment names it. A card kept here already is the method there is (GatewayLib.js
+// keptMethod).
 function hostedProfile(p) {
     const payment = one(P, {paymentId: p.paymentId})
     if (!payment || !["PmntAuthorized", "PmntDelivered", "PmntConfirmed"].includes(payment.statusId) || !payment.paymentRefNum)
@@ -1151,19 +1152,23 @@ function hostedProfile(p) {
         const body = Object.assign({transId: payment.paymentRefNum}, existing ? {customerProfileId: existing} : {})
         const sent = send(gw, "createCustomerProfileFromTransactionRequest", body)
         const result = sent.data ? resultOf(sent.data) : {}
-        if (!result.ok)
+        // E00039: the customer profile has the card already, and the answer names it
+        if (!result.ok && result.code !== "E00039")
             throw new Error("PROFILE_NOT_STORED: " + clip(sent.unknown || sent.refused || result.text || "not stored", 200))
         customerProfileId = String(sent.data.customerProfileId || existing || "") || null
         paymentProfileId = String([].concat(sent.data.customerPaymentProfileIdList || [])[0] || "") || null
     }
     if (!customerProfileId || !paymentProfileId) throw new Error("PROFILE_NOT_STORED: No payment profile was made")
     const card = tx.payment?.creditCard || {}
-    const paymentMethodId = G.createCardMethod(
-        payment.fromPartyId,
-        {paymentGatewayConfigId: gw.id, gatewayCimId: paymentProfileId, gatewayCustomerId: customerProfileId},
-        G.last4Of(card.cardNumber),
-        cardTypes[card.cardType]
-    )
+    const references = {gatewayCimId: paymentProfileId, gatewayCustomerId: customerProfileId}
+    const paymentMethodId =
+        G.keptMethod(payment.fromPartyId, gw.id, references)?.paymentMethodId ||
+        G.createCardMethod(
+            payment.fromPartyId,
+            Object.assign({paymentGatewayConfigId: gw.id}, references),
+            G.last4Of(card.cardNumber),
+            cardTypes[card.cardType]
+        )
     call("update#" + P, {paymentId: payment.paymentId, paymentMethodId})
     return {paymentMethodId}
 }

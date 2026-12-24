@@ -1562,6 +1562,74 @@ feature("a declined card that the payer had on file already stays, with its prof
     }
 })
 
+feature("a hosted payment's card the payer asked to keep is the method there is, also one given for a single order", {
+    when() {
+        const partyId = "CustJqp"
+        const {paymentMethodId} = call("create#mantle.account.method.PaymentMethod", {
+            paymentMethodTypeEnumId: "PmtCreditCard",
+            ownerPartyId: partyId,
+            fromDate: ec.user.nowTimestamp,
+            thruDateSetAuto: "Y",
+            paymentGatewayConfigId: "ANET_SPEC",
+            gatewayCimId: "80800",
+            gatewayCustomerId: "70800"
+        })
+        const {paymentCardEntryId} = call("create#mantle.account.method.PaymentCardEntry", {
+            partyId,
+            paymentGatewayConfigId: "ANET_SPEC",
+            paymentMethodId,
+            orderId: "ANET_ONE_ORDER",
+            keepCard: "N",
+            statusId: "PceDone",
+            openedDate: ec.user.nowTimestamp
+        })
+        const keep = transId => {
+            const paymentId = cardPayment(47, "ANET_SPEC", {
+                fromPartyId: partyId,
+                statusId: "PmntAuthorized",
+                paymentRefNum: transId
+            })
+            return [call(A + "store#HostedPaymentProfile", {paymentId}).paymentMethodId, payment(paymentId).paymentMethodId]
+        }
+        // the page's own profile, then a card the customer profile is said to have already
+        answer(
+            '"transId":"60800"',
+            details("60800", "authorizedPendingCapture", {
+                profile: {customerProfileId: "70800", customerPaymentProfileId: "80800"}
+            })
+        )
+        const named = keep("60800")
+        answer('"transId":"60801"', details("60801", "authorizedPendingCapture"))
+        answer("createCustomerProfileFromTransactionRequest", {
+            customerProfileId: "70800",
+            customerPaymentProfileIdList: ["80800"],
+            messages: failed("E00039", "A duplicate customer payment profile already exists.")
+        })
+        const again = keep("60801")
+        const read = (entity, key) =>
+            ec.entity
+                .find("mantle.account.method." + entity)
+                .condition(key)
+                .one()
+                .getMap()
+        return {
+            paymentMethodId,
+            named,
+            again,
+            count: ec.entity.find("mantle.account.method.PaymentMethod").condition({gatewayCimId: "80800"}).count(),
+            method: read("PaymentMethod", {paymentMethodId}),
+            entry: read("PaymentCardEntry", {paymentCardEntryId})
+        }
+    },
+    then({paymentMethodId, named, again, count, method, entry}) {
+        named == [paymentMethodId, paymentMethodId] && again == [paymentMethodId, paymentMethodId]
+        Number(count) == 1
+        // the payer's own ask makes it theirs for any order, on record
+        method.thruDate == null && method.thruDateSetAuto == null
+        entry.keepCard == "Y" && entry.consentText.includes("The customer keeps the card")
+    }
+})
+
 // A gateway account may be shared with another system, and a reloaded database uses party ids again: each profile is made under an
 // id nobody else has, which is also the one it is asked for by when the answer to making it is lost.
 feature("a customer profile is made under an id of its own; one whose answer is lost is found by it, with its card", {
