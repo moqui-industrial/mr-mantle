@@ -352,6 +352,7 @@ along with this software (see the LICENSE.md file). If not, see
         </member-entity>
         <alias-all entity-alias="WEFF"/>
         <alias name="lastUpdatedStamp" entity-alias="WEFF"/>
+        <alias name="customFields" entity-alias="WEFF" default-select="false"/>
         <!-- an expression, so that a condition on it is applied to the item and not inside the sub-select -->
         <alias name="assigneePartyId" type="id"><complex-alias><complex-alias-field entity-alias="ASGN" field="assigneePartyId"/></complex-alias></alias>
         <alias name="milestoneId" entity-alias="MLST" field="workEffortId"/>
@@ -384,6 +385,7 @@ along with this software (see the LICENSE.md file). If not, see
         </member-entity>
         <alias-all entity-alias="WEFF"/>
         <alias name="lastUpdatedStamp" entity-alias="WEFF"/>
+        <alias name="customFields" entity-alias="WEFF" default-select="false"/>
         <!-- an expression, so that a condition on it is applied to the item and not inside the sub-select -->
         <alias name="assigneePartyId" type="id"><complex-alias><complex-alias-field entity-alias="ASGN" field="assigneePartyId"/></complex-alias></alias>
         <alias name="milestoneId" entity-alias="MLST" field="workEffortId"/>

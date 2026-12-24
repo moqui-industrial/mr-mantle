@@ -41,6 +41,9 @@ token is never logged.
   the key as `including_text`; error 180 is none found), each candidate whose description starts with the key read by id
   (`GET /v3/card/transaction/{id}`). Not found answers "not done" only once the lost request is older than
   `lookupGraceSeconds` (300 by default). A lost capture or void reads the authorization's transaction.
+  What a captured or settled one took is its `settle_amount`, which PayTrace's schema has without a description; one that is not the
+  payment's amount is not recorded ([Accounting](AccountingImplementation.md), Taken at the gateway itself). A record that still reads
+  `A`/`auth_only` does not tell.
 - **Outcomes.** Response codes 101, 112, 109, 106, 108 and 167 are successes; 102 and 103 (approved, then voided by
   PayTrace for an AVS or CSC mismatch) declines; error 35 a bad card number, 43/44 a bad expiry, 778/779/790 blocks
   (declines); other errors are refusals before acting. A capture or void refused for the transaction's state (816, 818)
@@ -63,6 +66,10 @@ token is never logged.
   `A`/`auth_only`, whether it was captured is read from the capturable list (`GET
   /v3/card/transactions/capturable/{merchant_id}`, searched by its id): a lost capture, or a capture refused with 816,
   whose transaction PayTrace no longer lists is captured.
+- **Release.** A void of a captured charge gives the money back, so a release asks that list first, whoever asks for it. Only a
+  transaction that is listed, or has ended, is sent the void. One that is not listed was captured: nothing is sent
+  (`ALREADY_CAPTURED`), the payment stays authorized, and Accounting is told, as of any amount the gateway does not tell. When the
+  list or the record cannot be read nothing is sent either (`DETAILS_UNAVAILABLE`).
 
 ## Enhanced (level 2/3) data
 

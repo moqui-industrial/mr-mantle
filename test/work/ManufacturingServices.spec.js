@@ -173,3 +173,43 @@ feature("one product consumed and produced at the same instant keeps both planni
         current.workEffortProductId == result.workEffortProductId
     },
 })
+
+// The parts are read in no given order: with each set of them short in turn, a short one is read first, last and between.
+feature("a product can be made only as often as its scarcest part allows, whichever parts are short and in whatever order", {
+    when() {
+        const parts = { MFG_SCARCE_A: 1, MFG_SCARCE_B: 2, MFG_SCARCE_C: 3, MFG_SCARCE_D: 5 }
+        const ids = Object.keys(parts)
+        for (const productId of ["MFG_SCARCE", ...ids])
+            call("create#mantle.product.Product", { productId, productName: productId, productTypeEnumId: "PtAsset" })
+        for (const toProductId of ids)
+            call("create#mantle.product.ProductAssoc", { productId: "MFG_SCARCE", toProductId, productAssocTypeEnumId: "PatMfgBom", quantity: parts[toProductId], fromDate: 0 })
+        for (const productId of ids)
+            call("mantle.product.AssetServices.receive#Asset", { productId, quantity: 1000, facilityId, ownerPartyId, assetTypeEnumId: "AstTpInventory", receivedDate: effectiveTime })
+        // what can be made for issued quantities by part; a part issued none has no issuance
+        const canMake = (issued) => {
+            const { workEffortId } = call("create#mantle.work.effort.WorkEffort", { workEffortTypeEnumId: "WetTask", workEffortName: "Scarce", statusId: "WeInProgress", facilityId, ownerPartyId })
+            call("create#mantle.work.effort.WorkEffortProduct", { workEffortId, productId: "MFG_SCARCE", fromDate: 0, typeEnumId: "WeptProduce", estimatedQuantity: 3 })
+            for (const [productId, quantity] of Object.entries(issued)) {
+                call("create#mantle.work.effort.WorkEffortProduct", { workEffortId, productId, fromDate: 0, typeEnumId: "WeptConsume", estimatedQuantity: parts[productId] * 3 })
+                if (quantity) call("mantle.product.AssetServices.issue#AnyAssetToWorkEffort", { workEffortId, productId, facilityId, quantity })
+            }
+            const made = call("mantle.work.ManufacturingServices.get#ConsumedAssetRemaining", { workEffortId }).assemblyCanProduceQty
+            return made.MFG_SCARCE == null ? 0 : n(made.MFG_SCARCE)
+        }
+        const enough = Object.fromEntries(ids.map((id) => [id, parts[id] * 3]))
+        const found = {}
+        for (let set = 0; set < 1 << ids.length; set++) {
+            const short = ids.filter((id, at) => set & (1 << at))
+            const issue = (kits) => canMake({ ...enough, ...Object.fromEntries(short.map((id) => [id, parts[id] * kits + parts[id] - 1])) })
+            // parts for no whole kit, for one and a rest, and none of the first short one
+            const made = [issue(0), issue(1), short.length ? canMake({ ...enough, [short[0]]: 0 }) : 3].join()
+            ;(found[made] = found[made] || []).push(short.length)
+        }
+        return { found }
+    },
+    then({ found }) {
+        Object.keys(found).sort() == ["0,1,0", "3,3,3"]
+        found["3,3,3"] == [0]
+        found["0,1,0"].length == 15
+    },
+})

@@ -14,7 +14,7 @@
 //   leaves the whole invoice to a person; and a payment its gateway may have taken, as its answer is not known or it has not decided.
 // - A payment made for an invoice (forInvoiceId) pays that one alone until it is paid or cancelled.
 // - A part's payments pay its own invoices and keep what it has still to bill and owes. What is over pays the other invoices. What is
-//   authorized for a cancelled part is never charged; Accounting releases it, as a cancelled order's. The money taken for a
+//   authorized for a cancelled part is never charged; OrderReleases.js releases what nothing else needs (leftOver). The money taken for a
 //   completed part is held only for what it shipped still to bill; what is authorized for it, for all it has not billed.
 // - settleLater is called by what changes either side: an invoice issued, cancelled or no longer disputed, a payment taken or ended, a
 //   refund called off, a part cancelled or lowered. settle runs as soon as that is committed, as the system and each application
@@ -27,6 +27,7 @@ const {find, one, rows, call} = lib
 const {rowsIn, unique} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const {openStatuses} = ec.resource.script("component://mr-mantle/service/mantle/ledger/InvoiceBalances.js")
 const {factsOf, lineTotal} = ec.resource.script("component://mr-mantle/service/mantle/order/OrderFacts.js")
+const {kindOf} = ec.resource.script("component://mr-mantle/service/mantle/order/OrderItemKinds.js")
 const guard = () => ec.resource.script("component://mr-mantle/service/mantle/ledger/PostingGuard.js")
 const gateways = () => ec.resource.script("component://mr-mantle/service/mantle/account/GatewaySends.js")
 const INVOICE = "mantle.account.invoice.Invoice",
@@ -111,6 +112,7 @@ function read(orderId) {
     const moneys = moneyOf(payments)
     return {
         orderId,
+        statusId: order.statusId,
         currencyUomId: order.currencyUomId,
         parts: rows("mantle.order.OrderPart", {orderId}).sort((a, b) => a.orderPartSeqId.localeCompare(b.orderPartSeqId)),
         payments: payments.map(p => {
@@ -182,6 +184,20 @@ function shippedUnbilled(state, ids) {
         return !!line && line.units.exceeds(line.inLineUnit(line.shipped), toDecimal(line.billedFinal).add(line.billedInProcess))
     })
 }
+// Whether nothing of a completed part was or will be sent: it has products, and none of them has a quantity left, packed or billed. Its
+// freight, tax and discounts that no invoice took are then not to bill.
+function idle(state, orderPartSeqId) {
+    if (state.parts.find(part => part.orderPartSeqId === orderPartSeqId)?.statusId !== "OrderCompleted") return false
+    state.lines = state.lines || factsOf(state.orderId).lines
+    const lines = [...state.lines.values()].filter(
+        ({item}) => item.orderPartSeqId === orderPartSeqId && kindOf(item) === "product"
+    )
+    return (
+        lines.length > 0 &&
+        lines.every(({item, issued}) => toDecimal(item.quantity ?? 1).isZero() && toDecimal(issued).isZero()) &&
+        !state.billings.some(row => lines.some(({item}) => item.orderItemSeqId === row.orderItemSeqId))
+    )
+}
 // What a part has still to bill, and what is unpaid of the live invoices that bill it, drafts and disputed ones too. all: with the
 // lines of a completed part that nothing shipped of, which may yet be billed.
 function needOf(state, part, all) {
@@ -192,7 +208,7 @@ function needOf(state, part, all) {
     const unbilled = item => {
         const total = toDecimal(lineTotal(item, state.currencyUomId))
         const own = billings.filter(row => row.orderItemSeqId === item.orderItemSeqId)
-        if (!own.length) return total
+        if (!own.length) return kindOf(item) !== "product" && idle(state, part.orderPartSeqId) ? zero : total
         const quantity = toDecimal(item.quantity ?? 1)
         // a product line by its quantity; shipping, tax and the like by what each invoice took of them
         if (item.productId && !quantity.isZero())
@@ -250,6 +266,109 @@ function overs(state, partSeqIds = []) {
                 })
                 .filter(p => p.amount.compare(0) > 0)
         })
+}
+
+// ===== what a cancel or a completion leaves =====
+const closedStatuses = ["OrderCancelled", "OrderRejected", "OrderCompleted"]
+const settledStatuses = ["InvoiceFinalized", "InvoiceSent", "InvoiceAcked"]
+// Whether what these parts of an order shipped is billed, and each invoice of it is paid by money captured or received: one only
+// promised or authorized pays nothing, and what is packed or may still be billed is not paid yet. A charge, tax or discount that an
+// invoice took a share of is billed.
+function paidFor(state, parts) {
+    state.lines = state.lines || factsOf(state.orderId).lines
+    const statusOf = new Map(parts.map(part => [part.orderPartSeqId, part.statusId]))
+    for (const line of state.lines.values()) {
+        const {item} = line
+        if (!statusOf.has(item.orderPartSeqId)) continue
+        if (line.units.exceeds(line.inLineUnit(line.issued), toDecimal(line.billedFinal).add(line.billedInProcess))) return false
+        if (ended({statusId: statusOf.get(item.orderPartSeqId)})) continue
+        const billed = state.billings.some(row => row.orderItemSeqId === item.orderItemSeqId)
+        const free = toDecimal(lineTotal(item, state.currencyUomId)).isZero()
+        if (kindOf(item) === "product" ? line.notBilled : !billed && !free && !idle(state, item.orderPartSeqId)) return false
+    }
+    const invoices = [...state.invoices.values()].filter(({invoiceId}) => {
+        const own = state.partsOf(invoiceId)
+        return !own.length || own.some(seqId => statusOf.has(seqId))
+    })
+    if (invoices.some(row => !settledStatuses.includes(row.statusId) || row.unpaidTotal == null || owed(row).compare(0) > 0))
+        return false
+    const applied = rowsIn(
+        PAYMENT + "Application",
+        "invoiceId",
+        invoices.map(row => row.invoiceId)
+    ).filter(row => row.paymentId)
+    // a payment shared by sellers' orders is applied as it is captured
+    return rowsIn(PAYMENT, "paymentId", unique(applied.map(row => row.paymentId))).every(
+        p => (taken(p) || p.isGroupPayment === "Y") && !gateways().voidedThere(p)
+    )
+}
+// Whether an order is cancelled, rejected or completed and paid so
+function paidUp(orderId) {
+    const state = read(orderId)
+    return !!state && closedStatuses.includes(state.statusId) && paidFor(state, state.parts)
+}
+const standingOf = ({payment}) => gateways().approval(payment) || gateways().standing(payment)
+// The authorizations of an order that is closed, or of its ended parts, that nothing of it needs: {left: those, free: those of them to
+// release now}, by id. A need is met by money taken, then by payments whose approval stands, and then by those whose gateway has still
+// to answer: one that is declined, cancelled or only promised meets none. An authorization meets no more than was approved.
+// - Of a cancelled, rejected or completed order none is released until all of it is paid another way (paidFor). Before that, those left
+//   are the ones of cancelled parts, which no invoice charges, and what is over once the others cover what is still to bill and unpaid:
+//   so the authorization of a completed order whose capture is still to come is not left.
+// - Of a live order they are those of its ended parts, while what the other parts have to bill and owe is covered without them.
+//   orderPartSeqId: a part whose rest was cancelled, which left it completed; it is counted with them once it is paid another way.
+function leftOver(orderId, orderPartSeqId = null) {
+    const nothing = {left: [], free: []}
+    const state = read(orderId)
+    if (!state) return nothing
+    const closed = closedStatuses.includes(state.statusId)
+    const endedIds = state.parts.filter(ended).map(part => part.orderPartSeqId)
+    const finished = closed
+        ? null
+        : state.parts.find(part => part.orderPartSeqId === orderPartSeqId && part.statusId === "OrderCompleted")
+    const ofClosed = p => closed || endedIds.includes(p.orderPartSeqId) || (!!finished && p.orderPartSeqId === orderPartSeqId)
+    const held = state.payments.filter(p => !p.taken && ofClosed(p))
+    if (!held.length) return nothing
+    const stands = new Map(state.payments.filter(p => !p.taken).map(p => [p.paymentId, standingOf(p)]))
+    // one its gateway took another amount of covers nothing for certain
+    const worth = p => {
+        if (!p.taken && gateways().takenThere(p.payment)) return zero
+        const approved = stands.get(p.paymentId)?.amount
+        const money = p.money.add(p.waiting)
+        return approved == null ? money : min(money, toDecimal(approved))
+    }
+    const counts = p => p.taken || stands.get(p.paymentId) || !!gateways().unanswered(p.payment)
+    // of a closed order one made for an unpaid invoice is weighed with the others: each try to charge an invoice names it
+    const over = held.filter(p => (closed || !madeFor(state, p)) && counts(p))
+    if (!over.length) return nothing
+    const ids = list => list.map(p => p.paymentId)
+    if (closed && paidFor(state, state.parts)) return {left: ids(over), free: ids(over)}
+    const partPaid = !!finished && paidFor(state, [finished])
+    const loose = over.filter(p => closed || endedIds.includes(p.orderPartSeqId) || partPaid)
+    const stays = state.payments.filter(p => !loose.includes(p) && counts(p))
+    const covers = list => sum(list, worth)
+    const parts = partPaid ? state.parts.filter(part => part !== finished) : state.parts
+    const unbilling = [...state.invoices.values()].filter(({invoiceId}) => !state.partsOf(invoiceId).length)
+    const need = closed
+        ? sum(parts, part => needOf(state, part, true)).add(sum(unbilling, owed)).subtract(covers(stays))
+        : sum(parts, part =>
+              above(needOf(state, part, true).subtract(covers(stays.filter(p => p.orderPartSeqId === part.orderPartSeqId))))
+          ).subtract(covers(stays.filter(p => !p.orderPartSeqId)))
+    let owes = above(ec.l10n.roundCurrency(need, state.currencyUomId))
+    const uncharged = p => closed && endedIds.includes(p.orderPartSeqId)
+    const left = loose
+        .slice()
+        .sort(
+            (a, b) =>
+                Number(!!stands.get(b.paymentId)) - Number(!!stands.get(a.paymentId)) ||
+                worth(b).compare(worth(a)) ||
+                a.paymentId.localeCompare(b.paymentId)
+        )
+        .filter(p => {
+            if (uncharged(p) || owes.compare(0) <= 0) return true
+            owes = owes.subtract(worth(p))
+            return false
+        })
+    return {left: ids(left), free: closed ? [] : ids(left)}
 }
 
 // ===== an invoice being issued =====
@@ -477,17 +596,27 @@ function settle({orderId, again, because}) {
         else ec.logger.warn("Order " + orderId + " has money no invoice took: another change was in the way")
     })
 }
+// Who makes the running change, to say after it
+function byUser() {
+    const userId = ec.user.userId || ec.resource.script("component://mr-mantle/service/mantle/party/OtherCompany.js").worker()
+    return userId ? ", by user " + userId : ""
+}
 // change: what makes it, in words, as "Payment 1 was taken"
 function settleLater(orderId, change) {
     if (!orderId || !find(BILLING, {orderId}).count()) return
-    const userId = ec.user.userId || ec.resource.script("component://mr-mantle/service/mantle/party/OtherCompany.js").worker()
-    const because = change + (userId ? ", by user " + userId : "")
+    const because = change + byUser()
     ec.service.special().name(SETTLE).parameters({orderId, because}).runOnCommit()
 }
 // settle#WaitingOrderPayments: the orders that have money taken beside an unpaid invoice, each settled as after a change of it: what a
 // server that stopped, or another change in the way, left. Those that wait for a person are looked at and left. It ends after so
-// many orders with something to apply, or so many minutes, and starts at another seventh of them each day, so none is always last.
-function settleWaiting({limit, minutes}) {
+// many orders with something to apply, or so many minutes. Then OrderReleases.js releaseWaiting has releaseMinutes of its own.
+// inTurn: a list from another seventh of it each day, so none of it is always last.
+function inTurn(ids, now = Date.now()) {
+    const sorted = unique(ids).sort()
+    const from = Math.floor((sorted.length * (Math.floor(now / 86400000) % 7)) / 7)
+    return [...sorted.slice(from), ...sorted.slice(0, from)]
+}
+function settleWaiting({limit, minutes, releaseMinutes}) {
     const until = Date.now() + minutes * 60000
     const {conditionFactory: factory} = ec.entity
     const paid = Array.from(
@@ -523,11 +652,9 @@ function settleWaiting({limit, minutes}) {
         )
         orderIds.push(...unique(billings.filter(row => unpaid.has(row.invoiceId)).map(row => row.orderId)))
     }
-    orderIds.sort()
-    const from = Math.floor((orderIds.length * (Math.floor(Date.now() / 86400000) % 7)) / 7)
     const settled = []
     let failed = 0
-    for (const orderId of [...orderIds.slice(from), ...orderIds.slice(0, from)]) {
+    for (const orderId of inTurn(orderIds)) {
         if (settled.length >= limit || Date.now() > until) {
             ec.logger.warn(
                 "The settling of order payments ended before all of " + orderIds.length + " orders; the next run goes on"
@@ -544,7 +671,10 @@ function settleWaiting({limit, minutes}) {
             ec.logger.error("The payments of order " + orderId + " are not settled: " + error.message)
         }
     }
-    return {orderIds: settled, failed}
+    const released = ec.resource
+        .script("component://mr-mantle/service/mantle/account/OrderReleases.js")
+        .releaseWaiting({limit, minutes: releaseMinutes})
+    return {orderIds: settled, releasedOrderIds: released, failed}
 }
 // After the posting of a payment that waited in the error journal
 function posted(paymentId) {
@@ -556,6 +686,8 @@ function posted(paymentId) {
 function paymentChanged(paymentId) {
     const payment = one(PAYMENT, {paymentId})
     if (!payment || payment.isGroupPayment === "Y") return
+    if (payment.statusId === "PmntAuthorized")
+        return ec.resource.script("component://mr-mantle/service/mantle/account/OrderReleases.js").authorized(paymentId)
     if (!payment.refundForPaymentId)
         settleLater(payment.orderId, "Payment " + paymentId + (taken(payment) ? " was taken" : " ended"))
     else if (!taken(payment))
@@ -578,6 +710,10 @@ function saleParts(orderId, invoiceId) {
     settle,
     settleLater,
     settleWaiting,
+    inTurn,
+    leftOver,
+    paidUp,
+    byUser,
     posted,
     paymentChanged,
     orderOf,

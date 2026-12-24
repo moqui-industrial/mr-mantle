@@ -43,7 +43,9 @@ along with this software (see the LICENSE.md file). If not, see
         time, also about an authorization that a person lately recorded as not done: approved after all, it is taken, or, if the
         payment was sent again meanwhile, shown on the order to be released at the processor. Money found taken for a payment that
         was given up is the customer's credit, a refund found made is recorded, and those who handle payments are told. An approval
-        left when a capture was declined is used again or released before the payment is sent again.</text></step>
+        left when a capture was declined is used again or released before the payment is sent again. Once the processor is known to
+        have taken another amount than the payment's, or one it does not tell, nothing more is authorized or captured for the payment
+        until a person records the amount that was taken, or it was given back.</text></step>
     <step id="t52d7"><text>When the payments cover the order, let it be approved (ApproveOrder); when one is
         declined, say why and leave the order placed.</text></step>
     <step id="tnil8"><text>When the order is invoiced, first check that the payment could be applied and posted,
