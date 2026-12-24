@@ -520,6 +520,18 @@ feature("completing a partly sourced request needs a reason and releases the uns
         const noReason = run(state.buyer, R + "complete#PurchaseRequest", {requestId})
         const completed = run(state.requester, R + "complete#PurchaseRequest", {requestId, reason: "Two are enough"})
         const again = run(state.buyer, R + "complete#PurchaseRequest", {requestId, reason: "Spec"})
+        // the status given on the request's own form completes it the same way
+        const byFormId = submittedRequest("Completed on its form", [[supplierA, 2, 20]])
+        approve(byFormId)
+        run(state.buyer, R + "convert#PurchaseSourcing", {
+            lines: [{requestId: byFormId, requestItemSeqId: "01", quantity: 1}],
+            operationKey: "spec-complete-2"
+        })
+        const byForm = {
+            done: run(state.requester, R + "update#Request", {requestId: byFormId, statusId: "ReqCompleted"}),
+            status: statusOf(byFormId),
+            commitments: rows("mantle.other.budget.BudgetCommitment", {recordId: byFormId, stageEnumId: "BcsRequest"})
+        }
         const requirementId = rows("mantle.request.requirement.RequirementRequestItem", {requestId})[0].requirementId
         return {
             nothing,
@@ -528,6 +540,7 @@ feature("completing a partly sourced request needs a reason and releases the uns
             noReason,
             completed,
             again,
+            byForm,
             status: statusOf(requestId),
             requirement: one("mantle.request.requirement.Requirement", {requirementId}),
             commitments: rows("mantle.other.budget.BudgetCommitment", {recordId: requestId, stageEnumId: "BcsRequest"}),
@@ -551,6 +564,8 @@ feature("completing a partly sourced request needs a reason and releases the uns
         r.commitments.every(row => row.statusId == "BcReleased")
         r.completed.releasedCount == 1
         r.again.error.includes("REQUEST_CLOSED")
+        r.byForm.done.error == "" && r.byForm.status == "ReqCompleted"
+        r.byForm.commitments.length == 1 && r.byForm.commitments[0].statusId == "BcReleased"
         r.orders == ["OrderOpen"]
     }
 })

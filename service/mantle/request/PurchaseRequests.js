@@ -202,8 +202,8 @@ function requireFields(requestId, fields) {
                 " is fixed"
         )
 }
-// Whether cancelling a request (its stored row) lets go of demand and budget, which its approval made: cancel's alone.
-const cancelReleases = request =>
+// Whether closing a request (its stored row) lets go of demand and budget, which its approval made: cancel's and complete's alone.
+const closeReleases = request =>
     request?.requestTypeEnumId === purchaseType &&
     !!request.organizationPartyId &&
     ![...editableStatuses, ...closedStatuses].includes(request.statusId)
@@ -1541,7 +1541,7 @@ const operations = {create, storeItem, removeItem, submit, decide, cancel, compl
     requireParty,
     mayAssign,
     requireFields,
-    cancelReleases,
+    closeReleases,
     // Maintenance's get#PurchaseRequestWork reads a request under this rule (impl-maintenance P10 review)
     requireRead,
     convertOrderCommitments,
