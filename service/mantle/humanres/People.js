@@ -20,7 +20,8 @@
 //
 // Later phases extend the tables (capabilityPermissions, homeCounts, readinessChecks) rather than the functions.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {find, rows, denied, call} = lib
+const {find, rows, denied} = lib
+const {call} = ec.resource.script("component://mr-mantle/service/mantle/humanres/PeopleRecords.js")
 const access = lib.access
 
 const day = 24 * 60 * 60 * 1000
@@ -170,6 +171,25 @@ function employersOfParties(partyIds, asOf) {
         if (!(found[row.fromPartyId] || (found[row.fromPartyId] = [])).includes(row.toPartyId))
             found[row.fromPartyId].push(row.toPartyId)
     return found
+}
+// The employers a person works for now, as an employee or an agent (none without a person).
+function workEmployers(partyId) {
+    if (!partyId) return []
+    const query = find("mantle.party.PartyRelationship")
+        .condition("relationshipTypeEnumId", "in", ["PrtEmployee", "PrtAgent"])
+        .condition("fromPartyId", partyId)
+        .selectField("toPartyId")
+    return unique(Array.from(current(query, null).list()).map(row => row.toPartyId))
+}
+// Whether the caller belongs to an organization now: in their scope, one they work for, or one of their internal organizations (a
+// member's too). A part they once had in a record (who asked, who decided) opens it no longer than that.
+function belongsTo(userScope, organizationPartyId) {
+    if (!organizationPartyId) return false
+    if (Array.from(userScope.organizationPartyIds || []).includes(organizationPartyId)) return true
+    if (!userScope.partyId) return false
+    if (workEmployers(userScope.partyId).includes(organizationPartyId)) return true
+    const info = call("mantle.party.PartyServices.get#PartyInternalOrgIds", {partyId: userScope.partyId})
+    return Array.from(info.userOrgIds || []).includes(organizationPartyId)
 }
 // The primary assignments of the people in effect on the date (P6): {"organizationPartyId/partyId": row}, the newest when two
 // overlap. An employment with none (written before People, or by Mantle's other callers) keeps its PrtManager lines.
@@ -352,6 +372,26 @@ function partyAccess(userScope, partyId, asOf) {
     return {kinds, employments: Array.from(byId.values())}
 }
 
+// Whether the employers still keep a person's private data (home address, private phones, birth date, identifications, emergency
+// contacts), of the person's employments of any date by internal organizations: they employ the person or will, or did and no other
+// one does now (a leaver's record). The data is one record a person: once they left for another employer it is that one's to read
+// and correct, and a former employer keeps the employment it had.
+function keepsPerson(organizationPartyIds, employments) {
+    const now = lib.ms(ec.user.nowTimestamp)
+    const theirs = row => organizationPartyIds.includes(row.toPartyId)
+    const kept = employments.filter(theirs)
+    if (kept.some(row => (lib.ms(row.thruDate) ?? Infinity) > now)) return true
+    return kept.length > 0 && !employments.some(row => !theirs(row) && lib.active(row, now))
+}
+// keepsPerson for the employers in the caller's scope and one person.
+function keepsPrivateData(userScope, partyId) {
+    const employments = Array.from(employmentFind().condition("fromPartyId", partyId).list())
+    const internal = partyIdsWithRole(unique(employments.map(row => row.toPartyId)), "OrgInternal")
+    return keepsPerson(
+        Array.from(userScope.organizationPartyIds),
+        employments.filter(row => internal.includes(row.toPartyId))
+    )
+}
 // partyAccess for a caller that asks whether a person is admitted (checkOnly: a link or a card shown only when they are): a
 // person missing or outside the scope answers no access kind instead of a refusal, so an expected "no" is not a failed service
 // call, logged as an error (impl-people P2 review).
@@ -908,6 +948,8 @@ function run(op, p) {
     scopeOf,
     partyAccess,
     checkedAccess,
+    keepsPerson,
+    keepsPrivateData,
     requireOrganization,
     capabilities,
     // P15: the employers of an organization read (Expense.js, for PEOPLE_EXPENSE_MANAGE, which is no staff read)
@@ -920,6 +962,8 @@ function run(op, p) {
     organizationNames,
     employmentFind,
     employersOfParties,
+    workEmployers,
+    belongsTo,
     linesOf,
     managersByEmployment,
     unitsUnder,

@@ -154,7 +154,8 @@ along with this software (see the LICENSE.md file). If not, see
             <iterate list="payDetailList" entry="payDetail">
                 <if condition="!payDetail.taxAuthorityId"><continue/></if>
                 <set field="taxAuthorityId" from="payDetail.taxAuthorityId"/>
-                <entity-find-one entity-name="mantle.humanres.employment.PayrollAdjustment" value-field="payrollAdjustment">
+                <!-- past the user's filters: named by the pay detail just found -->
+                <entity-find-one entity-name="mantle.humanres.employment.PayrollAdjustment" disable-authz="true" value-field="payrollAdjustment">
                     <field-map field-name="payrollAdjustmentId" from="payDetail.payrollAdjustmentId"/></entity-find-one>
 
                 <set field="wageAndTaxInfo" from="wageAndTaxInfoByTaxAuthorityId[taxAuthorityId]"/>
@@ -198,6 +199,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="defaultTaxFormId" default-value="UsaIrsW2"/>
         </in-parameters>
         <actions>
+            <!-- the form of an employee goes by whether they have a tax number -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyIdentifications.js').requireReader()</script>
+
             <!-- lock the TimePeriod, will close later -->
             <entity-find-one entity-name="mantle.party.time.TimePeriod" value-field="timePeriod" for-update="true"/>
 

@@ -25,7 +25,8 @@
 const people = ec.resource.script("component://mr-mantle/service/mantle/humanres/People.js")
 const configuration = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/PayrollConfiguration.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {find, one, rows, denied, call, dateText} = lib
+const {find, one, rows, denied, dateText} = lib
+const {call} = ec.resource.script("component://mr-mantle/service/mantle/humanres/PeopleRecords.js")
 const keyedCreates = ec.resource.script("component://mr-mantle/service/mantle/ledger/KeyedCreates.js")
 
 const ASSIGNMENT = "mantle.humanres.payroll.PayrollAssignment"
@@ -390,6 +391,12 @@ function readinessOf(facts, at) {
                 "warning",
                 "PROFILE_MISSING",
                 "No tax profile for " + (localization.localizationName || localization.payrollLocalizationId)
+            )
+        if (profile.isUnreadable("profileValues"))
+            return out(
+                "failed",
+                "PROFILE_UNREADABLE",
+                "The tax profile " + profile.payrollTaxProfileId + " could not be decrypted: store it again"
             )
         const values = lib.json(profile.profileValues, {}) || {}
         const missing = requiredFields.filter(field => blank(values[field.fieldName]))
@@ -1044,6 +1051,12 @@ function storePayrollProfile(p) {
     const later = existing.find(row => (ms(row.fromDate) ?? -Infinity) > fromMs)
     if (later) denied("PROFILE_SCHEDULED", "A profile from " + dateText(later.fromDate) + " is set already")
     const inEffect = existing.find(row => openAt(row, fromMs))
+    // the form shows no value of a profile that could not be decrypted, so saved as it was opened it would end that one for nothing
+    if (inEffect?.isUnreadable("profileValues") && !Object.keys(values).length)
+        denied(
+            "PROFILE_UNREADABLE",
+            "The tax profile " + inEffect.payrollTaxProfileId + " could not be decrypted: enter its values again, or leave it as it is"
+        )
     if (inEffect)
         call("update#" + PROFILE, {
             payrollTaxProfileId: inEffect.payrollTaxProfileId,
@@ -1208,30 +1221,34 @@ function paymentMethodsOf(partyId, at) {
         }
     })
 }
-// The employment's tax profile for the localization: its declared fields with the values in effect, and its revision.
+// The employment's tax profile for the localization: its declared fields with the values in effect, and its revision. The values of one
+// that could not be decrypted are not known: isUnreadable, each field with no value.
 function profileOf(employment, localization, at) {
     if (!localization) return null
     const fields = fieldsOf(localization.payrollLocalizationId)
     const profile = profileAt(employment.partyRelationshipId, localization.payrollLocalizationId, at)
-    const values = profile ? lib.json(profile.profileValues, {}) || {} : {}
+    const isUnreadable = !!profile?.isUnreadable("profileValues")
+    const values = profile && !isUnreadable ? lib.json(profile.profileValues, {}) || {} : {}
     return {
         payrollLocalizationId: localization.payrollLocalizationId,
         localizationName: localization.localizationName || localization.payrollLocalizationId,
         isDemonstration: localization.isDemonstration === "Y",
         hasProfile: !!profile,
+        isUnreadable,
         fromDateText: profile ? dateText(profile.fromDate) : "",
         revision: profileRevision(employment.partyRelationshipId, localization.payrollLocalizationId),
         fields: fields.map(field => {
             const options = field.fieldKindEnumId === "PpfChoice" ? optionsOf(field) : []
             const value = values[field.fieldName] ?? null
-            const valueText =
-                value == null
-                    ? ""
-                    : field.fieldKindEnumId === "PpfIndicator"
-                      ? value === "Y"
-                          ? "Yes"
-                          : "No"
-                      : options.find(option => option.value === value)?.label || String(value)
+            const valueText = isUnreadable
+                ? "Not readable"
+                : value == null
+                  ? ""
+                  : field.fieldKindEnumId === "PpfIndicator"
+                    ? value === "Y"
+                        ? "Yes"
+                        : "No"
+                    : options.find(option => option.value === value)?.label || String(value)
             return {
                 fieldName: field.fieldName,
                 fieldLabel: field.fieldLabel || field.fieldName,
@@ -1392,6 +1409,8 @@ function run(op, p) {
     execute: run,
     // for Employment.js's pay change and People.js's readiness: the salary writer, checks and revision, the texts, the counts
     writeSalary,
+    // for PayInputs.js: a decided adjustment withdrawn
+    notOwnPay,
     checkSalaryDate,
     checkPayTerms,
     salariesOf,

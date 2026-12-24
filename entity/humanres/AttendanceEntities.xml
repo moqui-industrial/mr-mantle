@@ -197,7 +197,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="intervalSeqId" type="id" is-pk="true"/>
         <field name="fromDate" type="date-time"/>
         <field name="thruDate" type="date-time"/>
-        <relationship type="one" related="mantle.humanres.attendance.AttendanceCorrection" short-alias="correction"/>
+        <relationship type="one" related="mantle.humanres.attendance.AttendanceCorrection" short-alias="correction" filter-through="all"/>
     </entity>
 
     <entity entity-name="AttendanceImport" package="mantle.humanres.attendance" cache="never">
@@ -262,7 +262,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="reasonCode" type="text-short"/>
         <field name="message" type="text-medium"/>
         <field name="attendancePunchId" type="id"/>
-        <relationship type="one" related="mantle.humanres.attendance.AttendanceImport" short-alias="attendanceImport"/>
+        <relationship type="one" related="mantle.humanres.attendance.AttendanceImport" short-alias="attendanceImport" filter-through="all"/>
         <relationship type="one-nofk" related="mantle.party.Party"/>
         <relationship type="one-nofk" related="mantle.party.PartyRelationship"/>
         <relationship type="one-nofk" title="Direction" related="moqui.basic.Enumeration">
@@ -271,7 +271,7 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <!-- P30: the clocking kiosk's identity (KioskIdentity.js) -->
-    <entity entity-name="KioskBadge" package="mantle.humanres.attendance" cache="never">
+    <entity entity-name="KioskBadge" package="mantle.humanres.attendance" cache="never" generic-access="none">
         <description>A clocking badge of an employment: an opaque number printed once as a barcode and kept only as its hash
             (tokenHash, unique), and the worker's own PIN kept only as its argon2 hash (pinHash, with pinSetDate), which the worker
             sets in self-service: until then the badge works at no kiosk. Issued by an HR editor of the employer, which revokes the
@@ -325,7 +325,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="lastDeviceId" type="id"/>
         <relationship type="one-nofk" title="Last" related="moqui.security.DeviceCredential">
             <key-map field-name="lastDeviceId" related="deviceCredentialId"/></relationship>
-        <relationship type="one" related="mantle.humanres.attendance.KioskBadge" short-alias="badge"/>
+        <relationship type="one" related="mantle.humanres.attendance.KioskBadge" short-alias="badge" filter-through="all"/>
     </entity>
 
     <entity entity-name="KioskAttempt" package="mantle.humanres.attendance" cache="never">
@@ -341,7 +341,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="attemptDate" type="date-time"/>
         <field name="reasonCode" type="text-short"/>
         <relationship type="one-nofk" related="moqui.security.DeviceCredential" short-alias="device"/>
-        <relationship type="one-nofk" related="mantle.humanres.attendance.KioskBadge"/>
+        <relationship type="one-nofk" related="mantle.humanres.attendance.KioskBadge" filter-through="all"/>
         <index name="KIOSK_ATTEMPT_DEVICE"><index-field name="deviceCredentialId"/><index-field name="attemptDate"/></index>
         <index name="KIOSK_ATTEMPT_DATE"><index-field name="attemptDate"/></index>
         <index name="KIOSK_ATTEMPT_BADGE"><index-field name="kioskBadgeId"/><index-field name="attemptDate"/></index>

@@ -37,7 +37,10 @@ const people = ec.resource.script("component://mr-mantle/service/mantle/humanres
 const approvals = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/Approvals.js")
 const forms = () => ec.resource.script("component://mr-mantle/service/mantle/party/FormDefinitions.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {find, one, rows, denied, call, dateText} = lib
+// The rows of the work a page here keeps are written past the user's filters (uncheckedCall): it is of no organization, so none
+// of the organization's people find it, and each service answers for the goal's person first.
+const {find, one, rows, denied, uncheckedCall, dateText} = lib
+const {call} = ec.resource.script("component://mr-mantle/service/mantle/humanres/PeopleRecords.js")
 
 const TEMPLATE = "mantle.humanres.ability.ReviewTemplate"
 const CYCLE = "mantle.humanres.ability.ReviewCycle"
@@ -47,7 +50,6 @@ const NOTE = "mantle.humanres.ability.PerformanceNote"
 const GOAL = "mantle.humanres.ability.PersonGoal"
 const WORK = "mantle.work.effort.WorkEffort"
 const INVITATION = "mantle.party.FormInvitation"
-const RELATIONSHIP = "mantle.party.PartyRelationship"
 const ENUM = "moqui.basic.Enumeration"
 const REVIEW_PURPOSE = "DbfpReview"
 const approvalKind = "PakReview"
@@ -125,23 +127,7 @@ const stampDayText = value => (value == null || value === "" ? "" : ec.l10n.form
 const isCurrent = row => !!row && (ms(row.thruDate) ?? Infinity) > nowMs()
 
 // ===== scope and access =====
-// The employers the party works for now (an employee or agent).
-function worksFor(partyId) {
-    if (!partyId) return []
-    return unique(
-        Array.from(
-            people
-                .current(
-                    find(RELATIONSHIP)
-                        .condition("relationshipTypeEnumId", "in", ["PrtEmployee", "PrtAgent"])
-                        .condition("fromPartyId", partyId)
-                        .selectField("toPartyId"),
-                    nowMs()
-                )
-                .list()
-        ).map(row => row.toPartyId)
-    )
-}
+const worksFor = people.workEmployers
 // The caller's People scope with the employers whose reviews they administer (a development reader's) and those they work for now.
 function reviewScope() {
     const userScope = people.scopeOf()
@@ -152,18 +138,16 @@ function reviewScope() {
 const reviewOf = performanceReviewId =>
     text(performanceReviewId) ? one(REVIEW, {performanceReviewId: text(performanceReviewId)}) : null
 const stepsOf = performanceReviewId => rows(STEP, {performanceReviewId})
-// whether the caller decided, or may decide now, the review's approval
+// whether the caller may decide the review's approval now, or decided a step of it and still belongs to its employer
 function approverOf(userScope, review) {
     if (!userScope.partyId) return {approver: false, summary: null}
     const summary = approvals().summary(approvalKind, review.performanceReviewId)
     if (summary?.canDecide) return {approver: true, summary}
-    const decided = approvals()
-        .decisionsOf(approvalKind, review.performanceReviewId)
-        .some(row => row.decidedByPartyId === userScope.partyId)
-    return {approver: decided, summary}
+    const approver = approvals().decidedBy(approvalKind, review.performanceReviewId, userScope, review.organizationPartyId)
+    return {approver, summary}
 }
 // How the caller reads a review: the person (self, which no staff reading of theirs widens), its reviewer while they work for its
-// employer, a giver of feedback on it, an approver of its approval, a development reader (develop) or editor (developEdit) of its
+// employer, a giver of feedback on it while they do too, an approver of its approval, a development reader (develop) or editor (developEdit) of its
 // employer; full: every step (never a note).
 function accessOf(userScope, review, steps = stepsOf(review.performanceReviewId)) {
     const partyId = userScope.partyId
@@ -172,7 +156,7 @@ function accessOf(userScope, review, steps = stepsOf(review.performanceReviewId)
     const developEdit = develop && !!userScope.capabilities.developEdit
     const reviewer =
         !self && !!partyId && review.managerPartyId === partyId && userScope.workEmployers.includes(review.organizationPartyId)
-    const feedbackSteps = partyId
+    const feedbackSteps = userScope.workEmployers.includes(review.organizationPartyId)
         ? steps.filter(step => step.stepKindEnumId === FEEDBACK && step.partyId === partyId && step.statusId !== CANCELLED)
         : []
     const decision = self ? {approver: false, summary: null} : approverOf(userScope, review)
@@ -1079,7 +1063,8 @@ function submitStep(review, step, p, userScope, ratingAllowed) {
     if (step.formId) {
         if (!Object.keys(values).length) denied("ASSESSMENT_REQUIRED", "Answer the review form")
         formResponseId = forms().recordAnswer(step.formId, values)
-        invitationId = call("create#" + INVITATION, {
+        // a reviewer may work for another organization than the person's
+        invitationId = uncheckedCall("create#" + INVITATION, {
             formId: step.formId,
             organizationPartyId: review.organizationPartyId,
             partyId: review.partyId,
@@ -1832,7 +1817,7 @@ function storeGoal(p) {
     if (goal && flag(p.cancel)) {
         const reason = text(p.reason)
         if (!reason) denied("REASON_REQUIRED", "Say why the goal is cancelled")
-        call("update#" + WORK, {workEffortId: id, statusId: "WeCancelled", statusId_changeReason: reason})
+        uncheckedCall("update#" + WORK, {workEffortId: id, statusId: "WeCancelled", statusId_changeReason: reason})
         return goalAnswer(id)
     }
     const value = (name, fallback) => (given(p[name]) ? text(p[name]) || null : (fallback ?? null))
@@ -1892,7 +1877,7 @@ function storeGoal(p) {
     }
     let workEffortId = id
     if (!goal) {
-        workEffortId = call(
+        workEffortId = uncheckedCall(
             "create#" + WORK,
             Object.assign(workValues, {
                 workEffortTypeEnumId: "WetGoal",
@@ -1914,12 +1899,12 @@ function storeGoal(p) {
             })
         )
     } else {
-        call("update#" + WORK, Object.assign({workEffortId: id}, workValues))
+        uncheckedCall("update#" + WORK, Object.assign({workEffortId: id}, workValues))
         call("update#" + GOAL, Object.assign({workEffortId: id}, goalValues))
     }
     if (closing) {
         call("update#" + GOAL, {workEffortId, outcomeEnumId})
-        call("update#" + WORK, {workEffortId, statusId: "WeComplete", actualCompletionDate: ec.user.nowTimestamp})
+        uncheckedCall("update#" + WORK, {workEffortId, statusId: "WeComplete", actualCompletionDate: ec.user.nowTimestamp})
     }
     return goalAnswer(workEffortId)
 }

@@ -105,7 +105,8 @@ along with this software (see the LICENSE.md file). If not, see
                     <parameter name="partPayment" type="Map"><auto-parameters entity-name="mantle.account.payment.Payment"/></parameter>
                     <parameter name="statusItem" type="Map"><auto-parameters entity-name="moqui.basic.StatusItem"/></parameter>
                     <parameter name="paymentMethod" type="Map"><auto-parameters entity-name="mantle.account.method.PaymentMethod"/></parameter>
-                    <parameter name="creditCard" type="Map"><auto-parameters entity-name="mantle.account.method.CreditCard"/></parameter>
+                    <parameter name="creditCard" type="Map"><auto-parameters entity-name="mantle.account.method.CreditCard">
+                        <exclude field-name="cardNumber"/><exclude field-name="cardSecurityCode"/></auto-parameters></parameter>
                     <parameter name="creditCardTypeEnum" type="Map"><auto-parameters entity-name="moqui.basic.Enumeration"/></parameter>
                     <parameter name="maskedCardNumber"/>
                     <parameter name="postalAddress" type="Map"><auto-parameters entity-name="mantle.party.contact.PostalAddress"/></parameter>
@@ -300,17 +301,22 @@ along with this software (see the LICENSE.md file). If not, see
                     addToMap(orderItem.orderPartSeqId, orderItemQuantity, quantityNotShippedByPart)
                 }
             ]]></script>
-            <iterate list="shipmentItemSourceList" entry="shipmentItemSource"><script><![CDATA[
-                const addToMap = (key, value, map) => { if (value != null) map[key] = toDecimal(map[key] ?? 0).add(value) }
-                const curOrderItem = orderItemList.find((it) => it.orderItemSeqId === shipmentItemSource.orderItemSeqId)
-                if (!shipmentIdSet.includes(shipmentItemSource.shipmentId)) shipmentIdSet.push(shipmentItemSource.shipmentId)
-                if (curOrderItem != null) {
-                    const shippedQuantity = toDecimal(shipmentItemSource.quantity).multiply(-1)
-                    addToMap(curOrderItem.orderItemSeqId, shippedQuantity, quantityNotShippedByItem)
-                    addToMap(curOrderItem.orderPartSeqId, shippedQuantity, quantityNotShippedByPart)
+            <script><![CDATA[
+                const shippedByItem = {}
+                for (const shipmentItemSource of shipmentItemSourceList) {
+                    if (!shipmentIdSet.includes(shipmentItemSource.shipmentId)) shipmentIdSet.push(shipmentItemSource.shipmentId)
+                    addToMap(shipmentItemSource.orderItemSeqId, shipmentItemSource.quantity, shippedByItem)
                 }
-            ]]></script></iterate>
-            <script>shipmentIdSet.sort()</script>
+                shipmentIdSet.sort()
+                // shipped in the product's stock unit, ordered in the line's
+                const lineUnits = ec.resource.script('component://mr-mantle/service/mantle/order/LineUnits.js')
+                for (const orderItem of orderItemList) {
+                    if (shippedByItem[orderItem.orderItemSeqId] == null) continue
+                    const shippedQuantity = lineUnits.of(orderItem).line(shippedByItem[orderItem.orderItemSeqId]).multiply(-1)
+                    addToMap(orderItem.orderItemSeqId, shippedQuantity, quantityNotShippedByItem)
+                    addToMap(orderItem.orderPartSeqId, shippedQuantity, quantityNotShippedByPart)
+                }
+            ]]></script>
 
             <!-- get OrderItemBilling list and derived data -->
             <!-- TODO: exclude OrderItemBilling records for cancelled invoices -->
@@ -337,9 +343,9 @@ along with this software (see the LICENSE.md file). If not, see
                     const billedQuantity = toDecimal(orderItemBilling.quantity ?? 1)
                     addToMap(curOrderItem.orderItemSeqId, billedQuantity.multiply(-1), quantityNotBilledByItem)
                     addToMap(curOrderItem.orderPartSeqId, billedQuantity.multiply(-1), quantityNotBilledByPart)
-                    // need to do query to get InvoiceItem for actual amount
-                    const curInvoiceItem = orderItemBilling.invoiceItem
-                    const billedTotal = ec.l10n.roundCurrency(billedQuantity.multiply(curInvoiceItem?.amount ?? 0), orderHeader.currencyUomId)
+                    // a part of a line in another unit keeps what it came to; else a query to get InvoiceItem for actual amount
+                    const billedTotal = orderItemBilling.partAmount ??
+                        ec.l10n.roundCurrency(billedQuantity.multiply(orderItemBilling.invoiceItem?.amount ?? 0), orderHeader.currencyUomId)
                     addToMap(curOrderItem.orderItemSeqId, toDecimal(billedTotal).multiply(-1), totalNotBilledByItem)
                 }
             ]]></script></iterate>
@@ -472,7 +478,9 @@ along with this software (see the LICENSE.md file). If not, see
                     if (paymentMethod != null) {
                         partPaymentInfo.paymentMethod = paymentMethod
                         const creditCard = paymentMethod.creditCard
-                        partPaymentInfo.creditCard = creditCard
+                        // the card without its numbers, whoever asks: maskedCardNumber has the last digits
+                        partPaymentInfo.creditCard = creditCard ? Object.fromEntries(Object.entries(creditCard.getMap())
+                                .filter(([name]) => name !== 'cardNumber' && name !== 'cardSecurityCode')) : null
                         partPaymentInfo.creditCardTypeEnum = creditCard?.type
                         const cardNumber = creditCard?.cardNumber
                         partPaymentInfo.maskedCardNumber = ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').maskedCard(cardNumber)
@@ -698,7 +706,9 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="shipmentStatusId" operator="not-in" value="ShipRejected,ShipCancelled"/>
                 <econdition field-name="statusId" operator="not-equals" value="SisCancelled"/>
             </entity-find>
-            <set field="itemQuantityShipped" from="Array.from(shipmentItemSourceList).reduce((sum, it) =&gt; sum.add(it.quantity ?? 0), toDecimal(0))"/>
+            <!-- shipped in the product's stock unit, ordered in the line's -->
+            <set field="itemQuantityShipped" from="ec.resource.script('component://mr-mantle/service/mantle/order/LineUnits.js').of(orderItem)
+                    .line(Array.from(shipmentItemSourceList).reduce((sum, it) =&gt; sum.add(it.quantity ?? 0), toDecimal(0)))"/>
             <set field="itemQuantityNotShipped" from="toDecimal(orderItemQuantity ?? 0).subtract(itemQuantityShipped)"/>
 
             <entity-find entity-name="mantle.order.OrderItemBilling" list="orderItemBillingList">
@@ -712,8 +722,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="billedQuantity" from="toDecimal(orderItemBilling.quantity ?? 1)"/>
                 <set field="itemQuantityBilled" from="toDecimal(itemQuantityBilled).add(billedQuantity)"/>
 
-                <set field="curInvoiceItem" from="orderItemBilling.invoiceItem"/>
-                <set field="itemAmountBilled" from="toDecimal(itemAmountBilled).add(ec.l10n.roundCurrency(billedQuantity.multiply(curInvoiceItem?.amount ?? 0), orderItem.header?.currencyUomId || null))"/>
+                <set field="itemAmountBilled" from="toDecimal(itemAmountBilled).add(orderItemBilling.partAmount ??
+                    ec.l10n.roundCurrency(billedQuantity.multiply(orderItemBilling.invoiceItem?.amount ?? 0), orderItem.header?.currencyUomId || null))"/>
             </iterate>
 
             <set field="itemQuantityNotBilled" from="toDecimal(orderItemQuantity ?? 0).subtract(itemQuantityBilled)"/>
@@ -766,7 +776,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <order-by field-name="orderItemSeqId"/>
             </entity-find>
             <service-call name="mantle.order.ReturnServices.calculate#OrderItemReturnable" out-map="returnableOut"
-                    in-map="{orderId:orderItem.orderId, orderItemSeqId:orderItem.orderItemSeqId, orderItemBillingList:orderItemBillingList, returnItemList:returnItemList}"/>
+                    in-map="{orderId:orderItem.orderId, orderItemSeqId:orderItem.orderItemSeqId}"/>
             <set field="returnIdSet" from="[]"/>
             <iterate list="returnItemList" entry="returnItem">
                 <if condition="returnItem.orderItemSeqId != orderItemSeqId"><continue/></if>
@@ -825,7 +835,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <econdition field-name="paymentMethodId" operator="is-not-null"/>
                 </entity-find>
                 <if condition="(paymentList?.length > 0)">
-                    <entity-find entity-name="mantle.account.method.PaymentMethod" list="paymentMethodList">
+                    <entity-find entity-name="mantle.account.method.PaymentMethod" list="paymentMethodList" disable-authz="true">
                         <econdition field-name="paymentMethodId" operator="in" from="paymentList.map((it) =&gt; it.paymentMethodId)"/>
                         <econdition field-name="postalContactMechId" operator="is-not-null"/>
                     </entity-find>
@@ -848,13 +858,13 @@ along with this software (see the LICENSE.md file). If not, see
                     <set field="billToPartyId" from="orderPart.customerPartyId"/>
                 </if>
                 <if condition="billToPartyId">
-                    <entity-find entity-name="mantle.party.contact.PartyContactMech" list="postalPcmList">
+                    <entity-find entity-name="mantle.party.contact.PartyContactMech" list="postalPcmList" disable-authz="true">
                         <date-filter/><econdition field-name="partyId" from="billToPartyId"/>
                         <econdition field-name="contactMechPurposeId" value="PostalBilling"/>
                         <order-by field-name="-fromDate"/>
                     </entity-find>
                     <if condition="!postalPcmList?.length">
-                        <entity-find entity-name="mantle.party.contact.PartyContactMech" list="postalPcmList">
+                        <entity-find entity-name="mantle.party.contact.PartyContactMech" list="postalPcmList" disable-authz="true">
                             <date-filter/><econdition field-name="partyId" from="billToPartyId"/>
                             <econdition field-name="contactMechPurposeId" value="PostalPrimary"/>
                             <order-by field-name="-fromDate"/>
@@ -957,8 +967,8 @@ along with this software (see the LICENSE.md file). If not, see
             </iterate>
             <if condition="noCustomerOrVendor"><return/></if>
 
-            <!-- get all PaymentMethods -->
-            <entity-find entity-name="mantle.account.method.PaymentMethod" list="paymentMethodList">
+            <!-- get all PaymentMethods, another company's of ours too: the warnings are about the order's payments -->
+            <entity-find entity-name="mantle.account.method.PaymentMethod" list="paymentMethodList" disable-authz="true">
                 <econdition field-name="paymentMethodId" operator="in" from="paymentMethodIdSet"/></entity-find>
 
             <!-- get all billing addresses -->
@@ -1260,6 +1270,8 @@ along with this software (see the LICENSE.md file). If not, see
                     </iterate>
                     <iterate list="arUnavailableMap" key="orderItemSeqId" entry="quantityNotAvailable">
                         <set field="curOrderItem" from="orderItemList.find((it) =&gt; it.orderItemSeqId === orderItemSeqId)"/>
+                        <!-- reserved in the product's stock unit, shown in the line's (LineUnits.js) -->
+                        <set field="quantityNotAvailable" from="ec.resource.script('component://mr-mantle/service/mantle/order/LineUnits.js').of(curOrderItem).line(quantityNotAvailable)"/>
                         <script>approveWarnings.push(ec.resource.expand(
                                 'Item ${orderItemSeqId} has ${ec.l10n.format(quantityNotAvailable, "0.##")} of ${ec.l10n.format(curOrderItem.quantity, "0.##")} not available in inventory', null))</script>
                     </iterate>
@@ -1332,7 +1344,8 @@ along with this software (see the LICENSE.md file). If not, see
                         <set field="productId" from="orderItem.productId"/>
                         <if condition="!productId || !productItemTypes.includes(orderItem.itemTypeEnumId)"><continue/></if>
                         <script>if (!productIdSet.includes(productId)) productIdSet.push(productId)</script>
-                        <set field="quantity" from="orderItem.quantity"/>
+                        <!-- in the product's stock unit, as the inventory is (LineUnits.js) -->
+                        <set field="quantity" from="ec.resource.script('component://mr-mantle/service/mantle/order/LineUnits.js').of(orderItem).needs"/>
                         <!-- TODO: make the 5 configurable (by ProductStore) -->
                         <if condition="quantity == null || toDecimal(quantity).compare(5) &lt; 0"><continue/></if>
                         <set field="curOrderPart" from="orderPartList.find((it) =&gt; it.orderPartSeqId === orderItem.orderPartSeqId)"/>
@@ -1435,9 +1448,10 @@ along with this software (see the LICENSE.md file). If not, see
 
     <service verb="send" noun="OrderStoreEmail" authenticate="anonymous-view">
         <description>The store's email of an order (placed, approved and the like) to its customer. Called by the rules in
-            OrderReturn.secas.xml on tx-commit so always run async from triggering thread. A person's call needs the edit
-            permission of the order's direction in its organization, and sends to an address of the customer, of its contacts or
-            of its checkout only (RECIPIENT_UNCHECKED).</description>
+            OrderReturn.secas.xml on tx-commit so always run async from triggering thread: it goes when none went yet or the order's
+            lines, prices, delivery or total are not what the last one told (OrderNotices.js), so the release of a hold sends none
+            a second time. A person's call needs the edit permission of the order's direction in its organization, and sends to an
+            address of the customer, of its contacts or of its checkout only (RECIPIENT_UNCHECKED).</description>
         <in-parameters>
             <parameter name="orderId" required="true"/>
             <parameter name="emailTypeEnumId" required="true"/>
@@ -1486,19 +1500,14 @@ along with this software (see the LICENSE.md file). If not, see
                 <iterate list="storeEmailList" entry="storeEmail">
                     <if condition="!storeEmail.emailTemplateId"><continue/></if>
 
-                    <!-- if email has already been sent or is on its way (by orderId, emailTypeEnumId) don't send again: the
-                        tx-commit rule that calls this runs again from its ServiceOutbox row when its first run did not commit -->
-                    <if condition="!forceByType">
-                        <entity-find entity-name="mantle.order.OrderEmailMessageDetail" list="existingMessages">
-                            <econdition field-name="orderId"/>
-                            <econdition field-name="emailTypeEnumId"/>
-                            <econdition field-name="statusId" operator="in" value="ES_READY,ES_SENT,ES_RECEIVED,ES_VIEWED"/>
-                            <select-field field-name="emailMessageId"/>
-                        </entity-find>
-                        <if condition="(existingMessages?.length > 0)">
-                            <message type="warning">Not sending ${emailTypeEnumId} email for order ${orderId}, found messages: [${existingMessages.map((it) =&gt; it.emailMessageId).join(', ')}]</message>
-                            <continue/>
-                        </if>
+                    <!-- if one was sent or is on its way (by orderId, emailTypeEnumId) don't send again unless the order's content
+                        is not what it told (OrderNotices.js): the tx-commit rule that calls this runs each time a hold is released,
+                        and again from its ServiceOutbox row when its first run did not commit -->
+                    <set field="notice" from="ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotices.js')
+                            .storeEmail(orderId, emailTypeEnumId)"/>
+                    <if condition="!forceByType &amp;&amp; !notice.due">
+                        <log level="info" message="Not sending ${emailTypeEnumId} email for order ${orderId}, found messages: [${notice.sentIds.join(', ')}]"/>
+                        <continue/>
                     </if>
 
                     <set field="bccAddresses" from="['ScWeb', 'ScWebExternal'].includes(orderHeader.salesChannelEnumId) ? storeEmail.webOrderBcc : null"/>
@@ -1523,7 +1532,7 @@ along with this software (see the LICENSE.md file). If not, see
                         after the send still finds it, so a run again does not send a second time -->
                     <script>if (sendOut.emailMessageId) { ec.service.sync().name("create#mantle.order.OrderEmailMessage").parameter("orderId", orderId)
                         .parameter("emailMessageId", sendOut.emailMessageId).parameter("orderRevision", orderHeader.orderRevision)
-                        .requireNewTransaction(true).disableAuthz().call() }</script>
+                        .parameter("contentDigest", notice.contentDigest).requireNewTransaction(true).disableAuthz().call() }</script>
                     <set field="sentTo" from="toAddresses"/><message>Email sent to ${sentTo}${sendOut.emailMessageId ? ', message ID ' + sendOut.emailMessageId : ''}</message>
                 </iterate>
             </if>
@@ -1538,17 +1547,22 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="notificationTopic" default-value="OrderHighPriority"/>
         </in-parameters>
         <actions>
+            <set field="notices" from="ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotices.js')"/>
             <entity-find entity-name="mantle.order.OrderPart" list="orderPartList">
                 <econdition field-name="orderId"/>
                 <econdition field-name="orderPartSeqId" ignore-if-empty="true"/>
             </entity-find>
             <iterate list="orderPartList" entry="orderPart">
                 <if condition="orderPart.priority &gt; priorityMax"><continue/></if>
+                <!-- not again for a part approved again with the same content, as the release of a hold does -->
+                <set field="notice" from="notices.staffNotice(notificationTopic, orderId, orderPart.orderPartSeqId)"/>
+                <if condition="!notice.due"><continue/></if>
                 <!-- NOTE: title not expanded here, let NotificationMessage expand it from the 'message' Map -->
                 <set field="title" from="'High Priority Order ${orderId}:${orderPartSeqId} - Priority ${priority}'"/>
                 <script><![CDATA[
-                    const nm = ec.makeNotificationMessage().topic(notificationTopic)
-                            .message({orderId:orderId, orderPartSeqId:orderPart.orderPartSeqId, priority:orderPart.priority})
+                    const nm = ec.makeNotificationMessage().topic(notificationTopic).record("mantle.order.OrderHeader", orderId)
+                            .message({orderId:orderId, orderPartSeqId:orderPart.orderPartSeqId, priority:orderPart.priority,
+                                contentDigest:notice.contentDigest})
                     nm.send()
                 ]]></script>
             </iterate>

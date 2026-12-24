@@ -79,13 +79,13 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="personCall" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()"/>
             <!-- postal address -->
             <if condition="postalContactMechPurposeId &amp;&amp; !postalContactMechId">
-                <entity-find entity-name="mantle.party.contact.PartyContactMech" list="postalPcmList">
+                <entity-find entity-name="mantle.party.contact.PartyContactMech" list="postalPcmList" disable-authz="true">
                     <date-filter/><econdition field-name="partyId"/>
                     <econdition field-name="contactMechPurposeId" from="postalContactMechPurposeId"/>
                     <order-by field-name="-fromDate"/>
                 </entity-find>
                 <if condition="defaultToPrimaryPurpose &amp;&amp; !postalPcmList?.length">
-                    <entity-find entity-name="mantle.party.contact.PartyContactMech" list="postalPcmList">
+                    <entity-find entity-name="mantle.party.contact.PartyContactMech" list="postalPcmList" disable-authz="true">
                         <date-filter/><econdition field-name="partyId"/>
                         <econdition field-name="contactMechPurposeId" value="PostalPrimary"/>
                         <order-by field-name="-fromDate"/>
@@ -104,14 +104,14 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="postalAddressGeoPoint" from="postalAddress?.geoPoint"/>
             <set field="postalTrustLevelEnum" from="postalContactMech?.trustLevel"/>
             <if condition="postalContactMech &amp;&amp; !postalContactMechPurposeId">
-                <entity-find entity-name="mantle.party.contact.PartyContactMech" list="postalPurposePcmList">
+                <entity-find entity-name="mantle.party.contact.PartyContactMech" list="postalPurposePcmList" disable-authz="true">
                     <date-filter/><econdition field-name="partyId"/>
                     <econdition field-name="contactMechId" from="postalContactMechId"/>
                     <order-by field-name="-fromDate"/>
                 </entity-find>
                 <if condition="!postalPurposePcmList?.length">
                     <!-- try again with no date filter, allow for expired addresses referenced by ID -->
-                    <entity-find entity-name="mantle.party.contact.PartyContactMech" list="postalPurposePcmList">
+                    <entity-find entity-name="mantle.party.contact.PartyContactMech" list="postalPurposePcmList" disable-authz="true">
                         <econdition field-name="partyId"/>
                         <econdition field-name="contactMechId" from="postalContactMechId"/>
                         <order-by field-name="-fromDate"/>
@@ -122,13 +122,13 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- telecom number (get from PostalAddress.telecomContactMechId if not found) -->
             <if condition="telecomContactMechPurposeId &amp;&amp; !telecomContactMechId">
-                <entity-find entity-name="mantle.party.contact.PartyContactMech" list="telecomPcmList">
+                <entity-find entity-name="mantle.party.contact.PartyContactMech" list="telecomPcmList" disable-authz="true">
                     <date-filter/><econdition field-name="partyId"/>
                     <econdition field-name="contactMechPurposeId" from="telecomContactMechPurposeId"/>
                     <order-by field-name="-fromDate"/>
                 </entity-find>
                 <if condition="defaultToPrimaryPurpose &amp;&amp; !telecomPcmList?.length">
-                    <entity-find entity-name="mantle.party.contact.PartyContactMech" list="telecomPcmList">
+                    <entity-find entity-name="mantle.party.contact.PartyContactMech" list="telecomPcmList" disable-authz="true">
                         <date-filter/><econdition field-name="partyId"/>
                         <econdition field-name="contactMechPurposeId" value="PhonePrimary"/>
                         <order-by field-name="-fromDate"/>
@@ -150,7 +150,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <field-map field-name="contactMechId" from="telecomContactMechId"/></entity-find-one>
             </if>
             <if condition="telecomPartyContactMech == null &amp;&amp; telecomContactMech != null">
-                <entity-find entity-name="mantle.party.contact.PartyContactMech" list="telecomPcmList">
+                <entity-find entity-name="mantle.party.contact.PartyContactMech" list="telecomPcmList" disable-authz="true">
                     <date-filter/><econdition field-name="partyId"/>
                     <econdition field-name="contactMechId" from="telecomContactMechId"/>
                     <econdition field-name="contactMechPurposeId" from="telecomContactMechPurposeId" ignore-if-empty="true"/>
@@ -160,13 +160,13 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- fax number -->
             <if condition="faxContactMechPurposeId &amp;&amp; !faxContactMechId">
-                <entity-find entity-name="mantle.party.contact.PartyContactMech" list="faxPcmList">
+                <entity-find entity-name="mantle.party.contact.PartyContactMech" list="faxPcmList" disable-authz="true">
                     <date-filter/><econdition field-name="partyId"/>
                     <econdition field-name="contactMechPurposeId" from="faxContactMechPurposeId"/>
                     <order-by field-name="-fromDate"/>
                 </entity-find>
                 <if condition="defaultToPrimaryPurpose &amp;&amp; !faxPcmList?.length">
-                    <entity-find entity-name="mantle.party.contact.PartyContactMech" list="faxPcmList">
+                    <entity-find entity-name="mantle.party.contact.PartyContactMech" list="faxPcmList" disable-authz="true">
                         <date-filter/><econdition field-name="partyId"/>
                         <econdition field-name="contactMechPurposeId" value="PhoneFax"/>
                         <order-by field-name="-fromDate"/>
@@ -181,7 +181,7 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find-one entity-name="mantle.party.contact.TelecomNumber" value-field="faxTelecomNumber">
                 <field-map field-name="contactMechId" from="faxContactMechId"/></entity-find-one>
             <if condition="faxPartyContactMech == null &amp;&amp; faxContactMech != null">
-                <entity-find entity-name="mantle.party.contact.PartyContactMech" list="faxPcmList">
+                <entity-find entity-name="mantle.party.contact.PartyContactMech" list="faxPcmList" disable-authz="true">
                     <date-filter/><econdition field-name="partyId"/>
                     <econdition field-name="contactMechId" from="faxContactMechId"/>
                     <econdition field-name="contactMechPurposeId" from="faxContactMechPurposeId" ignore-if-empty="true"/>
@@ -191,14 +191,14 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- email address -->
             <if condition="emailContactMechPurposeId &amp;&amp; !emailContactMechId">
-                <entity-find entity-name="mantle.party.contact.PartyContactMech" list="emailPcmList">
+                <entity-find entity-name="mantle.party.contact.PartyContactMech" list="emailPcmList" disable-authz="true">
                     <date-filter/><econdition field-name="partyId"/>
                     <econdition field-name="contactMechPurposeId" from="emailContactMechPurposeId"/>
                     <order-by field-name="-fromDate"/>
                 </entity-find>
                 <if condition="defaultToPrimaryPurpose &amp;&amp; !emailPcmList?.length">
                     <set field="primaryEmailPurposeId" from="personCall ? ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js').primaryEmail(partyId) : 'EmailPrimary'"/>
-                    <entity-find entity-name="mantle.party.contact.PartyContactMech" list="emailPcmList">
+                    <entity-find entity-name="mantle.party.contact.PartyContactMech" list="emailPcmList" disable-authz="true">
                         <date-filter/><econdition field-name="partyId"/>
                         <econdition field-name="contactMechPurposeId" from="primaryEmailPurposeId"/>
                         <order-by field-name="-fromDate"/>
@@ -218,7 +218,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="emailAddress" from="emailContactMech?.infoString"/>
             </if>
             <if condition="emailPartyContactMech == null &amp;&amp; emailContactMech != null">
-                <entity-find entity-name="mantle.party.contact.PartyContactMech" list="emailPcmList">
+                <entity-find entity-name="mantle.party.contact.PartyContactMech" list="emailPcmList" disable-authz="true">
                     <date-filter/><econdition field-name="partyId"/>
                     <econdition field-name="contactMechId" from="emailContactMechId"/>
                     <econdition field-name="contactMechPurposeId" from="emailContactMechPurposeId" ignore-if-empty="true"/>
@@ -228,13 +228,13 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- web address -->
             <if condition="webContactMechPurposeId &amp;&amp; !webContactMechId">
-                <entity-find entity-name="mantle.party.contact.PartyContactMech" list="webPcmList">
+                <entity-find entity-name="mantle.party.contact.PartyContactMech" list="webPcmList" disable-authz="true">
                     <date-filter/><econdition field-name="partyId"/>
                     <econdition field-name="contactMechPurposeId" from="webContactMechPurposeId"/>
                     <order-by field-name="-fromDate"/>
                 </entity-find>
                 <if condition="defaultToPrimaryPurpose &amp;&amp; !webPcmList?.length">
-                    <entity-find entity-name="mantle.party.contact.PartyContactMech" list="webPcmList">
+                    <entity-find entity-name="mantle.party.contact.PartyContactMech" list="webPcmList" disable-authz="true">
                         <date-filter/><econdition field-name="partyId"/>
                         <econdition field-name="contactMechPurposeId" value="WebUrlPrimary"/>
                         <order-by field-name="-fromDate"/>
@@ -248,7 +248,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <field-map field-name="contactMechId" from="webContactMechId"/></entity-find-one>
             <set field="webAddress" from="webContactMech?.infoString"/>
             <if condition="webPartyContactMech == null &amp;&amp; webContactMech != null">
-                <entity-find entity-name="mantle.party.contact.PartyContactMech" list="webPcmList">
+                <entity-find entity-name="mantle.party.contact.PartyContactMech" list="webPcmList" disable-authz="true">
                     <date-filter/><econdition field-name="partyId"/>
                     <econdition field-name="contactMechId" from="webContactMechId"/>
                     <econdition field-name="contactMechPurposeId" from="webContactMechPurposeId" ignore-if-empty="true"/>
@@ -258,7 +258,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- other contact info -->
             <if condition="otherContactMechPurposeId &amp;&amp; !otherContactMechId">
-                <entity-find entity-name="mantle.party.contact.PartyContactMech" list="otherPcmList">
+                <entity-find entity-name="mantle.party.contact.PartyContactMech" list="otherPcmList" disable-authz="true">
                     <date-filter/><econdition field-name="partyId"/>
                     <econdition field-name="contactMechPurposeId" from="otherContactMechPurposeId"/>
                     <order-by field-name="-fromDate"/>
@@ -335,13 +335,13 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="postalPurposeList" from="[postalContactMechPurposeId]"/>
                 <if condition="alsoIncludePrimaryPurpose &amp;&amp; postalContactMechPurposeId != 'PostalPrimary'">
                     <script>postalPurposeList.push('PostalPrimary')</script></if>
-                <entity-find entity-name="mantle.party.contact.PartyContactMech" list="postalPcmList">
+                <entity-find entity-name="mantle.party.contact.PartyContactMech" list="postalPcmList" disable-authz="true">
                     <date-filter/><econdition field-name="partyId"/>
                     <econdition field-name="contactMechPurposeId" operator="in" from="postalPurposeList"/>
                     <order-by field-name="-fromDate"/>
                 </entity-find>
             </then><else-if condition="getAll">
-                <entity-find entity-name="mantle.party.contact.PartyContactMechInfo" list="postalPcmList">
+                <entity-find entity-name="mantle.party.contact.PartyContactMechInfo" list="postalPcmList" disable-authz="true">
                     <date-filter/><econdition field-name="partyId"/>
                     <econdition field-name="contactMechTypeEnumId" value="CmtPostalAddress"/>
                     <order-by field-name="-fromDate"/>
@@ -398,13 +398,13 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="telecomPurposeList" from="[telecomContactMechPurposeId]"/>
                 <if condition="alsoIncludePrimaryPurpose &amp;&amp; telecomContactMechPurposeId != 'PhonePrimary'">
                     <script>telecomPurposeList.push('PhonePrimary')</script></if>
-                <entity-find entity-name="mantle.party.contact.PartyContactMech" list="telecomPcmList">
+                <entity-find entity-name="mantle.party.contact.PartyContactMech" list="telecomPcmList" disable-authz="true">
                     <date-filter/><econdition field-name="partyId"/>
                     <econdition field-name="contactMechPurposeId" operator="in" from="telecomPurposeList"/>
                     <order-by field-name="-fromDate"/>
                 </entity-find>
             </then><else-if condition="getAll">
-                <entity-find entity-name="mantle.party.contact.PartyContactMechInfo" list="telecomPcmList">
+                <entity-find entity-name="mantle.party.contact.PartyContactMechInfo" list="telecomPcmList" disable-authz="true">
                     <date-filter/><econdition field-name="partyId"/>
                     <econdition field-name="contactMechTypeEnumId" value="CmtTelecomNumber"/>
                     <order-by field-name="-fromDate"/>
@@ -435,13 +435,13 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="emailPurposeList" from="[emailContactMechPurposeId]"/>
                 <if condition="alsoIncludePrimaryPurpose &amp;&amp; emailContactMechPurposeId != 'EmailPrimary'">
                     <script>emailPurposeList.push('EmailPrimary')</script></if>
-                <entity-find entity-name="mantle.party.contact.PartyContactMech" list="emailPcmList">
+                <entity-find entity-name="mantle.party.contact.PartyContactMech" list="emailPcmList" disable-authz="true">
                     <date-filter/><econdition field-name="partyId"/>
                     <econdition field-name="contactMechPurposeId" operator="in" from="emailPurposeList"/>
                     <order-by field-name="-fromDate"/>
                 </entity-find>
             </then><else-if condition="getAll">
-                <entity-find entity-name="mantle.party.contact.PartyContactMechInfo" list="emailPcmList">
+                <entity-find entity-name="mantle.party.contact.PartyContactMechInfo" list="emailPcmList" disable-authz="true">
                     <date-filter/><econdition field-name="partyId"/>
                     <econdition field-name="contactMechTypeEnumId" value="CmtEmailAddress"/>
                     <order-by field-name="-fromDate"/>
@@ -466,13 +466,13 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="webPurposeList" from="[webContactMechPurposeId]"/>
                 <if condition="alsoIncludePrimaryPurpose &amp;&amp; webContactMechPurposeId != 'WebUrlPrimary'">
                     <script>webPurposeList.push('WebUrlPrimary')</script></if>
-                <entity-find entity-name="mantle.party.contact.PartyContactMech" list="webPcmList">
+                <entity-find entity-name="mantle.party.contact.PartyContactMech" list="webPcmList" disable-authz="true">
                     <date-filter/><econdition field-name="partyId"/>
                     <econdition field-name="contactMechPurposeId" operator="in" from="webPurposeList"/>
                     <order-by field-name="-fromDate"/>
                 </entity-find>
             </then><else-if condition="getAll">
-                <entity-find entity-name="mantle.party.contact.PartyContactMechInfo" list="webPcmList">
+                <entity-find entity-name="mantle.party.contact.PartyContactMechInfo" list="webPcmList" disable-authz="true">
                     <date-filter/><econdition field-name="partyId"/>
                     <econdition field-name="contactMechTypeEnumId" value="CmtWebAddress"/>
                     <order-by field-name="-fromDate"/>
@@ -499,6 +499,8 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <service verb="get" noun="PartyDefaultBilling">
+        <description>The ids of a party's current billing contacts, else its primary ones. A person's call is answered for a party
+            the user reads; a Mantle service beneath asks for the party of its own record (a payment, an invoice).</description>
         <in-parameters>
             <parameter name="partyId" required="true"/>
             <parameter name="postalContactMechId"/>
@@ -511,13 +513,15 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="emailContactMechId"/>
         </out-parameters>
         <actions>
+            <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall() &amp;&amp;
+                    !ec.resource.script('component://mr-mantle/service/mantle/party/PartyNotes.js').reads(partyId)"><return/></if>
             <if condition="!postalContactMechId">
-                <entity-find entity-name="mantle.party.contact.PartyContactMech" list="pcmList">
+                <entity-find entity-name="mantle.party.contact.PartyContactMech" list="pcmList" disable-authz="true">
                     <date-filter/><econdition field-name="partyId"/>
                     <econdition field-name="contactMechPurposeId" value="PostalBilling"/>
                 </entity-find>
                 <if condition="!pcmList?.length">
-                    <entity-find entity-name="mantle.party.contact.PartyContactMech" list="pcmList">
+                    <entity-find entity-name="mantle.party.contact.PartyContactMech" list="pcmList" disable-authz="true">
                         <date-filter/><econdition field-name="partyId"/>
                         <econdition field-name="contactMechPurposeId" value="PostalPrimary"/>
                     </entity-find>
@@ -525,12 +529,12 @@ along with this software (see the LICENSE.md file). If not, see
                 <if condition="(pcmList?.length > 0)"><set field="postalContactMechId" from="pcmList[0].contactMechId"/></if>
             </if>
             <if condition="!telecomContactMechId">
-                <entity-find entity-name="mantle.party.contact.PartyContactMech" list="pcmList">
+                <entity-find entity-name="mantle.party.contact.PartyContactMech" list="pcmList" disable-authz="true">
                     <date-filter/><econdition field-name="partyId"/>
                     <econdition field-name="contactMechPurposeId" value="PhoneBilling"/>
                 </entity-find>
                 <if condition="!pcmList?.length">
-                    <entity-find entity-name="mantle.party.contact.PartyContactMech" list="pcmList">
+                    <entity-find entity-name="mantle.party.contact.PartyContactMech" list="pcmList" disable-authz="true">
                         <date-filter/><econdition field-name="partyId"/>
                         <econdition field-name="contactMechPurposeId" value="PhonePrimary"/>
                     </entity-find>
@@ -538,12 +542,12 @@ along with this software (see the LICENSE.md file). If not, see
                 <if condition="(pcmList?.length > 0)"><set field="telecomContactMechId" from="pcmList[0].contactMechId"/></if>
             </if>
             <if condition="!emailContactMechId">
-                <entity-find entity-name="mantle.party.contact.PartyContactMech" list="pcmList">
+                <entity-find entity-name="mantle.party.contact.PartyContactMech" list="pcmList" disable-authz="true">
                     <date-filter/><econdition field-name="partyId"/>
                     <econdition field-name="contactMechPurposeId" value="EmailBilling"/>
                 </entity-find>
                 <if condition="!pcmList?.length">
-                    <entity-find entity-name="mantle.party.contact.PartyContactMech" list="pcmList">
+                    <entity-find entity-name="mantle.party.contact.PartyContactMech" list="pcmList" disable-authz="true">
                         <date-filter/><econdition field-name="partyId"/>
                         <econdition field-name="contactMechPurposeId" value="EmailPrimary"/>
                     </entity-find>
@@ -611,9 +615,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="otherPartyContactMechId"/>
         </out-parameters>
         <actions>
-            <!-- a person's call: the right to change the party (PartyNotes.js requirePartyEdit; mr-moqui plans/Big-Reviews1.md 2.1) -->
+            <!-- a person's call: the right to change the party (PartyNotes.js requireContactEdit; mr-moqui plans/Big-Reviews1.md 2.1) -->
             <script>if (ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall())
-                ec.resource.script('component://mr-mantle/service/mantle/party/PartyNotes.js').requirePartyEdit(partyId)</script>
+                ec.resource.script('component://mr-mantle/service/mantle/party/PartyNotes.js').requireContactEdit(partyId)</script>
             <!-- each contact named is the party's (PartyContacts.js) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js').requireOwn(partyId, context)</script>
             <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js').lock(partyId)</script>
@@ -808,9 +812,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="contactMechId" required="true"/>
         </out-parameters>
         <actions>
-            <!-- a person's call: the right to change the party (PartyNotes.js requirePartyEdit; mr-moqui plans/Big-Reviews1.md 2.1) -->
+            <!-- a person's call: the right to change the party (PartyNotes.js requireContactEdit; mr-moqui plans/Big-Reviews1.md 2.1) -->
             <script>if (ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall())
-                ec.resource.script('component://mr-mantle/service/mantle/party/PartyNotes.js').requirePartyEdit(partyId)</script>
+                ec.resource.script('component://mr-mantle/service/mantle/party/PartyNotes.js').requireContactEdit(partyId)</script>
             <!-- the address is the party's, and so is a phone or email address it names (PartyContacts.js) -->
             <set field="contactMechId" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js').contactOf(context)"/>
             <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js').requireOwn(partyId, {telecomContactMechId, emailContactMechId})</script>

@@ -53,7 +53,8 @@
 // hemp: mr-mantle:process/CalculatePayRun
 const people = ec.resource.script("component://mr-mantle/service/mantle/humanres/People.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {find, one, rows, denied, call, dateText} = lib
+const {find, one, rows, denied, dateText} = lib
+const {call} = ec.resource.script("component://mr-mantle/service/mantle/humanres/PeopleRecords.js")
 const configuration = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/PayrollConfiguration.js")
 const inputs = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/PayInputs.js")
 const approvals = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/Approvals.js")
@@ -1080,6 +1081,11 @@ function finishEmployment(run, group, period, zone, member, byCode, taken, waiti
             partyRelationshipId: member.partyRelationshipId,
             payrollLocalizationId: localization.payrollLocalizationId
         }).find(row => !voided(row) && openAt(row, noonOf(period.thruDay, zone)))
+        if (profileRow?.isUnreadable("profileValues"))
+            return failure(
+                "PROFILE_UNREADABLE",
+                "The tax profile " + profileRow.payrollTaxProfileId + " could not be decrypted: store it again before this run"
+            )
         const out = call(localization.calculationServiceName, {
             payrollLocalizationId: localization.payrollLocalizationId,
             organizationPartyId: group.organizationPartyId,

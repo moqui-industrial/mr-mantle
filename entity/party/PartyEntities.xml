@@ -17,7 +17,7 @@ along with this software (see the LICENSE.md file). If not, see
 <!-- External access (CX-PORTALS): a capability over one record for an outside party, held as a bearer token or reached by
     a signed-in contact of that party (mantle.party.ExternalAccessServices). It is not a PublicAccessGrant, which is a
     party's grant to a site or category and has no token. -->
-    <entity entity-name="ExternalAccessCapability" package="mantle.party" cache="never">
+    <entity entity-name="ExternalAccessCapability" package="mantle.party" cache="never" generic-access="read">
         <description>What an outside party may do with one record of an organization: the record (recordType and recordId,
             the party (a customer or supplier), its scopes (comma separated, such as
             InvoicePay or BillUpload), its expiry and revocation, and the digest of its bearer token. The token itself is
@@ -61,7 +61,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="EXT_ACCESS_BOUND"><index-field name="boundCapabilityId"/></index>
     </entity>
 
-    <entity entity-name="ExternalAccessContact" package="mantle.party" cache="never">
+    <entity entity-name="ExternalAccessContact" package="mantle.party" cache="never" generic-access="read">
         <description>A public account's grant as a contact of an outside party (a customer, a supplier) on one app of one
             organization's site, made by redeeming an invite#Contact invitation. The Billing and Supplier pages check it;
             a CRM contact relationship gives no portal access, and the account holds no user group.</description>
@@ -335,7 +335,7 @@ along with this software (see the LICENSE.md file). If not, see
 <!-- Organization-scoped staff identity (mantle.party.IdentityServices; mr-boss plan/design-admin.md §4.1, §17.2; impl-admin P5):
     the staff invitation. Separate from PASS's PublicSiteInvitation, which is a site's public identity flow and never grants
     staff access. P6 adds the lifecycle operation and its steps. -->
-    <entity entity-name="UserInvitation" package="mantle.party" cache="never">
+    <entity entity-name="UserInvitation" package="mantle.party" cache="never" generic-access="read">
         <description>A staff invitation: an address, the organization the invited person will work for (a relationship of
             relationshipTypeEnumId), the grant proposal (registered bundles, checked when it is sent and again when it is accepted)
             and a single-use token, kept only as its hash, that lasts until expireDate. statusId is UinvPending until it is
@@ -398,14 +398,14 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="USER_INVITE_EMAIL"><index-field name="emailAddress"/></index>
     </entity>
     <!-- D2: the grant proposal, one row a bundle, in place of a comma separated text cut at 255 characters. -->
-    <entity entity-name="UserInvitationGroup" package="mantle.party" cache="never">
+    <entity entity-name="UserInvitationGroup" package="mantle.party" cache="never" generic-access="read">
         <description>A registered bundle (a UserGroup id) an invitation proposes to grant, in the order the app gave
             them: validated structured data, never executable, checked when the invitation is sent and again when it is
             accepted. Written and read only through mantle.party.IdentityServices, with the invitation.</description>
         <field name="userInvitationId" type="id" is-pk="true"/>
         <field name="userGroupId" type="id" is-pk="true"/>
         <field name="sequenceNum" type="number-integer"/>
-        <relationship type="one" related="mantle.party.UserInvitation"/>
+        <relationship type="one" related="mantle.party.UserInvitation" filter-through="all"/>
         <relationship type="one-nofk" related="moqui.security.UserGroup"/>
         <index name="USER_INVITE_GROUP"><index-field name="userGroupId"/></index>
     </entity>
@@ -439,6 +439,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="requestedByUserId" type="id"/>
         <field name="requestedDate" type="date-time"/>
         <field name="operationKey" type="text-medium"/>
+        <field name="waitsForUserIds" type="text-long"><description>The users who were told that its steps wait for them (the
+            IdentityOperatorRequest topic), separated by commas: the People record of a separation names them.</description></field>
         <relationship type="one" related="moqui.security.UserAccount"/>
         <relationship type="one" related="mantle.party.Party" short-alias="organization">
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
@@ -470,7 +472,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="ownerApp" type="text-short"/>
         <field name="title" type="text-medium"/>
         <field name="resourceKind" type="text-short"/>
-        <field name="resourceId" type="text-medium"/>
+        <field name="resourceId" type="text-medium"><description>A participant step's resource; a provisioning's grants step's
+            bundles; an endDate step's earlier end date of the account (epoch millis), given back when the separation is
+            withdrawn or the person works for an internal organization on its date.</description></field>
         <field name="resourceName" type="text-medium"/>
         <field name="actionService" type="text-medium"><description>A participant step's service (the owner's pause or
             transfer).</description></field>
@@ -478,16 +482,16 @@ along with this software (see the LICENSE.md file). If not, see
             transfer service's parameters.</description></field>
         <field name="toUserId" type="id"><description>The new owner a transfer went to.</description></field>
         <field name="statusId" type="id" enable-audit-log="true"><description>UlstDone, UlstFailed, UlstWaiting (for a new
-            owner) or UlstSkipped.</description></field>
+            owner, or an identity operator), UlstSkipped or UlstScheduled (run on the operation's date).</description></field>
         <field name="attemptCount" type="number-integer"/>
         <field name="reasonCode" type="text-short"/>
         <field name="reason" type="text-long"/>
         <field name="lastAttemptDate" type="date-time"/>
         <field name="lastAttemptByUserId" type="id"/>
         <field name="completedDate" type="date-time"/>
-        <field name="membershipEndsJson" type="text-very-long"><description>For a scheduled separation, the IDs and original
-            dates of the memberships this step shortened. Withdrawal can restore only those periods.</description></field>
-        <relationship type="one" related="mantle.party.UserLifecycleOperation"/>
+        <field name="membershipEndsJson" type="text-very-long"><description>The IDs and original dates of the memberships
+            a separation ends. A withdrawal restores only the periods this step shortened (shortened true).</description></field>
+        <relationship type="one" related="mantle.party.UserLifecycleOperation" filter-through="all"/>
         <relationship type="one" related="moqui.basic.StatusItem"/>
         <relationship type="one" title="NewOwner" related="moqui.security.UserAccount">
             <key-map field-name="toUserId" related="userId"/></relationship>
@@ -561,6 +565,8 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="providerMessageId" type="text-medium"/>
     <field name="createdDate" type="date-time"/>
     <field name="sentDate" type="date-time"/>
+    <field name="contentDigest" type="text-medium"><description>A digest of what the message tells, for a source that sends of a record
+      again only when that changed (an order's confirmation, OrderNotices.js)</description></field>
     <field name="recordEntityName" type="text-medium"><description>The record the event is about (an invoice), with recordId: the
       deliveries of a record are a find, and a party merge or the import sees the id that is inside eventKey</description></field>
     <field name="recordId" type="id"><description>With recordEntityName, a record pair (M3): it names a record of any registered
@@ -674,7 +680,7 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="providerMessageId" type="text-medium"/>
     <field name="emailMessageId" type="id"/>
     <field name="error" type="text-medium"/>
-    <relationship type="one" related="mantle.party.MessageDelivery"/>
+    <relationship type="one" related="mantle.party.MessageDelivery" filter-through="all"/>
     <relationship type="one-nofk" related="moqui.basic.email.EmailMessage"/>
     <!-- the mail queue finds the attempt of a stored message by the key its header carries (find#MailOutcomeOwners) -->
     <index name="MESSAGE_ATTEMPT_KEY">
@@ -819,7 +825,7 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="changedByUserId" type="id"/>
     <field name="publishedByUserId" type="id"/>
     <field name="publishReason" type="text-medium"/>
-    <relationship type="one" related="mantle.party.MessageTemplate"/>
+    <relationship type="one" related="mantle.party.MessageTemplate" filter-through="all"/>
     <relationship type="one-nofk" title="ChangedBy" related="moqui.security.UserAccount">
         <key-map field-name="changedByUserId" related="userId"/></relationship>
     <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
@@ -896,7 +902,7 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="receiptDate" type="date-time"/>
     <field name="messageDeliveryReportId" type="id"/>
     <field name="detail" type="text-medium"/>
-    <relationship type="one" related="mantle.party.MessageDelivery"/>
+    <relationship type="one" related="mantle.party.MessageDelivery" filter-through="all"/>
     <relationship type="one-nofk" related="mantle.party.MessageDeliveryReport"/>
     <relationship type="one" title="MessageDeliveryReceipt" related="moqui.basic.Enumeration">
       <key-map field-name="receiptEnumId" related="enumId"/>
@@ -925,7 +931,7 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="attemptCount" type="number-integer"/>
     <field name="receivedDate" type="date-time"/>
     <field name="processedDate" type="date-time"/>
-    <relationship type="one" related="mantle.party.MessageDelivery"/>
+    <relationship type="one" related="mantle.party.MessageDelivery" filter-through="all"/>
     <relationship type="one" title="MessageDeliveryReportKind" related="moqui.basic.Enumeration">
       <key-map field-name="reportKindEnumId" related="enumId"/>
     </relationship>
@@ -970,7 +976,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- mantle.party -->
     <!-- ========================================================= -->
     <!-- hemp: mr-mantle:data-statement/Party#dzl4a -->
-    <entity entity-name="Party" package="mantle.party" short-alias="parties">
+    <entity entity-name="Party" package="mantle.party" short-alias="parties" custom-fields="true">
         <field name="partyId" type="id" is-pk="true"/>
         <field name="pseudoId" type="text-short" default="partyId"/>
         <field name="partyTypeEnumId" type="id"/>
@@ -1114,11 +1120,11 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- hemp: mr-mantle:data-statement/Party#dzl4a -->
     <entity entity-name="Organization" package="mantle.party">
         <field name="partyId" type="id" is-pk="true"/>
-        <field name="organizationName" type="text-medium"/>
+        <field name="organizationName" type="text-medium" enable-audit-log="update"/>
         <field name="officeSiteName" type="text-medium"/>
         <field name="annualRevenue" type="currency-amount"/>
         <field name="numEmployees" type="number-integer"/>
-        <relationship type="one" related="mantle.party.Party"/>
+        <relationship type="one" related="mantle.party.Party" filter-through="all"/>
         <relationship type="many" title="Owner" related="mantle.facility.Facility" short-alias="ownerFacilities">
             <key-map field-name="partyId" related="ownerPartyId"/></relationship>
         <index name="PTY_ORG_NAME_IDX"><index-field name="organizationName"/></index>
@@ -1128,7 +1134,7 @@ along with this software (see the LICENSE.md file). If not, see
     <entity entity-name="Person" package="mantle.party">
         <field name="partyId" type="id" is-pk="true"/>
         <field name="salutation" type="text-medium"/>
-        <field name="firstName" type="text-medium"/>
+        <field name="firstName" type="text-medium" enable-audit-log="update"/>
         <field name="middleName" type="text-medium"/>
         <field name="lastName" type="text-medium" enable-audit-log="update"/>
         <field name="personalTitle" type="text-medium"/>
@@ -1144,7 +1150,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="employmentStatusEnumId" type="id"/>
         <field name="residenceStatusEnumId" type="id"/>
         <field name="occupation" type="text-medium"/>
-        <relationship type="one" related="mantle.party.Party"/>
+        <relationship type="one" related="mantle.party.Party" filter-through="all"/>
         <relationship type="one" title="MaritalStatus" related="moqui.basic.Enumeration">
             <key-map field-name="maritalStatusEnumId"/></relationship>
         <relationship type="one" title="EmploymentStatus" related="moqui.basic.Enumeration">
@@ -1203,12 +1209,12 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="scanResultEnumId" type="id"/>
         <field name="facilityId" type="id"/>
         <field name="timeEntryId" type="id"/>
-        <relationship type="one" related="mantle.party.PartyBadge"/>
+        <relationship type="one" related="mantle.party.PartyBadge" filter-through="any"/>
         <relationship type="one" title="PartyBadgeScanPurpose" related="moqui.basic.Enumeration">
             <key-map field-name="scanPurposeEnumId"/></relationship>
         <relationship type="one" title="PartyBadgeScanResult" related="moqui.basic.Enumeration">
             <key-map field-name="scanResultEnumId"/></relationship>
-        <relationship type="one" related="mantle.facility.Facility"/>
+        <relationship type="one" related="mantle.facility.Facility" filter-through="any"/>
         <relationship type="one" related="mantle.work.time.TimeEntry"/>
         <index name="PARTY_BADGE_SCAN_AT">
             <index-field name="partyBadgeId"/><index-field name="scanDate"/>
@@ -1273,7 +1279,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="fromDate" type="date-time" not-null="true" default="ec.user.nowTimestamp"
                 audit-identity="true" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
-        <relationship type="one" related="mantle.party.Party" short-alias="party"/>
+        <relationship type="one" related="mantle.party.Party" short-alias="party" filter-through="all"/>
         <relationship type="one" related="mantle.party.PartyClassification" short-alias="classification"/>
         <!-- not unique: two merged duplicates can have had the class from the same day, and a cancelled period keeps its start.
             The guard refuses an overlap (Classifications.js) -->
@@ -1312,7 +1318,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="dimensionDate" type="date-time" not-null="true" enable-audit-log="true" audit-identity="true" default="ec.user.nowTimestamp"/>
         <field name="value" type="number-decimal"/>
         <field name="uomId" type="id"/>
-        <relationship type="one" related="mantle.party.Party"/>
+        <relationship type="one" related="mantle.party.Party" filter-through="all"/>
         <relationship type="one" related="moqui.basic.UomDimensionType" short-alias="type"/>
         <relationship type="one" related="moqui.basic.Uom" short-alias="uom"/>
         <index name="PARTY_DIMENSION_AT" unique="true">
@@ -1405,7 +1411,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="partyIdTypeEnumId" type="id"/>
         <field name="originalPartyContentId" type="id">
             <description>Set this when copying content from one Party to another, may have same or different contentLocation</description></field>
-        <relationship type="one" related="mantle.party.Party" short-alias="party"/>
+        <relationship type="one" related="mantle.party.Party" short-alias="party" filter-through="all"/>
         <relationship type="one" title="PartyContentType" related="moqui.basic.Enumeration" short-alias="type">
             <key-map field-name="partyContentTypeEnumId"/></relationship>
         <relationship type="one" title="PartyIdType" related="moqui.basic.Enumeration" short-alias="partyIdTypeEnum">
@@ -1445,7 +1451,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="fromDate" type="date-time" not-null="true" default="ec.user.nowTimestamp"
                 audit-identity="true" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
-        <relationship type="one" related="mantle.party.Party"/>
+        <relationship type="one" related="mantle.party.Party" filter-through="all"/>
         <relationship type="one" related="moqui.basic.GeoPoint"/>
         <index name="PGP_PARTY_POINT_PERIOD" unique="true">
             <index-field name="partyId"/><index-field name="geoPointId"/><index-field name="fromDate"/>
@@ -1470,7 +1476,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="expireDate" type="date"/>
         <relationship type="one" title="PartyIdType" related="moqui.basic.Enumeration" short-alias="type">
             <key-map field-name="partyIdTypeEnumId"/></relationship>
-        <relationship type="one" related="mantle.party.Party"/>
+        <relationship type="one" related="mantle.party.Party" filter-through="all"/>
         <relationship type="one" title="IssuedBy" related="mantle.party.Party">
             <key-map field-name="issuedByPartyId"/></relationship>
         <index name="PARTY_ID_VALUE"><index-field name="idValue"/></index>
@@ -1516,8 +1522,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="decidedByUserId" type="id"/>
         <field name="decidedDate" type="date-time" default="ec.user.nowTimestamp"/>
         <field name="comments" type="text-medium"/>
-        <relationship type="one" related="mantle.party.Party" short-alias="party"/>
-        <relationship type="one" title="Other" related="mantle.party.Party" short-alias="otherParty">
+        <relationship type="one" related="mantle.party.Party" short-alias="party" filter-through="all"/>
+        <relationship type="one" title="Other" related="mantle.party.Party" short-alias="otherParty" filter-through="all">
             <key-map field-name="otherPartyId" related="partyId"/></relationship>
         <relationship type="one-nofk" title="DecidedBy" related="moqui.security.UserAccount" short-alias="decidedByUser">
             <key-map field-name="decidedByUserId" related="userId"/></relationship>
@@ -1872,7 +1878,7 @@ along with this software (see the LICENSE.md file). If not, see
         <!-- audit-logged (impl-people P29): an organization's settings, such as People's clocking default and case intake handlers,
             keep their history and the change reason (settingValue_changeReason) -->
         <field name="settingValue" type="text-medium" enable-audit-log="true"/>
-        <relationship type="one" related="mantle.party.Party" short-alias="party"/>
+        <relationship type="one" related="mantle.party.Party" short-alias="party" filter-through="all"/>
         <relationship type="one" related="mantle.party.PartySettingType" short-alias="settingType"/>
         <relationship type="one-nofk" related="moqui.basic.Enumeration">
             <description>This is one-nofk because settingValue may by an enumId or may be plain text depending on PartySettingType</description>

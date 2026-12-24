@@ -59,7 +59,7 @@ const costs = () => ec.resource.script("component://mr-mantle/service/mantle/wor
 const repairs = () => ec.resource.script("component://mr-mantle/service/mantle/work/MaintenanceRepairs.js")
 // P8: the qualification check of assignment and Start, and the bulk assignment's messages
 const dispatch = () => ec.resource.script("component://mr-mantle/service/mantle/work/MaintenanceDispatch.js")
-const {checkedFind, find, one, oneWith, denied, call, ms} = lib
+const {checkedFind, find, one, oneWith, denied, call, uncheckedCall, ms} = lib
 
 const WORK = "mantle.work.effort.WorkEffort"
 const ORDER = "mantle.work.maintenance.MaintenanceWorkOrder"
@@ -81,8 +81,6 @@ const teamRole = "OrgTeam"
 const assigneeRole = "Assignee"
 // a plan's work reminds its assignees a day before its due date (P14 review)
 const dueReminderMinutes = 1440
-// the relationships that make a person one of an organization's people for assignment
-const memberRelationships = ["PrtEmployee", "PrtAgent"]
 const facilityDepth = 12
 const homeLimit = 2000
 const minuteMs = 60 * 1000
@@ -391,19 +389,7 @@ function requireTeam(organizationPartyId, partyId) {
         denied("TEAM_UNAVAILABLE", "Team " + partyId + " is not one of the organization's teams")
     return partyId
 }
-// One of the organization's people now: a person with a current employee or agent relationship to it.
-function requireMember(organizationPartyId, partyId) {
-    const person = one("mantle.party.Person", {partyId})
-    const member =
-        !!person &&
-        find("mantle.party.PartyRelationship")
-            .condition({fromPartyId: partyId, toPartyId: organizationPartyId})
-            .condition("relationshipTypeEnumId", "in", memberRelationships)
-            .conditionDate("fromDate", "thruDate", ec.user.nowTimestamp)
-            .count() > 0
-    if (!member) denied("ASSIGNEE_UNAVAILABLE", "Person " + partyId + " does not work for the organization")
-    return partyId
-}
+const {requireMember} = maintenanceAccess
 function currentParties(workEffortId, roleTypeId) {
     return Array.from(
         find(PARTY, {workEffortId, roleTypeId})
@@ -638,8 +624,13 @@ function previousCreate(userScope, operationKey, hash) {
         repeated: true
     }
 }
+// What writes the rows of a new work order. The technician who completes a work order asks for its follow-up, which
+// transitionWorkOrder has checked is their work, and is not assigned to the follow-up: their entity filters list the work assigned
+// to them, so it is written past them.
+const writerOf = options => (options.sourceEnumId === "MsrcFollowUp" ? uncheckedCall : call)
 // The root, its row and the primary AssetMaintenance of new work (create and adoption share it).
 function makeOrder(userScope, target, p, options) {
+    const write = writerOf(options)
     const templateId = text(p.templateWorkEffortId)
     const template = templateId ? one(WORK, {workEffortId: templateId}) : null
     const name = text(p.workEffortName) || (template?.isTemplate === "Y" ? template.workEffortName : null)
@@ -660,7 +651,7 @@ function makeOrder(userScope, target, p, options) {
     const teamId = text(p.teamPartyId) || policy.defaultTeamPartyId
     if (teamId) requireTeam(target.organizationPartyId, teamId)
     // from a procedure (P6): the root and its steps made through the checked path, in this transaction; the procedure is the
-    // work's organization's, and the people named for its roles are the organization's
+    // work's organization's, and the people named for its roles are the organization's (instantiateWith)
     let instantiatedId = null
     if (templateId) {
         if (template?.isTemplate === "Y" && template.organizationPartyId && template.organizationPartyId !== target.organizationPartyId)
@@ -669,7 +660,7 @@ function makeOrder(userScope, target, p, options) {
         const named = p.roleParties && typeof p.roleParties === "object" ? p.roleParties : {}
         for (const roleTypeId of Object.keys(named)) {
             const partyId = text(named[roleTypeId])
-            if (partyId) roleParties[roleTypeId] = requireMember(target.organizationPartyId, partyId)
+            if (partyId) roleParties[roleTypeId] = partyId
         }
         instantiatedId = procedures().instantiateWith(userScope, {
             templateWorkEffortId: templateId,
@@ -709,7 +700,7 @@ function makeOrder(userScope, target, p, options) {
     if (!instantiatedId) rootFields.estimatedWorkTime = hours
     const workEffortId = instantiatedId
         ? (call("update#" + WORK, Object.assign({workEffortId: instantiatedId}, rootFields)), instantiatedId)
-        : call("create#" + WORK, rootFields).workEffortId
+        : write("create#" + WORK, rootFields).workEffortId
     let assetMaintenanceId = options.assetMaintenanceId || null
     if (target.assetId && !assetMaintenanceId) {
         const root = {
@@ -726,7 +717,7 @@ function makeOrder(userScope, target, p, options) {
             comments: name
         }).assetMaintenanceId
     }
-    call("create#" + ORDER, {
+    write("create#" + ORDER, {
         workEffortId,
         assetId: target.assetId,
         assetMaintenanceId,
@@ -745,7 +736,7 @@ function makeOrder(userScope, target, p, options) {
         operationHash: options.operationHash || null
     })
     if (teamId)
-        call("create#" + PARTY, {
+        write("create#" + PARTY, {
             workEffortId,
             partyId: teamId,
             roleTypeId: teamRole,
@@ -1425,13 +1416,13 @@ function downtimeOf(userScope, ctx, action, p, workFields) {
             },
             {sourceEnumId: "MsrcFollowUp"}
         )
-        call("create#mantle.work.effort.WorkEffortAssoc", {
+        uncheckedCall("create#mantle.work.effort.WorkEffortAssoc", {
             workEffortId: made.workEffortId,
             toWorkEffortId: root.workEffortId,
             workEffortAssocTypeEnumId: "WeatCausedBy",
             fromDate: ec.user.nowTimestamp
         })
-        if (openId) call("update#" + ORDER, {workEffortId: made.workEffortId, resourceUnavailabilityId: openId})
+        if (openId) uncheckedCall("update#" + ORDER, {workEffortId: made.workEffortId, resourceUnavailabilityId: openId})
         answer.followUpWorkEffortId = made.workEffortId
     }
     return answer

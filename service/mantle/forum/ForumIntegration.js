@@ -212,7 +212,7 @@
        resource keeps its scope: existing subscribers' grants were written for that scope. */
     methods.storeSubscriptionBinding = (p) => {
         site(p.siteId, true)
-        if (!isOperator())
+        if (!isOperator(p.siteId))
             fail('Unauthorized', 'An operator binds subscription resources')
         const resource = one(
             SUB + 'SubscriptionResource',
@@ -515,7 +515,7 @@
             capabilities: {
                 canCreateCase: staffView,
                 canReplyFromCase: staffView && a.canReply,
-                canLinkDiscussion: a.isOwner || isOperator(),
+                canLinkDiscussion: a.isOwner || isOperator(a.site),
                 canDraftArticle: staffView && !!s?.publishingWikiSpaceId,
             },
         }

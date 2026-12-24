@@ -22,12 +22,15 @@
 // - customers: the parties with an order or a signed-in cart in the user's stores, never a party directory;
 // - requests: support cases by Request.productStoreId (Customer Service's contactCase sets it from the order's store, the
 //   owner contract of Shop P6), linked to one of the store's orders (StoreRequestOrderView) or filed in its checkout
-//   support queue;
+//   support queue, but a restricted queue's only for its team;
 // - deliveries: the delivery ledger's notices of the store (MessageDelivery.productStoreId), exceptions by default
 //   (impl-shop F91); their resolution stays MESSAGE_DELIVERY_REVIEW's (resolve#Delivery), which no Commerce group holds.
 const ownership = ec.resource.script("component://mr-mantle/service/mantle/product/StoreOwnership.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const stores = ec.resource.script("component://mr-mantle/service/mantle/product/StoreAdmin.js")
+const orderFacts = ec.resource.script("component://mr-mantle/service/mantle/order/OrderFacts.js")
+const lineUnits = ec.resource.script("component://mr-mantle/service/mantle/order/LineUnits.js")
+const orderRecords = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderRecords.js")
 const {find, one, rows, denied, call, ms, dateText, access} = lib
 
 const ORDER = "mantle.order.OrderHeader"
@@ -62,7 +65,6 @@ const closedRequestStatuses = ["ReqCompleted", "ReqCancelled", "ReqDraft"]
 // the checkout phases in which a payment or placement is live, so the cart is not abandoned
 const liveCheckoutStatuses = ["ScoPaymentPending", "ScoPlacementPending"]
 const openCheckoutStatuses = ["ScoEditing", "ScoReady", "ScoReviewRequired", "ScoPaymentPending", "ScoPlacementPending"]
-const voidPaymentStatuses = ["PmntCancelled", "PmntVoid", "PmntDeclined"]
 const deliveryExceptions = ["MdsFailed", "MdsUncertain", "MdsRetry"]
 // each delivery-ledger source's event key to the order it is about (Shop P6's download notice; P9's review requests and
 // P10's recovery add theirs)
@@ -223,66 +225,25 @@ function noticeOrderIds(storeIds) {
     )
 }
 const invoiceIdsOf = orderId => unique(rows("mantle.order.OrderItemBilling", {orderId}).map(row => row.invoiceId))
-// the order's payment state, computed (design §6: never a guessed order status): held when a Payment hold is open; paid
-// when its invoices are all paid or its captured payments cover the total; authorized when captured and authorized
-// payments cover it; promised; no charge; else unpaid
+// the receivable invoices that bill a store's order, for its payment state (OrderFacts.js paymentState)
 function storeInvoices(order) {
     const organizationPartyId = one(STORE, {productStoreId: order.productStoreId})?.organizationPartyId
-    if (!organizationPartyId) return []
-    return rowsIn("mantle.account.invoice.InvoiceAndOrganization", "invoiceId", invoiceIdsOf(order.orderId))
-        .filter(row => row.direction === "receivable" && row.organizationPartyId === organizationPartyId)
+    return organizationPartyId ? orderRecords().receivablesOf(invoiceIdsOf(order.orderId), [organizationPartyId]) : []
 }
 function paymentState(order, holds) {
-    if (holds.some(hold => hold.holdTypeEnumId === "OhtPayment")) return {key: "held", text: "Payment hold"}
-    // a cancelled or rejected order is owed nothing, so it is never unpaid
-    if (["OrderCancelled", "OrderRejected"].includes(order.statusId)) return {key: "notDue", text: "Not due"}
-    const invoices = storeInvoices(order).filter(
-        row => row.statusId !== "InvoiceCancelled"
-    )
-    if (invoices.length && invoices.every(row => row.statusId === "InvoicePmtRecvd")) return {key: "paid", text: "Paid"}
-    const payments = ec.resource.script("component://mr-mantle/service/mantle/order/OrderGroups.js").displayPayments(order.orderId).filter(row => !voidPaymentStatuses.includes(row.statusId))
-    const sum = statuses =>
-        payments.filter(row => statuses.includes(row.statusId)).reduce((total, row) => total + num(row.amount), 0)
-    const total = num(order.grandTotal)
-    const captured = sum(["PmntDelivered", "PmntConfirmed"])
-    if (total <= 0) return {key: "none", text: "No charge"}
-    if (captured >= total) return {key: "paid", text: "Paid"}
-    if (captured + sum(["PmntAuthorized"]) >= total) return {key: "authorized", text: "Authorized"}
-    if (payments.some(row => ["PmntPromised", "PmntProposed"].includes(row.statusId))) return {key: "promised", text: "Promised"}
-    return {key: "unpaid", text: "Unpaid"}
+    return orderFacts.paymentState(order, holds, {
+        get invoices() {
+            return storeInvoices(order)
+        },
+        get payments() {
+            return orderFacts.factsOf(order.orderId).payments
+        }
+    })
 }
 // the fulfillment state: the physical shipments and the digital lines (StoreItemFulfillment), joined
 function fulfillmentState(order) {
-    const shipmentIds = unique(rows("mantle.shipment.ShipmentItemSource", {orderId: order.orderId}).map(row => row.shipmentId))
-    const shipments = rowsIn("mantle.shipment.Shipment", "shipmentId", shipmentIds)
     const digital = rows("mantle.product.store.StoreItemFulfillment", {orderId: order.orderId})
-    const parts = []
-    if (shipments.length) {
-        const statuses = shipments.map(row => row.statusId)
-        parts.push(
-            statuses.every(statusId => statusId === "ShipDelivered")
-                ? "Delivered"
-                : statuses.some(statusId => ["ShipShipped", "ShipDelivered"].includes(statusId))
-                  ? "Shipped"
-                  : statuses.some(statusId => statusId === "ShipPacked")
-                    ? "Packed"
-                    : "Preparing"
-        )
-    }
-    if (digital.length) {
-        const steps = digital.map(row => row.statusId)
-        parts.push(
-            steps.every(step => step === "SifCompleted")
-                ? "Downloads ready"
-                : steps.some(step => step === "SifHeld")
-                  ? "Downloads held"
-                  : steps.every(step => step === "SifRevoked")
-                    ? "Downloads revoked"
-                    : "Downloads pending"
-        )
-    }
-    if (!parts.length) return order.statusId === "OrderCompleted" ? "Completed" : "Not shipped"
-    return parts.join(" · ")
+    return orderRecords().fulfillmentText(order, orderFacts.factsOf(order.orderId).shipments, digital) || "Not shipped"
 }
 function orderRow(order, facts) {
     const holds = facts.holds.filter(hold => hold.orderId === order.orderId)
@@ -426,7 +387,6 @@ function getStoreOrder(p) {
                 .filter(row => row.orderItemSeqId === item.orderItemSeqId)
                 .reduce((total, row) => total + num(row.quantity), 0)
             const line = digital.find(row => row.orderItemSeqId === item.orderItemSeqId)
-            const quantity = num(item.quantity) - num(item.quantityCancelled)
             return {
                 orderItemSeqId: item.orderItemSeqId,
                 productId: item.productId || null,
@@ -434,13 +394,19 @@ function getStoreOrder(p) {
                 itemTypeText: enumText(item.itemTypeEnumId),
                 quantityText: quantityText(item.quantity),
                 cancelledText: num(item.quantityCancelled) ? quantityText(item.quantityCancelled) : "",
-                deliveredText: line ? statusText(line.statusId) : item.productId ? quantityText(shipped) : "",
+                // issued in the product's stock unit, shown in the line's
+                deliveredText: line
+                    ? statusText(line.statusId)
+                    : item.productId
+                      ? quantityText(lineUnits.of(item).line(shipped))
+                      : "",
                 unitText: moneyText(item.unitAmount ?? 0, currencyUomId),
-                amountText: moneyText(toDecimal(quantity).multiply(toDecimal(item.unitAmount ?? 0)), currencyUomId)
+                amountText: moneyText(orderFacts.lineTotal(item, currencyUomId), currencyUomId)
             }
         })
-    const payments = ec.resource.script("component://mr-mantle/service/mantle/order/OrderGroups.js").displayPayments(orderId)
-        .slice(0, limits.detail)
+    const payments = orderFacts
+        .factsOf(orderId)
+        .payments.slice(0, limits.detail)
         .map(payment => ({
             paymentId: payment.paymentId,
             instrumentText: enumText(payment.paymentInstrumentEnumId) || "Payment",
@@ -467,35 +433,21 @@ function getStoreOrder(p) {
         totalText: moneyText(invoice.invoiceTotal ?? 0, invoice.currencyUomId || currencyUomId),
         dateText: dateText(invoice.invoiceDate)
     }))
-    const changes = rows(ORDER_CHANGE, {requestTypeEnumId: "RqtOrderChange", orderId})
-        .filter(row => !closedRequestStatuses.includes(row.statusId) && !row.appliedDate)
-        .map(row => ({
-            requestId: row.requestId,
-            kindText: enumText(row.orderChangeKindEnumId),
-            statusText: statusText(row.statusId),
-            dateText: dateText(row.requestDate),
-            cancel: row.orderChangeKindEnumId === "OckCancel"
-        }))
-    const caseIds = unique(
-        rows("mantle.request.RequestRecord", {recordEntityName: ORDER, recordId: orderId}).map(row => row.requestId)
-    )
-    const cases = rowsIn(REQUEST, "requestId", caseIds)
-        .filter(row => one("mantle.request.support.CaseProfile", {requestId: row.requestId}))
-        .map(row => ({
-            requestId: row.requestId,
-            requestName: row.requestName || "",
-            statusText: statusText(row.statusId)
-        }))
+    const changes = changesOf(orderId).map(({requestId, kindText, stateText, requestedText, cancel}) => ({
+        requestId,
+        kindText,
+        statusText: stateText,
+        dateText: requestedText,
+        cancel
+    }))
+    const cases = casesOf(orderId).map(({requestId, requestName, statusText}) => ({requestId, requestName, statusText}))
     const returnIds = unique(rows("mantle.order.return.ReturnItem", {orderId}).map(row => row.returnId))
-    const returns = rowsIn("mantle.order.return.ReturnHeader", "returnId", returnIds)
-        .filter(row => storeReturnItems(s, row, s.storeIds).items.length)
-        .map(row => ({
-            returnId: row.returnId,
-            statusText: statusText(row.statusId),
-            dateText: dateText(row.entryDate)
-        }))
-    const checkout = Array.from(ownership.scoped(find(CHECKOUT, {orderId}), [order.productStoreId]).list())
-        .sort((a, b) => (ms(b.createdDate) ?? 0) - (ms(a.createdDate) ?? 0))[0]
+    const returns = returnsSeen(s, rowsIn("mantle.order.return.ReturnHeader", "returnId", returnIds)).map(row => ({
+        returnId: row.returnId,
+        statusText: statusText(row.statusId),
+        dateText: dateText(row.entryDate)
+    }))
+    const store = storeFacts(s, order, rows(PART, {orderId}), rows(ITEM, {orderId}))
     return {
         order: Object.assign(header, {
             entryText: dateText(order.entryDate),
@@ -505,8 +457,7 @@ function getStoreOrder(p) {
             ),
             currencyUomId,
             orderRevision: order.orderRevision ?? 1,
-            // Order again: a submitted order of a customer, not cancelled or rejected
-            canReorder: placedStatuses.includes(order.statusId) && !!header.customerPartyId && items.some(item => item.productId)
+            canReorder: store.canReorder
         }),
         holds: holds.map(hold => ({
             typeText: enumText(hold.holdTypeEnumId),
@@ -521,7 +472,54 @@ function getStoreOrder(p) {
         changes,
         cases,
         returns,
-        notices: noticesOf(order.productStoreId, orderId),
+        notices: store.notices,
+        checkout: store.checkout
+    }
+}
+// the open changes proposed of an order
+const changesOf = orderId =>
+    rows(ORDER_CHANGE, {requestTypeEnumId: "RqtOrderChange", orderId})
+        .filter(row => !closedRequestStatuses.includes(row.statusId) && !row.appliedDate)
+        .map(row => ({
+            requestId: row.requestId,
+            orderId,
+            kindText: enumText(row.orderChangeKindEnumId),
+            stateText: statusText(row.statusId),
+            requestedText: dateText(row.requestDate),
+            cancel: row.orderChangeKindEnumId === "OckCancel"
+        }))
+// the cases linked to an order that the user may read (teamOnlyIds)
+function casesOf(orderId) {
+    const links = rows("mantle.request.RequestRecord", {recordEntityName: ORDER, recordId: orderId})
+    const caseIds = unique(links.map(row => row.requestId))
+    const profiled = new Set(rowsIn("mantle.request.support.CaseProfile", "requestId", caseIds).map(row => row.requestId))
+    const cases = rowsIn(REQUEST, "requestId", caseIds).filter(row => profiled.has(row.requestId))
+    const hidden = teamOnlyIds(cases)
+    return cases
+        .filter(row => !hidden.includes(row.requestId))
+        .map(row => ({
+            requestId: row.requestId,
+            requestName: row.requestName || "",
+            statusText: statusText(row.statusId),
+            open: !closedRequestStatuses.includes(row.statusId),
+            linkedText: dateText(links.find(link => link.requestId === row.requestId)?.linkedDate),
+            url: null
+        }))
+}
+// the returns of a list the user sees: every line of one from the user's stores' orders
+const returnsSeen = (s, headers) => headers.filter(row => storeReturnItems(s, row, s.storeIds).items.length)
+// what only a store's order has: its notices, its checkout, and whether it may be ordered again (a submitted order of a customer,
+// not cancelled or rejected)
+function storeFacts(s, order, parts, items) {
+    const checkout = Array.from(ownership.scoped(find(CHECKOUT, {orderId: order.orderId}), [order.productStoreId]).list()).sort(
+        (a, b) => (ms(b.createdDate) ?? 0) - (ms(a.createdDate) ?? 0)
+    )[0]
+    return {
+        canReorder:
+            placedStatuses.includes(order.statusId) &&
+            parts.some(part => part.customerPartyId) &&
+            items.some(item => item.productId),
+        notices: noticesOf(order.productStoreId, order.orderId),
         checkout: checkout
             ? {
                   checkoutId: checkout.storeCheckoutId,
@@ -593,11 +591,7 @@ function reorderStoreOrder(p) {
     if (!customersOf(order.orderId).length) denied("CUSTOMER_REQUIRED", "Order " + order.orderId + " has no customer")
     const productTypes = rows("moqui.basic.EnumGroupMember", {enumGroupEnumId: "EngItemsProduct"}).map(row => row.enumId)
     const sourceLines = rows(ITEM, {orderId: order.orderId}).filter(
-        item =>
-            item.productId &&
-            productTypes.includes(item.itemTypeEnumId) &&
-            item.isPromo !== "Y" &&
-            num(item.quantity) > num(item.quantityCancelled)
+        item => item.productId && productTypes.includes(item.itemTypeEnumId) && item.isPromo !== "Y" && num(item.quantity) > 0
     )
     const productIds = unique(sourceLines.map(item => item.productId))
     const offers = ec.resource
@@ -626,13 +620,10 @@ function reorderStoreOrder(p) {
     for (const part of rows(PART, {orderId})) {
         if (part.statusId !== "OrderOpen")
             call("update#" + PART, {orderId, orderPartSeqId: part.orderPartSeqId, statusId: "OrderOpen"})
-        // Promotions are recomputed. Only available products and quantities kept on the original order carry over.
+        // Promotions are recomputed. Only available products carry over, in the quantities clone#Order gives them.
         for (const item of rows(ITEM, {orderId, orderPartSeqId: part.orderPartSeqId})) {
-            const kept = num(item.quantity) - num(item.quantityCancelled)
-            if (item.isPromo === "Y" || unavailable.includes(item.productId) || kept <= 0)
+            if (item.isPromo === "Y" || unavailable.includes(item.productId) || num(item.quantity) <= 0)
                 call("mantle.order.OrderServices.delete#OrderItem", {orderId, orderItemSeqId: item.orderItemSeqId})
-            else if (num(item.quantityCancelled))
-                call("update#" + ITEM, {orderId, orderItemSeqId: item.orderItemSeqId, quantity: kept, quantityCancelled: null})
         }
         call("mantle.order.OrderServices.recalc#OrderPartItemAmounts", {orderId, orderPartSeqId: part.orderPartSeqId})
         call("mantle.order.OrderServices.handle#OrderMajorChange", {orderId, orderPartSeqId: part.orderPartSeqId})
@@ -1064,25 +1055,13 @@ function getStoreCustomer(p) {
             .filter(Boolean)
             .join(", ")
     }))
-    const methods = Array.from(
+    const methodIds = Array.from(
         find("mantle.account.method.PaymentMethod", {ownerPartyId: partyId})
             .condition("thruDate", "is-null", null)
             .limit(limits.detail)
             .list()
-    ).map(method => {
-        const card = one("mantle.account.method.CreditCard", {paymentMethodId: method.paymentMethodId})
-        const last4 = card?.cardNumber ? String(card.cardNumber).replace(/\D/g, "").slice(-4) : ""
-        return {
-            paymentMethodId: method.paymentMethodId,
-            label:
-                [
-                    card?.creditCardTypeEnumId ? enumText(card.creditCardTypeEnumId) : enumText(method.paymentMethodTypeEnumId),
-                    last4 ? "ending " + last4 : ""
-                ]
-                    .filter(Boolean)
-                    .join(" ") || "Payment method"
-        }
-    })
+    ).map(row => row.paymentMethodId)
+    const methods = Array.from(orderFacts.methodTexts(methodIds), ([paymentMethodId, label]) => ({paymentMethodId, label}))
     const emails = contacts(find("mantle.party.contact.PartyContactMechInfo", {partyId, contactMechTypeEnumId: "CmtEmailAddress"}))
         .slice(0, 5)
         .map(row => row.infoString)
@@ -1142,6 +1121,19 @@ function customerSubscriptions(storeIds, partyId) {
 }
 
 // ===== requests =====
+// The cases of these requests in a restricted queue whose team the user is not on (request/QueueAccess.js), which only that
+// team reads: their ids. Any other case of the store is its staff's to read.
+function teamOnlyIds(requests) {
+    const queues = ec.resource.script("component://mr-mantle/service/mantle/request/QueueAccess.js")
+    const restricted = queues.currentQueues().filter(queue => queue.visibilityEnumId === "SqvRestricted")
+    if (!restricted.length) return []
+    return requests
+        .filter(request => {
+            const queue = restricted.find(row => row.requestCategoryId === request.requestCategoryId)
+            return !!queue && !queues.canWork(queue, request.organizationPartyId)
+        })
+        .map(request => request.requestId)
+}
 // The support cases of the stores: Request.productStoreId, linked to one of their orders, or filed in a store's checkout
 // support queue (PsstCheckoutSupportQueue), optionally of one customer; ids only, at most limits.ids.
 function requestIdsOf(s, storeIds, customerPartyId) {
@@ -1177,6 +1169,8 @@ function requestIdsOf(s, storeIds, customerPartyId) {
               find("mantle.request.support.CaseProfile").condition("requestId", "in", ids).selectField("requestId").list()
           ).map(row => row.requestId)
         : []
+    const hidden = teamOnlyIds(rowsIn(REQUEST, "requestId", ids))
+    if (hidden.length) ids = ids.filter(id => !hidden.includes(id))
     if (customerPartyId && ids.length)
         ids = unique(
             Array.from(
@@ -1236,9 +1230,8 @@ function findStoreRequests(p) {
     }
     return Object.assign(lib.pageList(requestRows(ids), p, "requests"), {truncated: ids.length >= limits.ids})
 }
-// a case of the user's stores
 // a case of the user's stores, checked on the case itself (the lists' rule: its store, a link to a store order, or a store's
-// support queue)
+// support queue, and not another team's)
 function storeRequest(s, requestId) {
     const request = requestId ? one(REQUEST, {requestId}) : null
     const isCase = !!request && !!one("mantle.request.support.CaseProfile", {requestId})
@@ -1252,17 +1245,20 @@ function storeRequest(s, requestId) {
                 settingTypeEnumId: "PsstCheckoutSupportQueue",
                 settingValue: request.requestCategoryId
             }).some(row => lib.active(row)))
-    if (!isCase || !ofStore()) unavailable("Case", requestId)
+    if (!isCase || !ofStore() || teamOnlyIds([request]).length) unavailable("Case", requestId)
     return request
 }
-// get#StoreRequest (RequestDetail's Commerce branch): a case of the user's stores, read only, with its conversation (its
-// messages and internal notes, newest first); Customer Service works it.
+// get#StoreRequest (RequestDetail's Commerce branch): a case of the user's stores, read only, with its conversation: what was
+// said with the customer, newest first. Its internal notes and messages (RecordNotes.js external) are read in Customer
+// Service, which works it.
 function getStoreRequest(p) {
     const s = scope()
     const request = storeRequest(s, p.requestId)
     const row = requestRows([request.requestId])[0]
     const eventIds = rows("mantle.request.RequestCommEvent", {requestId: request.requestId}).map(r => r.communicationEventId)
+    const recordNotes = ec.resource.script("component://mr-mantle/service/mantle/record/RecordNotes.js")
     const events = rowsIn("mantle.party.communication.CommunicationEvent", "communicationEventId", eventIds)
+        .filter(recordNotes.external)
         .sort((a, b) => (ms(b.entryDate) ?? 0) - (ms(a.entryDate) ?? 0))
         .slice(0, limits.detail)
     const names = lib.partyNames(events.map(event => event.fromPartyId))
@@ -1270,11 +1266,7 @@ function getStoreRequest(p) {
         request: Object.assign(row, {description: request.description || ""}),
         conversation: events.map(event => ({
             communicationEventId: event.communicationEventId,
-            kindText:
-                event.communicationEventTypeId === "Comment"
-                    ? "Internal note"
-                    : enumText(event.contactMechTypeEnumId) || "Message",
-            note: event.communicationEventTypeId === "Comment",
+            kindText: enumText(event.contactMechTypeEnumId) || "Message",
             fromText: names[event.fromPartyId] || "",
             dateText: dateText(event.entryDate),
             subject: event.subject || "",
@@ -1282,8 +1274,8 @@ function getStoreRequest(p) {
         }))
     }
 }
-// add#StoreRequestNote: an internal note on a case of the user's stores (a Comment, never sent to the customer); the
-// case's other actions stay Customer Service's.
+// add#StoreRequestNote: an internal note on a case of the user's stores (a Comment, never sent to the customer) for the
+// people who work it in Customer Service, where it is read; the case's other actions stay Customer Service's.
 function addStoreRequestNote(p) {
     const s = scope()
     const request = storeRequest(s, p.requestId)
@@ -1441,6 +1433,11 @@ const operations = {
     // Commerce P10 (CartRecovery.js): the store scope and a cart of it, and a delivery's row as Commerce shows it
     scope,
     storeOrder,
+    // the order record (OrderRecords.js)
+    casesOf,
+    changesOf,
+    returnsSeen,
+    storeFacts,
     deliveryRow,
     // P11 (StoreReports.js): the placed statuses and the RecurringTemplate bases' condition (F112)
     placedStatuses,

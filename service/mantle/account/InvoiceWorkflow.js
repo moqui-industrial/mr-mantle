@@ -6,6 +6,7 @@ const guard = ec.resource.script("component://mr-mantle/service/mantle/ledger/Po
 const {find, one, rows, call, denied, has} = lib
 const books = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js")
 const balances = ec.resource.script("component://mr-mantle/service/mantle/ledger/InvoiceBalances.js")
+const gatewaySends = () => ec.resource.script("component://mr-mantle/service/mantle/account/GatewaySends.js")
 // a book's approval on the one approval model (AakInvoice, AakPayable) and the invoice's contributors
 const approvals = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceApprovals.js")
 const I = lib.invoiceEntity
@@ -48,6 +49,70 @@ function legacyEdit(p) {
     if (p.lastUpdatedStamp != null) lib.revision(one(I, {invoiceId: p.invoiceId}), p.lastUpdatedStamp)
     if (!p.closed && (person || !p.personOnly) && livePosting(p.invoiceId))
         denied("INVOICE_POSTED", "Invoice " + p.invoiceId + " is posted; correct it with a linked credit")
+    // a person's edit of a draft: they are its contributor, as the draft stores' (recordChange)
+    if (person && !p.closed) recordChange(p)
+    return {}
+}
+// The split of a line by facility, asset or party (create#, update#, delete# and distribute#InvoiceItemDetail): the checks
+// of create# and delete#InvoiceItem, the invoice locked, legacyEdit's for a person, and for anyone a status in which lines change.
+function splitEdit(p) {
+    const invoice = p.invoiceId ? ec.entity.find(I).condition("invoiceId", p.invoiceId).forUpdate(true).one() : null
+    if (!invoice) denied("INVOICE_UNAVAILABLE", "Invoice " + (p.invoiceId || "") + " not found")
+    legacyEdit({invoiceId: p.invoiceId, organizationPartyId: p.organizationPartyId, personOnly: true})
+    if (!books.editable(invoice))
+        denied("INVOICE_NOT_EDITABLE", "Invoice " + p.invoiceId + " is not in a status that allows change")
+    return {}
+}
+// A person's link of an invoice's lines to an order or a shipment, or its end (apply# and unapply#InvoiceItem...; Marble): the edit
+// permission of the invoice's side in an organization the user works in, whatever its status, since a bill is linked once entered.
+function linkEdit(p) {
+    if (lib.entityLib.personCall()) lib.writeInvoice({invoiceId: p.invoiceId, organizationPartyId: p.organizationPartyId || null})
+    return {}
+}
+// post#Invoice as a person calls it (Edit Invoice's Post, REST), for an issued invoice or approved bill whose posting did not
+// happen: the side's edit permission, which issues it, or the ledger's authority over a document's posting (PostingGuard.js
+// mayPostDocument), in an organization the user works in. The rules that post it (AccountingLedger.secas.xml) go on.
+function posting(p) {
+    if (!lib.entityLib.personCall() || lib.entityLib.ruleBeneath()) return {}
+    const {permission} = lib.invoice({invoiceId: p.invoiceId})
+    if (!has(permission) && !guard.mayPostDocument())
+        denied("PERMISSION_DENIED", permission + " or ACCOUNTING_GL_POST is required to post an invoice")
+    return {}
+}
+// send#CustomerPastDueEmail as a person calls it (Edit Invoice): RECEIVABLE_EDIT in the organization owed, and the addresses given
+// only the customer's and its contacts', as an order's email takes them (OrderConfirmations.js).
+function pastDueSend(p) {
+    if (!lib.entityLib.personCall()) return {}
+    lib.organization(p.fromPartyId, "RECEIVABLE_EDIT")
+    ec.resource
+        .script("component://mr-mantle/service/mantle/order/OrderConfirmations.js")
+        .requireCustomerAddresses([p.toPartyId], Array.from(p.toAddresses || []))
+    return {}
+}
+// create#Invoice as a person calls it: the side's edit permission in an organization the user works in, the books' one.
+function creation(p) {
+    if (!lib.entityLib.personCall()) return {}
+    lib.organization(p.organizationPartyId, p.receivable ? "RECEIVABLE_EDIT" : "PAYABLE_EDIT")
+    return serviceKept(p)
+}
+// What a person's create#Invoice and update#Invoice do not set: the prompt discount's mark (create#InvoiceCreditMemo), the
+// rate of the posting, an opening setup's run and a pay run's origin, which Mantle's services keep and its rules read; and on
+// a change the invoice a credit is of (creditNeedsApprover). A value equal to the stored one passes: a form may send it back.
+const keptFields = [
+    "workflowSourceKey",
+    "exchangeRate",
+    "exchangeRateDate",
+    "exchangeRateSource",
+    "exchangeRateToUomId",
+    "openingSetupRunId",
+    "payrollOrigin"
+]
+function serviceKept(p) {
+    if (!lib.entityLib.personCall()) return {}
+    const stored = p.invoiceId ? one(I, {invoiceId: p.invoiceId}) : null
+    for (const field of stored ? [...keptFields, "creditForInvoiceId"] : keptFields)
+        if (field in p.fields && String(p.fields[field] ?? "") !== String(stored?.[field] ?? ""))
+            denied("FIELD_NOT_EDITABLE", "Accounting keeps " + field + " of an invoice; it is not edited")
     return {}
 }
 // The status asked of an invoice made from an order part or a shipment (create#EntireOrderPartInvoice,
@@ -66,6 +131,21 @@ function requestedState(p) {
     if (p.statusId !== "InvoiceFinalized") denied("STATE_ACTION_INVALID", "An invoice is made as a draft or finalized")
     const {invoiceId} = scope.record
     changeState({invoiceId, organizationPartyId: scope.organizationPartyId, action: "finalize", sourceVersion: lib.fingerprint(scope.record)})
+    return {}
+}
+// Before a person's call bills a shipment: locks the organizations of its orders, as each finance operation does before it
+// locks an invoice or an order line. requestedState locks them too, but once the lines are locked and billed, when a match of
+// one of them (apply#InvoiceMatch) may have the organization and wait for the line.
+function lockBilled({shipmentId}) {
+    if (!lib.entityLib.personCall()) return {}
+    const partyIds = new Set()
+    for (const orderId of new Set(rows("mantle.shipment.ShipmentItemSource", {shipmentId}).map(row => row.orderId))) {
+        if (!orderId) continue
+        for (const {vendorPartyId, customerPartyId} of rows("mantle.order.OrderPart", {orderId})) partyIds.add(vendorPartyId).add(customerPartyId)
+        for (const {partyId} of rows("mantle.order.OrderPartParty", {orderId, roleTypeId: "CustomerBillTo"})) partyIds.add(partyId)
+    }
+    for (const partyId of [...partyIds].filter(id => id && one("mantle.party.PartyRole", {partyId: id, roleTypeId: "OrgInternal"})).sort())
+        find("mantle.party.Party", {partyId}).forNoKeyUpdate(true).one()
     return {}
 }
 
@@ -136,15 +216,15 @@ function period(scope, record = scope.record) {
     const locks = guard.postingLocks(transaction, ["all", scope.receivable ? "sales" : "purchases"], true, day)
     if (locks.findings.length) denied(locks.findings[0].code, "Invoice date is protected by an accounting lock")
 }
-// The credits linked to an invoice, cancelled ones aside, cannot exceed its total.
+// The credits of an invoice, cancelled ones aside, cannot exceed its total: of the one a credit is linked to, or of each that
+// a return's credit is over.
 function creditCap(record) {
-    if (!record.creditForInvoiceId) return
-    const source = one(I, {invoiceId: record.creditForInvoiceId})
-    const credited = rows(I, {creditForInvoiceId: record.creditForInvoiceId})
-        .filter(row => row.statusId !== "InvoiceCancelled")
-        .reduce((sum, row) => sum.add(row.invoiceTotal ?? 0), toDecimal(0))
-    if (credited.compare(source?.invoiceTotal ?? 0) > 0)
-        denied("CREDIT_EXCEEDS_INVOICE", "Credits cannot exceed the original invoice total")
+    const invoiceIds = record.creditForInvoiceId
+        ? [record.creditForInvoiceId]
+        : rows("mantle.order.return.ReturnItemBilling", {invoiceId: record.invoiceId}).map(row => row.originalInvoiceId)
+    for (const invoiceId of new Set(invoiceIds.filter(Boolean)))
+        if (lib.creditedTotal(invoiceId).compare(one(I, {invoiceId})?.invoiceTotal ?? 0) > 0)
+            denied("CREDIT_EXCEEDS_INVOICE", "Credits cannot exceed the original invoice total")
 }
 
 // The invoice and its organization for a read, a write or an approval: the side's permission, the organization the user
@@ -368,11 +448,13 @@ function approveByPayer(p) {
 // an approver (approve: INVOICE_APPROVE, never its drafter or a changer), unless it is a return's credit (its
 // ReturnItemBilling rows: the return settlement's own rules), a prompt-payment discount PaymentTerms confirmed (its source key,
 // set by create#InvoiceCreditMemo; a line's item type is no proof, the clerk types it) or within the organization's write-off
-// tolerance, the credits it let through for the same invoice before counted.
+// tolerance, the credits it let through for the same invoice before counted. A customer credit that names no invoice clears
+// whichever it is applied to, so the same holds for it, with no tolerance.
 function creditNeedsApprover(scope) {
     const record = scope.record
-    if (!scope.receivable || !record.creditForInvoiceId) return false
+    if (!scope.receivable || !(record.creditForInvoiceId || record.invoiceTypeEnumId === "InvoiceCreditMemo")) return false
     if (find("mantle.order.return.ReturnItemBilling", {invoiceId: record.invoiceId}).count()) return false
+    if (!record.creditForInvoiceId) return true
     if (record.workflowSourceKey === lib.promptDiscountKey(record.creditForInvoiceId)) return false
     return !lib.writeOffTolerated(
         scope.organizationPartyId,
@@ -437,6 +519,8 @@ function cancelWithPayments(scope, p) {
     if (record.statusId === "InvoiceCancelled") denied("STATE_TRANSITION_INVALID", "This invoice is already cancelled")
     if (!String(p.changeReason || "").trim()) denied("REASON_REQUIRED", "Give a reason for this invoice change")
     const paymentIds = invoicePaymentIds(record.invoiceId)
+    // one its gateway has not answered is not ended
+    for (const payment of endedPayments(paymentIds)) gatewaySends().requireAnswered(payment)
     const paymentPosted = paymentIds.some(paymentId => find(T, {paymentId, isPosted: "Y"}).count() > 0)
     if (isPosted(record.invoiceId) || paymentPosted) guard.requirePostedEdit("Cancelling a posted invoice with its payments")
     return "InvoiceCancelled"
@@ -444,17 +528,22 @@ function cancelWithPayments(scope, p) {
 // After the invoice is cancelled: each of its payments is cancelled, or voided once authorized or delivered. A payment
 // shared by a seller group (isGroupPayment) stays: the cancel's own rule (cancel#Invoice) has unapplied it from this
 // invoice, and the other sellers' orders and applications still stand on it.
+const endedPayments = paymentIds =>
+    paymentIds
+        .map(paymentId => one("mantle.account.payment.Payment", {paymentId}))
+        .filter(
+            payment =>
+                payment &&
+                !["PmntCancelled", "PmntVoid", "PmntDeclined"].includes(payment.statusId) &&
+                payment.isGroupPayment !== "Y"
+        )
 function endPayments(invoiceId, reason) {
-    for (const paymentId of invoicePaymentIds(invoiceId)) {
-        const payment = one("mantle.account.payment.Payment", {paymentId})
-        if (!payment || ["PmntCancelled", "PmntVoid", "PmntDeclined"].includes(payment.statusId)) continue
-        if (payment.isGroupPayment === "Y") continue
+    for (const {paymentId, statusId} of endedPayments(invoicePaymentIds(invoiceId)))
         call("update#mantle.account.payment.Payment", {
             paymentId,
-            statusId: ["PmntProposed", "PmntPromised"].includes(payment.statusId) ? "PmntCancelled" : "PmntVoid",
+            statusId: ["PmntProposed", "PmntPromised"].includes(statusId) ? "PmntCancelled" : "PmntVoid",
             statusId_changeReason: reason
         })
-    }
 }
 // A cancelled invoice back to its draft status (the InvoiceSpecial flow's Uncancel): a customer invoice to In Process, a
 // bill to Received, with a reason.
@@ -640,7 +729,7 @@ function cancelPaymentWithInvoices(p) {
     // gateway's instruction, a reconciled one
     if (record.refundForPaymentId || record.paymentTypeEnumId !== "PtInvoicePayment" || payment.tradeExcluded)
         denied("PAYMENT_SLICE_UNAVAILABLE", "This payment uses a later lifecycle workflow")
-    if (find("mantle.account.method.PaymentGatewayResponse", {paymentId: record.paymentId}).count() > 0)
+    if (gatewaySends().everSent(record.paymentId))
         denied("GATEWAY_PAYMENT_MANAGED", "Existing provider instructions require the gateway workflow")
     if (ec.resource.script("component://mr-mantle/service/mantle/account/PaymentOrganizations.js").hasMatch(record.paymentId))
         denied("PAYMENT_RECONCILED", "A reconciled payment needs a reconciliation correction first")
@@ -726,11 +815,8 @@ function creditLines(p) {
     const record = one(I, {invoiceId: p.invoiceId})
     const scope = {organizationPartyId: p.organizationPartyId, receivable: p.receivable, partyId: p.partyId}
     const amount = ec.l10n.roundCurrency(toDecimal(p.amount), record.currencyUomId)
-    const credited = rows(I, {creditForInvoiceId: p.invoiceId})
-        .filter(row => row.statusId !== "InvoiceCancelled")
-        .reduce((sum, row) => sum.add(row.invoiceTotal ?? 0), toDecimal(0))
     const originalTotal = toDecimal(record.invoiceTotal ?? 0)
-    if (credited.add(amount).compare(originalTotal) > 0)
+    if (lib.creditedTotal(p.invoiceId).add(amount).compare(originalTotal) > 0)
         denied("CREDIT_EXCEEDS_INVOICE", "Credits cannot exceed the original invoice total")
     const lines = Array.from(
         find("mantle.account.invoice.InvoiceItem", {invoiceId: p.invoiceId}).orderBy("invoiceItemSeqId").list()
@@ -768,6 +854,16 @@ function creditLines(p) {
         })
     })
     return {creditLineList}
+}
+// apply#InvoiceToInvoice as a person calls it (Edit Invoice, REST): the side's edit permission on both invoices in the user's
+// organization, and for a customer credit issued with no approver the approver's, as applyCredit asks it.
+function application(p) {
+    if (!lib.entityLib.personCall()) return {}
+    for (const invoiceId of [p.invoiceId, p.toInvoiceId]) {
+        const scope = lib.writeInvoice({invoiceId})
+        if (creditNeedsApprover(scope) && !scope.record.approvedByUserId) lib.requirePermission("INVOICE_APPROVE")
+    }
+    return {}
 }
 // Apply a linked credit to its invoice through apply#InvoiceToInvoice, under both invoices' locks: the same parties and
 // currency, both issued, the amount within both balances, and the period of the later document's date open.
@@ -1071,7 +1167,15 @@ function batch(p) {
 const operations = {
     scope,
     legacyEdit,
+    splitEdit,
+    linkEdit,
+    posting,
+    pastDueSend,
+    creation,
+    serviceKept,
+    application,
     requestedState,
+    lockBilled,
     adjustment,
     adjustmentChange,
     // whether an invoice is a draft with no posting that stands (get#InvoiceBasicInfo's invoiceEditable)

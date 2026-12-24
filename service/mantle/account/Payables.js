@@ -491,7 +491,7 @@ function invoiceSource(p, {part, header, payable, organizationPartyId}) {
                 .list()
         )[0]
         if (earlier) denied("SOURCE_ALREADY_INVOICED", "This source is already invoiced as " + earlier.invoiceId)
-        if (!unbilledItems(p.orderId, part.orderPartSeqId, partial))
+        if (!unbilledItems(header, part.orderPartSeqId, partial))
             denied("NOTHING_TO_BILL", "Every line of this order is already invoiced")
         const invoiceId = call(
             "mantle.account.InvoiceServices.create#EntireOrderPartInvoice",
@@ -500,6 +500,8 @@ function invoiceSource(p, {part, header, payable, organizationPartyId}) {
                 partial ? {partialOrderItemList: partial} : {}
             )
         ).invoiceId
+        // billed by another while this waited for the lines
+        if (!invoiceId) denied("NOTHING_TO_BILL", "Every line of this order is already invoiced")
         call("update#" + I, {invoiceId, workflowSourceKey: sourceKey(null)})
         invoiceIdList = [invoiceId]
     } else {
@@ -507,6 +509,9 @@ function invoiceSource(p, {part, header, payable, organizationPartyId}) {
         // skipped (named when it is the one given), so each new delivery can be billed
         const shipmentIds = p.shipmentId ? [p.shipmentId] : deliveredShipments(p.orderId)
         let billedAs = null
+        // the order lines of all the deliveries, locked before the first of them is billed (LineUnits.js)
+        ec.resource.script("component://mr-mantle/service/mantle/order/LineUnits.js")
+            .lock(shipmentIds.flatMap(shipmentId => rows("mantle.shipment.ShipmentItemSource", {shipmentId})))
         for (const shipmentId of shipmentIds) {
             const shipment = one("mantle.shipment.Shipment", {shipmentId})
             if (!shipment || shipment.toPartyId !== organizationPartyId || shipment.statusId !== "ShipDelivered")
@@ -535,16 +540,16 @@ function invoiceSource(p, {part, header, payable, organizationPartyId}) {
     if (operation) lib.complete(operation, I, result.invoiceId, result)
     return result
 }
-function unbilledItems(orderId, orderPartSeqId, items = null) {
-    let count = 0
-    for (const item of items || rows("mantle.order.OrderItem", {orderId, orderPartSeqId})) {
-        const billed = rows("mantle.order.OrderItemBilling", {orderId, orderItemSeqId: item.orderItemSeqId}).reduce(
-            (sum, row) => sum.add(row.quantity ?? 0),
-            toDecimal(0)
+// Whether create#EntireOrderPartInvoice has a line to bill of the part, or of the items given.
+function unbilledItems({orderId, currencyUomId}, orderPartSeqId, items = null) {
+    const lineUnits = ec.resource.script("component://mr-mantle/service/mantle/order/LineUnits.js")
+    return (items || rows("mantle.order.OrderItem", {orderId, orderPartSeqId})).some(item =>
+        lineUnits.leftOf(
+            item,
+            rows("mantle.order.OrderItemBilling", {orderId, orderItemSeqId: item.orderItemSeqId}),
+            currencyUomId
         )
-        if (toDecimal(item.quantity ?? 1).compare(billed) > 0) count++
-    }
-    return count
+    )
 }
 function deliveredShipments(orderId) {
     const ids = [

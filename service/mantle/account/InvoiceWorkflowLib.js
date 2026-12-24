@@ -5,7 +5,7 @@ const entityLib = policy.lib
 const access = entityLib.access
 const books = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js")
 const invoiceEntity = "mantle.account.invoice.Invoice"
-const {find, one, rows, call, probe, ms, map, display, hash, denied, partyNames, page, operationEntity, complete, previous} =
+const {find, one, rows, call, uncheckedCall, probe, ms, map, display, hash, denied, partyNames, page, operationEntity, complete, previous} =
     entityLib
 const has = access.has
 // An invoice without a book day shows its date's day in its organization's zone (the one given, else its internal one).
@@ -237,6 +237,19 @@ function operation(p, type, organizationPartyId, request, lock = true, reserve =
 function lineTotal(line, currencyUomId) {
     return ec.l10n.roundCurrency(toDecimal(line.quantity ?? 1).multiply(line.amount ?? 0), currencyUomId)
 }
+// What the credits of an invoice come to, cancelled ones aside: those linked to it (creditForInvoiceId), and the lines for it
+// on a return's credit that is linked to none, as it credits several invoices (ReturnItemBilling).
+function creditedTotal(invoiceId) {
+    const linked = rows("mantle.account.invoice.Invoice", {creditForInvoiceId: invoiceId})
+        .filter(row => row.statusId !== "InvoiceCancelled")
+        .reduce((sum, row) => sum.add(row.invoiceTotal ?? 0), toDecimal(0))
+    return rows("mantle.order.return.ReturnItemBilling", {originalInvoiceId: invoiceId}).reduce((sum, link) => {
+        const memo = one("mantle.account.invoice.Invoice", {invoiceId: link.invoiceId})
+        if (!memo || memo.creditForInvoiceId || memo.statusId === "InvoiceCancelled") return sum
+        const line = one("mantle.account.invoice.InvoiceItem", {invoiceId: link.invoiceId, invoiceItemSeqId: link.invoiceItemSeqId})
+        return line ? sum.add(lineTotal(line, memo.currencyUomId)) : sum
+    }, linked)
+}
 // The totals Mantle stores on the Invoice (update#InvoiceTotals, run by the InvoiceItem and PaymentApplication EECAs).
 function storedTotals(row) {
     const appliedPayments = toDecimal(row.appliedPaymentsTotal ?? 0)
@@ -382,6 +395,7 @@ function writeOffTolerated(organizationPartyId, amount, currencyUomId, originalI
     one,
     rows,
     call,
+    uncheckedCall,
     ms,
     map,
     display,
@@ -406,6 +420,7 @@ function writeOffTolerated(organizationPartyId, amount, currencyUomId, originalI
     complete,
     previous,
     lineTotal,
+    creditedTotal,
     storedTotals,
     totals,
     totalsMany,

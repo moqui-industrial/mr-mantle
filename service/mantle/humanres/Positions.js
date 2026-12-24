@@ -29,7 +29,8 @@
 const people = ec.resource.script("component://mr-mantle/service/mantle/humanres/People.js")
 const approvals = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/Approvals.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {find, one, rows, denied, call, dateText} = lib
+const {find, one, rows, denied, dateText} = lib
+const {call} = ec.resource.script("component://mr-mantle/service/mantle/humanres/PeopleRecords.js")
 
 const POSITION = "mantle.humanres.position.EmplPosition"
 const CLASS = "mantle.humanres.position.EmplPositionClass"
@@ -483,6 +484,8 @@ function storePosition(p) {
             overtimeFlag: flag(p.overtimeFlag)
         }
         const created = call("create#" + POSITION, values)
+        // who plans a position or changes its terms does not decide its activation
+        approvals().contribute(POSITION, created.emplPositionId, {creator: true})
         const position = one(POSITION, {emplPositionId: created.emplPositionId})
         return {emplPositionId: created.emplPositionId, revision: String(stampOf(position))}
     }
@@ -534,6 +537,7 @@ function storePosition(p) {
         if (Object.hasOwn(changes, field)) changes[field + "_changeReason"] = reason
     if (Object.keys(changes).length > 1) {
         call("update#" + POSITION, changes)
+        approvals().contribute(POSITION, position.emplPositionId)
         // new terms supersede an activation request made at the earlier revision (P5)
         approvals().recordChanged(approvalKind, position.emplPositionId)
     }

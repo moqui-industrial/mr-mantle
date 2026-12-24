@@ -105,11 +105,7 @@ const pending = row => ["PmntPromised", "PmntAuthorized"].includes(row.statusId)
 // A gateway answer of the payment that was lost and not looked up yet: the gateway may have charged it, so it is pending
 // and looked up, never cancelled or tried again.
 const unknownOpen = paymentId =>
-    find(R)
-        .condition("paymentId", paymentId)
-        .condition("resultUnknown", "Y")
-        .condition("outcomeResolvedDate", "is-null", null)
-        .count() > 0
+    ec.resource.script("component://mr-mantle/service/mantle/account/GatewaySends.js").unrecorded(paymentId)
 const redirectOf = paymentId =>
     Array.from(find(R, {paymentId}).orderBy("-transactionDate").limit(10).list()).find(row => row.redirectUrl)?.redirectUrl || null
 function attemptView(payment, organizationPartyId = null) {
@@ -510,10 +506,9 @@ function getSubmission(p) {
 // Stage the file under PASS's media root and scan it, as Forum stages an attachment; refuse it unless it is clean. The rules
 // are the shared PortalMedia.js (F58, Customer Service P15); noun names the file in the refusals (Purchasing's quote and
 // acknowledgement files use it too, P16), a bill kept under bills/, the supplier's other files under supplier/.
+const portalMedia = () => ec.resource.script("component://mr-mantle/service/mantle/party/PortalMedia.js")
 function stage(file, noun = "bill") {
-    return ec.resource
-        .script("component://mr-mantle/service/mantle/party/PortalMedia.js")
-        .stage(file, noun, noun === "bill" ? "bills" : "supplier")
+    return portalMedia().stage(file, noun, noun === "bill" ? "bills" : "supplier")
 }
 // At most five of a supplier's bills for one order wait for review (SEC-PSS-26): while five are neither approved nor
 // rejected (no invoice yet, or one still incoming or received), a sixth is refused, so an order's link cannot fill Accounts
@@ -614,7 +609,7 @@ function appReadiness(p) {
     if (p.app === "supplier")
         checks.push({
             name: "bill scanning",
-            ready: !!ec.factory.getConfValue("pass@scanner-service") && !!ec.factory.getConfValue("pass@media-root")
+            ready: !!portalMedia().scannerService() && !!ec.factory.getConfValue("pass@media-root")
         })
     checks.push({name: "canonical host", ready: !!apps.pageUrl(p.siteId, p.app, "/")})
     return {checks}

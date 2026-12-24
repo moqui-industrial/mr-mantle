@@ -280,7 +280,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="customerPartyId" from="returnHeader.customerPartyId"/>
                 <econdition field-name="vendorPartyId" from="returnHeader.vendorPartyId"/>
                 <econdition field-name="placedDate" operator="greater-equals" from="lookBackTs"/>
-                <select-field field-name="orderId,orderItemSeqId,itemTypeEnumId,productId,invoiceQuantity,invoiceAmount"/>
+                <select-field field-name="orderId,orderItemSeqId,itemTypeEnumId,productId,quantityUomId,invoiceQuantity,invoiceAmount"/>
                 <order-by field-name="orderId,orderItemSeqId"/>
             </entity-find>
 
@@ -296,7 +296,8 @@ along with this software (see the LICENSE.md file). If not, see
 
                 <set field="returnedQuantity" from="toDecimal(0)"/>
                 <set field="returnedTotal" from="toDecimal(0)"/>
-                <entity-find entity-name="mantle.order.return.ReturnItemQuantity" list="riqList">
+                <!-- what counts is all of it, whoever may see it: the caller has the order -->
+                <entity-find entity-name="mantle.order.return.ReturnItemQuantity" list="riqList" disable-authz="true">
                     <econdition field-name="orderId" from="item.orderId"/>
                     <econdition field-name="orderItemSeqId" from="item.orderItemSeqId"/>
                     <econdition field-name="statusId" operator="not-equals" value="ReturnCancelled"/>
@@ -309,9 +310,15 @@ along with this software (see the LICENSE.md file). If not, see
                 </iterate>
 
                 <set field="invoiceQuantity" from="toDecimal(item.invoiceQuantity ?? 1)"/>
-                <set field="returnableQuantity" from="invoiceQuantity.subtract(returnedQuantity)"/>
-
                 <set field="invoiceTotal" from="ec.l10n.roundCurrency(invoiceQuantity.multiply(item.invoiceAmount ?? 0), returnHeader?.currencyUomId || null)"/>
+                <!-- what is returned is in stock units, what is billed in the line's unit (LineUnits.js) -->
+                <if condition="isProductItemType &amp;&amp; item.quantityUomId &amp;&amp; product?.amountUomId &amp;&amp; item.quantityUomId != product.amountUomId">
+                    <entity-find-one entity-name="mantle.order.OrderItem" value-field="unitOrderItem">
+                        <field-map field-name="orderId" from="item.orderId"/>
+                        <field-map field-name="orderItemSeqId" from="item.orderItemSeqId"/></entity-find-one>
+                    <set field="invoiceQuantity" from="ec.resource.script('component://mr-mantle/service/mantle/order/LineUnits.js').of(unitOrderItem).stock(invoiceQuantity)"/>
+                </if>
+                <set field="returnableQuantity" from="invoiceQuantity.subtract(returnedQuantity)"/>
                 <set field="returnableTotal" from="invoiceTotal.subtract(returnedTotal)"/>
 
                 <if condition="returnableQuantity.compare(0) &gt; 0 || (!isProductItemType &amp;&amp; returnableTotal.compare(0) &gt; 0)">
@@ -326,14 +333,12 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <service verb="calculate" noun="OrderItemReturnable" authz-action="view">
-        <description>Calculate returnable quantity for an OrderItem with pre-queried OrderItemBilling and ReturnItem
-            lists, which can be lists for an entire order (ie filtered before calc) and if are null are queried here.</description>
+        <description>Calculate the returnable quantity of an OrderItem the caller finds, from all of its billings and return
+            items, whoever may see them. The quantities of a product line are in the product's stock unit, as a return item's
+            is, whatever unit the line was sold in.</description>
         <in-parameters>
             <parameter name="orderId" required="true"/>
             <parameter name="orderItemSeqId" required="true"/>
-            <parameter name="orderItem" type="Map"/>
-            <parameter name="orderItemBillingList" type="List"><parameter name="oib" type="Map"/></parameter>
-            <parameter name="returnItemList" type="List"><parameter name="returnItem" type="Map"/></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="isProductItemType" type="Boolean"/>
@@ -349,7 +354,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="returnableTotal" type="BigDecimal"/>
         </out-parameters>
         <actions>
-            <if condition="orderItem == null"><entity-find-one entity-name="mantle.order.OrderItem" value-field="orderItem"/></if>
+            <entity-find-one entity-name="mantle.order.OrderItem" value-field="orderItem"/>
             <if condition="orderItem == null"><return error="true" message="Could not find Order Item ${orderId}:${orderItemSeqId}"/></if>
             <!-- the order's currency, which each line's total rounds to (mr-moqui plans/Big-Reviews1.md 3.6) -->
             <entity-find-one entity-name="mantle.order.OrderHeader" value-field="returnOrderHeader" disable-authz="true">
@@ -363,48 +368,58 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="enumGroupEnumId" value="EngItemsProduct"/></entity-find>
             <set field="productItemTypes" from="Array.from(productItemTypeEgms, (egm) =&gt; egm.enumId)"/>
             <set field="isProductItemType" from="productItemTypes.includes(orderItem.itemTypeEnumId)"/>
+            <!-- what is billed is in the line's unit, with its price, what is returned in stock units (LineUnits.js); a line in
+                another unit rounds its totals once, as its parts add up to it -->
+            <set field="units" from="ec.resource.script('component://mr-mantle/service/mantle/order/LineUnits.js').of(isProductItemType ? orderItem : null)"/>
+            <if condition="units.converted"><set field="orderQuantity" from="units.stockQuantity"/></if>
 
+            <!-- billed and returned count whole, whoever may see them: the caller has the order item -->
             <set field="invoiceQuantity" from="toDecimal(0)"/>
             <set field="invoiceTotal" from="toDecimal(0)"/>
-            <if condition="orderItemBillingList == null">
-                <entity-find entity-name="mantle.order.OrderItemBilling" list="orderItemBillingList">
-                    <econdition field-name="orderId"/><econdition field-name="orderItemSeqId"/></entity-find>
-            </if>
+            <entity-find entity-name="mantle.order.OrderItemBilling" list="orderItemBillingList" disable-authz="true">
+                <econdition field-name="orderId"/><econdition field-name="orderItemSeqId"/></entity-find>
             <iterate list="orderItemBillingList" entry="oib">
-                <!-- check for when orderItemBillingList is passed in -->
-                <if condition="oib.orderId != orderId || oib.orderItemSeqId != orderItemSeqId"><continue/></if>
                 <if condition="oib.quantity != null &amp;&amp; toDecimal(oib.quantity).isZero()"><continue/></if>
 
                 <set field="invQuantity" from="toDecimal(oib.quantity ?? 1)"/>
                 <set field="invoiceQuantity" from="invoiceQuantity.add(invQuantity)"/>
 
-                <entity-find-one entity-name="mantle.account.invoice.InvoiceItem" value-field="invoiceItem">
+                <entity-find-one entity-name="mantle.account.invoice.InvoiceItem" value-field="invoiceItem" disable-authz="true">
                     <field-map field-name="invoiceId" from="oib.invoiceId"/>
                     <field-map field-name="invoiceItemSeqId" from="oib.invoiceItemSeqId"/>
                 </entity-find-one>
-                <set field="invoiceTotal" from="invoiceTotal.add(ec.l10n.roundCurrency(invQuantity.multiply(invoiceItem?.amount ?? 0), returnCurrencyUomId))"/>
+                <!-- a part keeps what it came to (partAmount), which its quantity at the price may miss by a cent -->
+                <set field="invoiceTotal" from="invoiceTotal.add(oib.partAmount != null ? oib.partAmount :
+                        units.converted ? invQuantity.multiply(invoiceItem?.amount ?? 0) :
+                        ec.l10n.roundCurrency(invQuantity.multiply(invoiceItem?.amount ?? 0), returnCurrencyUomId))"/>
             </iterate>
 
             <set field="returnedQuantity" from="toDecimal(0)"/>
             <set field="returnedTotal" from="toDecimal(0)"/>
-            <if condition="returnItemList == null">
-                <entity-find entity-name="mantle.order.return.ReturnItem" list="returnItemList">
-                    <econdition field-name="orderId"/><econdition field-name="orderItemSeqId"/>
-                    <econdition field-name="statusId" operator="not-equals" value="ReturnCancelled"/>
-                    <order-by field-name="orderItemSeqId"/>
-                </entity-find>
-            </if>
+            <entity-find entity-name="mantle.order.return.ReturnItem" list="returnItemList" disable-authz="true">
+                <econdition field-name="orderId"/><econdition field-name="orderItemSeqId"/>
+                <econdition field-name="statusId" operator="not-equals" value="ReturnCancelled"/>
+                <order-by field-name="orderItemSeqId"/>
+            </entity-find>
             <iterate list="returnItemList" entry="returnItem">
-                <!-- check for when orderItemBillingList is passed in -->
-                <if condition="returnItem.orderId != orderId || returnItem.orderItemSeqId != orderItemSeqId"><continue/></if>
-
                 <set field="retQuantity" from="toDecimal(returnItem.returnQuantity ?? 1)"/>
                 <set field="returnedQuantity" from="returnedQuantity.add(retQuantity)"/>
                 <!-- a zero returnPrice falls through to the order item unitAmount, as the Groovy || did -->
                 <set field="retPrice" from="returnItem.returnPrice != null &amp;&amp; !toDecimal(returnItem.returnPrice).isZero() ? returnItem.returnPrice : (orderItem.unitAmount ?? 0)"/>
-                <set field="returnedTotal" from="returnedTotal.add(returnItem.responseAmount != null ? returnItem.responseAmount :
+                <!-- an item takes its price in all, also while it is settled in part or a credit of it is cancelled, when its response is
+                    for that part only; a line of its own that is no product (freight) takes the amount a person gave for it -->
+                <set field="retTotal" from="toDecimal(units.converted ? units.line(retQuantity).multiply(retPrice) :
                         ec.l10n.roundCurrency(retQuantity.multiply(retPrice), returnCurrencyUomId))"/>
+                <if condition="returnItem.responseAmount != null &amp;&amp; ((!isProductItemType &amp;&amp; !returnItem.parentItemSeqId)
+                        || toDecimal(returnItem.responseAmount).abs().compare(retTotal.abs()) &gt; 0)">
+                    <set field="retTotal" from="toDecimal(returnItem.responseAmount)"/></if>
+                <set field="returnedTotal" from="returnedTotal.add(retTotal)"/>
             </iterate>
+            <if condition="units.converted">
+                <set field="invoiceQuantity" from="units.stock(invoiceQuantity)"/>
+                <set field="invoiceTotal" from="ec.l10n.roundCurrency(invoiceTotal, returnCurrencyUomId)"/>
+                <set field="returnedTotal" from="ec.l10n.roundCurrency(returnedTotal, returnCurrencyUomId)"/>
+            </if>
 
             <set field="returnableQuantity" from="invoiceQuantity.subtract(returnedQuantity)"/>
             <set field="returnableTotal" from="invoiceTotal.subtract(returnedTotal)"/>
@@ -416,7 +431,8 @@ along with this software (see the LICENSE.md file). If not, see
             part is the return's customer's and organization's (ORDER_MISMATCH, the same as for a missing line: SEC-BAP-93); a
             cancelled, completed or manual-response return takes none, and one past Requested, whose new item is born approved,
             takes one only from an authorizer of the return's side (RETURN_AUTHORIZE, SUPPLIER_RETURN_AUTHORIZE; RETURN_NOT_OPEN). The new item takes the return's status;
-            a statusId given is taken only from a return authorizer (RETURN_NOT_OPEN otherwise).</description>
+            a statusId given is taken only from a return authorizer (RETURN_NOT_OPEN otherwise). A person returns more than
+            none (QUANTITY_INVALID).</description>
         <in-parameters>
             <parameter name="returnId" required="true"/>
             <parameter name="orderId" required="true"/>
@@ -437,6 +453,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <!-- a person's call: the return's side, its customer's own while open, or a receiver (requirePersonWrite) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js').requirePersonWriteOf(returnId, {customerOwn: true})</script>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js').requirePersonQuantity(returnQuantity, true)</script>
             <entity-find-one entity-name="mantle.order.return.ReturnHeader" value-field="returnHeader"/>
             <if condition="['ReturnCancelled', 'ReturnCompleted', 'ReturnManResp'].includes(returnHeader.statusId)">
                 <return error="true" message="Cannot add items to return in status ${returnHeader.status?.description}"/></if>
@@ -462,13 +479,24 @@ along with this software (see the LICENSE.md file). If not, see
                 <return error="true" message="RETURN_NOT_OPEN: Only a return authorizer gives a new return item its status"/></if>
 
             <service-call name="mantle.order.ReturnServices.calculate#OrderItemReturnable" in-map="context" out-map="context"/>
+            <!-- a person's call: at most the price billed, and no amount of their own beside it for a product (ReturnHeaders.js) -->
+            <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()">
+                <set field="returnPrice" from="ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js').priceOf({orderItem, isProductItemType,
+                    invoiceQuantity, invoiceTotal}, returnPrice, returnQuantity)"/>
+                <set field="allowAnyAmount" from="false"/>
+                <if condition="isProductItemType || responseAmount == null || toDecimal(responseAmount).isZero()">
+                    <set field="responseAmount" from="null"/></if>
+                <script>ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js').requireBilledSign({invoiceTotal}, responseAmount)</script>
+            </if>
             <set field="returnPrice" from="returnPrice != null &amp;&amp; !toDecimal(returnPrice).isZero() ? toDecimal(returnPrice) : toDecimal(orderItem.unitAmount ?? 0)"/>
             <set field="returnTotal" from="responseAmount != null ? toDecimal(responseAmount) :
                     ec.l10n.roundCurrency(toDecimal(returnQuantity ?? 1).multiply(returnPrice), returnHeader?.currencyUomId || null)"/>
 
+            <!-- what was billed in the line's unit may miss what was shipped by the rounding of the unit (LineUnits.js covers) -->
+            <set field="units" from="ec.resource.script('component://mr-mantle/service/mantle/order/LineUnits.js').of(isProductItemType ? orderItem : null)"/>
             <if condition="isProductItemType"><then>
                 <!-- make sure returnQuantity + returnedQuantity is not greater than invoiceQuantity -->
-                <if condition="toDecimal(returnedQuantity).add(returnQuantity).compare(invoiceQuantity) &gt; 0">
+                <if condition="!units.covers(invoiceQuantity, toDecimal(returnedQuantity).add(returnQuantity))">
                     <return error="true" message="Tried to return more than is returnable; quantity billed ${invoiceQuantity}, already returned ${returnedQuantity}, tried to return ${returnQuantity}"/></if>
                 <!-- and, for a sale of a shipped product, not greater than what was shipped (issued) either: an invoiced line
                     never shipped returns nothing (SEC-BAP-93; the ceiling Customer Service's ReturnPolicies.js lineFacts uses) -->
@@ -480,7 +508,7 @@ along with this software (see the LICENSE.md file). If not, see
                         shippedCeiling = toDecimal(0)
                         for (const issuance of ec.entity.find('mantle.product.issuance.AssetIssuance').condition({orderId: orderItem.orderId,
                                 orderItemSeqId: orderItem.orderItemSeqId}).disableAuthz().list())
-                            shippedCeiling = shippedCeiling.add(toDecimal(issuance.quantity ?? 0)).subtract(toDecimal(issuance.quantityCancelled ?? 0))
+                            shippedCeiling = shippedCeiling.add(toDecimal(issuance.quantity ?? 0))
                     }
                 ]]></script>
                 <if condition="shippedCeiling != null &amp;&amp; toDecimal(returnedQuantity).add(returnQuantity).compare(shippedCeiling) &gt; 0">
@@ -505,6 +533,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="productId" from="orderItem.productId"/>
             <if condition="!description"><set field="description" from="orderItem.itemDescription"/></if>
             <service-call name="create#mantle.order.return.ReturnItem" in-map="context" out-map="context"/>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js').noteLineAuthor(returnId)</script>
 
             <!-- =========== from here down handling of child items, skip for replace response since no refund/credit/etc -->
             <if condition="returnResponseEnumId == 'RrspReplace'"><return/></if>
@@ -516,7 +545,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <iterate list="childOrderItemList" entry="childOrderItem">
                 <service-call name="mantle.order.ReturnServices.calculate#OrderItemReturnable" out-map="childOut"
-                        in-map="{orderId:childOrderItem.orderId, orderItemSeqId:childOrderItem.orderItemSeqId, orderItem:childOrderItem}"/>
+                        in-map="{orderId:childOrderItem.orderId, orderItemSeqId:childOrderItem.orderItemSeqId}"/>
                 <!-- only add child to return if not a product item -->
                 <if condition="childOut.isProductItemType"><continue/></if>
 
@@ -524,7 +553,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <!-- NOTE what if OrderItem not fully invoiced? for that reason prorate based on invoice values -->
                 <set field="childRetAmount" from="toDecimal(0)"/>
                 <if condition="isProductItemType"><then>
-                    <if condition="toDecimal(returnQuantity).compare(toDecimal(invoiceQuantity).subtract(returnedQuantity)) &gt;= 0"><then>
+                    <if condition="units.covers(returnQuantity, toDecimal(invoiceQuantity).subtract(returnedQuantity))"><then>
                         <!-- all returned, use remaining child item amount -->
                         <set field="childRetAmount" from="childOut.returnableTotal"/>
                     </then><else>
@@ -633,7 +662,10 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <service verb="receive" noun="ReturnShipmentItems">
-        <description>Call receive#ReturnItem for all items returned on a Shipment. Called by SECA rule on Shipment status Delivered.</description>
+        <description>Call receive#ReturnItem for all items returned on a Shipment, with what its receipts accepted and no call
+            recorded yet. Called by SECA rule on Shipment status Delivered. A return of another organization, which the receiver
+            does not find, is recorded once they may deliver the shipment, up to what was authorized and not yet received: the
+            receipt names the person, the records that follow are the system's.</description>
         <in-parameters><parameter name="shipmentId" required="true"/></in-parameters>
         <actions>
             <entity-find-one entity-name="mantle.shipment.Shipment" value-field="shipment"/>
@@ -652,7 +684,7 @@ along with this software (see the LICENSE.md file). If not, see
                             receivedQuantity:receiptSummary.quantityAccepted}"/>
             </iterate>
             -->
-            <entity-find entity-name="mantle.product.receipt.AssetReceipt" list="receiptList">
+            <entity-find entity-name="mantle.product.receipt.AssetReceipt" list="receiptList" disable-authz="true">
                 <econdition field-name="shipmentId"/>
                 <select-field field-name="returnId"/><select-field field-name="returnItemSeqId"/>
                 <select-field field-name="quantityAccepted"/>
@@ -660,16 +692,36 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="receiptSummaryMap" from="{}"/>
             <iterate list="receiptList" entry="receipt">
                 <if condition="toDecimal(receipt.quantityAccepted ?? 0).compare(0) &lt;= 0"><continue/></if>
-                <!-- sum quantityAccepted by returnId:returnItemSeqId, keeping first-seen order -->
+                <!-- sum quantityAccepted by returnId:returnItemSeqId -->
                 <script>
                     const summaryKey = receipt.returnId + ':' + receipt.returnItemSeqId
                     const summary = receiptSummaryMap[summaryKey] ??= {returnId:receipt.returnId, returnItemSeqId:receipt.returnItemSeqId, quantityAccepted:toDecimal(0)}
                     summary.quantityAccepted = summary.quantityAccepted.add(receipt.quantityAccepted)
                 </script>
             </iterate>
-            <iterate list="Object.values(receiptSummaryMap)" entry="summary">
-                <service-call name="mantle.order.ReturnServices.receive#ReturnItem" in-map="{returnId:summary.returnId,
-                        returnItemSeqId:summary.returnItemSeqId, receivedQuantity:summary.quantityAccepted}"/>
+            <!-- in the order of their key, as each locks its return item -->
+            <iterate list="Object.keys(receiptSummaryMap).sort().map((key) =&gt; receiptSummaryMap[key])" entry="summary">
+                <!-- a receipt recorded by a person before the delivery (receive#ReturnItem) is not recorded again -->
+                <script>summary.quantityAccepted = ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js')
+                        .unrecordedReceipt(summary.returnId, summary.returnItemSeqId, summary.quantityAccepted)</script>
+                <if condition="summary.quantityAccepted.compare(0) &lt;= 0"><continue/></if>
+                <set field="receivedItem" from="{returnId:summary.returnId, returnItemSeqId:summary.returnItemSeqId,
+                        receivedQuantity:summary.quantityAccepted}"/>
+                <entity-find-one entity-name="mantle.order.return.ReturnItem" value-field="ownReturnItem">
+                    <field-map field-name="returnId" from="summary.returnId"/>
+                    <field-map field-name="returnItemSeqId" from="summary.returnItemSeqId"/></entity-find-one>
+                <if condition="ownReturnItem != null || !ec.user.userId"><then>
+                    <service-call name="mantle.order.ReturnServices.receive#ReturnItem" in-map="receivedItem"/>
+                </then><else>
+                    <!-- who may deliver the shipment: deliver#Shipment's own check decides, as this one answers only where the
+                        delivery is no Mantle service's (an update of the shipment itself) -->
+                    <script>
+                        ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').requirePersonShip(shipmentId)
+                        otherRecorded = ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js').receiveForOther(receivedItem)
+                    </script>
+                    <if condition="!otherRecorded"><return error="true"
+                            message="The return of this shipment could not be recorded; ask its organization"/></if>
+                </else></if>
             </iterate>
 
             <!-- TODO call mantle.order.ReturnServices.process#ReturnItemResponses for each Shipment instead of relaying on SECA rule on ReturnHeader status change to Received? -->
@@ -707,7 +759,10 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="receive" noun="ReturnItem">
-        <description>Called per item when return Shipment received</description>
+        <description>Called per item when return Shipment received. A person's call (a screen, REST) takes STOCK_RECEIVE and the
+            shipment the item is on, of the user's organizations, and at most what its receipts accepted and no call recorded
+            yet; an item on no shipment takes who may change the return (update#ReturnItem). It never records more than is
+            returned (ReturnHeaders.js requirePersonReceiptOf, requirePersonReceived).</description>
         <in-parameters>
             <parameter name="returnId" required="true"/>
             <parameter name="returnItemSeqId" required="true"/>
@@ -716,7 +771,12 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters><parameter name="oldStatusId"/><parameter name="statusChanged" type="Boolean"/></out-parameters>
         <actions>
             <if condition="toDecimal(receivedQuantity).isZero()"><return/></if>
+            <script>onShipment = ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js')
+                    .requirePersonReceiptOf(returnId, returnItemSeqId)</script>
             <entity-find-one entity-name="mantle.order.return.ReturnItem" value-field="returnItem" for-update="true"/>
+            <if condition="returnItem == null"><return error="true" message="Return item ${returnId}:${returnItemSeqId} not found"/></if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js')
+                    .requirePersonReceived(returnItem, receivedQuantity, onShipment)</script>
 
             <if condition="returnItem.receivedQuantity != null">
                 <set field="receivedQuantity" from="toDecimal(receivedQuantity).add(returnItem.receivedQuantity)"/></if>
@@ -818,8 +878,9 @@ along with this software (see the LICENSE.md file). If not, see
             Only processes responses for items with no response already (responseDate == null).
 
             With settlement (settle#Return, which has checked eligibility, authority and the caps under lock) it responds
-            for the quantities given whatever the item's status and earlier responses, links each billing to its receipt
-            and original invoice line, adds to the item's response amount, refunds through create#RefundPayment against
+            for the quantities given whatever the item's status and earlier responses, credits an item in a line for each
+            invoice line that billed it, links each billing to its receipt and original invoice line, adds to the item's
+            response amount, refunds through create#RefundPayment against
             the original payments (refundSources) as promised refunds for the credit memo, leaves the credit memo in process
             for settle#Return to finalize, records a replaced quantity on the item, and completes no item.
         </description>
@@ -827,9 +888,10 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="returnId" required="true"/>
             <parameter name="returnItemSeqId"><description>If not specified try processing all items (most common)</description></parameter>
             <parameter name="settlement" type="Map"><description>From settle#Return: quantities (returnItemSeqId to
-                quantity), receipts (returnItemSeqId to assetReceiptId), originals (returnItemSeqId to a map of invoiceId and
-                invoiceItemSeqId), unitAmounts (returnItemSeqId to the unit amount credited), refundSources (maps of paymentId
-                and amount), and billingFields for each ReturnItemBilling.</description></parameter>
+                quantity), receipts (returnItemSeqId to assetReceiptId), billings (returnItemSeqId to the parts of its credit,
+                one for each invoice line that billed it: what ReturnSettlement.js creditFor answers with the price,
+                originalInvoiceId and originalInvoiceItemSeqId), refundSources (maps of paymentId and amount), and
+                billingFields for each ReturnItemBilling. The quantities are in stock units.</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="returnInvoiceId"/>
@@ -885,14 +947,15 @@ along with this software (see the LICENSE.md file). If not, see
                     <!-- Groovy || treated a zero as false, so each of these takes the first non-null non-zero value -->
                     <set field="itemQuantity" from="toDecimal([returnItem.receivedQuantity, returnItem.returnQuantity].find((qty) =&gt; qty != null &amp;&amp; !toDecimal(qty).isZero()) ?? 0)"/>
                     <set field="itemAmount" from="toDecimal([returnItem.returnPrice, orderItem?.unitAmount].find((amt) =&gt; amt != null &amp;&amp; !toDecimal(amt).isZero()) ?? 0)"/>
-                    <set field="amountRemaining" from="ec.l10n.roundCurrency((returnItem.responseAmount != null &amp;&amp; !toDecimal(returnItem.responseAmount).isZero() ? toDecimal(returnItem.responseAmount) : itemQuantity.multiply(itemAmount)), returnHeader?.currencyUomId || null)"/>
-                    <if condition="settlement">
-                        <set field="itemQuantity" from="toDecimal(settlement.quantities[returnItem.returnItemSeqId])"/>
-                        <if condition="settlement.unitAmounts?.[returnItem.returnItemSeqId] != null">
-                            <set field="itemAmount" from="toDecimal(settlement.unitAmounts[returnItem.returnItemSeqId])"/></if>
-                        <set field="amountRemaining" from="ec.l10n.roundCurrency(itemQuantity.multiply(itemAmount),
-                                returnHeader.currencyUomId)"/>
-                    </if>
+                    <!-- what came back is in stock units; its credit is in the order line's unit, at its price (LineUnits.js) -->
+                    <set field="itemBills" from="settlement ? Array.from(settlement.billings[returnItem.returnItemSeqId])
+                            : [ec.resource.script('component://mr-mantle/service/mantle/order/ReturnSettlement.js')
+                                .creditFor(returnHeader, returnItem, orderItem, itemQuantity, itemAmount)]"/>
+                    <set field="amountRemaining" from="!settlement &amp;&amp; returnItem.responseAmount != null
+                            &amp;&amp; !toDecimal(returnItem.responseAmount).isZero()
+                                ? ec.l10n.roundCurrency(toDecimal(returnItem.responseAmount), returnHeader?.currencyUomId || null)
+                                : itemBills.reduce((total, bill) =&gt; total.add(ec.l10n.roundCurrency(
+                                    toDecimal(bill.quantity).multiply(bill.amount), returnHeader?.currencyUomId || null)), toDecimal(0))"/>
                     <if condition="amountRemaining.isZero()">
                         <message>Return Item ${returnId}:${returnItem.returnItemSeqId} has no amount, not processing credit response</message>
                         <script>remainingAmountBySeqId[returnItem.returnItemSeqId] = toDecimal(0)</script>
@@ -920,19 +983,22 @@ along with this software (see the LICENSE.md file). If not, see
                                         description:'Return ' + returnId}"/>
                         </if>
                     </if>
+                    <iterate list="itemBills" entry="itemBill">
                     <!-- create return credit memo InvoiceItem -->
                     <service-call name="mantle.account.InvoiceServices.create#InvoiceItem" out-map="retInvItemOut" out-map-add-to-existing="false"
                             in-map="{invoiceId:returnInvoiceId, itemTypeEnumId:returnItem.itemTypeEnumId, description:returnItem.description,
-                                quantity:itemQuantity, amount:itemAmount, productId:returnItem.productId}"/>
+                                quantity:itemBill.quantity, quantityUomId:itemBill.quantityUomId, amount:itemBill.amount,
+                                productId:returnItem.productId}"/>
                     <!-- create ReturnItemBilling -->
                     <!-- a settlement links the receipt and the original invoice line; Mantle's own responses leave them -->
                     <service-call name="create#mantle.order.return.ReturnItemBilling" in-map="Object.assign({returnId:returnId,
                             returnItemSeqId:returnItem.returnItemSeqId, invoiceId:returnInvoiceId,
-                            invoiceItemSeqId:retInvItemOut.invoiceItemSeqId, quantity:itemQuantity, amount:itemAmount},
+                            invoiceItemSeqId:retInvItemOut.invoiceItemSeqId, quantity:itemBill.share, partAmount:itemBill.partAmount,
+                            amount:settlement ? itemBill.price : itemAmount},
                             settlement ? Object.assign({assetReceiptId:settlement.receipts?.[returnItem.returnItemSeqId],
-                                originalInvoiceId:settlement.originals?.[returnItem.returnItemSeqId]?.invoiceId,
-                                originalInvoiceItemSeqId:settlement.originals?.[returnItem.returnItemSeqId]?.invoiceItemSeqId},
-                                settlement.billingFields) : {})"/>
+                                originalInvoiceId:itemBill.originalInvoiceId,
+                                originalInvoiceItemSeqId:itemBill.originalInvoiceItemSeqId}, settlement.billingFields) : {})"/>
+                    </iterate>
 
                     <!-- old approach: adjust original invoice
                     <entity-find entity-name="mantle.order.OrderItemBilling" list="oibList">
@@ -1304,10 +1370,10 @@ along with this software (see the LICENSE.md file). If not, see
                 <entity-find-one entity-name="mantle.shipment.Shipment" value-field="returnShipment">
                     <field-map field-name="shipmentId" from="returnShipmentId"/></entity-find-one>
                 <if condition="returnShipment == null || !['ShipInput', 'ShipScheduled'].includes(returnShipment.statusId)"><continue/></if>
-                <entity-find entity-name="mantle.shipment.ShipmentItemSource" list="shipmentSourceList">
+                <entity-find entity-name="mantle.shipment.ShipmentItemSource" list="shipmentSourceList" disable-authz="true">
                     <econdition field-name="shipmentId" from="returnShipmentId"/></entity-find>
                 <if condition="Array.from(shipmentSourceList).some((sis) =&gt; sis.returnId != returnId)"><continue/></if>
-                <entity-find-count entity-name="mantle.product.receipt.AssetReceipt" count-field="returnReceiptCount">
+                <entity-find-count entity-name="mantle.product.receipt.AssetReceipt" count-field="returnReceiptCount" disable-authz="true">
                     <econdition field-name="shipmentId" from="returnShipmentId"/></entity-find-count>
                 <if condition="returnReceiptCount &gt; 0"><continue/></if>
                 <service-call name="mantle.shipment.ShipmentServices.cancel#Shipment"
@@ -1345,6 +1411,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- cancel this item -->
             <service-call name="update#mantle.order.return.ReturnItem" out-map="context"
                     in-map="{returnId:returnId, returnItemSeqId:returnItemSeqId, statusId:statusId}"/>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js').noteLineAuthor(returnId)</script>
         </actions>
     </service>
 
@@ -1353,8 +1420,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="returnId" required="true"/>
             <parameter name="returnItemSeqId" required="true"/>
             <auto-parameters entity-name="mantle.order.return.ReturnItem" include="nonpk">
-                <!-- exclude automatically maintained fields -->
-                <exclude field-name="statusId"/>
+                <!-- exclude automatically maintained fields (what was received is the receipt's: receive#ReturnItem) -->
+                <exclude field-name="statusId"/><exclude field-name="receivedQuantity"/>
                 <exclude field-name="responseDate"/><exclude field-name="responseAmount"/>
                 <exclude field-name="replacementOrderId"/><exclude field-name="finAccountTransId"/>
                 <exclude field-name="refundPaymentId"/><exclude field-name="invoiceId"/>
@@ -1367,10 +1434,18 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <!-- a person's call: the return's side, its customer's own while open, or a receiver (ReturnHeaders.js requirePersonWrite) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js').requirePersonWriteOf(returnId, {customerOwn: true})</script>
-            <entity-find-one entity-name="mantle.order.return.ReturnItem" value-field="returnItem"/>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js').requirePersonQuantity(returnQuantity)</script>
+            <entity-find-one entity-name="mantle.order.return.ReturnItem" value-field="returnItem" for-update="true"/>
             <if condition="returnItem == null"><return error="true" message="Return item ${returnId}:${returnItemSeqId} not found"/></if>
             <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').asRead('mantle.order.return.ReturnItem',
                     {returnId:returnId, returnItemSeqId:returnItemSeqId}, lastUpdatedStamp, 'Return item ' + returnId + ':' + returnItemSeqId)</script>
+            <!-- zero would leave nothing to work an adjustment's share out from again -->
+            <if condition="returnQuantity != null &amp;&amp; toDecimal(returnQuantity).compare(0) &lt;= 0">
+                <return error="true" message="QUANTITY_INVALID: Give a quantity above zero, or remove the item"/></if>
+            <if condition="returnQuantity != null &amp;&amp; toDecimal(returnQuantity).compare(toDecimal(returnItem.receivedQuantity ?? 0)) &lt; 0">
+                <return error="true" message="QUANTITY_BELOW_RECEIVED: ${returnItem.receivedQuantity} of item ${returnItemSeqId} came back already; its quantity cannot be ${returnQuantity}"/></if>
+            <!-- a person's changed price, or a charge line's raised quantity: at most what was billed; a price while the item is not authorized or by a return authorizer -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js').requirePersonPrice(returnItem, returnPrice, returnQuantity)</script>
             <!-- a raised quantity of an order line's item meets add#OrderItemToReturn's checks again (SEC-BAP-93): the return still
                 open, or a return authorizer's, and what was billed and, for a sale's shipped product, shipped -->
             <if condition="returnQuantity != null &amp;&amp; returnItem.orderId &amp;&amp;
@@ -1392,7 +1467,7 @@ along with this software (see the LICENSE.md file). If not, see
                         shippedCeiling = toDecimal(0)
                         for (const issuance of ec.entity.find('mantle.product.issuance.AssetIssuance').condition({orderId: returnItem.orderId,
                                 orderItemSeqId: returnItem.orderItemSeqId}).disableAuthz().list())
-                            shippedCeiling = shippedCeiling.add(toDecimal(issuance.quantity ?? 0)).subtract(toDecimal(issuance.quantityCancelled ?? 0))
+                            shippedCeiling = shippedCeiling.add(toDecimal(issuance.quantity ?? 0))
                     }
                 ]]></script>
                 <if condition="shippedCeiling != null &amp;&amp; otherReturned.add(toDecimal(returnQuantity)).compare(shippedCeiling) &gt; 0">
@@ -1401,6 +1476,21 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- TODO further restrict fields updatable based on statusId (itemChangeable), responseAmount, etc; like restrictions on EditReturnItems screen
             <set field="itemChangeable" from="['ReturnCreated', 'ReturnRequested', 'ReturnApproved'].includes(returnItem.statusId)"/>
             -->
+
+            <!-- an item's adjustments (discount, tax) are for its quantity: a new one takes its share of them, in their quantity as
+                receive#ReturnItem does -->
+            <if condition="returnQuantity != null &amp;&amp; !toDecimal(returnItem.returnQuantity ?? 0).isZero()
+                    &amp;&amp; toDecimal(returnQuantity).compare(toDecimal(returnItem.returnQuantity)) != 0">
+                <entity-find entity-name="mantle.order.return.ReturnItem" list="adjustmentItemList">
+                    <econdition field-name="returnId"/>
+                    <econdition field-name="parentItemSeqId" from="returnItemSeqId"/>
+                </entity-find>
+                <iterate list="adjustmentItemList" entry="adjustmentItem">
+                    <service-call name="update#mantle.order.return.ReturnItem" in-map="{returnId:returnId,
+                            returnItemSeqId:adjustmentItem.returnItemSeqId, returnQuantity:toDecimal(adjustmentItem.returnQuantity ?? 1)
+                                .multiply(returnQuantity).divide(toDecimal(returnItem.returnQuantity), 6, 'HALF_UP')}"/>
+                </iterate>
+            </if>
 
             <!-- if responseImmediate set also set on child items -->
             <if condition="responseImmediate &amp;&amp; responseImmediate != returnItem.responseImmediate">
@@ -1415,6 +1505,7 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
 
             <service-call name="update#mantle.order.return.ReturnItem" in-map="context"/>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js').noteLineAuthor(returnId)</script>
         </actions>
     </service>
     <service verb="delete" noun="ReturnItem">
@@ -1446,6 +1537,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- delete the item -->
             <service-call name="delete#mantle.order.return.ReturnItem" in-map="{returnId:returnId, returnItemSeqId:returnItemSeqId}"/>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js').noteLineAuthor(returnId)</script>
         </actions>
     </service>
 
@@ -1497,7 +1589,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <service-call name="create#mantle.shipment.ShipmentPackage" in-map="context" out-map="context"/>
             </if>
             <if condition="context.shipmentPackageSeqId &amp;&amp; context.shipmentRouteSegmentSeqId">
-                <service-call name="create#mantle.shipment.ShipmentPackageRouteSeg"
+                <service-call name="create#mantle.shipment.ShipmentPackageRouteSeg" disable-authz="true"
                         in-map="{shipmentId:shipmentId, shipmentPackageSeqId:shipmentPackageSeqId,
                                 shipmentRouteSegmentSeqId:shipmentRouteSegmentSeqId}"/>
             </if>
@@ -1512,6 +1604,10 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="shipmentId" required="true"/>
         </in-parameters>
         <actions>
+            <!-- a person's call: the return's side or a receiver (ReturnHeaders.js requirePersonWrite), and a warehouse permission
+                and a shipment of the user's organizations not yet shipped (ShipmentRecords.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js').requirePersonWriteOf(returnId)
+                ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').requirePersonItems(shipmentId)</script>
             <entity-find entity-name="mantle.order.return.ReturnItem" list="returnItemList">
                 <econdition field-name="returnId"/></entity-find>
             <entity-find entity-name="mantle.shipment.ShipmentItemSource" list="allItemSisList">

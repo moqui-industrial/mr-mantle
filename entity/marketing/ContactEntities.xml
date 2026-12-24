@@ -43,7 +43,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="wikiPageCategoryId" type="id"/>
         <field name="changeReason" type="text-long" enable-audit-log="true"/>
         <field name="createdByUserId" type="id" create-only="true"/>
-        <relationship type="one" related="mantle.marketing.contact.ContactList"/>
+        <relationship type="one" related="mantle.marketing.contact.ContactList" filter-through="all"/>
         <relationship type="one" title="PartyConsentPurpose" related="moqui.basic.Enumeration" short-alias="purpose">
             <key-map field-name="purposeEnumId"/></relationship>
         <relationship type="one" title="Confirm" related="moqui.basic.email.EmailTemplate">
@@ -232,7 +232,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="subscriptionRequestId" type="id"/>
         <field name="attemptCount" type="number-integer"/>
         <field name="appliedDate" type="date-time"/>
-        <relationship type="one" related="mantle.marketing.contact.AudienceImport"/>
+        <relationship type="one" related="mantle.marketing.contact.AudienceImport" filter-through="all"/>
         <relationship type="one" related="mantle.party.Party"/>
         <relationship type="one" title="Matched" related="mantle.party.Party">
             <key-map field-name="matchedPartyId" related="partyId"/></relationship>
@@ -241,13 +241,13 @@ along with this software (see the LICENSE.md file). If not, see
 
     <!-- One confirmation link of a public request (P7): made by each attempt of its verification message, its token in that
         message only and its digest here; any of a request's links confirms it until the request expires. -->
-    <entity entity-name="SubscriptionRequestToken" package="mantle.marketing.contact" cache="never">
+    <entity entity-name="SubscriptionRequestToken" package="mantle.marketing.contact" cache="never" generic-access="read">
         <field name="subscriptionRequestTokenId" type="id" is-pk="true"/>
         <field name="tokenHash" type="text-medium"/>
         <field name="requestGroupId" type="id"/>
         <field name="createdDate" type="date-time"/>
         <field name="thruDate" type="date-time"/>
-        <relationship type="one" title="RequestGroup" related="mantle.marketing.contact.SubscriptionRequest">
+        <relationship type="one" title="RequestGroup" related="mantle.marketing.contact.SubscriptionRequest" filter-through="all">
             <key-map field-name="requestGroupId" related="subscriptionRequestId"/></relationship>
         <index name="SUBSCR_TOKEN_DIGEST" unique="true"><index-field name="tokenHash"/></index>
         <index name="SUBSCR_TOKEN_GROUP"><index-field name="requestGroupId"/></index>
@@ -342,7 +342,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="partyId" type="id"/>
         <field name="messageId" type="text-medium"/>
         <field name="statusId" type="id"/>
-        <relationship type="one" related="mantle.marketing.contact.ContactList"/>
+        <relationship type="one" related="mantle.marketing.contact.ContactList" filter-through="all"/>
         <relationship type="one" related="mantle.party.communication.CommunicationEvent"/>
         <relationship type="one" related="mantle.party.contact.ContactMech"/>
         <relationship type="one" related="mantle.party.Party"/>
@@ -364,7 +364,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="roleTypeId" type="id"><description>ListOwner or ListModerator; empty is a member</description></field>
         <field name="deliveryEnumId" type="id"><description>How a mailbox's posts reach the member (ContactListDelivery);
             empty is the list's default delivery</description></field>
-        <relationship type="one" related="mantle.marketing.contact.ContactList"/>
+        <relationship type="one" related="mantle.marketing.contact.ContactList" filter-through="all"/>
         <relationship type="one" related="mantle.party.Party"/>
         <relationship type="one" title="ContactListParty" related="moqui.basic.StatusItem"/>
         <relationship type="one" title="Preferred" related="mantle.party.contact.ContactMech">
@@ -411,7 +411,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
-    <entity entity-name="ContactListToken" package="mantle.marketing.contact" cache="never">
+    <entity entity-name="ContactListToken" package="mantle.marketing.contact" cache="never" generic-access="read">
         <description>The token of an unsubscribe link for a party on a contact list: the /u/&lt;token&gt; of the public
             Unsubscribe page and of the List-Unsubscribe header's one-click POST (RFC 8058), usually one per message sent
             (communicationEventId, messageId). The token is random (32 URL-safe characters, 192 bits) and is given only
@@ -436,7 +436,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="unsubscribedListIds" type="text-long"><description>The lists this link unsubscribed the party from, which
             it may subscribe again within a day of unsubscribedDate (comma separated)</description></field>
         <field name="unsubscribedDate" type="date-time"><description>When this link last unsubscribed the party from a list</description></field>
-        <relationship type="one" related="mantle.marketing.contact.ContactList" short-alias="contactList"/>
+        <relationship type="one" related="mantle.marketing.contact.ContactList" filter-through="all" short-alias="contactList"/>
         <relationship type="one" related="mantle.party.Party" short-alias="party"/>
         <relationship type="one" related="mantle.party.contact.ContactMech" short-alias="contactMech"/>
         <relationship type="one" related="mantle.party.communication.CommunicationEvent" short-alias="communicationEvent"/>

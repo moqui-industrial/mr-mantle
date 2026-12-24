@@ -64,6 +64,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <!-- if adding offset record check bankAccount's routingNumber and accountNumber -->
                 <if condition="!bankAccount.accountNumber">
                     <return error="true" message="Account Number is missing on internal Bank Account (ID ${paymentMethodId})"/></if>
+                <if condition="bankAccount.isUnreadable('accountNumber')">
+                    <return error="true" message="The Account Number of internal Bank Account (ID ${paymentMethodId}) could not be decrypted, no file is made"/></if>
                 <if condition="!bankAccount.routingNumber || bankAccount.routingNumber.length != 9">
                     <return error="true" message="Routing Number is not 9 characters on internal Bank Account (ID ${paymentMethodId})"/></if>
             </if>
@@ -98,6 +100,13 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="!ec.artifactExecution.authzDisabled()">
                 <set field="originalPaymentList" from="ec.resource.script('component://mr-mantle/service/mantle/account/PayrollOrigin.js')
                         .visibleRows(originalPaymentList, {payment:['paymentId']})"/>
+            </if>
+            <!-- a payment that waits for a second person's approval goes in no file until it has it -->
+            <set field="waitingPaymentIds" from="ec.resource.script('component://mr-mantle/service/mantle/account/PaymentApprovals.js')
+                .waitingIds(originalPaymentList)"/>
+            <if condition="waitingPaymentIds.length">
+                <set field="originalPaymentList" from="Array.from(originalPaymentList).filter(row =&gt; !waitingPaymentIds.includes(row.paymentId))"/>
+                <message type="warning">Left out of the file until another person approves them: payments ${waitingPaymentIds.join(', ')}</message>
             </if>
 
             <!-- no payments? return now with a message -->
@@ -249,10 +258,11 @@ along with this software (see the LICENSE.md file). If not, see
                     // Get PaymentMethod and BankAccount; use toPaymentMethodId if outgoing
                     const outgoing = payment.fromPartyId === paymentMethod.ownerPartyId
                     const pmtPaymentMethodId = outgoing ? payment.toPaymentMethodId : payment.paymentMethodId
+                    // the other party's account, which may be another company's of ours
                     const pmtPaymentMethod = ec.entity.find("mantle.account.method.PaymentMethod")
-                            .condition("paymentMethodId", pmtPaymentMethodId).one()
+                            .condition("paymentMethodId", pmtPaymentMethodId).disableAuthz().one()
                     const pmtBankAccount = ec.entity.find("mantle.account.method.BankAccount")
-                            .condition("paymentMethodId", pmtPaymentMethodId).one()
+                            .condition("paymentMethodId", pmtPaymentMethodId).disableAuthz().one()
                     if (pmtBankAccount == null) {
                         ec.message.addMessage(`No Bank Account for payment method ${pmtPaymentMethodId} on payment ${payment.paymentId}`, "danger")
                         continue
@@ -272,6 +282,11 @@ along with this software (see the LICENSE.md file). If not, see
                     let accountNumber = pmtBankAccount.accountNumber
                     if (!accountNumber) {
                         ec.message.addMessage(`Account Number is missing on Bank Account for payment method ${pmtPaymentMethodId} on payment ${payment.paymentId}`, "danger")
+                        continue
+                    }
+                    // an account number that did not open says nothing of this payee alone: no file is made (check-errors below)
+                    if (pmtBankAccount.isUnreadable("accountNumber")) {
+                        ec.message.addError(`The Account Number of the Bank Account for payment method ${pmtPaymentMethodId} on payment ${payment.paymentId} could not be decrypted, no file is made`)
                         continue
                     }
                     if (accountNumber.length > 17) accountNumber = accountNumber.substring(0, 17)

@@ -84,6 +84,8 @@ spec({
                 [orgB],
                 ["MARKETING_VIEW", "MARKETING_CONTENT_EDIT", "MARKETING_CAMPAIGN_EDIT"]
             )
+            users.audience = user(prefix, "audience", [orgA], ["MARKETING_AUDIENCE_VIEW"])
+            users.analyst = user(prefix, "analyst", [orgA], ["MARKETING_REPORT_VIEW"])
             users.rep = user(prefix, "rep", [orgA], ["SALES_VIEW", "SALES_OPPORTUNITY_EDIT", "SALES_TEAM_VIEW"])
             // a sales manager who authors Marketing content: the one who chooses a lead rule's team (the user's call of Nov 14, 2026)
             users.manager = user(
@@ -104,6 +106,7 @@ spec({
             })
             make("mantle.public.PublicSite", {
                 siteId: site,
+                ownerPartyId: orgA,
                 name: "Leads site",
                 statusId: "PsiPublished",
                 registrationModeEnumId: "PrmClosed",
@@ -373,6 +376,27 @@ feature(
         }
     }
 )
+
+feature("an audience reader reads a lead's answers whole; a report reader reads its choices, and that the typed questions were answered", {
+    when() {
+        const operationId = key()
+        answer({fullName: "Lee Reader", email: leadEmail("Lee"), interest: "demo"}, operationId)
+        settle()
+        const {formResponseId} = submissionOf(operationId)[0]
+        const read = user => {
+            const {response} = as(user, M + "get#Response", {formResponseId})
+            return Object.fromEntries(response.answers.map(row => [row.title, row.valueText]))
+        }
+        return {audience: read(users.audience), analyst: read(users.analyst)}
+    },
+    then({audience, analyst}) {
+        audience["Your name"] === "Lee Reader" && audience["Email"] === leadEmail("Lee")
+        audience["Interested in"] === "A demo"
+        analyst["Interested in"] === "A demo"
+        Object.keys(analyst).sort().join() === Object.keys(audience).sort().join()
+        analyst["Your name"].startsWith("Answered") && analyst["Email"] === analyst["Your name"]
+    }
+})
 
 feature(
     "a failed handoff keeps the answer and the job's retry makes the one lead; a reprocess needs the permission and a reason",

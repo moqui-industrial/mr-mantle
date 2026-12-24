@@ -18,7 +18,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- mantle.facility -->
     <!-- ========================================================= -->
     <!-- hemp: mr-mantle:data-statement/Facility#dvq28 -->
-    <entity entity-name="Facility" package="mantle.facility" short-alias="facilities">
+    <entity entity-name="Facility" package="mantle.facility" short-alias="facilities" custom-fields="true">
         <field name="facilityId" type="id" is-pk="true"/>
         <field name="pseudoId" type="text-short" default="facilityId"/>
         <field name="facilityTypeEnumId" type="id"/>
@@ -143,7 +143,7 @@ along with this software (see the LICENSE.md file). If not, see
     <entity entity-name="FacilityBoxType" package="mantle.facility" cache="true">
         <field name="facilityId" type="id" is-pk="true"/>
         <field name="shipmentBoxTypeId" type="id" is-pk="true"/>
-        <relationship type="one" related="mantle.facility.Facility" short-alias="facility"/>
+        <relationship type="one" related="mantle.facility.Facility" short-alias="facility" filter-through="all"/>
         <relationship type="one" related="mantle.shipment.ShipmentBoxType" short-alias="boxType"/>
     </entity>
 
@@ -159,7 +159,7 @@ along with this software (see the LICENSE.md file). If not, see
                 enable-audit-log="true" audit-identity="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="comments" type="text-medium"/>
-        <relationship type="one" related="mantle.facility.Facility"/>
+        <relationship type="one" related="mantle.facility.Facility" filter-through="all"/>
         <relationship type="one" title="Feature" related="moqui.basic.Enumeration">
             <key-map field-name="featureEnumId"/></relationship>
         <index name="FACILITY_FEATURE_PERIOD">
@@ -192,7 +192,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="otherCertId" type="text-short"/>
         <field name="documentLocation" type="text-medium"/>
 
-        <relationship type="one" related="mantle.facility.Facility" short-alias="facility"/>
+        <relationship type="one" related="mantle.facility.Facility" short-alias="facility" filter-through="all"/>
         <relationship type="one" title="FacilityCertificationType" related="moqui.basic.Enumeration">
             <key-map field-name="certificationTypeEnumId"/></relationship>
         <relationship type="one" title="Contact" related="mantle.party.Party">
@@ -218,7 +218,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="extension" type="text-short"/>
         <field name="comments" type="text-medium"/>
-        <relationship type="one" related="mantle.facility.Facility" short-alias="facility"/>
+        <relationship type="one" related="mantle.facility.Facility" short-alias="facility" filter-through="all"/>
         <relationship type="one" related="mantle.party.contact.ContactMech" short-alias="contactMech"/>
         <relationship type="one" related="mantle.party.contact.ContactMechPurpose" short-alias="purpose"/>
         <relationship type="one-nofk" related="mantle.party.contact.PostalAddress" short-alias="postalAddress"/>
@@ -249,7 +249,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>Used to specify relevant GL Accounts for a Facility (expense, revenue, etc); not related to posting conf</description>
         <field name="facilityId" type="id" is-pk="true"/>
         <field name="glAccountId" type="id" is-pk="true"/>
-        <relationship type="one" related="mantle.facility.Facility" short-alias="facility"/>
+        <relationship type="one" related="mantle.facility.Facility" short-alias="facility" filter-through="all"/>
         <relationship type="one" related="mantle.ledger.account.GlAccount" short-alias="glAccount"/>
     </entity>
 
@@ -281,7 +281,7 @@ along with this software (see the LICENSE.md file). If not, see
                 audit-identity="true" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="sequenceNum" type="number-integer"/>
-        <relationship type="one" related="mantle.facility.Facility" short-alias="facility"/>
+        <relationship type="one" related="mantle.facility.Facility" short-alias="facility" filter-through="all"/>
         <relationship type="one" related="mantle.facility.FacilityGroup" short-alias="group"/>
         <index name="FAC_GROUP_MEMBER_PERIOD">
             <index-field name="facilityId"/><index-field name="facilityGroupId"/><index-field name="fromDate"/>
@@ -296,7 +296,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="partyId" type="id" is-pk="true"/>
         <field name="roleTypeId" type="id" is-pk="true"/>
         <relationship type="one" related="mantle.facility.FacilityGroup" short-alias="group"/>
-        <relationship type="one" related="mantle.party.Party" short-alias="party"/>
+        <relationship type="one" related="mantle.party.Party" short-alias="party" filter-through="all"/>
         <relationship type="one" related="mantle.party.RoleType" short-alias="role"/>
     </entity>
 
@@ -324,7 +324,7 @@ along with this software (see the LICENSE.md file). If not, see
                 is stored or open there, reopen#FacilityLocation clears it. A closed location is left out of location choices
                 and refused as a destination (check#FacilityLocationOpen); receive#Asset and move#Asset do not read it.
             </description></field>
-        <relationship type="one" related="mantle.facility.Facility"/>
+        <relationship type="one" related="mantle.facility.Facility" filter-through="all"/>
         <relationship type="one" title="FacilityLocationType" related="moqui.basic.Enumeration" short-alias="type">
             <key-map field-name="locationTypeEnumId"/></relationship>
         <relationship type="one" related="moqui.basic.GeoPoint" short-alias="geoPoint"/>
@@ -347,7 +347,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="facilityId" type="id" is-pk="true"/>
         <field name="locationTypeEnumId" type="id" is-pk="true"/>
         <field name="autoStatusId" type="id" enable-audit-log="true"/>
-        <relationship type="one" related="mantle.facility.Facility"/>
+        <relationship type="one" related="mantle.facility.Facility" filter-through="all"/>
         <relationship type="one" title="FacilityLocationType" related="moqui.basic.Enumeration" short-alias="locationTypeEnum">
             <key-map field-name="locationTypeEnumId"/></relationship>
         <relationship type="one" title="Asset" related="moqui.basic.StatusItem" short-alias="autoStatusItem">
@@ -365,7 +365,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="fromDate" type="date-time" not-null="true" default="ec.user.nowTimestamp"
                 audit-identity="true" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
-        <relationship type="one" related="mantle.facility.Facility" short-alias="facility"/>
+        <relationship type="one" related="mantle.facility.Facility" short-alias="facility" filter-through="all"/>
         <relationship type="one" related="mantle.party.Party" short-alias="party"/>
         <relationship type="one" related="mantle.party.RoleType" short-alias="role"/>
         <index name="FAC_PARTY_ROLE_PERIOD">
@@ -380,7 +380,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="facilityId" type="id" is-pk="true"/>
         <field name="printerPurposeEnumId" type="id" is-pk="true"/>
         <field name="networkPrinterId" type="id"/>
-        <relationship type="one" related="mantle.facility.Facility"/>
+        <relationship type="one" related="mantle.facility.Facility" filter-through="all"/>
         <relationship type="one" title="PrinterPurpose" related="moqui.basic.Enumeration" short-alias="purpose">
             <key-map field-name="printerPurposeEnumId"/></relationship>
         <relationship type="one" related="moqui.basic.print.NetworkPrinter" short-alias="printer"/>
@@ -428,7 +428,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="abcClassEnumId" type="id" enable-audit-log="true"/>
         <field name="changeReason" type="text-long" enable-audit-log="true"/>
         <relationship type="one" related="mantle.product.Product" short-alias="product"/>
-        <relationship type="one" related="mantle.facility.Facility" short-alias="facility"/>
+        <relationship type="one" related="mantle.facility.Facility" short-alias="facility" filter-through="all"/>
         <relationship type="one" title="ReorderMethod" related="moqui.basic.Enumeration">
             <key-map field-name="reorderMethodEnumId" related="enumId"/></relationship>
         <relationship type="one" title="AbcClass" related="moqui.basic.Enumeration">
@@ -444,6 +444,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="moveQuantity" enable-audit-log="true" type="number-decimal"/>
         <field name="changeReason" type="text-long" enable-audit-log="true"/>
         <relationship type="one" related="mantle.product.Product" short-alias="product"/>
+        <relationship type="one-nofk" related="mantle.facility.Facility" filter-through="all"/>
         <relationship type="one" related="mantle.facility.FacilityLocation" short-alias="location">
             <key-map field-name="facilityId"/><key-map field-name="locationSeqId"/></relationship>
     </entity>
@@ -534,7 +535,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="createdByUserId" type="id" create-only="true"/>
         <relationship type="one" title="Organization" related="mantle.party.Party">
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
-        <relationship type="one" related="mantle.facility.Facility"/>
+        <relationship type="one" related="mantle.facility.Facility" filter-through="all"/>
         <relationship type="one" title="FromLocationType" related="moqui.basic.Enumeration" short-alias="fromLocationType">
             <key-map field-name="fromLocationTypeEnumId"/></relationship>
         <relationship type="one-nofk" related="mantle.product.Product"/>

@@ -60,14 +60,37 @@ function sales(kind) {
     if (rules.recurrenceReader(user))
         for (const row of scope("mantle.order.OrderHeaderAndRecurrence", user.organizationPartyIds).selectField("orderId").list())
             if (rules.recurrenceOf(user, row.orderId)) allowed.push(row.orderId)
-    // While a keeper copies a checked source, line totals are calculated before the new base has
-    // its recurrence row. Admit just this base inside the clone, never the keeper's other orders.
+    // While a keeper copies a checked source, line totals are calculated and the recurrence row is written before
+    // the new base has that row. Admit just this base while it is made, never the keeper's other orders.
     const {salesRecurringSourceId, salesRecurringBaseId} = ec.context.sharedMap
     if (caps.recurrenceManage && salesRecurringSourceId && salesRecurringBaseId &&
             orders().condition({orderId: salesRecurringBaseId, parentOrderId: salesRecurringSourceId,
                 orderPurposeEnumId: rules.recurringPurpose}).count()) allowed.push(salesRecurringBaseId)
     // An absent optional order has no id. It must not remove its parent from a summary.
     return any({orderId: null}, {orderId: Array.from(new Set(allowed))})
+}
+
+// What a seller may create, for the write maps of the filters above: a new row is in no list of assigned ids until the
+// service that makes it has assigned it. An order is one the seller enters for an organization of theirs; its parts, items
+// and parties are those of such an order while it is open and nobody is assigned to it, so the seller joins no order of
+// a colleague by them. An opportunity is one for an organization of theirs.
+function salesNew(kind) {
+    const rules = ec.resource.script(base + "sales/SalesAccess.js")
+    const user = rules.scope()
+    const caps = user.capabilities
+    const id = kind === "opportunity" ? "salesOpportunityId" : "orderId"
+    const may = kind === "opportunity" ? caps.opportunityEdit : caps.quoteEdit || caps.orderEdit
+    if (!caps.anyRead || !may || !user.partyId) return {[id]: []}
+    const organization = user.organizationPartyIds == null ? {_comp: "is-not-null", organizationPartyId: null}
+        : {organizationPartyId: user.organizationPartyIds}
+    if (kind === "opportunity") return organization
+    if (kind === "order") return all(organization, {enteredByPartyId: user.partyId})
+    const entered = ids(scope("mantle.order.OrderHeader", user.organizationPartyIds)
+        .condition({enteredByPartyId: user.partyId, statusId: "OrderOpen"}), "orderId")
+    if (!entered.length) return {orderId: []}
+    const assigned = new Set(ids(find("mantle.order.OrderPartParty").condition("orderId", "in", entered)
+        .condition("roleTypeId", "in", [rules.quoteRoles.owner, rules.quoteRoles.team]), "orderId"))
+    return all(organization, {orderId: entered.filter(orderId => !assigned.has(orderId))})
 }
 
 const maintenance = () => ec.resource.script(base + "work/MaintenanceAccess.js").scope()
@@ -85,6 +108,15 @@ function maintenanceWork() {
         tests.push(any({workEffortId: assigned}, {rootWorkEffortId: assigned}))
     }
     return tests.length ? any({workEffortId: null}, all(...tests)) : {}
+}
+
+// A maintenance procedure is a template of an organization, not work of the list above: its author creates one, and the
+// steps of one, for an organization of theirs.
+function procedureNew() {
+    const user = maintenance()
+    if (!user.capabilities.processEdit) return {workEffortId: []}
+    return all({isTemplate: "Y", purposeEnumId: "WepMaintenance"}, user.organizationPartyIds == null
+        ? {_comp: "is-not-null", ownerPartyId: null} : {ownerPartyId: user.organizationPartyIds})
 }
 
 function reports() {
@@ -140,8 +172,7 @@ function projects() {
         cf.makeCondition("organizationPartyId", "in", organizations)) : involved)
     const rows = [
         {workEffortId: visible},
-        all({rootWorkEffortId: visible}, any(except("visibilityEnumId", ["WevRestricted", "WevConfidential"]),
-            {rootWorkEffortId: Array.from(info.managedProjectIds || [])}, {workEffortId: Array.from(info.restrictedItemIds || [])})),
+        all({rootWorkEffortId: visible}, ec.resource.script(base + "work/WorkScope.js").itemsMap(info)),
         {workEffortId: ids(standalone, "workEffortId")}
     ]
     if (ec.user.hasPermission("PROJECT_MANAGE")) {
@@ -151,6 +182,28 @@ function projects() {
     }
     const allowed = hidden.length ? all(any(...rows), except("workEffortId", hidden)) : any(...rows)
     return any({workEffortId: null}, allowed)
+}
+
+// What project staff may create, for the write map of projects(): new work is in none of its lists yet. As WorkAccess.js
+// requireCreate and requireProjectCreate say: an item of a project the user works in, whatever its visibility, and a personal
+// task; and for one who manages projects, an item of any project they see, and a project or a task of no project of an
+// organization of theirs, but no maintenance work or production run, as in projects().
+function projectsNew() {
+    const info = ec.service.sync().name("mantle.work.ProjectServices.get#VisibleProjectInfo").disableAuthz().call()
+    const me = ec.user.userAccount?.partyId
+    if (!info || !me || info.isClient) return {workEffortId: []}
+    const organizations = {organizationPartyId: Array.from(info.orgIds || [])}
+    const task = {workEffortTypeEnumId: "WetTask", rootWorkEffortId: null}
+    const rows = [
+        {rootWorkEffortId: Array.from(new Set([...(info.memberProjectIds || []), ...(info.managedProjectIds || [])]))},
+        all({...task, ownerPartyId: me}, any({organizationPartyId: null}, organizations))
+    ]
+    if (ec.user.hasPermission("PROJECT_MANAGE")) rows.push(
+        {rootWorkEffortId: Array.from(info.visibleProjectIds || [])},
+        all({workEffortTypeEnumId: "WetProject", rootWorkEffortId: null}, organizations),
+        all(task, except("purposeEnumId", ["WepMaintenance", "WepProductionRun"]), organizations)
+    )
+    return any(...rows)
 }
 
 // ProductPrice's direction is determined by the first internal party, testing the vendor first (PricePolicy).
@@ -195,4 +248,4 @@ function people(kind) {
             if (organizations.length) allowed.push({partyId, organizationPartyId: organizations})
     return allowed.length ? any(...allowed) : {partyId: []}
 }
-;({sales, maintenanceWork, reports, booking, projects, prices, people})
+;({sales, salesNew, maintenanceWork, procedureNew, reports, booking, projects, projectsNew, prices, people})

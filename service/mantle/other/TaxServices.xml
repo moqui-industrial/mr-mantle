@@ -121,8 +121,8 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- build the parameters for the calculate#SalesTax interface -->
             <set field="saveResults" from="false"/><!-- don't save result for order, only for invoice -->
             <set field="taxGatewayConfigId" from="taxGatewayConfig.taxGatewayConfigId"/>
-            <!-- get the inventory facility's PostalShippingOrigin contactMechId -->
-            <entity-find entity-name="mantle.facility.FacilityContactMech" list="fromFcmList" cache="true">
+            <!-- get the inventory facility's PostalShippingOrigin contactMechId, another company's of ours too -->
+            <entity-find entity-name="mantle.facility.FacilityContactMech" list="fromFcmList" cache="true" disable-authz="true">
                 <date-filter/>
                 <econdition field-name="facilityId" from="productStore.inventoryFacilityId"/>
                 <econdition field-name="contactMechPurposeId" value="PostalShippingOrigin"/>
@@ -496,7 +496,8 @@ along with this software (see the LICENSE.md file). If not, see
         <description>The whole number of one tax registration, which every other read answers by its last four characters: for a
             tax form or an exemption certificate. The registration is the organization's own, or a customer's or supplier's
             (side) of the organization. Needs TAX_STATEMENT_EDIT in the organization, and for its own registration
-            ACCOUNTING_ADMIN does as well. Refuses a registration of anyone else.</description>
+            ACCOUNTING_ADMIN does as well. Refuses a registration of anyone else, and a number that could not be decrypted
+            (TAX_ID_UNREADABLE).</description>
         <in-parameters>
             <parameter name="organizationPartyId"/>
             <parameter name="taxAuthorityPartyId" required="true"/>
@@ -519,6 +520,8 @@ along with this software (see the LICENSE.md file). If not, see
                         in-map="{organizationPartyId:organizationPartyId, customerPartyId:registration.partyId,
                             permission:'TAX_STATEMENT_EDIT', side:side}"/>
             </if>
+            <if condition="registration.isUnreadable('partyTaxId')">
+                <return error="true" message="TAX_ID_UNREADABLE: The number of tax registration ${taxAuthorityPartyId} could not be decrypted: enter it again"/></if>
             <set field="partyTaxId" from="registration.partyTaxId"/>
             <set field="taxAuthorityId" from="registration.taxAuthorityId"/>
             <entity-find-one entity-name="mantle.other.tax.TaxAuthority" value-field="taxAuthority" cache="true"

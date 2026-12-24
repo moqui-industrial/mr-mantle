@@ -14,7 +14,7 @@ const recordNotes = ec.resource.script("component://mr-mantle/service/mantle/rec
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
 const cases = ec.resource.script("component://mr-mantle/service/mantle/request/SupportCases.js")
-const {find, one, rows, call, denied, access, ms} = lib
+const {find, one, rows, call, uncheckedCall, denied, access, ms} = lib
 
 const SOURCE = "mantle.request.support.ServiceKnowledgeSource",
     FEEDBACK = "mantle.request.support.ArticleFeedback",
@@ -537,20 +537,24 @@ function recordFeedback(p) {
     return {articleFeedbackId: created.articleFeedbackId}
 }
 // make#ArticleTask: a task on a page for its review team (WikiPageWorkEffort; RequestWorkEffort when a case is given). The
-// callers check the permission.
+// callers check the permission. The task is of the organization of the page's source or of the case (organizationPartyId).
 function makeTask(p) {
     const page = one(PAGE, {wikiPageId: p.wikiPageId})
     if (!page) denied("ARTICLE_UNAVAILABLE", "This article is not available")
-    const out = call("mantle.work.TaskServices.create#Task", {
-        workEffortName: String(p.workEffortName || pageTitle(page)).substring(0, 255),
-        description: p.description || null,
-        purposeEnumId: "WepTask",
-        priority: 5,
-        estimatedCompletionDate: p.dueDate || null,
-        assignToPartyId: p.assigneePartyId || null,
-        requestId: p.requestId || null
-    })
-    call("create#" + PAGE_TASK, {wikiPageId: page.wikiPageId, workEffortId: out.workEffortId})
+    const {forOrganization} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkAccess.js")
+    const out = forOrganization(p.organizationPartyId, () =>
+        call("mantle.work.TaskServices.create#Task", {
+            workEffortName: String(p.workEffortName || pageTitle(page)).substring(0, 255),
+            description: p.description || null,
+            purposeEnumId: "WepTask",
+            priority: 5,
+            estimatedCompletionDate: p.dueDate || null,
+            assignToPartyId: p.assigneePartyId || null,
+            requestId: p.requestId || null
+        })
+    )
+    // past the user's filters: the page's own check has answered for it
+    uncheckedCall("create#" + PAGE_TASK, {wikiPageId: page.wikiPageId, workEffortId: out.workEffortId})
     return {workEffortId: out.workEffortId}
 }
 const outcomeOf = {
@@ -654,10 +658,11 @@ function reviewFeedbackItem(p) {
                 workEffortName: "Improve article: " + pageTitle(page),
                 description: [p.reviewNote, comments.join("\n")].filter(Boolean).join("\n\n") || null,
                 assigneePartyId: p.assigneePartyId || source?.reviewTeamPartyId || null,
-                dueDate: p.dueDate || null
+                dueDate: p.dueDate || null,
+                organizationPartyId: feedback.organizationPartyId
             }).workEffortId
         } else if (!one(PAGE_TASK, {wikiPageId: feedback.wikiPageId, workEffortId}))
-            call("create#" + PAGE_TASK, {wikiPageId: feedback.wikiPageId, workEffortId})
+            uncheckedCall("create#" + PAGE_TASK, {wikiPageId: feedback.wikiPageId, workEffortId})
     }
     call("update#" + FEEDBACK, {
         articleFeedbackId,
@@ -689,7 +694,8 @@ function suggestEdit(p) {
         workEffortName: "Suggested edit: " + pageTitle(page),
         description: note.substring(0, 4000),
         assigneePartyId: source.reviewTeamPartyId || null,
-        requestId: theCase?.requestId || null
+        requestId: theCase?.requestId || null,
+        organizationPartyId: source.organizationPartyId
     })
 }
 

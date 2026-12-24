@@ -59,11 +59,12 @@ function organization(partyId, name) {
     call("create#mantle.party.Organization", {partyId, organizationName: name})
     call("create#mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
 }
+const COLLEAGUE = "Benrecruitspec"
 // a person employed by the organization, with an account holding the permissions
-function user(kind, organizationPartyId, permissions) {
+function user(kind, organizationPartyId, permissions, lastName = kind) {
     const partyId = prefix + "_" + kind
     call("create#mantle.party.Party", {partyId, partyTypeEnumId: "PtyPerson"})
-    call("create#mantle.party.Person", {partyId, firstName: "Recruit", lastName: kind})
+    call("create#mantle.party.Person", {partyId, firstName: "Recruit", lastName})
     call("mantle.humanres.EmploymentServices.create#Employment", {
         fromPartyId: partyId,
         toPartyId: organizationPartyId,
@@ -115,7 +116,8 @@ spec({
         state.recruiterB = user("RECRUITER_B", orgB, ["PEOPLE_RECRUIT_VIEW", "PEOPLE_RECRUIT_EDIT"])
         state.config = user("CONFIG", orgA, ["PEOPLE_CONFIGURE"])
         state.ana = user("ANA", orgA, ["PEOPLE_SELF_SERVICE"])
-        state.ben = user("BEN", orgA, ["PEOPLE_SELF_SERVICE"])
+        // a last name of his own: a search gives twenty people, and other specs have a Ben too
+        state.ben = user("BEN", orgA, ["PEOPLE_SELF_SERVICE"], COLLEAGUE)
         state.owner = user("OWNER", orgA, ["PEOPLE_RECRUIT_VIEW", "PEOPLE_RECRUIT_EDIT"])
         state.active = seat("ACTIVE", orgA, "EmpsActive")
         state.active2 = seat("ACTIVE2", orgA, "EmpsActive")
@@ -311,7 +313,28 @@ feature(
                             ).some(result => result.id == first.applicantPartyId)
                         )
                     return {recruiter: search(state.recruiter), ana: search(state.ana)}
-                })()
+                })(),
+                // the party directory's find and its look-up of people: the applicant for their recruiter, a colleague for all
+                directory: Object.fromEntries(
+                    [
+                        ["recruiter", state.recruiter],
+                        ["ana", state.ana]
+                    ].map(([who, account]) => [
+                        who,
+                        as(account.userId, () => {
+                            const service = (name, parameters) =>
+                                ec.service.sync().name("mantle.party.PartyServices." + name).parameters(parameters).call()
+                            const found = lastName =>
+                                Array.from(service("find#Party", {lastName, pageNoLimit: true}).partyIdList || []).concat(
+                                    Array.from(service("search#Person", {term: lastName}).outList || []).map(row => row.value)
+                                )
+                            return {
+                                applicant: found("Candidate").filter(partyId => partyId == first.applicantPartyId).length,
+                                colleague: found(COLLEAGUE).filter(partyId => partyId == state.ben.partyId).length
+                            }
+                        })
+                    ])
+                )
             }
         },
         then(r) {
@@ -338,9 +361,49 @@ feature(
             r.hidden.recruiter.length == 0
             r.hidden.recruiterB == [r.first.applicantPartyId] && r.hidden.ana == [r.first.applicantPartyId]
             r.found.recruiter && !r.found.ana
+            r.directory.recruiter.applicant == 2 && r.directory.recruiter.colleague == 2
+            r.directory.ana.colleague == 2
         }
     }
 )
+
+// a customer who ordered by phone or as a guest: a person with the Customer role and an address, no relationship and no account
+feature("a customer who applies for a job is still found by everyone who looks up people, and their contact details changed", {
+    when() {
+        const partyId = prefix + "_CUSTOMER"
+        const emailAddress = "faye.spec@example.test"
+        call("create#mantle.party.Party", {partyId, partyTypeEnumId: "PtyPerson"})
+        call("create#mantle.party.Person", {partyId, firstName: "Faye", lastName: "Customerspec"})
+        call("create#mantle.party.PartyRole", {partyId, roleTypeId: "Customer"})
+        call("mantle.party.ContactServices.create#EmailAddress", {partyId, emailAddress, contactMechPurposeId: "EmailPrimary"})
+        const applied = run(state.recruiter.userId, R + "create#Application", {
+            jobOpeningId: state.openingId,
+            firstName: "Faye",
+            lastName: "Customerspec",
+            emailAddress
+        })
+        const script = path => ec.resource.script("component://mr-mantle/service/mantle/" + path)
+        return Object.assign(
+            {partyId, applied},
+            as(state.ana.userId, () => {
+                const service = (name, parameters) =>
+                    ec.service.sync().name("mantle.party.PartyServices." + name).parameters(parameters).call()
+                return {
+                    found: Array.from(service("find#Party", {lastName: "Customerspec", pageNoLimit: true}).partyIdList || []),
+                    looked: Array.from(service("search#Person", {term: "Customerspec"}).outList || []).map(row => row.value),
+                    directory: script("party/PartyReach.js").withoutApplicants([partyId])
+                }
+            })
+        )
+    },
+    then(r) {
+        r.applied.error == ""
+        r.applied.applicantPartyId == r.partyId
+        r.found == [r.partyId]
+        r.looked == [r.partyId]
+        r.directory == [r.partyId]
+    }
+})
 
 feature("an interview's panel each answer their own scorecard once and read no one else's, nor another opening's candidates", {
     when() {

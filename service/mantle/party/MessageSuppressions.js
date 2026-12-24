@@ -25,7 +25,7 @@
  */
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const marketingAccess = ec.resource.script("component://mr-mantle/service/mantle/marketing/MarketingAccess.js")
-const {find, one, oneWith, denied, call} = lib
+const {find, one, oneWith, denied, uncheckedCall} = lib
 const access = lib.access
 const S = "mantle.party.MessageSuppression"
 // P22: a text message's number too, kept in E.164 (+ and its digits)
@@ -165,7 +165,8 @@ function findSuppressions(p) {
     })
 }
 
-// store#Suppression: add a block with its evidence, or end one (MESSAGE_SUPPRESSION_REVIEW, new evidence).
+// store#Suppression: add a block with its evidence, or end one (MESSAGE_SUPPRESSION_REVIEW, new evidence). A reviewer keeps every
+// organization's blocks, so what this decides is written past the entity filters of their grant.
 function storeSuppression(p) {
     const scope = scopeOf()
     const action = text(p.action) || "add"
@@ -177,7 +178,7 @@ function storeSuppression(p) {
         if (!row) denied("RECORD_UNAVAILABLE", "Suppression " + text(p.suppressionId) + " is not available")
         if (!active(row)) denied("ALREADY_ENDED", "Suppression " + row.messageSuppressionId + " has ended")
         if (!text(p.evidenceText)) denied("EVIDENCE_REQUIRED", "Give the new evidence that ends this suppression")
-        call("update#" + S, {
+        uncheckedCall("update#" + S, {
             messageSuppressionId: row.messageSuppressionId,
             thruDate: ec.user.nowTimestamp,
             endedByUserId: ec.user.userId || null,
@@ -233,7 +234,7 @@ function addBlock(values) {
         active(row)
     )
     if (existing) return {suppressionId: existing.messageSuppressionId, created: false, ended: false}
-    const made = call("create#" + S, values)
+    const made = uncheckedCall("create#" + S, values)
     return {suppressionId: made.messageSuppressionId, created: true, ended: false}
 }
 // The bounce intake's block (impl-marketing P6, MessageDeliveryReports.js): internal, whoever's run it is (a report read in a

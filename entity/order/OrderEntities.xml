@@ -35,9 +35,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="orderItemSeqId" type="id"/>
         <field name="partyId" type="id"><description>The Party the content is for</description></field>
         <field name="roleTypeId" type="id"/>
-        <field name="contentLocation" type="text-medium"/>
-        <field name="contentHash" type="text-medium"><description>SHA-256 of the file at contentLocation as it was stored, lowercase
-            hex (Order.eecas.xml OrderContentHash)</description></field>
+        <field name="contentLocation" type="text-medium" enable-audit-log="update"/>
+        <field name="contentHash" type="text-medium" enable-audit-log="update"><description>SHA-256 of the file at contentLocation as
+            it was stored, lowercase hex (Order.eecas.xml OrderContentHash)</description></field>
         <field name="description" type="text-long"/>
         <field name="contentDate" type="date-time" default="ec.user.nowTimestamp"/>
         <field name="viewedDate" type="date-time" enable-audit-log="true"/>
@@ -68,7 +68,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <!-- hemp: mr-mantle:data-statement/Cart#d4ufe mr-mantle:data-statement/Order#d1l5w
          mr-mantle:data-statement/Quote#dg7f4 -->
-    <entity entity-name="OrderHeader" package="mantle.order" short-alias="orders" cache="never">
+    <entity entity-name="OrderHeader" package="mantle.order" short-alias="orders" cache="never" custom-fields="true">
         <field name="orderId" type="id" is-pk="true"/>
 
         <field name="orderName" type="text-medium"/>
@@ -80,6 +80,10 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="statusId" type="id" enable-audit-log="true"/>
         <field name="processingStatusId" type="id" enable-audit-log="true">
             <description>Sub-status for use when statusId=OrderProcessing for custom pre-approve status flows</description></field>
+        <!-- hemp: mr-mantle:data-statement/Order#d6koj -->
+        <field name="holdReturnStatusId" type="id"><description>While the order is on hold, the status it had before and returns
+            to when no reason holds it any more (OrderPart has its own). Only update#OrderStatus writes it, with the
+            status.</description></field>
         <!-- hemp: mr-mantle:data-statement/Order#d6d6g -->
         <field name="orderRevision" type="number-integer"/>
 
@@ -315,7 +319,7 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <!-- hemp: mr-mantle:data-statement/Order#d1o1i mr-mantle:data-statement/Quote#dg7f4 -->
-    <entity entity-name="OrderItem" package="mantle.order" short-alias="orderItems" cache="never">
+    <entity entity-name="OrderItem" package="mantle.order" short-alias="orderItems" cache="never" custom-fields="true">
         <field name="orderId" type="id" is-pk="true"/>
         <field name="orderItemSeqId" type="id" is-pk="true"/>
         <field name="orderPartSeqId" type="id"/>
@@ -336,10 +340,15 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="itemDescription" type="text-medium"/>
         <field name="comments" type="text-medium"/>
 
-        <field name="quantity" type="number-decimal" enable-audit-log="true"/>
+        <field name="quantity" type="number-decimal" enable-audit-log="true"><description>In quantityUomId, the line's unit, and
+            unitAmount is for one of it. What is ordered and billed (OrderItemBilling, InvoiceItem, ReturnItemBilling) is in
+            this unit; what is moved (reservations, shipment sources, issuances, receipts, return items) is in the product's
+            stock unit (Product.amountUomId). service/mantle/order/LineUnits.js goes from one to the other.</description></field>
         <field name="quantityUomId" type="id"/>
-        <field name="quantityCancelled" type="number-decimal"/>
-        <field name="selectedAmount" type="number-decimal"/>
+        <field name="quantityCancelled" type="number-decimal"><description>What was cancelled of the item, for information.
+            It is already off quantity (cancel#OrderItem lowers the one as it raises the other), so what is still ordered is
+            quantity alone.</description></field>
+        <field name="selectedAmount" type="number-decimal" enable-audit-log="true"/>
         <field name="priority" type="number-integer"><description>NOTE: this may be deprecated in favor of OrderPart.priority</description></field>
         <field name="requiredByDate" type="date-time" enable-audit-log="update"/>
 
@@ -452,8 +461,16 @@ along with this software (see the LICENSE.md file). If not, see
             to find the Shipment but for adjustments and such, possibly prorated for a particular Shipment, this is
             the way to find it.</description></field>
         <!-- hemp: mr-mantle:data-statement/Invoice#doj11 -->
-        <field name="quantity" type="number-decimal"/>
+        <field name="quantity" type="number-decimal"><description>What the invoice line bills of the order line, in the
+            order line's unit, also when it bills a shipment, whose quantities are in the product's stock unit. The parts of a
+            line add up to the line: a third of a box is 0.333333, 0.333334 and 0.333333.</description></field>
         <field name="amount" type="currency-precise"/>
+        <!-- hemp: mr-mantle:data-statement/Invoice#doj11 -->
+        <field name="partAmount" type="currency-amount"><description>What this part of the order line came to when it was
+            billed, without a discount, charge or tax under it: what the next part of the line is counted from, whatever a
+            person changes on the invoice. Only of a line whose unit is not the product's stock unit. Empty for any other
+            line, for a link made by hand and for one with nothing billed any more: the part is then quantity times amount,
+            rounded.</description></field>
         <relationship type="one" related="mantle.order.OrderItem" short-alias="orderItem">
             <key-map field-name="orderId"/><key-map field-name="orderItemSeqId"/></relationship>
         <relationship type="one" related="mantle.account.invoice.InvoiceItem" short-alias="invoiceItem">
@@ -495,6 +512,10 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="partName" type="text-medium"/>
         <!-- hemp: mr-mantle:data-statement/Order#dvx4d -->
         <field name="statusId" type="id" enable-audit-log="true"/>
+        <!-- hemp: mr-mantle:data-statement/Order#d6koj -->
+        <field name="holdReturnStatusId" type="id"><description>While the part is on hold, the status it had before and returns to
+            when no reason holds it or its order any more: a part approved on its own stays approved. Only update#OrderStatus
+            writes it, with the status.</description></field>
 
         <!-- hemp: mr-mantle:data-statement/Order#d1l5w -->
         <field name="vendorPartyId" type="id" enable-audit-log="update">
@@ -676,8 +697,9 @@ along with this software (see the LICENSE.md file). If not, see
         <description>Why an order (or one of its parts) is on hold: a credit, change, purchase or manual reason, the record that
             caused it (recordEntityName and recordId: a change request, a payment, an invoice; a credit hold's release is an approval of the hold,
             kind AakCreditHold), who placed it and when, and who released it,
-            when and why. The order is on OrderHold while any reason is open; release#OrderHold releases one reason and moves
-            the order back (to returnStatusId, Approved by default) only when no other reason is open.</description>
+            when and why. An order or a part is on OrderHold while a reason is open on it, or on its whole order;
+            release#OrderHold releases one reason and moves what no other reason holds back, each to its own status before the hold
+            (holdReturnStatusId of the order and of the part).</description>
         <field name="orderHoldReasonId" type="id" is-pk="true"/>
         <field name="orderId" type="id"/>
         <field name="orderPartSeqId" type="id"/>
@@ -685,8 +707,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="recordEntityName" type="text-medium"/>
         <field name="recordId" type="id"/>
         <field name="holdComment" type="text-medium" enable-audit-log="true"/>
-        <field name="returnStatusId" type="id"><description>The status the order returns to when its last reason is
-            released.</description></field>
+        <field name="returnStatusId" type="id"><description>The status of the order, or of the reason's part, before the hold. An
+            order or a part with no holdReturnStatusId returns to it.</description></field>
         <field name="placedByUserId" type="id"/>
         <field name="placedDate" type="date-time"/>
         <field name="releasedByUserId" type="id" enable-audit-log="true"/>
@@ -732,7 +754,7 @@ along with this software (see the LICENSE.md file). If not, see
     it can never leave (site, mount, store, currency), the verified customer once a signed-in account attaches it, and its
     activity, expiry and retirement. It keeps no lines or totals of its own; its revision is the order's orderRevision. -->
   <!-- hemp: mr-mantle:data-statement/Cart#d4ufe -->
-  <entity entity-name="StoreCartAccess" package="mantle.order" cache="never">
+  <entity entity-name="StoreCartAccess" package="mantle.order" cache="never" generic-access="read">
     <description>A public cart's access: the open order, the scope (site, Shop mount, store and currency), the verified
       customer (a signed-in account's party, empty for a guest, whose order part carries an anonymous guest party once its
       checkout begins), the
@@ -813,7 +835,7 @@ along with this software (see the LICENSE.md file). If not, see
     snapshot frozen before any provider call, the payment of its current attempt (Accounting's PortalPaymentAttempt, purpose
     PapShopCheckout) and the placement's intent and outcome. -->
   <!-- hemp: mr-mantle:data-statement/Cart#d787q -->
-  <entity entity-name="StoreCheckout" package="mantle.order" cache="never">
+  <entity entity-name="StoreCheckout" package="mantle.order" cache="never" generic-access="read">
     <description>One checkout of a cart: its state (StoreCheckout status), the store policy it began under, the buyer's
       contact, the order part's delivery and billing addresses, the delivery quote it chose (carrier, method, amount, the
       order revision it was quoted at and its expiry), the payment option, the terms page version shown, and once

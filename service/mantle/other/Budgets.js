@@ -6,7 +6,7 @@
 const wf = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceWorkflowLib.js")
 const policy = wf.policy
 const {find, one, rows, call, ms, denied, has} = wf
-const {oneWith} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const {oneWith, uncheckedCall} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const BUDGET = "mantle.other.budget.Budget"
 const ITEM = "mantle.other.budget.BudgetItem"
 const COMMITMENT = "mantle.other.budget.BudgetCommitment"
@@ -1031,9 +1031,9 @@ function settleParents(parentIds) {
         const parent = one(COMMITMENT, {budgetCommitmentId: id})
         const open = parent ? openAmount(parent, consumed).compare(0) > 0 : false
         if (parent?.statusId === "BcReserved" && !open)
-            call("update#" + COMMITMENT, {budgetCommitmentId: id, statusId: "BcConverted"})
+            uncheckedCall("update#" + COMMITMENT, {budgetCommitmentId: id, statusId: "BcConverted"})
         else if (parent?.statusId === "BcConverted" && open)
-            call("update#" + COMMITMENT, {budgetCommitmentId: id, statusId: "BcReserved"})
+            uncheckedCall("update#" + COMMITMENT, {budgetCommitmentId: id, statusId: "BcReserved"})
     }
 }
 // Lock the budgets of evaluations in budgetId order, so two sessions never wait on each other.
@@ -1290,7 +1290,7 @@ function convertInvoice(p) {
 }
 
 // reverse#InvoiceActuals: a bill whose approval is undone (Approved to Received) or which is cancelled reverses its actual
-// commitments, so the order commitments they converted are open again.
+// commitments, so the order commitments they converted are open again. The buyer's, also when the seller of the same group cancels it.
 function reverseInvoice(p) {
     // the budgets first, then the commitment rows
     const affected = rows(COMMITMENT, {recordEntityName: INVOICE, recordId: p.invoiceId}).filter(
@@ -1308,7 +1308,7 @@ function reverseInvoice(p) {
         row => row.convertedFromId
     )
     for (const row of actual.concat(shares))
-        call("update#" + COMMITMENT, {
+        uncheckedCall("update#" + COMMITMENT, {
             budgetCommitmentId: row.budgetCommitmentId,
             statusId: "BcReversed",
             releasedDate: ec.user.nowTimestamp
@@ -1334,7 +1334,7 @@ function reverseInvoice(p) {
             )
             .sort((a, b) => ms(b.createdDate) - ms(a.createdDate))[0]
         if (!current) continue
-        call("update#" + COMMITMENT, {
+        uncheckedCall("update#" + COMMITMENT, {
             budgetCommitmentId: current.budgetCommitmentId,
             amount: dec(current.amount).add(dec(row.amount)),
             amount_changeReason: "Bill " + p.invoiceId + " reversed"

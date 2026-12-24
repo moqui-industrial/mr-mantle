@@ -83,7 +83,8 @@
     <!-- Sales (IronStone Sales design §1.1; impl-sales P1, §4): SALES_VIEW reads the Sales records of the user's organizations
         assigned to them or their dated team, SALES_TEAM_VIEW the organization's whole pipeline; SALES_TEAM_MANAGE keeps teams and
         their members; SALES_OPPORTUNITY_EDIT, SALES_ACCOUNT_EDIT, SALES_QUOTE_EDIT and SALES_ORDER_EDIT write leads and
-        opportunities, accounts and contacts, quote drafts and sales order entry; SALES_QUOTE_SEND issues a reviewed quote and its
+        opportunities, accounts and contacts, quote drafts and sales orders (SALES_ORDER_EDIT with ORDER_CHANGE_APPLY and no
+        Sales read is an order desk: SalesAccess.js deskScope); SALES_QUOTE_SEND issues a reviewed quote and its
         link; SALES_ORDER_APPROVE approves a sales part where the seller's approval setting is on (approve#Order's sales
         direction); SALES_ORDER_CHANGE and SALES_APPROVE propose and decide a commercial order change (OrderChangeServices checks
         both already, impl-sales F13); SALES_AGREEMENT_EDIT and SALES_RECURRENCE_MANAGE keep customer agreements and recurring

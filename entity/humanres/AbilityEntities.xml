@@ -348,7 +348,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="formResponseId" type="id"/>
         <field name="formInvitationId" type="id"/>
         <field name="operationKey" type="id-long"/>
-        <relationship type="one" related="mantle.humanres.ability.PersonTraining"/>
+        <relationship type="one" related="mantle.humanres.ability.PersonTraining" filter-through="all"/>
         <relationship type="one" title="TrainingResult" related="moqui.basic.Enumeration">
             <key-map field-name="resultEnumId"/></relationship>
         <relationship type="one" title="Assessor" related="mantle.party.Party">
@@ -554,7 +554,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="requestedByPartyId" type="id"><description>Feedback: who asked for it</description></field>
         <field name="requestedDate" type="date-time"/>
         <field name="cancelReason" type="text-medium"/>
-        <relationship type="one" related="mantle.humanres.ability.PerformanceReview"/>
+        <relationship type="one" related="mantle.humanres.ability.PerformanceReview" filter-through="all"/>
         <relationship type="one" title="PerformanceReviewStepKind" related="moqui.basic.Enumeration">
             <key-map field-name="stepKindEnumId"/></relationship>
         <relationship type="one-nofk" related="mantle.party.Party"/>
@@ -598,7 +598,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="authorUserId" type="id"/>
         <field name="noteDate" type="date-time"/>
         <field name="noteText" type="text-very-long" ai-opt-out="true"/>
-        <relationship type="one" related="mantle.humanres.ability.PerformanceReview"/>
+        <relationship type="one" related="mantle.humanres.ability.PerformanceReview" filter-through="all"/>
         <relationship type="one" title="Author" related="mantle.party.Party">
             <key-map field-name="authorPartyId" related="partyId"/></relationship>
         <relationship type="one-nofk" related="mantle.party.Party"/>

@@ -177,7 +177,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="fromDate" type="date-time" not-null="true" audit-identity="true" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="comments" type="text-medium"/>
-        <relationship type="one" related="mantle.humanres.position.EmplPosition" short-alias="position"/>
+        <relationship type="one" related="mantle.humanres.position.EmplPosition" short-alias="position" filter-through="all"/>
         <relationship type="one" related="mantle.party.Party" short-alias="party"/>
         <relationship type="one" related="mantle.party.RoleType" short-alias="roleType"/>
         <index name="EMP_POS_PARTY_PERIOD"><index-field name="emplPositionId"/>
@@ -243,7 +243,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="maxAmount" type="currency-amount" ai-opt-out="true"/>
         <field name="currencyUomId" type="id"/>
         <field name="timePeriodTypeId" type="id"/>
-        <relationship type="one" related="mantle.humanres.rate.PayGrade"/>
+        <relationship type="one" related="mantle.humanres.rate.PayGrade" filter-through="all"/>
         <relationship type="one" title="Currency" related="moqui.basic.Uom">
             <key-map field-name="currencyUomId"/></relationship>
         <relationship type="one" related="mantle.party.time.TimePeriodType"/>
@@ -253,14 +253,14 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- hemp: mr-mantle:data-statement/WorkedTime#dvur0 -->
     <entity entity-name="RateAmount" package="mantle.humanres.rate" use="configuration">
         <field name="rateAmountId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time"/>
-        <field name="thruDate" type="date-time"/>
+        <field name="fromDate" type="date-time" enable-audit-log="update"/>
+        <field name="thruDate" type="date-time" enable-audit-log="update"/>
         <!-- must match -->
         <field name="rateTypeEnumId" type="id"/>
         <!-- hemp: mr-mantle:data-statement/WorkedTime#dvur0 -->
         <field name="ratePurposeEnumId" type="id"/>
-        <field name="rateCurrencyUomId" type="id"/>
-        <field name="timePeriodUomId" type="id"/> <!-- The Uom of the rate; may or may not be time related. e.g. TF_hr or OTH_ea -->
+        <field name="rateCurrencyUomId" type="id" enable-audit-log="update"/>
+        <field name="timePeriodUomId" type="id" enable-audit-log="update"/> <!-- The Uom of the rate; may or may not be time related. e.g. TF_hr or OTH_ea -->
         <!-- filter by if any records have these not null matching the current TimeEntry values -->
         <field name="workEffortId" type="id"/>
         <field name="partyId" type="id"/>
@@ -274,7 +274,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="organizationPartyId" type="id"/>
         <!-- what we're looking for -->
         <!-- hemp: mr-mantle:data-statement/WorkedTime#dvur0 -->
-        <field name="rateAmount" type="number-decimal" ai-opt-out="true"/>
+        <field name="rateAmount" type="number-decimal" ai-opt-out="true" enable-audit-log="update"/>
 
         <relationship type="one" title="RateType" related="moqui.basic.Enumeration" short-alias="type">
             <key-map field-name="rateTypeEnumId"/></relationship>

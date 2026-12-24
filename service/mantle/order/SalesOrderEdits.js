@@ -1,0 +1,858 @@
+// The edits of a sales order by one who may change it (SalesOrderServices.xml): its lines, header, delivery, payments and promotion
+// codes, and its cancel, for a direct order's draft and for an order placed, processing or held. An approved, sent or completed order
+// or part, one on hold that was approved or sent before it, and a line on a shipment, billed or returned change only by a proposed
+// change (OrderChanges.js).
+//
+// - Who: SalesAccess.js requireEditableOrder, the order's editor in Sales or at the order desk (SALES_ORDER_EDIT).
+// - Every edit runs in one frame (open, finish): the order's shipments, parts and header locked in Warehouse's lock order, so a pick,
+//   a pack, an approval or another edit is either seen by the checks or waits; the revision the user read (REVISION_CHANGED when
+//   another edit came first: the second is refused, never merged); the status; the line's quantities (OrderFacts.js); then the native
+//   services, which keep the taxes, promotions, totals and reservations.
+// - A change of what is sold, its price or its delivery (commercial) always moves the order's revision, so an approval or a proposal
+//   made before it no longer counts. A part whose total rose is checked against the customer's credit, on hold too: a release of its
+//   credit hold covers no more than the exposure it was given at.
+// - Payments: an edit of the order never authorizes, captures or voids one. An editor adds one, changes one not authorized yet and
+//   sends one to its gateway for authorization; a gateway that takes the money at once, a capture, a void and a refund stay with
+//   PAYMENT_EDIT. The order's payments never come to more than its total.
+// - The refusals (orderRefusal, linesRefusal, lineRefusal, deliveryRefusal, paymentRefusal...) answer {code, message} or null, so the
+//   order record (OrderRecords.js) says why an action is not open now in the words the service would refuse it with.
+const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const salesAccess = ec.resource.script("component://mr-mantle/service/mantle/sales/SalesAccess.js")
+const orderFacts = ec.resource.script("component://mr-mantle/service/mantle/order/OrderFacts.js")
+const salesOrders = ec.resource.script("component://mr-mantle/service/mantle/order/SalesOrders.js")
+const changes = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderChanges.js")
+const orderChangeRules = () => ec.resource.script("component://mr-mantle/service/mantle/order/SalesOrderChanges.js")
+const quotes = () => ec.resource.script("component://mr-mantle/service/mantle/order/SalesQuotes.js")
+const orderNotes = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderNotes.js")
+const paymentRuns = () => ec.resource.script("component://mr-mantle/service/mantle/account/PaymentRuns.js")
+const gatewaySends = () => ec.resource.script("component://mr-mantle/service/mantle/account/GatewaySends.js")
+const {find, one, rows, denied, call, ms, access} = lib
+const {
+    blank,
+    textOrNull: text,
+    yes: flag,
+    rowsIn,
+    statusText,
+    quantityText
+} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const L = value => ec.l10n.localize(value)
+
+const ORDER = "mantle.order.OrderHeader"
+const PART = "mantle.order.OrderPart"
+const ITEM = "mantle.order.OrderItem"
+const PAYMENT = "mantle.account.payment.Payment"
+const PROMO = "mantle.order.OrderPromoCode"
+const ORDERS = "mantle.order.OrderServices."
+const editableStatuses = ["OrderPlaced", "OrderProcessing", "OrderHold"]
+const {approvedStatuses} = orderFacts
+const changeablePayments = ["PmntProposed", "PmntPromised"]
+const authorizablePayments = changeablePayments.concat("PmntDeclined")
+const newLineCap = 100
+
+const refusal = (code, message) => ({code, message})
+const refuse = found => {
+    if (found) denied(found.code, found.message)
+}
+const moneyText = (value, currencyUomId) => ec.l10n.formatCurrency(lib.money(value, currencyUomId), currencyUomId)
+const given = (p, names) => names.filter(name => p[name] != null)
+
+// ===== what may be changed now =====
+// Every refusal below starts from the status the order, and its part, counts as (OrderFacts.js standingStatus): a held one that was
+// approved or sent before its hold is refused as an approved one.
+function statusRefusal(facts, code, name, {statusId}, standing) {
+    const approved = approvedStatuses.includes(standing)
+    const state =
+        approved && statusId === "OrderHold"
+            ? " was approved before its hold"
+            : " is " + salesOrders.orderText(statusId, {orderId: facts.orderId})
+    return refusal(code, name + state + (approved ? "; propose a change of it" : " and takes no change"))
+}
+// The order itself: a direct order's draft, or placed, processing or held.
+function orderRefusal(facts) {
+    const {order} = facts
+    const standing = orderFacts.standingStatus(facts)
+    if (editableStatuses.includes(standing) || salesOrders.isDirectDraft({order})) return null
+    const code = approvedStatuses.includes(standing) ? "ORDER_APPROVED" : "ORDER_NOT_EDITABLE"
+    return statusRefusal(facts, code, "Order " + facts.orderId, order, standing)
+}
+function partRefusal(facts, part) {
+    const refused = orderRefusal(facts)
+    const standing = orderFacts.standingStatus(facts, part)
+    if (refused || editableStatuses.concat("OrderOpen").includes(standing)) return refused
+    const name = "Part " + part.orderPartSeqId + " of order " + facts.orderId
+    return statusRefusal(facts, "PART_NOT_EDITABLE", name, part, standing)
+}
+const itemsOfPart = (facts, part) => facts.items.filter(item => item.orderPartSeqId === part.orderPartSeqId)
+// What a part's lines come to (its products, promotions, tax and shipping): not once any of it is on an invoice, as its tax and
+// promotions are then no longer worked out (handle#OrderMajorChange).
+function linesRefusal(facts, part) {
+    const refused = partRefusal(facts, part)
+    if (refused) return refused
+    const seqIds = itemsOfPart(facts, part).map(item => item.orderItemSeqId)
+    return facts.billings.some(row => seqIds.includes(row.orderItemSeqId))
+        ? refusal(
+              "PART_BILLED",
+              "Part " + part.orderPartSeqId + " of order " + facts.orderId + " is on an invoice; propose a change"
+          )
+        : null
+}
+// One line: nothing of it shipped, picked or packed, billed or returned.
+function lineRefusal(line) {
+    const at = "Line " + line.orderItemSeqId
+    if (line.item.isPromo === "Y") return refusal("PROMOTION_LINE", at + " is a promotion's and follows it")
+    if (line.shipped > 0)
+        return refusal(
+            "ALREADY_SHIPPED",
+            at + " has " + quantityText(line.inLineUnit(line.shipped)) + " shipped; propose a change or make a return"
+        )
+    if (line.picked > 0 || line.issued > 0)
+        return refusal("ACTIVE_PICK", at + " is picked for a shipment; propose a change once Warehouse puts it back")
+    if (line.billedFinal + line.billedInProcess > 0)
+        return refusal(
+            "BILLING_CONFLICT",
+            at + " has " + quantityText(line.billedFinal + line.billedInProcess) + " on an invoice; propose a change"
+        )
+    if (line.returned > 0)
+        return refusal(
+            "ALREADY_RETURNED",
+            at + " has " + quantityText(line.inLineUnit(line.returned)) + " on a return and takes no change"
+        )
+    return null
+}
+// A store order's shipping charge is worked out from its method (calculate#OrderPartShipping), unless its part turns that off.
+function shippingRefusal(facts, part, itemTypeEnumId) {
+    if (itemTypeEnumId !== "ItemShipping" || !facts.order.productStoreId || part.disableShippingCalc === "Y") return null
+    return refusal("SHIPPING_CALCULATED", "The store works out the shipping charge; change the shipment method")
+}
+const onShipment = line => line.sources.length > 0
+// A line's description and required-by date, which a shipment being planned does not follow.
+const lineDetailsRefusal = (facts, part, line) => lineRefusal(line) || shippingRefusal(facts, part, line.item.itemTypeEnumId)
+// A line's quantity, unit and price: not once it is on a shipment, which follows its quantity and is packed whatever the order's
+// status.
+function changeLineRefusal(facts, part, line) {
+    const refused = lineDetailsRefusal(facts, part, line)
+    if (refused || !onShipment(line)) return refused
+    return refusal(
+        "LINE_ON_SHIPMENT",
+        "Line " + line.orderItemSeqId + " is on shipment " + line.sources[0].shipmentId + "; propose a change of it"
+    )
+}
+// A line that another record names stays on the order: its stock reservations are in the stock history, and a shipment, an invoice,
+// a return or a case names it even once it is cancelled.
+function deleteRefusal(facts, line) {
+    const refused = lineRefusal(line)
+    if (refused) return refused
+    const at = "Line " + line.orderItemSeqId
+    if (onShipment(line))
+        return refusal("LINE_ON_SHIPMENT", at + " is on shipment " + line.sources[0].shipmentId + "; close it instead")
+    return facts.recordedLines.has(line.orderItemSeqId)
+        ? refusal("LINE_RECORDED", at + " has reserved stock or is named by another record; close it instead")
+        : null
+}
+function closeRefusal(line) {
+    const refused = lineRefusal(line)
+    if (refused) return refused
+    if (!line.productId) return refusal("ITEM_TYPE_INVALID", "Line " + line.orderItemSeqId + " is a charge; delete it instead")
+    return line.quantity > 0
+        ? null
+        : refusal("NOTHING_TO_CANCEL", "Line " + line.orderItemSeqId + " has no quantity left to cancel")
+}
+// Where and how a part ships, and its terms: not once it is on a shipment or an invoice.
+function deliveryRefusal(facts, part) {
+    const refused = linesRefusal(facts, part)
+    if (refused) return refused
+    for (const item of itemsOfPart(facts, part)) {
+        const line = facts.lines.get(String(item.orderItemSeqId))
+        if (line.issued > 0 || onShipment(line))
+            return refusal(
+                "PART_ON_SHIPMENT",
+                "Part " +
+                    part.orderPartSeqId +
+                    " of order " +
+                    facts.orderId +
+                    " is on shipment " +
+                    (line.sources[0]?.shipmentId || "") +
+                    "; propose a change of its delivery"
+            )
+    }
+    return null
+}
+// The order's promotion codes: a store's order, no part of it billed and no line of it shipped or picked.
+function promoRefusal(facts) {
+    if (!facts.order.productStoreId) return refusal("PROMO_STORE_ONLY", "Promotion codes apply to a store's order")
+    for (const part of facts.parts) {
+        const refused = linesRefusal(facts, part)
+        if (refused) return refused
+    }
+    const moved = Array.from(facts.lines.values()).find(line => line.issued > 0 || line.picked > 0 || line.returned > 0)
+    return moved ? lineRefusal(moved) : null
+}
+// The whole order: every part of it still to be cancelled, and every line.
+function cancelRefusal(facts) {
+    const refused = orderRefusal(facts)
+    if (refused) return refused
+    for (const part of facts.parts) {
+        const partRefused = part.statusId === "OrderCancelled" ? null : partRefusal(facts, part)
+        if (partRefused) return partRefused
+    }
+    for (const line of facts.lines.values()) {
+        const moved = line.item.isPromo === "Y" ? null : lineRefusal(line)
+        if (moved) return moved
+    }
+    return null
+}
+// What is left of an order (cancel#SalesOrderRemainder), by its open lines' parts. Sales closes the rest of an approved order at once;
+// the order desk only proposes it, and so does everyone for an order or a part held after its approval.
+function remainderRefusal(facts, orderDesk) {
+    const proposed = (row, standing) => approvedStatuses.includes(standing) && (orderDesk || row.statusId === "OrderHold")
+    if (proposed(facts.order, orderFacts.standingStatus(facts))) return orderRefusal(facts)
+    const open = facts.parts.filter(part =>
+        itemsOfPart(facts, part).some(item => item.productId && facts.lines.get(String(item.orderItemSeqId)).open > 0)
+    )
+    const approved = open.find(part => proposed(part, orderFacts.standingStatus(facts, part)))
+    return approved ? partRefusal(facts, approved) : null
+}
+// The order's payments: what is left to pay for, and whether one may be changed or authorized.
+const remainingOf = facts => toDecimal(facts.order.grandTotal ?? 0).subtract(orderFacts.paymentTotals(facts.payments).live)
+function addPaymentRefusal(facts) {
+    const refused = orderRefusal(facts)
+    if (refused || remainingOf(facts).compare(0) > 0) return refused
+    return refusal("NOTHING_DUE", "The payments of order " + facts.orderId + " cover its total")
+}
+function paymentRefusal(facts, payment, statuses) {
+    const part = facts.parts.find(row => row.orderPartSeqId === payment.orderPartSeqId)
+    const refused = part ? partRefusal(facts, part) : orderRefusal(facts)
+    if (refused) return refused
+    if (payment.isGroupPayment === "Y")
+        return refusal("GROUP_PAYMENT", "The payment is shared with the other orders of its checkout")
+    return statuses.includes(payment.statusId)
+        ? null
+        : refusal("PAYMENT_NOT_EDITABLE", "Payment " + payment.paymentId + " is " + statusText(payment.statusId))
+}
+// A payment its gateway has not answered stays as it was sent, and is not sent again (GatewaySends.js).
+function unansweredRefusal(payment) {
+    const why = gatewaySends().unanswered(payment)
+    return why && refusal(why.reasonCode, why.message)
+}
+const changePaymentRefusal = (facts, payment) => paymentRefusal(facts, payment, changeablePayments) || unansweredRefusal(payment)
+// The gateway a payment is authorized at (authorize#StorePayment, authorize#SinglePayment): its method's, its own, its store's for
+// the instrument, else the local one for a financial account.
+function gatewayOf(facts, payment) {
+    const method = payment.paymentMethodId
+        ? one("mantle.account.method.PaymentMethod", {paymentMethodId: payment.paymentMethodId})
+        : null
+    const paymentGatewayConfigId =
+        method?.paymentGatewayConfigId ||
+        payment.paymentGatewayConfigId ||
+        (facts.order.productStoreId && payment.paymentInstrumentEnumId
+            ? one("mantle.product.store.ProductStorePaymentGateway", {
+                  productStoreId: facts.order.productStoreId,
+                  paymentInstrumentEnumId: payment.paymentInstrumentEnumId
+              })?.paymentGatewayConfigId
+            : null) ||
+        (payment.paymentInstrumentEnumId === "PiFinancialAccount" ? "FinancialAccountLocal" : null)
+    return paymentGatewayConfigId ? one("mantle.account.method.PaymentGatewayConfig", {paymentGatewayConfigId}) : null
+}
+function authorizeRefusal(facts, payment) {
+    const refused = paymentRefusal(facts, payment, authorizablePayments)
+    if (refused) return refused
+    // placing a draft authorizes its payments (place#Order)
+    if (!editableStatuses.includes(facts.order.statusId))
+        return refusal("ORDER_NOT_PLACED", "The payments of a draft are authorized when it is placed")
+    if (!payment.paymentMethodId && !payment.finAccountId)
+        return refusal("PAYMENT_METHOD_REQUIRED", "Payment " + payment.paymentId + " has no payment method to authorize")
+    // an approval that is not recorded yet is what authorizing it answers
+    const notAnswered = gatewaySends().approved(payment.paymentId) ? null : unansweredRefusal(payment)
+    if (notAnswered) return notAnswered
+    // one declined on the customer's payment page is closed (authorize#OrderPayments)
+    if (
+        payment.statusId === "PmntDeclined" &&
+        rows("mantle.account.payment.PortalPaymentAttempt", {paymentId: payment.paymentId}).some(row => row.settledDate)
+    )
+        return refusal(
+            "PAYMENT_ATTEMPT",
+            "Payment " + payment.paymentId + " was made on the customer's payment page; add a new one"
+        )
+    // the payments authorized, taken or promised never come to more than the total: a declined one counts again once it is sent
+    if (orderFacts.exceedsOrder(facts.order, facts.payments, payment.paymentId))
+        return refusal(
+            "PAYMENT_EXCEEDS_ORDER",
+            "With payment " + payment.paymentId + " the payments of order " + facts.orderId + " come to more than its total"
+        )
+    const authorizeServiceName = gatewayOf(facts, payment)?.authorizeServiceName
+    if (!authorizeServiceName) return refusal("GATEWAY_UNAVAILABLE", "No payment gateway authorizes payment " + payment.paymentId)
+    // a sale takes the money at once: a capture
+    if (authorizeServiceName.includes("authorizeAndCapture") && !access.has("PAYMENT_EDIT"))
+        return refusal("CAPTURE_DENIED", "The gateway takes the money at once, which needs PAYMENT_EDIT")
+    return null
+}
+
+// ===== the frame of an edit =====
+// The order the caller changes, under its locks at the revision they read: {userScope, orderId, organizationPartyId, facts, revision,
+// partTotals}.
+function open(p) {
+    const userScope = salesAccess.scope()
+    const {order: seen, organizationPartyId} = salesAccess.requireEditableOrder(userScope, text(p.orderId))
+    const orderId = seen.orderId
+    changes().lockShipmentsOf(orderId)
+    const order = find(ORDER, {orderId}).forUpdate(true).one()
+    salesOrders.requireRevision(order, p.orderRevision)
+    const facts = orderFacts.factsOf(orderId)
+    refuse(orderRefusal(facts))
+    return {
+        userScope,
+        orderId,
+        organizationPartyId,
+        facts,
+        revision: salesOrders.revisionOf(order),
+        partTotals: new Map(facts.parts.map(part => [part.orderPartSeqId, toDecimal(part.partTotal ?? 0)]))
+    }
+}
+// The part an edit is for: the one named, else the order's only one.
+function partOf(edit, orderPartSeqId) {
+    const {parts} = edit.facts
+    if (blank(orderPartSeqId) && parts.length === 1) return parts[0]
+    const part = parts.find(row => row.orderPartSeqId === String(orderPartSeqId ?? ""))
+    if (!part) denied("PART_REQUIRED", "Choose the part of order " + edit.orderId)
+    return part
+}
+// The line an edit is for, with its part.
+function lineOf(edit, orderItemSeqId, orderPartSeqId) {
+    const item = quotes().lineOf(edit.facts, orderItemSeqId)
+    if (!blank(orderPartSeqId) && item.orderPartSeqId !== String(orderPartSeqId))
+        denied("ITEM_UNAVAILABLE", "Line " + item.orderItemSeqId + " is not in part " + orderPartSeqId)
+    const part = partOf(edit, item.orderPartSeqId)
+    refuse(linesRefusal(edit.facts, part))
+    return {line: edit.facts.lines.get(String(item.orderItemSeqId)), part}
+}
+// The end of an edit. A commercial one moves the revision when its writes did not, and checks the credit of each part placed or
+// processing, or that a hold returns to that, whose total rose.
+function finish(edit, commercial, extra) {
+    const {orderId} = edit
+    let order = one(ORDER, {orderId})
+    if (commercial) {
+        if (salesOrders.revisionOf(order) === edit.revision) call(ORDERS + "increment#OrderRevision", {orderId})
+        const after = orderFacts.factsOf(orderId)
+        for (const part of after.parts)
+            if (
+                ["OrderPlaced", "OrderProcessing"].includes(orderFacts.standingStatus(after, part)) &&
+                toDecimal(part.partTotal ?? 0).compare(edit.partTotals.get(part.orderPartSeqId) ?? 0) > 0
+            )
+                call("mantle.account.CreditServices.evaluate#OrderCredit", {
+                    orderId,
+                    orderPartSeqId: part.orderPartSeqId,
+                    placeHold: true,
+                    forEdit: true
+                })
+        order = one(ORDER, {orderId})
+    }
+    return Object.assign({orderId, orderRevision: salesOrders.revisionOf(order), statusId: order.statusId}, extra)
+}
+// Several writes as one change of a part: its promotions, shipping and tax worked out once, after them all.
+function asOneChange(edit, part, work) {
+    const {orderId} = edit
+    const orderPartSeqId = part.orderPartSeqId
+    const shared = ec.context.sharedMap,
+        key = "OrderMajorChange" + orderId + orderPartSeqId
+    shared[key] = true
+    let out
+    try {
+        out = work()
+    } finally {
+        delete shared[key]
+    }
+    call(ORDERS + "handle#OrderMajorChange", {orderId, orderPartSeqId})
+    return out
+}
+
+// ===== lines =====
+const targetOf = (edit, part) => ({
+    order: edit.facts.order,
+    part,
+    organizationPartyId: edit.organizationPartyId,
+    customerPartyId: part.customerPartyId,
+    placed: !salesOrders.isDirectDraft(edit.facts)
+})
+// Whether a change of a line leaves its quantity, unit and price as they are.
+const detailsOnly = (item, p) =>
+    blank(p.unitAmount) &&
+    !flag(p.freeLine) &&
+    !flag(p.useCalculatedPrice) &&
+    (blank(p.quantity) || Number(String(p.quantity)) === Number(String(item.quantity ?? 1))) &&
+    (blank(p.quantityUomId) || text(p.quantityUomId) === item.quantityUomId)
+// store#SalesOrderLine: a line changed, or a new one on the part named (SalesQuotes.js writeLine).
+function storeLine(p) {
+    const edit = open(p)
+    let part
+    if (blank(p.orderItemSeqId)) {
+        part = partOf(edit, p.orderPartSeqId)
+        refuse(linesRefusal(edit.facts, part) || shippingRefusal(edit.facts, part, text(p.itemTypeEnumId)))
+    } else {
+        const found = lineOf(edit, p.orderItemSeqId, p.orderPartSeqId)
+        part = found.part
+        const refusalOf = detailsOnly(found.line.item, p) ? lineDetailsRefusal : changeLineRefusal
+        refuse(refusalOf(edit.facts, part, found.line))
+    }
+    const {orderItemSeqId} = quotes().writeLine(edit.userScope, targetOf(edit, part), p)
+    if (!blank(p.orderItemSeqId)) {
+        const {item} = edit.facts.lines.get(orderItemSeqId)
+        const {quantity} = one(ITEM, {orderId: edit.orderId, orderItemSeqId})
+        const quantityCancelled = orderFacts.cancelledAfter(item, quantity)
+        if (quantityCancelled) call("update#" + ITEM, {orderId: edit.orderId, orderItemSeqId, quantityCancelled})
+    }
+    return finish(edit, true, {orderItemSeqId})
+}
+// add#SalesOrderLines: several product lines as one change, all or none.
+function addLines(p) {
+    const edit = open(p)
+    const part = partOf(edit, p.orderPartSeqId)
+    refuse(linesRefusal(edit.facts, part))
+    const lines = Array.from(p.lines || []).filter(line => !blank(line?.productId))
+    if (!lines.length) denied("LINES_REQUIRED", "Choose at least one product")
+    if (lines.length > newLineCap) denied("TOO_MANY_LINES", "Add at most " + newLineCap + " lines at a time")
+    const target = targetOf(edit, part)
+    const orderItemSeqIds = asOneChange(edit, part, () =>
+        lines.map((line, index) => {
+            const values = Object.assign({orderId: edit.orderId}, lib.pick(line, newLineFields))
+            try {
+                return quotes().writeLine(edit.userScope, target, values).orderItemSeqId
+            } catch (error) {
+                const code = lib.reasonCode(error)
+                if (!code) throw error
+                const said = String(error.message).replace(/^Error: /, "")
+                const message = said.startsWith(code + ": ") ? said.slice(code.length + 2) : said
+                ec.message.clearErrors()
+                return denied(code, "Item " + (index + 1) + " (" + line.productId + "): " + message)
+            }
+        })
+    )
+    return finish(edit, true, {orderItemSeqIds})
+}
+const newLineFields = [
+    "productId",
+    "quantity",
+    "quantityUomId",
+    "itemDescription",
+    "requiredByDate",
+    "unitAmount",
+    "overrideReason",
+    "freeLine"
+]
+// delete#SalesOrderLine: the line and its tax and discount lines removed.
+function deleteLine(p) {
+    const edit = open(p)
+    const {line, part} = lineOf(edit, p.orderItemSeqId)
+    refuse(deleteRefusal(edit.facts, line) || shippingRefusal(edit.facts, part, line.item.itemTypeEnumId))
+    call(ORDERS + "delete#OrderItem", {orderId: edit.orderId, orderItemSeqId: line.orderItemSeqId})
+    return finish(edit, true)
+}
+// close#SalesOrderLine: the line kept with all of its quantity cancelled; the last open line closed cancels the order.
+function closeLine(p) {
+    const edit = open(p)
+    const {line} = lineOf(edit, p.orderItemSeqId)
+    refuse(closeRefusal(line))
+    if (salesOrders.isDirectDraft(edit.facts)) denied("ORDER_NOT_PLACED", "Delete the line of a draft instead")
+    call(ORDERS + "cancel#OrderItem", {orderId: edit.orderId, orderItemSeqId: line.orderItemSeqId})
+    return finish(edit, true)
+}
+
+// ===== header and delivery =====
+function dateOf(value, label) {
+    if (blank(value)) return null
+    const millis = ms(value)
+    if (!Number.isFinite(millis)) denied("DATE_INVALID", label + " is not a date")
+    return new Date(millis)
+}
+// The values given that differ from the row's, "" clearing one.
+const changedIn = (row, values) =>
+    Object.fromEntries(
+        Object.entries(values).filter(([name, value]) => {
+            const from = row[name],
+                time = value instanceof Date
+            return time ? ms(from) !== value.getTime() : String(value ?? "") !== String(from ?? "")
+        })
+    )
+// The changed fields of a part written, as a person's change of it is checked (OrderNotes.js requirePartChange).
+function writePart(edit, part, values) {
+    const changed = changedIn(part, values)
+    if (!Object.keys(changed).length) return false
+    const key = {orderId: edit.orderId, orderPartSeqId: part.orderPartSeqId}
+    orderNotes().requirePartChange(edit.orderId, part.orderPartSeqId, changed)
+    call("update#" + PART, Object.assign(changed, key))
+    return true
+}
+// update#SalesOrder: the order's name, and its customer reference and settlement term (on the part named, else on each part).
+function updateOrder(p) {
+    const edit = open(p)
+    const {facts} = edit
+    const terms = p.settlementTermId != null
+    if (
+        !blank(p.settlementTermId) &&
+        !one("mantle.account.invoice.SettlementTerm", {settlementTermId: String(p.settlementTermId)})
+    )
+        denied("TERM_INVALID", "Choose a settlement term")
+    if (p.orderName != null && (text(p.orderName) || "") !== (facts.order.orderName || ""))
+        call(ORDERS + "update#OrderHeader", {orderId: edit.orderId, orderName: text(p.orderName) || ""})
+    let commercial = false
+    for (const part of blank(p.orderPartSeqId) ? facts.parts : [partOf(edit, p.orderPartSeqId)]) {
+        const values = {}
+        if (p.otherPartyOrderId != null) values.otherPartyOrderId = text(p.otherPartyOrderId)
+        if (terms) values.settlementTermId = text(p.settlementTermId)
+        if (!Object.keys(values).length) continue
+        const newTerm = terms && (part.settlementTermId || "") !== (values.settlementTermId || "")
+        refuse(newTerm ? linesRefusal(facts, part) : partRefusal(facts, part))
+        writePart(edit, part, values)
+        commercial = commercial || newTerm
+    }
+    return finish(edit, commercial)
+}
+const shipToFields = ["postalContactMechId", "telecomContactMechId", "carrierPartyId", "shipmentMethodEnumId"]
+const dateFields = {
+    shipAfterDate: "Ship after",
+    shipBeforeDate: "Ship by",
+    estimatedShipDate: "Estimated ship date",
+    estimatedDeliveryDate: "Estimated delivery"
+}
+const noteFields = ["shippingInstructions", "giftMessage", "isGift", "maySplit", "signatureRequiredEnumId"]
+// update#SalesOrderPart: where, how and when a part ships: a current address of its customer or a new one (address: the postal
+// fields and a phone number, no other contact of the customer), the carrier and method, the dates, instructions and gift.
+function updatePart(p) {
+    const edit = open(p)
+    const {facts} = edit
+    const part = partOf(edit, p.orderPartSeqId)
+    refuse(partRefusal(facts, part))
+    const values = {}
+    for (const name of given(p, shipToFields.concat(noteFields))) values[name] = text(p[name])
+    if (!blank(p.carrierAndShipmentMethod)) {
+        const [carrierPartyId, shipmentMethodEnumId] = String(p.carrierAndShipmentMethod).split(":")
+        Object.assign(values, {carrierPartyId, shipmentMethodEnumId: shipmentMethodEnumId || null})
+    }
+    for (const name of given(p, Object.keys(dateFields))) values[name] = dateOf(p[name], dateFields[name])
+    const next = Object.assign({}, lib.map(part), values)
+    if (next.shipAfterDate && next.shipBeforeDate && ms(next.shipBeforeDate) < ms(next.shipAfterDate))
+        denied("DATE_INVALID", "Ship by is before ship after")
+    const address = p.address && Object.values(p.address).some(value => !blank(value)) ? Object.assign({}, p.address) : null
+    const shipTo = Object.keys(changedIn(part, values)).filter(name => shipToFields.includes(name))
+    if (shipTo.length || address) refuse(deliveryRefusal(facts, part))
+    const rules = orderChangeRules()
+    if (shipTo.includes("postalContactMechId")) rules.requireCustomerAddress(part, values.postalContactMechId)
+    if (shipTo.includes("telecomContactMechId") && values.telecomContactMechId) requirePhone(part, values.telecomContactMechId)
+    if (shipTo.includes("shipmentMethodEnumId")) rules.requireMethod(values.shipmentMethodEnumId)
+    if (shipTo.includes("carrierPartyId")) rules.requireCarrier(values.carrierPartyId)
+    if (address) {
+        const {extras} = ec.resource.script("component://mr-mantle/service/mantle/party/PartyNotes.js").shipToContact(address, [])
+        if (extras.length || address.partyId || address.postalContactMechId)
+            denied("ADDRESS_INVALID", "A new ship-to address takes an address and a phone number only")
+        if (blank(address.address1) || blank(address.city)) denied("ADDRESS_REQUIRED", "Give the address and city")
+        orderNotes().execute("storePartAddress", {
+            orderId: edit.orderId,
+            orderPartSeqId: part.orderPartSeqId,
+            contactInfo: address
+        })
+    }
+    writePart(edit, part, values)
+    return finish(edit, shipTo.length > 0 || !!address, {orderPartSeqId: part.orderPartSeqId})
+}
+function requirePhone(part, contactMechId) {
+    const isPhone = !!one("mantle.party.contact.TelecomNumber", {contactMechId})
+    const owned = rows("mantle.party.contact.PartyContactMech", {partyId: part.customerPartyId, contactMechId}).some(row =>
+        lib.active(row)
+    )
+    if (!isPhone || !owned) denied("PHONE_INVALID", "The phone number is not one of the customer's")
+}
+
+// ===== payments =====
+// Who may pay for a part: its customer and its bill-to party (add#OrderPartPayment).
+const payersOf = part =>
+    new Set(
+        [part.customerPartyId].concat(
+            rows("mantle.order.OrderPartParty", {
+                orderId: part.orderId,
+                orderPartSeqId: part.orderPartSeqId,
+                roleTypeId: "CustomerBillTo"
+            }).map(row => row.partyId)
+        )
+    )
+function requireInstrument(paymentInstrumentEnumId) {
+    if (one("moqui.basic.Enumeration", {enumId: paymentInstrumentEnumId})?.enumTypeId !== "PaymentInstrument")
+        denied("INSTRUMENT_INVALID", "Choose how it is paid")
+}
+// The amount of a payment, within what the order still needs.
+function paymentAmount(edit, value, remaining) {
+    const {currencyUomId} = edit.facts.order
+    const amount = lib.amount(value, currencyUomId)
+    if (amount.compare(remaining) > 0)
+        denied(
+            "PAYMENT_EXCEEDS_ORDER",
+            "Order " + edit.orderId + " needs " + moneyText(remaining, currencyUomId) + " more at most"
+        )
+    return amount
+}
+// The operation a caller's key names, for the values of the call given: null without a key.
+const operationOf = (p, operationType, names) =>
+    blank(p.operationKey)
+        ? null
+        : lib.operation(
+              p,
+              operationType,
+              salesAccess.requireEditableOrder(salesAccess.scope(), text(p.orderId)).organizationPartyId,
+              Object.fromEntries(names.map(name => [name, p[name] == null ? null : String(p[name])]))
+          )
+// add#SalesOrderPayment: a promised payment of the part by its customer, for what the order still needs unless an amount is given.
+// The same operation key answers the first payment.
+function addPayment(p) {
+    const operation = operationOf(p, "SalesOrderPaymentAdd", paymentFields)
+    if (operation?.old) return lib.previous(operation)
+    const edit = open(p)
+    const {facts} = edit
+    const part = partOf(edit, p.orderPartSeqId)
+    refuse(partRefusal(facts, part) || addPaymentRefusal(facts))
+    const values = {}
+    for (const name of ["paymentMethodId", "finAccountId", "paymentInstrumentEnumId"]) values[name] = text(p[name])
+    if (!values.paymentMethodId && !values.finAccountId && !values.paymentInstrumentEnumId)
+        denied("INSTRUMENT_INVALID", "Choose how it is paid")
+    if (values.paymentInstrumentEnumId) requireInstrument(values.paymentInstrumentEnumId)
+    const payers = payersOf(part)
+    paymentRuns().requireMethods({payment: null, payers, payee: part.vendorPartyId, outgoing: false}, values)
+    const remaining = remainingOf(facts)
+    const due = toDecimal(part.partTotal ?? 0).compare(remaining) < 0 ? toDecimal(part.partTotal ?? 0) : remaining
+    const {paymentId} = call(
+        ORDERS + "add#OrderPartPayment",
+        Object.assign(values, {
+            orderId: edit.orderId,
+            orderPartSeqId: part.orderPartSeqId,
+            amount: paymentAmount(edit, blank(p.amount) ? due : p.amount, remaining),
+            comments: text(p.comments)
+        })
+    )
+    const result = finish(edit, false, {paymentId})
+    if (operation) lib.complete(operation, PAYMENT, paymentId, result)
+    return result
+}
+const paymentFields = ["orderId", "orderPartSeqId", "paymentMethodId", "finAccountId", "paymentInstrumentEnumId", "amount"]
+// The order's own payment, as the caller read it (lastUpdated).
+function paymentOf(edit, p) {
+    const payment = blank(p.paymentId)
+        ? null
+        : find(PAYMENT, {paymentId: String(p.paymentId)})
+              .forUpdate(true)
+              .one()
+    if (!payment || payment.orderId !== edit.orderId)
+        denied("PAYMENT_UNAVAILABLE", "Payment " + (p.paymentId || "") + " is not on order " + edit.orderId)
+    if (blank(p.lastUpdated)) denied("REVISION_REQUIRED", "Reload the order and try again")
+    if (String(ms(payment.lastUpdatedStamp)) !== String(ms(p.lastUpdated)))
+        denied("REVISION_CHANGED", "Payment " + payment.paymentId + " changed; reload the order and try again")
+    return payment
+}
+// update#SalesOrderPayment: the amount, instrument and method of a payment not authorized yet.
+function updatePayment(p) {
+    const edit = open(p)
+    const {facts} = edit
+    const payment = paymentOf(edit, p)
+    refuse(changePaymentRefusal(facts, payment))
+    const values = {}
+    for (const name of given(p, ["paymentMethodId", "finAccountId", "paymentInstrumentEnumId"]))
+        values[name] = text(p[name]) || ""
+    if (values.paymentInstrumentEnumId) requireInstrument(values.paymentInstrumentEnumId)
+    const part = facts.parts.find(row => row.orderPartSeqId === payment.orderPartSeqId) || facts.parts[0]
+    paymentRuns().requireMethods({payment, payers: payersOf(part), payee: payment.toPartyId, outgoing: false}, values)
+    if (!blank(p.amount)) values.amount = paymentAmount(edit, p.amount, remainingOf(facts).add(payment.amount ?? 0))
+    if (Object.keys(values).length)
+        call("mantle.account.PaymentServices.update#Payment", Object.assign(values, {paymentId: payment.paymentId}))
+    return finish(edit, false, {paymentId: payment.paymentId})
+}
+// authorize#SalesOrderPayment: the payment sent to its gateway for authorization. The gateway's answer is the outcome, never an error,
+// so what was sent stays recorded: authorized, declined, pending (its review or an answer not known yet) or failed. The same operation
+// key answers the first outcome. When the change fails after the payment was sent, the answer goes with it and the refusal says so: what
+// was sent stays on record (GatewaySends.js), which stops another authorization until the gateway is asked what it did.
+function authorizePayment(p) {
+    const operation = operationOf(p, "SalesOrderPaymentAuthorize", ["orderId", "paymentId"])
+    if (operation?.old) return lib.previous(operation)
+    const edit = open(p)
+    const {facts} = edit
+    const payment = paymentOf(edit, p)
+    refuse(authorizeRefusal(facts, payment))
+    try {
+        return sendPayment(edit, payment, p, operation)
+    } catch (error) {
+        if (!gatewaySends().left(payment.paymentId)) throw error
+        ec.logger.warn("Payment " + payment.paymentId + " was sent to its gateway and the change failed: " + error)
+        ec.message.clearErrors()
+        return denied(
+            "GATEWAY_OUTCOME_UNKNOWN",
+            "The change was not saved while payment " +
+                payment.paymentId +
+                " was with its gateway; look at the payment's gateway details before you try again"
+        )
+    }
+}
+function sendPayment(edit, payment, p, operation) {
+    const out = call("mantle.account.PaymentServices.authorize#SinglePayment", {
+        paymentId: payment.paymentId,
+        paymentGatewayConfigId: gatewayOf(edit.facts, payment).paymentGatewayConfigId,
+        operationKey: text(p.operationKey)
+    })
+    const answer = out.paymentGatewayResponse
+    const {statusId} = one(PAYMENT, {paymentId: payment.paymentId})
+    const outcome = ["PmntAuthorized", "PmntDelivered", "PmntConfirmed"].includes(statusId)
+        ? "authorized"
+        : statusId === "PmntDeclined"
+          ? "declined"
+          : answer && ["resultError", "resultNsf", "resultBadExpire", "resultBadCardNumber"].some(name => answer[name] === "Y")
+            ? "failed"
+            : "pending"
+    const result = finish(edit, false, {
+        paymentId: payment.paymentId,
+        outcome,
+        paymentStatusId: statusId,
+        message: outcome === "authorized" ? "" : answer?.reasonMessage || outcomeTexts[outcome]
+    })
+    if (operation) lib.complete(operation, PAYMENT, payment.paymentId, result)
+    return result
+}
+const outcomeTexts = {
+    declined: "The payment was declined",
+    failed: "The gateway did not authorize the payment",
+    pending: "The gateway has not answered yet; look at the payment's gateway history"
+}
+
+// ===== promotion codes =====
+const codesOf = orderId => rows(PROMO, {orderId}).map(row => row.promoCodeId)
+// add#SalesOrderPromoCode: a code of the order's store, its promotions worked out again. One that does not apply is refused with the
+// reason add#OrderPromoCode gives, which it says as a message.
+function addPromoCode(p) {
+    const promoCode = text(p.promoCode)
+    if (!promoCode) denied("PROMO_CODE_REQUIRED", "Enter a promotion code")
+    const edit = open(p)
+    refuse(promoRefusal(edit.facts))
+    const before = codesOf(edit.orderId)
+    const said = Array.from(ec.message.messages || []).length
+    call("mantle.product.PromotionServices.add#OrderPromoCode", {orderId: edit.orderId, promoCode})
+    const promoCodeId = codesOf(edit.orderId).find(id => !before.includes(id))
+    if (!promoCodeId)
+        denied(
+            "PROMO_CODE_REFUSED",
+            Array.from(ec.message.messages || [])[said] || "Promotion code " + promoCode + " does not apply"
+        )
+    return finish(edit, true, {promoCodeId})
+}
+function removePromoCode(p) {
+    const edit = open(p)
+    refuse(promoRefusal(edit.facts))
+    const promoCodeId = text(p.promoCodeId)
+    if (!promoCodeId || !codesOf(edit.orderId).includes(promoCodeId))
+        denied("PROMO_CODE_UNAVAILABLE", "The promotion code is not on order " + edit.orderId)
+    call("mantle.product.PromotionServices.remove#OrderPromoCode", {orderId: edit.orderId, promoCodeId})
+    return finish(edit, true)
+}
+
+// ===== cancel =====
+// cancel#SalesOrder: the whole order cancelled with its reason, before anything of it is shipped, picked, billed or returned. Its
+// payments stay as they are, for Accounting to void or refund.
+function cancelOrder(p) {
+    const changeReason = text(p.reason)
+    if (!changeReason) denied("REASON_REQUIRED", "Give the reason for the cancel")
+    const edit = open(p)
+    refuse(cancelRefusal(edit.facts))
+    call(ORDERS + "cancel#Order", {orderId: edit.orderId, changeReason})
+    return finish(edit, false)
+}
+
+// ===== get#SalesOrderEditOptions =====
+// What the dialogs of an editor choose from: the customer's current addresses and phone numbers, the store's delivery methods (with
+// the carriers' rates when asked), the payers' payment methods with only their last digits, the instruments and the settlement terms.
+function editOptions(p) {
+    const {order, parts} = salesAccess.requireEditableOrder(salesAccess.scope(), text(p.orderId))
+    const orderId = order.orderId
+    const part = blank(p.orderPartSeqId) ? parts[0] : parts.find(row => row.orderPartSeqId === String(p.orderPartSeqId))
+    if (!part) denied("PART_REQUIRED", "Choose the part of order " + orderId)
+    const mechIds = Array.from(
+        new Set(
+            rows("mantle.party.contact.PartyContactMech", {partyId: part.customerPartyId})
+                .filter(row => lib.active(row))
+                .map(row => row.contactMechId)
+        )
+    )
+    const phones = rowsIn("mantle.party.contact.TelecomNumber", "contactMechId", mechIds)
+    const shipping = call("mantle.product.StoreServices.get#StoreShippingOptions", {
+        productStoreId: order.productStoreId || null,
+        orderId,
+        orderPartSeqId: part.orderPartSeqId,
+        getRates: flag(p.getRates)
+    })
+    const option = (value, label) => ({value, label})
+    const enums = enumTypeId =>
+        Array.from(find("moqui.basic.Enumeration", {enumTypeId}).orderBy("sequenceNum,description").list()).map(row =>
+            option(row.enumId, row.description)
+        )
+    return {
+        orderPartSeqId: part.orderPartSeqId,
+        addressOptions: rowsIn("mantle.party.contact.PostalAddress", "contactMechId", mechIds).map(row =>
+            option(row.contactMechId, orderFacts.addressText(row.contactMechId))
+        ),
+        phoneOptions: phones.map(row =>
+            option(row.contactMechId, [row.countryCode, row.areaCode, row.contactNumber].filter(Boolean).join(" "))
+        ),
+        deliveryOptions: Array.from(shipping.shippingOptions || []).map(row => ({
+            value: row.carrierPartyId + ":" + row.shipmentMethodEnumId,
+            label: [
+                row.description ||
+                    [row.carrierPartyId === "_NA_" ? "" : row.carrierName, row.shipmentMethodDescription]
+                        .filter(Boolean)
+                        .join(" - "),
+                row.shippingTotal == null ? "" : moneyText(row.shippingTotal, order.currencyUomId)
+            ]
+                .filter(Boolean)
+                .join(" · "),
+            carrierPartyId: row.carrierPartyId,
+            shipmentMethodEnumId: row.shipmentMethodEnumId,
+            shippingTotal: row.shippingTotal ?? null
+        })),
+        paymentMethodOptions: orderFacts.methodOptions(Array.from(payersOf(part))),
+        instrumentOptions: enums("PaymentInstrument"),
+        signatureOptions: enums("SignatureRequired"),
+        termOptions: Array.from(find("mantle.account.invoice.SettlementTerm").orderBy("description").list()).map(row =>
+            option(row.settlementTermId, row.description)
+        )
+    }
+}
+
+const operations = {
+    storeLine,
+    addLines,
+    deleteLine,
+    closeLine,
+    updateOrder,
+    updatePart,
+    addPayment,
+    updatePayment,
+    authorizePayment,
+    addPromoCode,
+    removePromoCode,
+    cancelOrder,
+    editOptions
+}
+;({
+    // why an action is not open now, for the order record (OrderRecords.js)
+    refusals: {
+        order: orderRefusal,
+        part: partRefusal,
+        lines: linesRefusal,
+        // of one line, after its part's (lines)
+        line: changeLineRefusal,
+        lineDetails: lineDetailsRefusal,
+        deleteLine: (facts, part, line) => deleteRefusal(facts, line) || shippingRefusal(facts, part, line.item.itemTypeEnumId),
+        closeLine: closeRefusal,
+        delivery: deliveryRefusal,
+        promo: promoRefusal,
+        cancel: cancelRefusal,
+        remainder: remainderRefusal,
+        addPayment: addPaymentRefusal,
+        changePayment: changePaymentRefusal,
+        authorizePayment: authorizeRefusal
+    },
+    execute: (op, parameters) => {
+        if (!operations[op]) throw new Error("Unknown sales order edit " + op)
+        return lib.refuseConflict(() => operations[op](parameters || {}))
+    }
+})

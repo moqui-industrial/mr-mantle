@@ -34,8 +34,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="employerPartyList" type="List"><parameter name="employerParty" type="Map"/></parameter>
         </out-parameters>
         <actions>
-            <!-- Get EmplPositionClass options from EmplPositionClassParty and EmplPosition -->
-            <entity-find entity-name="mantle.humanres.position.EmplPositionClassParty" list="emplPositionClassPartyList">
+            <!-- Get EmplPositionClass options from EmplPositionClassParty and EmplPosition: the choices of a time entry, read past the
+                user's filters, as one who enters time need not read people's records -->
+            <entity-find entity-name="mantle.humanres.position.EmplPositionClassParty" list="emplPositionClassPartyList" disable-authz="true">
                 <date-filter/><econdition field-name="partyId"/></entity-find>
             <if condition="(emplPositionClassPartyList?.length > 0)">
                 <then><set field="emplPositionClassIdList" from="emplPositionClassPartyList.map((cp) =&gt; cp.emplPositionClassId)"/></then>
@@ -47,10 +48,11 @@ along with this software (see the LICENSE.md file). If not, see
                 <order-by field-name="organizationName,lastName,firstName"/>
             </entity-find>
             <iterate list="employerRelList" entry="employerRel">
-                <entity-find-one entity-name="mantle.humanres.employment.Employment" value-field="employment">
+                <entity-find-one entity-name="mantle.humanres.employment.Employment" value-field="employment" disable-authz="true">
                     <field-map field-name="partyRelationshipId" from="employerRel.partyRelationshipId"/></entity-find-one>
-                <if condition="employment">
-                    <set field="emplPosition" from="employment['mantle.humanres.position.EmplPosition']"/>
+                <if condition="employment?.emplPositionId">
+                    <entity-find-one entity-name="mantle.humanres.position.EmplPosition" value-field="emplPosition" disable-authz="true">
+                        <field-map field-name="emplPositionId" from="employment.emplPositionId"/></entity-find-one>
                     <if condition="emplPosition?.emplPositionClassId">
                         <script>emplPositionClassIdList.push(emplPosition.emplPositionClassId)</script></if>
                 </if>
@@ -300,7 +302,8 @@ along with this software (see the LICENSE.md file). If not, see
             another employer's (RECORD_UNAVAILABLE), an end on or before the start (DATES_INVALID), hours outside 0 to 168
             (HOURS_INVALID), an end before a holder's last day (OCCUPIED_AFTER_END), a start after a holder's first
             (OCCUPIED_BEFORE_START) and a revision other than the one read (REVISION_CHANGED). P5: a change supersedes an
-            activation request made at the earlier revision (its notices read; the activation is asked for again).</description>
+            activation request made at the earlier revision (its notices read; the activation is asked for again). Who
+            plans a position or changes its terms does not decide its activation.</description>
         <in-parameters>
             <parameter name="emplPositionId"/>
             <parameter name="organizationPartyId"/>

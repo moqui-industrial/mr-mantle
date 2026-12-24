@@ -40,9 +40,9 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="Measurement" related="moqui.basic.Enumeration">
             <!-- The title won't match the enumTypeId for this field -->
             <key-map field-name="measurementEnumId"/></relationship>
-        <relationship type="one" related="mantle.work.effort.WorkEffort"/>
-        <relationship type="one" related="mantle.product.asset.Asset"/>
-        <relationship type="one" related="mantle.facility.Facility"/>
+        <relationship type="one" related="mantle.work.effort.WorkEffort" filter-through="any"/>
+        <relationship type="one" related="mantle.product.asset.Asset" filter-through="any"/>
+        <relationship type="one" related="mantle.facility.Facility" filter-through="any"/>
         <relationship type="one" related="mantle.product.Product"/>
         <relationship type="one" title="MeasurementReason" related="moqui.basic.Enumeration">
             <key-map field-name="reasonEnumId"/></relationship>
@@ -304,7 +304,7 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <!-- hemp: mr-mantle:data-statement/EventRegistration#dq6fz -->
-    <entity entity-name="EventRegistration" package="mantle.work.registration" cache="never">
+    <entity entity-name="EventRegistration" package="mantle.work.registration" cache="never" generic-access="any">
         <description>One attendee's place on an offer (design §14.1): its ticket type, the attendee and the buyer, its state and, while
             held, when the hold ends. The places that take a seat (held while the hold lasts, pending the order's approval, confirmed)
             are counted by the capacity checks of store#RegistrationOffer and store#TicketType, the offer's advisory availability and
@@ -418,7 +418,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ===== Marketing P17: registrations, tickets and payment (impl-marketing P17; design-marketing §9 Registrations, RegistrationDetail,
         §13 Register and Registration, §14.1) ===== -->
     <!-- hemp: mr-mantle:data-statement/EventRegistration#dn8q1 -->
-    <entity entity-name="EventReservation" package="mantle.work.registration" cache="never">
+    <entity entity-name="EventReservation" package="mantle.work.registration" cache="never" generic-access="read">
         <description>One request for places on an offer (a visitor's on PASS Register, or a staff entry): its buyer and their address, the
             request key whose repeat answers the first result (unique per offer), the terms revision accepted when it was completed, the
             order and payment of its paid places (a storeless order of the organization, or the offer's store's) and the digest of the key

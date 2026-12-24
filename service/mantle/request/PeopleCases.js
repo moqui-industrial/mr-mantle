@@ -23,7 +23,8 @@
 // lookup#ById, the record notices, a note's edit, delete, reply and link) and leave a case out of every other app's lists and
 // screens.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {find, one, rows, denied, call, dateText, calendarDateText, ms} = lib
+const {find, one, rows, denied, uncheckedCall, dateText, calendarDateText, ms} = lib
+const {call} = ec.resource.script("component://mr-mantle/service/mantle/humanres/PeopleRecords.js")
 
 const CASE_TYPE = "RqtHrCase"
 const REQUEST = "mantle.request.Request"
@@ -100,16 +101,33 @@ function partyRows(requestIds, partyId) {
     }
     return found
 }
-// The current user's part in each case of the ids: "handler" (an Assignee row and PEOPLE_CASE_HANDLE) or "filer"; a case they have
-// no part in is absent. A call with no user has none.
+// The cases among the ids of the employers a party works for now.
+function casesWhereWorking(requestIds, partyId) {
+    const organizationIds = requestIds.length ? organizationsOf(partyId) : []
+    if (!organizationIds.length) return new Set()
+    return new Set(
+        Array.from(
+            find(CASE)
+                .condition("requestId", "in", requestIds)
+                .condition("organizationPartyId", "in", organizationIds)
+                .selectField("requestId")
+                .list()
+        ).map(row => row.requestId)
+    )
+}
+// The current user's part in each case of the ids: "handler" (an Assignee row and PEOPLE_CASE_HANDLE, while they work for the case's
+// employer: one who left reads its finished cases no more either) or "filer"; a case they have no part in is absent. A call with no
+// user has none.
 function userRoles(requestIds) {
     const cases = caseIds(requestIds)
     const roles = {}
     const partyId = myPartyId()
     if (!cases.length || !partyId) return roles
-    const handles = ec.user.hasPermission(HANDLE)
-    for (const [requestId, found] of Object.entries(partyRows(cases, partyId))) {
-        if (found.handler && handles) roles[requestId] = "handler"
+    const parts = Object.entries(partyRows(cases, partyId))
+    const handled = parts.filter(([, found]) => found.handler).map(([requestId]) => requestId)
+    const handles = casesWhereWorking(handled.length && ec.user.hasPermission(HANDLE) ? handled : [], partyId)
+    for (const [requestId, found] of parts) {
+        if (handles.has(requestId)) roles[requestId] = "handler"
         else if (found.filer) roles[requestId] = "filer"
     }
     return roles
@@ -121,9 +139,9 @@ function hiddenRequestIds(requestIds) {
     const roles = userRoles(cases)
     return cases.filter(requestId => !roles[requestId])
 }
-// The communication events among the ids filed on a case (the event or the root of its thread, by RequestCommEvent or a
-// CommunicationEventRecord): {communicationEventId: requestId}.
-function caseEvents(communicationEventIds) {
+// The requests that communication events, or the roots of their threads, are filed on (RequestCommEvent or a
+// CommunicationEventRecord): {communicationEventId: [requestId]}, an event filed on none left out.
+function filedRequests(communicationEventIds) {
     const ids = unique(listOf(communicationEventIds))
     const found = {}
     if (!ids.length) return found
@@ -149,13 +167,20 @@ function caseEvents(communicationEventIds) {
     ))
         add(row.communicationEventId, row.recordId)
     if (!filedOn.size) return found
-    const cases = new Set(caseIds(Array.from(filedOn.values()).flat()))
-    if (!cases.size) return found
     for (const id of ids) {
-        const requestId = [id, roots.get(id)]
-            .filter(Boolean)
-            .flatMap(eventId => filedOn.get(eventId) || [])
-            .find(requestId => cases.has(requestId))
+        const requestIds = [id, roots.get(id)].filter(Boolean).flatMap(eventId => filedOn.get(eventId) || [])
+        if (requestIds.length) found[id] = unique(requestIds)
+    }
+    return found
+}
+// Those filed on a case: {communicationEventId: requestId}.
+function caseEvents(communicationEventIds) {
+    const filedOn = filedRequests(communicationEventIds)
+    const cases = new Set(caseIds(Object.values(filedOn).flat()))
+    const found = {}
+    if (!cases.size) return found
+    for (const [id, requestIds] of Object.entries(filedOn)) {
+        const requestId = requestIds.find(requestId => cases.has(requestId))
         if (requestId) found[id] = requestId
     }
     return found
@@ -227,11 +252,10 @@ function handlesCases(partyId) {
         find("moqui.security.UserPermissionCheck").condition("userId", "in", userIds).condition("userPermissionId", HANDLE).list()
     ).some(row => open(row.groupFromDate, row.groupThruDate) && open(row.permissionFromDate, row.permissionThruDate))
 }
-// Whether a party works for the organization now (its internal organizations, as a staff reader's are read).
-function worksFor(partyId, organizationPartyId) {
-    const info = call("mantle.party.PartyServices.get#PartyInternalOrgIds", {partyId})
-    return Array.from(info.userOrgIds || []).includes(organizationPartyId)
-}
+// The organizations a party works for now (its internal organizations, as a staff reader's are read).
+const organizationsOf = partyId =>
+    partyId ? Array.from(call("mantle.party.PartyServices.get#PartyInternalOrgIds", {partyId}).userOrgIds || []) : []
+const worksFor = (partyId, organizationPartyId) => organizationsOf(partyId).includes(organizationPartyId)
 // Whether a party may handle a case of the employer: an account holding PEOPLE_CASE_HANDLE, working for the employer.
 const eligibleHandler = (partyId, organizationPartyId) =>
     !!partyId && handlesCases(partyId) && worksFor(partyId, organizationPartyId)
@@ -264,7 +288,7 @@ function follow(requestId, partyIds) {
         for (const userId of userIds) {
             const keys = {recordEntityName: REQUEST, recordId: requestId, userId}
             if (one(FOLLOWER, keys)) continue
-            call("create#" + FOLLOWER, {
+            uncheckedCall("create#" + FOLLOWER, {
                 ...keys,
                 fromDate: now(),
                 notifyMessages: "Y",
@@ -279,13 +303,18 @@ function unfollow(requestId, partyId) {
     if (userIds.length)
         find(FOLLOWER).condition({recordEntityName: REQUEST, recordId: requestId}).condition("userId", "in", userIds).deleteAll()
 }
-// A PeopleCaseUpdate notice to the case's people (or the parties given) but the current user: the case's id and fixed words, no
+// A PeopleCaseUpdate notice to the case's people, its handlers while they work for its employer (or the parties given), but the
+// current user: the case's id and fixed words, no
 // push, to them alone (directOnly: a Tools subscription to every message of the topic receives none; the user's call of Nov 12,
 // 2026, People follow-up 1). A failure is logged and the change stays.
 function tell(requestId, noticeKind, partyIds = null) {
     try {
-        const people = peopleOf(requestId)
-        const parties = partyIds || [people.filerPartyId].concat(people.handlerPartyIds)
+        const casePeople = () => {
+            const {filerPartyId, handlerPartyIds} = peopleOf(requestId)
+            const organizationPartyId = one(CASE, {requestId})?.organizationPartyId
+            return [filerPartyId].concat(handlerPartyIds.filter(partyId => worksFor(partyId, organizationPartyId)))
+        }
+        const parties = partyIds || casePeople()
         const userIds = unique(Object.values(accountsOf(parties.filter(Boolean))).flat()).filter(
             userId => userId !== ec.user.userId
         )
@@ -312,8 +341,8 @@ function tellUpdate(p) {
 
 // ===== a handler who leaves (the user's call of Nov 12, 2026) =====
 // The open cases of an employer whose handlers no longer handle cases there (they left it, or lost PEOPLE_CASE_HANDLE): each such
-// handler is taken off the case (their Assignee row ended, no longer following it), so a leaver reads none of the employer's
-// cases; a case left with no handler goes back to the employer's intake handlers (PeopleCaseIntake, those eligible now, never its
+// handler is taken off the case (their Assignee row ended, no longer following it); a finished case keeps the row, which opens
+// nothing to one who left (userRoles). A case left with no handler goes back to the employer's intake handlers (PeopleCaseIntake, those eligible now, never its
 // employee), who are told on PeopleCaseUpdate with a title that names nothing. A case with no intake handler to go to keeps its
 // employee and waits (logged), and is routed by the next call. Employment.js calls it for the employer of a separation once it is
 // in effect, and the daily job for the employers of the changes come since, naming the leavers (taken off whatever this
@@ -351,10 +380,12 @@ function rerouteCases(organizationPartyId, leaverPartyIds = []) {
     }
     return found
 }
+// The people of a case are written past the user's filters, after the check of the service that calls (the case's filer,
+// a handler, or a separation): the filters let one see a case only by these rows, so they cannot decide on them.
 function releaseHandler(requestId, partyId) {
     const active = currentOf(find(PARTY).condition({requestId, partyId, roleTypeId: "Assignee"})).list()
     if (active.length !== 1) denied("HANDLER_INVALID", "Choose a current handler")
-    call("update#" + PARTY, {requestPartyId: active[0].requestPartyId, thruDate: now()})
+    uncheckedCall("update#" + PARTY, {requestPartyId: active[0].requestPartyId, thruDate: now()})
 }
 function rerouteCase(requestId, organizationPartyId, leavers, intakeOf, found) {
     const people = peopleOf(requestId)
@@ -376,7 +407,7 @@ function rerouteCase(requestId, organizationPartyId, leavers, intakeOf, found) {
         ec.logger.error(`Case ${requestId} of ${organizationPartyId} has no handler and the employer no intake handler`)
         return
     }
-    for (const partyId of handlers) call("create#" + PARTY, {requestId, partyId, roleTypeId: "Assignee", fromDate: now()})
+    for (const partyId of handlers) uncheckedCall("create#" + PARTY, {requestId, partyId, roleTypeId: "Assignee", fromDate: now()})
     follow(requestId, handlers)
     tell(requestId, "assigned", handlers)
     found.rerouted++
@@ -482,9 +513,9 @@ function createCase(p) {
         contactPreference: text(p.contactPreference) || null,
         operationKey
     })
-    call("create#" + PARTY, {requestId, partyId, roleTypeId: "Reporter", fromDate: now()})
+    uncheckedCall("create#" + PARTY, {requestId, partyId, roleTypeId: "Reporter", fromDate: now()})
     for (const handler of handlers)
-        call("create#" + PARTY, {requestId, partyId: handler, roleTypeId: "Assignee", fromDate: now()})
+        uncheckedCall("create#" + PARTY, {requestId, partyId: handler, roleTypeId: "Assignee", fromDate: now()})
     follow(requestId, [partyId].concat(handlers))
     tell(requestId, "filed", handlers)
     return {requestId, created: true}
@@ -701,7 +732,7 @@ function assignHandler(p) {
     const facts = found.facts
     if (partyId === people.filerPartyId || !eligibleHandler(partyId, facts.organizationPartyId))
         denied("HANDLER_INVALID", "Choose a case handler of the employer")
-    call("create#" + PARTY, {requestId: found.requestId, partyId, roleTypeId: "Assignee", fromDate: now()})
+    uncheckedCall("create#" + PARTY, {requestId: found.requestId, partyId, roleTypeId: "Assignee", fromDate: now()})
     follow(found.requestId, [partyId])
     tell(found.requestId, "assigned", [partyId])
     return {added: true}
@@ -770,6 +801,7 @@ const operations = {
     caseIds,
     isCase,
     hiddenRequestIds,
+    filedRequests,
     caseEvents,
     hiddenEventIds,
     caseTaskIds,

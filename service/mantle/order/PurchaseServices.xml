@@ -317,7 +317,8 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="clone" noun="PurchaseOrder" allow-remote="false">
         <description>A new draft purchase order with a purchase order's lines and parties (clone#Order, without payments,
-            files or notes), for the same supplier, which the supplier check must not stop. A line whose product is no longer
+            files or notes), for the same supplier, which the supplier check must not stop. A cancelled or rejected order is copied
+            with the quantities it was ordered with. A line whose product is no longer
             usable for buying is named in a warning and unusableItemSeqIds, to fix before placing. Requires
             PURCHASE_ORDER_EDIT (PERMISSION_DENIED); refuses an order outside the user's organizations
             (RECORD_UNAVAILABLE).</description>

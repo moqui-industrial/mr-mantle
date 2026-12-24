@@ -113,7 +113,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="liabilityGlAccountId" type="id"/>
         <field name="publishedDate" type="date-time"><description>When it was published: its approval's (impl-people P22 review)</description></field>
         <field name="publishedByUserId" type="id"><description>Who asked to publish it</description></field>
-        <relationship type="one" related="mantle.humanres.payroll.PayrollComponent" short-alias="component"/>
+        <relationship type="one" related="mantle.humanres.payroll.PayrollComponent" short-alias="component" filter-through="all"/>
         <relationship type="one" related="moqui.basic.StatusItem" short-alias="status"/>
         <relationship type="one" title="PayrollComponentBasis" related="moqui.basic.Enumeration" short-alias="basis">
             <key-map field-name="basisEnumId" related="enumId"/></relationship>
@@ -142,7 +142,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="exampleName" type="text-medium"/>
         <field name="inputValues" type="text-very-long" ai-opt-out="true"/>
         <field name="expectedAmount" type="number-decimal" ai-opt-out="true"/>
-        <relationship type="one" related="mantle.humanres.payroll.PayrollComponentTerm" short-alias="term"/>
+        <relationship type="one" related="mantle.humanres.payroll.PayrollComponentTerm" short-alias="term" filter-through="all"/>
         <index name="PAY_COMP_EX_TERM"><index-field name="payrollComponentTermId"/></index>
     </entity>
 
@@ -204,7 +204,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="eligibilityEnumId" type="id"><description>PayrollLineEligibility: every assignment of the structure (empty
             or PleAll), or only an assignment that elects the component (PleElected, such as a voluntary pension); impl-people
             P23</description></field>
-        <relationship type="one" related="mantle.humanres.payroll.PayrollStructure" short-alias="structure"/>
+        <relationship type="one" related="mantle.humanres.payroll.PayrollStructure" short-alias="structure" filter-through="all"/>
         <relationship type="one" related="mantle.humanres.payroll.PayrollComponent" short-alias="component"/>
         <relationship type="one" related="moqui.basic.StatusItem" short-alias="status"/>
         <relationship type="one" title="Eligibility" related="moqui.basic.Enumeration">
@@ -278,7 +278,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="timePeriodId" type="id" is-pk="true"/>
         <field name="payDay" type="date"/>
         <field name="createdDate" type="date-time"/>
-        <relationship type="one" related="mantle.humanres.payroll.PayrollGroup" short-alias="group"/>
+        <relationship type="one" related="mantle.humanres.payroll.PayrollGroup" short-alias="group" filter-through="all"/>
         <relationship type="one" related="mantle.party.time.TimePeriod" short-alias="period"/>
     </entity>
 
@@ -392,7 +392,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>A component of an elective line (PleElected) of the structure that a pay assignment takes.</description>
         <field name="payrollAssignmentId" type="id" is-pk="true"/>
         <field name="payrollComponentId" type="id" is-pk="true"/>
-        <relationship type="one" related="mantle.humanres.payroll.PayrollAssignment"/>
+        <relationship type="one" related="mantle.humanres.payroll.PayrollAssignment" filter-through="all"/>
         <relationship type="one" related="mantle.humanres.payroll.PayrollComponent"/>
         <index name="PAY_ASGN_COMP"><index-field name="payrollComponentId"/></index>
     </entity>
@@ -564,7 +564,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="amount" type="currency-amount"/>
         <field name="recordRevision" type="text-medium"/>
         <field name="createdDate" type="date-time"/>
-        <relationship type="one" related="mantle.humanres.payroll.PayrollInput" short-alias="input"/>
+        <relationship type="one" related="mantle.humanres.payroll.PayrollInput" short-alias="input" filter-through="all"/>
         <index name="PAY_INSRC_INPUT"><index-field name="payrollInputId"/></index>
         <index name="PAY_INSRC_SOURCE"><index-field name="recordEntityName"/><index-field name="recordId"/></index>
         <index name="PAY_INSRC_ACTIVE" unique="true"><index-field name="activeSourceKey"/></index>
@@ -688,7 +688,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="sourceRevision" type="text-medium"/>
         <field name="attemptCount" type="number-integer"/>
         <field name="calculatedDate" type="date-time"/>
-        <relationship type="one" related="mantle.humanres.payroll.PayrollRun" short-alias="run"/>
+        <relationship type="one" related="mantle.humanres.payroll.PayrollRun" short-alias="run" filter-through="all"/>
         <relationship type="one" related="mantle.humanres.employment.Employment" short-alias="employment"/>
         <relationship type="one" related="moqui.basic.StatusItem" short-alias="status"/>
         <relationship type="one-nofk" related="mantle.party.Party"/>
@@ -744,7 +744,7 @@ along with this software (see the LICENSE.md file). If not, see
             slip and the corrections before it paid (impl-people P26); its amount is the change</description></field>
         <field name="payrollComponentTermId" type="id"><description>The component term the line was calculated by (impl-people P26: a
             payslip line names its rule); none for a localization's item or an adjustment of a component outside the structure</description></field>
-        <relationship type="one" related="mantle.humanres.payroll.PayrollRunEmployment" short-alias="unit"/>
+        <relationship type="one" related="mantle.humanres.payroll.PayrollRunEmployment" short-alias="unit" filter-through="all"/>
         <relationship type="one-nofk" related="mantle.humanres.payroll.PayrollComponent" short-alias="component"/>
         <relationship type="one-nofk" related="mantle.humanres.payroll.PayrollRun"/>
         <relationship type="one-nofk" title="ComponentKind" related="moqui.basic.Enumeration">
@@ -876,7 +876,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="payslipVisible" type="text-indicator"/>
         <field name="sequenceNum" type="number-integer"/>
         <field name="explanation" type="text-long" ai-opt-out="true"/>
-        <relationship type="one" related="mantle.humanres.payroll.Payslip" short-alias="payslip"/>
+        <relationship type="one" related="mantle.humanres.payroll.Payslip" short-alias="payslip" filter-through="all"/>
         <relationship type="one-nofk" related="mantle.humanres.payroll.PayrollComponent" short-alias="component"/>
         <relationship type="one-nofk" related="mantle.humanres.payroll.PayrollComponentTerm" short-alias="term"/>
         <relationship type="one" title="ComponentKind" related="moqui.basic.Enumeration">
@@ -1016,7 +1016,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="reasonCode" type="text-short"/>
         <field name="message" type="text-medium"/>
         <field name="resultRef" type="text-medium"/>
-        <relationship type="one" related="mantle.humanres.payroll.PayrollExchangeBatch" short-alias="batch"/>
+        <relationship type="one" related="mantle.humanres.payroll.PayrollExchangeBatch" short-alias="batch" filter-through="all"/>
         <relationship type="one-nofk" related="mantle.party.Party"/>
         <relationship type="one-nofk" related="mantle.party.PartyRelationship"/>
         <relationship type="one-nofk" related="mantle.humanres.payroll.PayrollComponent"/>

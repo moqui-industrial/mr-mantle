@@ -117,7 +117,7 @@ function staff(kind, permissions, organizationPartyId = ids.org) {
     return id
 }
 function site(siteId, productStoreId, hostname) {
-    make("mantle.public.PublicSite", {siteId, name: "Recovery site", statusId: "PsiPublished", locale: "en", generation: 1})
+    make("mantle.public.PublicSite", {siteId, ownerPartyId: ids.org, name: "Recovery site", statusId: "PsiPublished", locale: "en", generation: 1})
     if (hostname) make("mantle.public.PublicSiteHost", {hostname, siteId, canonical: "Y"})
     make("mantle.public.PublicSiteApp", {
         siteId,

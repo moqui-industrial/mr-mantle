@@ -31,6 +31,8 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions>
             <entity-find-one entity-name="mantle.facility.Facility" value-field="facility"/>
+            <!-- no addresses of a facility the user's grant does not show -->
+            <if condition="facility == null"><return/></if>
             <service-call name="mantle.facility.ContactServices.get#FacilityContactInfo" out-map="contactInfo"
                     in-map="{facilityId:facilityId, postalContactMechPurposeId:'PostalPrimary',
                         telecomContactMechPurposeId:'PhonePrimary', emailContactMechPurposeId:'EmailPrimary',

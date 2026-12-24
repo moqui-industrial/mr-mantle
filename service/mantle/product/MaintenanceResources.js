@@ -166,6 +166,18 @@ function equipmentOf(userScope, assetId, lock = false) {
         denied("RECORD_UNAVAILABLE", "Equipment " + (assetId || "") + " is not available")
     return asset
 }
+// A person's own create# or update#AssetMaintenance (Marble's Asset Maintenance, REST): MAINTENANCE_RESOURCE_EDIT and an asset of
+// their maintenance scope; the maintenance work, downtime and warranty services that make one check theirs.
+function requirePersonAsset(assetId) {
+    if (lib.personCall()) maintenanceAccess.requireAsset(scopeWith("resourceEdit"), assetId)
+}
+// A maintenance plan or meter (key: its id) for equipment the caller has checked: one of its own product, whichever organization
+// has the product; another product's only as the user finds it.
+function modelRow(entityName, key, asset) {
+    if (Object.values(key).some(blank)) return null
+    const own = asset?.productId ? lib.oneWith(entityName, key, {productId: asset.productId}) : null
+    return own || lib.checkedOne(entityName, key)
+}
 function requireRevision(row, expectedRevision) {
     if (blank(expectedRevision)) return
     const current = String(ms(row.lastUpdatedStamp))
@@ -898,4 +910,4 @@ function run(op, p) {
     if (!Object.hasOwn(operations, op)) throw new Error("Unknown maintenance resource operation " + op)
     return operations[op](p || {})
 }
-;({execute: run, facilityTimeZone, facilityIdsOf, equipmentFind, subtreeIds, stockTypes})
+;({execute: run, requirePersonAsset, modelRow, facilityTimeZone, facilityIdsOf, equipmentFind, subtreeIds, stockTypes})

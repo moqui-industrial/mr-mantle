@@ -105,7 +105,7 @@ function product(productId, fields = {}) {
     )
 }
 // a sales order of the organization at the warehouse, placed (reserved without stock) and, unless asked not to, approved
-function salesOrder(productId, quantity, approve = true) {
+function salesOrder(productId, quantity, approve = true, cancelQuantity = null, quantityUomId = null) {
     login("john.doe")
     const created = call(O + "create#Order", {vendorPartyId: org, customerPartyId: customer, currencyUomId: "USD"})
     const orderId = created.orderId
@@ -124,7 +124,11 @@ function salesOrder(productId, quantity, approve = true) {
         quantity,
         unitAmount: 20
     })
+    if (quantityUomId)
+        call("update#mantle.order.OrderItem", {orderId, orderItemSeqId: item.orderItemSeqId || "01", quantityUomId})
     run("john.doe", O + "place#Order", {orderId})
+    if (cancelQuantity)
+        run("john.doe", O + "cancel#OrderItem", {orderId, orderItemSeqId: item.orderItemSeqId || "01", cancelQuantity})
     if (approve) run("john.doe", O + "approve#Order", {orderId})
     ec.factory.waitWorkerPoolEmpty(50)
     return {orderId, orderItemSeqId: item.orderItemSeqId || "01"}
@@ -235,7 +239,10 @@ spec({
         state.reqSale = salesOrder(prefix + "_REQ", 2)
         state.dropSale = salesOrder(prefix + "_DROP", 3)
         state.dropPending = salesOrder(prefix + "_DROP", 1, false)
-        state.pegSale = salesOrder(prefix + "_PEG", 4)
+        // 3 pairs ordered and 1 cancelled: 4 wait for stock
+        call("create#moqui.basic.Uom", {uomId: prefix + "_pr", abbreviation: "pr", uomTypeEnumId: "UT_OTHER_MEASURE"})
+        call("create#moqui.basic.UomConversion", {uomId: prefix + "_pr", toUomId: "OTH_ea", conversionFactor: 2})
+        state.pegSale = salesOrder(prefix + "_PEG", 3, true, 1, prefix + "_pr")
         state.otherSale = salesOrder(prefix + "_PEG", 1)
         ec.artifactExecution.enableAuthz()
     },
@@ -574,6 +581,7 @@ feature(
             read.error == ""
             read.pegRows.length == 2
             read.pegRows.some(row => row.orderId == state.pegSale.orderId && row.waitingText == "4" && row.canReserve == false)
+            read.pegRows.some(row => row.orderId == state.pegSale.orderId && row.toShipText == "4")
             buyerReserve.error.includes("PERMISSION_DENIED")
             other.reservedQuantity == "1"
             notPegged.error.includes("NOT_PEGGED")

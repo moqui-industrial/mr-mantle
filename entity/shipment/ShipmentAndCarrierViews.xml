@@ -42,7 +42,8 @@ along with this software (see the LICENSE.md file). If not, see
                 filter-through="SHMT"/>
         <member-entity entity-alias="FPTRL" entity-name="mantle.party.PartyRole" join-from-alias="SHMT" join-optional="true">
             <key-map field-name="fromPartyId" related="partyId"/></member-entity>
-        <member-entity entity-alias="TPCLS" entity-name="mantle.party.PartyClassificationAppl" join-from-alias="SHMT" join-optional="true">
+        <member-entity entity-alias="TPCLS" entity-name="mantle.party.PartyClassificationAppl" join-from-alias="SHMT" join-optional="true"
+                filter-through="SHMT">
             <key-map field-name="toPartyId" related="partyId"/></member-entity>
         <member-relationship entity-alias="SHITM" join-from-alias="SHMT" relationship="items" join-optional="true"/>
         <member-relationship entity-alias="SHIS" join-from-alias="SHMT" relationship="itemSources" join-optional="true"
@@ -214,6 +215,7 @@ along with this software (see the LICENSE.md file). If not, see
         <!-- for the organization filter, only compared -->
         <alias entity-alias="SHMT" name="shmtFromPartyId" field="fromPartyId" default-select="false"/>
         <alias entity-alias="SHMT" name="shmtToPartyId" field="toPartyId" default-select="false"/>
+        <alias entity-alias="SHMT" name="shmtShipmentId" field="shipmentId" default-select="false" is-pk="false"/>
     </view-entity>
 
     <view-entity entity-name="ShipmentItemAssocView" package="mantle.shipment">
@@ -251,6 +253,7 @@ along with this software (see the LICENSE.md file). If not, see
         <!-- The shipment scopes both optional ends of a route. -->
         <alias entity-alias="SHMT" name="shmtFromPartyId" field="fromPartyId" default-select="false"/>
         <alias entity-alias="SHMT" name="shmtToPartyId" field="toPartyId" default-select="false"/>
+        <alias entity-alias="SHMT" name="shmtShipmentId" field="shipmentId" default-select="false" is-pk="false"/>
     </view-entity>
 
     <view-entity entity-name="ShipmentBoxTypeDetail" package="mantle.shipment">
@@ -316,7 +319,8 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="SPRS" entity-name="mantle.shipment.ShipmentPackageRouteSeg"/>
         <member-relationship entity-alias="SHMT" join-from-alias="SPRS" relationship="shipment"/>
         <member-relationship entity-alias="SRS" join-from-alias="SPRS" relationship="routeSegment"/>
-        <member-entity entity-alias="TPCLS" entity-name="mantle.party.PartyClassificationAppl" join-from-alias="SHMT" join-optional="true">
+        <member-entity entity-alias="TPCLS" entity-name="mantle.party.PartyClassificationAppl" join-from-alias="SHMT" join-optional="true"
+                filter-through="SHMT">
             <key-map field-name="toPartyId" related="partyId"/></member-entity>
         <alias-all entity-alias="SPRS"/>
         <alias-all entity-alias="SHMT"/>
@@ -511,6 +515,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="SHMT" name="statusId"/>
         <alias entity-alias="SHMT" name="fromPartyId"/>
         <alias entity-alias="SHMT" name="toPartyId"/>
+        <alias entity-alias="SHMT" name="shmtShipmentId" field="shipmentId" default-select="false" is-pk="false"/>
         <alias entity-alias="SHMT" name="estimatedShipDate"/>
         <alias entity-alias="SHRS" name="originFacilityId"/>
         <alias entity-alias="SHRS" name="destinationFacilityId"/>
@@ -534,6 +539,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="shipmentMethodDescription" entity-alias="SME" field="description"/>
         <!-- for the organization filter, only compared -->
         <alias entity-alias="CPTY" name="cptyOwnerPartyId" field="ownerPartyId" default-select="false"/>
+        <alias entity-alias="CPTY" name="cptyPartyId" field="partyId" default-select="false" is-pk="false"/>
     </view-entity>
     <!-- ========================================================= -->
     <!-- mantle.shipment.picklist -->

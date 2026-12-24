@@ -8,7 +8,10 @@
 // fields kept and the buyer's approval in the status's audit record; refused to the seller's approver, a third organization's
 // approver, a user without INVOICE_APPROVE, its drafter (self-approval), and for an organization its issue did not post.
 // The legacy invoice edits (update#Invoice, create#, update# and delete#InvoiceItem) check the side's permission and organization and refuse a
-// posted invoice to a person; a call with no user is not refused by the posting check. A settlement's effective date in a closed period is refused (preview#Settlement).
+// posted invoice to a person; a call with no user is not refused by the posting check. A line's split (create#, update# and
+// delete#InvoiceItemDetail) is a clerk's of the organization, on a draft. A settlement's effective date in a closed period is refused (preview#Settlement).
+// A stored-value account's movements and a payment's application are the finance clerk's of the organization. A payment or an
+// invoice left without its posting is posted by who edits it or posts to the ledger, and a payroll payment is applied by who sees it.
 // Run: ./moq test mr-mantle --spec MoneyGuards
 const settle = () => ec.resource.script("component://mr-mantle/test/account/AccountingSettlementFixtures.js")
 const I = "mantle.account.InvoiceServices."
@@ -109,6 +112,24 @@ feature("a posted payment is cancelled with the invoice it pays by a reason, its
         cancelled.statusId == "PmntVoid" && cancelled.invoiceIds.length == 1
         payment == "PmntVoid" && invoice == "InvoiceCancelled"
         replay.alreadyApplied == true && replay.statusId == "PmntVoid"
+    }
+})
+
+feature("a payment's form sent back as it was read saves, and its original amount from the bank is corrected", {
+    when() {
+        const service = "mantle.account.PaymentServices.update#Payment"
+        const paymentId = settle().payment(f, "40", "receivable", {originalCurrencyAmount: "100", originalCurrencyUomId: "EUR"})
+        const form = {paymentId, amount: "40.00", originalCurrencyAmount: "100.00", originalCurrencyUomId: "EUR"}
+        login(clerk)
+        settle().call(service, Object.assign({}, form, {paymentRefNum: "BANK-1"}))
+        const saved = paymentRow(paymentId).getMap()
+        settle().call(service, Object.assign({}, form, {originalCurrencyAmount: "101.50", originalCurrencyUomId: "GBP"}))
+        login("john.doe")
+        return {saved, corrected: paymentRow(paymentId).getMap()}
+    },
+    then({saved, corrected}) {
+        saved.paymentRefNum == "BANK-1" && toDecimal(saved.originalCurrencyAmount).toNumber() == 100
+        toDecimal(corrected.originalCurrencyAmount).toNumber() == 101.5 && corrected.originalCurrencyUomId == "GBP"
     }
 })
 
@@ -295,6 +316,7 @@ feature("the legacy invoice edits check the side's permission and organization, 
         // a receivables clerk of another organization
         const otherOrg = header(buyer.users.ar)
         const holder = header(f.users.ar)
+        const contributed = settle().lib.rows("mantle.approval.ApprovalContributor", {recordId: draft.invoiceId}).map(entry => entry.userId)
         // a line added and removed: refused to a non-holder and to another organization's clerk, done by the holder
         const line = (user, verb, extra) => {
             login(user)
@@ -363,6 +385,7 @@ feature("the legacy invoice edits check the side's permission and organization, 
             nonHolder,
             otherOrg,
             holder,
+            contributed,
             forged,
             postedLine,
             postedAdd,
@@ -386,6 +409,7 @@ feature("the legacy invoice edits check the side's permission and organization, 
         nonHolder,
         otherOrg,
         holder,
+        contributed,
         forged,
         postedLine,
         postedAdd,
@@ -415,6 +439,7 @@ feature("the legacy invoice edits check the side's permission and organization, 
         nonHolder.includes("PERMISSION_DENIED")
         otherOrg.includes("ORGANIZATION_DENIED")
         holder == "" && after.description == "Edited"
+        contributed.includes(f.users.ar)
         postedLine.includes("INVOICE_POSTED")
         editable == false
     }
@@ -459,6 +484,171 @@ feature(
         }
     }
 )
+
+feature("a clerk of the organization divides a draft's line over facilities and parties, and changes and removes a part", {
+    when() {
+        const {invoiceId} = settle().base.draft(f)
+        const D = "mantle.account.invoice.InvoiceItemDetail"
+        const lines = settle().lib.rows("mantle.account.invoice.InvoiceItem", {invoiceId})
+        const itemKey = {invoiceId, invoiceItemSeqId: lines[0].invoiceItemSeqId}
+        settle().call("create#mantle.facility.Facility", {facilityId: "SPEC_MGD_FAC", facilityName: "Spec split", ownerPartyId: f.org})
+        login(f.users.ar)
+        const add = extra => settle().call(I + "create#InvoiceItemDetail", Object.assign({}, itemKey, extra)).invoiceItemDetailId
+        const party = add({partyId: f.org, quantity: "0.25"})
+        const facility = add({facilityId: "SPEC_MGD_FAC", quantity: "0.5"})
+        // a row of the add form left with no quantity
+        const none = add({partyId: buyer.org, createNoQuantity: false})
+        settle().call(I + "update#InvoiceItemDetail", {invoiceItemDetailId: party, quantity: "0.75"})
+        const changed = settle().lib.one(D, {invoiceItemDetailId: party})
+        settle().call(I + "delete#InvoiceItemDetail", {invoiceItemDetailId: facility})
+        const contributors = settle().lib.rows("mantle.approval.ApprovalContributor", {recordId: invoiceId}).map(entry => entry.userId)
+        login("john.doe")
+        return {itemKey, party, none, changed, contributors, left: settle().lib.rows(D, itemKey)}
+    },
+    then({itemKey, party, none, changed, contributors, left}) {
+        none == null
+        toDecimal(changed.quantity).toNumber() == 0.75 && changed.partyId == f.org
+        changed.invoiceId == itemKey.invoiceId && changed.invoiceItemSeqId == itemKey.invoiceItemSeqId
+        left.length == 1 && left[0].invoiceItemDetailId == party
+        contributors.includes(f.users.ar)
+    }
+})
+
+feature("a clerk of the invoice's side reverses its draft: the parties swapped, the amounts negated", {
+    when() {
+        const {invoiceId} = settle().base.draft(f)
+        const amounts = () =>
+            settle().lib.rows("mantle.account.invoice.InvoiceItem", {invoiceId}).map(line => toDecimal(line.amount).toNumber())
+        const before = row(invoiceId), amountsBefore = amounts()
+        login(f.users.ar)
+        settle().call(I + "reverse#Invoice", {invoiceId, organizationPartyId: f.org})
+        login("john.doe")
+        return {before, after: row(invoiceId), amountsBefore, amountsAfter: amounts()}
+    },
+    then({before, after, amountsBefore, amountsAfter}) {
+        before.statusId == "InvoiceInProcess" && after.statusId == "InvoiceIncoming"
+        after.fromPartyId == before.toPartyId && after.toPartyId == before.fromPartyId
+        amountsAfter.join() == amountsBefore.map(amount => -amount).join()
+    }
+})
+
+feature("a clerk with payment edit moves the balance of the organization's stored-value account, and a reader of payments does not", {
+    when() {
+        const F = "mantle.account.FinancialAccountServices."
+        const {finAccountId} = settle().call(F + "create#FinancialAccount", {
+            finAccountTypeId: "CustomerCredit",
+            finAccountName: "Spec store credit",
+            organizationPartyId: f.org,
+            ownerPartyId: f.customer,
+            currencyUomId: "USD"
+        })
+        login(clerk)
+        settle().call(F + "deposit#FinancialAccount", {finAccountId, amount: "50"})
+        settle().call(F + "withdraw#FinancialAccount", {finAccountId, amount: "15"})
+        settle().call(F + "adjust#FinancialAccount", {finAccountId, amount: "5", comments: "Goodwill"})
+        const {finAccountAuthId} = settle().call(F + "authorize#FinancialAccount", {finAccountId, amount: "10"})
+        settle().call(F + "expire#FinancialAccountAuth", {finAccountAuthId})
+        login(reader)
+        const byReader = settle().rejected(F + "adjust#FinancialAccount", {finAccountId, amount: "5"})
+        login("john.doe")
+        return {byReader, account: settle().lib.one("mantle.account.financial.FinancialAccount", {finAccountId})}
+    },
+    then({byReader, account}) {
+        toDecimal(account.actualBalance).toNumber() == 40
+        byReader.includes("PERMISSION_DENIED")
+    }
+})
+
+feature("a receivables clerk applies a receipt to an invoice, and one with payment edit un-applies it", {
+    when() {
+        const P = "mantle.account.PaymentServices."
+        const invoiceId = settle().invoice(f, "100"), paymentId = settle().payment(f, "60")
+        const unpaid = () => toDecimal(row(invoiceId).unpaidTotal).toNumber()
+        login(reader)
+        const {paymentApplicationId, amountApplied} = settle().call(P + "apply#InvoicePayment", {paymentId, invoiceId})
+        const applied = unpaid()
+        const undone = settle().rejected(P + "unapply#PaymentApplication", {paymentApplicationId})
+        login(clerk)
+        settle().call(P + "unapply#PaymentApplication", {paymentApplicationId})
+        login("john.doe")
+        return {undone, amountApplied, applied, after: unpaid()}
+    },
+    then({undone, amountApplied, applied, after}) {
+        undone.includes("PERMISSION_DENIED")
+        toDecimal(amountApplied).toNumber() == 60 && applied == 40 && after == 100
+    }
+})
+
+feature("a payroll payment is applied by a payments clerk who sees payroll, and is not available to one who does not", {
+    when() {
+        const apply = "mantle.account.PaymentServices.apply#InvoicePayment"
+        const payrollClerk = settle().user(f, "PAYROLL", ["PAYMENT_VIEW", "PAYMENT_EDIT", "RECEIVABLE_VIEW", "PAYROLL_VIEW"])
+        const invoiceId = settle().invoice(f, "100"), paymentId = settle().payment(f, "60")
+        settle().call("update#mantle.account.payment.Payment", {paymentId, payrollOrigin: "Y"})
+        login(clerk)
+        const unseen = settle().rejected(apply, {paymentId, invoiceId})
+        login(payrollClerk)
+        const {amountApplied} = settle().call(apply, {paymentId, invoiceId})
+        login("john.doe")
+        return {unseen, amountApplied}
+    },
+    then({unseen, amountApplied}) {
+        unseen.includes("PAYMENT_UNAVAILABLE")
+        toDecimal(amountApplied).toNumber() == 60
+    }
+})
+
+feature("a payment and an invoice left without their posting are posted by who edits them, or by who posts to the ledger", {
+    when() {
+        const post = {payment: "mantle.ledger.PaymentAutoPostServices.post#Payment", invoice: "mantle.ledger.InvoiceAutoPostServices.post#Invoice"}
+        const poster = settle().user(f, "POSTER", ["ACCOUNTING_GL_POST", "ACCOUNTING_VIEW"])
+        const posted = key =>
+            settle().lib.rows("mantle.ledger.transaction.AcctgTrans", {...key, isPosted: "Y"})
+                .filter(tx => !tx.reversedByAcctgTransId && !tx.reverseOfAcctgTransId).length
+        // a delivered receipt and an issued invoice whose postings were reversed
+        const payment = () => {
+            const paymentId = settle().payment(f, "20")
+            settle().call("mantle.ledger.PaymentAutoPostServices.revert#PaymentPost", {paymentId})
+            return paymentId
+        }
+        const invoice = () => {
+            const invoiceId = settle().invoice(f, "20")
+            settle().call("mantle.ledger.InvoiceAutoPostServices.revert#InvoicePost", {invoiceId})
+            return invoiceId
+        }
+        const ids = {clerk: [payment(), invoice()], poster: [payment(), invoice()]}
+        const before = posted({paymentId: ids.clerk[0]}) + posted({invoiceId: ids.clerk[1]})
+        login(reader)
+        const byReader = settle().rejected(post.payment, {paymentId: ids.clerk[0]})
+        for (const [username, [paymentId, invoiceId]] of [[clerk, ids.clerk], [poster, ids.poster]]) {
+            login(username)
+            settle().call(post.payment, {paymentId})
+            settle().call(post.invoice, {invoiceId})
+        }
+        login("john.doe")
+        return {before, byReader, counts: Object.values(ids).flatMap(([paymentId, invoiceId]) => [posted({paymentId}), posted({invoiceId})])}
+    },
+    then({before, byReader, counts}) {
+        before == 0
+        byReader.includes("PERMISSION_DENIED")
+        counts == [1, 1, 1, 1]
+    }
+})
+
+feature("a clerk sends an invoice's promised receipt: delivered with its reference, and applied", {
+    when() {
+        const invoiceId = settle().invoice(f, "100")
+        const paymentId = settle().payment(f, "30", "receivable", {statusId: "PmntPromised"})
+        login(clerk)
+        const sent = settle().call("mantle.account.PaymentServices.send#PromisedPayment", {paymentId, invoiceId, paymentRefNum: "SPEC-RCPT"})
+        login("john.doe")
+        return {sent, payment: paymentRow(paymentId)}
+    },
+    then({sent, payment}) {
+        toDecimal(sent.amountApplied).toNumber() == 30
+        payment.statusId == "PmntDelivered" && payment.paymentRefNum == "SPEC-RCPT"
+    }
+})
 
 feature("a settlement dated in a closed period is refused", {
     when() {

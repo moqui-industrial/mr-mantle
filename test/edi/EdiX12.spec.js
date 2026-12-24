@@ -148,8 +148,9 @@ const ackOfGroup = doc => outbound({ackedInterchangeId: doc.ediInterchangeId, ac
 const orderOf = doc => (doc.orderId ? one("mantle.order.OrderHeader", {orderId: doc.orderId}) : null)
 const itemsOf = orderId =>
     rows("mantle.order.OrderItem", {orderId}).sort((a, b) => a.orderItemSeqId.localeCompare(b.orderItemSeqId))
-// An order part's products packed in one box with an SSCC and shipped; the invoice is finalized at ship.
-function shipOrder(orderId, sscc = SSCC) {
+// An order part's products packed in one box with an SSCC and shipped, `pieces` for each one ordered; the invoice is
+// finalized at ship.
+function shipOrder(orderId, sscc = SSCC, pieces = 1) {
     const part = rows("mantle.order.OrderPart", {orderId})[0]
     const shipmentId = call("mantle.shipment.ShipmentServices.create#OrderPartShipment", {
         orderId,
@@ -163,7 +164,7 @@ function shipOrder(orderId, sscc = SSCC) {
     for (const item of itemsOf(orderId).filter(row => row.itemTypeEnumId === "ItemProduct"))
         call("mantle.shipment.ShipmentServices.pack#ShipmentProduct", {
             productId: item.productId,
-            quantity: item.quantity,
+            quantity: item.quantity.multiply(pieces),
             shipmentId,
             shipmentPackageSeqId
         })
@@ -285,6 +286,15 @@ spec({
                 acquireCostUomId: "USD"
             })
         }
+        // ordered by the case of four, stocked by the piece
+        call("create#moqui.basic.Uom", {uomId: "EDI_ca4", abbreviation: "ca4", uomTypeEnumId: "UT_OTHER_MEASURE"})
+        call("create#moqui.basic.UomConversion", {uomId: "EDI_ca4", toUomId: "OTH_ea", conversionFactor: 4})
+        call("create#mantle.edi.EdiProfileCode", {
+            ediProfileId: profile,
+            codeTypeEnumId: "EdctUom",
+            ediCode: "CA",
+            internalValue: "EDI_ca4"
+        })
         call("create#mantle.product.ProductIdentification", {productId: "EDI_B", productIdTypeEnumId: "PidtUpca", idValue: UPC_B})
         call("create#mantle.product.store.ProductStore", {
             productStoreId: store,
@@ -884,6 +894,24 @@ feature("unsupported data is refused, not dropped; a refused document is retried
     }
 })
 
+feature("two cases of four are noticed and invoiced as two cases, at the price of a case; the total is that of the rounded lines", {
+    when() {
+        const line = Object.assign(lineA(2), {uom: "CA", price: 40})
+        // 1.005 is 1.01 on the invoice
+        const half = Object.assign(lineB(1), {uom: "CA", price: 1.005})
+        const doc = documentsOf(receive(interchange([{sets: [po("0001", "PO-9151", [line, half])]}])).systemMessageId)[0]
+        call("mantle.order.OrderServices.approve#Order", {orderId: doc.orderId})
+        sendAll()
+        shipOrder(doc.orderId, "000123456789012350", 4)
+        return {posted: sendAll().posted}
+    },
+    then({posted}) {
+        posted.some(body => body.includes("~SN1**2*CA~"))
+        posted.some(body => body.includes("~IT1*1*2*CA*40*PE*VN*EDI_A*BP*BUYER-A~IT1*2*1*CA*1.005*"))
+        posted.some(body => body.includes("~TDS*8101~"))
+    }
+})
+
 feature("an 855 reports a changed quantity and a cancelled line (AC with IQ and IR); a cancelled order is RD", {
     when() {
         const doc = documentsOf(receive(interchange([{sets: [po("0001", "PO-9101", [lineA(6), lineB(2)])]}])).systemMessageId)[0]
@@ -891,19 +919,33 @@ feature("an 855 reports a changed quantity and a cancelled line (AC with IQ and 
         call("mantle.order.OrderServices.update#OrderItem", {
             orderId: doc.orderId,
             orderItemSeqId: items[0].orderItemSeqId,
-            quantity: 4,
+            quantity: 5,
             unitAmount: 10
+        })
+        // one more of the first line cancelled: 4 left, as the second line's cancel leaves none
+        call("mantle.order.OrderServices.cancel#OrderItem", {
+            orderId: doc.orderId,
+            orderItemSeqId: items[0].orderItemSeqId,
+            cancelQuantity: 1
         })
         call("mantle.order.OrderServices.cancel#OrderItem", {orderId: doc.orderId, orderItemSeqId: items[1].orderItemSeqId})
         call("mantle.order.OrderServices.approve#Order", {orderId: doc.orderId})
         const changed = sendAll().posted.find(body => body.includes("BAK*"))
+        // approved again, as by the release of a hold: none goes again for the same content, and a changed quantity's does
+        const approvedAgain = () => !!call(S + "record#OrderAcknowledgment", {orderId: doc.orderId}).ediDocumentId
+        const same = approvedAgain()
+        const line = {orderId: doc.orderId, orderItemSeqId: items[0].orderItemSeqId, unitAmount: 10}
+        call("mantle.order.OrderServices.update#OrderItem", {...line, quantity: 3})
+        const again = [same, approvedAgain(), approvedAgain()]
+        sendAll()
         const other = documentsOf(receive(interchange([{sets: [po("0002", "PO-9102", [lineA(1)])]}])).systemMessageId)[0]
         call("mantle.order.OrderServices.cancel#Order", {orderId: other.orderId})
         const cancelled = sendAll().posted.find(body => body.includes("BAK*"))
-        return {changed, cancelled}
+        return {changed, again, cancelled}
     },
-    then({changed, cancelled}) {
+    then({changed, again, cancelled}) {
         changed.includes("BAK*00*AC*PO-9101*")
+        again == [false, true, false]
         changed.includes("PO1*1*6*EA*10*PE*VN*EDI_A*BP*BUYER-A~ACK*IQ*4*EA~PO1*2*2*EA*25.5*PE*UP*" + UPC_B + "~ACK*IR*0*EA~")
         cancelled.includes("BAK*00*RD*PO-9102*")
         cancelled.includes("ACK*IR*0*EA~")

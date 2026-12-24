@@ -26,6 +26,8 @@ const access = lib.access
 
 // a facility tree deeper than this is taken to be a cycle
 const facilityDepth = 12
+// the relationships that make a person one of an organization's people for assignment
+const memberRelationships = ["PrtEmployee", "PrtAgent"]
 
 // ===== capabilities =====
 const permissions = {
@@ -110,6 +112,18 @@ function requireCapability(userScope, capability) {
 }
 function requireOrganization(userScope, partyId) {
     if (!covers(userScope, partyId)) denied("ORGANIZATION_DENIED", "Organization " + (partyId || "") + " is not available")
+    return partyId
+}
+// One of the organization's people now: a person with a current employee or agent relationship to it.
+function requireMember(organizationPartyId, partyId) {
+    const member =
+        !!one("mantle.party.Person", {partyId}) &&
+        find("mantle.party.PartyRelationship")
+            .condition({fromPartyId: partyId, toPartyId: organizationPartyId})
+            .condition("relationshipTypeEnumId", "in", memberRelationships)
+            .conditionDate("fromDate", "thruDate", ec.user.nowTimestamp)
+            .count() > 0
+    if (!member) denied("ASSIGNEE_UNAVAILABLE", "Person " + partyId + " does not work for the organization")
     return partyId
 }
 const unavailable = (kind, id) => denied("RECORD_UNAVAILABLE", kind + " " + (id || "") + " is not available")
@@ -199,19 +213,27 @@ function requireWork(userScope, workEffortId) {
 // record check of get#RecordLinkInfo and search#Universal, in every app): its root has a MaintenanceWorkOrder row and the caller
 // is neither a current party of the root or of the work effort itself nor admitted by requireWork. An organization role alone
 // does not open it. Ordinary work, and a missing work effort, answer false (their own rules apply).
-function workHidden(workEffortId, partyId) {
-    if (!workEffortId || !ec.entity.isEntityDefined("mantle.work.maintenance.MaintenanceWorkOrder")) return false
-    const workEffort = one("mantle.work.effort.WorkEffort", {workEffortId})
-    if (!workEffort) return false
-    const rootId = workEffort.rootWorkEffortId || workEffort.workEffortId
-    if (!one("mantle.work.maintenance.MaintenanceWorkOrder", {workEffortId: rootId})) return false
-    if (assignedTo(ids([rootId, workEffortId]), partyId)) return false
-    try {
-        requireWork(scope(), workEffortId)
-        return false
-    } catch (error) {
-        return true
+const workHidden = (workEffortId, partyId) => hiddenWork([workEffortId], partyId).length > 0
+// The same of a list: the ids of those work efforts, with one read of the work and one of the work orders for all of them
+function hiddenWork(workEffortIds, partyId) {
+    const asked = ids(workEffortIds)
+    if (!asked.length || !ec.entity.isEntityDefined("mantle.work.maintenance.MaintenanceWorkOrder")) return []
+    const rows = Array.from(find("mantle.work.effort.WorkEffort").condition("workEffortId", "in", asked).list())
+    const rootId = row => row.rootWorkEffortId || row.workEffortId
+    const roots = ids(rows.map(rootId))
+    if (!roots.length) return []
+    const orders = find("mantle.work.maintenance.MaintenanceWorkOrder").condition("workEffortId", "in", roots).selectField("workEffortId")
+    const managed = new Set(Array.from(orders.list(), row => row.workEffortId))
+    const reached = row => {
+        if (assignedTo(ids([rootId(row), row.workEffortId]), partyId)) return true
+        try {
+            requireWork(scope(), row.workEffortId)
+            return true
+        } catch (error) {
+            return false
+        }
     }
+    return rows.filter(row => managed.has(rootId(row)) && !reached(row)).map(row => row.workEffortId)
 }
 // Whether a reported maintenance problem is hidden from the caller outside Maintenance (impl-maintenance P4 review; design §3
 // Requests "States": a reporter sees their own request, not other reports; §1.1 own-request view is its own permission; the record
@@ -281,6 +303,7 @@ const workStatusLabels = () =>
     covers,
     requireCapability,
     requireOrganization,
+    requireMember,
     facilityOrganization,
     assetOrganization,
     rootOf,
@@ -290,6 +313,7 @@ const workStatusLabels = () =>
     requireAsset,
     requireWork,
     workHidden,
+    hiddenWork,
     requestHidden,
     denied,
     workStatusText,

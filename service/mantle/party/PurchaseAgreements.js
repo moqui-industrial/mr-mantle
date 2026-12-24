@@ -642,8 +642,8 @@ function storeItem(p) {
 // ===== releases and the balance =====
 const releasesOf = (agreementId, agreementItemSeqId) =>
     rows(RELEASE, agreementItemSeqId ? {agreementId, agreementItemSeqId} : {agreementId})
-// What a release still uses: its quantity less what its line cancelled (none once the order is cancelled or rejected), at
-// its unit amount; with the line's ordered, cancelled and received quantities.
+// What a release still uses: its quantity, or what its line still orders where that is less (none once the order is
+// cancelled or rejected), at its unit amount; with the line's ordered, cancelled and received quantities.
 function releaseUse(release) {
     const line = one(ORDER_ITEM, {orderId: release.orderId, orderItemSeqId: release.orderItemSeqId})
     const order = one(ORDER, {orderId: release.orderId})
@@ -651,8 +651,7 @@ function releaseUse(release) {
     const cancelled = dec(line?.quantityCancelled)
     const dead = !line || !order || deadOrderStatuses.includes(order.statusId)
     let quantity = dead ? toDecimal(0) : dec(release.quantity)
-    const open = ordered.subtract(cancelled)
-    if (quantity.compare(open) > 0) quantity = open.compare(0) > 0 ? open : toDecimal(0)
+    if (quantity.compare(ordered) > 0) quantity = ordered
     const received = rows("mantle.product.receipt.AssetReceipt", {
         orderId: release.orderId,
         orderItemSeqId: release.orderItemSeqId

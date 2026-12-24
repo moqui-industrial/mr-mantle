@@ -38,6 +38,7 @@ const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/Enti
 const places = () => ec.resource.script("component://mr-mantle/service/mantle/work/EventRegistrationPlaces.js")
 const setup = () => ec.resource.script("component://mr-mantle/service/mantle/work/EventRegistrations.js")
 const attempts = () => ec.resource.script("component://mr-mantle/service/mantle/account/PaymentAttempts.js")
+const gatewaySends = () => ec.resource.script("component://mr-mantle/service/mantle/account/GatewaySends.js")
 const apps = () => ec.resource.script("component://mr-mantle/service/mantle/public/PublicApps.js")
 const marketingTracking = () => ec.resource.script("component://mr-mantle/service/mantle/marketing/MarketingTracking.js")
 const {find, one, rows, call, denied, ms} = lib
@@ -306,7 +307,10 @@ function startPayment(eventReservationId, expectedPriceKey = null, visitorKey = 
         // an earlier payment declined or cancelled is ended; the new one replaces it
         if (current.paymentId) {
             const before = one(P, {paymentId: current.paymentId})
-            if (before?.statusId === "PmntPromised") call("update#" + P, {paymentId: before.paymentId, statusId: "PmntCancelled"})
+            if (before?.statusId === "PmntPromised") {
+                gatewaySends().requireAnswered(before)
+                call("update#" + P, {paymentId: before.paymentId, statusId: "PmntCancelled"})
+            }
         }
         const order = orderOf(current, offer, held)
         if (order.total.compare(dec(0)) <= 0) denied("NOT_DUE", "Nothing is due")

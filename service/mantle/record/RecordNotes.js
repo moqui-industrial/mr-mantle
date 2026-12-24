@@ -1,6 +1,8 @@
 // Domain services check access to the parent before using this module. Pass only the fields
 // the service accepts, never an unfiltered web request. Cloning and import can preserve an actor.
-const {find, call, denied, access} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const {find, call, uncheckedCall, denied, access, personCall} = ec.resource.script(
+    "component://mr-mantle/service/mantle/ledger/EntityLib.js"
+)
 const EVENT = "mantle.party.communication.CommunicationEvent"
 const PARTY = "mantle.party.Party"
 const ORDER = "mantle.order.OrderHeader"
@@ -82,6 +84,15 @@ function author(event) {
     if (event.noteUserId) return event.noteUserId === ec.user.userId
     return !!event.fromPartyId && event.fromPartyId === ec.user.userAccount?.partyId
 }
+// true when a new message or comment (create#Message) may be from the party: in a person's call their own (or none), else
+// an error is added and false is answered. Mantle's own callers, work with authorization off and a call with no user name
+// another.
+function requireOwnName(fromPartyId) {
+    if (!fromPartyId || ec.artifactExecution.authzDisabled() || !personCall()) return true
+    if (fromPartyId === ec.user.userAccount?.partyId) return true
+    ec.message.addError("PERMISSION_DENIED: You write as yourself only")
+    return false
+}
 // Whether the user may read the note by its writer's organization (Big-Reviews1 2.6): its author, a note for the other
 // side, one with no writer's organization or one of an organization the user works for, and a system administrator. The
 // note reads here have authorization off, so another organization's internal note is not changed, deleted or copied by
@@ -138,7 +149,9 @@ function content(fields) {
     if (fields.subject !== undefined) result.subject = fields.subject
     return result
 }
-function create(recordEntityName, recordId, fields) {
+// options.linkUnchecked: the note of an operation that checked its records itself, on one the user may not find afterwards; its
+// link is written past their filters. Never from a service's parameters.
+function create(recordEntityName, recordId, fields, options = {}) {
     return ec.transaction.runUseOrBegin(null, "Record a note", () => {
         const {entity, key} = link(recordEntityName, recordId)
         if (entity === EVENT + "Record") {
@@ -171,7 +184,7 @@ function create(recordEntityName, recordId, fields) {
         })
         if (entity === EVENT + "Record")
             Object.assign(key, {linkedByUserId: ec.user.userId || null, linkedDate: ec.user.nowTimestamp})
-        call("create#" + entity, {...key, communicationEventId})
+        ;(options.linkUnchecked ? uncheckedCall : call)("create#" + entity, {...key, communicationEventId})
         // a copy keeps its original's writer's organization (OrderNotes.js copy)
         if (fields.noteWriterOrganizationPartyId && !find(EVENT, {communicationEventId}).one()?.noteWriterOrganizationPartyId)
             setWriter(communicationEventId, fields.noteWriterOrganizationPartyId)
@@ -285,7 +298,57 @@ function setWriter(communicationEventId, noteWriterOrganizationPartyId) {
         vars[SCOPE] = previous
     }
 }
+// A private note is written, changed and deleted by PrivateNotes.js alone (scoped), on one work item, from its author and to
+// nobody, and stays so. Whatever else writes one by its id is told it is not there.
+const PRIVATE = "RecPrivate"
+const PRIVATE_SCOPE = "mantle.record.RecordNotes.private"
+function scoped(body) {
+    const vars = ec.context.sharedMap,
+        previous = vars[PRIVATE_SCOPE]
+    vars[PRIVATE_SCOPE] = true
+    try {
+        return body()
+    } finally {
+        vars[PRIVATE_SCOPE] = previous
+    }
+}
+// The communication events among the ids the user may not read by their id alone: private notes, which only PrivateNotes.js reads,
+// the notes and messages of a confidential case the user is no part of, and the internal ones of a support case the user neither
+// may open nor handles (CaseNotes.js). A reader answers them as missing.
+const isPrivate = communicationEventId =>
+    !!communicationEventId && find(EVENT, {communicationEventId, audienceEnumId: PRIVATE}).count() > 0
+function hidden(communicationEventIds) {
+    const cases = ec.resource.script("component://mr-mantle/service/mantle/request/PeopleCases.js")
+    const caseNotes = ec.resource.script("component://mr-mantle/service/mantle/request/CaseNotes.js")
+    return Array.from(communicationEventIds)
+        .filter(isPrivate)
+        .concat(cases.hiddenEventIds(communicationEventIds), caseNotes.hiddenEventIds(communicationEventIds))
+}
+const notFound = communicationEventId => {
+    throw new Error("Communication event " + communicationEventId + " not found")
+}
+function privateGuard(row, original) {
+    if (!ec.context.sharedMap[PRIVATE_SCOPE]) {
+        if (original?.audienceEnumId === PRIVATE) notFound(original.communicationEventId)
+        denied("AUDIENCE_INVALID", "Choose a record audience")
+    }
+    const isNote = row.isRecordNote === "Y" && row.communicationEventTypeId === "Comment" && row.noteUserId
+    const kept = !original || (original.audienceEnumId === PRIVATE && original.noteWorkEffortId === row.noteWorkEffortId)
+    if (row.audienceEnumId !== PRIVATE || !row.noteWorkEffortId || !isNote || !kept || row.fromPartyId || row.toPartyId)
+        denied("AUDIENCE_INVALID", "Choose a record audience")
+}
+function deleteGuard(communicationEventId) {
+    if (!ec.context.sharedMap[PRIVATE_SCOPE] && isPrivate(communicationEventId)) notFound(communicationEventId)
+}
+// What is not private does not answer a private note: a reader of the one would learn of the other.
+function threadGuard(row, original) {
+    for (const field of ["parentCommEventId", "rootCommEventId"])
+        if (row[field] && row[field] !== original?.[field] && isPrivate(row[field])) notFound(row[field])
+}
 function guard(row, original) {
+    if (row.noteWorkEffortId || [row, original].some(event => event?.audienceEnumId === PRIVATE))
+        return privateGuard(row, original)
+    threadGuard(row, original)
     if (row.audienceEnumId && !external(row) && row.audienceEnumId !== "RecInternal")
         denied("AUDIENCE_INVALID", "Choose a record audience")
     if (row.isRecordNote === "Y" && row.communicationEventTypeId !== "Comment")
@@ -300,7 +363,14 @@ function guard(row, original) {
         denied("NOTE_ORDER_FIXED", "The order sets its notes' books")
 }
 ;({
+    EVENT,
     JOINS,
+    PRIVATE,
+    content,
+    deleteGuard,
+    hidden,
+    isPrivate,
+    scoped,
     create,
     update,
     remove,
@@ -311,6 +381,7 @@ function guard(row, original) {
     exclusive,
     changed,
     author,
+    requireOwnName,
     legacy,
     external,
     orderScope,

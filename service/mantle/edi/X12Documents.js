@@ -360,7 +360,7 @@ function purchaseOrderAck(p) {
     const po1s = applied.lines.map(line => {
         const item = items.find(row => row.orderItemSeqId === line.orderItemSeqId)
         const ordered = decimal(line.quantity)
-        const quantity = item ? decimal(item.quantity).subtract(decimal(item.quantityCancelled)) : decimal(0)
+        const quantity = item ? decimal(item.quantity) : decimal(0)
         let code = "IA"
         if (rejected || !item || quantity.compare(0) <= 0) code = "IR"
         else {
@@ -518,6 +518,9 @@ function shipNotice(p) {
         n1For("ST", shipment.toPartyId || part?.customerPartyId, segment.destPostalContactMechId || part?.postalContactMechId, c),
         {elements: ["N1", "SF", x.clean(partyName(shipment.fromPartyId || c.organizationPartyId), separators, 60)]}
     ]
+    const lineUnits = ec.resource.script("component://mr-mantle/service/mantle/order/LineUnits.js")
+    const unitsOf = (line, orderId) => lineUnits.of(one("mantle.order.OrderItem", {orderId, orderItemSeqId: line.orderItemSeqId}))
+    const noticed = {}
     const shipmentHl = hl("", "S", shipmentLevel)
     for (const orderId of Object.keys(orders)) {
         const applied = orders[orderId]
@@ -533,11 +536,17 @@ function shipNotice(p) {
             const packHl = hl(orderHl, "P", man ? {MAN: [{elements: man}]} : {})
             for (const content of pack.own) {
                 const {line} = lineFor(content.productId)
+                // contents are in stock units, the notice in the purchase order line's, counted from the line's first package
+                const units = unitsOf(line, orderId)
+                const before = noticed[line.orderItemSeqId + "/" + orderId] || decimal(0)
+                const after = before.add(decimal(content.quantity))
+                noticed[line.orderItemSeqId + "/" + orderId] = after
+                const quantity = units.converted ? units.line(after).subtract(units.line(before)) : content.quantity
                 const lin = ["LIN", line.lineId]
                 for (const [qualifier, value] of line.ids) lin.push(qualifier, ident(value))
                 hl(packHl, "I", {
                     LIN: [{elements: lin}],
-                    SN1: [{elements: ["SN1", "", x.decimalText(content.quantity), line.uom]}]
+                    SN1: [{elements: ["SN1", "", x.decimalText(quantity), line.uom]}]
                 })
             }
         }
@@ -584,6 +593,9 @@ function invoice(p) {
         String(a.invoiceItemSeqId).localeCompare(String(b.invoiceItemSeqId))
     )
     const extended = item => decimal(item.quantity ?? 1).multiply(decimal(item.amount))
+    // each line rounded as the invoice's own total rounds it
+    const rounding = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceRounding.js")
+    const digits = rounding.lineDigits(inv.invoiceId, inv.currencyUomId, items)
     let total = decimal(0)
     const lines = {}
     const it1s = []
@@ -603,13 +615,13 @@ function invoice(p) {
         const it1 = {elements}
         lines[item.invoiceItemSeqId] = it1
         it1s.push(it1)
-        total = total.add(extended(item))
+        total = total.add(rounding.lineTotal(item, digits))
     }
     const taxes = []
     const charges = []
     for (const item of items.filter(row => !lines[row.invoiceItemSeqId])) {
         const amount = extended(item)
-        total = total.add(amount)
+        total = total.add(rounding.lineTotal(item, digits))
         const tax = x.codeFor(c, "EdctTax", item.itemTypeEnumId)
         if (tax) {
             taxes.push({elements: ["TXI", tax.ediCode, x.decimalText(amount)]})

@@ -21,7 +21,7 @@
 //   for a party with no account). For a planner or supervisor of the work order, or its assigned technician.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const maintenanceAccess = ec.resource.script("component://mr-mantle/service/mantle/work/MaintenanceAccess.js")
-const {find, one, denied, call, ms} = lib
+const {find, one, denied, call, uncheckedCall, ms} = lib
 
 const WORK = "mantle.work.effort.WorkEffort"
 const WORK_PARTY = "mantle.work.effort.WorkEffortParty"
@@ -418,16 +418,21 @@ function addVideoCall(p) {
     }
     const joinUrl = base + link.path
     const description = [text(p.note), L("Join the call") + ": " + joinUrl].filter(Boolean).join("\n\n")
-    const eventId = call("mantle.work.EventServices.create#Event", {
-        workEffortName: title.substring(0, 255),
-        description,
-        estimatedStartDate: startMs,
-        estimatedCompletionDate: endMs,
-        infoUrl: joinUrl,
-        ownerPartyId: userScope.partyId
-    }).workEffortId
+    // the organizer's own event, not maintenance work, which the Maintenance filter of the caller's grant holds new work to
+    const {making} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkAccess.js")
+    const eventId = making({workEffortTypeEnumId: "WetEvent", infoUrl: joinUrl}, () =>
+        call("mantle.work.EventServices.create#Event", {
+            workEffortName: title.substring(0, 255),
+            description,
+            estimatedStartDate: startMs,
+            estimatedCompletionDate: endMs,
+            infoUrl: joinUrl,
+            ownerPartyId: userScope.partyId
+        })
+    ).workEffortId
     const now = ec.user.nowTimestamp
-    call("create#mantle.work.effort.WorkEffortAssoc", {
+    // the call's link and people past the filters too, for the same reason
+    uncheckedCall("create#mantle.work.effort.WorkEffortAssoc", {
         workEffortId: rootId,
         toWorkEffortId: eventId,
         workEffortAssocTypeEnumId: "WeatRelatesTo",
@@ -436,7 +441,7 @@ function addVideoCall(p) {
     // the organizer, then the attendee and the work order's technicians, each asked to answer
     const invited = new Set()
     if (userScope.partyId) {
-        call("create#" + WORK_PARTY, {
+        uncheckedCall("create#" + WORK_PARTY, {
             workEffortId: eventId,
             partyId: userScope.partyId,
             roleTypeId: assigneeRole,
@@ -451,7 +456,7 @@ function addVideoCall(p) {
     for (const partyId of [attendeePartyId].concat(technicians)) {
         if (invited.has(partyId)) continue
         invited.add(partyId)
-        call("create#" + WORK_PARTY, {
+        uncheckedCall("create#" + WORK_PARTY, {
             workEffortId: eventId,
             partyId,
             roleTypeId: assigneeRole,

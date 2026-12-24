@@ -36,7 +36,8 @@
 // hemp: mr-mantle:process/RecordPunches
 const people = ec.resource.script("component://mr-mantle/service/mantle/humanres/People.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {find, one, oneWith, denied, call} = lib
+const {find, one, oneWith, denied} = lib
+const {call} = ec.resource.script("component://mr-mantle/service/mantle/humanres/PeopleRecords.js")
 
 const BADGE = "mantle.humanres.attendance.KioskBadge"
 const BADGE_STATE = "mantle.humanres.attendance.KioskBadgeState"

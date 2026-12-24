@@ -245,7 +245,11 @@ spec({
         login("john.doe")
         ec.artifactExecution.disableAuthz()
         state.requiredMs = Date.now() + 10 * dayMs
-        salesOrder("SPL_SO_FIN", "SPL_FIN", 5, new Date(state.requiredMs))
+        // one box of five, planned by the piece
+        call("create#moqui.basic.Uom", {uomId: "SPL_bx5", abbreviation: "bx5", uomTypeEnumId: "UT_OTHER_MEASURE"})
+        call("create#moqui.basic.UomConversion", {uomId: "SPL_bx5", toUomId: "OTH_ea", conversionFactor: 5})
+        salesOrder("SPL_SO_FIN", "SPL_FIN", 1, new Date(state.requiredMs))
+        call("update#mantle.order.OrderItem", {orderId: "SPL_SO_FIN", orderItemSeqId: "01", quantityUomId: "SPL_bx5"})
         salesOrder("SPL_SO_KIT", "SPL_KIT", 2, new Date(state.requiredMs))
         salesOrder("SPL_SO_OBS", "SPL_OBS", 1, new Date(state.requiredMs))
         salesOrder("SPL_SO_NOSRC", "SPL_NOSRC", 1, new Date(state.requiredMs))
@@ -618,8 +622,10 @@ feature("a reservation's unavailable part and a transfer in transit are each cou
             quantityNotIssued: 10,
             reservedDate: new Date()
         })
-        // 5 ordered, 3 issued at the second warehouse on a transfer to this one and 1 received: 2 in transit
+        // 5 left of the 6 ordered; 3 issued at the second warehouse on a transfer to this one (2 more were put back) and 1
+        // received: 2 in transit
         salesOrder("SPL_SO_TR", "SPL_TR", 5, new Date(state.requiredMs))
+        call("update#mantle.order.OrderItem", {orderId: "SPL_SO_TR", orderItemSeqId: "01", quantityCancelled: 1})
         call("create#mantle.shipment.Shipment", {
             shipmentId: "SPL_TRANSFER",
             shipmentTypeEnumId: "ShpTpTransfer",
@@ -647,6 +653,7 @@ feature("a reservation's unavailable part and a transfer in transit are each cou
             shipmentId: "SPL_TRANSFER",
             shipmentItemSourceId: "SPL_TRANSFER_01",
             quantity: 3,
+            quantityCancelled: 2,
             issuedDate: new Date()
         })
         call("create#mantle.product.receipt.AssetReceipt", {

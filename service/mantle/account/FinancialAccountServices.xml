@@ -18,7 +18,8 @@ along with this software (see the LICENSE.md file). If not, see
         <description>A financial account's statement for a month (year and month, in the zone of the account's organization) or
             from and thru: the account, its owner and organization, its transactions and the balances before and after. Called
             by a person (a screen, REST), it needs payment view, accounting view or administration in the account's organization
-            (check#FinancialAccountAccess); a Mantle service calling it and a call with no user check their own.</description>
+            (check#FinancialAccountAccess); a Mantle service calling it and a call with no user check their own. The account is
+            without its code and PIN; a print shows the code by EntityLib.js accountCodeText.</description>
         <in-parameters>
             <parameter name="finAccountId" required="true"/>
             <parameter name="year"/>
@@ -48,6 +49,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <field-map field-name="partyId" from="financialAccount.ownerPartyId"/></entity-find-one>
             <entity-find-one entity-name="mantle.party.PartyDetail" value-field="organizationDetail">
                 <field-map field-name="partyId" from="financialAccount.organizationPartyId"/></entity-find-one>
+            <set field="financialAccount" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').withoutAccountCode(financialAccount)"/>
 
             <!-- a timestamp in a script is epoch millis text; the month runs from the first of the month to one second
                 before the first of the next, in the zone of the account's organization -->
@@ -86,8 +88,8 @@ along with this software (see the LICENSE.md file). If not, see
         <description>The organization of a financial account (or the organization given) and what the user may do there.
             Refuses an account or organization the user does not work in, and a user without payment view, accounting view
             or administration authority; with need edit, a user without payment edit and payment view authority. The
-            financial account services themselves check nothing, since orders and payments call them: a finance screen
-            calls this first.</description>
+            services that move or hold an account's money ask it of a person's call; orders and payments call them for
+            their own work, which they check.</description>
         <in-parameters>
             <parameter name="finAccountId"/>
             <parameter name="organizationPartyId"/>
@@ -181,7 +183,7 @@ along with this software (see the LICENSE.md file). If not, see
             user check their own.</description>
         <in-parameters>
             <auto-parameters entity-name="mantle.account.financial.FinancialAccount" include="nonpk">
-                <exclude field-name="actualBalance"/><exclude field-name="availableBalance"/>
+                <exclude field-name="actualBalance"/><exclude field-name="availableBalance"/><exclude field-name="ownerChangedDate"/>
             </auto-parameters>
             <parameter name="finAccountTypeId" required="true"/>
             <parameter name="finAccountName" required="true"/>
@@ -223,7 +225,7 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="finAccountId" required="true"/>
             <auto-parameters entity-name="mantle.account.financial.FinancialAccount" include="nonpk">
-                <exclude field-name="actualBalance"/><exclude field-name="availableBalance"/></auto-parameters>
+                <exclude field-name="actualBalance"/><exclude field-name="availableBalance"/><exclude field-name="ownerChangedDate"/></auto-parameters>
             <parameter name="lastUpdatedStamp" type="Timestamp"/>
         </in-parameters>
         <actions>
@@ -245,6 +247,8 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- if needed adjust availableBalance -->
             <if condition="negativeBalanceLimit != null &amp;&amp; !toDecimal(negativeBalanceLimit).eq(financialAccount.negativeBalanceLimit ?? 0)">
                 <set field="availableBalance" from="toDecimal(financialAccount.availableBalance ?? 0).add(toDecimal(negativeBalanceLimit).subtract(financialAccount.negativeBalanceLimit ?? 0))"/></if>
+            <!-- an owner the account is given to sees its code whole only with the permission (EntityLib.js accountCodeText) -->
+            <set field="ownerChangedDate" from="ownerPartyId &amp;&amp; ownerPartyId != financialAccount.ownerPartyId ? ec.user.nowTimestamp : financialAccount.ownerChangedDate"/>
             <service-call name="update#mantle.account.financial.FinancialAccount" in-map="context" out-map="context"/>
         </actions>
     </service>
@@ -358,6 +362,9 @@ along with this software (see the LICENSE.md file). If not, see
 
     <!-- hemp: mr-mantle:process/KeepStoredValue -->
     <service verb="adjust" noun="FinancialAccount">
+        <description>Adjust an account's balance by an amount, which may be negative. Called by a person (a screen, REST), it
+            needs payment edit in the account's organization (AccountingPolicy.js requirePersonFinancialAccount); a Mantle
+            service calling it and a call with no user check their own.</description>
         <in-parameters>
             <auto-parameters entity-name="mantle.account.financial.FinancialAccountTrans" include="nonpk">
                 <exclude field-name="finAccountTransTypeEnumId"/>
@@ -378,6 +385,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="finAccountTransId"/>
         </out-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/AccountingPolicy.js').requirePersonFinancialAccount(finAccountId)</script>
             <set field="amount" from="toDecimal(amount).setScale(2, 'HALF_UP')"/>
             <set field="performedByUserId" from="ec.user.userId"/>
 
@@ -401,6 +409,9 @@ along with this software (see the LICENSE.md file). If not, see
 
     <!-- hemp: mr-mantle:process/KeepStoredValue -->
     <service verb="deposit" noun="FinancialAccount">
+        <description>Add an amount to an account's balance. Called by a person (a screen, REST), it needs payment edit in the
+            account's organization (AccountingPolicy.js requirePersonFinancialAccount); a Mantle service calling it and a call
+            with no user check their own.</description>
         <in-parameters>
             <auto-parameters entity-name="mantle.account.financial.FinancialAccountTrans" include="nonpk">
                 <exclude field-name="finAccountTransTypeEnumId"/><exclude field-name="finAccountAuthId"/></auto-parameters>
@@ -419,6 +430,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="finAccountTransId"/>
         </out-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/AccountingPolicy.js').requirePersonFinancialAccount(finAccountId)</script>
             <if condition="amount.compare(0) &lt; 0"><return error="true" message="Cannot deposit negative amount ${amount}, do a withdraw instead"/></if>
 
             <set field="amount" from="toDecimal(amount).setScale(2, 'HALF_UP')"/>
@@ -445,6 +457,9 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <!-- hemp: mr-mantle:process/KeepStoredValue -->
     <service verb="withdraw" noun="FinancialAccount">
+        <description>Take an amount from an account's balance; responseCode is nsf when it has too little. Called by a person
+            (a screen, REST), it needs payment edit in the account's organization (AccountingPolicy.js
+            requirePersonFinancialAccount); a Mantle service calling it and a call with no user check their own.</description>
         <in-parameters>
             <auto-parameters entity-name="mantle.account.financial.FinancialAccountTrans" include="nonpk">
                 <exclude field-name="finAccountTransTypeEnumId"/></auto-parameters>
@@ -465,6 +480,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="responseMessage"/>
         </out-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/AccountingPolicy.js').requirePersonFinancialAccount(finAccountId)</script>
             <if condition="amount.compare(0) &lt; 0"><return error="true" message="Cannot withdraw negative amount ${amount}, do a deposit instead"/></if>
 
             <set field="amount" from="toDecimal(amount).setScale(2, 'HALF_UP')"/>
@@ -514,6 +530,9 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="transfer" noun="FinancialAccount">
+        <description>Move an amount between two accounts of one organization. Called by a person (a screen, REST), it needs
+            payment edit in the account's organization (AccountingPolicy.js requirePersonFinancialAccount); a Mantle service
+            calling it and a call with no user check their own.</description>
         <in-parameters>
             <parameter name="fromFinAccountId" required="true"/>
             <parameter name="toFinAccountId" required="true"/>
@@ -528,6 +547,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="depositFinAccountTransId"/>
         </out-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/AccountingPolicy.js').requirePersonFinancialAccount(fromFinAccountId)</script>
             <if condition="toDecimal(amount).isZero()"><return message="Not doing transfer, amount is zero"/></if>
 
             <!-- find and lock the two accounts -->
@@ -563,10 +583,14 @@ along with this software (see the LICENSE.md file). If not, see
 
     <!-- hemp: mr-mantle:process/KeepStoredValue -->
     <service verb="reverse" noun="FinancialAccountTrans">
+        <description>Reverse a movement of an account. Called by a person (a screen, REST), it needs payment edit in the
+            account's organization (AccountingPolicy.js requirePersonFinancialAccount); a Mantle service calling it and a call
+            with no user check their own.</description>
         <in-parameters><parameter name="finAccountTransId"/></in-parameters>
         <out-parameters><parameter name="finAccountTransId"/></out-parameters>
         <actions>
             <entity-find-one entity-name="mantle.account.financial.FinancialAccountTrans" value-field="faTrans" for-update="true"/>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/AccountingPolicy.js').requirePersonFinancialAccount(faTrans?.finAccountId)</script>
             <if condition="faTrans.reversedByTransId">
                 <set field="reversedTransId" from="finAccountTransId"/>
                 <set field="reversedByTransId" from="faTrans.reversedByTransId"/>
@@ -609,6 +633,9 @@ along with this software (see the LICENSE.md file). If not, see
 
     <!-- hemp: mr-mantle:process/KeepStoredValue -->
     <service verb="authorize" noun="FinancialAccount">
+        <description>Hold an amount of an account's available balance; responseCode is nsf when it has too little. Called by a
+            person (a screen, REST), it needs payment edit in the account's organization (AccountingPolicy.js
+            requirePersonFinancialAccount); a Mantle service calling it and a call with no user check their own.</description>
         <in-parameters>
             <parameter name="finAccountId" required="true"/>
             <parameter name="amount" type="BigDecimal" required="true"/>
@@ -623,6 +650,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="responseMessage"/>
         </out-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/AccountingPolicy.js').requirePersonFinancialAccount(finAccountId)</script>
             <entity-find-one entity-name="mantle.account.financial.FinancialAccount" value-field="financialAccount"
                     for-update="true"/>
             <set field="preAvailableBalance" from="toDecimal(financialAccount.availableBalance ?? 0)"/>
@@ -654,11 +682,16 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="expire" noun="FinancialAccountAuth">
+        <description>End a hold on an account's balance. Called by a person (a screen, REST), it needs payment edit in the
+            account's organization (AccountingPolicy.js requirePersonFinancialAccount); a Mantle service calling it and a call
+            with no user check their own.</description>
         <in-parameters>
             <parameter name="finAccountAuthId" required="true"/>
             <parameter name="expireDate" type="Timestamp" default="ec.user.nowTimestamp"/>
         </in-parameters>
         <actions>
+            <entity-find-one entity-name="mantle.account.financial.FinancialAccountAuth" value-field="finAccountAuth"/>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/AccountingPolicy.js').requirePersonFinancialAccount(finAccountAuth?.finAccountId)</script>
             <service-call name="update#mantle.account.financial.FinancialAccountAuth" in-map="context"/>
         </actions>
     </service>
@@ -688,6 +721,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="paymentId"/>
         </out-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/AccountingPolicy.js').requirePersonFinancialAccount(finAccountId)</script>
             <entity-find-one entity-name="mantle.account.financial.FinancialAccount" value-field="financialAccount" for-update="true"/>
 
             <!-- create Payment first (then update after with finAccountTransId, because FinancialAccountTrans is create-only/immutable) -->
@@ -727,6 +761,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="paymentId"/>
         </out-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/AccountingPolicy.js').requirePersonFinancialAccount(finAccountId)</script>
             <entity-find-one entity-name="mantle.account.financial.FinancialAccount" value-field="financialAccount" for-update="true"/>
 
             <!-- create Payment first (then update after with finAccountTransId, because FinancialAccountTrans is create-only/immutable) -->

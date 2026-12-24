@@ -16,6 +16,22 @@ function services(userGroupId, names, filters = ["MANTLE_USER_ORG"]) {
         make("ArtifactAuthzFilter", {artifactAuthzId: artifactGroupId, entityFilterSetId})
 }
 
+// An app of the spec's own that opens work items (RecordLinkScreen), held by a new group of the id: for a spec that runs
+// without one of the real apps.
+function workItemScreen(userGroupId, filters = ["MANTLE_USER_ORG"]) {
+    const screenLocation = "component://mr-mantle/test/work/" + userGroupId + ".xml"
+    const make = (entity, fields) => ec.service.sync().name("create#" + entity).parameters(fields).disableAuthz().call()
+    make("mantle.record.RecordLinkScreen", {recordEntityName: "mantle.work.effort.WorkEffort", screenLocation, sequenceNum: 90})
+    make("moqui.security.UserGroup", {userGroupId, description: "Spec work item screen"})
+    make("moqui.security.ArtifactGroup", {artifactGroupId: userGroupId, description: "Spec work item screen"})
+    make("moqui.security.ArtifactGroupMember", {artifactGroupId: userGroupId, artifactName: screenLocation, artifactTypeEnumId: "AT_XML_SCREEN",
+        nameIsPattern: "N", inheritAuthz: "Y"})
+    make("moqui.security.ArtifactAuthz", {artifactAuthzId: userGroupId, userGroupId, artifactGroupId: userGroupId,
+        authzTypeEnumId: "AUTHZT_ALLOW", authzActionEnumId: "AUTHZA_ALL"})
+    for (const entityFilterSetId of filters)
+        make("moqui.security.ArtifactAuthzFilter", {artifactAuthzId: userGroupId, entityFilterSetId})
+}
+
 // PeopleChecklists.secas.xml checks the initiating hire, change or decision before running any checklist.
 function grantEmployment(userGroupId, permissions) {
     const actions = []
@@ -25,4 +41,18 @@ function grantEmployment(userGroupId, permissions) {
         actions.push("decide#EmploymentChange", "approve#EmploymentChange")
     if (actions.length) services(userGroupId, actions.map(action => "mantle.humanres.PeopleServices." + action))
 }
-;({services, grantEmployment})
+// Runs action as the user with artifact authorization on and the writes held to the entity filters, whatever the conf says: the
+// user has what their groups' grants give, services()'s among them, with those grants' filters.
+function granted(username, action, password) {
+    if (password) login(username, password)
+    else login(username)
+    ec.artifactExecution.enableAuthz()
+    // an application's screens fill what the filters read of the user; a service called by itself has none
+    ec.resource.script("component://mr-mantle/service/mantle/Access.js").organizations()
+    try {
+        return withConf("artifact-execution-facade/artifact-execution[AT_ENTITY]@write-filters", "refuse", action)
+    } finally {
+        ec.artifactExecution.disableAuthz()
+    }
+}
+;({services, workItemScreen, grantEmployment, granted})

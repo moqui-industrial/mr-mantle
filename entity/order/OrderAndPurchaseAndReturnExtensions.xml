@@ -56,7 +56,16 @@ along with this software (see the LICENSE.md file). If not, see
     </extend-entity>
 
     <!-- ===== end of Marketing follow-up 4 ===== -->
+    <!-- the digest of the order's content a stored confirmation, a store email or a person's resend tells, so a rule that runs again
+        on the release of a hold sends only what changed (service/mantle/order/OrderNotices.js contentDigest) -->
+    <extend-entity entity-name="OrderContent" package="mantle.order">
+        <field name="contentDigest" type="text-medium">
+            <description>What a stored confirmation tells of the order (OrderNotices.js contentDigest); empty for one printed as of
+                the placed time, and for other content.</description></field>
+    </extend-entity>
     <extend-entity entity-name="OrderEmailMessage" package="mantle.order">
+        <field name="contentDigest" type="text-medium">
+            <description>What the order was when a store email of it was sent (OrderNotices.js contentDigest).</description></field>
         <field name="orderContentId" type="id">
             <description>The stored document the message sent (a confirmation resend: the OctOrderConfirmation content); empty
                 for a message that carried none.</description></field>
@@ -197,10 +206,9 @@ along with this software (see the LICENSE.md file). If not, see
     an extension (plans/archive/Data-Model-Review.md K5, 12 #2), so the worker's stamps no longer change the audited order row (D4). -->
     <!-- hemp: mr-mantle:data-statement/OrderChange#d8ro5 -->
     <entity entity-name="OrderRecurrence" package="mantle.order" cache="never">
-        <description>A recurring base's recurrence, an extension of its order (K5). It has no organization of its own (an order
-            is filtered by its seller or buyer): outside Mantle's order services it is read only through
-            OrderHeaderAndRecurrence, whose OrderHeader member the organization filters bound, so the order's filter carries
-            the protection of these fields.</description>
+        <description>A recurring base's recurrence, an extension of its order (K5). It has no organization of its own: the
+            organization filters hold a row as its order (filter-through of the orderHeader relationship), and
+            OrderHeaderAndRecurrence by its OrderHeader member.</description>
         <field name="orderId" type="id" is-pk="true"/>
         <field name="recurCronExpression" type="text-medium"><description>The base's cadence: an approved base with one is
             ordered again on it</description></field>
@@ -226,7 +234,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="recurFailureDate" type="date-time"><description>When a recurring base's last occurrence failed; empty after one
             succeeds.</description></field>
         <field name="recurFailureMessage" type="text-medium"><description>Why a recurring base's last occurrence failed.</description></field>
-        <relationship type="one-nofk" related="mantle.order.OrderHeader" short-alias="orderHeader"/>
+        <relationship type="one-nofk" related="mantle.order.OrderHeader" short-alias="orderHeader" filter-through="all"/>
         <relationship type="one-nofk" title="Recurrence" related="mantle.party.agreement.Agreement" short-alias="recurAgreement">
             <key-map field-name="recurAgreementId" related="agreementId"/></relationship>
         <index name="ORDER_RECUR_AGREEMENT"><index-field name="recurAgreementId"/></index>

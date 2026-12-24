@@ -185,14 +185,17 @@ function orderAmounts(orderIds) {
             const entry = found.get(billing.orderId)
             if (entry) entry.invoiced += num(billing.quantity ?? 1) * num(billing.amount)
         }
-        for (const item of Array.from(
+        const items = Array.from(
             find("mantle.order.return.ReturnItem")
                 .condition("orderId", "in", part)
                 .condition("statusId", "ReturnCompleted")
                 .list()
-        )) {
+        )
+        // returned in stock units, priced in the order line's unit
+        const unitsOf = ec.resource.script("component://mr-mantle/service/mantle/order/LineUnits.js").ofReturnItems(items)
+        for (const item of items) {
             const entry = found.get(item.orderId)
-            if (entry) entry.returned += num(item.returnQuantity ?? 1) * num(item.returnPrice)
+            if (entry) entry.returned += num(unitsOf(item).line(item.returnQuantity ?? 1)) * num(item.returnPrice)
         }
     }
     return found

@@ -18,7 +18,10 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="store" noun="Order">
         <description>Store (create or update) an order from an external source (generally receiving a customer purchase
             order, saved locally as a sales order). This can be called directly through an external interface like
-            JSON-RPC, or be called by a service that parses some other message like EDI or OAGIS.</description>
+            JSON-RPC, or be called by a service that parses some other message like EDI or OAGIS. The prices of a person's
+            call by REST are judged as entered ones, as on the screens; those of a partner's own integration account (the
+            receiveUserId of a message connection) and of a parsed message are the external order's (OrderNotes.js
+            entersPrices).</description>
         <in-parameters>
             <parameter name="header" type="Map"><description>Fields from OrderHeader and OrderPart, ie a single-part order.</description>
                 <parameter name="externalId"><description>May be customer's PO number or a document number maintained
@@ -87,11 +90,15 @@ along with this software (see the LICENSE.md file). If not, see
                 </if>
                 <if condition="!partyId">
                     <!-- general lookup on PartyIdentification -->
-                    <entity-find entity-name="mantle.party.PartyIdentification" list="partyIdentList">
+                    <!-- the caller gave the number, so it is matched whether or not they read numbers of its type, among the parties
+                        they see -->
+                    <entity-find entity-name="mantle.party.PartyIdentification" list="partyIdentList" disable-authz="true">
                         <econdition field-name="partyIdTypeEnumId" from="party.partyIdTypeEnumId"/>
                         <econdition field-name="idValue" from="party.idValue"/>
+                        <order-by field-name="partyIdentificationId"/>
                     </entity-find>
-                    <set field="partyId" from="partyIdentList?.[0]?.partyId"/>
+                    <set field="partyId" from="partyIdentList.map((row) =&gt; row.partyId)
+                            .find((id) =&gt; ec.entity.find('mantle.party.Party').condition('partyId', id).one())"/>
                     <!-- TODO: what if the ID is not issued by us and is not unique? use issuedBy something or other? -->
                 </if>
 
@@ -104,7 +111,7 @@ along with this software (see the LICENSE.md file). If not, see
                                 in-map="{organizationName:party.organizationName, roleTypeId:roleTypeId}"/>
                         <set field="partyId" from="createOrgOut.partyId"/>
                         <!-- add the PartyIdentification -->
-                        <service-call name="create#mantle.party.PartyIdentification"
+                        <service-call name="create#mantle.party.PartyIdentification" disable-authz="true"
                                 in-map="{partyId:partyId, partyIdTypeEnumId:party.partyIdTypeEnumId, idValue:party.idValue}"/>
                     </then>
                     <else>
@@ -152,11 +159,17 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
 
             <!-- a person's call (REST): the rule of the order services it calls (OrderNotes.js, ApprovedOrders.js), which take
-                Mantle's own call beneath as checked; its status and total are not the sender's -->
+                Mantle's own call beneath as checked, for the seller and buyer the order has: those given, else the existing
+                order's; its status and total are not the sender's -->
             <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()"><script>
-                ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonPart(Object.assign({}, header, {orderId: orderId || null, postalContactMechId: givenAddressId}))
+                ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonPart(Object.assign({}, header, {
+                    orderId: orderId || null, postalContactMechId: givenAddressId,
+                    vendorPartyId: header.vendorPartyId || existingOrder?.vendorPartyId,
+                    customerPartyId: header.customerPartyId || existingOrder?.customerPartyId}))
                 if (orderId) ec.resource.script('component://mr-mantle/service/mantle/order/ApprovedOrders.js').requireChange(orderId)
                 for (const name of ['statusId', 'partTotal', 'grandTotal']) delete header[name]
+                for (const item of Array.from(items ?? []))
+                    ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').requirePersonQuantity(item)
             </script></if>
 
             <!-- pre-process/validate order items -->
@@ -170,6 +183,7 @@ along with this software (see the LICENSE.md file). If not, see
             </iterate>
 
             <set field="isCreate" from="orderId ? false : true"/>
+            <set field="enteredPrice" from="ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').entersPrices()"/>
 
             <if condition="isCreate">
                 <then>
@@ -182,7 +196,8 @@ along with this software (see the LICENSE.md file). If not, see
                     <iterate list="items" entry="item">
                         <set field="item.orderId" from="orderId"/>
                         <set field="item.orderPartSeqId" from="orderPartSeqId"/>
-                        <service-call name="mantle.order.OrderServices.create#OrderItem" in-map="item" out-map="createItemOut"/>
+                        <service-call name="mantle.order.OrderServices.create#OrderItem" in-map="Object.assign({}, item, {enteredPrice})"
+                                out-map="createItemOut"/>
                     </iterate>
                 </then>
                 <else>
@@ -219,12 +234,13 @@ along with this software (see the LICENSE.md file). If not, see
                             <then>
                                 <script>itemSeqIdSeenList.push(orderItem.orderItemSeqId)</script>
                                 <set field="item.orderItemSeqId" from="orderItem.orderItemSeqId"/>
-                                <!-- the external order's own price, not a person's entered one -->
+                                <!-- the external order's own price, unless a person entered it -->
                                 <service-call name="mantle.order.OrderServices.update#OrderItem" out-map="updateItemOut"
-                                        in-map="Object.assign({priceSource:'external'}, item)"/>
+                                        in-map="Object.assign(enteredPrice ? {} : {priceSource:'external'}, item, {enteredPrice})"/>
                             </then>
                             <else>
-                                <service-call name="mantle.order.OrderServices.create#OrderItem" in-map="item" out-map="createItemOut"/>
+                                <service-call name="mantle.order.OrderServices.create#OrderItem"
+                                        in-map="Object.assign({}, item, {enteredPrice})" out-map="createItemOut"/>
                             </else>
                         </if>
                     </iterate>
@@ -345,7 +361,7 @@ along with this software (see the LICENSE.md file). If not, see
                             in-map="{orderId:orderPart.orderId, orderPartSeqId:orderPart.orderPartSeqId}"/>
                 </else-if><else>
                     <service-call name="mantle.order.OrderServices.update#OrderStatus"
-                            in-map="{orderId:orderId, statusId:toStatusId}"/>
+                            in-map="{orderId:orderPart.orderId, orderPartSeqId:orderPart.orderPartSeqId, statusId:toStatusId}"/>
                 </else></if>
             </iterate>
         </actions>

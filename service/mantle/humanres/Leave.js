@@ -40,7 +40,10 @@
 // hemp: mr-mantle:process/AccrueLeave mr-mantle:process/DecideLeave
 const people = ec.resource.script("component://mr-mantle/service/mantle/humanres/People.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {find, one, oneWith, rows, denied, call, dateText} = lib
+// The rows of the work a page here keeps are written past the user's filters (uncheckedCall): it is of no organization, so none
+// of the organization's people find it, and the request's own check answers for it first.
+const {find, one, oneWith, rows, denied, uncheckedCall, dateText} = lib
+const {call} = ec.resource.script("component://mr-mantle/service/mantle/humanres/PeopleRecords.js")
 
 const POLICY = "mantle.humanres.leave.LeavePolicy"
 const RULE = "mantle.humanres.leave.LeaveAccrualRule"
@@ -2093,23 +2096,29 @@ const requestAnswer = request => ({
 })
 
 // ===== who reads and decides a request =====
-// How the scope admits a request: self (the person's), requester (who asked for it), hr (an HR reader of the employer; hrEdit
-// when they change it), team (a manager of the person at the employer), approver (one who may decide its step waiting or decided
-// a step of it). Missing and unauthorized alike: RECORD_UNAVAILABLE.
+// How the scope admits a request: self (the person's), requester (who asked for it, while they belong to the employer), hr (an HR
+// reader of the employer; hrEdit when they change it), team (a manager of the person at the employer), approver (one who may decide
+// its step waiting, or decided a step of it and still belongs to the employer). Missing and unauthorized alike:
+// RECORD_UNAVAILABLE.
 function requestAccess(userScope, request, summary) {
     const caps = userScope.capabilities
     const kinds = []
     if (request) {
         if (caps.self && request.partyId === userScope.partyId) kinds.push("self")
-        if (request.requestedByUserId && request.requestedByUserId === ec.user.userId) kinds.push("requester")
+        if (
+            request.requestedByUserId &&
+            request.requestedByUserId === ec.user.userId &&
+            (kinds.length || people.belongsTo(userScope, request.organizationPartyId))
+        )
+            kinds.push("requester")
         if (hrEmployers(userScope).includes(request.organizationPartyId)) kinds.push("hr")
         if (canEditAt(userScope, request.organizationPartyId)) kinds.push("hrEdit")
         if (caps.team && ((userScope.reportLines || {})[request.partyId] || []).includes(request.organizationPartyId))
             kinds.push("team")
-        const partyId = userScope.partyId
         if (
             summary &&
-            (summary.canDecide || (partyId && Array.from(summary.decisions || []).some(row => row.decidedByPartyId === partyId)))
+            (summary.canDecide ||
+                approvals().decidedBy(leaveKind, request.leaveRequestId, userScope, request.organizationPartyId))
         )
             kinds.push("approver")
     }
@@ -2118,22 +2127,18 @@ function requestAccess(userScope, request, summary) {
 function readableRequest(userScope, leaveRequestId) {
     const request = requestRow(text(leaveRequestId))
     const summary = request ? approvals().summary(leaveKind, request.leaveRequestId) : null
-    const kinds = requestAccess(userScope, request, summary && summaryDeciders(request, summary))
+    const kinds = requestAccess(userScope, request, summary)
     if (!request || !kinds.length) denied("RECORD_UNAVAILABLE", "Leave request " + text(leaveRequestId) + " is not available")
     return {request, summary, kinds}
 }
-// the approval summary with the deciders' parties (the summary names them): the parties of the request's decisions
-function summaryDeciders(request, summary) {
-    const decided = approvals()
-        .decisionsOf(leaveKind, request.leaveRequestId)
-        .map(row => ({decidedByPartyId: row.decidedByPartyId}))
-    return {canDecide: summary.canDecide, decisions: decided}
-}
 // Whether the caller reads the person's reason: the person, the one who asked, HR of the employer and the approvers.
 const readsReason = kinds => kinds.some(kind => ["self", "requester", "hr", "approver"].includes(kind))
+// Whether the caller reads the balance as it is now: the person, HR of the employer, the person's manager there, and the approver
+// of a step waiting. Who only asked for it or decided it once reads the request, not the balance since.
+const readsBalance = (kinds, summary) => !!summary?.canDecide || kinds.some(kind => ["self", "hr", "team"].includes(kind))
 
 // get#Request: a request the caller may read, with its days and what each charges, its balance statement (the balance, the other
-// reservations, this request and what is left), its approval (steps, decisions, who decides now), the decision notice, and what the
+// reservations, this request and what is left; null for one readsBalance leaves out), its approval (steps, decisions, who decides now), the decision notice, and what the
 // caller may do: approve or refuse (an approver of the step waiting), withdraw (the person or who asked, while it waits), cancel
 // (the person asks it of approved leave; an HR editor of the employer cancels at once). The reason only to those readsReason admits.
 function getRequest(p) {
@@ -2168,14 +2173,16 @@ function getRequest(p) {
               : null
     const charged = num(request.chargedAmount) || 0
     // the balance statement: the posted balance (with this leave once taken), the other reservations, and what is left
-    const statement = {
-        balance: found.balance,
-        pending: found.pending,
-        thisRequest: charged,
-        reserved: status === "LrsRequested",
-        taken: ["LrsApproved", "LrsCancelRequested"].includes(status),
-        remainder: status === "LrsRequested" ? r4(found.available - charged) : found.available
-    }
+    const statement = readsBalance(kinds, summary)
+        ? {
+              balance: found.balance,
+              pending: found.pending,
+              thisRequest: charged,
+              reserved: status === "LrsRequested",
+              taken: ["LrsApproved", "LrsCancelRequested"].includes(status),
+              remainder: status === "LrsRequested" ? r4(found.available - charged) : found.available
+          }
+        : null
     const segmentRows = segmentsOf(request.leaveRequestId).map(segment =>
         Object.assign({}, segment, {
             partText: partTexts[segment.dayPartEnumId],
@@ -2242,7 +2249,7 @@ function decideRequest(p) {
     request = requestRow(request.leaveRequestId)
     // one who reads no part of it is answered as for a missing request, whatever they ask
     const summary = approvals().summary(leaveKind, request.leaveRequestId)
-    const kinds = requestAccess(userScope, request, summary && summaryDeciders(request, summary))
+    const kinds = requestAccess(userScope, request, summary)
     if (!kinds.length) denied("RECORD_UNAVAILABLE", "Leave request " + request.leaveRequestId + " is not available")
     if (action === "approve" || action === "refuse") return decideApproval(userScope, request, action, p)
     if (text(p.expectedRevision) && text(p.expectedRevision) !== String(stampOf(request)))
@@ -2374,7 +2381,7 @@ function cancelTaken(request, values = {}) {
         if (!segment.workEffortId) continue
         const effort = one(WORK_EFFORT, {workEffortId: segment.workEffortId})
         if (effort && effort.statusId !== "WeCancelled") {
-            call("update#" + WORK_EFFORT, {workEffortId: segment.workEffortId, statusId: "WeCancelled"})
+            uncheckedCall("update#" + WORK_EFFORT, {workEffortId: segment.workEffortId, statusId: "WeCancelled"})
             bookings().keptEventCancelled(segment.workEffortId)
         }
     }
@@ -2412,8 +2419,8 @@ function project(request, days) {
                 estimatedWorkDuration: r4(hoursOf[segment.fromDay] / 2)
             })
         }
-        const workEffortId = call("create#" + WORK_EFFORT, values).workEffortId
-        call("create#mantle.work.effort.WorkEffortParty", {
+        const workEffortId = uncheckedCall("create#" + WORK_EFFORT, values).workEffortId
+        uncheckedCall("create#mantle.work.effort.WorkEffortParty", {
             workEffortId,
             partyId: request.partyId,
             roleTypeId: "Assignee",
@@ -2424,7 +2431,7 @@ function project(request, days) {
         if (!first) first = workEffortId
     }
     if (first)
-        call("create#mantle.work.effort.WorkEffortReminder", {
+        uncheckedCall("create#mantle.work.effort.WorkEffortReminder", {
             workEffortId: first,
             partyId: request.partyId,
             reminderSeqId: "01",

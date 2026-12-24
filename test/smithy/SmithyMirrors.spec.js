@@ -16,10 +16,12 @@ const op = (username, operation, input) => lib.op(username, SITE, operation, inp
 const on = (username, operation, input = {}) => op(username, operation, {repositoryId: ids.code, ...input})
 const listed = username => on(username, "findMirrors").mirrorList
 const mirrorRow = mirrorId => lib.row("moqui.resource.GitRepositoryMirror", {mirrorId})
-const notices = (userId, repositoryId) =>
+// the notices of a mirror's state ("fails", "is paused"), which ends their title
+const notices = (userId, repositoryId, state = "fails") =>
     Array.from(ec.entity.find("moqui.security.user.NotificationMessageUser").condition({userId}).disableAuthz().list())
         .map(row => lib.row("moqui.security.user.NotificationMessage", {notificationMessageId: row.notificationMessageId}))
         .filter(message => message && message.topic === "GitMirrorFailure" && message.subTopic === repositoryId)
+        .filter(message => message.titleText.endsWith(state))
 
 spec({
     requires: ["git"],
@@ -222,19 +224,29 @@ feature("a mirror whose credential's giver is no longer a Maintainer pauses at i
         )
         lib.set("moqui.resource.GitRepositoryMirror", {mirrorId: stored.mirrorId}, {disabled: null})
         lib.run("org.moqui.git.GitServices.run#GitRepositoryMirrors", {mirrorId: stored.mirrorId})
-        return {row: mirrorRow(stored.mirrorId)}
+        return {
+            row: mirrorRow(stored.mirrorId),
+            owner: notices("SPM_OWNER", ids.code, "is paused"),
+            maintainer: notices("SPM_MAINT", ids.code, "is paused").length,
+            developer: notices("SPM_DEV", ids.code, "is paused").length
+        }
     },
-    then({row}) {
+    then({row, owner, maintainer, developer}) {
         row.disabled == "Y"
         row.lastResult == "paused"
         row.lastError != null
         !row.lastError.includes(SECRET)
+        // those who can give it a credential again are told, once
+        owner.length == 1
+        owner[0].titleText.includes("spmgroup/code")
+        maintainer == 1
+        developer == 0
     }
 })
 
 feature("a failure the framework tells the mirror's giver of is told to the repository's other Maintainers and Owners", {
     when() {
-        // as the framework sends it at the first failure after a success (mirror.rs notify_failure)
+        // as the framework sends it at the first failure after a success (mirror.rs notify)
         ec.makeNotificationMessage()
             .topic("GitMirrorFailure")
             .subTopic(ids.code)

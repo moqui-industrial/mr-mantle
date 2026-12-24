@@ -79,7 +79,8 @@ along with this software (see the LICENSE.md file). If not, see
         <description>Save the organization's finance preferences from settings (the preference fields only), audit logged,
             making an error journal when it has none of its own; answers as get#Preferences. Refuses a user without
             finance administration, a stale revision, a flag that is not Y or N, turning self approval on without
-            ACCOUNTING_SELF_APPROVAL (SELF_APPROVAL_PERMISSION), reviewed gateway payments without
+            ACCOUNTING_SELF_APPROVAL (SELF_APPROVAL_PERMISSION), raising or removing the amount above which a payment needs a
+            second person without it (APPROVAL_AMOUNT_PERMISSION), reviewed gateway payments without
             settlement controls, a unit that is not a currency, a change of base currency, costing or fiscal year start
             once entries are posted, an invalid fiscal year start, an error journal of another organization or type, a
             document template that is not approved, an unknown sales tax gateway and an invoice sequence other than the standard
@@ -146,6 +147,12 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="policyValues.writeOffToleranceAmount != null &amp;&amp; !(/^\d+(\.\d+)?$/.test(String(policyValues.writeOffToleranceAmount).trim()))">
                 <return error="true" message="TOLERANCE_INVALID: The write-off tolerance is an amount, 0 or more"/>
             </if>
+            <!-- the amount above which a payment needs a second person: 0 or more, empty for none -->
+            <if condition="policyValues.paymentApprovalAmount === ''"><script>policyValues.paymentApprovalAmount = null</script></if>
+            <if condition="policyValues.paymentApprovalAmount != null &amp;&amp; !(/^\d+(\.\d+)?$/.test(String(policyValues.paymentApprovalAmount).trim()))">
+                <return error="true" message="APPROVAL_AMOUNT_INVALID: The amount above which a payment needs approval is an amount, 0 or more"/>
+            </if>
+            <script>organizationPolicies.requireApprovalAmount(scope.organizationPartyId, policyValues.paymentApprovalAmount)</script>
             <!-- an enforced or yearly sequence needs a counter of its own, not built: refused rather than kept and not applied
                 (ACC-UI-035); the prefix applies on the standard sequence (create#Invoice) -->
             <if condition="preferenceValues.invoiceSequenceEnumId &amp;&amp; preferenceValues.invoiceSequenceEnumId != 'InvSqStandard'">
@@ -326,7 +333,9 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="clone" noun="Preferences" allow-remote="false">
         <description>Preview copying another organization's preferences and posting mappings, naming each conflict and
             each mapping the destination cannot use, with a fingerprint of the inputs; with apply and that fingerprint,
-            copy only what the destination is missing. Refuses a user without finance administration in both
+            copy only what the destination is missing. Without ACCOUNTING_SELF_APPROVAL the copy turns no self approval on and
+            keeps the payment approval amount in force for the destination where the source's is higher or none: both are named
+            among the conflicts, and in a message once applied. Refuses a user without finance administration in both
             organizations, the same organization twice, a source with no preferences, inputs changed since the preview
             and a different accounting basis for a destination with posted entries.</description>
         <in-parameters>
@@ -352,7 +361,9 @@ along with this software (see the LICENSE.md file). If not, see
         <description>Create or change a payment term for future documents: its due time in days, weeks or another time
             unit, and with lines its installments and early-payment discounts (SettlementTermLine), which end the lines in
             effect and start the new ones; with lines the term is due in the last line's days. No issued invoice is
-            recomputed: each keeps its InvoiceDueSchedule. Refuses a user without finance administration, a stale revision,
+            recomputed: each keeps its InvoiceDueSchedule. A term has no organization of its own: one that another
+            organization uses is changed by the finance administration of every organization (TERM_SHARED; another adds a
+            term of their own). Refuses a user without finance administration, a stale revision,
             a missing description, a negative value, a unit that is not a time unit, and lines whose portions do not add up
             to 100 percent or whose discount ends after its portion is due.</description>
         <in-parameters>
@@ -380,6 +391,8 @@ along with this software (see the LICENSE.md file). If not, see
                     <field-map field-name="settlementTermId"/>
                 </entity-find-one>
                 <script>policy.revision(oldTerm, lastUpdatedStamp)</script>
+                <script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentTerms.js').requireTerm(
+                    policy.organization(context, 'admin'), settlementTermId)</script>
             </if>
             <set field="paymentTerms" value="component://mr-mantle/service/mantle/account/PaymentTerms.js"/>
             <set field="lineDays" from="ec.resource.script(paymentTerms).lineDays(lines)"/>

@@ -135,6 +135,7 @@ function supportSite(on) {
     }
     call("create#mantle.public.PublicSite", {
         siteId,
+        ownerPartyId: org,
         name: "Reply spec site",
         statusId: "PsiPublished",
         registrationModeEnumId: "PrmInvitation",

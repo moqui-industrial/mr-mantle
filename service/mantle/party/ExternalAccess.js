@@ -4,7 +4,7 @@
 // Service's) call check() first and keep no token rules of their own. Deny by default: an unknown record type, scope,
 // expired, revoked or foreign token is unavailable, and says nothing about the record.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceWorkflowLib.js")
-const {find, one, rows, call, denied} = lib
+const {find, one, rows, call, uncheckedCall, denied} = lib
 const C = "mantle.party.ExternalAccessCapability"
 const issuedInvoice = ec.resource.script("component://mr-mantle/service/mantle/ledger/InvoiceBalances.js").issuedStatuses
 const closedOrder = ["OrderOpen", "OrderRequested", "OrderProposed", "OrderRejected", "OrderCancelled"]
@@ -703,7 +703,8 @@ function invite(p) {
     const token = ec.user.randomString(32) + ec.user.randomString(32)
     const invitationId = ec.user.randomString(32)
     const expiresAt = new Date(Date.now() + 14 * 86400000)
-    call("create#mantle.public.PublicSiteInvitation", {
+    // the site with the organization's app may be another organization's
+    uncheckedCall("create#mantle.public.PublicSiteInvitation", {
         publicSiteInvitationId: invitationId,
         siteId,
         tokenHash: ec.user.singleUseCodeHash(token),
@@ -740,6 +741,139 @@ function bindContact(partyId, scopes) {
             call("update#" + G, {externalAccessContactId: current.externalAccessContactId, administrator})
     }
 }
+// ===== the contacts who hold a grant, and its end =====
+// Whether the caller may invite, and so list and end, the contacts of an app of an organization.
+function mayInvite(app, organizationPartyId) {
+    const kind = appKinds[app]
+    if (!kind) return false
+    ec.message.pushErrors()
+    try {
+        requirePermissions(kind, organizationPartyId)
+        return !ec.message.hasError()
+    } catch (error) {
+        return false
+    } finally {
+        ec.message.clearErrors()
+        ec.message.popErrors()
+    }
+}
+const addressText = value => String(value ?? "").trim().toLowerCase()
+const accountsOf = partyId => rows("moqui.security.UserAccount", {partyId})
+// Whether a grant is a contact's: the account is the contact's own, or has one of the contact's email addresses, as the
+// invitation went to one and the account a person makes on a public site is a party of its own.
+function grantOf(contactPartyId) {
+    const emails = emailsOf([contactPartyId])
+    return row => row.partyId === contactPartyId || accountsOf(row.partyId).some(account => emails.has(addressText(account.emailAddress)))
+}
+// The email addresses of parties, past ones too unless current.
+function emailsOf(partyIds, current = false) {
+    if (!partyIds.length) return new Set()
+    const query = ec.entity
+        .find("mantle.party.contact.PartyContactMechInfo")
+        .condition("partyId", "in", partyIds)
+        .condition("contactMechTypeEnumId", "CmtEmailAddress")
+    if (current) query.conditionDate("fromDate", "thruDate", ec.user.nowTimestamp)
+    return new Set(Array.from(query.disableAuthz().list(), row => addressText(row.infoString)).filter(Boolean))
+}
+// The people who reach the records of an outside party (outsidePartyId) by a grant in effect, or with contactPartyId that one
+// contact of it, on the apps and in the organizations the caller may invite to; the others are left out.
+function contacts(p) {
+    const allowed = new Map()
+    const may = row => {
+        const key = row.app + "|" + row.organizationPartyId
+        if (!allowed.has(key)) allowed.set(key, mayInvite(row.app, row.organizationPartyId))
+        return allowed.get(key)
+    }
+    const ofContact = p.contactPartyId ? grantOf(p.contactPartyId) : () => true
+    const found = p.outsidePartyId
+        ? rows(G, {outsidePartyId: p.outsidePartyId}).filter(row => lib.entityLib.active(row) && may(row) && ofContact(row))
+        : []
+    const names = lib.entityLib.partyNames(found.flatMap(row => [row.partyId, row.organizationPartyId]))
+    return found
+        .sort((a, b) => lib.ms(b.fromDate) - lib.ms(a.fromDate))
+        .map(row => ({
+            externalAccessContactId: row.externalAccessContactId,
+            partyId: row.partyId,
+            partyName: names[row.partyId] || row.partyId,
+            emailAddress: accountsOf(row.partyId).find(account => account.emailAddress)?.emailAddress || null,
+            outsidePartyId: row.outsidePartyId,
+            organizationPartyId: row.organizationPartyId,
+            organizationName: names[row.organizationPartyId] || row.organizationPartyId,
+            app: row.app,
+            administrator: row.administrator === "Y",
+            fromDate: row.fromDate
+        }))
+}
+// A grant ends at a time, and with it the links the contact made to records of that party on the app; the party's other
+// contacts and the organization's own links stay. An invitation not used yet, of the same party and app to the contact's
+// address, is revoked, or it would give the grant again.
+function endGrant(row, thruDate = ec.user.nowTimestamp) {
+    const until = lib.ms(thruDate)
+    if (!row.thruDate || lib.ms(row.thruDate) > until)
+        call("update#" + G, {externalAccessContactId: row.externalAccessContactId, thruDate})
+    const {outsidePartyId, organizationPartyId, app} = row
+    const accounts = accountsOf(row.partyId)
+    for (const account of accounts)
+        for (const link of rows(C, {createdByUserId: account.userId, issuerKind: "contact", partyId: outsidePartyId, organizationPartyId}))
+            if (
+                !link.revokedDate &&
+                lib.ms(link.thruDate) > until &&
+                scopeList(link.scopes).some(scope => records[link.recordType] && appOf(records[link.recordType], scope) === app)
+            )
+                call("update#" + C, {
+                    externalAccessCapabilityId: link.externalAccessCapabilityId,
+                    ...(until > lib.ms(ec.user.nowTimestamp) ? {thruDate} : {revokedDate: ec.user.nowTimestamp, revokedByUserId: ec.user.userId})
+                })
+    for (const emailHash of new Set(accounts.map(account => addressText(account.emailAddress)).filter(Boolean).map(email => ec.user.singleUseCodeHash(email))))
+        for (const invitation of rows("mantle.public.PublicSiteInvitation", {emailHash}))
+            if (!invitation.redeemedDate && !invitation.revokedDate && invited(invitation, row))
+                uncheckedCall("update#mantle.public.PublicSiteInvitation", {
+                    publicSiteInvitationId: invitation.publicSiteInvitationId,
+                    revokedDate: ec.user.nowTimestamp
+                })
+}
+// Whether an invitation gives a grant of the same party, organization and app.
+function invited(invitation, row) {
+    let scopes = []
+    try {
+        scopes = JSON.parse(invitation.scopes || "[]")
+    } catch (error) {
+        return false
+    }
+    return (
+        Array.isArray(scopes) &&
+        scopes.some(scope => scope?.app === row.app && scope.partyId === row.outsidePartyId && scope.organizationPartyId === row.organizationPartyId)
+    )
+}
+// End a contact's access now, for who may invite to the app in the organization.
+function endContact(p) {
+    const row = find(G, {externalAccessContactId: p.externalAccessContactId}).forUpdate(true).one()
+    if (!row || row.outsidePartyId !== p.outsidePartyId || !appKinds[row.app])
+        denied("RECORD_UNAVAILABLE", "This contact's access is not available")
+    requirePermissions(appKinds[row.app], row.organizationPartyId)
+    if (lib.entityLib.active(row)) endGrant(row)
+    return {externalAccessContactId: row.externalAccessContactId}
+}
+// The types of a person's relationship to a customer or supplier they are a contact of.
+const contactTypes = ["PrtContact", "PrtEmployee", "PrtRepresentative"]
+// A person's relationship to an outside party ended (or gets its end): the grants of that person there end with it, unless
+// another of these relationships to the party goes on. A person's own party, and one with no such relationship, are untouched, as
+// is a grant matched by an email address that another contact who stays has too (a shared mailbox): it is ended by who may invite.
+function endRelated(p) {
+    if (!p.partyId || !p.outsidePartyId || !p.thruDate) return
+    const until = lib.ms(p.thruDate)
+    const ending = rows(G, {outsidePartyId: p.outsidePartyId})
+        .filter(row => !row.thruDate || lib.ms(row.thruDate) > until)
+        .filter(grantOf(p.partyId))
+    if (!ending.length) return
+    const staying = rows("mantle.party.PartyRelationship", {toPartyId: p.outsidePartyId})
+        .filter(row => contactTypes.includes(row.relationshipTypeEnumId) && (!row.thruDate || lib.ms(row.thruDate) > until))
+        .map(row => row.fromPartyId)
+    if (staying.includes(p.partyId)) return
+    const shared = emailsOf([...new Set(staying)], true)
+    const others = row => staying.includes(row.partyId) || accountsOf(row.partyId).some(account => shared.has(addressText(account.emailAddress)))
+    for (const row of ending) if (row.partyId === p.partyId || !others(row)) endGrant(row, p.thruDate)
+}
 ;({
     records,
     recordOf,
@@ -767,5 +901,8 @@ function bindContact(partyId, scopes) {
     mintChangeCode,
     useChangeCode,
     invite,
-    bindContact
+    bindContact,
+    contacts,
+    endContact,
+    endRelated
 })

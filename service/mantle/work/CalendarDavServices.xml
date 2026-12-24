@@ -31,7 +31,8 @@ along with this software (see the LICENSE.md file). If not, see
         <description>The objects of a calendar for CalDAV: each event series (not cancelled) by its name (the davName a
             client stored it under, else workEffortId.ics) with an entity tag over the rows that make its iCalendar text (the
             event, its recurrence, parties, the user's reminders and its changed instances), its time span for a time-range
-            query, and the calendar's ctag over them all. No access check: the callers check the calendar.</description>
+            query, and the calendar's ctag over them all. No access check: the callers check the calendar, and call it past
+            the user's filters, so that an event they do not find is there as Busy (mantle.work.EventServices.get#EventIcsMaps).</description>
         <in-parameters><parameter name="calendarId" required="true"/></in-parameters>
         <out-parameters>
             <parameter name="objectList" type="List"/>
@@ -337,7 +338,7 @@ along with this software (see the LICENSE.md file). If not, see
             if (ec.message.hasError()) return
             if (access.userPermissionEnumId === 'CalpFreeBusy') { ec.message.addError(`Calendar ${collectionId} not found`); return }
             if (componentType && componentType !== 'VEVENT') return
-            const tags = ec.service.sync().name('mantle.work.CalendarDavServices.get#CalendarObjectTags').parameters({calendarId: collectionId}).call()
+            const tags = ec.service.sync().name('mantle.work.CalendarDavServices.get#CalendarObjectTags').parameters({calendarId: collectionId}).disableAuthz().call()
             const wanted = Array.from(tags.objectList || []).filter((object) => (!names || names.has(object.name))
                     && (object.recurring || start == null || object.end == null || object.end >= start) && (object.recurring || end == null || object.start == null || object.start < end))
             const groups = new Map()
@@ -393,6 +394,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="status" type="Integer"/>
         </out-parameters>
         <actions><script><![CDATA[
+            // the calendar's events past the user's filters, once check#CalendarAccess below has answered (WorkRows.js)
+            const eventRows = ec.resource.script('component://mr-mantle/service/mantle/work/WorkRows.js')
             created = false; etag = null; status = null
             const tool = ec.factory.getTool('ICalendar')
             if (tool == null) { ec.message.addError('The ICalendar tool is not available'); return }
@@ -447,8 +450,14 @@ along with this software (see the LICENSE.md file). If not, see
                         ec.logger.info(`CalDAV tasks/${objectName}: task ${existing.workEffortId} may not go from ${flow.statusId} to ${next} in its status flow ${flow.statusFlowId}`)
                         return
                     }
+                    const refusal = next ? ec.resource.script('component://mr-mantle/service/mantle/work/WorkClosing.js').refusal(existing.workEffortId, next) : null
+                    if (refusal) {
+                        status = 409
+                        ec.logger.info(`CalDAV tasks/${objectName}: ${refusal}`)
+                        return
+                    }
                     // the task's own time unit, which update#Task would otherwise set to hours
-                    const timeUomId = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', existing.workEffortId).one()?.timeUomId || null
+                    const timeUomId = eventRows.find('mantle.work.effort.WorkEffort').condition('workEffortId', existing.workEffortId).one()?.timeUomId || null
                     const changes = {workEffortId: existing.workEffortId, workEffortName: fields.workEffortName, description: fields.description,
                         percentComplete: fields.percentComplete, estimatedStartDate: fields.estimatedStartDate, estimatedCompletionDate: fields.estimatedCompletionDate}
                     if (timeUomId) changes.timeUomId = timeUomId
@@ -470,7 +479,7 @@ along with this software (see the LICENSE.md file). If not, see
             const events = Array.from(parsed?.events || [])
             const uids = new Set(events.map((event) => event.uid).filter((uid) => uid))
             if (!events.length || uids.size !== 1) { status = 400; return }
-            const tags = ec.service.sync().name('mantle.work.CalendarDavServices.get#CalendarObjectTags').parameters({calendarId: collectionId}).call()
+            const tags = ec.service.sync().name('mantle.work.CalendarDavServices.get#CalendarObjectTags').parameters({calendarId: collectionId}).disableAuthz().call()
             const objects = Array.from(tags.objectList || [])
             const existing = objects.find((object) => object.name === objectName)
             if (failsPreconditions(existing)) { status = 412; return }
@@ -481,8 +490,8 @@ along with this software (see the LICENSE.md file). If not, see
             // is stored: a clash with another booking of it refuses the change (409)
             const moved = []
             const millis = (value) => value == null || value === '' ? null : (value instanceof Date ? value.getTime() : (/^-?\d+$/.test(String(value)) ? Number(String(value)) : Date.parse(String(value))))
-            const seriesRow = Array.from(ec.entity.find('mantle.work.calendar.CalendarWorkEffortDetail').condition('calendarId', collectionId).condition('universalId', uid).list())
-                    .find((row) => ec.entity.find('mantle.work.effort.WorkEffortRecurrenceInstance').condition('workEffortId', row.workEffortId).count() === 0) ?? null
+            const seriesRow = Array.from(eventRows.find('mantle.work.calendar.CalendarWorkEffortDetail').condition('calendarId', collectionId).condition('universalId', uid).list())
+                    .find((row) => eventRows.find('mantle.work.effort.WorkEffortRecurrenceInstance').condition('workEffortId', row.workEffortId).count() === 0) ?? null
             // an event of the calendar the user may not change (one it only shows, one its organizer or an application keeps) is
             // refused before anything is checked or stored
             for (const id of Array.from(new Set([existing?.workEffortId, seriesRow?.workEffortId].filter((id) => id)))) {
@@ -499,7 +508,7 @@ along with this software (see the LICENSE.md file). If not, see
                 // a day for an all-day series, RecurrenceKeys.js)
                 const keys = ec.resource.script('component://mr-mantle/service/mantle/work/RecurrenceKeys.js')
                 const seriesAllDay = keys.isAllDay(seriesRow)
-                const overrideOf = new Map(Array.from(ec.entity.find('mantle.work.effort.WorkEffortRecurrenceInstance')
+                const overrideOf = new Map(Array.from(eventRows.find('mantle.work.effort.WorkEffortRecurrenceInstance')
                         .condition('seriesWorkEffortId', seriesRow.workEffortId).list()).map((link) => [keys.keyMillis(link.recurrenceDate, seriesAllDay), link.workEffortId]))
                 const dayBefore = (text) => {
                     const [y, m, d] = String(text).substring(0, 10).split('-').map(Number)
@@ -522,7 +531,7 @@ along with this software (see the LICENSE.md file). If not, see
                     if (event.recurrenceId != null && String(event.recurrenceRange || '').toUpperCase() === 'THISANDFUTURE') continue
                     const workEffortId = event.recurrenceId == null ? seriesRow.workEffortId : overrideOf.get(keys.feedKeyMillis(event.recurrenceId, event.timeZone, seriesAllDay))
                     if (!workEffortId) continue
-                    const row = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', workEffortId).one()
+                    const row = eventRows.find('mantle.work.effort.WorkEffort').condition('workEffortId', workEffortId).one()
                     if (row == null) continue
                     const before = spanOf(row.getMap())
                     const after = spanOf(Object.assign({}, row.getMap(), timeOf(event)))
@@ -553,28 +562,28 @@ along with this software (see the LICENSE.md file). If not, see
             // have changed with no new time: one past the horizon, overlapping itself or clashing is an error, and the change rolls back
             if (seriesRow != null && !moved.includes(seriesRow.workEffortId)) {
                 const policies = ec.resource.script('component://mr-mantle/service/mantle/work/ResourcePolicy.js')
-                const managed = Array.from(ec.entity.find('mantle.work.effort.WorkEffortFacility').condition('workEffortId', seriesRow.workEffortId).list())
+                const managed = Array.from(eventRows.find('mantle.work.effort.WorkEffortFacility').condition('workEffortId', seriesRow.workEffortId).list())
                         .some((booking) => booking.statusId && booking.statusId !== 'WefRequestDenied' && policies.policyAt({facilityId: booking.facilityId}))
-                    || Array.from(ec.entity.find('mantle.work.effort.WorkEffortAssetAssign').condition('workEffortId', seriesRow.workEffortId).list())
+                    || Array.from(eventRows.find('mantle.work.effort.WorkEffortAssetAssign').condition('workEffortId', seriesRow.workEffortId).list())
                         .some((booking) => booking.statusId !== 'WeaaRequestDenied' && booking.thruDate == null && policies.policyAt({assetId: booking.assetId}))
                 if (managed) {
                     ec.service.sync().name('mantle.work.EventServices.check#ResourceBookings').parameters({workEffortId: seriesRow.workEffortId, reapprove: false}).call()
                     if (ec.message.hasError()) return
                 }
             }
-            const after = Array.from(ec.service.sync().name('mantle.work.CalendarDavServices.get#CalendarObjectTags').parameters({calendarId: collectionId}).call().objectList || [])
+            const after = Array.from(ec.service.sync().name('mantle.work.CalendarDavServices.get#CalendarObjectTags').parameters({calendarId: collectionId}).disableAuthz().call().objectList || [])
             const object = after.find((candidate) => candidate.uid === uid)
             if (object == null) { status = 409; return }
             created = !existing
-            const link = ec.entity.find('mantle.work.calendar.CalendarWorkEffort').condition('calendarId', collectionId).condition('workEffortId', object.workEffortId).one()
+            const link = eventRows.find('mantle.work.calendar.CalendarWorkEffort').condition('calendarId', collectionId).condition('workEffortId', object.workEffortId).one()
             const wantName = objectName === `${object.workEffortId}.ics` ? null : objectName
-            if (link != null && (link.davName ?? null) !== wantName) { link.set('davName', wantName); link.update() }
+            if (link != null && (link.davName ?? null) !== wantName) { link.set('davName', wantName); eventRows.save(link) }
             if (created) {
                 const partyId = ec.user.userAccount?.partyId
-                const row = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', object.workEffortId).one()
-                if (row != null && partyId && !row.ownerPartyId) { row.set('ownerPartyId', partyId); row.update() }
+                const row = eventRows.find('mantle.work.effort.WorkEffort').condition('workEffortId', object.workEffortId).one()
+                if (row != null && partyId && !row.ownerPartyId) { row.set('ownerPartyId', partyId); eventRows.save(row) }
             }
-            etag = Array.from(ec.service.sync().name('mantle.work.CalendarDavServices.get#CalendarObjectTags').parameters({calendarId: collectionId}).call().objectList || [])
+            etag = Array.from(ec.service.sync().name('mantle.work.CalendarDavServices.get#CalendarObjectTags').parameters({calendarId: collectionId}).disableAuthz().call().objectList || [])
                     .find((candidate) => candidate.uid === uid)?.etag ?? null
         ]]></script></actions>
     </service>
@@ -594,6 +603,8 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="status" type="Integer"/></out-parameters>
         <actions><script><![CDATA[
+            // the calendar's events, and the user's own part in a task of their list, past the user's filters, once checked below (WorkRows.js)
+            const eventRows = ec.resource.script('component://mr-mantle/service/mantle/work/WorkRows.js')
             status = null
             // a projected collection is read only (the DAV server refuses it first)
             if (String(collectionId).startsWith('projected-')) { status = 403; return }
@@ -607,16 +618,16 @@ along with this software (see the LICENSE.md file). If not, see
                 // a maintenance work order's assignments are its schedule's (impl-maintenance P3, F63)
                 if (object.readOnly) { status = 403; return }
                 const partyId = ec.user.userAccount?.partyId
-                for (const row of Array.from(ec.entity.find('mantle.work.effort.WorkEffortParty').condition('workEffortId', object.workEffortId)
+                for (const row of Array.from(eventRows.find('mantle.work.effort.WorkEffortParty').condition('workEffortId', object.workEffortId)
                         .condition('partyId', partyId).condition(cf.makeConditionDate('fromDate', 'thruDate', null)).list())) {
-                    row.set('thruDate', ec.user.nowTimestamp); row.update()
+                    row.set('thruDate', ec.user.nowTimestamp); eventRows.save(row)
                 }
                 return
             }
             const access = ec.service.sync().name('mantle.work.CalendarServices.check#CalendarAccess').parameters({calendarId: collectionId}).call()
             if (ec.message.hasError()) return
             if (!['CalpEdit', 'CalpManage'].includes(access.userPermissionEnumId) || access.calendar?.calendarKindEnumId === 'CalkSubscription') { status = 403; return }
-            const object = Array.from(ec.service.sync().name('mantle.work.CalendarDavServices.get#CalendarObjectTags').parameters({calendarId: collectionId}).call().objectList || [])
+            const object = Array.from(ec.service.sync().name('mantle.work.CalendarDavServices.get#CalendarObjectTags').parameters({calendarId: collectionId}).disableAuthz().call().objectList || [])
                     .find((candidate) => candidate.name === objectName)
             if (object == null) { status = 404; return }
             const eventAccess = ec.service.sync().name('mantle.work.EventServices.check#EventAccess').parameters({workEffortId: object.workEffortId, permission: 'check'}).call()
@@ -624,7 +635,7 @@ along with this software (see the LICENSE.md file). If not, see
             if (!eventAccess?.canEdit) {
                 // an event the calendar only shows (an attendee put it there to see it) is taken out of it, the event as it was;
                 // any other the user may not change is refused
-                const shownOnly = !eventAccess?.managedBy && ec.entity.find('mantle.work.calendar.CalendarWorkEffort').condition('calendarId', collectionId)
+                const shownOnly = !eventAccess?.managedBy && eventRows.find('mantle.work.calendar.CalendarWorkEffort').condition('calendarId', collectionId)
                         .condition('workEffortId', object.workEffortId).one()?.viewOnly === 'Y'
                 if (!shownOnly) {
                     status = 403
@@ -636,16 +647,16 @@ along with this software (see the LICENSE.md file). If not, see
                 return
             }
             if (ifMatch && bare(ifMatch) !== '*' && bare(ifMatch) !== object.etag) { status = 412; return }
-            const elsewhere = ec.entity.find('mantle.work.calendar.CalendarWorkEffort').condition('workEffortId', object.workEffortId)
+            const elsewhere = eventRows.find('mantle.work.calendar.CalendarWorkEffort').condition('workEffortId', object.workEffortId)
                     .condition(cf.makeCondition('calendarId', 'not-equals', collectionId)).condition(cf.makeCondition('viewOnly', 'not-equals', 'Y', true)).count() > 0
             if (elsewhere) {
                 ec.service.sync().name('mantle.work.CalendarServices.remove#CalendarEvent').parameters({calendarId: collectionId, workEffortId: object.workEffortId}).call()
                 return
             }
-            const ids = [object.workEffortId].concat(Array.from(ec.entity.find('mantle.work.effort.WorkEffortRecurrenceInstance')
+            const ids = [object.workEffortId].concat(Array.from(eventRows.find('mantle.work.effort.WorkEffortRecurrenceInstance')
                     .condition('seriesWorkEffortId', object.workEffortId).selectField('workEffortId').list()).map((link) => link.workEffortId))
-            for (const row of Array.from(ec.entity.find('mantle.work.effort.WorkEffort').condition(cf.makeCondition('workEffortId', 'in', ids)).list())) {
-                if (row.statusId !== 'WeCancelled') { row.set('statusId', 'WeCancelled'); row.update() }
+            for (const row of Array.from(eventRows.find('mantle.work.effort.WorkEffort').condition(cf.makeCondition('workEffortId', 'in', ids)).list())) {
+                if (row.statusId !== 'WeCancelled') { row.set('statusId', 'WeCancelled'); eventRows.save(row) }
             }
         ]]></script></actions>
     </service>

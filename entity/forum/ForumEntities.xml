@@ -743,7 +743,7 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="policyRevision" type="number-integer" is-pk="true"/>
     <field name="config" type="text-very-long"/>
     <field name="createdDate" type="date-time"/>
-    <relationship type="one" related="mantle.public.PublicSite"/>
+    <relationship type="one" related="mantle.public.PublicSite" filter-through="all"/>
   </entity>
 
   <entity entity-name="ForumOutbox" package="mantle.forum">
@@ -810,12 +810,12 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="senderName" type="text-medium"/>
     <field name="templateId" type="id"/>
     <field name="revision" type="number-integer"/>
-    <relationship type="one" related="mantle.public.PublicSite"/>
+    <relationship type="one" related="mantle.public.PublicSite" filter-through="all"/>
   </entity>
 
   <!-- The token of a forum mail's unsubscribe link and its scope (made at each attempt). Applying it records the member's email None
     at that scope; at the site's scope (or widened to it) also the member's PartyConsent withdrawal of the site's forum notices. -->
-  <entity entity-name="ForumOptOut" package="mantle.forum">
+  <entity entity-name="ForumOptOut" package="mantle.forum" generic-access="read">
     <field name="forumOptOutId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.forum.ForumOptOut')"/>
     <field name="tokenHash" type="text-medium" not-null="true"/>
     <field name="siteId" type="id"/>
@@ -894,7 +894,7 @@ along with this software (see the LICENSE.md file). If not, see
       mail files a confidential issue in the repository targetRecordId; contactListId is then the category of the group
       the address belongs to.</description></field>
     <field name="targetRecordId" type="id"/>
-    <relationship type="one" related="mantle.public.PublicSite"/>
+    <relationship type="one" related="mantle.public.PublicSite" filter-through="all"/>
     <relationship type="one" related="mantle.marketing.contact.ContactList"/>
     <index name="FORUM_ROUTE_ADDRESS" unique="true">
       <index-field name="address"/>
@@ -907,7 +907,7 @@ along with this software (see the LICENSE.md file). If not, see
   </entity>
 
   <!-- hemp: mr-mantle:data-statement/Forum#dsvuw -->
-  <entity entity-name="ForumHeldMail" package="mantle.forum">
+  <entity entity-name="ForumHeldMail" package="mantle.forum" generic-access="read">
     <description>A message that came by mail from an address that is no account's (Dogfood D17): never posted as it is.
       It waits, with a ForumReviewItem of the family mail-held (targetRecordEntityName this entity) in the queue of the scope's moderators,
       until the sender confirms the address with an account and claims it (the token of the one reply the sender got),
@@ -957,7 +957,7 @@ along with this software (see the LICENSE.md file). If not, see
     </relationship>
   </entity>
 
-  <entity entity-name="ForumReplyToken" package="mantle.forum">
+  <entity entity-name="ForumReplyToken" package="mantle.forum" generic-access="read">
     <field name="forumReplyTokenId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.forum.ForumReplyToken')"/>
     <field name="tokenHash" type="text-medium" not-null="true"/>
     <field name="siteId" type="id"/>
@@ -1067,7 +1067,7 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="priority" type="number-integer"/>
     <field name="revision" type="number-integer"/>
     <field name="createdDate" type="date-time"/>
-    <relationship type="one" related="mantle.public.PublicSite"/>
+    <relationship type="one" related="mantle.public.PublicSite" filter-through="all"/>
     <index name="FORUM_RULE_SITE">
       <index-field name="siteId"/>
       <index-field name="disabled"/>
@@ -1130,7 +1130,7 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="statusId" type="id"/>
     <field name="createdDate" type="date-time"/>
     <field name="expireDate" type="date-time"/>
-    <relationship type="one" related="mantle.public.PublicSite"/>
+    <relationship type="one" related="mantle.public.PublicSite" filter-through="all"/>
     <index name="FORUM_EXPORT_PARTY">
       <index-field name="siteId"/>
       <index-field name="partyId"/>
@@ -1163,7 +1163,7 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="forumExportId" type="id"/>
     <field name="createdDate" type="date-time"/>
     <field name="revision" type="number-integer"/>
-    <relationship type="one" related="mantle.public.PublicSite"/>
+    <relationship type="one" related="mantle.public.PublicSite" filter-through="all"/>
     <index name="FORUM_DATA_REQUEST_SITE">
       <index-field name="siteId"/>
       <index-field name="statusId"/>
@@ -1194,7 +1194,7 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="invitationDays" type="number-integer"/>
     <field name="revision" type="number-integer"/>
     <field name="updatedDate" type="date-time"/>
-    <relationship type="one" related="mantle.public.PublicSite"/>
+    <relationship type="one" related="mantle.public.PublicSite" filter-through="all"/>
   </entity>
 
   <entity entity-name="ForumImportRun" package="mantle.forum">
@@ -1223,7 +1223,7 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="backupReference" type="text-medium"/>
     <field name="createdDate" type="date-time"/>
     <field name="revision" type="number-integer"/>
-    <relationship type="one" related="mantle.public.PublicSite"/>
+    <relationship type="one" related="mantle.public.PublicSite" filter-through="all"/>
     <relationship type="one" title="ForumImportRun" related="moqui.basic.StatusItem">
       <key-map field-name="statusId"/>
     </relationship>
@@ -1271,7 +1271,7 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="reason" type="text-medium"/>
     <field name="decidedByPartyId" type="id"/>
     <field name="decidedDate" type="date-time"/>
-    <relationship type="one" related="mantle.forum.ForumImportRun"/>
+    <relationship type="one" related="mantle.forum.ForumImportRun" filter-through="all"/>
     <relationship type="one-nofk" title="DecidedBy" related="mantle.party.Party">
         <key-map field-name="decidedByPartyId" related="partyId"/></relationship>
   </entity>
@@ -1348,6 +1348,7 @@ along with this software (see the LICENSE.md file). If not, see
 
   <!-- hemp: mr-mantle:data-statement/Forum#dk5lx -->
   <entity entity-name="ForumReaction" package="mantle.forum">
+    <description>A person's reaction to a post, or to a note on a record (NoteReactions.js, react#RecordNote).</description>
     <field name="communicationEventId" type="id" is-pk="true"/>
     <field name="partyId" type="id" is-pk="true"/>
     <field name="reactionKey" type="id" is-pk="true"/>

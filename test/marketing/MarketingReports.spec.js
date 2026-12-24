@@ -188,6 +188,19 @@ spec({
                     decidedDate: ago(3)
                 })
             }
+            // one pair at 150, a piece of it returned at the pair's price of 60
+            make("moqui.basic.Uom", {uomId: prefix + "_pr", abbreviation: "pr", uomTypeEnumId: "UT_OTHER_MEASURE"})
+            make("moqui.basic.UomConversion", {uomId: prefix + "_pr", toUomId: "OTH_ea", conversionFactor: 2})
+            make("mantle.product.Product", {productId: prefix + "_PIECE", amountUomId: "OTH_ea"})
+            make("mantle.order.OrderItem", {
+                orderId: prefix + "_ORD3",
+                orderItemSeqId: "01",
+                orderPartSeqId: "01",
+                productId: prefix + "_PIECE",
+                quantity: 1,
+                quantityUomId: prefix + "_pr",
+                unitAmount: 150
+            })
             make("mantle.order.OrderItemBilling", {
                 orderItemBillingId: prefix + "_BILL",
                 orderId: prefix + "_ORD3",
@@ -203,9 +216,10 @@ spec({
                 returnId: prefix + "_RET",
                 returnItemSeqId: "01",
                 orderId: prefix + "_ORD3",
+                orderItemSeqId: "01",
                 statusId: "ReturnCompleted",
                 returnQuantity: 1,
-                returnPrice: 30
+                returnPrice: 60
             })
             // a list: P1 granted before the period's start, P3 granted before and withdrawn in it, P2 granted in it, P4 carried in by a
             // merge, P5 pending

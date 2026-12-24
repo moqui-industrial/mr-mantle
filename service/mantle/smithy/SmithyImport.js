@@ -105,6 +105,7 @@ kit => {
     const PAGE = 100
     const BUDGET = 10
     const LEASE_MS = 10 * 60000
+    const TOKEN_WAIT_MS = 60 * 60000
     const REPORT_LIMIT = 500
     const MAX_ERRORS = 5
     /* The active imports an account, and a site, may have at once; the placeholders one run may make; and the runs the
@@ -244,8 +245,12 @@ kit => {
         remote.create()
         return remote.systemMessageRemoteId
     }
+    const tokenRow = run => (run.tokenRemoteId ? one(REMOTE, {systemMessageRemoteId: run.tokenRemoteId}) : null)
     function tokenOf(run) {
-        return run.tokenRemoteId ? text(one(REMOTE, {systemMessageRemoteId: run.tokenRemoteId})?.password) : ""
+        const remote = tokenRow(run)
+        if (remote?.isUnreadable("password"))
+            throw coded("tokenUnreadable", "The token of the connection " + remote.systemMessageRemoteId + " could not be decrypted")
+        return text(remote?.password)
     }
     function dropToken(run) {
         if (!run.tokenRemoteId) return
@@ -383,7 +388,7 @@ kit => {
                     // importedHistory is set only on a repository the import made, and only on an operator's word
                     // (SEC-PFS-110): a commit's author address alone makes a signature its author's own there
                     createdByImport,
-                    byOperator: forum.isOperator()
+                    byOperator: forum.isOperator(p.siteId)
                 }),
                 countsJson: "{}",
                 reportJson: JSON.stringify({items: [], notCarried: {}}),
@@ -1131,7 +1136,7 @@ kit => {
         const body = textOf(ctx, item.body)
         const postId = openRecord(ctx, author, created, title, body)
         const projectId = ctx.cursor.projectId
-        const workEffortId = projectId + "-" + ec.entity.sequencedIdPrimary("Project_" + projectId, null, 1)
+        const workEffortId = ec.resource.script("component://mr-mantle/service/mantle/work/WorkNumbers.js").next(projectId)
         // the row first: the task's own rule (ensure#Issue) then finds its issue there
         create(M + "SmithyIssue", {
             repositoryId: ctx.repositoryId,
@@ -1705,6 +1710,15 @@ kit => {
                     lose(run.smithyImportRunId, "accessLost: The account that started the import is gone")
                     continue
                 }
+                // a token that does not open now (a sealed server, a key that is gone) keeps the run waiting, with its token
+                if (tokenRow(run)?.isUnreadable("password")) {
+                    inNew(() => update(one(RUN, {smithyImportRunId: run.smithyImportRunId}, true), {
+                        waitingUntil: stamp(millis(now()) + TOKEN_WAIT_MS)
+                    }))
+                    ec.logger.error("Smithy import " + run.smithyImportRunId + " waits an hour: the token of the connection " +
+                        run.tokenRemoteId + " could not be decrypted; cancel it and start it again with a token")
+                    continue
+                }
                 // as the account that started it, signed in for the step without its own sessions ending (ForumCore.asUser)
                 let entered = false
                 try {
@@ -2043,8 +2057,8 @@ kit => {
         return {queued: true}
     }
     /* handle#MirrorFailure, for the SmithyMirrorFailure rule: the framework tells only the account that stored a mirror
-       of its first failure after a success (topic GitMirrorFailure); a repository Smithy keeps tells its other
-       Maintainers and Owners too, on the same topic, with the repository as the record (which the rule leaves alone).
+       of its first failure after a success, and of its pause (topic GitMirrorFailure); a repository Smithy keeps tells its
+       other Maintainers and Owners too, on the same topic, with the repository as the record (which the rule leaves alone).
        Each holder is counted as Smithy's rights count (an active row of the repository or its groups, its owner; not
        suspended), at most 100. How many were told. */
     function mirrorFailure(p) {
@@ -2054,9 +2068,11 @@ kit => {
         if (!repo) return {notified: 0}
         const mirror = message.mirrorId ? one("moqui.resource.GitRepositoryMirror", {mirrorId: text(message.mirrorId)}) : null
         if (!mirror || mirror.repositoryId !== repositoryId) return {notified: 0}
-        const userIds = core.maintainerUserIds(repositoryId, [mirror.createdByUserId])
+        // the framework tells the account that last gave the credential
+        const userIds = core.maintainerUserIds(repositoryId, [mirror.credentialUserId || mirror.createdByUserId])
         if (!userIds.length) return {notified: 0}
         const url = scrub(null, message.url || mirror.url)
+        const paused = message.paused === true
         ec.makeNotificationMessage()
             .topic("GitMirrorFailure")
             .subTopic(repositoryId)
@@ -2064,13 +2080,14 @@ kit => {
             .record(M + "SmithyRepository", repositoryId)
             // the title is a template expanded with the message's fields: values go in the message, never in the text,
             // where a path or URL holding ${...} would run as script (plans/archive/Security-Review.md SEC-SCR-05)
-            .title("The push mirror of ${where} to ${url} fails")
+            .title(paused ? "The push mirror of ${where} to ${url} is paused" : "The push mirror of ${where} to ${url} fails")
             .message({
                 where: repo.repositoryPath || repositoryId,
                 repositoryId,
                 repositoryPath: repo.repositoryPath || null,
                 mirrorId: mirror.mirrorId,
                 url,
+                paused,
                 error: scrub(null, message.error || "")
             })
             .type("warning")

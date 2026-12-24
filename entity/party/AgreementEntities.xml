@@ -18,7 +18,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- mantle.party.agreement -->
     <!-- ========================================================= -->
     <!-- hemp: mr-mantle:data-statement/Agreement#dgf5r mr-mantle:data-statement/Supplier#dccen -->
-    <entity entity-name="Agreement" package="mantle.party.agreement" short-alias="agreements">
+    <entity entity-name="Agreement" package="mantle.party.agreement" short-alias="agreements" custom-fields="true">
         <field name="agreementId" type="id" is-pk="true"/>
         <!-- hemp: mr-mantle:data-statement/Agreement#d0uq2 -->
         <field name="agreementTypeEnumId" type="id"/>
@@ -164,8 +164,8 @@ along with this software (see the LICENSE.md file). If not, see
             a repeal or a replacement applies from</description></field>
         <field name="thruDate" type="date-time"/>
 
-        <relationship type="one" related="mantle.party.agreement.Agreement" short-alias="agreement"/>
-        <relationship type="one" title="To" related="mantle.party.agreement.Agreement" short-alias="toAgreement">
+        <relationship type="one" related="mantle.party.agreement.Agreement" short-alias="agreement" filter-through="all"/>
+        <relationship type="one" title="To" related="mantle.party.agreement.Agreement" short-alias="toAgreement" filter-through="all">
             <key-map field-name="toAgreementId"/></relationship>
         <relationship type="one" related="moqui.basic.Geo" short-alias="geo">
             <key-map field-name="geoId"/></relationship>
@@ -274,7 +274,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="agreementId" type="id" is-pk="true"/>
         <field name="partyId" type="id" is-pk="true"/>
         <field name="roleTypeId" type="id" is-pk="true"/>
-        <relationship type="one" related="mantle.party.agreement.Agreement" short-alias="agreement"/>
+        <relationship type="one" related="mantle.party.agreement.Agreement" short-alias="agreement" filter-through="all"/>
         <relationship type="one" related="mantle.party.Party" short-alias="party"/>
         <relationship type="one" related="mantle.party.RoleType" short-alias="roleType"/>
     </entity>
@@ -289,7 +289,7 @@ along with this software (see the LICENSE.md file). If not, see
         <!-- Really need these? redundant with fields on Agreement: <field name="fromDate" type="date-time"/><field name="thruDate" type="date-time"/> -->
         <field name="termText" type="text-long"/>
         <field name="termNumber" type="number-decimal"/>
-        <relationship type="one" related="mantle.party.agreement.Agreement"/>
+        <relationship type="one" related="mantle.party.agreement.Agreement" filter-through="all"/>
         <relationship type="one-nofk" related="mantle.party.agreement.AgreementItem">
             <key-map field-name="agreementId"/><key-map field-name="agreementItemSeqId"/></relationship>
         <relationship type="one" related="mantle.account.invoice.SettlementTerm"/>
@@ -335,7 +335,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="listTypeEnumId" type="id"><description>What the list this item introduces is (AgreementListType):
             all of its points apply, one or more of them, they are conditions, or they are the contents of something;
             its points take the provision of this item</description></field>
-        <relationship type="one" related="mantle.party.agreement.Agreement"/>
+        <relationship type="one" related="mantle.party.agreement.Agreement" filter-through="all"/>
         <relationship type="one" title="AgreementItemType" related="moqui.basic.Enumeration">
             <key-map field-name="agreementItemTypeEnumId"/></relationship>
         <relationship type="one-nofk" title="Parent" related="mantle.party.agreement.AgreementItem" short-alias="parentItem">
@@ -504,8 +504,8 @@ along with this software (see the LICENSE.md file). If not, see
             §2): the order and line, the quantity and value released at the agreement's price, and the agreement's revision
             and its time. Written only by mantle.party.AgreementServices.release#PurchaseAgreement, under a lock on the
             agreement, so two releases cannot take more than the caps and tolerance together. What a release still uses is
-            read from its line: the released quantity less the line's cancelled quantity, none once the order is cancelled
-            or rejected, so an expired, closed or cancelled agreement keeps its fulfilled history.</description>
+            read from its line: the released quantity, or what the line still orders where that is less, none once the
+            order is cancelled or rejected, so an expired, closed or cancelled agreement keeps its fulfilled history.</description>
         <field name="agreementReleaseId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id"><description>The agreement's organization</description></field>
         <field name="agreementId" type="id" not-null="true"/>

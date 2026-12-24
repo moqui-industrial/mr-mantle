@@ -28,7 +28,7 @@ along with this software (see the LICENSE.md file). If not, see
             next), and the steps of the same tree it waits for (dependsOnIds; a cycle or another tree's step is refused,
             DEPENDENCY_INVALID). With end, the step's policy ends now: the step is left out of new executions. Needs the
             permission of the policy using the process (PERMISSION_DENIED; PROCESS_UNAVAILABLE for a template with no policy in
-            effect). A maintenance procedure (impl-maintenance P6) takes its checked path: WORK_PROCESS_EDIT in its organization,
+            effect), and a People checklist one of an employer in the caller's People scope (RECORD_UNAVAILABLE). A maintenance procedure (impl-maintenance P6) takes its checked path: WORK_PROCESS_EDIT in its organization,
             not retired (PROCESS_RETIRED), an approved one back to Draft, and the step's response policy (responseKindEnumId,
             measurementTypeId, measurementUomId, minimumValue, maximumValue, evidenceRequired, commentRequired, waiverAllowed;
             VALUE_INVALID).</description>
@@ -82,8 +82,10 @@ along with this software (see the LICENSE.md file). If not, see
             in the caller's transaction; a retry with operationKey answers the first root (repeated). Needs the permission of
             the policy using the process. A maintenance procedure takes its checked path (impl-maintenance P6, design §4.2 step 1):
             MAINTENANCE_PLAN or _SUPERVISE in its organization; approved (PROCESS_NOT_APPROVED, PROCESS_RETIRED), effective now
-            (PROCESS_NOT_EFFECTIVE) and applicable to assetId or facilityId (PROCESS_NOT_APPLICABLE); then the copy, and each
-            template node's requirements copied to its new node (F58).</description>
+            (PROCESS_NOT_EFFECTIVE) and applicable to assetId or facilityId (PROCESS_NOT_APPLICABLE); its owner the
+            procedure's organization or another the caller works for (ORGANIZATION_DENIED), the parties named for its roles that
+            organization's people (ASSIGNEE_UNAVAILABLE); then the copy, and each template node's requirements copied to its new
+            node (F58).</description>
         <in-parameters>
             <parameter name="templateWorkEffortId" required="true"/>
             <parameter name="operationKey"/>

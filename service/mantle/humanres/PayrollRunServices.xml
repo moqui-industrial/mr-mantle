@@ -140,7 +140,8 @@ along with this software (see the LICENSE.md file). If not, see
         <description>A run's pending and failed employments calculated, and those whose sources changed since they were
             calculated (PAYROLL_VIEW and PAYROLL_EDIT), each in its own transaction under the employment's lock: one that fails is
             left in error with its reason code and message (SALARY_MISSING, RATE_MISSING, NO_ASSIGNMENT, NO_SCHEDULE, MISSING_INPUT,
-            CYCLIC_DEPENDENCY, CURRENCY_MISMATCH, NEGATIVE_NET and the like) while the others are calculated. Bounded: at most
+            CYCLIC_DEPENDENCY, CURRENCY_MISMATCH, NEGATIVE_NET, PROFILE_UNREADABLE for a tax profile that could not be decrypted,
+            and the like) while the others are calculated. Bounded: at most
             batchSize a call (100 by default, 500 at most), stopping after a minute; the rest stay pending and a later call resumes
             them. A calculated employment whose sources are as they were is not calculated again, so a repeated call makes no
             second result. The calculation (PayrollRuns.js): the period split where the assignment, salary or pay rates change, each

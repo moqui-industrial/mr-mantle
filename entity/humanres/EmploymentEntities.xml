@@ -344,6 +344,9 @@ along with this software (see the LICENSE.md file). If not, see
             F134)</description></field>
         <field name="accessRequested" type="text-indicator"><description>A hire's: Y when HR asked for the person's account (the
             provisioning request after commit; nobody gets a login merely to be paid)</description></field>
+        <field name="closeAccount" type="text-indicator"><description>A separation's: Y when the person's account closes on its date
+            (disabled, with its sessions, keys, app passwords, SSH keys and phones revoked) unless they work for another internal
+            organization then; N when only its access ends</description></field>
         <field name="accessOperationId" type="id"><description>The Admin lifecycle operation of the hire's provisioning or the
             separation's access end (UserLifecycleOperation)</description></field>
         <field name="accessRequestFailure" type="text-long"><description>Why the last provisioning or access end request failed,
@@ -421,7 +424,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="salaryCurrencyUomId" type="id"/>
         <field name="salaryPeriodTypeId" type="id"><description>The salary's pay frequency, a Payroll time period type</description></field>
         <field name="payGradeId" type="id"><description>A pay change's pay grade, when it names one</description></field>
-        <relationship type="one" related="mantle.humanres.employment.EmploymentChange" short-alias="change"/>
+        <relationship type="one" related="mantle.humanres.employment.EmploymentChange" short-alias="change" filter-through="all"/>
         <relationship type="one-nofk" title="SalaryCurrency" related="moqui.basic.Uom" short-alias="salaryCurrency">
             <key-map field-name="salaryCurrencyUomId" related="uomId"/></relationship>
         <relationship type="one-nofk" title="SalaryPeriod" related="mantle.party.time.TimePeriodType" short-alias="salaryPeriodType">
@@ -509,7 +512,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="cost" type="currency-amount" ai-opt-out="true"/>
         <field name="actualEmployerPaidPercent" type="number-float"/>
         <field name="availableTime" type="number-integer"/>
-        <relationship type="one" related="mantle.humanres.employment.Employment"/>
+        <relationship type="one" related="mantle.humanres.employment.Employment" filter-through="all"/>
         <relationship type="one" related="mantle.humanres.employment.BenefitType">
             <key-map field-name="benefitTypeId"/></relationship>
         <index name="EMP_BENEFIT_DATE"><index-field name="partyRelationshipId"/><index-field name="benefitTypeId"/><index-field name="fromDate"/></index>
@@ -525,7 +528,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="leaveApproved" type="text-indicator" enable-audit-log="true"/>
         <field name="approverPartyId" type="id"/>
         <field name="description" type="text-medium"/>
-        <relationship type="one" related="mantle.humanres.employment.Employment"/>
+        <relationship type="one" related="mantle.humanres.employment.Employment" filter-through="all"/>
         <relationship type="one" title="EmploymentLeaveType" related="moqui.basic.Enumeration">
             <key-map field-name="leaveTypeEnumId"/></relationship>
         <relationship type="one" title="EmploymentLeaveReason" related="moqui.basic.Enumeration">
@@ -569,7 +572,7 @@ along with this software (see the LICENSE.md file). If not, see
         <!-- hemp: mr-mantle:data-statement/Payroll#d3ui5 -->
         <field name="taxableYtdIncome" type="number-decimal" ai-opt-out="true"/>
         <field name="currencyUomId" type="id"/>
-        <relationship type="one" related="mantle.humanres.employment.Employment"/>
+        <relationship type="one" related="mantle.humanres.employment.Employment" filter-through="all"/>
         <relationship type="one" related="mantle.party.time.TimePeriod"/>
         <relationship type="one" related="mantle.account.invoice.Invoice"/>
         <relationship type="one" title="Currency" related="moqui.basic.Uom">
@@ -587,7 +590,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="basisEnumId" type="id" is-pk="true"/>
         <field name="taxablePayAmount" type="number-decimal" ai-opt-out="true"/>
         <field name="taxableYtdIncome" type="number-decimal" ai-opt-out="true"/>
-        <relationship type="one" related="mantle.humanres.employment.EmploymentPayHistory"/>
+        <relationship type="one" related="mantle.humanres.employment.EmploymentPayHistory" filter-through="all"/>
         <relationship type="one" title="PayrollRateBasis" related="moqui.basic.Enumeration" short-alias="basis">
             <key-map field-name="basisEnumId" related="enumId"/></relationship>
     </entity>
@@ -604,7 +607,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="taxAuthorityId" type="id"/>
         <field name="payeePartyId" type="id"/>
         <field name="payeeReference" type="text-short"/>
-        <relationship type="one" related="mantle.humanres.employment.EmploymentPayHistory"/>
+        <relationship type="one" related="mantle.humanres.employment.EmploymentPayHistory" filter-through="all"/>
         <relationship type="one" related="mantle.humanres.employment.PayrollAdjustment"/>
         <relationship type="one" title="ItemType" related="moqui.basic.Enumeration" short-alias="itemTypeEnum">
             <key-map field-name="itemTypeEnumId"/></relationship>
@@ -630,7 +633,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="currencyUomId" type="id"/>
         <!-- hemp: mr-mantle:data-statement/Employment#d7we8 -->
         <field name="timePeriodTypeId" type="id"/>
-        <relationship type="one" related="mantle.humanres.employment.Employment"/>
+        <relationship type="one" related="mantle.humanres.employment.Employment" filter-through="all"/>
         <relationship type="one" related="mantle.humanres.rate.PayGrade"/>
         <relationship type="one" title="Currency" related="moqui.basic.Uom">
             <key-map field-name="currencyUomId"/></relationship>
@@ -741,19 +744,19 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="periodMin" type="currency-amount"/>
         <field name="periodMax" type="currency-amount"/>
         <field name="flatAmount" type="currency-amount"/>
-        <relationship type="one" related="mantle.humanres.employment.PayrollAdjustment"/>
+        <relationship type="one" related="mantle.humanres.employment.PayrollAdjustment" filter-through="all"/>
     </entity>
 
     <entity entity-name="PayrollAdjustmentExempt" package="mantle.humanres.employment" use="configuration">
         <field name="payrollAdjustmentId" type="id" is-pk="true"/>
         <field name="taxExemptEnumId" type="id" is-pk="true"/>
-        <relationship type="one" related="mantle.humanres.employment.PayrollAdjustment"/>
+        <relationship type="one" related="mantle.humanres.employment.PayrollAdjustment" filter-through="all"/>
     </entity>
 
     <entity entity-name="PayrollAdjustmentFedStts" package="mantle.humanres.employment" use="configuration">
         <field name="payrollAdjustmentId" type="id" is-pk="true"/>
         <field name="taxFederalStatusEnumId" type="id"/>
-        <relationship type="one" related="mantle.humanres.employment.PayrollAdjustment"/>
+        <relationship type="one" related="mantle.humanres.employment.PayrollAdjustment" filter-through="all"/>
         <relationship type="one" title="TaxFederalStatus" related="moqui.basic.Enumeration">
             <key-map field-name="taxFederalStatusEnumId"/></relationship>
     </entity>
@@ -761,7 +764,7 @@ along with this software (see the LICENSE.md file). If not, see
     <entity entity-name="PayrollAdjustmentStateStts" package="mantle.humanres.employment" use="configuration">
         <field name="payrollAdjustmentId" type="id" is-pk="true"/>
         <field name="taxStateStatusEnumId" type="id" is-pk="true"/>
-        <relationship type="one" related="mantle.humanres.employment.PayrollAdjustment"/>
+        <relationship type="one" related="mantle.humanres.employment.PayrollAdjustment" filter-through="all"/>
         <relationship type="one" title="TaxStateStatus" related="moqui.basic.Enumeration">
             <key-map field-name="taxStateStatusEnumId"/></relationship>
     </entity>

@@ -18,14 +18,14 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- hemp: mr-mantle:process/ShipShipment -->
     <seca id="ShipmentShippedSendEmail" service="update#mantle.shipment.Shipment" when="tx-commit">
         <condition><expression>statusChanged &amp;&amp; statusId == 'ShipShipped' &amp;&amp; oldStatusId != 'ShipDelivered'</expression></condition>
-        <actions><service-call name="mantle.shipment.ShipmentServices.send#ShipmentStoreEmail"
-                in-map="{shipmentId:shipmentId, emailTypeEnumId:'PsetShipmentShipped'}"/></actions>
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/party/OtherCompany.js')
+                .callForShipment(shipmentId, 'mantle.shipment.ShipmentServices.send#ShipmentStoreEmail', {shipmentId:shipmentId, emailTypeEnumId:'PsetShipmentShipped'})</script></actions>
     </seca>
     <seca id="ShipmentDeliveredSentEmail" service="update#mantle.shipment.Shipment" when="tx-commit">
         <condition><expression>statusChanged &amp;&amp; statusId == 'ShipDelivered' &amp;&amp;
             !ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').wasUndelivered(shipmentId)</expression></condition>
-        <actions><service-call name="mantle.shipment.ShipmentServices.send#ShipmentStoreEmail"
-                in-map="{shipmentId:shipmentId, emailTypeEnumId:'PsetShipmentDelivered'}"/></actions>
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/party/OtherCompany.js')
+                .callForShipment(shipmentId, 'mantle.shipment.ShipmentServices.send#ShipmentStoreEmail', {shipmentId:shipmentId, emailTypeEnumId:'PsetShipmentDelivered'})</script></actions>
     </seca>
 
     <!-- If all packages delivered set Shipment to delivered -->

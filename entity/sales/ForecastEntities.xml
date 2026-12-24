@@ -81,7 +81,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="quantityUomId" type="id"/>
         <field name="productId" type="id"/>
         <field name="productCategoryId" type="id"/>
-        <relationship type="one" related="SalesForecast"/>
+        <relationship type="one" related="mantle.sales.forecast.SalesForecast" filter-through="all"/>
         <relationship type="one" title="Quantity" related="moqui.basic.Uom">
             <key-map field-name="quantityUomId"/></relationship>
         <relationship type="one" related="mantle.product.Product"/>

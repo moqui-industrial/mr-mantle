@@ -52,8 +52,9 @@ P4 and P5 use Mantle's existing services and extend them with parameters; the re
   `reverse#DraftInvoice` calls `reverse#Invoice`.
 - **Approval.** A book's approval is an approval of the one model (`mantle.approval`, M5): kind `AakInvoice` for a
   receivable book, `AakPayable` for a payable one, of the invoice and the book's organization, bound to the draft's
-  fingerprint (`InvoiceApprovals.js`; the hook `InvoiceApprovalServices.answer#ApprovalKind`). The drafter and each user
-  who changed the draft are its `ApprovalContributor` rows, and none of them approves it unless `allowAccountingSelfApproval`
+  fingerprint (`InvoiceApprovals.js`; the hook `InvoiceApprovalServices.answer#ApprovalKind`). The drafter (of an invoice the
+  system makes for another company of ours, who packed or received: `party/OtherCompany.js`) and each user who changed the
+  draft are its `ApprovalContributor` rows, and none of them approves it unless `allowAccountingSelfApproval`
   is `Y`, the decision then marked self-approved; a change of the draft voids the approval. Where the kind requires an
   approval (the organization's rules, else the default step where `invoiceApprovalRequired` is `Y`) the finance
   approver's decision goes through the engine's `request` and `decide`, so rules, a quorum and steps apply and the invoice
@@ -114,9 +115,11 @@ write-offs (`ItemPromptDiscount`, `ItemWriteOff`) on an explicit account. Confir
 
 The `apply#*` services lock the organization and both documents, and refuse for every caller an application dated
 before a document's posting, an internal transfer, a gateway authorization or held gateway cash, and an amount finer
-than the currency. `unapply#PaymentApplication` refuses the application that funds a completed refund, and leaves
-`Invoice.paidDate` as it was. `PostingGuard`, inside `post#AcctgTrans` and the apply and unapply services, checks the
-periods, locks, source postings and accounts.
+than the currency. A person's own call of them (Marble, REST) needs what `update#Payment` asks of each payment
+(`PaymentRuns.js` `personPayments`), or for a payment to an invoice the edit permission of the invoice's side, as
+`apply#Settlement` does (`personApply`). `unapply#PaymentApplication` refuses the application that funds a completed
+refund, and leaves `Invoice.paidDate` as it was. `PostingGuard`, inside `post#AcctgTrans` and the apply and unapply
+services, checks the periods, locks, source postings and accounts.
 
 **Payments.** `find#Payments` lists the organization's payments by queue (incoming, outgoing, to validate,
 unapplied, refunds, transfers, all) with their application balances; the unapplied queue leaves out transfers.
@@ -135,7 +138,9 @@ along `StatusFlowTransition`, so the Payment SECAs post, void, unapply and clear
 (`PctPaymentDocument`) and, with a check number, check (`PctCheckImage`), each a PDF of
 `template/account/PaymentDocument.html.fancy` under the `mantle@content-large-root` setting; a transfer gets its detail only.
 `get#PaymentDocumentInfo` gives the template's values and `get#PaymentOutput` reads an issued document; a check needs
-treasury authority. The issued PDFs are retained as immutable RecordContent. Payment lifecycle events keep their
+treasury authority. A check whose bank account number could not be decrypted is not made: the delivery goes on with the
+other documents and a message names the payment method, whose number is entered again; `issue#PaymentDocuments` run
+once more for the payment then issues it. The issued PDFs are retained as immutable RecordContent. Payment lifecycle events keep their
 reviewed evidence separately, identified by the event and original attachment IDs. A check image may never become
 ordinary payment evidence. `save#PaymentContentFile` refuses to replace a file once the payment is posted.
 
@@ -147,6 +152,11 @@ gateway as those services do and the actions the user may review. `preview#Payme
 `create#RefundPayment` and `refund#SinglePayment` for it. An accepted capture delivers and posts; an accepted refund is
 delivered and applied to its original (`apply#RefundPayment`); a declined one is `PmntDeclined`; a pending one stays
 promised until `lookup#PaymentGatewayDetails` (over `get#SinglePaymentGatewayDetails`) finds the gateway's answer.
+An authorization is recorded before it is sent (`GatewaySends.js`, `PaymentGatewaySend`), and so is the gateway's answer, so a
+caller that fails afterwards loses neither: the next operation or lookup of the payment takes the answer. One whose answer is not
+known, or that the gateway holds for review, blocks every later operation, and a change of the payment's amount or method, until
+the lookup settles it. `record#PaymentGatewayOutcome` records by hand what the gateway did, at a gateway with no lookup or once a
+lookup made a day or more after the send could not tell. `poll#PaymentGatewayDetails` asks for all of them.
 `find#PaymentGatewayTransactions` and `find#PaymentGatewayProviders` search the responses. Real gateways (Braintree,
 PayTrace, Authorize.Net) implement the same interfaces. Only a payment shared by a group of orders is captured in parts,
 each shipment's invoice on its own, where its gateway allows several captures. One that allows a single capture is charged
@@ -178,7 +188,8 @@ the outgoing and incoming transactions through the `PtInternalTransfer` transit 
 default); `get#PaymentMethodGlAccount` takes `isPayable` so each side finds its own method's cash account. A fee is
 its own `PtDisbursement` payment to an outside party, by default the from bank's party, posted to the chosen expense
 account (`Payment.overrideTypeGlAccountId`), and points at its transfer (`Payment.feeForPaymentId`). One service
-transaction holds them all, so they post together or not at all.
+transaction holds them all, so they post together or not at all. A fee above the organization's payment approval amount
+(below) is therefore refused at the review (`TRANSFER_FEE_NEEDS_APPROVAL`).
 
 **Between organizations.** A shared payment applied to another seller's invoice leaves `GatDueToOrg` in the receiver's
 book and `GatDueFromOrg` in the seller's, each entry naming the other organization (`ledger/GroupPosting.js`).
@@ -233,7 +244,9 @@ term, else for a bill the supplier's term in effect on the invoice date, else fo
 - `create#InvoiceFromSource` (`PAYABLE_EDIT` for a purchase, `RECEIVABLE_EDIT` for a sale): the ordered basis
   (`create#EntireOrderPartInvoice`) or, for a purchase, the received basis (`create#PurchaseShipmentInvoices` with
   `acceptedOnly`), each delivered receipt once; the order's payments are marked for the invoice and apply when it is
-  approved; a source already invoiced is refused (`SOURCE_ALREADY_INVOICED`); a retried operation key answers first.
+  approved; a source already invoiced is refused (`SOURCE_ALREADY_INVOICED`); a retried operation key answers first. An
+  order part shipped and billed in part is billed for the rest of its lines, discounts, tax and charges. With nothing left,
+  `create#EntireOrderPartInvoice` makes no invoice, nor does a shipment of lines that are all billed.
 - `request#PayableApproval` (`PAYABLE_EDIT`): an incoming bill is received and `BillApproval` sent to the
   organization's users who hold `INVOICE_APPROVE`.
 - `approve#Payable` (`INVOICE_APPROVE`): a bill's posting day when given, then `change#InvoiceState`'s approval; the
@@ -262,7 +275,9 @@ its seller and its internal buyer. Both sides of an invoice read its lines, part
 schedule and contact mechanisms. One book alone reads its holds, matches, schedules, landed cost, sent and received
 messages (the issuer's, unless the row names the other organization), runs, checks, reviews, payment links and fraud
 evidence (who collects), and deductions and budget allocations (who pays). A view that joins one of them needs an alias of
-its field, or `filter-through`.
+its field, or `filter-through`. A part that no such field is copied to is held as the record it hangs on, by
+`filter-through` on its relationship: a transaction's entries, a financial account's transactions, the bank account or card of a
+payment method, and that by its owner.
 
 **Paying a bill nobody approved (R39).** Money about to move may be refused; money already moved is always recorded
 (`InvoiceSettlement.js`). The `PaymentBillApproval` SECA refuses the delivery of a payment for such a bill where
@@ -288,6 +303,50 @@ receipt's accepted quantity only, no leftover line and no charge or service line
 bills a delivered receipt only for a supplier whose profile in effect is self-billing, and then with `acceptedOnly`;
 otherwise the bill comes from the supplier or the order. A receipt with nothing accepted leaves no empty bill. OrderProcureToPayBasicFlow asserts the SECA's bill with its
 freight line, so the rule is a flag; BOSS's demo organization turns it on.
+
+**Units.** What is ordered and billed (`OrderItem`, `OrderItemBilling`, `InvoiceItem`, `ReturnItemBilling`) is in the order
+line's unit, with the line's price; what is moved (reservations, shipment items and sources, issuances, receipts, return
+items) is in the product's stock unit, and an asset's cost is for one stock unit. `service/mantle/order/LineUnits.js` goes
+from one to the other with the factor of `OrderServices.get#OrderItemStockFactor`: two boxes of four are shipped as eight
+pieces and billed as two. A billed quantity keeps six decimals. A part of a line is counted from the line's start: its
+quantity is what is billed with it less what stands billed before it, and its money is what all of that comes to, rounded
+half up, less what the parts before it came to. So the parts of a line add up to the line, also after one of them is
+cancelled and billed again. A box of three at 10.00 shipped by the piece is billed 3.33, 3.34 and 3.33; where the part's
+quantity does not come to that amount, the invoice line has the nearest one that does (0.334) and the billing link the
+part's own (0.333334). The stock of a line has no more decimals than its quantity says: 2.833333 boxes of twelve, what is
+left of three with 34 pieces shipped and the rest cancelled, are 34 pieces. All that was shipped comes back, also where what
+was billed of it misses that by the rounding of the unit.
+
+What a part came to is kept on its billing link (`OrderItemBilling.partAmount`, `ReturnItemBilling.partAmount`), without the
+discounts, charges and tax under the line. The next part is counted from it and not from the invoice, so what a person takes
+off an invoice, or puts on it, is not billed or taken back by the next one. Whatever makes a link of such a line gives it:
+the invoices of a shipment, of an order and of a project's milestone, `apply#InvoiceItemToOrder`, a supplier bill's match and
+the credits of a return. It is empty for a line in the product's own unit, for a link made by hand, whose part is its
+quantity times its amount, rounded, and for one that is cancelled or unapplied. A match that is unapplied gives a link the
+quantity and the `partAmount` it had before.
+
+A line in the product's own unit, or in a unit with no conversion to it, is billed as moved.
+
+Whatever bills an order line, in any unit, locks the `OrderItem` of all the lines it bills before it reads what stands
+billed of them (`LineUnits.js` `lock`), so two invoices of a line made at the same moment are made one after the other, and
+the second bills only what the first left, of the line as it stands then (`lock` answers the locked lines): the invoices of
+a shipment (its lines and the charges of their order parts), of an order and of a project's milestones,
+`apply#InvoiceToOrder`, `apply#InvoiceItemToOrder` and a supplier bill's match. So does `unapply#InvoiceItemFromOrder`. The
+order of the locks is the organization, where a finance operation or a person's billing of a shipment locks it
+(`InvoiceWorkflow.js` `lockBilled`), the invoice or the shipment, when there is one already, then the lines by order and
+line, then their shipment sources, issuances and receipts. A service that bills lines in more than one call locks them all
+before the first (`create#ProjectInvoice`, `create#InvoiceFromSource` for several deliveries), and one that packs a
+shipment's sources and then the shipment in one transaction locks the shipment and its lines before the first source
+(`finalize#DropShipPurchaseOrder`). The lock is `for-no-key-update`, so it does not wait for a transaction that issued stock
+of the line, which may be about to bill it too; a match, which issues nothing and must see every receipt, locks for update.
+
+A discount, charge or tax under a line that does not have the line's quantity is billed with each part as a share of its
+total, in a quantity of 1: the share up to the end of the part, rounded, less the share up to its start. What is left of it is
+therefore counted in money, not in quantity, by the invoice that bills the last of the line, whatever is shipped by then, and
+by an invoice of the whole order (`LineUnits.js` `leftOf`, which `create#InvoiceFromSource` also asks whether anything is left).
+
+The stock checks of an order (`check#AvailableInventory` for a line that is added or changed, `place#Order` for the order,
+`check#ProductUsable` for a discontinued product) compare the stock a line needs, not its quantity in its own unit.
 
 **Cost centers (AC-22).** `OrderItem.costCenterId` and `InvoiceItem.costCenterId`: a bill or invoice line made from an
 order line takes its cost center, and the invoice postings (`post#Invoice`, `post#InvoiceAdjustment`) carry the line's.
@@ -386,6 +445,39 @@ a customer invoice (521000000 by default), incoming for a bill (864000000). More
 approval step, for the side's edit permission or `PAYMENT_EDIT`. Any other discount or write-off is P5's adjustment on an
 explicit account; on a bill its credit is approved, so a user without `INVOICE_APPROVE` is refused at preview
 (`ADJUSTMENT_APPROVAL_REQUIRED`). A payment run takes a bill's discount the same way (below).
+
+**Payment approval.** `AccountingPolicy.paymentApprovalAmount` is the largest single outgoing payment, in the organization's base
+currency, delivered without a second person. It is **off until an amount is set**; 0 asks an approval of every payment. It is set
+and lowered as the policy's other controls are, with a reason and an audit row; raising or removing it also needs
+`ACCOUNTING_SELF_APPROVAL` (`APPROVAL_AMOUNT_PERMISSION`), in a write of the policy's row too (`OrganizationPolicies.js`
+`requireApprovalAmount`, `guardPolicy`), and a new organization's setup, or a copy of another's preferences (`clone#Preferences`), keeps the
+amount it inherited where the source's is higher or none. An organization without accounting preferences of its own follows its parent's amount, and each change of it. Several payments
+to one payee on a day are not added up in 0.1.0. The logic is `account/PaymentApprovals.js`:
+- The `SecondPersonForPayment` rule on `update#Payment` refuses the delivery of a payment above the amount without its approval
+  (`APPROVAL_REQUIRED`), whichever service delivers it and whoever calls, a system administrator too. A check gets no number and is not
+  printed, a gateway is not asked and the ACH file leaves the payment out while it waits.
+- `request#PaymentApproval` (`PAYMENT_EDIT`) sends the PaymentApproval notification to the organization's users holding
+  `PAYMENT_RUN_APPROVE`. `approve#Payment` (`PAYMENT_RUN_APPROVE`, the version read) decides the payment's `AakPayment` approval on the
+  one approval model, asked for or not, with the organization's rules for the kind. Who made the payment or changed what is approved,
+  read from its audit log, does not approve it, unless `allowAccountingSelfApproval`, which marks the approval self-approved.
+- The approval is of the amount, currency, type, parties, instrument and both payment methods with their details. A change of any of
+  them, the payee's bank account included, ends it, as does taking a delivered payment back. Its date, reference and invoice may change.
+- Another currency is compared at the day's rate; with no rate the payment needs the approval. When the amount is raised or cleared, a
+  waiting payment goes on without approval only if the new amount covers it; an approval given stays.
+- A refund above the amount stays promised with its approval asked for (`REFUND_AWAITING_APPROVAL`; a return's `REFUND_PENDING`), and
+  `deliver#RefundPayment` (`PAYMENT_EDIT`) delivers and applies it once approved.
+- Not held to the amount: a payment run's payments (the run is approved; below), payroll's paid by a pay period's own services, a
+  transfer between the organization's own accounts, a settlement between two organizations, a credit to a balance the organization keeps
+  for the payee, a payment recorded from a bank's line, and a gateway's refund to the method the money came from.
+- A transfer's fee is a payment to another party, so one above the amount needs the approval and cannot be delivered with its transfer:
+  the review refuses it (`TRANSFER_FEE_NEEDS_APPROVAL`). Transfer without the fee, and record the fee from the bank's statement line,
+  which needs no approval as the bank has taken it, or as a payment of its own for another person to approve. With the amount 0 every
+  fee goes this way. The bank's own fee is no exception, as who the bank is, is a field of the bank account.
+- A payment run's payment goes by the run's approval while it pays what was approved: the supplier and the bank account of every bill it
+  pays, in the run's currency, for no more than their amounts. One changed since then needs an approval of its own when it is above the
+  amount, also after its bank file is cancelled and it is open again; one that is as the run made it does not.
+- **Known limit:** payments that are each within the amount are not added up, so several to one payee need no approval. The payments
+  list and the aging reports show them.
 
 **Payment runs.** `mantle.account.payment.PaymentRun` (organization, the bank account paid from, ACH or check, currency,
 due-through and pay dates, status `PrunDraft` → `PrunApproved` → `PrunExecuted`, or `PrunCancelled`; the execution's
@@ -494,8 +586,11 @@ check `check#BankAccess` first; those services keep running for the statement me
 that caused it, who placed it and when, and who released it, when and why. `OrderServices.hold#Order` writes a reason and
 moves the order (or the part named; a part when the order has several) to OrderHold (reservations stay; a Credit reason is
 placed only by the credit policy, the other types need their type's permission); `release#OrderHold` (the type's
-permission and a comment) releases one reason and returns the order or its part to the status it had when held only when
-no other reason is open on it, so an order held before its approval is placed again and its approval runs its checks.
+permission and a comment) releases one reason and returns the order and its parts, or the reason's part, each to its own
+status before the hold (`holdReturnStatusId`), only when no other reason is open on it, so an order held before its
+approval is placed again and its approval runs its checks, and a part approved on its own stays approved. A hold of the whole
+order leaves its parts sent, completed or cancelled as they are, and so does its release; an order with no other part is not
+held (`ORDER_HOLD_STATE`).
 Neither checks the organization: their callers do. Nothing uses OrderBeingChanged.
 
 **Credit (AC-11).** `mantle.account.billing.CustomerCreditPolicy`: an organization's policy for a customer, or its default
@@ -511,8 +606,8 @@ Neither checks the organization: their callers do. Nothing uses OrderBeingChange
   (`CreditOpenOrderSum`, `CreditOrderBillingSum`, `CreditPaymentSum`); over the limit, or an invoice portion more days past
   due than allowed (its due schedule less what was applied, `ledger/Aging.js` `pastDue`), gives the policy's action; an
   order in another currency and an overdue check that could not read every unpaid invoice are reasons. A part released by
-  a credit decision that has not expired passes; an organization without any policy is answered by one count. With
-  `placeHold` a Hold result places a Credit hold and sends `CreditHoldRelease` to the organization's users holding
+  a credit decision that has not expired passes while the exposure is not above the decision's; an organization without any
+  policy is answered by one count. With `placeHold` a Hold result places a Credit hold and sends `CreditHoldRelease` to the organization's users holding
   `CREDIT_HOLD_RELEASE`. No policy, a purchase order or an order between internal organizations passes.
 - It runs inside `OrderServices.approve#Order` (a Hold result holds the order instead, `creditHeld`; a Warn result
   approves with `creditWarning`; an order with an open hold reason is refused, `ORDER_HOLD_OPEN`, which
@@ -523,7 +618,8 @@ Neither checks the organization: their callers do. Nothing uses OrderBeingChange
   and placer do not release it unless `allowAccountingSelfApproval`), its decision standing until `expireDate` (a past
   expiry refused) and `CreditHoldRelease` keeping the exposure and limit it was made on; then `release#OrderHold`; the
   notifications are marked read, and an order back in Placed goes through `autoApprove#Order`. The credit check passes
-  an order while a release of one of its holds still holds (`Approvals.js holds`).
+  an order while a release of one of its holds still holds (`Approvals.js holds`) and the customer's exposure is not above
+  the one it was made on, whoever asks: an approval, the automatic approval, an edit or a change.
 - `get#CustomerCreditStatus` (`CUSTOMER_CREDIT_VIEW`): the policy in effect and its history, the exposure by part, what is
   left, the open credit holds and the decisions.
 
@@ -927,6 +1023,17 @@ when every item is handled, the shipment ShipDelivered when every source is. It 
   settled, within what its order line billed less what every return credited; a supplier item what was shipped back
   (ReturnShipped or later) within what was billed less earlier supplier credits. An item's discount and tax children follow
   it, prorated by the quantity settled.
+- A return's quantities are in the product's stock unit; its credits, and their billing links, are in the order line's unit
+  at the line's price, counted from the line's start over all of its returns (Units, above), a cancelled credit left out:
+  `cancel#Invoice` takes its lines off the items' `responseAmount`. What a later return may still take of an adjustment is what
+  was billed of it less its price on each return that is not cancelled, settled or not (`calculate#OrderItemReturnable`); a
+  line of its own that is no product, as freight, takes the amount given for it. A return item whose quantity changes, also
+  as its remainder is closed, takes the share of its adjustments that goes with the new one (`update#ReturnItem`).
+- A line billed on several invoices is credited over them in the order they billed it, each for no more than it billed of
+  the line and at no more than its price; the memo has a line and a billing link for each. A credit that names no invoice
+  (`respond#ReturnItems` without a settlement) counts with the first ones that have some left. A customer's credit memo is
+  linked to its invoice (`creditForInvoiceId`) when it credits one; the cap on an invoice's credits
+  (`CREDIT_EXCEEDS_INVOICE`, `InvoiceWorkflowLib.js` `creditedTotal`) counts its lines on a memo over several too.
 - The preview answers each item's quantities, the lines of the request with their amounts, the credit, refund and
   replacement totals, the original payment a refund goes to, its `previewVersion` and the first refusal it would meet
   (`reasonCode`). A reader (the side's view or edit permission, or `ACCOUNTING_VIEW`) previews.
@@ -949,10 +1056,14 @@ when every item is handled, the shipment ShipDelivered when every source is. It 
   gateway twice. A decline marks that refund declined, its amount refundable again, and leaves the credit and the other
   refunds (`REFUND_DECLINED`); a refund with no gateway answer is declined; a pending or unfinished call stays promised
   (`REFUND_PENDING`, read from the credit memos' refunds); a replacement is Mantle's replacement order for the quantity given, recorded on `replacedQuantity`.
-- Adjustments are credited by their total times the share of the item credited so far, less what they credited before;
+- Adjustments are credited by their total times the share of the item credited so far, less what they credited before, each
+  on the invoice of its part of the line as far as that billed some of it, and the rest on the others that did. That share
+  and the invoice's are rounded apart and may differ by a cent or two, so the credit of the last of an invoice's line takes
+  the last of the adjustment the invoice has, and the credits of the line come to what the invoice billed;
   a credit's unit is at most the billed unit price; a line asked twice is refused (`DUPLICATE_LINE`).
-- A supplier return makes one credit per item, its adjustments netted in, through `create#InvoiceCreditMemo` linked to
-  its bill (a payable draft),
+- A supplier return makes one credit per item and bill, its adjustments netted in by quantity (the credit of the last of a
+  bill's line takes the bill's own last cents of them, as above), through `create#InvoiceCreditMemo` linked to the bill (a payable draft),
+  (what a bill billed at no price is a line of no amount on the credit of another bill, and refused where there is none),
   links the billing to the bill line and the PO receipt, and queues the bill's match re-evaluation.
 - An item settled for all it authorizes is completed with its children (`complete#ReturnItem`); a receiptless one first
   has its remainder closed (ReturnReceived).
@@ -977,7 +1088,9 @@ Accounting's customer and supplier pages are the PASS Billing and Supplier apps 
   per requester) and `check#AccessCapability` (a token's record within its scope, or a record whose outside party the
   signed-in user holds a contact grant for, on that organization's app; anything else NotFound). `invite#Contact` makes a
   PASS invitation bound to an app and an outside organization; `redeem#Invitation` then gives the account's party an
-  `ExternalAccessContact` grant for that organization, app and party, with no user group. Every token lookup counts
+  `ExternalAccessContact` grant for that organization, app and party, with no user group. `find#Contacts` lists a party's
+  grants in effect and `end#Contact` ends one with the links its contact made, both with the invitation's permission; the end
+  of the person's contact relationship to the party ends it too (`ExternalAccess.eecas.xml`). Every token lookup counts
   against the requester's limit (the framework's `requesterKey`) before it is made. A new pay link revokes the earlier
   ones its issuer kind made (`issuerKind`: the organization's, or a contact's).
 - **Site apps.** `public/PublicApps.js` lists the apps a site may mount; Billing and Supplier take an internal
@@ -1008,10 +1121,14 @@ Accounting's customer and supplier pages are the PASS Billing and Supplier apps 
   invoice attempts, Shop's `reconcile_StoreCheckouts` only its own. `PaymentAttempts.js` is the coordinator the other
   purposes use (create, the due attempts with backoff, the payment's state, a lookup in its own transaction under the
   posting guard). `authorize#OrderPayments` skips a promised payment whose attempt is unsettled, so a placement never
-  authorizes a payment its provider is still deciding.
+  authorizes a payment its provider is still deciding. It sends none that would take the order's live payments over its
+  total: the log says so, and the order's page asks for a lower amount. For an order back from a hold (`afterHold`) it sends
+  only a payment whose authorization the gateway never approved or refused by its present method and for its present amount;
+  one expired since or declined is authorized again by a person. A part's one payment not sent yet, else its one declined, follows the part's total (`update#OrderPartTotal`):
+  it is for what the part's other live payments leave.
 - **Supplier bills.** `submit#SupplierBill` answers a repeat of the operation or of the supplier's bill number with the
   first `SupplierBillSubmission`, stages the file under `pass@media-root/bills`, checks its leading bytes are the PDF,
-  PNG or JPEG it says (kept with that extension) and scans it (`pass@scanner-service`),
+  PNG or JPEG it says (kept with that extension) and scans it (`pass@scanner-service`, or the server's malware scan),
   and makes the incoming draft through `import#Bill`'s core (`Payables.js` `portalBill`, the capability in place of
   `PAYABLE_IMPORT`), the file becoming its content only when clean. It never approves.
 - **Posting guard.** While Portal.js completes one checked portal payment it names it in the execution context's shared

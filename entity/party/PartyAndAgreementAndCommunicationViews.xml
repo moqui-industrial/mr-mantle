@@ -307,8 +307,8 @@ along with this software (see the LICENSE.md file). If not, see
         <alias-all entity-alias="PTY"/>
         <!-- without what is private for an employee (service/mantle/party/PersonPrivacy.js), as every view of a party's detail but the
             employment ones, since a view is offered to more than HR (the sales spreadsheets' in 10-seed/Sales.xml): a reader takes
-            them from Person, by that rule -->
-        <alias-all entity-alias="PER"><exclude field="birthDate"/><exclude field="gender"/></alias-all>
+            them from Person, by that rule; and without the maiden name, which nobody is answered (docs/security/Data-Classes.md) -->
+        <alias-all entity-alias="PER"><exclude field="mothersMaidenName"/><exclude field="birthDate"/><exclude field="gender"/></alias-all>
         <alias-all entity-alias="ORG"/>
     </view-entity>
 
@@ -352,6 +352,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="partyId"/></member-entity>
         <alias-all entity-alias="PREL"/>
         <alias-all entity-alias="PTY"><exclude field="partyId"/><exclude field="comments"/></alias-all>
+        <alias entity-alias="PTY" name="ptyPartyId" field="partyId" default-select="false" is-pk="false"/>
         <alias-all entity-alias="PER"><exclude field="partyId"/><exclude field="birthDate"/><exclude field="gender"/></alias-all>
         <alias-all entity-alias="ORG"><exclude field="partyId"/></alias-all>
     </view-entity>
@@ -366,6 +367,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="partyId"/></member-entity>
         <alias-all entity-alias="PREL"/>
         <alias-all entity-alias="PTY"><exclude field="partyId"/><exclude field="comments"/></alias-all>
+        <alias entity-alias="PTY" name="ptyPartyId" field="partyId" default-select="false" is-pk="false"/>
         <alias-all entity-alias="PER"><exclude field="partyId"/><exclude field="birthDate"/><exclude field="gender"/></alias-all>
         <alias-all entity-alias="ORG"><exclude field="partyId"/></alias-all>
     </view-entity>
@@ -386,9 +388,11 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="partyId"/></member-entity>
         <alias-all entity-alias="PREL"/>
         <alias-all entity-alias="PTYF" prefix="from"><exclude field="partyId"/><exclude field="comments"/></alias-all>
+        <alias entity-alias="PTYF" name="ptyfPartyId" field="partyId" default-select="false" is-pk="false"/>
         <alias-all entity-alias="PERF" prefix="from"><exclude field="partyId"/><exclude field="birthDate"/><exclude field="gender"/></alias-all>
         <alias-all entity-alias="ORGF" prefix="from"><exclude field="partyId"/></alias-all>
         <alias-all entity-alias="PTYT" prefix="to"><exclude field="partyId"/><exclude field="comments"/></alias-all>
+        <alias entity-alias="PTYT" name="ptytPartyId" field="partyId" default-select="false" is-pk="false"/>
         <alias-all entity-alias="PERT" prefix="to"><exclude field="partyId"/><exclude field="birthDate"/><exclude field="gender"/></alias-all>
         <alias-all entity-alias="ORGT" prefix="to"><exclude field="partyId"/></alias-all>
     </view-entity>

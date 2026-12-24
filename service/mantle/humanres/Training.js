@@ -41,7 +41,10 @@ const forms = () => ec.resource.script("component://mr-mantle/service/mantle/par
 const bookings = () => ec.resource.script("component://mr-mantle/service/mantle/work/ResourceBookingDecisions.js")
 const rooms = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/EventRooms.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {find, one, rows, denied, call, dateText} = lib
+// The rows of the work a page here keeps are written past the user's filters (uncheckedCall): it is of no organization, so none
+// of the organization's people find it, and each service answers for the course and the session first.
+const {find, one, rows, denied, uncheckedCall, dateText} = lib
+const {call} = ec.resource.script("component://mr-mantle/service/mantle/humanres/PeopleRecords.js")
 
 const COURSE = "mantle.humanres.ability.TrainingClass"
 const SESSION = "mantle.humanres.ability.TrainingSession"
@@ -111,20 +114,7 @@ function trainingScope() {
     userScope.developEmployers = caps.developView ? userScope.organizationPartyIds.slice() : []
     userScope.ownEmployers = caps.self ? unique((userScope.employments || []).map(row => row.organizationPartyId)) : []
     // P19 review: the employers the caller works for now (an employee or agent), where they train a session they are the trainer of
-    userScope.workEmployers = userScope.partyId
-        ? unique(
-              Array.from(
-                  people
-                      .current(
-                          find("mantle.party.PartyRelationship")
-                              .condition("relationshipTypeEnumId", "in", ["PrtEmployee", "PrtAgent"])
-                              .condition("fromPartyId", userScope.partyId),
-                          nowMs()
-                      )
-                      .list()
-              ).map(row => row.toPartyId)
-          )
-        : []
+    userScope.workEmployers = people.workEmployers(userScope.partyId)
     return userScope
 }
 // the session's trainer, while they work for its employer
@@ -151,14 +141,12 @@ function sessionAccess(userScope, session) {
         assesses: developEdit || trainer
     }
 }
-// whether the caller decided, or may decide now, a step of an enrollment's approval
-function approverOf(userScope, enrollment) {
+// whether the caller may decide a step of an enrollment's approval now, or decided one and still belongs to the session's employer
+function approverOf(userScope, enrollment, organizationPartyId) {
     if (!userScope.partyId) return false
     if (enrollment.statusId === REQUESTED && approvals().summary(approvalKind, enrollment.personTrainingId)?.canDecide)
         return true
-    return approvals()
-        .decisionsOf(approvalKind, enrollment.personTrainingId)
-        .some(row => row.decidedByPartyId === userScope.partyId)
+    return approvals().decidedBy(approvalKind, enrollment.personTrainingId, userScope, organizationPartyId)
 }
 function sessionOf(workEffortId) {
     const session = text(workEffortId) ? one(SESSION, {workEffortId: text(workEffortId)}) : null
@@ -181,7 +169,8 @@ function readableEnrollment(userScope, personTrainingId) {
     const found = enrollment ? sessionOf(enrollment.workEffortId) : null
     const access = found ? sessionAccess(userScope, found.session) : {reads: false}
     const self = !!enrollment && !!userScope.partyId && enrollment.partyId === userScope.partyId
-    const approver = !!enrollment && !access.develop && !self && approverOf(userScope, enrollment)
+    const approver =
+        !!found && !access.develop && !self && approverOf(userScope, enrollment, found.session.organizationPartyId)
     if (!enrollment || !found || !(access.develop || access.trainer || self || approver))
         denied("RECORD_UNAVAILABLE", "Training enrollment " + text(personTrainingId) + " is not available")
     return Object.assign(found, {enrollment, access, self, approver})
@@ -751,7 +740,7 @@ function storeTraining(p) {
         const created = sessionOf(workEffortId)
         return {workEffortId, revision: stampOf(created.session) + ":" + stampOf(created.event)}
     }
-    call("update#" + WORK, {
+    uncheckedCall("update#" + WORK, {
         workEffortId: id,
         workEffortName,
         estimatedStartDate: stamp(startMs),
@@ -773,7 +762,7 @@ function storeTraining(p) {
 // A session cancelled: its event (WeCancelled), its room booking and every place taken (a place waiting for approval superseded).
 function cancelSession(found, reason) {
     const workEffortId = found.session.workEffortId
-    call("update#" + WORK, {workEffortId, statusId: "WeCancelled"})
+    uncheckedCall("update#" + WORK, {workEffortId, statusId: "WeCancelled"})
     bookings().keptEventCancelled(workEffortId)
     for (const row of rows(ENROLLMENT, {workEffortId}).filter(item => [REQUESTED, ENROLLED].includes(item.statusId))) {
         call("update#" + ENROLLMENT, {
@@ -792,7 +781,7 @@ function cancelSession(found, reason) {
 function addAttendee(workEffortId, partyId, remind) {
     const current = people.current(find(WORK_PARTY).condition({workEffortId, partyId, roleTypeId: "Assignee"}), nowMs()).count()
     if (!current)
-        call("create#" + WORK_PARTY, {
+        uncheckedCall("create#" + WORK_PARTY, {
             workEffortId,
             partyId,
             roleTypeId: "Assignee",
@@ -800,7 +789,7 @@ function addAttendee(workEffortId, partyId, remind) {
             statusId: "WeptAssigned"
         })
     if (remind && !find(REMINDER).condition({workEffortId, partyId}).count())
-        call("create#" + REMINDER, {
+        uncheckedCall("create#" + REMINDER, {
             workEffortId,
             partyId,
             reminderSeqId: "01",
@@ -812,9 +801,9 @@ function addAttendee(workEffortId, partyId, remind) {
 function removeAttendee(workEffortId, partyId) {
     if (!partyId) return
     for (const row of Array.from(people.current(find(WORK_PARTY).condition({workEffortId, partyId}), nowMs()).list()))
-        call("update#" + WORK_PARTY, {workEffortPartyId: row.workEffortPartyId, thruDate: ec.user.nowTimestamp})
+        uncheckedCall("update#" + WORK_PARTY, {workEffortPartyId: row.workEffortPartyId, thruDate: ec.user.nowTimestamp})
     for (const row of rows(REMINDER, {workEffortId, partyId}))
-        call("delete#" + REMINDER, {workEffortId, partyId, reminderSeqId: row.reminderSeqId})
+        uncheckedCall("delete#" + REMINDER, {workEffortId, partyId, reminderSeqId: row.reminderSeqId})
 }
 
 // ===== enroll#Training =====
@@ -1096,7 +1085,8 @@ function completeTraining(p) {
     if (formId) {
         if (!Object.keys(values).length) denied("ASSESSMENT_REQUIRED", "Answer the session's assessment")
         formResponseId = forms().recordAnswer(formId, values)
-        invitationId = call("create#" + INVITATION, {
+        // the trainer may work for another organization than the person's
+        invitationId = uncheckedCall("create#" + INVITATION, {
             formId,
             organizationPartyId: enrollment.organizationPartyId,
             partyId: enrollment.partyId,

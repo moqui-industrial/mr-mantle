@@ -18,7 +18,7 @@
 // draftFiles/putDraftFiles and validateTheme, publishTheme and restoreThemeRelease rather than writing these rows.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const stores = ec.resource.script("component://mr-mantle/service/mantle/product/StoreAdmin.js")
-const {find, one, rows, call, access} = lib
+const {find, one, rows, call, uncheckedCall, access} = lib
 const P = "mantle.public."
 const THEME = P + "PublicTheme"
 const RELEASE = P + "PublicThemeRelease"
@@ -173,17 +173,28 @@ function shopMountOf(s, siteId) {
 }
 
 // ===== package files =====
-// Every file under a location, as relative paths, depth first; a directory deeper than 8 is left out.
-function listFiles(location, prefix = "", depth = 0) {
-    const ref = ec.resource.getLocationReference(location)
-    if (!ref || !ref.getExists() || depth > 8) return []
+// Every file under a location, as relative paths, depth first; a directory deeper than 8 is left out. More files or
+// directories than a theme holds refuse the package as they are found.
+function listFiles(location) {
     const found = []
-    for (const entry of ref.getDirectoryEntries()) {
-        const name = entry.getFileName()
-        const path = prefix + name
-        if (entry.isDirectory()) found.push(...listFiles(entry.getLocation(), path + "/", depth + 1))
-        else found.push(path)
+    let directories = 0
+    const tooMany = () =>
+        refuse("PACKAGE_TOO_LARGE", "A theme holds at most " + packageLimits.maxFiles + " files")
+    const walk = (at, prefix, depth) => {
+        const ref = ec.resource.getLocationReference(at)
+        if (!ref || !ref.getExists() || depth > 8) return
+        for (const entry of ref.getDirectoryEntries()) {
+            const path = prefix + entry.getFileName()
+            if (entry.isDirectory()) {
+                if (++directories > packageLimits.maxFiles) tooMany()
+                walk(entry.getLocation(), path + "/", depth + 1)
+            } else {
+                found.push(path)
+                if (found.length > packageLimits.maxFiles) tooMany()
+            }
+        }
     }
+    walk(location, "", 0)
     return found
 }
 // A package's files read from a location: {files: {path: text}, skipped: [{path, reason}]}, bounded by packageLimits.
@@ -193,8 +204,6 @@ function readPackage(location) {
     const skipped = []
     let bytes = 0
     const paths = listFiles(location).sort()
-    if (paths.length > packageLimits.maxFiles)
-        refuse("PACKAGE_TOO_LARGE", "A theme holds at most " + packageLimits.maxFiles + " files")
     for (const path of paths) {
         if (!pathPattern.test(path) || !isPackagePath(path)) {
             skipped.push({path, reason: "not a theme text file"})
@@ -227,6 +236,15 @@ function draftFiles(theme) {
 // Write files into a theme's draft (path to text; null deletes) and advance its revision. The caller checked the
 // permission, the scope and the expected revision. Answers the new revision.
 function putDraftFiles(theme, changes, note) {
+    ec.resource.script("component://framework/service/org/moqui/resource/MalwareScan.js").check(
+        Object.entries(changes)
+            .filter(([, content]) => content != null && content !== "")
+            .map(([path, content]) => ({
+                content: isBinaryPath(path) ? StringUtilities.base64Decode(String(content)) : String(content),
+                fileName: path
+            })),
+        "a theme's file"
+    )
     asSystem(() => {
         for (const [path, content] of Object.entries(changes)) {
             if (!pathPattern.test(path) || path.split("/").includes("..") || !isPackagePath(path))
@@ -545,7 +563,8 @@ function lockedBinding(siteId, appMountId, expectedActiveRevision) {
 function activate(site, mount, held, release, activation) {
     const locked = find(SITE, {siteId: site.siteId}).forUpdate(true).one()
     const generation = Number(locked.generation || 0) + 1
-    call("update#" + SITE, {siteId: site.siteId, generation})
+    // the mount's store may sell on a site of another organization
+    uncheckedCall("update#" + SITE, {siteId: site.siteId, generation})
     const values = {
         siteId: site.siteId,
         appMountId: mount.appMountId,

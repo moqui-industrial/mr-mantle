@@ -20,6 +20,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="productId" required="true"/>
             <parameter name="usage" required="true"/>
             <parameter name="quantity" type="BigDecimal" default="1"/>
+            <parameter name="quantityUomId"><description>The quantity's unit; the product's stock unit when empty.</description></parameter>
             <parameter name="facilityId"/>
             <parameter name="productStoreId"/>
             <parameter name="vendorPartyId"/>
@@ -42,6 +43,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="vendorPartyId"/>
             <parameter name="customerPartyId"/>
             <parameter name="quantity" type="BigDecimal" default="1"/>
+            <parameter name="quantityUomId"><description>The quantity's unit; the product's stock unit when empty.</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="usable" type="Boolean"/>
@@ -1148,6 +1150,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="contentLib" from="ec.resource.script('component://mr-mantle/service/mantle/product/Content.js')"/>
             <!-- a person's call: the content of a product they edit (Content.js requireEdit) -->
             <script>contentLib.requireEdit(context, 'product')</script>
+            <script>contentLib.checkText(context)</script>
             <set field="locationRefusal" from="contentLib.locationRefusal({productId:productId, productContentTypeEnumId:productContentTypeEnumId},
                     contentLib.config({}), contentLocation)"/>
             <if condition="locationRefusal"><return error="true" message="${locationRefusal}"/></if>
@@ -1236,6 +1239,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="contentLib" from="ec.resource.script('component://mr-mantle/service/mantle/product/Content.js')"/>
             <!-- a person's call: the content of a category they edit (Content.js requireEdit) -->
             <script>contentLib.requireEdit(context, 'category')</script>
+            <script>contentLib.checkText(context)</script>
             <set field="locationRefusal" from="contentLib.locationRefusal({productCategoryId:productCategoryId,
                     categoryContentTypeEnumId:categoryContentTypeEnumId}, contentLib.config({recordKind:'category'}), contentLocation)"/>
             <if condition="locationRefusal"><return error="true" message="${locationRefusal}"/></if>

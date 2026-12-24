@@ -30,7 +30,8 @@
 // hemp: mr-mantle:process/RecordPunches
 const people = ec.resource.script("component://mr-mantle/service/mantle/humanres/People.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {find, one, oneWith, rows, denied, call, dateText} = lib
+const {find, one, oneWith, rows, denied, dateText} = lib
+const {call} = ec.resource.script("component://mr-mantle/service/mantle/humanres/PeopleRecords.js")
 
 const PUNCH = "mantle.humanres.attendance.AttendancePunch"
 const DAY = "mantle.humanres.attendance.AttendanceDay"
@@ -777,23 +778,21 @@ function correctionLine(correction, zone, date, names) {
         approval: summary
     }
 }
-// How the scope admits a day: the access kinds of its employment, and approver when the caller may decide or decided a correction.
+// How the scope admits a day: the access kinds of its employment, and approver when the caller may decide a correction, or decided
+// one and still belongs to the employer.
 function dayAccess(userScope, day) {
     const kinds = accessKinds(userScope, {partyId: day.partyId, organizationPartyId: day.organizationPartyId})
-    const partyId = userScope.partyId
     for (const correction of rows(CORRECTION, {attendanceDayId: day.attendanceDayId})) {
         const summary = approvals().summary(attendanceKind, correction.attendanceCorrectionId)
-        if (summary?.canDecide || (partyId && approvalDecidedBy(correction.attendanceCorrectionId, partyId))) {
+        if (
+            summary?.canDecide ||
+            approvals().decidedBy(attendanceKind, correction.attendanceCorrectionId, userScope, day.organizationPartyId)
+        ) {
             kinds.push("approver")
             break
         }
     }
     return kinds
-}
-function approvalDecidedBy(attendanceCorrectionId, partyId) {
-    return approvals()
-        .decisionsOf(attendanceKind, attendanceCorrectionId)
-        .some(row => row.decidedByPartyId === partyId)
 }
 function readableDay(userScope, attendanceDayId) {
     const day = text(attendanceDayId) ? one(DAY, {attendanceDayId: text(attendanceDayId)}) : null

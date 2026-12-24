@@ -37,8 +37,11 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="assetMaintenanceId" type="id"/>
         <field name="issuedByUserId" type="id"/>
         <field name="issuedDate" type="date-time"/>
-        <field name="quantity" type="number-decimal" enable-audit-log="update"/>
-        <field name="quantityCancelled" type="number-decimal"/>
+        <field name="quantity" type="number-decimal" enable-audit-log="update"><description>In the product's stock
+            unit</description></field>
+        <field name="quantityCancelled" type="number-decimal"><description>What was issued and put back, for information. It
+            is already off quantity (cancel#AssetIssuance lowers the one as it raises the other), so what is issued is
+            quantity alone.</description></field>
         <field name="acctgTransResultEnumId" type="id"/>
 
         <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
@@ -72,7 +75,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="assetIssuanceId" type="id" is-pk="true"/>
         <field name="partyId" type="id" is-pk="true"/>
         <field name="roleTypeId" type="id" is-pk="true"/>
-        <relationship type="one" related="mantle.product.issuance.AssetIssuance"/>
+        <relationship type="one" related="mantle.product.issuance.AssetIssuance" filter-through="all"/>
         <relationship type="one" related="mantle.party.Party"/>
         <relationship type="one" related="mantle.party.RoleType"/>
     </entity>
@@ -85,7 +88,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="orderId" type="id"/>
         <field name="orderItemSeqId" type="id"/>
         <field name="reservationOrderEnumId" type="id"/>
-        <field name="quantity" type="number-decimal"/>
+        <field name="quantity" type="number-decimal"><description>In the product's stock unit, whatever unit the order line is
+            in</description></field>
         <!-- hemp: mr-mantle:data-statement/AssetReservation#dqlb5 -->
         <field name="quantityNotAvailable" type="number-decimal"><description>The quantity not available to promise for
             this reservation (corresponds to negative Asset.availableToPromiseTotal).</description></field>
@@ -97,9 +101,9 @@ along with this software (see the LICENSE.md file). If not, see
         <!-- hemp: mr-mantle:data-statement/AssetReservation#d8beo -->
         <field name="priority" type="number-integer"/>
         <field name="sequenceNum" type="number-integer"/>
-        <relationship type="one" related="mantle.product.asset.Asset" short-alias="asset"/>
+        <relationship type="one" related="mantle.product.asset.Asset" short-alias="asset" filter-through="any"/>
         <relationship type="one" related="mantle.product.Product" short-alias="product"/>
-        <relationship type="one-nofk" related="mantle.order.OrderHeader" short-alias="orderHeader"/>
+        <relationship type="one-nofk" related="mantle.order.OrderHeader" short-alias="orderHeader" filter-through="any"/>
         <relationship type="one" related="mantle.order.OrderItem" short-alias="orderItem"/>
         <relationship type="one" title="AssetReservationOrder" related="moqui.basic.Enumeration" short-alias="reservationOrderEnum">
             <key-map field-name="reservationOrderEnumId"/></relationship>

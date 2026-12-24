@@ -16,6 +16,9 @@ along with this software (see the LICENSE.md file). If not, see
 
     <!-- hemp: mr-mantle:process/PostFromWork -->
     <service verb="post" noun="Payment">
+        <description>Post a payment's cash in each of its organizations' books that has none yet. A person's own call needs
+            PAYMENT_EDIT, ACCOUNTING_GL_POST or ACCOUNTING_ADMIN in an organization of the payment (PaymentRuns.js
+            personPost).</description>
         <in-parameters>
             <parameter name="paymentId" required="true"/>
             <parameter name="captureResponseId"/>
@@ -24,6 +27,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment" for-update="true"/>
             <if condition="payment == null"><return error="true" message="Payment is unavailable"/></if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentRuns.js').personPost(payment)</script>
             <set field="posting" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/PaymentPosting.js')"/>
             <set field="capture" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/GroupPosting.js')
                 .resolve(payment, captureResponseId)"/>
@@ -181,9 +185,10 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
 
             <!-- create balancing entry for PaymentMethod -->
-            <if condition="payment.paymentInstrumentEnumId == 'PiCreditCard'">
-                <entity-find-related-one value-field="payment" relationship-name="mantle.account.method.CreditCard"
-                        to-value-field="creditCard"/>
+            <if condition="payment.paymentInstrumentEnumId == 'PiCreditCard' &amp;&amp; payment.paymentMethodId">
+                <!-- its type chooses the account, whosever card it is -->
+                <entity-find-one entity-name="mantle.account.method.CreditCard" value-field="creditCard" disable-authz="true">
+                    <field-map field-name="paymentMethodId" from="payment.paymentMethodId"/></entity-find-one>
             </if>
             <if condition="payment.paymentInstrumentEnumId == 'PiFinancialAccount'">
                 <entity-find-related-one value-field="payment" relationship-name="mantle.account.financial.FinancialAccount"

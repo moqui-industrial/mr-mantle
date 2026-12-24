@@ -59,7 +59,8 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="PDPR" entity-name="mantle.product.ProductPrice"/>
         <member-entity entity-alias="FCPTY" entity-name="mantle.facility.FacilityParty" join-from-alias="PDPR">
             <key-map field-name="vendorPartyId" related="partyId"/></member-entity>
-        <member-entity entity-alias="SPORG" entity-name="mantle.party.Organization" join-from-alias="PDPR">
+        <member-entity entity-alias="SPORG" entity-name="mantle.party.Organization" join-from-alias="PDPR"
+                filter-through="PDPR">
             <key-map field-name="vendorPartyId" related="partyId"/></member-entity>
         <alias-all entity-alias="PDPR"/>
         <alias-all entity-alias="FCPTY"><exclude field="fromDate"/><exclude field="thruDate"/></alias-all>
@@ -377,6 +378,7 @@ along with this software (see the LICENSE.md file). If not, see
             <exclude field="assetTypeEnumId"/><exclude field="ownerPartyId"/></alias-all>
         <alias-all entity-alias="OFAC" prefix="originFacility"/>
         <alias-all entity-alias="PTY" prefix="originFacilityOwner"/>
+        <alias entity-alias="PTY" name="ptyPartyId" field="partyId" default-select="false" is-pk="false"/>
         <alias-all entity-alias="PER" prefix="originFacilityOwner"><exclude field="birthDate"/><exclude field="gender"/></alias-all>
         <alias-all entity-alias="ORG" prefix="originFacilityOwner"/>
         <!-- the key of PER's encrypted mothersMaidenName, which an alias-all above takes the name of -->
@@ -517,6 +519,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="expectedEndOfLife" entity-alias="AST"/>
         <alias name="fromPartyId" entity-alias="SHP"/>
         <alias name="toPartyId" entity-alias="SHP"/>
+        <alias entity-alias="SHP" name="shpShipmentId" field="shipmentId" default-select="false" is-pk="false"/>
         <!-- for the organization filter, only compared -->
         <alias entity-alias="AST" name="astOwnerPartyId" field="ownerPartyId" default-select="false"/>
         <alias entity-alias="AST" name="astFacilityId" field="facilityId" default-select="false"/>

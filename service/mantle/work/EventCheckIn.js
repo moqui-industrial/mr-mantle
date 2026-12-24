@@ -363,7 +363,11 @@ function checkInRegistration(p) {
         methodEnumId = "EamOverride"
     }
     const operationKey = text(p.operationKey) ? String(p.operationKey).trim().slice(0, 60) : null
-    call("create#" + ATTENDANCE, {
+    // The two rows are the door's record, made after doorOf's check of the offer and its organization. A display account's
+    // own filters do not reach the organization, so each is written with authorization off for that call alone.
+    const record = (entityName, fields) =>
+        ec.service.sync().name("create#" + entityName).parameters(fields).disableAuthz().throwOnError(true).call()
+    record(ATTENDANCE, {
         eventRegistrationId: row.eventRegistrationId,
         eventRegistrationOfferId: row.eventRegistrationOfferId,
         workEffortId: door.offer.workEffortId,
@@ -379,7 +383,7 @@ function checkInRegistration(p) {
         checkInDate: ec.user.nowTimestamp,
         operationKey
     })
-    call("create#" + ACTION, {
+    record(ACTION, {
         eventRegistrationId: row.eventRegistrationId,
         actionEnumId: "EraCheckedIn",
         fromStatusId: row.statusId,

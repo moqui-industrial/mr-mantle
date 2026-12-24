@@ -18,7 +18,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- mantle.request.requirement -->
     <!-- ========================================================= -->
     <!-- hemp: mr-mantle:data-statement/Requirement#d07e1 -->
-    <entity entity-name="Requirement" package="mantle.request.requirement" cache="never">
+    <entity entity-name="Requirement" package="mantle.request.requirement" cache="never" custom-fields="true">
         <field name="organizationPartyId" type="id" enable-audit-log="true"/>
         <field name="requirementId" type="id" is-pk="true"/>
         <field name="requirementTypeEnumId" type="id"/>
@@ -104,7 +104,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="requirementId" type="id" is-pk="true"/>
         <field name="requestId" type="id" is-pk="true"/>
         <field name="requestItemSeqId" type="id" is-pk="true"/>
-        <relationship type="one" related="mantle.request.requirement.Requirement"/>
+        <relationship type="one" related="mantle.request.requirement.Requirement" filter-through="all"/>
         <relationship type="one" related="mantle.request.RequestItem">
             <key-map field-name="requestId"/>
             <key-map field-name="requestItemSeqId"/>
@@ -118,7 +118,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="roleTypeId" type="id" not-null="true" create-only="true" audit-identity="true"/>
         <field name="fromDate" type="date-time" not-null="true" default="ec.user.nowTimestamp" audit-identity="true" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
-        <relationship type="one" related="mantle.request.requirement.Requirement" short-alias="requirement"/>
+        <relationship type="one" related="mantle.request.requirement.Requirement" short-alias="requirement" filter-through="all"/>
         <relationship type="one" related="mantle.party.Party" short-alias="party"/>
         <relationship type="one" related="mantle.party.RoleType" short-alias="role"/>
         <index name="RQMT_PTY_PERIOD"><index-field name="requirementId"/><index-field name="roleTypeId"/>
@@ -142,7 +142,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="orderId"/>
             <key-map field-name="orderItemSeqId"/>
         </relationship>
-        <relationship type="one" related="mantle.request.requirement.Requirement" short-alias="requirement"/>
+        <relationship type="one" related="mantle.request.requirement.Requirement" short-alias="requirement" filter-through="all"/>
     </entity>
 
     <entity entity-name="WorkRequirementFulfillment" package="mantle.request.requirement" cache="never">
@@ -158,7 +158,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="fulfillmentTypeEnumId" type="id" not-null="true"/>
         <field name="linkedByUserId" type="id"/>
         <field name="linkedDate" type="date-time"/>
-        <relationship type="one" related="mantle.request.requirement.Requirement" short-alias="requirement"/>
+        <relationship type="one" related="mantle.request.requirement.Requirement" short-alias="requirement" filter-through="all"/>
         <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
         <relationship type="one" title="WorkRequirementFulfillmentType" related="moqui.basic.Enumeration" short-alias="type">
             <key-map field-name="fulfillmentTypeEnumId"/></relationship>
@@ -233,7 +233,7 @@ along with this software (see the LICENSE.md file). If not, see
             suggestions are for</description></field>
         <field name="supersededByRunId" type="id"><description>The run that plans the facility now; empty while this one
             does</description></field>
-        <relationship type="one" related="mantle.request.requirement.PlanningRun"/>
+        <relationship type="one" related="mantle.request.requirement.PlanningRun" filter-through="all"/>
         <relationship type="one" related="mantle.facility.Facility"/>
         <relationship type="one" title="Node" related="mantle.facility.Facility">
             <key-map field-name="nodeFacilityId" related="facilityId"/></relationship>
@@ -287,7 +287,7 @@ along with this software (see the LICENSE.md file). If not, see
             recalculated in the plan. Its own freshness counts from it.</description></field>
         <field name="provenanceJson" type="text-very-long"><description>The demand and supply lines netted, as of the run:
             each with its kind, document, date, quantity and whether it was netted</description></field>
-        <relationship type="one" related="mantle.request.requirement.PlanningRun"/>
+        <relationship type="one" related="mantle.request.requirement.PlanningRun" filter-through="all"/>
         <relationship type="one" related="mantle.request.requirement.Requirement"/>
         <relationship type="one" related="mantle.product.Product"/>
         <relationship type="one" related="mantle.facility.Facility"/>
@@ -350,7 +350,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="fromDate" type="date-time"/>
         <field name="thruDate" type="date-time"/>
         <field name="createdByUserId" type="id"/>
-        <relationship type="one" related="mantle.request.requirement.Requirement" short-alias="requirement"/>
+        <relationship type="one" related="mantle.request.requirement.Requirement" short-alias="requirement" filter-through="all"/>
         <relationship type="one" title="RequirementSupplyType" related="moqui.basic.Enumeration" short-alias="type">
             <key-map field-name="supplyTypeEnumId"/></relationship>
         <relationship type="one-nofk" related="mantle.work.effort.WorkEffort"/>
@@ -379,7 +379,7 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <!-- hemp: mr-mantle:data-statement/Requirement#dm66m -->
-    <entity entity-name="PlanSchedule" package="mantle.request.requirement" cache="never">
+    <entity entity-name="PlanSchedule" package="mantle.request.requirement" cache="never" generic-access="read">
         <description>When an organization's supply is planned for some of its facilities (D20; it replaces Purchasing's
             proposed ReorderSchedule): its facilities (PlanScheduleFacility), how often (every intervalHours; when next
             is PlanScheduleState's), the horizon, whether it is active, and the option to net held quantity whose inspection is due within the lead
@@ -414,7 +414,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="lastRunDate" type="date-time"/>
         <field name="lastPlanningRunId" type="id"/>
         <field name="lastRunMessage" type="text-long"/>
-        <relationship type="one" related="mantle.request.requirement.PlanSchedule" short-alias="schedule"/>
+        <relationship type="one" related="mantle.request.requirement.PlanSchedule" short-alias="schedule" filter-through="all"/>
         <relationship type="one-nofk" title="Last" related="mantle.request.requirement.PlanningRun" short-alias="lastRun">
             <key-map field-name="lastPlanningRunId" related="planningRunId"/></relationship>
         <index name="PLANSCHED_NEXT"><index-field name="nextRunDate"/></index>
@@ -425,7 +425,7 @@ along with this software (see the LICENSE.md file). If not, see
             facilities under it that no other schedule names.</description>
         <field name="planScheduleId" type="id" is-pk="true"/>
         <field name="facilityId" type="id" is-pk="true" enable-audit-log="true"/>
-        <relationship type="one" related="mantle.request.requirement.PlanSchedule"/>
+        <relationship type="one" related="mantle.request.requirement.PlanSchedule" filter-through="all"/>
         <relationship type="one" related="mantle.facility.Facility"/>
         <index name="PLANSCHED_FAC"><index-field name="facilityId"/></index>
     </entity>

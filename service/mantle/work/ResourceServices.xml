@@ -185,8 +185,9 @@ capacityList = []
                     try {
                         const cf = ec.entity.conditionFactory
                         const hasAvailable = ec.entity.find('mantle.work.effort.WorkEffortAndParty').condition('workEffortTypeEnumId', 'WetAvailable')
-                                .condition('partyId', person).condition(cf.makeConditionDate('fromDate', 'thruDate', null)).count() > 0
-                                || ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortTypeEnumId', 'WetAvailable').condition('ownerPartyId', person).count() > 0
+                                .condition('partyId', person).condition(cf.makeConditionDate('fromDate', 'thruDate', null)).disableAuthz().count() > 0
+                                || ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortTypeEnumId', 'WetAvailable').condition('ownerPartyId', person)
+                                    .disableAuthz().count() > 0
                         if (hasAvailable) {
                             const hours = days.map(() => 0)
                             for (const event of calendar(person, 'WetAvailable')) {
@@ -429,11 +430,12 @@ weekHours = {}
             const approvals = ec.resource.script('component://mr-mantle/service/mantle/work/WorkApprovals.js')
             const wasDisabled = ec.artifactExecution.disableAuthz()
             try {
+                // past the user's filters: get#AllocationAccess above has answered for the project
                 workEffortAllocationId = ec.service.sync().name('create#mantle.work.effort.WorkEffortAllocation').parameters({workEffortId: workEffortId,
                     rootWorkEffortId: root, partyId: partyId || null, roleTypeId: roleTypeId || null, emplPositionClassId: emplPositionClassId || null,
                     skillTypeEnumId: skillTypeEnumId || null, fromDate: checked.fromDay, thruDate: checked.thruDay,
                     hoursPerWeek: checked.allocationPercent != null ? null : checked.hoursPerWeek, allocationPercent: checked.allocationPercent,
-                    statusId: statusId, comments: comments || null}).call()?.workEffortAllocationId
+                    statusId: statusId, comments: comments || null}).disableAuthz().call()?.workEffortAllocationId
                 if (ec.message.hasError() || !workEffortAllocationId) return
                 // its approval (the one approval model, kind WakAllocation): asked by the caller; an approver who asks allocates at once
                 // only where a rule of the organization allows self-approval (the engine refuses its requester otherwise), else it
@@ -445,8 +447,9 @@ weekHours = {}
                     catch (error) { if (!error?.moquiRefusal) throw error }
                     if (decided?.complete) {
                         statusId = 'WealAllocated'
+                        // past the user's filters: get#AllocationAccess above has answered for the project
                         ec.service.sync().name('update#mantle.work.effort.WorkEffortAllocation').parameters({workEffortAllocationId: workEffortAllocationId,
-                            statusId: statusId}).call()
+                            statusId: statusId}).disableAuthz().call()
                     }
                 }
             } finally { if (!wasDisabled) ec.artifactExecution.enableAuthz() }
@@ -580,7 +583,8 @@ weekHours = {}
             // a request waiting is asked of its new terms; who changed them wrote it, and does not approve it (its ApprovalContributor)
             try {
                 const approvals = ec.resource.script('component://mr-mantle/service/mantle/work/WorkApprovals.js')
-                approvals.keepAllocationWaiting(workEffortAllocationId, () => ec.service.sync().name('update#mantle.work.effort.WorkEffortAllocation').parameters(fields).call())
+                // past the user's filters: get#AllocationAccess above has answered for the project
+                approvals.keepAllocationWaiting(workEffortAllocationId, () => ec.service.sync().name('update#mantle.work.effort.WorkEffortAllocation').parameters(fields).disableAuthz().call())
                 if (!ec.message.hasError()) approvals.contribute('mantle.work.effort.WorkEffortAllocation', workEffortAllocationId)
             } finally { if (!wasDisabled) ec.artifactExecution.enableAuthz() }
             if (!ec.message.hasError()) message = ec.l10n.localize('Allocation changed')
@@ -615,8 +619,9 @@ weekHours = {}
             try {
                 // the person named, the request waiting asked of them; then an approver's decision of it (never of their own request,
                 // unless a rule of the organization allows it: the allocation then stays requested for another approver)
+                // past the user's filters: get#AllocationAccess above has answered for the project
                 approvals.keepAllocationWaiting(workEffortAllocationId, () => ec.service.sync().name('update#mantle.work.effort.WorkEffortAllocation')
-                        .parameters({workEffortAllocationId: workEffortAllocationId, partyId: partyId}).call())
+                        .parameters({workEffortAllocationId: workEffortAllocationId, partyId: partyId}).disableAuthz().call())
                 // who named the person wrote the allocation, and does not approve it (its ApprovalContributor)
                 if (!ec.message.hasError()) approvals.contribute('mantle.work.effort.WorkEffortAllocation', workEffortAllocationId)
                 if (!ec.message.hasError() && access.canApprove && approve && current.statusId === 'WealRequested') {
@@ -625,8 +630,9 @@ weekHours = {}
                     catch (error) { if (!error?.moquiRefusal) throw error }
                     if (decided?.complete) {
                         statusId = 'WealAllocated'
+                        // past the user's filters: get#AllocationAccess above has answered for the project
                         ec.service.sync().name('update#mantle.work.effort.WorkEffortAllocation').parameters({workEffortAllocationId: workEffortAllocationId,
-                            statusId: statusId}).call()
+                            statusId: statusId}).disableAuthz().call()
                     }
                 }
             } finally { if (!wasDisabled) ec.artifactExecution.enableAuthz() }
@@ -663,8 +669,9 @@ weekHours = {}
                     ec.message.addError(String(error.message).replace(/^[A-Z][A-Z0-9_]+: /, '')); return
                 }
                 if (!decided.complete) { message = ec.l10n.localize('Approved: another approval is still needed'); return }
+                // past the user's filters: get#AllocationAccess above has answered for the project
                 ec.service.sync().name('update#mantle.work.effort.WorkEffortAllocation').parameters({workEffortAllocationId: workEffortAllocationId,
-                    statusId: 'WealAllocated'}).call()
+                    statusId: 'WealAllocated'}).disableAuthz().call()
             } finally { if (!wasDisabled) ec.artifactExecution.enableAuthz() }
             if (ec.message.hasError()) return
             ec.service.sync().name('mantle.work.ResourceServices.add#AllocationMember').parameters({workEffortAllocationId: workEffortAllocationId}).call()
@@ -696,8 +703,9 @@ weekHours = {}
                     if (!error?.moquiRefusal) throw error
                     ec.message.addError(String(error.message).replace(/^[A-Z][A-Z0-9_]+: /, '')); return
                 }
+                // past the user's filters: get#AllocationAccess above has answered for the project
                 ec.service.sync().name('update#mantle.work.effort.WorkEffortAllocation').parameters({workEffortAllocationId: workEffortAllocationId,
-                    statusId: 'WealRejected'}).call()
+                    statusId: 'WealRejected'}).disableAuthz().call()
             } finally { if (!wasDisabled) ec.artifactExecution.enableAuthz() }
             if (ec.message.hasError()) return
             ec.service.sync().name('mantle.work.ResourceServices.notify#Allocation').parameters({workEffortAllocationId: workEffortAllocationId, change: 'rejected',
@@ -715,8 +723,9 @@ weekHours = {}
             if (ec.message.hasError()) return
             const wasDisabled = ec.artifactExecution.disableAuthz()
             try {
+                // past the user's filters: get#AllocationAccess above has answered for the project
                 ec.service.sync().name('update#mantle.work.effort.WorkEffortAllocation').parameters({workEffortAllocationId: workEffortAllocationId,
-                    statusId: 'WealCancelled'}).call()
+                    statusId: 'WealCancelled'}).disableAuthz().call()
                 // a request waiting is withdrawn with it
                 ec.resource.script('component://mr-mantle/service/mantle/work/WorkApprovals.js').withdraw('WakAllocation', workEffortAllocationId, ec.l10n.localize('The allocation was cancelled'))
             } finally { if (!wasDisabled) ec.artifactExecution.enableAuthz() }
@@ -1227,9 +1236,11 @@ const L = (text) => ec.l10n.localize(text)
             hoursPerWeek or allocationPercent, roleTypeId, skillTypeEnumId), ranked: those with the hours free in every week first,
             then by the skill (the higher rating first), then holding the role on a project, then the most free hours. The people
             are those who keep time (TimesheetServices.get#TimeKeepers), those with the skill, and those holding the role on any
-            project. Each {partyId, name, hasSkill, skillRating, hasRole, fits, shortWeeks (the weeks without enough free hours),
-            freeHours (free over the period), needHours, minFreeWeek, currentProjects (the names of the open projects, those the
-            user sees, they are on), costRate and costCurrencyUomId (the person's current vendor rate, RateAmount RaprVendor, only
+            project, of the user's organizations (for a user of none, those of the project, else of the projects they manage), the
+            contractors on projects of theirs and those on no project (ProjectPeople.js offered), unless partyIdList names them. Each {partyId, name, hasSkill, skillRating, hasRole, fits, shortWeeks (the
+            weeks without enough free hours), freeHours (free over the period), needHours, minFreeWeek, currentProjects (the names of the open projects, those the
+            user sees, they are on), costRate and costCurrencyUomId (the person's current vendor rate, RateAmount RaprVendor, of no
+            organization or one of the user's, only
             withRates for ADMIN and holders of TIME_ENTRY_RATE; an employee's is the employee's pay, null for one without
             PAYROLL_VIEW: mantle.humanres.EmploymentServices.get#PayRateAccess)}. The allocation itself is not counted against its
             own person. IronStone People (impl-people P18, its SkillsMatrix's FindAvailable; an owner contract with Projects, whose
@@ -1304,9 +1315,12 @@ candidateList = []
             const all = !!vis.allProjects
             const visible = new Set(Array.from(vis.visibleProjectIds || []))
             const showRates = !!withRates && ec.resource.script('component://mr-mantle/service/mantle/Access.js').managesMoney()
+            const projectOrgId = allocation.rootWorkEffortId ? ec.entity.find('mantle.work.effort.WorkEffort')
+                    .condition('workEffortId', allocation.rootWorkEffortId).disableAuthz().one()?.organizationPartyId || null : null
+            const rateOrgs = ec.artifactExecution.authzDisabled() ? {all: true} : ec.resource.script('component://mr-mantle/service/mantle/work/ProjectScope.js').scope()
             const wasDisabled = ec.artifactExecution.disableAuthz()
             try {
-                const pool = new Set(Array.from(ec.service.sync().name('mantle.work.TimesheetServices.get#TimeKeepers').call()?.partyIdList || []))
+                let pool = new Set(Array.from(ec.service.sync().name('mantle.work.TimesheetServices.get#TimeKeepers').call()?.partyIdList || []))
                 const skillRows = {}
                 if (skill) for (const row of ec.entity.find('mantle.humanres.ability.PartySkill').condition('skillTypeEnumId', skill).list()) {
                     pool.add(row.partyId); skillRows[row.partyId] = row }
@@ -1319,7 +1333,13 @@ candidateList = []
                         .selectField('partyId').list()) { roleHolders.add(row.partyId); pool.add(row.partyId) }
                 // People's FindAvailable bounds the pool to the people of its scope (impl-people P18)
                 const bounded = partyIdList != null ? new Set(Array.from(partyIdList).map(String)) : null
-                if (bounded) for (const id of Array.from(pool)) if (!bounded.has(id)) pool.delete(id)
+                if (bounded) { for (const id of Array.from(pool)) if (!bounded.has(id)) pool.delete(id) }
+                // else to the people of the user's organizations and projects, asked with their authorization on
+                else if (!wasDisabled) {
+                    ec.artifactExecution.enableAuthz()
+                    try { pool = new Set(ec.resource.script('component://mr-mantle/service/mantle/work/ProjectPeople.js').offered(pool, projectOrgId)) }
+                    finally { ec.artifactExecution.disableAuthz() }
+                }
                 // Maintenance's window: every person given is a candidate, whether or not they keep time or hold a skill
                 if (bounded && windowed) for (const id of bounded) pool.add(id)
                 let people = pool.size ? Array.from(ec.entity.find('mantle.party.Person').condition('partyId', 'in', Array.from(pool)).selectField('partyId').list()).map((row) => row.partyId) : []
@@ -1342,9 +1362,7 @@ candidateList = []
                     return party ? ([party.firstName, party.lastName].filter((part) => part).join(' ') || party.organizationName || partyId) : partyId
                 }
                 const nowStamp = ec.user.nowTimestamp
-                // an employee's cost rate is pay: only with PAYROLL_VIEW, asked once for the people
-                const payHidden = new Set(showRates ? Array.from(ec.service.sync().name('mantle.humanres.EmploymentServices.get#PayRateAccess')
-                        .parameters({partyIdList: people}).call()?.hiddenPartyIds || []) : [])
+                const costRates = new Map()
                 for (const person of people) {
                     try {
                         const capacity = capacities[person]
@@ -1399,16 +1417,21 @@ candidateList = []
                             entry.skillRating = held.length ? round(held.reduce((sum, one) => sum + one.level, 0) / held.length) : null
                             entry.skillSelfDeclared = held.some((one) => one.selfDeclared)
                         }
-                        if (showRates && !payHidden.has(person)) {
+                        if (showRates) {
                             const rate = Array.from(ec.entity.find('mantle.humanres.rate.RateAmount').condition('partyId', person).condition('ratePurposeEnumId', 'RaprVendor')
-                                    .condition('workEffortId', 'is-null', null).conditionDate('fromDate', 'thruDate', nowStamp).orderBy('-fromDate').limit(1).list())[0]
-                            if (rate) { entry.costRate = Number(String(rate.rateAmount)); entry.costCurrencyUomId = rate.rateCurrencyUomId || null }
+                                    .condition('workEffortId', 'is-null', null).conditionDate('fromDate', 'thruDate', nowStamp).orderBy('-fromDate').list())
+                                    .find((row) => rateOrgs.all || !row.organizationPartyId || rateOrgs.orgIds.includes(row.organizationPartyId))
+                            if (rate) costRates.set(entry, rate)
                         }
                         candidateList.push(entry)
                     } catch (err) {
                         ec.logger.error(`Staffing candidates: ${person} left out: ${err && err.message ? err.message : err}`)
                     }
                 }
+                // an employee's cost rate is pay: only with PAYROLL_VIEW, asked once for the rates
+                const pay = ec.resource.script('component://mr-mantle/service/mantle/humanres/RateAccess.js').payRates(costRates.values())
+                for (const [entry, rate] of costRates) if (!pay.hidden(rate)) {
+                    entry.costRate = Number(String(rate.rateAmount)); entry.costCurrencyUomId = rate.rateCurrencyUomId || null }
                 const scoreOf = (one) => (one.fits ? 1000 : 0) + (one.hasSkill ? 200 + 10 * (one.skillRating || 0) : 0) + (one.hasRole ? 100 : 0)
                         + 20 * (one.skillsMet || 0)
                 candidateList.sort((a, b) => scoreOf(b) - scoreOf(a) || b.freeHours - a.freeHours || a.name.localeCompare(b.name))

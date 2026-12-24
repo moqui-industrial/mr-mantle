@@ -1,7 +1,8 @@
 // Organization-scoped staff identity (service/mantle/party/IdentityServices.xml; mr-boss impl-admin P4, design-admin §4.1):
 // an identity operator of one internal organization finds its staff and not another organization's only staff; an
 // account-wide change of an identity shared with an organization the operator does not administer is refused without
-// ADMIN_IDENTITY_GLOBAL, while a reset request is sent; a reset mails reset#Password and sets no password; an organization
+// ADMIN_IDENTITY_GLOBAL, while a reset request is sent, and a second factor is recovered (mr-moqui
+// docs/security/Factor-Recovery.md) and never ended; a reset mails reset#Password and sets no password; an organization
 // membership is dated and ended, never deleted; and a staff account comes with its organization relationship and the grant
 // proposal's registered bundles, an unregistered group refused with nothing written. Scope is the organization entity filters
 // of the authorization (impl-admin §4, the P4 follow-up): the operators call under the services' ALL_USERS grant
@@ -273,10 +274,11 @@ feature(
 )
 
 feature(
-    "the shared identity's account-wide change is refused without ADMIN_IDENTITY_GLOBAL; a reset request is sent and sets no password",
+    "the shared identity's account-wide change is refused without ADMIN_IDENTITY_GLOBAL; a reset request is sent and sets no password; a second factor is recovered and not ended",
     {
         when() {
             const before = rows("moqui.security.UserAccount", {userId: users.Both})[0]
+            const proof = {userId: users.Both, verifyMethodEnumId: "FvmPhoneCall", verifyNote: "Called their extension"}
             const operator = as("sid.operator", () => {
                 const revision = result(S + "get#Account", {userId: users.Both}).account.revision
                 return {
@@ -285,31 +287,79 @@ feature(
                         expectedRevision: revision,
                         emailAddress: "taken@example.com"
                     }),
-                    factor: result(S + "reset#Authentication", {userId: users.Both, resetKind: "factor", factorId: "SID_FACTOR"}),
+                    recovery: result(S + "request#FactorRecovery", proof),
                     lock: result(S + "reset#Authentication", {userId: users.Both, resetKind: "lock"}),
                     password: result(S + "reset#Authentication", {userId: users.Both, resetKind: "password", reason: "Forgot it"})
                 }
             })
             const after = rows("moqui.security.UserAccount", {userId: users.Both})[0]
-            const global = as("sid.global", () =>
-                result(S + "reset#Authentication", {userId: users.Both, resetKind: "factor", factorId: "SID_FACTOR"})
-            )
+            const global = as("sid.global", () => {
+                const reset = result(S + "reset#Authentication", {userId: users.Both, resetKind: "factor"})
+                const asked = result(S + "request#FactorRecovery", proof)
+                const found = result(S + "get#Account", {userId: users.Both})
+                return {reset, asked, found}
+            })
+            const id = {userId: users.Both, factorRecoveryId: global.asked.factorRecoveryId}
+            const others = as("sid.operator", () => [
+                result(S + "reveal#FactorRecoveryCode", id),
+                result(S + "cancel#FactorRecovery", id),
+                // named with a user of the operator's own organization, it is still the other's
+                result(S + "cancel#FactorRecovery", {...id, userId: users.One})
+            ])
+            const shown = as("sid.global", () => result(S + "reveal#FactorRecoveryCode", id))
+            const cancelled = as("sid.global", () => result(S + "cancel#FactorRecovery", id))
             const factor = rows("moqui.security.UserAuthcFactor", {factorId: "SID_FACTOR"})[0]
-            return {before, operator, after, global, factor}
+            return {before, operator, after, global, others, shown, cancelled, factor}
         },
-        then({before, operator, after, global, factor}) {
+        then({before, operator, after, global, others, shown, cancelled, factor}) {
             operator.account.applied == false && operator.account.reasonCode == "IDENTITY_GLOBAL"
-            operator.factor.applied == false && operator.factor.reasonCode == "IDENTITY_GLOBAL"
+            operator.recovery.applied == false && operator.recovery.reasonCode == "IDENTITY_GLOBAL"
             operator.lock.reasonCode == "IDENTITY_GLOBAL"
             after.emailAddress == before.emailAddress
             // reset#Password: a reset password for the user to change, the current password kept
             operator.password.applied == true
             after.resetPassword != null && after.currentPassword == before.currentPassword
-            global.applied == true
-            factor.thruDate != null
+            global.reset.applied == false && global.reset.reasonCode == "FACTOR_RECOVERY"
+            global.asked.applied == true
+            global.found.recoveryList.length == 1 && global.found.recoveryList[0].canReveal == true
+            global.found.canRecoverFactor == false
+            !JSON.stringify(global.found).includes("codeHash")
+            others.slice(0, 2).every(out => out.applied == false && out.reasonCode == "IDENTITY_GLOBAL")
+            others[2].error.includes("RECORD_UNAVAILABLE")
+            shown.applied == true && shown.recoveryCode.length == 19
+            cancelled.applied == true
+            factor.thruDate == null
         }
     }
 )
+
+// Who could approve or start a recovery, which moqui operator asks before it acts (user-facade/factor-recovery@approver-scope-service).
+feature("an administrator who does not reach an account, by its organizations, is not counted as one who could recover its factor", {
+    when() {
+        const admin = rows("moqui.security.UserAccount", {username: "john.doe"})[0].userId
+        const administratorIds = [users.Operator, users.Global, admin]
+        const names = new Map([[users.Operator, "operator"], [users.Global, "global"], [admin, "admin"]])
+        const reach = userId => result(S + "filter#AdministratorsInReach", {userId, administratorIds}).administratorIds.map(id => names.get(id))
+        call("create#moqui.security.UserAccount", {userId: "SID_NO_ORG", username: "sid.none", emailAddress: "sid.none@example.com"})
+        // through the framework's service: the account of the organization that none of the spec's operators administers
+        call("create#moqui.security.UserAuthcFactor", {factorId: "SID_FACTOR_TWO", userId: users.Two, factorTypeEnumId: "UafTotp",
+            fromDate: effectiveTime - dayMillis, needsValidation: "N"})
+        const asked = operatorCall("org.moqui.impl.FactorRecoveryServices.start#ByOperator", {username: "sid.two", verifyMethodEnumId: "FvmInPerson", verifyNote: "Spec"})
+        // signs in by password again below
+        ec.entity.find("moqui.security.UserAuthcFactor").condition("factorId", "SID_FACTOR_TWO").deleteAll()
+        return {one: reach(users.One), two: reach(users.Two), both: reach(users.Both), none: reach("SID_NO_ORG"), asked}
+    },
+    then({one, two, both, none, asked}) {
+        one == ["operator", "global", "admin"]
+        // of the other organization, of both, and of none
+        two == ["admin"]
+        both == ["global", "admin"]
+        none == ["admin"]
+        asked.reasonCode == "ADMINISTRATOR"
+        asked.reason.includes("john.doe")
+        !asked.reason.includes("sid.")
+    }
+})
 
 feature(
     "an organization membership is dated and ended, never deleted, refused for another organization, and relating another's staff needs ADMIN_IDENTITY_GLOBAL (F78)",
@@ -405,8 +455,51 @@ feature(
     }
 )
 
+feature("an organization's own contact, applicant and customer company's contact join its staff with ADMIN_IDENTITY_MANAGE", {
+    when() {
+        const person = (key, ownerPartyId) =>
+            call("mantle.party.PartyServices.create#Person", {firstName: key, lastName: "Known", ownerPartyId}).partyId
+        const owned = person("Olly", orgId)
+        const applicant = person("Abby", "_NA_")
+        call("create#mantle.humanres.employment.EmploymentApplication", {
+            organizationPartyId: orgId,
+            applyingPartyId: applicant,
+            applicationDate: ec.user.nowTimestamp
+        })
+        const contact = person("Carl", "_NA_")
+        const company = call("mantle.party.PartyServices.create#Organization", {
+            organizationName: "Staff Customer Co",
+            roleTypeId: "Customer",
+            ownerPartyId: orgId
+        }).partyId
+        call("create#mantle.party.PartyRelationship", {
+            relationshipTypeEnumId: "PrtContact",
+            fromPartyId: contact,
+            toPartyId: company,
+            fromDate: effectiveTime - dayMillis
+        })
+        return as("sid.operator", () => ({
+            owned: result(S + "store#OrganizationMembership", {partyId: owned, organizationPartyId: orgId}),
+            applicant: result(S + "store#OrganizationMembership", {partyId: applicant, organizationPartyId: orgId}),
+            contact: result(S + "create#StaffAccount", {
+                partyId: contact,
+                emailAddress: "sid.known@example.com",
+                organizationPartyId: orgId,
+                bundleGroupIdList: ["SID_BUNDLE"],
+                sendReset: false
+            })
+        }))
+    },
+    then({owned, applicant, contact}) {
+        owned.applied == true
+        applicant.applied == true
+        contact.applied == true
+        contact.userId != null
+    }
+})
+
 feature(
-    "bounded delegation: an account holding a sealed permission the operator lacks, or a site identity, is refused (review R1, R2)",
+    "bounded delegation: an account holding a sealed permission the operator lacks, one in a group a wider administrator assigns, or a site identity, is refused (review R1, R2)",
     {
         when() {
             // a person with an account and no organization: a site identity
@@ -416,6 +509,32 @@ feature(
                 emailAddress: "sid.site@example.com",
                 username: "sid.site"
             }).userId
+            // staff in a bundle that only the holders of ADMIN_ACCESS_MANAGE assign, which the operator does not hold
+            call("create#moqui.security.UserGroup", {userGroupId: "SID_ASSIGNED", description: "Spec app administrators"})
+            call("create#moqui.security.CapabilityBundle", {
+                userGroupId: "SID_ASSIGNED",
+                delegablePermissionId: "ADMIN_ACCESS_MANAGE",
+                appName: "Spec",
+                description: "Spec app administrators"
+            })
+            parties.Assigned = call("mantle.party.PartyServices.create#Person", {firstName: "Assigned", lastName: "Staff"}).partyId
+            users.Assigned = call("mantle.party.PartyServices.create#PartyUserAccount", {
+                partyId: parties.Assigned,
+                emailAddress: "sid.assigned@example.com",
+                username: "sid.assigned"
+            }).userId
+            call("create#mantle.party.PartyRelationship", {
+                relationshipTypeEnumId: "PrtEmployee",
+                fromPartyId: parties.Assigned,
+                toPartyId: orgId,
+                toRoleTypeId: "OrgInternal",
+                fromDate: effectiveTime - dayMillis
+            })
+            call("create#moqui.security.UserGroupMember", {
+                userGroupId: "SID_ASSIGNED",
+                userId: users.Assigned,
+                fromDate: effectiveTime - dayMillis
+            })
             const before = rows("moqui.security.UserAccount", {userId: users.Global})[0]
             const operator = as("sid.operator", () => ({
                 account: result(S + "store#Account", {
@@ -424,6 +543,8 @@ feature(
                     emailAddress: "sid.taken@example.com"
                 }),
                 lock: result(S + "reset#Authentication", {userId: users.Global, resetKind: "lock"}),
+                assigned: result(S + "reset#Authentication", {userId: users.Assigned, resetKind: "lock"}),
+                ordinary: result(S + "reset#Authentication", {userId: users.One, resetKind: "lock"}),
                 site: result(S + "store#OrganizationMembership", {partyId: parties.Site, organizationPartyId: orgId})
             }))
             const global = as("sid.global", () =>
@@ -435,6 +556,8 @@ feature(
             // sid.global holds the sealed ADMIN_IDENTITY_GLOBAL, which sid.operator does not
             operator.account.applied == false && operator.account.reasonCode == "IDENTITY_PRIVILEGED"
             operator.lock.reasonCode == "IDENTITY_PRIVILEGED"
+            operator.assigned.reasonCode == "IDENTITY_PRIVILEGED"
+            operator.ordinary.error == "" && operator.ordinary.reasonCode != "IDENTITY_PRIVILEGED"
             after.emailAddress == before.emailAddress
             operator.site.applied == false && operator.site.reasonCode == "IDENTITY_GLOBAL"
             global.applied == true

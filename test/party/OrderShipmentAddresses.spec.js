@@ -832,7 +832,7 @@ feature("a purchase order's payment goes only to the supplier's bank account, wh
 })
 
 feature(
-    "a person's shipment update changes its parties only unshipped, a blank address counts as a change, a shared party is a contact admin's",
+    "a person's shipment update changes its parties only unshipped, a blank address counts as a change, a shared customer's contact information is also its account editor's",
     {
         when() {
             const update = (username, parameters) => as(username, S + "update#ShipmentAndRouteSegment", parameters)
@@ -868,7 +868,7 @@ feature(
             r.otherOrgParty.error.includes("PARTY_UNAVAILABLE")
             r.toParty.error.includes("SHIPMENT_PARTY_FIXED")
             r.clearShipped.error.includes("SHIPMENT_SHIPPED") && segmentOf(SHIPPED).destPostalContactMechId == ids.old
-            r.shared.error.includes("PERMISSION_DENIED")
+            r.shared.error == ""
             r.owned.error == ""
             r.validateOther.error.includes("PERMISSION_DENIED")
             r.validateShipment.error == ""
@@ -923,6 +923,26 @@ feature("a person's payment update keeps its parties and status, its amount whil
         r.shipTo.error.includes("PARTY_UNAVAILABLE")
         r.facility.error.includes("FACILITY_UNAVAILABLE")
         r.purposeOnly.error == "" && lineOf(partOf(SALE).postalContactMechId) == "29 Seller Street"
+    }
+})
+
+feature("an order's editor corrects the due date, type and amount of its promised payment", {
+    when() {
+        const result = as(buyer, "mantle.account.PaymentServices.update#Payment", {
+            paymentId: prefix + "_POPAY",
+            orderId: prefix + "_PO",
+            dueDate: "2031-03-15",
+            paymentTypeEnumId: "PtPrePayment",
+            amount: "14.00"
+        })
+        const payment = paymentOf(prefix + "_POPAY").getMap()
+        const policy = ec.resource.script("component://mr-mantle/service/mantle/ledger/AccountingPolicy.js")
+        return {result, payment, dueDate: policy.calendarDateText(payment.dueDate)}
+    },
+    then({result, payment, dueDate}) {
+        result.error == ""
+        dueDate == "2031-03-15" && payment.paymentTypeEnumId == "PtPrePayment"
+        toDecimal(payment.amount).toNumber() == 14
     }
 })
 

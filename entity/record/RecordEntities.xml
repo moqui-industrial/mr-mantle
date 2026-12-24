@@ -52,7 +52,7 @@ along with this software (see the LICENSE.md file). If not, see
             recordVisible), called with authorization disabled, which applies the host app's own rule; parentEntityName (a fixed name) or parentEntityField (the field holding the full name) with
             parentField, the record seen as the record its field names is (another registered type; with that field empty, by
             organizationField when it is set too, else a system administrator's; a dynamic parent is always required);
-            siteField, the current user must be an active site member; organizationField, the
+            siteField, the current user must be an active site member (whatever the entity filters find); organizationField, the
             field holding the record's organization, which must be one of the user's (every one for a system administrator; a
             record with none is a system administrator's). These apply with authorization on, as get#RecordLinkInfo's rules for
             a user do. A registration with none of these is seen by a system administrator alone (and logged as an error when
@@ -81,6 +81,23 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="disabled" type="text-indicator"/>
         <relationship type="one" title="Content" related="moqui.basic.EnumerationType">
             <key-map field-name="contentEnumTypeId" related="enumTypeId"/></relationship>
+    </entity>
+
+    <entity entity-name="RecordLinkScreen" package="mantle.record" cache="true">
+        <description>An app that opens records of a type: the screen its users are granted. Whether a user may open a record is
+            asked under the first of these screens the user holds, by sequenceNum, in a scope of the user's own (RecordReaders.js),
+            where the screen that asks says nothing about it: a work item named in a message or a notice of its changes
+            (WorkItems.js, WorkNotices.js). Seeded by the component of the app. A screen with a grant that has no
+            organization filter, as one of a person's own account, is not listed: under it every record is visible. One that is
+            listed is logged as an error when it is loaded, unless the grant has a filter set that stands in for the organization
+            filter (EntityFilterSet.organizationScope Other), and a user asked under it is told of no record. disabled Y leaves
+            it out.</description>
+        <field name="recordEntityName" type="text-medium" is-pk="true"><description>The full entity name</description></field>
+        <field name="screenLocation" type="text-medium" is-pk="true"/>
+        <field name="ownerText" type="text-medium"><description>Whose app it is, for a reader</description></field>
+        <field name="sequenceNum" type="number-integer"/>
+        <field name="disabled" type="text-indicator"/>
+        <relationship type="one-nofk" related="mantle.record.RecordLinkType"/>
     </entity>
 
     <!-- hemp: mr-mantle:data-statement/RecordHistory#dj7m5 -->
@@ -135,6 +152,9 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration enumId="RecInternal" description="Internal" enumTypeId="RecordAudience"/>
             <moqui.basic.Enumeration enumId="RecExternal" description="External" enumTypeId="RecordAudience"/>
             <moqui.basic.Enumeration enumId="RecPublic" description="Public" enumTypeId="RecordAudience"/>
+            <!-- of a work item's note alone (PrivateNotes.js), so not among the audiences of a file or a knowledge source -->
+            <moqui.basic.EnumerationType description="Private note audience" enumTypeId="PrivateNoteAudience"/>
+            <moqui.basic.Enumeration enumId="RecPrivate" description="Private" enumTypeId="PrivateNoteAudience"/>
         </seed-data>
     </entity>
 
@@ -223,7 +243,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="observedContentUseId" type="id"/>
         <field name="contentUseId" type="id"><description>Empty: a first verification, waiting for a second verifier</description></field>
         <field name="note" type="text-medium"/>
-        <relationship type="one" related="mantle.record.RecordContent"/>
+        <relationship type="one" related="mantle.record.RecordContent" filter-through="all"/>
         <relationship type="one" title="VerifiedBy" related="moqui.security.UserAccount">
             <key-map field-name="verifiedByUserId" related="userId"/></relationship>
         <relationship type="one-nofk" related="moqui.resource.ProtectedContentUse"/>

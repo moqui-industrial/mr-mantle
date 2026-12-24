@@ -74,7 +74,7 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <!-- hemp: mr-mantle:data-statement/Calendar#do3i7 -->
-    <entity entity-name="CalendarShare" package="mantle.work.calendar" cache="never">
+    <entity entity-name="CalendarShare" package="mantle.work.calendar" cache="never" generic-access="read">
         <description>A calendar opened to a user (userId), a user group (userGroupId) or a party (partyId: a person, or an
             organization for the users whose party belongs to it) with a permission: free/busy (busy times only), view (the
             events), edit (add, change and remove events) or manage (the calendar itself and its shares). A publish link is a

@@ -68,7 +68,8 @@ along with this software (see the LICENSE.md file). If not, see
     </extend-entity>
 
     <!-- hemp: mr-mantle:data-statement/Invoice#d2jg6 -->
-    <entity entity-name="Invoice" package="mantle.account.invoice" short-alias="invoices" cache="never" optimistic-lock="true">
+    <entity entity-name="Invoice" package="mantle.account.invoice" short-alias="invoices" cache="never" optimistic-lock="true"
+            custom-fields="true">
         <field name="invoiceId" type="id" is-pk="true"/>
         <field name="invoiceTypeEnumId" type="id"/>
         <!-- hemp: mr-mantle:data-statement/Invoice#d2jg6 -->
@@ -403,7 +404,7 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <!-- hemp: mr-mantle:data-statement/Invoice#dq5o2 -->
-    <entity entity-name="InvoiceItem" package="mantle.account.invoice" cache="never">
+    <entity entity-name="InvoiceItem" package="mantle.account.invoice" cache="never" custom-fields="true">
         <field name="invoiceId" type="id" is-pk="true"/>
         <field name="invoiceItemSeqId" type="id" is-pk="true"/>
         <field name="parentItemSeqId" type="id"/>
@@ -418,7 +419,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="parentInvoiceId" type="id"/>
         <field name="parentInvoiceItemSeqId" type="id"/>
         <field name="taxableFlag" type="text-indicator"/>
-        <field name="quantity" type="number-decimal" enable-audit-log="update"/>
+        <field name="quantity" type="number-decimal" enable-audit-log="update"><description>In quantityUomId, amount being for
+            one of it: the unit of the order line it bills. Where a part of a line does not come to its money in cents, this
+            is the nearest quantity that does (0.334 of a box at 10.00), and OrderItemBilling has the part.</description></field>
         <field name="quantityUomId" type="id"/>
         <field name="amount" type="currency-precise" enable-audit-log="update"/>
         <field name="description" type="text-medium"/>
@@ -753,7 +756,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>An invoice a collection activity is about.</description>
         <field name="workEffortId" type="id" is-pk="true"/>
         <field name="invoiceId" type="id" is-pk="true"/>
-        <relationship type="one" related="mantle.account.invoice.CollectionActivity"/>
+        <relationship type="one" related="mantle.account.invoice.CollectionActivity" filter-through="all"/>
         <relationship type="one-nofk" related="mantle.account.invoice.Invoice"/>
         <index name="COLL_ACT_INV_INVOICE"><index-field name="invoiceId"/></index>
     </entity>
@@ -804,7 +807,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>An invoice a promise to pay covers.</description>
         <field name="collectionPromiseId" type="id" is-pk="true"/>
         <field name="invoiceId" type="id" is-pk="true"/>
-        <relationship type="one" related="mantle.account.invoice.CollectionPromise"/>
+        <relationship type="one" related="mantle.account.invoice.CollectionPromise" filter-through="all"/>
         <relationship type="one-nofk" related="mantle.account.invoice.Invoice"/>
         <index name="COLL_PRM_INV_INVOICE"><index-field name="invoiceId"/></index>
     </entity>
@@ -904,7 +907,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="emailMessageId" type="id"/>
         <field name="errorMessage" type="text-medium"/>
         <field name="sentDate" type="date-time"/>
-        <relationship type="one" related="mantle.account.invoice.DunningRun"/>
+        <relationship type="one" related="mantle.account.invoice.DunningRun" filter-through="all"/>
         <relationship type="one" related="mantle.account.invoice.DunningLevel"/>
         <relationship type="one" title="DunningNotice" related="moqui.basic.StatusItem">
             <key-map field-name="statusId"/></relationship>
@@ -955,7 +958,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="dunningRunId" type="id" is-pk="true"/>
         <field name="dunningNoticeSeqId" type="id" is-pk="true"/>
         <field name="invoiceId" type="id" is-pk="true"/>
-        <relationship type="one" related="mantle.account.invoice.DunningNotice"/>
+        <relationship type="one" related="mantle.account.invoice.DunningNotice" filter-through="all"/>
         <relationship type="one-nofk" related="mantle.account.invoice.Invoice"/>
         <index name="DUNNING_NTC_INV_INVOICE"><index-field name="invoiceId"/></index>
     </entity>
@@ -1325,7 +1328,8 @@ along with this software (see the LICENSE.md file). If not, see
             the received basis, with the snapshot it was checked against (ordered, accepted, held and earlier billed
             quantity, the prices), the policy row applied and the line's exception; or a bill line with no source, named
             as an exception. orderItemBillingId is the billing link it wrote or updated; previousQuantity the link's
-            quantity before (null when the match created it), which unapply restores.</description>
+            quantity before (null when the match created it) and previousPartAmount its partAmount, which unapply
+            restores.</description>
         <field name="invoiceMatchId" type="id" is-pk="true"/>
         <field name="invoiceMatchLineSeqId" type="id" is-pk="true"/>
         <field name="invoiceId" type="id"/>
@@ -1356,6 +1360,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="exceptionText" type="text-medium"/>
         <field name="orderItemBillingId" type="id"/>
         <field name="previousQuantity" type="number-decimal"/>
+        <field name="previousPartAmount" type="currency-amount"/>
         <field name="receiptLinked" type="text-indicator"><description>Y: the match set the receipt's invoice, which unapply
             clears.</description></field>
         <relationship type="one" related="mantle.account.invoice.InvoiceMatch"/>

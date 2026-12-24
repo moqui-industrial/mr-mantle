@@ -17,7 +17,7 @@ const recordNotes = ec.resource.script("component://mr-mantle/service/mantle/rec
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
 const time = ec.resource.script("component://mr-mantle/service/mantle/work/BusinessTime.js")
-const {find, one, rows, call, denied, access, ms} = lib
+const {find, one, rows, call, uncheckedCall, denied, access, ms} = lib
 
 const REQUEST = "mantle.request.Request",
     PARTY = "mantle.request.RequestParty",
@@ -186,10 +186,11 @@ function deadlines(ctx, schedule, startMs, targetMinutes, warningMinutes) {
 }
 
 // ===== events =====
-// An event, once by its key (a rule or a scan run twice records once).
+// An event, once by its key (a rule or a scan run twice records once). Clocks and events are the rules' writes, whoever's
+// change they follow (that change was checked), so also when it is made by one who does not see the case.
 function addEvent(fields) {
     if (fields.eventKey && one(EVENT, {eventKey: fields.eventKey})) return null
-    return call("create#" + EVENT, Object.assign({eventDate: ec.user.nowTimestamp, userId: ec.user.userId || null}, fields))
+    return uncheckedCall("create#" + EVENT, Object.assign({eventDate: ec.user.nowTimestamp, userId: ec.user.userId || null}, fields))
         .caseSlaEventId
 }
 // The case's request locked FOR UPDATE before any of its clocks is written: the order update#Case, transition#Case and
@@ -223,14 +224,15 @@ const lastOwn = (requestId, clockEnumId) =>
             .limit(1)
             .list()
     )[0]
-// The case's due date mirrors its current resolution clock (empty while it is paused), written through the entity.
+// The case's due date mirrors its current resolution clock (empty while it is paused), written through the entity: a rule's
+// write, whoever's change moved the clock.
 function mirrorDue(requestId) {
     const episode = lastOwn(requestId, RESOLUTION)
     if (!episode) return
     const due = episode.statusId === PAUSED ? null : msOf(episode.dueDate)
     const request = one(REQUEST, {requestId})
     if (msOf(request?.responseRequiredDate) === due) return
-    call("update#" + REQUEST, {requestId, responseRequiredDate: stamp(due)})
+    uncheckedCall("update#" + REQUEST, {requestId, responseRequiredDate: stamp(due)})
 }
 // A clock ends at atMs: met when on time, else missed (its breach recorded at its due time when the scan had not).
 function complete(episode, atMs, eventFields = {}) {
@@ -309,7 +311,7 @@ function startEpisode(p) {
         if (minutes == null) continue
         const {dueMs, warningMs} = deadlines(ctx, schedule, intakeMs, minutes, target.warningMinutes)
         made.push(
-            call("create#" + EPISODE, {
+            uncheckedCall("create#" + EPISODE, {
                 requestId,
                 clockEnumId,
                 sequenceNum: 1,
@@ -387,7 +389,7 @@ function recordStatus(p) {
             if (last && (lastPolicy?.reopenEnumId || "SrpNewEpisode") === "SrpNewEpisode") {
                 const schedule = scheduleOfEpisode(last)
                 const {dueMs, warningMs} = deadlines(ctx, schedule, at, last.targetMinutes, last.warningMinutes)
-                const episodeId = call("create#" + EPISODE, {
+                const episodeId = uncheckedCall("create#" + EPISODE, {
                     requestId,
                     clockEnumId: RESOLUTION,
                     sequenceNum: Number(last.sequenceNum || 1) + 1,
@@ -573,7 +575,8 @@ function endCustomerWait(requestId) {
     )[0]?.fromStatusId
     const move =
         moves.find(row => row.toStatusId === waitedFrom) || moves.find(row => row.toStatusId === "ReqInProgress") || moves[0]
-    call("update#" + REQUEST, {requestId, statusId: move.toStatusId})
+    // the rule's move, also when the one whose message was filed does not work for the case's organization
+    uncheckedCall("update#" + REQUEST, {requestId, statusId: move.toStatusId})
     attachReason(requestId, move.toStatusId, "The customer replied")
 }
 // Work made or linked on a case (the SupportCaseSlaWork rule).
@@ -604,7 +607,7 @@ function carryOnMerge(sourceRequestId, targetRequestId, caseRelationId) {
         if (openStates.includes(episode.statusId)) {
             const fields = lib.map(episode)
             for (const field of ["caseSlaEpisodeId", "lastUpdatedStamp"]) delete fields[field]
-            const copyId = call(
+            const copyId = uncheckedCall(
                 "create#" + EPISODE,
                 Object.assign(fields, {
                     requestId: targetRequestId,

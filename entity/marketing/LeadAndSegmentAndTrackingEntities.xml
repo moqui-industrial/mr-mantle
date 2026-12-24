@@ -169,7 +169,7 @@ along with this software (see the LICENSE.md file). If not, see
             nested group]}, at most three levels and twenty conditions</description></field>
         <field name="changeReason" type="text-long" enable-audit-log="true"/>
         <field name="createdByUserId" type="id" create-only="true"/>
-        <relationship type="one" related="mantle.marketing.segment.MarketSegment"/>
+        <relationship type="one" related="mantle.marketing.segment.MarketSegment" filter-through="all"/>
         <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
             <key-map field-name="createdByUserId" related="userId"/></relationship>
         <index name="MKT_SEG_FILTER_DATE"><index-field name="marketSegmentId"/><index-field name="fromDate"/></index>
@@ -252,7 +252,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>Define the segment by PartyClassification</description>
         <field name="marketSegmentId" type="id" is-pk="true"/>
         <field name="partyClassificationId" type="id" is-pk="true"/>
-        <relationship type="one" related="mantle.marketing.segment.MarketSegment"/>
+        <relationship type="one" related="mantle.marketing.segment.MarketSegment" filter-through="all"/>
         <relationship type="one" related="mantle.party.PartyClassification"/>
     </entity>
 
@@ -263,7 +263,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="uomId" type="id" enable-audit-log="update"/>
         <field name="minValue" type="number-decimal" enable-audit-log="update"/>
         <field name="maxValue" type="number-decimal" enable-audit-log="update"/>
-        <relationship type="one" related="mantle.marketing.segment.MarketSegment" short-alias="marketSegment"/>
+        <relationship type="one" related="mantle.marketing.segment.MarketSegment" filter-through="all" short-alias="marketSegment"/>
         <relationship type="one" related="moqui.basic.UomDimensionType" short-alias="type"/>
         <relationship type="one" related="moqui.basic.Uom" short-alias="uom"/>
     </entity>
@@ -272,7 +272,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>Define the segment by geographic area</description>
         <field name="marketSegmentId" type="id" is-pk="true"/>
         <field name="geoId" type="id" is-pk="true"/>
-        <relationship type="one" related="mantle.marketing.segment.MarketSegment"/>
+        <relationship type="one" related="mantle.marketing.segment.MarketSegment" filter-through="all"/>
         <relationship type="one" related="moqui.basic.Geo"/>
     </entity>
 
@@ -289,7 +289,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="memberKindEnumId" type="id" enable-audit-log="true"/>
         <field name="comments" type="text-medium"/>
-        <relationship type="one" related="mantle.marketing.segment.MarketSegment"/>
+        <relationship type="one" related="mantle.marketing.segment.MarketSegment" filter-through="all"/>
         <relationship type="one" title="MarketSegmentMemberKind" related="moqui.basic.Enumeration" short-alias="memberKind">
             <key-map field-name="memberKindEnumId"/></relationship>
         <relationship type="one" related="mantle.party.Party"/>
@@ -352,7 +352,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- A send recipient's personalized link token (design §8: opaque, server lookup, expiring): made at each attempt of the
         delivery of a recipient who allows tracking (PcpTracking) under a sending profile that tracks them, for that message's tracking
         links and pixel; only the digest is kept. The token rides in a link's token query parameter, which the request log redacts. -->
-    <entity entity-name="MarketingTrackingToken" package="mantle.marketing.tracking" cache="never">
+    <entity entity-name="MarketingTrackingToken" package="mantle.marketing.tracking" cache="never" generic-access="read">
         <field name="marketingTrackingTokenId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.marketing.tracking.MarketingTrackingToken')"/>
         <field name="tokenHash" type="text-medium" not-null="true"/>
         <field name="campaignRecipientId" type="id"/>
@@ -414,7 +414,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="hasExported" type="text-indicator"/>
         <field name="affiliateReferredTimeStamp" type="date-time"/>
         <relationship type="one" related="mantle.order.OrderHeader"/>
-        <relationship type="one" related="mantle.marketing.tracking.TrackingCode"/>
+        <relationship type="one" related="mantle.marketing.tracking.TrackingCode" filter-through="all"/>
         <relationship type="one" title="TrackingCodeType" related="moqui.basic.Enumeration">
             <key-map field-name="trackingCodeTypeEnumId"/></relationship>
     </entity>
@@ -444,7 +444,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="visitId" type="id" not-null="true" create-only="true" audit-identity="true"/>
         <field name="fromDate" type="date-time" not-null="true" enable-audit-log="true" audit-identity="true"/>
         <field name="sourceEnumId" type="id"/>
-        <relationship type="one" related="mantle.marketing.tracking.TrackingCode"/>
+        <relationship type="one" related="mantle.marketing.tracking.TrackingCode" filter-through="all"/>
         <relationship type="one" related="moqui.server.Visit"/>
         <relationship type="one" title="TrackingCodeSource" related="moqui.basic.Enumeration">
             <key-map field-name="sourceEnumId"/></relationship>

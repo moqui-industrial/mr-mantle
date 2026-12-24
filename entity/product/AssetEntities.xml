@@ -164,7 +164,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- mantle.product.asset -->
     <!-- ========================================================= -->
     <!-- hemp: mr-mantle:data-statement/Asset#diz0p mr-mantle:data-statement/AssetValue#dtt91 -->
-    <entity entity-name="Asset" package="mantle.product.asset" short-alias="assets" cache="never">
+    <entity entity-name="Asset" package="mantle.product.asset" short-alias="assets" cache="never" custom-fields="true">
         <field name="assetId" type="id" is-pk="true"/>
         <field name="parentAssetId" type="id"/>
         <field name="assetTypeEnumId" type="id"/>
@@ -238,7 +238,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="acquireWorkEffortId" type="id"><description>For assets created from production runs, etc.</description></field>
         <field name="acquireShipmentId" type="id"/>
         <!-- hemp: mr-mantle:data-statement/AssetValue#dtt91 -->
-        <field name="acquireCost" type="currency-amount" enable-audit-log="update"/>
+        <field name="acquireCost" type="currency-amount" enable-audit-log="update"><description>For one of the product's stock
+            unit</description></field>
         <!-- hemp: mr-mantle:data-statement/AssetValue#dtt91 -->
         <field name="acquireCostUomId" type="id" enable-audit-log="update"/>
 
@@ -877,7 +878,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="usefulLifeYears" type="number-integer"/>
         <field name="yearsRemaining" type="number-integer"/>
         <field name="acctgTransId" type="id"/>
-        <relationship type="one" related="mantle.product.asset.Asset"/>
+        <relationship type="one" related="mantle.product.asset.Asset" filter-through="all"/>
         <relationship type="one" related="mantle.party.time.TimePeriod"/>
         <relationship type="one" related="mantle.ledger.transaction.AcctgTrans"/>
     </entity>
@@ -891,7 +892,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="assetId" type="id" not-null="true" create-only="true" audit-identity="true"/>
         <field name="identificationTypeEnumId" type="id" not-null="true" create-only="true" audit-identity="true"/>
         <field name="idValue" type="text-medium"/>
-        <relationship type="one" related="mantle.product.asset.Asset"/>
+        <relationship type="one" related="mantle.product.asset.Asset" filter-through="all"/>
         <relationship type="one" title="AssetIdentificationType" related="moqui.basic.Enumeration">
             <key-map field-name="identificationTypeEnumId"/></relationship>
         <index name="ASSET_ID_TYPE"><index-field name="assetId"/><index-field name="identificationTypeEnumId"/></index>
@@ -913,7 +914,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>Used to specify relevant GL Accounts for an Asset (expense, revenue, etc); not related to posting conf</description>
         <field name="assetId" type="id" is-pk="true"/>
         <field name="glAccountId" type="id" is-pk="true"/>
-        <relationship type="one" related="mantle.product.asset.Asset" short-alias="asset"/>
+        <relationship type="one" related="mantle.product.asset.Asset" short-alias="asset" filter-through="all"/>
         <relationship type="one" related="mantle.ledger.account.GlAccount" short-alias="glAccount"/>
     </entity>
 
@@ -929,7 +930,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="comments" type="text-medium"/>
         <relationship type="one" related="mantle.party.Party"/>
         <relationship type="one" related="mantle.party.RoleType"/>
-        <relationship type="one" related="mantle.product.asset.Asset"/>
+        <relationship type="one" related="mantle.product.asset.Asset" filter-through="all"/>
         <relationship type="one" related="moqui.basic.StatusItem"/>
         <index name="ASSET_ASSIGNMENT_DATES"><index-field name="assetId"/><index-field name="partyId"/>
             <index-field name="roleTypeId"/><index-field name="fromDate"/></index>
@@ -999,7 +1000,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="fromDate" type="date-time" audit-identity="true" enable-audit-log="true"><description>When set, the party qualifies from
             then (get#AssetPools); empty is always</description></field>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
-        <relationship type="one" related="mantle.product.asset.AssetPool" short-alias="pool"/>
+        <relationship type="one" related="mantle.product.asset.AssetPool" short-alias="pool" filter-through="all"/>
         <relationship type="one" related="mantle.party.Party" short-alias="party"/>
         <relationship type="one" related="mantle.party.RoleType" short-alias="roleType"/>
         <index name="ASSET_POOL_PARTY_DATES"><index-field name="assetPoolId"/><index-field name="partyId"/>

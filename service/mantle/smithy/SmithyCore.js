@@ -21,6 +21,7 @@ const {
     member,
     isOperator,
     sanctioned,
+    heldOut,
     internalParty
 } = forum
 const M = "mantle.smithy."
@@ -290,6 +291,10 @@ function remember(key, work) {
     if (!memo.has(key)) memo.set(key, work())
     return memo.get(key)
 }
+/* Whether a party is suspended on a site: by a sanction of the site, or by its staff's decision on the membership (suspended,
+   or ended by them). Who never joined, or left by themselves, is not: a role of theirs holds. */
+const suspendedOn = (siteId, partyId, membership = member(siteId, partyId)) =>
+    !!partyId && (heldOut(membership) || sanctioned(siteId, partyId, null, "suspend"))
 /* The site as an actor reads it: open when it is published, or to its owner, an operator on a page and internal staff
    (ForumCore.site's rule); joined for an active member who is not suspended; staff for its owner, moderators and
    operators. A suspended party reads as a signed-out visitor does. */
@@ -297,9 +302,9 @@ function siteAccess(siteId, a) {
     return remember("site|" + siteId + "|" + (a.partyId || "") + "|" + a.pages, () => {
         const site = one(S + "PublicSite", {siteId})
         const m = a.partyId ? member(siteId, a.partyId) : null
-        const suspended = !!a.partyId && sanctioned(siteId, a.partyId, null, "suspend")
+        const suspended = suspendedOn(siteId, a.partyId, m)
         const joined = !!m && active(m) && m.statusId === "PspActive" && !suspended
-        const operator = a.pages && isOperator()
+        const operator = a.pages && isOperator(site)
         return {
             site,
             suspended,
@@ -1052,6 +1057,7 @@ function seesPipelines(r) {
     M,
     GIT,
     pauseLostWebhooks,
+    suspendedOn,
     forum,
     VISIBILITY,
     VISIBILITY_CODES,

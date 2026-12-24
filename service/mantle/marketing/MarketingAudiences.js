@@ -20,7 +20,7 @@
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const marketingAccess = ec.resource.script("component://mr-mantle/service/mantle/marketing/MarketingAccess.js")
 const suppressions = ec.resource.script("component://mr-mantle/service/mantle/party/MessageSuppressions.js")
-const {find, one, oneWith, rows, denied, call} = lib
+const {find, one, oneWith, rows, denied, call, uncheckedCall} = lib
 
 const LIST = "mantle.marketing.contact.ContactList"
 const CLP = "mantle.marketing.contact.ContactListParty"
@@ -711,11 +711,13 @@ function fileOne(list, policy, request, partyId) {
     }
     Object.assign(base, request.extra || {})
     let recordedId = null
+    // a person's own act is on a list they need not see: written past their filters. Staff's is held as the list is.
+    const write = request.byPerson ? uncheckedCall : call
     const record = (statusId, reasonCode, extra = {}) => {
         const values = {statusId, reasonCode: reasonCode || null, decidedDate: ec.user.nowTimestamp}
         if (request.subscriptionRequestId) {
             recordedId = request.subscriptionRequestId
-            call(
+            write(
                 "update#" + REQUEST,
                 Object.assign(
                     {subscriptionRequestId: recordedId},
@@ -724,7 +726,7 @@ function fileOne(list, policy, request, partyId) {
                     extra
                 )
             )
-        } else recordedId = call("create#" + REQUEST, Object.assign({}, base, values, extra)).subscriptionRequestId
+        } else recordedId = write("create#" + REQUEST, Object.assign({}, base, values, extra)).subscriptionRequestId
         return recordedId
     }
     const destination = destinationOf(partyId, channel, request.contactMechId)
@@ -797,7 +799,7 @@ function fileOne(list, policy, request, partyId) {
         CLPT_REJECTED: ["CLPT_PENDING", "CLPT_ACCEPTED"]
     }
     if (latest && (movable[latest.statusId] || []).includes(target)) {
-        call("update#" + CLP, {
+        write("update#" + CLP, {
             contactListPartyId: latest.contactListPartyId,
             statusId: target,
             statusId_changeReason:
@@ -807,11 +809,11 @@ function fileOne(list, policy, request, partyId) {
         })
     } else {
         for (const row of memberRows)
-            call("update#" + CLP, {
+            write("update#" + CLP, {
                 contactListPartyId: row.contactListPartyId,
                 thruDate: ec.user.nowTimestamp
             })
-        call("create#" + CLP, {
+        write("create#" + CLP, {
             contactListId: list.contactListId,
             partyId,
             fromDate: ec.user.nowTimestamp,

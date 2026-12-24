@@ -31,9 +31,13 @@ const {
     active,
     grantActive,
     member,
+    isSiteOwner,
+    administers,
+    operatesSites,
     isOperator,
     isSiteStaff,
     joinedMember,
+    heldOut,
     site,
     revision,
     bump,
@@ -94,6 +98,11 @@ const memberView = (m) => ({
     role: wordOf('siteRole', m?.roleEnumId),
     ...pick(m, 'joinedDate fromDate thruDate revision'),
 })
+/* The type checks and the scan step of a file a visitor gives. */
+const portalMedia = () =>
+    ec.resource.script(
+        'component://mr-mantle/service/mantle/party/PortalMedia.js',
+    )
 /* The conditions on a ForumPostSearch of a post that is no staff post (#32): its event's audience is not internal, or
    it is not shown. */
 const publicAudience = (cf) =>
@@ -328,6 +337,7 @@ function scopeOf(p) {
 }
 methods.findSites = (p) => {
     if (p.siteId) site(p.siteId, true)
+    const names = new Map()
     const pg = page(p, 'sites:' + (p.siteId || 'operator')),
         list = []
     let offset = pg.offset,
@@ -342,39 +352,59 @@ methods.findSites = (p) => {
         )
         for (const s of rows) {
             offset++
-            const m = member(s.siteId)
-            if (
-                !isOperator() &&
-                !(
-                    active(m) &&
-                    m.statusId === 'PspActive' &&
-                    m.roleEnumId === 'PsroOwner'
-                )
-            )
-                continue
+            if (!isOperator(s) && !isSiteOwner(s.siteId)) continue
             if (list.length === pg.limit) {
                 more = true
                 offset--
                 break
             }
-            list.push(siteView(s))
+            list.push({ ...siteView(s), ...siteOrganization(s, names) })
         }
         if (more || rows.length < 100) break
         if (batch === 9) more = true
     }
     return { siteList: list, nextCursor: more ? pg.next(offset) : null }
 }
+/* The organization a site is of, for its administrators: its id and name. */
+function siteOrganization(s, names = new Map()) {
+    const partyId = s.ownerPartyId || null
+    if (partyId && !names.has(partyId)) {
+        names.set(partyId, one('mantle.party.Organization', { partyId })?.organizationName || partyId)
+    }
+    return { ownerOrganizationId: partyId, ownerOrganizationName: names.get(partyId) || null }
+}
+/* The organization a site is given to: an internal one whose sites the caller operates. */
+function ownerOrganization(partyId) {
+    if (!partyId)
+        invalid('OWNER_REQUIRED[ownerOrganizationId]: Choose the organization that owns the site')
+    if (!one('mantle.party.PartyRole', { partyId, roleTypeId: 'OrgInternal' }))
+        invalid('OWNER_INVALID[ownerOrganizationId]: Choose an organization of yours')
+    if (!administers({ ownerPartyId: partyId }))
+        fail('Unauthorized', 'You do not operate the sites of that organization')
+    return partyId
+}
+/* ownerPartyId is the person or party who becomes the site's Owner; ownerOrganizationId the organization whose site it is, the
+   selected one when none is given. */
 methods.createSite = (p) => {
-    if (!isOperator()) fail('Unauthorized', 'Operator access required')
+    if (!operatesSites()) fail('Unauthorized', 'Operator access required')
     if (
         !p.name ||
         !p.ownerPartyId ||
         !one('mantle.party.Party', { partyId: p.ownerPartyId })
     )
         invalid('Name and an existing owner party are required')
+    const organizationId = ownerOrganization(
+        p.ownerOrganizationId ||
+            ec.service
+                .sync()
+                .name('mantle.party.PartyServices.get#PartyOrganizationInfo')
+                .disableAuthz()
+                .call()?.activeOrgId,
+    )
     const siteId = seqId(S + 'PublicSite')
     create(S + 'PublicSite', {
         siteId,
+        ownerPartyId: organizationId,
         name: p.name,
         statusId: 'PsiDisabled',
         locale: p.locale || ec.user.defaultLocale,
@@ -414,6 +444,12 @@ methods.updateSite = (p) => {
         !wikiAccess({ wikiSpaceId: p.publishingWikiSpaceId }).canAdmin
     )
         invalid('Name a wiki space you administer as the publishing space')
+    // the organization decides who operates the site, so only who is limited to none gives it to another
+    if (p.ownerOrganizationId && p.ownerOrganizationId !== s.ownerPartyId) {
+        if (!isOperator())
+            fail('Unauthorized', 'An operator of every organization changes the organization of a site')
+        update(s, { ownerPartyId: ownerOrganization(p.ownerOrganizationId) })
+    }
     update(s, {
         ...Object.fromEntries(
             [
@@ -464,23 +500,18 @@ methods.joinSite = (p) => {
     if (!verifiedAddress(ua.userId))
         fail('Unauthorized', 'Verify your email before joining')
     const old = member(p.siteId)
-    if (old && old.statusId === 'PspActive')
+    if (active(old) && old.statusId === 'PspActive')
         return { state: 'active', revision: Number(old.revision) }
     // Staff suspensions and removals stand until staff change them.
-    if (
-        old &&
-        (old.statusId === 'PspSuspended' ||
-            (old.statusId === 'PspEnded' &&
-                old.stateSetByPartyId &&
-                old.stateSetByPartyId !== partyId))
-    )
-        fail('Unauthorized', 'Joining is not permitted')
+    if (heldOut(old)) fail('Unauthorized', 'Joining is not permitted')
     const fields = {
         siteId: p.siteId,
         partyId,
         statusId: s.approvalRequired === 'Y' ? 'PspPending' : 'PspActive',
         roleEnumId: 'PsroMember',
         joinedDate: now(),
+        // the end a member who left gave it
+        thruDate: null,
         stateSetByPartyId: partyId,
         revision: Number(old?.revision || 0) + 1,
     }
@@ -501,10 +532,12 @@ methods.leaveSite = (p) => {
     if (!m) missing()
     if (m.roleEnumId === 'PsroOwner') protectOwner(p.siteId, m.partyId)
     revision(m, p.expectedRevision)
+    // a membership staff suspended or ended keeps their decision: leaving adds its end only
     update(m, {
-        statusId: 'PspEnded',
+        ...(heldOut(m)
+            ? {}
+            : { statusId: 'PspEnded', stateSetByPartyId: m.partyId }),
         thruDate: now(),
-        stateSetByPartyId: m.partyId,
         revision: Number(m.revision) + 1,
     })
     bump(p.siteId)
@@ -556,6 +589,9 @@ methods.setMembership = (p) => {
         p.state !== 'ended'
     )
         fail('Conflict', 'This member left the site; only they can join again')
+    // of one who left while staff held them out, staff lift their decision, and the member may join again
+    const lifted =
+        heldOut(m) && !active(m) && ['active', 'pending'].includes(p.state)
     if (m.roleEnumId === 'PsroOwner' && p.state !== 'active')
         protectOwner(p.siteId, m.partyId)
     // an owner's membership takes away or gives back an owner's rights, as a role change does
@@ -572,8 +608,8 @@ methods.setMembership = (p) => {
         Number(m.revision) + 1,
     )
     update(m, {
-        statusId: idOf('memberStatus', p.state),
-        stateSetByPartyId: me(),
+        statusId: lifted ? 'PspEnded' : idOf('memberStatus', p.state),
+        stateSetByPartyId: lifted ? m.partyId : me(),
         revision: Number(m.revision) + 1,
     })
     bump(p.siteId)
@@ -1387,7 +1423,7 @@ methods.getPosts = (p) => {
    mantle@forum-draft-days is removed (cleanup#Drafts). */
 function draftLimits(p) {
     const m = member(p.siteId)
-    if (!(active(m) && m.statusId === 'PspActive') && !internalParty(me()) && !isOperator())
+    if (!(active(m) && m.statusId === 'PspActive') && !internalParty(me()) && !isOperator(p.siteId))
         fail('Unauthorized', 'Join the site to keep drafts')
     draftLength(p)
     if (p.title != null && String(p.title).length > 250)
@@ -2298,11 +2334,8 @@ methods.checkReadiness = (p) => {
     site(p.siteId, true)
     let scannerReady = false
     try {
-        scannerReady =
-            !!ec.factory.getConfValue('pass@scanner-service') &&
-            !!ec.service.getServiceDefinition(
-                ec.factory.getConfValue('pass@scanner-service'),
-            )
+        const scanner = portalMedia().scannerService()
+        scannerReady = !!scanner && !!ec.service.getServiceDefinition(scanner)
     } catch (error) {
         ec.message.clearErrors()
     }
@@ -2414,8 +2447,9 @@ methods.storeMounts = (p) => {
         reserved = ec.resource.script(
             'component://mr-mantle/service/mantle/public/PublicApps.js',
         ).reservedPaths
+    const operator = isOperator(s)
     for (const h of hosts) {
-        if (!isOperator())
+        if (!operator)
             fail('Unauthorized', 'Host bindings require an operator')
         if (
             !/^[a-z0-9][a-z0-9.-]*[a-z0-9]$/.test(h.hostname || '') ||
@@ -2464,7 +2498,7 @@ methods.storeMounts = (p) => {
         )
             invalid('MOUNT_TAKEN[app]: A site has one ' + m.app + ' mount')
         if (app.target) {
-            if (!isOperator())
+            if (!operator)
                 fail('Unauthorized', 'App targets require an operator')
             if (!m.targetId || !registry.targets[app.target](m.targetId))
                 invalid(
@@ -2474,6 +2508,12 @@ methods.storeMounts = (p) => {
                         m.app +
                         ' app serves',
                 )
+            // a target the site serves already stays; another is of an organization whose sites the caller operates
+            if (
+                !existing.some((old) => old.appCode === m.app && old.targetId === m.targetId) &&
+                !administers({ ownerPartyId: registry.targetOrganization(app.target, m.targetId) })
+            )
+                fail('Unauthorized', 'The ' + m.app + ' app serves another organization there')
         } else if (m.targetId) invalid('The ' + m.app + ' app takes no target')
         for (const other of mounts.slice(0, i).concat(kept)) {
             if (
@@ -2627,20 +2667,15 @@ methods.redeemInvitation = (p) => {
         )
     // A staff suspension or removal stands until staff change it, as joinSite says (SEC-PSS-43): an invitation, which
     // another actor may send (an internal user inviting a contact to Billing, Supplier, Support or Sales), does not end it.
-    if (
-        old &&
-        (old.statusId === 'PspSuspended' ||
-            (old.statusId === 'PspEnded' &&
-                old.stateSetByPartyId &&
-                old.stateSetByPartyId !== partyId))
-    )
-        fail('Unauthorized', 'Joining is not permitted')
+    if (heldOut(old)) fail('Unauthorized', 'Joining is not permitted')
     const values = {
         siteId: p.siteId,
         partyId,
         statusId: 'PspActive',
         roleEnumId: 'PsroMember',
         joinedDate: now(),
+        thruDate: null,
+        stateSetByPartyId: partyId,
         revision: Number(old?.revision || 0) + 1,
     }
     old ? update(old, values) : create(S + 'PublicSiteParty', values)
@@ -2894,18 +2929,15 @@ methods.stageAttachment = (p) => {
     )
     if (!counted)
         fail('Tarpit', 'limitReached: Daily upload limit reached; try again tomorrow')
-    const scanner = ec.factory.getConfValue('pass@scanner-service'),
+    const media = portalMedia(),
         root = ec.factory.getConfValue('pass@media-root')
-    if (!scanner || !root)
+    if (!media.scannerService() || !root)
         fail('Unavailable', 'Media scanning and storage must be configured')
     const attachmentId = id(),
         location = String(root).replace(/\/$/, '') + '/' + attachmentId
     file.write(location)
     // its bytes are the type it is given as (PortalMedia.matches: a binary type's leading bytes, the text rule for text/plain),
     // an avatar's too; one that is not is removed and refused, never kept (R:B2-9). A repository's file is of any type.
-    const media = ec.resource.script(
-        'component://mr-mantle/service/mantle/party/PortalMedia.js',
-    )
     if (repositoryBytes == null && !media.matches(location, type)) {
         ec.resource.getLocationReference(location).delete()
         invalid('The file is not the ' + type + ' file it says it is')
@@ -3148,22 +3180,13 @@ methods.getSiteInfo = (p) => {
         !one(S + 'PublicSiteHost', { siteId: p.siteId, hostname: p.hostname })
     )
         missing()
-    const membership = member(p.siteId),
-        joined =
-            active(membership) &&
-            membership.statusId === 'PspActive' &&
-            !sanctioned(p.siteId, me(), null, 'suspend')
+    const role = joinedMember(p.siteId)?.roleEnumId,
+        operator = isOperator(s),
+        canManageSite = operator || role === 'PsroOwner'
     return {
         capabilities: {
-            canManageSite:
-                isOperator() ||
-                (joined && membership.roleEnumId === 'PsroOwner'),
-            canModerateSite:
-                isOperator() ||
-                (joined &&
-                    ['PsroOwner', 'PsroModerator'].includes(
-                        membership.roleEnumId,
-                    )),
+            canManageSite,
+            canModerateSite: canManageSite || role === 'PsroModerator',
         },
         ssoFlows: String(
             ec.service.ssoAvailable
@@ -3187,6 +3210,7 @@ methods.getSiteInfo = (p) => {
         site: {
             ...siteView(s),
             registrationMode: wordOf('registrationMode', s.registrationModeEnumId),
+            ...(canManageSite ? siteOrganization(s) : {}),
         },
         mounts: rows(S + 'PublicSiteApp', { siteId: p.siteId })
             .filter((v) => v.disabled !== 'Y')
@@ -3547,7 +3571,7 @@ methods.setCategoryMember = (p) => {
         (current?.roleTypeId || null) !== (p.roleTypeId || null) ||
         (p.state === 'ended' && !!current?.roleTypeId)
     if (roleChange) {
-        if (!a.isOwner && !isOperator())
+        if (!a.isOwner && !isOperator(p.siteId))
             fail(
                 'Unauthorized',
                 'Site owner approval is required to delegate category roles',
@@ -3593,9 +3617,10 @@ methods.bindMailbox = (p) => {
             contactListId: p.contactListId,
         })
         if (!list || list.contactListTypeEnumId !== 'MAILBOX') missing()
-        // Binding exposes a mailbox's history to the site's staff: an operator, or an internal owner of that list.
+        // Binding exposes a mailbox's history to the site's staff: an operator of the list's organization, or an internal
+        // owner of that list.
         if (
-            !isOperator() &&
+            !(operatesSites() && administers(list)) &&
             !(
                 listMember(p.contactListId, me())?.roleTypeId === 'ListOwner' &&
                 internalParty(me())
@@ -4101,7 +4126,9 @@ const TOP_PERIODS = {
     year: 365 * 86400000,
     all: 0,
 }
-const REACTIONS = ['like', 'thanks', 'insightful', 'agree', 'laugh']
+const REACTIONS = ec.resource.script(
+    'component://mr-mantle/service/mantle/party/NoteReactions.js',
+).KEYS
 const tagKey = (name) =>
     String(name || '')
         .trim()

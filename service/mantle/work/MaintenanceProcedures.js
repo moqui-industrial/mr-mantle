@@ -31,7 +31,9 @@ const maintenanceAccess = ec.resource.script("component://mr-mantle/service/mant
 const workProcesses = ec.resource.script("component://mr-mantle/service/mantle/work/WorkProcesses.js")
 // P8 review: People's restricted qualification kinds
 const development = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/Development.js")
-const {find, one, oneWith, rows, denied, call, ms} = lib
+// The rows of a procedure are written past the user's filters (uncheckedCall): its author need not find it as work, and each service
+// answers for its organization first (requireOrganization, requireProcedure).
+const {find, one, oneWith, rows, denied, call, uncheckedCall, ms} = lib
 
 const WORK = "mantle.work.effort.WorkEffort"
 const ASSOC = "mantle.work.effort.WorkEffortAssoc"
@@ -192,6 +194,11 @@ function dependenciesOf(nodeIds, at = nowMs()) {
     ).filter(row => openAt(row, at))
 }
 
+// A change of a procedure's or a step's own WorkEffort row, after requireProcedure and the check that the step is of it. It
+// is not held to the caller's entity filters: those of Maintenance list work, and a procedure is none.
+const updateNode = fields =>
+    ec.service.sync().name("update#" + WORK).parameters(fields).disableAuthz().throwOnError(true).call()
+
 // ===== an author's change =====
 // Before an author's change: a retired procedure takes none; an approved one goes back to Draft (amended) and a request waiting
 // is withdrawn; the caller is an author of the draft (an ApprovalContributor row of the root), whom its approval refuses.
@@ -199,7 +206,7 @@ function touch(found) {
     const {root} = found
     if (root.statusId === "WeClosed")
         denied("PROCESS_RETIRED", "Procedure " + root.workEffortId + " is retired; clone it to change it")
-    if (root.statusId === "WeApproved") call("update#" + WORK, {workEffortId: root.workEffortId, statusId: "WeInPlanning"})
+    if (root.statusId === "WeApproved") updateNode({workEffortId: root.workEffortId, statusId: "WeInPlanning"})
     approvals().withdraw(KIND, root.workEffortId, "The procedure was changed")
     clearNotices(root.workEffortId)
     approvals().contribute(WORK, root.workEffortId)
@@ -776,9 +783,9 @@ function storeRequirements(p) {
             .conditionDate("fromDate", "thruDate", now).list())
         if ((p.workEffortProductId || remove) && (!p.workEffortProductId || current[0]?.workEffortProductId !== p.workEffortProductId))
             denied("RECORD_CHANGED", "Choose the current part requirement")
-        for (const row of current) call("update#" + PRODUCT, {workEffortProductId: row.workEffortProductId, thruDate: now})
+        for (const row of current) uncheckedCall("update#" + PRODUCT, {workEffortProductId: row.workEffortProductId, thruDate: now})
         if (!remove)
-            call("create#" + PRODUCT, {
+            uncheckedCall("create#" + PRODUCT, {
                 workEffortId: nodeId,
                 productId,
                 fromDate: now,
@@ -793,9 +800,9 @@ function storeRequirements(p) {
             denied("VALUE_INVALID", "Choose the equipment needed")
         const existing = one(ASSET_NEEDED, {workEffortId: nodeId, assetProductId})
         if (remove) {
-            if (existing) call("delete#" + ASSET_NEEDED, {workEffortId: nodeId, assetProductId})
+            if (existing) uncheckedCall("delete#" + ASSET_NEEDED, {workEffortId: nodeId, assetProductId})
         } else
-            call((existing ? "update#" : "create#") + ASSET_NEEDED, {
+            uncheckedCall((existing ? "update#" : "create#") + ASSET_NEEDED, {
                 workEffortId: nodeId,
                 assetProductId,
                 estimatedQuantity: quantity ?? 1,
@@ -826,9 +833,9 @@ function storeRequirements(p) {
         if (qualificationTypeEnumId && development().isRestricted(qualificationTypeEnumId))
             denied("VALUE_INVALID", "An identity document or work permit cannot prove a skill")
         if (remove) {
-            if (existing) call("delete#" + SKILL, {workEffortId: nodeId, skillTypeEnumId})
+            if (existing) uncheckedCall("delete#" + SKILL, {workEffortId: nodeId, skillTypeEnumId})
         } else
-            call((existing ? "update#" : "create#") + SKILL, {
+            uncheckedCall((existing ? "update#" : "create#") + SKILL, {
                 workEffortId: nodeId,
                 skillTypeEnumId,
                 estimatedNumPeople: blank(p.estimatedNumPeople) ? 1 : p.estimatedNumPeople,
@@ -849,7 +856,7 @@ function copyRequirements(idMap) {
     for (const row of Array.from(find(PRODUCT, {typeEnumId: "WeptConsume"}).condition("workEffortId", "in", templateIds).list()).filter(row =>
         openAt(row, at)
     ))
-        call("create#" + PRODUCT, {
+        uncheckedCall("create#" + PRODUCT, {
             workEffortId: idMap[row.workEffortId],
             productId: row.productId,
             fromDate: now,
@@ -857,14 +864,14 @@ function copyRequirements(idMap) {
             estimatedQuantity: row.estimatedQuantity
         })
     for (const row of Array.from(find(ASSET_NEEDED).condition("workEffortId", "in", templateIds).list()))
-        call("create#" + ASSET_NEEDED, {
+        uncheckedCall("create#" + ASSET_NEEDED, {
             workEffortId: idMap[row.workEffortId],
             assetProductId: row.assetProductId,
             estimatedQuantity: row.estimatedQuantity,
             estimatedDuration: row.estimatedDuration
         })
     for (const row of Array.from(find(SKILL).condition("workEffortId", "in", templateIds).list()))
-        call("create#" + SKILL, {
+        uncheckedCall("create#" + SKILL, {
             workEffortId: idMap[row.workEffortId],
             skillTypeEnumId: row.skillTypeEnumId,
             estimatedNumPeople: row.estimatedNumPeople,
@@ -911,10 +918,10 @@ function storeProcess(p) {
         for (const field of ["workEffortName", "description", "estimatedWorkTime"])
             if (p[field] != null) fields[field] = blank(p[field]) ? null : p[field]
         if (fields.workEffortName === null) denied("NAME_REQUIRED", "Name the procedure")
-        if (Object.keys(fields).length > 1) call("update#" + WORK, fields)
+        if (Object.keys(fields).length > 1) updateNode(fields)
         const policyFields = {workEffortId: found.policy.workEffortId}
         for (const field of applicabilityFields) if (p[field] != null) policyFields[field] = text(p[field])
-        if (Object.keys(policyFields).length > 1) call("update#" + PROCESS, policyFields)
+        if (Object.keys(policyFields).length > 1) uncheckedCall("update#" + PROCESS, policyFields)
         return {workEffortId: id, statusId: one(WORK, {workEffortId: id}).statusId}
     }
     const name = text(p.workEffortName)
@@ -927,7 +934,7 @@ function storeProcess(p) {
     maintenanceAccess.requireOrganization(userScope, organizationPartyId)
     const source = text(p.sourceWorkEffortId) ? requireProcedure(userScope, p.sourceWorkEffortId, "read") : null
     const now = ec.user.nowTimestamp
-    const rootId = call("create#" + WORK, {
+    const rootId = uncheckedCall("create#" + WORK, {
         workEffortTypeEnumId: "WetTask",
         purposeEnumId: "WepMaintenance",
         isTemplate: "Y",
@@ -947,7 +954,7 @@ function storeProcess(p) {
         sourceWorkEffortId: source?.root.workEffortId || null
     }
     for (const field of applicabilityFields) policy[field] = text(p[field]) ?? source?.policy[field] ?? null
-    call("create#" + PROCESS, policy)
+    uncheckedCall("create#" + PROCESS, policy)
     // its first author (an ApprovalContributor row), whom its approval refuses
     ec.resource.script("component://mr-mantle/service/mantle/approval/Approvals.js").contribute(WORK, rootId, {creator: true})
     if (source) cloneDefinition(source.root, rootId, organizationPartyId)
@@ -962,7 +969,7 @@ function cloneDefinition(sourceRoot, rootId, organizationPartyId) {
     const now = ec.user.nowTimestamp
     for (const node of orderedNodes(tree, sourceRoot)) {
         if (node.workEffortId === sourceRoot.workEffortId) continue
-        idMap[node.workEffortId] = call("create#" + WORK, {
+        idMap[node.workEffortId] = uncheckedCall("create#" + WORK, {
             workEffortTypeEnumId: "WetTask",
             purposeEnumId: "WepMaintenance",
             parentWorkEffortId: idMap[node.parentWorkEffortId],
@@ -986,12 +993,12 @@ function cloneDefinition(sourceRoot, rootId, organizationPartyId) {
                 dueOffsetDays: policy.dueOffsetDays
             }
             for (const field of workProcesses.stepFields) if (policy[field] != null) copied[field] = policy[field]
-            call("create#" + STEP, copied)
+            uncheckedCall("create#" + STEP, copied)
         }
     }
     for (const edge of dependenciesOf(Object.keys(idMap)))
         if (idMap[edge.toWorkEffortId])
-            call("create#" + ASSOC, {
+            uncheckedCall("create#" + ASSOC, {
                 workEffortId: idMap[edge.workEffortId],
                 toWorkEffortId: idMap[edge.toWorkEffortId],
                 workEffortAssocTypeEnumId: "WeatDependsOn",
@@ -1038,7 +1045,7 @@ function storeProcessStep(p) {
     }
     const out = workProcesses.storeStep(parameters)
     if (blank(p.workEffortId))
-        call("update#" + WORK, {workEffortId: out.workEffortId, ownerPartyId: found.root.ownerPartyId, timeUomId: "TF_hr"})
+        updateNode({workEffortId: out.workEffortId, ownerPartyId: found.root.ownerPartyId, timeUomId: "TF_hr"})
     return out
 }
 // move#ProcessStep: a step one place up or down among its siblings (the order is sequenceNum, renumbered by tens).
@@ -1064,7 +1071,7 @@ function moveStep(p) {
     order.forEach((siblingId, index) => {
         const row = siblings.find(sibling => sibling.workEffortId === siblingId)
         if (number(row.sequenceNum) !== (index + 1) * 10)
-            call("update#" + WORK, {workEffortId: siblingId, sequenceNum: (index + 1) * 10})
+            updateNode({workEffortId: siblingId, sequenceNum: (index + 1) * 10})
     })
     return {workEffortId: id, moved: true}
 }
@@ -1147,8 +1154,8 @@ function writeDraft(workEffortId, body, description) {
     ec.resource.getLocationReference(location).putText(String(body))
     const checksum = ec.resource.digest(location, "sha256")
     for (const row of rows(CONTENT, {workEffortId, contentTypeEnumId: DRAFT}).filter(row => !row.thruDate))
-        call("update#" + CONTENT, {workEffortContentId: row.workEffortContentId, thruDate: ec.user.nowTimestamp})
-    call("create#" + CONTENT, {
+        uncheckedCall("update#" + CONTENT, {workEffortContentId: row.workEffortContentId, thruDate: ec.user.nowTimestamp})
+    uncheckedCall("create#" + CONTENT, {
         workEffortContentId: contentId,
         workEffortId,
         contentTypeEnumId: DRAFT,
@@ -1170,7 +1177,7 @@ function storeInstruction(p) {
     touch(found)
     if (flag(p.end)) {
         for (const row of rows(CONTENT, {workEffortId: nodeId, contentTypeEnumId: DRAFT}).filter(row => !row.thruDate))
-            call("update#" + CONTENT, {workEffortContentId: row.workEffortContentId, thruDate: ec.user.nowTimestamp})
+            uncheckedCall("update#" + CONTENT, {workEffortContentId: row.workEffortContentId, thruDate: ec.user.nowTimestamp})
         // an empty draft marks the instruction removed at the next approval
         const contentId = writeDraft(nodeId, "", "No instruction")
         return {workEffortContentId: contentId}
@@ -1190,13 +1197,13 @@ function publishInstructions(root, effectiveMs) {
         const current = instructionAt(node.workEffortId, effectiveMs) || instructionAt(node.workEffortId, nowMs())
         if (current && current.contentHash === draft.contentHash) continue
         const body = textOf(draft.contentLocation) ?? ""
-        if (current) call("update#" + CONTENT, {workEffortContentId: current.workEffortContentId, thruDate: effective})
+        if (current) uncheckedCall("update#" + CONTENT, {workEffortContentId: current.workEffortContentId, thruDate: effective})
         if (!body.trim()) continue
         const contentId = ec.entity.sequencedIdPrimary(CONTENT, null, null)
         const location =
             "dbresource://mantle/content/workEffort/" + node.workEffortId + "/instruction_" + contentId + "/instruction.md"
         ec.resource.getLocationReference(location).putText(body)
-        call("create#" + CONTENT, {
+        uncheckedCall("create#" + CONTENT, {
             workEffortContentId: contentId,
             workEffortId: node.workEffortId,
             contentTypeEnumId: INSTRUCTION,
@@ -1410,16 +1417,16 @@ function approveProcess(p) {
     const decided = approvals().decide(KIND, id, "approve", text(p.comments))
     if (!decided.complete)
         return {workEffortId: id, statusId: root.statusId, approvalId: request.approvalId, approvalStatusId: decided.statusId}
-    call("update#" + WORK, {workEffortId: id, statusId: "WeApproved"})
+    updateNode({workEffortId: id, statusId: "WeApproved"})
     const published = publishInstructions(root, effectiveMs)
-    call("update#" + PROCESS, {
+    uncheckedCall("update#" + PROCESS, {
         workEffortId: policy.workEffortId,
         effectiveFromDate: stamp(effectiveMs),
         effectiveThruDate: null
     })
     const contentId = storeDocument(procedureOf(id))
     if (contentId)
-        call("update#" + PROCESS, {workEffortId: policy.workEffortId, publishedContentId: contentId})
+        uncheckedCall("update#" + PROCESS, {workEffortId: policy.workEffortId, publishedContentId: contentId})
     clearNotices(id)
     return {
         workEffortId: id,
@@ -1452,8 +1459,8 @@ function retireProcess(p) {
     if (root.statusId === "WeClosed") return {workEffortId: root.workEffortId, statusId: "WeClosed", repeated: true}
     approvals().withdraw(KIND, root.workEffortId, "The procedure was retired")
     clearNotices(root.workEffortId)
-    call("update#" + WORK, {workEffortId: root.workEffortId, statusId: "WeClosed"})
-    call("update#" + PROCESS, {
+    updateNode({workEffortId: root.workEffortId, statusId: "WeClosed"})
+    uncheckedCall("update#" + PROCESS, {
         workEffortId: policy.workEffortId,
         effectiveThruDate: ec.user.nowTimestamp,
         comments: text(p.comments) ?? policy.comments
@@ -1511,7 +1518,7 @@ function storeDocument(found) {
             root.workEffortId +
             ".pdf"
         ec.resource.getLocationReference(location).putBytes(ec.resource.xslFoTransform(html, null, null, "application/pdf"))
-        return call("create#" + CONTENT, {
+        return uncheckedCall("create#" + CONTENT, {
             workEffortId: root.workEffortId,
             contentTypeEnumId: PUBLISHED,
             contentLocation: location,
@@ -1534,7 +1541,9 @@ function storeDocument(found) {
 // The caller makes work of a procedure (MAINTENANCE_PLAN or _SUPERVISE in its organization; create#MaintenanceWorkOrder calls it in
 // its transaction): approved (PROCESS_NOT_APPROVED; a retired one PROCESS_RETIRED), effective at the creation time
 // (PROCESS_NOT_EFFECTIVE) and applicable to the target (assetId or facilityId; PROCESS_NOT_APPLICABLE); then People's two-pass
-// copy, and the requirements copied after it. A retry under operationKey answers the first root.
+// copy, and the requirements copied after it. The work is the procedure's organization's or another's the caller works for
+// (ORGANIZATION_DENIED), and the people named for its roles are that organization's (ASSIGNEE_UNAVAILABLE). A retry under
+// operationKey answers the first root.
 function instantiateProcedure(p) {
     return instantiateWith(scopeWithAny(["plan", "supervise"]), p)
 }
@@ -1550,6 +1559,10 @@ function instantiateWith(userScope, p) {
     const target = targetOf(userScope, p)
     const refused = applicabilityRefusal(policy, target)
     if (refused) denied("PROCESS_NOT_APPLICABLE", "Procedure " + root.workEffortId + " does not apply: " + refused)
+    const ownerPartyId = text(p.rootFields?.ownerPartyId) || found.organizationPartyId
+    if (ownerPartyId !== found.organizationPartyId) maintenanceAccess.requireOrganization(userScope, ownerPartyId)
+    for (const partyId of Object.values(p.roleParties || {}))
+        if (text(partyId)) maintenanceAccess.requireMember(ownerPartyId, text(partyId))
     const out = workProcesses.instantiate(p)
     if (!out.repeated) copyRequirements(out.idMap)
     return out

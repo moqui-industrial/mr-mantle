@@ -23,7 +23,11 @@
 const people = ec.resource.script("component://mr-mantle/service/mantle/humanres/People.js")
 const processes = () => ec.resource.script("component://mr-mantle/service/mantle/work/WorkProcesses.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {find, one, rows, denied, call, dateText} = lib
+// The rows of the work a page here keeps are written past the user's filters (uncheckedCall): it is of no organization, so none
+// of the organization's people find it, and each service answers for the employer or the change first (hrScope, templateIn,
+// appliedChange).
+const {find, one, rows, denied, uncheckedCall, dateText} = lib
+const {call} = ec.resource.script("component://mr-mantle/service/mantle/humanres/PeopleRecords.js")
 
 const WORK = "mantle.work.effort.WorkEffort"
 const TEMPLATE = "mantle.humanres.checklist.ChecklistTemplate"
@@ -75,12 +79,22 @@ function templateIn(userScope, workEffortId) {
         denied("RECORD_UNAVAILABLE", "Checklist " + id + " is not available")
     return row
 }
-// The employers a person is or was employed by (any dates).
-function employersOf(partyId) {
-    return unique(rows(RELATIONSHIP, {relationshipTypeEnumId: "PrtEmployee", fromPartyId: partyId}).map(row => row.toPartyId))
+// A checklist's process changed or instantiated by its own services (store#ProcessStep, instantiate#WorkProcess: WorkProcesses.js),
+// asked as store#ChecklistStep asks: an HR editor of its employer, or of its organization or owner where no ChecklistTemplate
+// names one.
+function requireProcess(workEffortId) {
+    const userScope = hrScope(true, "Changing a checklist")
+    if (one(TEMPLATE, {workEffortId})) return void templateIn(userScope, workEffortId)
+    const work = one(WORK, {workEffortId})
+    if (!userScope.organizationPartyIds.includes(work?.organizationPartyId || work?.ownerPartyId))
+        denied("RECORD_UNAVAILABLE", "Checklist " + workEffortId + " is not available")
 }
+// Whether the caller reads a person as HR: an employer in their scope employs or employed them (its leavers too).
 const hrReads = (userScope, partyId) =>
-    !!userScope.capabilities.hrView && employersOf(partyId).some(org => userScope.organizationPartyIds.includes(org))
+    !!userScope.capabilities.hrView &&
+    rows(RELATIONSHIP, {relationshipTypeEnumId: "PrtEmployee", fromPartyId: partyId}).some(row =>
+        userScope.organizationPartyIds.includes(row.toPartyId)
+    )
 
 // ===== find#Checklists =====
 // The templates of the employers in the caller's scope (organizationPartyId narrows; ended ones with includeEnded), each with its
@@ -210,7 +224,7 @@ function storeChecklist(p) {
                 call("update#" + TEMPLATE, {workEffortId: id, thruDate: stamp(at), thruDate_changeReason: text(p.reason) || null})
                 const policy = processes().processPolicyOf(id, at)
                 if (policy)
-                    call("update#mantle.work.effort.WorkEffortProcessPolicy", {
+                    uncheckedCall("update#mantle.work.effort.WorkEffortProcessPolicy", {
                         workEffortId: id,
                         thruDate: stamp(at)
                     })
@@ -223,7 +237,7 @@ function storeChecklist(p) {
             fields.workEffortName = text(p.workEffortName)
         }
         if (p.description != null) fields.description = text(p.description) || null
-        if (Object.keys(fields).length > 1) call("update#" + WORK, fields)
+        if (Object.keys(fields).length > 1) uncheckedCall("update#" + WORK, fields)
         return {workEffortId: id, ended: false}
     }
     const organizationPartyId = text(p.organizationPartyId)
@@ -233,7 +247,7 @@ function storeChecklist(p) {
     if (!Object.hasOwn(kindTexts, kind)) denied("KIND_INVALID", "Choose onboarding, transfer or offboarding")
     const name = text(p.workEffortName)
     if (!name) denied("NAME_REQUIRED", "Name the checklist")
-    const workEffortId = call("create#" + WORK, {
+    const workEffortId = uncheckedCall("create#" + WORK, {
         workEffortTypeEnumId: "WetTask",
         purposeEnumId: "WepPrOrgMgmt",
         isTemplate: "Y",
@@ -243,7 +257,7 @@ function storeChecklist(p) {
         workEffortName: name,
         description: text(p.description) || null
     }).workEffortId
-    call("create#mantle.work.effort.WorkEffortProcessPolicy", {
+    uncheckedCall("create#mantle.work.effort.WorkEffortProcessPolicy", {
         workEffortId,
         fromDate: stamp(at),
         processPolicyEnumId: policyId,
@@ -360,7 +374,7 @@ function clearOwners(workEffortIds) {
     for (const row of Array.from(
         find(WORK).condition("workEffortId", "in", workEffortIds).condition("ownerPartyId", "is-not-null", null).list()
     ))
-        call("update#" + WORK, {workEffortId: row.workEffortId, ownerPartyId: null})
+        uncheckedCall("update#" + WORK, {workEffortId: row.workEffortId, ownerPartyId: null})
 }
 function appliedChange(employmentChangeId) {
     const change = text(employmentChangeId) ? one(CHANGE, {employmentChangeId: text(employmentChangeId)}) : null
@@ -439,7 +453,7 @@ function startChecklist(p) {
         })
         const role = processes().stepPolicyOf(taskId)?.roleTypeId
         if (role && !namedRoles.includes(role) && fact.assigneePartyId)
-            call("create#" + PARTY, {
+            uncheckedCall("create#" + PARTY, {
                 workEffortId: taskId,
                 partyId: fact.assigneePartyId,
                 roleTypeId: "Assignee",
@@ -459,16 +473,20 @@ function startChecklist(p) {
     })
     return {workEffortId: made.workEffortId, repeated: false}
 }
-// A separation's equipment return (its own transaction): one task per AssetPartyAssignment the person holds on the separation's
-// date, under a root of its own (People's policy, protected, due on the date, assigned to the leaver's manager of that employment,
-// from its assignment, else the HR officer who asked for the separation; the user's call, Nov 11), each naming its assignment by a WorkEffortAssetAssign of the asset and a WorkEffortParty of the holder in the
+// A separation's equipment return (its own transaction): one task per AssetPartyAssignment the person holds from the employer
+// (holdingsAt) on the separation's date, under a root of its own (People's policy, protected, due on the date, assigned to the
+// leaver's manager of that employment, from its assignment, else the HR officer who asked for the separation; the user's call,
+// Nov 11), each naming its assignment by a WorkEffortAssetAssign of the asset and a WorkEffortParty of the holder in the
 // assignment's role. An assignment with an open return task already is left (a retry makes none again).
 function startEquipmentReturn(p) {
     const change = appliedChange(p.employmentChangeId)
     if (!change || change.changeKindEnumId !== "EckSeparation") denied("RECORD_UNAVAILABLE", "The separation is not available")
     const at = ms(change.effectiveDate) ?? nowMs()
-    const held = rows(CUSTODY, {partyId: change.partyId}).filter(
-        row => (ms(row.thruDate) ?? Infinity) > at && (ms(row.fromDate) ?? -Infinity) <= Math.max(at, nowMs())
+    const held = holdingsAt(
+        [change.organizationPartyId],
+        rows(CUSTODY, {partyId: change.partyId}).filter(
+            row => (ms(row.thruDate) ?? Infinity) > at && (ms(row.fromDate) ?? -Infinity) <= Math.max(at, nowMs())
+        )
     )
     const pending = held.filter(row => !openReturnTasks(row.assetId, row.partyId, row.roleTypeId).length)
     if (!pending.length) return {workEffortId: null, taskCount: 0}
@@ -477,7 +495,7 @@ function startEquipmentReturn(p) {
     const receiver = parties.Manager || parties.HumanResourcesManager
     let rootId = rows(RUN, {employmentChangeId: change.employmentChangeId}).find(row => !row.templateWorkEffortId)?.workEffortId
     if (!rootId) {
-        rootId = call("create#" + WORK, {
+        rootId = uncheckedCall("create#" + WORK, {
             workEffortTypeEnumId: "WetTask",
             purposeEnumId: "WepPrOrgMgmt",
             statusId: "WeInPlanning",
@@ -485,7 +503,7 @@ function startEquipmentReturn(p) {
             workEffortName: "Equipment return: " + personName,
             estimatedCompletionDate: stamp(at)
         }).workEffortId
-        call("create#mantle.work.effort.WorkEffortProcessPolicy", {
+        uncheckedCall("create#mantle.work.effort.WorkEffortProcessPolicy", {
             workEffortId: rootId,
             fromDate: ec.user.nowTimestamp,
             processPolicyEnumId: policyId,
@@ -511,7 +529,7 @@ function startEquipmentReturn(p) {
     )
     for (const assignment of pending) {
         const asset = assets.get(assignment.assetId) || {}
-        const taskId = call("create#" + WORK, {
+        const taskId = uncheckedCall("create#" + WORK, {
             workEffortTypeEnumId: "WetTask",
             purposeEnumId: "WepTask",
             statusId: "WeInPlanning",
@@ -527,20 +545,20 @@ function startEquipmentReturn(p) {
                 personName,
             estimatedCompletionDate: stamp(at)
         }).workEffortId
-        call("create#" + ASSET_TASK, {
+        uncheckedCall("create#" + ASSET_TASK, {
             workEffortId: taskId,
             assetId: assignment.assetId,
             fromDate: ec.user.nowTimestamp,
             statusId: "WeaaAssigned"
         })
-        call("create#" + PARTY, {
+        uncheckedCall("create#" + PARTY, {
             workEffortId: taskId,
             partyId: assignment.partyId,
             roleTypeId: assignment.roleTypeId,
             fromDate: ec.user.nowTimestamp
         })
         if (receiver)
-            call("create#" + PARTY, {
+            uncheckedCall("create#" + PARTY, {
                 workEffortId: taskId,
                 partyId: receiver,
                 roleTypeId: "Assignee",
@@ -580,7 +598,8 @@ function openReturnTasks(assetId, partyId, roleTypeId) {
 }
 // complete#ReturnTasks (Mantle's rule on an AssetPartyAssignment ended, whoever ends it): the open return tasks of the asset,
 // holder and role completed through set#TaskStatus, each in a transaction and error frame of its own, so a task that cannot be
-// completed never marks the custody change's transaction for rollback nor touches its caller's messages (P7 review). Never
+// completed never marks the custody change's transaction for rollback nor touches its caller's messages (P7 review). As the
+// system: the task is of no organization, so who ends the holding (Warehouse, Maintenance, People) need not find it. Never
 // refuses: a failure is logged by task and the custody change stands.
 function completeReturnTasks(p) {
     let completed = 0
@@ -592,7 +611,9 @@ function completeReturnTasks(p) {
     }
     for (const workEffortId of taskIds) {
         try {
-            lib.probe("mantle.work.TaskServices.set#TaskStatus", {workEffortId, statusId: "WeComplete"})
+            ec.artifactExecution.runAsSystem(() =>
+                lib.probe("mantle.work.TaskServices.set#TaskStatus", {workEffortId, statusId: "WeComplete"})
+            )
             completed++
         } catch (error) {
             ec.logger.error(
@@ -663,7 +684,13 @@ function getChecklistTask(p) {
         const operationId = fact.userLifecycleOperationId || change.accessOperationId || null
         const operation = operationId ? one("mantle.party.UserLifecycleOperation", {userLifecycleOperationId: operationId}) : null
         const steps = operation ? rows("mantle.party.UserLifecycleOperationStep", {userLifecycleOperationId: operationId}) : []
-        const stepNames = {UlstDone: "Done", UlstWaiting: "Waiting", UlstFailed: "Failed", UlstSkipped: "Skipped"}
+        const stepNames = {
+            UlstDone: "Done",
+            UlstWaiting: "Waiting",
+            UlstFailed: "Failed",
+            UlstSkipped: "Skipped",
+            UlstScheduled: "On the date"
+        }
         out.access = operation
             ? {
                   operationId,
@@ -679,7 +706,9 @@ function getChecklistTask(p) {
                               ": " +
                               (step.statusId === "UlstWaiting" && step.reasonCode === "OPERATOR_REQUIRED"
                                   ? "waiting for an identity operator"
-                                  : (stepNames[step.statusId] || step.statusId).toLowerCase())
+                                  : step.statusId === "UlstFailed" && step.reasonCode === "IDENTITY_PRIVILEGED"
+                                    ? "waiting for an operator who may act on the account"
+                                    : (stepNames[step.statusId] || step.statusId).toLowerCase())
                       )
                       .join("; ")
               }
@@ -779,9 +808,10 @@ function submitExitInterview(p) {
     const values = typeof p.values === "string" ? lib.json(p.values, {}) : Object.assign({}, p.values || {})
     const formResponseId = forms().recordAnswer(formId, values)
     const answered = {formResponseId, responseDate: ec.user.nowTimestamp, statusId: "FinResponded"}
-    if (earlier) call("update#" + INVITATION, Object.assign({formInvitationId: earlier.formInvitationId}, answered))
+    // one of the task's people may work for another organization than the leaver's
+    if (earlier) uncheckedCall("update#" + INVITATION, Object.assign({formInvitationId: earlier.formInvitationId}, answered))
     else
-        call(
+        uncheckedCall(
             "create#" + INVITATION,
             Object.assign(
                 {
@@ -803,8 +833,43 @@ function submitExitInterview(p) {
 }
 
 // ===== equipment =====
-// get#AssignedEquipment: the equipment a person holds now (current AssetPartyAssignment rows), for the person themselves or an HR
-// reader of an employer of theirs; refused alike when missing or outside (RECORD_UNAVAILABLE). No cost.
+// The holdings (AssetPartyAssignment rows) that are the organizations' to read and to take back: those of a person they employ or
+// employed (a leaver's unreturned equipment too), of equipment one of them owns; and of equipment that is no other employer's of the
+// person (shared, leased or a parent's), a holding that began before the person left them. What a person holds from another
+// employer is that employer's.
+const ownerOf = asset => (asset.ownerPartyId && asset.ownerPartyId !== "_NA_" ? asset.ownerPartyId : null)
+function holdingsAt(organizationPartyIds, holdings) {
+    const organizationIds = Array.from(organizationPartyIds || [])
+    if (!organizationIds.length || !holdings.length) return []
+    const owners = new Map(
+        Array.from(
+            find("mantle.product.asset.Asset")
+                .condition("assetId", "in", unique(holdings.map(row => row.assetId)))
+                .selectField(["assetId", "ownerPartyId"])
+                .list()
+        ).map(row => [row.assetId, ownerOf(row)])
+    )
+    const employments = Array.from(
+        people
+            .employmentFind()
+            .condition("fromPartyId", "in", unique(holdings.map(row => row.partyId)))
+            .list()
+    )
+    return holdings.filter(holding => {
+        const theirs = employments.filter(row => row.fromPartyId === holding.partyId)
+        const here = theirs.filter(row => organizationIds.includes(row.toPartyId))
+        const ownerPartyId = owners.get(holding.assetId)
+        if (organizationIds.includes(ownerPartyId)) return here.length > 0
+        if (ownerPartyId && theirs.some(row => row.toPartyId === ownerPartyId)) return false
+        const began = ms(holding.fromDate) ?? -Infinity
+        return here.some(row => began < (ms(row.thruDate) ?? Infinity))
+    })
+}
+const hrHoldings = (userScope, holdings) =>
+    userScope.capabilities.hrView ? holdingsAt(userScope.organizationPartyIds, holdings) : []
+// get#AssignedEquipment: the equipment a person holds now (current AssetPartyAssignment rows), for the person themselves (all of
+// it) or an HR reader of an employer of theirs (what they hold from it, hrHoldings); refused alike when missing or outside
+// (RECORD_UNAVAILABLE). No cost.
 function getAssignedEquipment(p) {
     const userScope = people.scopeOf()
     const partyId = text(p.partyId)
@@ -817,7 +882,10 @@ function getAssignedEquipment(p) {
     }
     const at = nowMs()
     const held = rows(CUSTODY, {partyId}).filter(row => openAt(row, at))
-    return {equipmentList: equipmentRows(held), canReturn: !!userScope.capabilities.hrEdit && hrReads(userScope, partyId)}
+    return {
+        equipmentList: equipmentRows(self ? held : hrHoldings(userScope, held)),
+        canReturn: !!userScope.capabilities.hrEdit && hrReads(userScope, partyId)
+    }
 }
 function equipmentRows(assignments) {
     if (!assignments.length) return []
@@ -868,23 +936,34 @@ function equipmentRows(assignments) {
         }
     })
 }
-// get#EquipmentCustody: an asset People's EquipmentDetail may show: one a person the caller reads as HR holds or held (or the
-// caller themselves); its identity (product, serial, status, location; never cost) and its custody history, with each open
-// return task, and whether the caller may end a holding (an HR editor of the holder's employer).
+// get#EquipmentCustody: an asset People's EquipmentDetail may show: one held, now or before, by the caller themselves or in a
+// holding they read as HR (hrHoldings); its identity (product, serial, status, location; never cost) and its custody history, with
+// each open return task, and whether the caller may end a holding (an HR editor of the employer it is held from). The history is
+// whole for HR of the employer that owns the asset, and of shared equipment no other employer's people held; otherwise it is the
+// holdings the caller reads, the holder's own alone for a person.
 function getEquipmentCustody(p) {
     const userScope = people.scopeOf()
     const assetId = text(p.assetId)
     const asset = assetId ? one("mantle.product.asset.Asset", {assetId}) : null
     const history = asset ? rows(CUSTODY, {assetId}).sort((a, b) => ms(b.fromDate) - ms(a.fromDate)) : []
-    const admitted = history.filter(
-        row => (row.partyId === userScope.partyId && userScope.capabilities.self) || hrReads(userScope, row.partyId)
-    )
-    if (!asset || !admitted.length) denied("RECORD_UNAVAILABLE", "Equipment " + assetId + " is not available in People")
-    const names = people.personNames(unique(history.map(row => row.partyId)))
-    const rowsOut = equipmentRows(history).map(row =>
+    const asHr = hrHoldings(userScope, history)
+    const own = row => row.partyId === userScope.partyId && !!userScope.capabilities.self
+    const inScope = organizationPartyId => userScope.organizationPartyIds.includes(organizationPartyId)
+    const holderIds = unique(history.map(row => row.partyId))
+    const whole =
+        asHr.length > 0 &&
+        (ownerOf(asset)
+            ? inScope(ownerOf(asset))
+            : Array.from(people.employmentFind().condition("fromPartyId", "in", holderIds).list()).every(row =>
+                  inScope(row.toPartyId)
+              ))
+    const shown = history.filter(row => whole || asHr.includes(row) || own(row))
+    if (!asset || !shown.length) denied("RECORD_UNAVAILABLE", "Equipment " + assetId + " is not available in People")
+    const names = people.personNames(unique(shown.map(row => row.partyId)))
+    const rowsOut = equipmentRows(shown).map((row, index) =>
         Object.assign(row, {
             holderName: names[row.partyId] || row.partyId,
-            canReturn: row.current && !!userScope.capabilities.hrEdit && hrReads(userScope, row.partyId)
+            canReturn: row.current && !!userScope.capabilities.hrEdit && asHr.includes(shown[index])
         })
     )
     const product = asset.productId ? one("mantle.product.Product", {productId: asset.productId}) : null
@@ -904,7 +983,7 @@ function getEquipmentCustody(p) {
     }
 }
 // return#Equipment: a holding ended by its return to the receiving custodian (replace#AssetPartyAssignment, which requires the
-// new holder and ends every other holder of the role, F52), for an HR editor of the holder's employer; the receiving custodian is
+// new holder and ends every other holder of the role, F52), for an HR editor of the employer it is held from (hrHoldings); the receiving custodian is
 // a person employed now by one of the caller's employers, not the holder (CUSTODIAN_INVALID). The rule on the assignment's end
 // completes its return task.
 function returnEquipment(p) {
@@ -913,7 +992,7 @@ function returnEquipment(p) {
     const partyId = text(p.partyId)
     const roleTypeId = text(p.roleTypeId)
     const holding = rows(CUSTODY, {assetId, partyId, roleTypeId}).find(row => openAt(row, nowMs()))
-    if (!holding || !hrReads(userScope, partyId) || (p.assetPartyAssignmentId && p.assetPartyAssignmentId !== holding.assetPartyAssignmentId))
+    if (!holding || !hrHoldings(userScope, [holding]).length || (p.assetPartyAssignmentId && p.assetPartyAssignmentId !== holding.assetPartyAssignmentId))
         denied("RECORD_UNAVAILABLE", "This holding is not available")
     const newPartyId = text(p.newPartyId)
     if (!newPartyId || newPartyId === partyId) denied("CUSTODIAN_INVALID", "Choose who receives the equipment")
@@ -951,7 +1030,7 @@ function cancelChecklists(employmentChangeId) {
             )
             .list()
     )
-    for (const row of open) call("update#" + WORK, {workEffortId: row.workEffortId, statusId: "WeCancelled"})
+    for (const row of open) uncheckedCall("update#" + WORK, {workEffortId: row.workEffortId, statusId: "WeCancelled"})
     return {cancelled: open.length}
 }
 
@@ -1081,6 +1160,8 @@ const operations = {
         if (!Object.hasOwn(operations, op)) throw new Error("Unknown checklist operation " + op)
         return operations[op](parameters || {})
     },
+    // for WorkProcesses.js: a checklist's process changed or instantiated by its own services
+    requireProcess,
     // for CalendarDavServices.get#TaskObjectTags and Employees.js
     protectedTaskIds,
     // for the generic task listings and get#RecordLinkInfo (P7 review)

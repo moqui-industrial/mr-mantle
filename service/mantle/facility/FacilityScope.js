@@ -38,9 +38,9 @@ function nearestOwner(row, lookup) {
     }
     return undefined
 }
-// Stock work uses only the user's organizations. Trading also needs suppliers' and unowned facilities. Compute both
-// lists from the same tree and keep the second list positive so an unset context grants no facilities.
-function facilitySets(filterOrgIds) {
+// Stock work uses only the user's organizations, or the one an administrator chose (activeOrgId). Trading also needs suppliers'
+// and unowned facilities. Compute the lists from the same tree and keep each positive so an unset context grants no facilities.
+function facilitySets(filterOrgIds, activeOrgId = null) {
     const own = new Set(Array.from(filterOrgIds || []))
     const internal = new Set(
         Array.from(
@@ -65,18 +65,44 @@ function facilitySets(filterOrgIds) {
     )
     const filterFacilityIds = []
     const thirdPartyFacilityIds = []
+    const activeFacilityIds = []
     for (const [id, row] of facilities) {
         const owner = nearestOwner(row, parent => facilities.get(parent))
         if (own.has(owner)) filterFacilityIds.push(id)
         else if (owner !== undefined && !internal.has(owner)) thirdPartyFacilityIds.push(id)
+        if (activeOrgId && owner === activeOrgId) activeFacilityIds.push(id)
     }
-    return {filterFacilityIds: filterFacilityIds.sort(), thirdPartyFacilityIds: thirdPartyFacilityIds.sort()}
+    return {
+        filterFacilityIds: filterFacilityIds.sort(),
+        thirdPartyFacilityIds: thirdPartyFacilityIds.sort(),
+        activeFacilityIds: activeFacilityIds.sort()
+    }
 }
-function setupFacilityFilters(filterOrgIds) {
-    const {filterFacilityIds, thirdPartyFacilityIds} = facilitySets(filterOrgIds)
+function setupFacilityFilters(filterOrgIds, activeOrgId) {
+    const {filterFacilityIds, thirdPartyFacilityIds, activeFacilityIds} = facilitySets(filterOrgIds, activeOrgId)
     ec.user.context.thirdPartyFacilityIds = thirdPartyFacilityIds
+    ec.user.context.activeFacilityIds = activeFacilityIds
     ec.user.context.filterFacilityIds = filterFacilityIds
     return filterFacilityIds
+}
+// The lists follow a facility the request writes: a new one takes its place in them, and another owner or parent may change the
+// place of the facilities below it too.
+function follow(facility, original) {
+    const context = ec.user.context
+    if (!context.filterFacilityIds) return
+    if (original) {
+        if (["ownerPartyId", "parentFacilityId"].some(name => (original[name] || null) !== (facility[name] || null)))
+            setupFacilityFilters(context.filterOrgIds, context.activeOrgId)
+        return
+    }
+    const owner = nearestOwner(facility, facilityRow)
+    const own = Array.from(context.filterOrgIds || []).includes(owner)
+    const add = name => {
+        context[name] = Array.from(context[name] || []).concat(facility.facilityId)
+    }
+    if (own) add("filterFacilityIds")
+    else if (owner !== undefined && !(owner && isInternal(owner))) add("thirdPartyFacilityIds")
+    if (owner && owner === context.activeOrgId) add("activeFacilityIds")
 }
 // Use the caller's area for a selected organization. Do not replace member filters with an administrator's selection.
 function facilityIdsFor(organizationIds) {
@@ -84,19 +110,30 @@ function facilityIdsFor(organizationIds) {
     if (!organizationIds.length) return []
     return facilitySets(organizationIds).filterFacilityIds
 }
+// Read with authorization off: a scope is computed for a caller already checked, and a service granted without inheritance (the
+// map adapters', mantle/other/MapPlaces.js) has no entity grant of its own.
+function facilityRow(facilityId) {
+    return ec.entity.find("mantle.facility.Facility").condition("facilityId", facilityId).disableAuthz().one()
+}
+const isInternal = partyId =>
+    !!ec.entity.find("mantle.party.PartyRole").condition({partyId, roleTypeId: "OrgInternal"}).disableAuthz().one()
 // A facility's organization (the facility row or its id): its owner, else its nearest owning ancestor's (a room loaded without
 // an owner of its own belongs to its building's organization, as Maintenance reads it; impl-maintenance P2, the user's call R8);
 // null for a missing facility or one no ancestor owns. An owned facility is its owner's, as before.
 function facilityOrganization(facility) {
-    // read with authorization off: a scope is computed for a caller already checked, and a service granted without inheritance
-    // (the map adapters', mantle/other/MapPlaces.js) has no entity grant of its own
-    const facilityRow = facilityId =>
-        ec.entity.find("mantle.facility.Facility").condition("facilityId", facilityId).disableAuthz().one()
     return nearestOwner(typeof facility === "string" ? facilityRow(facility) : facility, facilityRow) ?? null
 }
 // Whether the scope covers a facility (the row or its id) by its organization (facilityOrganization).
 function ownsFacility(userScope, facility) {
     return owns(userScope, facilityOrganization(facility))
+}
+// Whether a look-up names a facility to the user: one of their organizations, one no organization owns, and a supplier's or a
+// customer's, which trading needs; not another internal organization's. Any for one of every organization, with authorization
+// off and in a call with no user.
+function named(facilityId) {
+    if (!ec.user.userId || ec.artifactExecution.authzDisabled() || scope().allOrganizations) return true
+    const {filterFacilityIds, thirdPartyFacilityIds} = ec.user.context
+    return [filterFacilityIds, thirdPartyFacilityIds].some(ids => Array.from(ids || []).includes(facilityId))
 }
 // The organization a new record is for when none is named, from any app's scope ({activeOrganizationPartyId,
 // organizationPartyIds: null for every organization, partyId: the user's when absent}): the active one, else the scope's only
@@ -119,11 +156,20 @@ function defaultOrganization(userScope) {
         .selectField("toPartyId")
         .disableAuthz()
     if (ids != null) query = query.condition("toPartyId", "in", ids)
-    const isInternal = id =>
-        !!ec.entity.find("mantle.party.PartyRole").condition({partyId: id, roleTypeId: "OrgInternal"}).disableAuthz().one()
     const own = Array.from(new Set(Array.from(query.list()).map(row => row.toPartyId))).filter(
         id => ids != null || isInternal(id)
     )
     return own.length === 1 ? own[0] : null
 }
-;({scope, requestScope, owns, facilityOrganization, setupFacilityFilters, facilityIdsFor, ownsFacility, defaultOrganization})
+;({
+    scope,
+    requestScope,
+    owns,
+    facilityOrganization,
+    setupFacilityFilters,
+    follow,
+    facilityIdsFor,
+    ownsFacility,
+    named,
+    defaultOrganization
+})

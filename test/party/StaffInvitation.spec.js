@@ -441,11 +441,30 @@ feature("an existing account is linked after it signs in, not duplicated; a prop
         anonymous.summary.accountMode == "signIn"
         anonymous.accept.reasonCode == "ACCOUNT_EXISTS"
         linked.applied == true && linked.accountCreated == false && linked.userId == users.Existing
+        invitation(invitations.existing).statusId == "UinvAccepted"
         rows("moqui.security.UserAccount", {emailAddress: "sinv.existing." + run + "@example.com"}).length == 1
         rows("mantle.party.PartyRelationship", {fromPartyId: parties.Existing, toPartyId: orgId}).length == 1
         tampered.applied == false && tampered.reasonCode == "GRANT_CHANGED"
         rows("moqui.security.UserAccount", {username: "sinv.tom." + run}).length == 0
         invitation(invitations.tampered).statusId == "UinvPending"
+    }
+})
+
+feature("an invitation open for an account's address is revoked when an administrator gives the account another one", {
+    when() {
+        const userId = "SINV_MOVED_" + run
+        call("create#moqui.security.UserAccount", {userId, username: "sinv.moved." + run, emailAddress: email("moved")})
+        invite("moved", {bundleGroupIdList: ["SINV_BUNDLE"]})
+        invite("stays", {bundleGroupIdList: ["SINV_BUNDLE"], firstName: "Sinv", lastName: "Stays"})
+        const before = invitation(invitations.moved).statusId
+        call("org.moqui.impl.UserServices.update#UserAccount", {userId, emailAddress: email("moved.new")})
+        return {before, after: invitation(invitations.moved), other: invitation(invitations.stays)}
+    },
+    then({before, after, other}) {
+        before == "UinvPending"
+        after.statusId == "UinvRevoked"
+        after.revokedDate != null
+        other.statusId == "UinvPending"
     }
 })
 
@@ -505,6 +524,8 @@ feature("a holder of a sealed permission (ADMIN) invites into a group that grant
         sent.applied == true
         accepted.applied == true
         rows("moqui.security.UserGroupMember", {userId: accepted.userId, userGroupId: "SINV_SEALED"}).length == 1
+        invitation(invitations.sealedHolder).statusId == "UinvAccepted"
+        invitation(invitations.sealedHolder).userId == accepted.userId
     }
 })
 

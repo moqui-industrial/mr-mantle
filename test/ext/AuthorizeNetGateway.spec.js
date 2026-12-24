@@ -443,6 +443,85 @@ feature("a payment profile made from a browser token is used for later payments 
     }
 })
 
+feature("a clerk under a filtered grant removes a customer's saved card, and its profile goes at the provider", {
+    when() {
+        const since = "2000-01-01T00:00:00Z"
+        const clerk = "ANET_CLERK"
+        call("create#mantle.party.Party", {partyId: clerk, partyTypeEnumId: "PtyPerson", ownerPartyId: vendorId})
+        call("create#mantle.party.Person", {partyId: clerk, firstName: "Card", lastName: "Clerk"})
+        call("create#mantle.party.PartyRelationship", {
+            relationshipTypeEnumId: "PrtAgent",
+            fromPartyId: clerk,
+            toPartyId: vendorId,
+            toRoleTypeId: "OrgInternal",
+            fromDate: since
+        })
+        call("create#moqui.security.UserAccount", {
+            userId: clerk,
+            username: clerk,
+            partyId: clerk,
+            currentPassword: "16ac58bbfa332c1c55bd98b53e60720bfa90d394",
+            passwordHashType: "SHA"
+        })
+        call("create#moqui.security.UserGroup", {userGroupId: clerk, description: "Authorize.Net spec clerks"})
+        for (const userPermissionId of ["PAYMENT_VIEW", "PAYMENT_EDIT"])
+            call("create#moqui.security.UserGroupPermission", {userGroupId: clerk, userPermissionId, fromDate: since})
+        call("create#moqui.security.UserGroupMember", {userId: clerk, userGroupId: clerk, fromDate: since})
+        const grants = ec.resource.script("component://mr-mantle/test/ServiceGrants.js")
+        grants.services(clerk, ["mantle.account.PaymentMethodServices.delete#PaymentMethod"])
+        // a customer of the clerk's organization, whose card is kept at the provider
+        const partyId = call("mantle.party.PartyServices.create#Person", {
+            firstName: "Cara",
+            lastName: "Netspec",
+            roleTypeId: "Customer"
+        }).partyId
+        call("update#mantle.party.Party", {partyId, ownerPartyId: vendorId})
+        const {paymentMethodId} = call("create#mantle.account.method.PaymentMethod", {
+            paymentMethodTypeEnumId: "PmtCreditCard",
+            ownerPartyId: partyId,
+            description: "Visa 4242",
+            paymentGatewayConfigId: "ANET_SPEC",
+            gatewayCustomerId: "70009",
+            gatewayCimId: "80009",
+            fromDate: since
+        })
+        call("create#mantle.account.method.CreditCard", {
+            paymentMethodId,
+            cardNumber: "XXXX4242",
+            creditCardTypeEnumId: "CctVisa"
+        })
+        answer("deleteCustomerPaymentProfileRequest", {messages: ok})
+        grants.granted(clerk, () =>
+            ec.service
+                .sync()
+                .name("mantle.account.PaymentMethodServices.delete#PaymentMethod")
+                .parameters({paymentMethodId})
+                .requireNewTransaction(true)
+                .call()
+        )
+        const problem = ec.message.getErrorsString()
+        const request = requestOf(sent()[0])
+        login("john.doe")
+        ec.artifactExecution.disableAuthz()
+        return {
+            problem,
+            request,
+            method: ec.entity.find("mantle.account.method.PaymentMethod").condition("paymentMethodId", paymentMethodId).one(),
+            responses: ec.entity
+                .find("mantle.account.method.PaymentGatewayResponse")
+                .condition("paymentMethodId", paymentMethodId)
+                .list()
+        }
+    },
+    then({problem, request, method, responses}) {
+        problem == ""
+        request.customerPaymentProfileId == "80009"
+        method.thruDate != null
+        method.gatewayCimId == null
+        responses.length == 1 && responses[0].resultSuccess == "Y"
+    }
+})
+
 feature("a lost answer is unknown and blocks a new charge until the lookup finds the transaction by its reference", {
     when() {
         const paymentId = cardPayment(26)
@@ -771,6 +850,61 @@ feature("a lost refund before settlement is found through the voided original", 
         refund.statusId == "PmntDelivered"
         refund.paymentRefNum == null
         applied.length == 1 && toDecimal(applied[0].amountApplied).eq(38)
+    }
+})
+
+feature("a lost answer found held for review stays open with its reference; one found voided or settled is told", {
+    when() {
+        const authorize = paymentId => call(P + "authorize#SinglePayment", {paymentId, paymentToken: token()})
+        const lookup = paymentId => {
+            call(P + "get#SinglePaymentGatewayDetails", {paymentId})
+            const {statusId, paymentRefNum} = payment(paymentId)
+            return [statusId, paymentRefNum]
+        }
+        // an authorization whose answer was lost, its transaction then found by its reference in the states given, one a lookup
+        const lost = paymentId => {
+            lostRequest("authOnlyTransaction")
+            const {idempotencyKey} = response(authorize(paymentId).paymentGatewayResponseId)
+            return {
+                paymentId,
+                found: (transId, status) => {
+                    answer("transrefId", details(transId, status, {order: {invoiceNumber: idempotencyKey.slice(0, 20)}}))
+                    return lookup(paymentId)
+                }
+            }
+        }
+        const held = lost(cardPayment(51))
+        const review = held.found("60500", "FDSPendingReview")
+        const blocked = authorize(held.paymentId).reasonCode
+        const change = refusal(P + "update#Payment", {paymentId: held.paymentId, amount: 50})
+        const approved = held.found("60500", "authorizedPendingCapture")
+        const voided = lost(cardPayment(52))
+        const over = voided.found("60501", "voided")
+        const settled = lost(cardPayment(53)).found("60502", "settledSuccessfully")
+        // held at once, then declined in the review, which voids it
+        const reviewedId = cardPayment(54)
+        answer("authOnlyTransaction", transaction("4", "60503", "252"))
+        authorize(reviewedId)
+        answer('"transId":"60503"', details("60503", "FDSAuthorizedPendingReview"))
+        const waiting = [lookup(reviewedId), authorize(reviewedId).reasonCode]
+        answer('"transId":"60503"', details("60503", "voided"))
+        lookup(reviewedId)
+        // each may be sent again; the second is held once more, under a reference of its own
+        const second = lost(reviewedId).found("60505", "FDSPendingReview")
+        answer("authOnlyTransaction", transaction("1", "60504"))
+        authorize(voided.paymentId)
+        return {review, blocked, change, approved, over, settled, waiting, second, again: payment(voided.paymentId).statusId}
+    },
+    then({review, blocked, change, approved, over, settled, waiting, second, again}) {
+        review == ["PmntPromised", "60500"]
+        blocked == "GATEWAY_OUTCOME_UNKNOWN"
+        change.includes("GATEWAY_OUTCOME_UNKNOWN")
+        approved == ["PmntAuthorized", "60500"]
+        over[0] == "PmntDeclined"
+        settled == ["PmntConfirmed", "60502"]
+        waiting == [["PmntPromised", "60503"], "GATEWAY_OUTCOME_PENDING"]
+        second == ["PmntDeclined", "60505"]
+        again === "PmntAuthorized"
     }
 })
 

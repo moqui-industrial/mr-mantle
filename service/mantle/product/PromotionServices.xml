@@ -481,7 +481,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- does the customer have a classification other than consumer? -->
             <if condition="!includeNonConsumer">
-                <entity-find entity-name="mantle.party.PartyClassificationAndAppl" list="classApplList">
+                <entity-find entity-name="mantle.party.PartyClassificationAndAppl" list="classApplList" disable-authz="true">
                     <date-filter/><econdition field-name="partyId" from="customerPartyId"/>
                     <econdition field-name="classificationTypeEnumId" value="PcltCustomer"/>
                 </entity-find>
@@ -567,7 +567,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- does the customer have a classification other than consumer? -->
             <if condition="customerPartyId &amp;&amp; !includeNonConsumer">
-                <entity-find entity-name="mantle.party.PartyClassificationAndAppl" list="classApplList">
+                <entity-find entity-name="mantle.party.PartyClassificationAndAppl" list="classApplList" disable-authz="true">
                     <date-filter/><econdition field-name="partyId" from="customerPartyId"/>
                     <econdition field-name="classificationTypeEnumId" value="PcltCustomer"/>
                 </entity-find>
@@ -676,7 +676,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- does the customer have a classification other than consumer? -->
             <if condition="customerPartyId &amp;&amp; !includeNonConsumer">
-                <entity-find entity-name="mantle.party.PartyClassificationAndAppl" list="classApplList">
+                <entity-find entity-name="mantle.party.PartyClassificationAndAppl" list="classApplList" disable-authz="true">
                     <date-filter/><econdition field-name="partyId" from="customerPartyId"/>
                     <econdition field-name="classificationTypeEnumId" value="PcltCustomer"/>
                 </entity-find>

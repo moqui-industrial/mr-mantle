@@ -44,10 +44,12 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="remainingInterval" type="BigDecimal"/>
         </out-parameters>
         <actions>
-            <entity-find-one entity-name="mantle.product.maintenance.ProductMaintenance" value-field="productMaintenance"/>
+            <entity-find-one entity-name="mantle.product.asset.Asset" value-field="asset"/>
+            <set field="productMaintenance" from="ec.resource.script('component://mr-mantle/service/mantle/product/MaintenanceResources.js')
+                    .modelRow('mantle.product.maintenance.ProductMaintenance', {productMaintenanceId:productMaintenanceId}, asset)"/>
 
             <!-- most recent meter (highest meterValue), IFF productMaintenance.intervalProductMeterId -->
-            <if condition="productMaintenance.intervalProductMeterId">
+            <if condition="productMaintenance?.intervalProductMeterId">
                 <entity-find entity-name="mantle.product.maintenance.AssetMeter" list="assetMeterList">
                     <econdition field-name="assetId"/>
                     <econdition field-name="productMeterId" from="productMaintenance.intervalProductMeterId"/>
@@ -71,7 +73,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="lastMaintenanceInterval" from="lastAssetMaintenance.intervalQuantity"/>
             </if>
 
-            <set field="nextMaintenanceInterval" from="toDecimal(lastMaintenanceInterval ?? 0).add(productMaintenance.intervalQuantity ?? 0)"/>
+            <set field="nextMaintenanceInterval" from="toDecimal(lastMaintenanceInterval ?? 0).add(productMaintenance?.intervalQuantity ?? 0)"/>
             <set field="remainingInterval" from="toDecimal(nextMaintenanceInterval).subtract(lastMeterValue ?? 0)"/>
         </actions>
     </service>
@@ -82,6 +84,9 @@ along with this software (see the LICENSE.md file). If not, see
             is no intervalUomId, looks it up from the ProductMeter.meterUomId field.
 
             Also creates an AssetMeter reading if an intervalQuantity specified (using intervalProductMeterId).
+
+            A person's call (Marble, REST) needs MAINTENANCE_RESOURCE_EDIT and an asset of the user's maintenance scope
+            (RECORD_UNAVAILABLE); Mantle's own services check theirs.
         </description>
         <in-parameters>
             <auto-parameters entity-name="mantle.product.maintenance.AssetMaintenance" include="nonpk"/>
@@ -92,16 +97,19 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="assetMeterId"/>
         </out-parameters>
         <actions>
-            <entity-find-one entity-name="mantle.product.maintenance.ProductMaintenance" value-field="productMaintenance"/>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/product/MaintenanceResources.js').requirePersonAsset(assetId)</script>
+            <entity-find-one entity-name="mantle.product.asset.Asset" value-field="asset" disable-authz="true"/>
+            <set field="productMaintenance" from="ec.resource.script('component://mr-mantle/service/mantle/product/MaintenanceResources.js')
+                    .modelRow('mantle.product.maintenance.ProductMaintenance', {productMaintenanceId:productMaintenanceId}, asset)"/>
             <if condition="productMaintenance">
                 <set field="maintenanceTypeEnumId" from="maintenanceTypeEnumId || productMaintenance.maintenanceTypeEnumId"/>
                 <set field="intervalUomId" from="intervalUomId || productMaintenance.intervalUomId"/>
                 <set field="intervalProductMeterId" from="intervalProductMeterId || productMaintenance.intervalProductMeterId"/>
             </if>
             <if condition="!intervalUomId &amp;&amp; intervalProductMeterId">
-                <entity-find-one entity-name="mantle.product.maintenance.ProductMeter" value-field="productMeter">
-                    <field-map field-name="productMeterId" from="intervalProductMeterId"/></entity-find-one>
-                <set field="intervalUomId" from="productMeter.meterUomId"/>
+                <set field="productMeter" from="ec.resource.script('component://mr-mantle/service/mantle/product/MaintenanceResources.js')
+                        .modelRow('mantle.product.maintenance.ProductMeter', {productMeterId:intervalProductMeterId}, asset)"/>
+                <set field="intervalUomId" from="productMeter?.meterUomId"/>
             </if>
             <service-call name="create#mantle.product.maintenance.AssetMaintenance" in-map="context" out-map="context"/>
 
@@ -110,6 +118,24 @@ along with this software (see the LICENSE.md file). If not, see
                         in-map="{assetId:assetId, readingDate:maintenanceDate, productMeterId:intervalProductMeterId,
                             meterValue:intervalQuantity, assetMaintenanceId:assetMaintenanceId}"/>
             </if>
+        </actions>
+    </service>
+
+    <service verb="update" noun="AssetMaintenance">
+        <description>Change a maintenance record's status, date, type, plan, interval and comments; its asset, work and purchase stay.
+            A person's call needs what create#AssetMaintenance asks.</description>
+        <in-parameters>
+            <parameter name="assetMaintenanceId" required="true"/>
+            <auto-parameters entity-name="mantle.product.maintenance.AssetMaintenance" include="nonpk">
+                <exclude field-name="assetId"/><exclude field-name="taskWorkEffortId"/><exclude field-name="purchaseOrderId"/>
+                <exclude field-name="userId"/>
+            </auto-parameters>
+        </in-parameters>
+        <actions>
+            <entity-find-one entity-name="mantle.product.maintenance.AssetMaintenance" value-field="maintenance"/>
+            <if condition="!maintenance"><return error="true" message="Maintenance record unavailable"/></if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/product/MaintenanceResources.js').requirePersonAsset(maintenance.assetId)</script>
+            <service-call name="update#mantle.product.maintenance.AssetMaintenance" in-map="context"/>
         </actions>
     </service>
 

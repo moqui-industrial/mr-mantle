@@ -106,8 +106,9 @@ const locked = row => (row ? find(INVITATION, {userInvitationId: row.userInvitat
 const internalOrgIds = partyId =>
     partyId ? Array.from(callService("mantle.party.PartyServices.get#PartyInternalOrgIds", {partyId}).userOrgIds || []) : []
 // Bringing an existing person into an organization through an invitation: one with an account and no internal organization
-// (a site identity) or one who works for an organization outside organizationIds needs ADMIN_IDENTITY_GLOBAL (hasGlobal), as
-// store#OrganizationMembership asks it (impl-admin P4 R2, F-P5-8); the memberships an invitation gives are account-wide.
+// (a site identity), one who works for an organization outside organizationIds or one that none of organizationIds knows
+// (Identity.js knownTo) needs ADMIN_IDENTITY_GLOBAL (hasGlobal), as store#OrganizationMembership asks it (impl-admin P4 R2,
+// F-P5-8); the memberships an invitation gives are account-wide.
 function identityRefusal(partyId, organizationIds, hasGlobal, reason) {
     if (!partyId || hasGlobal) return null
     const owners = internalOrgIds(partyId)
@@ -121,6 +122,8 @@ function identityRefusal(partyId, organizationIds, hasGlobal, reason) {
             "IDENTITY_GLOBAL",
             reason || partyName(partyId) + " has an account of no organization: inviting it into an organization needs " + GLOBAL
         )
+    if (!owners.length && !identityLib.knownTo(partyId, organizationIds))
+        return reason ? refused("IDENTITY_GLOBAL", reason) : identityLib.unknownPerson(partyId)
     return null
 }
 // The existing person an invitation goes to: the one chosen, else the owner of the account with the address.
@@ -749,6 +752,53 @@ function revokeInvitation(p) {
         revision: stamp(one(INVITATION, {userInvitationId: row.userInvitationId}))
     }
 }
+// The open invitations to an account (by its address, or the person it is of): staff ones are revoked, a site's ended. For the
+// change of the account that its rule or service made (framework end#IssuedAccess), so no permission is asked here; whoever
+// still wants the person invites again. Whether all were ended: one that could not be is logged and keeps no other, nor what
+// else the service ended. Those of everybody at once end by other/GivenLinks.js.
+function endInvitationsOf(p) {
+    const account = p.userId ? one(ACCOUNT, {userId: p.userId}) : null
+    const address = text(p.emailAddress) || text(account?.emailAddress)
+    if (!address && !account?.partyId) return true
+    let all = true
+    const ending = (what, end) => {
+        try {
+            end()
+        } catch (error) {
+            all = false
+            ec.logger.error(what + " not ended: " + (error?.message || error))
+        }
+    }
+    const factory = ec.entity.conditionFactory
+    const open = find(INVITATION, {statusId: "UinvPending"}).condition("expireDate", "greater", ec.user.nowTimestamp)
+    open.condition(
+        factory.makeCondition(
+            [
+                address ? factory.makeCondition("emailAddress", "equals", address).ignoreCase() : null,
+                account?.partyId ? factory.makeCondition("partyId", "equals", account.partyId) : null
+            ].filter(Boolean),
+            "or"
+        )
+    )
+    for (const row of Array.from(open.list()))
+        ending("Invitation " + row.userInvitationId + " was", () => {
+            update(INVITATION, {
+                userInvitationId: row.userInvitationId,
+                statusId: "UinvRevoked",
+                revokedDate: ec.user.nowTimestamp,
+                revokedByUserId: ec.user.userId
+            })
+            ec.logger.info("Invitation " + row.userInvitationId + " revoked: its account was closed, revoked or given another address")
+        })
+    if (address)
+        ending("The invitations to sites were", () => {
+            find("mantle.public.PublicSiteInvitation", {emailHash: ec.user.singleUseCodeHash(address.toLowerCase())})
+                .condition("redeemedDate", null)
+                .condition("revokedDate", null)
+                .updateAll({revokedDate: ec.user.nowTimestamp})
+        })
+    return all
+}
 // The acceptance link of an invitation whose token could not be mailed (no mail server), once, to whoever issued it, within
 // fifteen minutes: a new token is made now and only its hash kept, and linkShownDate (audited) records the showing.
 function revealInvitationLink(p) {
@@ -870,6 +920,11 @@ function getInvitationSummary(p) {
         factorRequired: factorRequired(ids, accountMode === "signedIn" ? current.userId : null)
     })
 }
+// Staff now: no one's personal contact, so colleagues see them by name, and their account and email are written as a colleague's
+function staffNow(partyId) {
+    if (one("mantle.party.Party", {partyId})?.privateOwnerUserId)
+        find("mantle.party.Party", {partyId}).updateAll({privateOwnerUserId: null})
+}
 // Accept an open invitation as its token's holder: the account signed in with the invited address, or a new account
 // (username, display name, password, verify; the invited address) when no account has the address. The inviter's authority
 // and the proposal are checked again; then the organization relationship, the memberships (authorization on, so the
@@ -924,6 +979,7 @@ function acceptInvitation(p) {
             }
             partyId = callService("mantle.party.PartyServices.create#Person", {firstName, lastName: lastName || null}).partyId
         }
+        staffNow(partyId)
         const userId = callService("mantle.party.PartyServices.create#PartyUserAccount", {
             partyId,
             username,
@@ -936,9 +992,7 @@ function acceptInvitation(p) {
         created = true
     }
     if (!account.partyId) return refused("NO_PERSON", "This account has no person record: ask the person who invited you")
-    // staff now: no one's personal contact, so colleagues see them by name
-    if (one("mantle.party.Party", {partyId: account.partyId})?.privateOwnerUserId)
-        find("mantle.party.Party", {partyId: account.partyId}).updateAll({privateOwnerUserId: null})
+    staffNow(account.partyId)
     const reason = ("Invitation " + row.userInvitationId).slice(0, 255)
     // the organization relationship, unless one of that kind is open
     const relationshipTypeEnumId = row.relationshipTypeEnumId || "PrtEmployee"
@@ -1005,15 +1059,22 @@ function acceptInvitation(p) {
             needsValidation: "Y"
         }).factorId
     ec.context.putAll({statusId_changeReason: created ? "Accepted with a new account" : "Accepted by " + account.username})
-    update(INVITATION, {
-        userInvitationId: row.userInvitationId,
-        statusId: "UinvAccepted",
-        acceptedDate: iso(now),
-        userId: account.userId,
-        partyId: account.partyId,
-        factorId,
-        acceptVisitId: factorId ? currentVisitId() : null
-    })
+    // The invitation is the inviting organization's, which the entity filters of who accepts it do not reach: the token and
+    // the account are checked above, so this one write is made with authorization off.
+    const authzOff = ec.artifactExecution.disableAuthz()
+    try {
+        update(INVITATION, {
+            userInvitationId: row.userInvitationId,
+            statusId: "UinvAccepted",
+            acceptedDate: iso(now),
+            userId: account.userId,
+            partyId: account.partyId,
+            factorId,
+            acceptVisitId: factorId ? currentVisitId() : null
+        })
+    } finally {
+        if (!authzOff) ec.artifactExecution.enableAuthz()
+    }
     ec.logger.info("Invitation " + row.userInvitationId + " accepted by " + account.username + (created ? " (new account)" : ""))
     return {
         applied: true,
@@ -1048,6 +1109,7 @@ const operations = {
     findInvitations,
     resendInvitation,
     revokeInvitation,
+    endInvitationsOf,
     revealInvitationLink,
     buildMessage,
     checkInvitationToken,

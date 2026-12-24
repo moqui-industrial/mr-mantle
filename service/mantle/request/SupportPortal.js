@@ -23,7 +23,7 @@ const media = () => ec.resource.script("component://mr-mantle/service/mantle/par
 const knowledge = () => ec.resource.script("component://mr-mantle/service/mantle/request/Knowledge.js")
 const time = () => ec.resource.script("component://mr-mantle/service/mantle/work/BusinessTime.js")
 const notices = () => ec.resource.script("component://mr-mantle/service/mantle/request/SupportNotices.js")
-const {find, one, rows, call, ms} = lib
+const {find, one, rows, call, uncheckedCall, ms} = lib
 
 const REQUEST = "mantle.request.Request",
     PROFILE = "mantle.request.support.CaseProfile",
@@ -570,7 +570,8 @@ function rateArticle(p) {
               ? "N"
               : null
     if (!helpful) fail("Unprocessable", "Say whether the article helped")
-    call("create#" + FEEDBACK, {
+    // a visitor's answer, checked by the page's nonce above
+    uncheckedCall("create#" + FEEDBACK, {
         wikiPageId: article.wikiPageId,
         versionName: article.versionName,
         helpful,
@@ -993,15 +994,16 @@ function contactCase(p, organizationPartyId, key, stage) {
         productStoreId,
         filedByPartyId: asked.via === "orderLink" ? null : userPartyId
     }).requestId
+    // the order and the article of the customer's own new request, both checked above
     if (orderId)
-        call("create#mantle.request.RequestRecord", {
+        uncheckedCall("create#mantle.request.RequestRecord", {
             requestId,
             recordEntityName: "mantle.order.OrderHeader",
             recordId: orderId,
             linkedByUserId: ec.user.userId,
             linkedDate: now()
         })
-    if (cited) call("create#mantle.request.WikiPageRequest", {wikiPageId: cited.wikiPageId, requestId})
+    if (cited) uncheckedCall("create#mantle.request.WikiPageRequest", {wikiPageId: cited.wikiPageId, requestId})
     const made = cases.ensureCase({requestId})
     if (!made.isCase) fail("Unprocessable", "Your request could not be filed; contact us another way")
     if (template.formId) templates().record(requestId, template.formId, checkedValues)
@@ -1049,7 +1051,8 @@ function postMessage(theCase, body, subject) {
         entryDate: now(),
         datetimeStarted: now()
     }).communicationEventId
-    call("create#mantle.request.RequestCommEvent", {requestId: theCase.requestId, communicationEventId})
+    // the case is the customer's, as caseFor checked, also one in a queue that only its team lists
+    uncheckedCall("create#mantle.request.RequestCommEvent", {requestId: theCase.requestId, communicationEventId})
     return communicationEventId
 }
 // A customer's message as plain text, null for none: at most 20,000 characters, and no more than twice that as it was sent.

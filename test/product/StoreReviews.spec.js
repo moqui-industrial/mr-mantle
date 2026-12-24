@@ -219,6 +219,7 @@ spec({
             })
             make("mantle.public.PublicSite", {
                 siteId: ids.site,
+                ownerPartyId: ids.org,
                 name: "Store reviews site",
                 statusId: "PsiPublished",
                 locale: "en",
@@ -585,7 +586,8 @@ feature(
                 displayChoice: "anonymous",
                 removeImageSeqIds: "02"
             })
-            const fileKept = system(() => ec.resource.getLocationReference(location).getExists())
+            // the file goes after the commit, on a worker
+            const fileKept = !waitFor(() => system(() => !ec.resource.getLocationReference(location).getExists()))
             // staff delete the review: the author can neither edit it nor write another
             const deleted = run(state.merchandiser, M + "moderate#Review", {
                 decision: "delete",

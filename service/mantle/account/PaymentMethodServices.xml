@@ -53,8 +53,7 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions>
             <!-- the whole numbers only for the owner's own user or a holder of PAYMENT_NUMBER_VIEW (SEC-BAP-04) -->
-            <set field="fullNumbers" from="(ec.user.userAccount?.partyId != null &amp;&amp; ec.user.userAccount.partyId == partyId)
-                     || ec.user.hasPermission('PAYMENT_NUMBER_VIEW')"/>
+            <set field="fullNumbers" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').readsNumbers(partyId)"/>
             <if condition="paymentMethodId">
                 <entity-find-one entity-name="mantle.account.method.PaymentMethodDetail" value-field="visibleMethod"/>
                 <if condition="visibleMethod == null || visibleMethod.ownerPartyId != partyId ||
@@ -315,7 +314,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <if condition="origPaymentMethodId &amp;&amp; origPaymentMethodId != paymentMethodId">
                 <!-- update Payment.paymentMethodId and .toPaymentMethodId on open Payment records, on those the user is not shown
-                    (payroll's) too, which the messages do not name -->
+                    (payroll's) too, which the messages do not name: found and written without the user's filters -->
                 <set field="payrollRead" from="ec.resource.script('component://mr-mantle/service/mantle/account/PayrollOrigin.js').canRead()"/>
                 <entity-find entity-name="mantle.account.payment.Payment" list="paymentList" disable-authz="true">
                     <econdition field-name="paymentMethodId" from="origPaymentMethodId"/>
@@ -324,7 +323,7 @@ along with this software (see the LICENSE.md file). If not, see
                 </entity-find>
                 <iterate list="paymentList" entry="payment">
                     <set field="payment.paymentMethodId" from="paymentMethodId"/>
-                    <entity-update value-field="payment"/>
+                    <entity-update value-field="payment" disable-authz="true"/>
                     <if condition="payrollRead || payment.payrollOrigin != 'Y'">
                         <message>Updated Payment Method on Payment ${payment.paymentId}</message></if>
                 </iterate>
@@ -334,7 +333,7 @@ along with this software (see the LICENSE.md file). If not, see
                 </entity-find>
                 <iterate list="toPaymentList" entry="toPayment">
                     <set field="toPayment.toPaymentMethodId" from="paymentMethodId"/>
-                    <entity-update value-field="toPayment"/>
+                    <entity-update value-field="toPayment" disable-authz="true"/>
                     <if condition="payrollRead || toPayment.payrollOrigin != 'Y'">
                         <message>Updated To Payment Method on Payment ${toPayment.paymentId}</message></if>
                 </iterate>
@@ -401,20 +400,21 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/>
             <if condition="['PmntProposed', 'PmntPromised', 'PmntAuthorized', 'PmntDeclined'].includes(payment?.statusId)"><return/></if>
+            <!-- a method already marked for deletion, by either side's own people -->
             <if condition="payment?.paymentMethodId">
-                <entity-find-one entity-name="mantle.account.method.PaymentMethod" value-field="paymentMethod">
+                <entity-find-one entity-name="mantle.account.method.PaymentMethod" value-field="paymentMethod" disable-authz="true">
                     <field-map field-name="paymentMethodId" from="payment.paymentMethodId"/></entity-find-one>
-                <if condition="paymentMethod.thruDateSetAuto == 'Y'">
-                    <service-call name="mantle.account.PaymentMethodServices.delete#PaymentMethod"
-                            in-map="{paymentMethodId:paymentMethod.paymentMethodId}"/>
+                <if condition="paymentMethod?.thruDateSetAuto == 'Y'">
+                    <script>ec.resource.script('component://mr-mantle/service/mantle/party/OtherCompany.js')
+                        .callFor([[paymentMethod.ownerPartyId]], 'mantle.account.PaymentMethodServices.delete#PaymentMethod', {paymentMethodId:paymentMethod.paymentMethodId})</script>
                 </if>
             </if>
             <if condition="payment?.toPaymentMethodId">
-                <entity-find-one entity-name="mantle.account.method.PaymentMethod" value-field="paymentMethod">
+                <entity-find-one entity-name="mantle.account.method.PaymentMethod" value-field="paymentMethod" disable-authz="true">
                     <field-map field-name="paymentMethodId" from="payment.toPaymentMethodId"/></entity-find-one>
-                <if condition="paymentMethod.thruDateSetAuto == 'Y'">
-                    <service-call name="mantle.account.PaymentMethodServices.delete#PaymentMethod"
-                            in-map="{paymentMethodId:paymentMethod.paymentMethodId}"/>
+                <if condition="paymentMethod?.thruDateSetAuto == 'Y'">
+                    <script>ec.resource.script('component://mr-mantle/service/mantle/party/OtherCompany.js')
+                        .callFor([[paymentMethod.ownerPartyId]], 'mantle.account.PaymentMethodServices.delete#PaymentMethod', {paymentMethodId:paymentMethod.paymentMethodId})</script>
                 </if>
             </if>
         </actions>

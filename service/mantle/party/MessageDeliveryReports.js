@@ -25,7 +25,7 @@
 // hemp: mr-mantle:process/DeliverMessage
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const suppressions = ec.resource.script("component://mr-mantle/service/mantle/party/MessageSuppressions.js")
-const {find, one, call, ms} = lib
+const {find, one, call, uncheckedCall, ms} = lib
 const D = "mantle.party.MessageDelivery"
 const ATTEMPT = "mantle.party.MessageDeliveryAttempt"
 const RECEIPT = "mantle.party.MessageDeliveryReceipt"
@@ -104,7 +104,8 @@ function organizationOf(delivery) {
 // A receipt fact of a delivery, once per kind; the delivery's strongest fact moves only forward. {recorded}.
 function recordReceipt(delivery, receiptEnumId, reportId, detail) {
     if (one(RECEIPT, {messageDeliveryId: delivery.messageDeliveryId, receiptEnumId})) return {recorded: false}
-    call("create#" + RECEIPT, {
+    // of a message the server received or an account's mail sync read, whoever sent the delivery
+    uncheckedCall("create#" + RECEIPT, {
         messageDeliveryId: delivery.messageDeliveryId,
         receiptEnumId,
         receiptDate: ec.user.nowTimestamp,
@@ -113,7 +114,7 @@ function recordReceipt(delivery, receiptEnumId, reportId, detail) {
     })
     const locked = find(D, {messageDeliveryId: delivery.messageDeliveryId}).forUpdate(true).one()
     if (!locked.receiptEnumId || ranks[receiptEnumId] > (ranks[locked.receiptEnumId] || 0))
-        call("update#" + D, {messageDeliveryId: delivery.messageDeliveryId, receiptEnumId, receiptDate: ec.user.nowTimestamp})
+        uncheckedCall("update#" + D, {messageDeliveryId: delivery.messageDeliveryId, receiptEnumId, receiptDate: ec.user.nowTimestamp})
     return {recorded: true}
 }
 // The suppression a hard bounce or a complaint makes: one block of the delivery's address (store#Suppression's rule, as the
@@ -137,7 +138,7 @@ function suppress(delivery, receiptEnumId, reportId, detail) {
 function reportRow(emailMessageId, kind, received) {
     const existing = find(REPORT, {emailMessageId}).forUpdate(true).one()
     if (existing) return existing
-    const made = call("create#" + REPORT, {
+    const made = uncheckedCall("create#" + REPORT, {
         emailMessageId,
         reportKindEnumId: kind,
         statusId: "MrsFailed",
@@ -147,7 +148,7 @@ function reportRow(emailMessageId, kind, received) {
     return one(REPORT, {messageDeliveryReportId: made.messageDeliveryReportId})
 }
 function finish(row, values) {
-    call(
+    uncheckedCall(
         "update#" + REPORT,
         Object.assign(
             {
@@ -288,7 +289,7 @@ function processApart(emailMessageId) {
             const row = find(REPORT, {emailMessageId}).one()
             ec.message.clearErrors()
             if (row)
-                call("update#" + REPORT, {
+                uncheckedCall("update#" + REPORT, {
                     messageDeliveryReportId: row.messageDeliveryReportId,
                     attemptCount: Number(row.attemptCount || 0) + 1,
                     reasonText: String(error.message).slice(0, 255)

@@ -128,13 +128,14 @@ spec({
             make("moqui.security.UserGroupMember", {userGroupId: REST, userId, fromDate: 0})
         }
         make("moqui.security.UserGroupMember", {userGroupId: GROUP, userId: HOLDER, fromDate: 0})
-        // the holder works for the books' organization: a person's posted-ledger tool is of an organization they work for
-        make("mantle.party.PartyRelationship", {
-            fromPartyId: HOLDER,
-            toPartyId: books.org,
-            relationshipTypeEnumId: "PrtAgent",
-            fromDate: 0
-        })
+        // both work for the books' organization: a person's change of a transaction is of an organization they work for
+        for (const fromPartyId of [PLAIN, HOLDER])
+            make("mantle.party.PartyRelationship", {
+                fromPartyId,
+                toPartyId: books.org,
+                relationshipTypeEnumId: "PrtAgent",
+                fromDate: 0
+            })
         const now = ec.user.nowTimestamp
         const tx = {
             acctgTransTypeEnumId: "AttCapitalization",

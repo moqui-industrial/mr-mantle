@@ -82,7 +82,9 @@ function pegsOf(orderId, orderItemSeqId, organizationPartyId) {
 // A sales line's state for a received asset: what is still to ship, what of it is reserved on available stock, what waits
 // (reserved but not available, or not reserved at all) and what is reserved on the asset.
 function lineState(item, assetId) {
-    const ordered = dec(item.quantity).subtract(dec(item.quantityCancelled))
+    // in stock units, as what is issued and reserved is
+    const units = ec.resource.script("component://mr-mantle/service/mantle/order/LineUnits.js").of(item)
+    const ordered = units.converted ? units.stockQuantity : dec(item.quantity)
     const issued = rows(ISSUANCE, {orderId: item.orderId, orderItemSeqId: item.orderItemSeqId}).reduce(
         (total, row) => total.add(dec(row.quantity)),
         zero()

@@ -60,6 +60,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="employments" type="List"><description>The caller's own current employments: partyRelationshipId,
                 partyId, organizationPartyId, fromDate, thruDate</description></parameter>
             <parameter name="reportPartyIds" type="List"/>
+            <parameter name="reportLines" type="Map"><description>The organizations at which the caller manages each live report:
+                partyId to a list of organizationPartyId</description></parameter>
             <parameter name="partyAccess" type="List"><description>self, team and staff, as each admits the party asked
                 for</description></parameter>
             <parameter name="partyEmployments" type="List"/>
@@ -75,6 +77,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="unitPartyIds" from="found.unitPartyIds"/>
             <set field="employments" from="found.employments"/>
             <set field="reportPartyIds" from="found.reportPartyIds"/>
+            <set field="reportLines" from="found.reportLines"/>
             <set field="partyAccess" from="found.partyAccess"/>
             <set field="partyEmployments" from="found.partyEmployments"/>
         </actions>
@@ -191,8 +194,9 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="get" noun="Employee360" allow-remote="false">
         <description>A person's record as the caller may read it (design §4 Employee360): the regions their access admits, each
             one they may not read absent from the answer. Overview (any reader the scope admits): the public work identity and
-            the employments the scope shows of the person (an HR reader's with their dates). EmploymentHistory and PersonalInfo
-            (the person, and an HR reader of an employer of theirs): personalInfo holds the private contacts, birth date, gender
+            the employments the scope shows of the person (an HR reader's with their dates). EmploymentHistory
+            (the person, and an HR reader of an employer of theirs, past or present) and PersonalInfo (the person, and an HR
+            reader of an employer that keeps it: one that employs them or will, or did while no other one does now): personalInfo holds the private contacts, birth date, gender
             and the revision store#PersonalInfo checks, the emergency contacts (P8, each with its own revision), and for HR the identifications other than tax ones, values masked.
             FilesAndActivity (an HR reader of the employer of the employment opened): hostEmploymentId, the employment content
             host. Compensation (P23; a payroll reader, PAYROLL_VIEW, of the opened employment's employer): the region alone, its
@@ -260,7 +264,7 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="store" noun="PersonalInfo" allow-remote="false">
         <description>Correct a person's private data (design §4 PersonalInfo). The person themselves (PEOPLE_SELF_SERVICE) may
             change their preferred name and home and mobile phones; an HR editor (PEOPLE_HR_VIEW and PEOPLE_HR_EDIT) of an employer
-            of theirs these and the legal names, birth date, gender and home address. A field left out is unchanged, an empty
+            that keeps the data (as get#Employee360 shows it) these and the legal names, birth date, gender and home address. A field left out is unchanged, an empty
             one is cleared (a legal name cannot be, NAME_REQUIRED). Tax and bank fields are not taken here: they are reviewed
             payroll setup. Refuses a person outside the scope (RECORD_UNAVAILABLE), a caller who may change nothing of the person
             (PERMISSION_DENIED), a field the caller may not change (FIELD_NOT_PERMITTED) and an expectedRevision other than the
@@ -526,7 +530,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="define" noun="EmploymentChangeTerms" type="interface">
         <description>An employment change: the employment, what changes (changeKind: transfer, manager, leave, return,
             separation, or pay, P23), from when, the new terms (a term not passed is kept, an empty one cleared), a leave's return
-            date, a separation's termination reason and type (People's lookups), a pay change's salary (amount, currency, pay
+            date, a separation's termination reason and type (People's lookups) and whether the person's account closes on its
+            date (closeAccount: yes unless N), a pay change's salary (amount, currency, pay
             frequency and an optional pay grade), and why.</description>
         <in-parameters>
             <parameter name="partyRelationshipId" required="true"/>
@@ -539,6 +544,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="returnDate"/>
             <parameter name="terminationReasonEnumId"/>
             <parameter name="terminationTypeEnumId"/>
+            <parameter name="closeAccount"><description>A separation's: Y (the default) closes the person's account on the date,
+                N ends its group memberships only</description></parameter>
             <parameter name="salaryAmount"/>
             <parameter name="salaryCurrencyUomId"/>
             <parameter name="salaryPeriodTypeId"/>
@@ -738,7 +745,8 @@ along with this software (see the LICENSE.md file). If not, see
             employers in their scope (those waiting, and with includeDone those applied, refused or superseded), and a waiting one
             whose step waiting the caller decides (a manager sees their report's transfer to approve it); each with its kind,
             dates, new terms as names, reason and, while it waits or once refused, its approval (state, who asked, the steps, the
-            decisions, canDecide). Never pay. Others get none.</description>
+            decisions, canDecide). An HR editor also reads of a separation that the account's access is still open and whom it
+            waits for (accessWaitsText). Never pay. Others get none.</description>
         <in-parameters>
             <parameter name="partyId" required="true"/>
             <parameter name="partyRelationshipId"/>
@@ -817,13 +825,16 @@ along with this software (see the LICENSE.md file). If not, see
             employment with no assignment in effect is left as it is. P7 (F134): each employer with a separation, transfer,
             manager change or reorganization applied for a date now come and not yet routed from it (EmploymentChange
             reroutedDate) routes its waiting People decisions again, each employer in its own transaction, so a leaver's
-            decisions move on the date.</description>
+            decisions move on the date. And each account that closes with a separation whose date has come (party/Lifecycle.js
+            closeDueAccounts) is disabled, with its sessions, keys, app passwords, SSH keys and phones revoked.</description>
         <in-parameters>
-            <parameter name="partyRelationshipIds" type="List"><description>Only these employments</description></parameter>
+            <parameter name="partyRelationshipIds" type="List"><description>Only the seats of these employments and the
+                accounts that close with their separations; the decisions are routed for every employer</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="applied" type="Integer"/>
             <parameter name="rerouted" type="Integer"><description>Employers whose waiting People decisions were routed again</description></parameter>
+            <parameter name="accountsClosed" type="Integer"><description>Accounts closed for a separation whose date has come</description></parameter>
             <parameter name="failed" type="Integer"/>
             <parameter name="failedList" type="List"/>
         </out-parameters>
@@ -831,6 +842,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/humanres/Employment.js').execute('applyDueAssignments', context)"/>
             <set field="applied" from="out.applied"/>
             <set field="rerouted" from="out.rerouted"/>
+            <set field="accountsClosed" from="out.accountsClosed"/>
             <set field="failed" from="out.failed"/>
             <set field="failedList" from="out.failedList"/>
         </actions>
@@ -1035,8 +1047,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="complete" noun="ReturnTasks" allow-remote="false">
         <description>Mantle's rule on the end of an AssetPartyAssignment (PeopleChecklist.eecas.xml; F45, F52): the open equipment
             return tasks of the asset, holder and role completed through mantle.work.TaskServices.set#TaskStatus, whoever ends the
-            holding (People's return#Equipment, Warehouse's or Maintenance's custody change). Never refuses: a failure is logged
-            and the custody change stands.</description>
+            holding (People's return#Equipment, Warehouse's or Maintenance's custody change), as the system. Never refuses: a
+            failure is logged and the custody change stands.</description>
         <in-parameters>
             <parameter name="assetId" required="true"/>
             <parameter name="partyId" required="true"/>
@@ -1098,8 +1110,10 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="get" noun="AssignedEquipment" allow-remote="false">
         <description>Employee360's AssignedEquipment: the equipment a person holds now (current AssetPartyAssignment rows: asset,
-            product, serial, role, from date, the open return task), for the person themselves (PEOPLE_SELF_SERVICE) or an HR
-            reader of an employer of theirs; refused alike when missing or outside (RECORD_UNAVAILABLE). No cost. canReturn for
+            product, serial, role, from date, the open return task), for the person themselves (PEOPLE_SELF_SERVICE; all of it)
+            or an HR reader of an employer of theirs (what they hold from it, a leaver's too: the employer's own equipment, and
+            equipment of no other employer of theirs that they held before they left); refused alike when missing or outside
+            (RECORD_UNAVAILABLE). No cost. canReturn for
             an HR editor. With checkOnly (P23 review), a person the caller may not read answers equipmentList null instead of
             RECORD_UNAVAILABLE, alike either way.</description>
         <in-parameters>
@@ -1117,10 +1131,12 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="get" noun="EquipmentCustody" allow-remote="false">
-        <description>People's EquipmentDetail (design §13): an asset a person the caller reads as HR holds or held (or the caller
-            themselves): its identity (product, serial, status, location; never cost) and its custody history with each open
-            return task and whether the caller may end a holding (an HR editor of the holder's employer). Refused alike when
-            missing or outside (RECORD_UNAVAILABLE).</description>
+        <description>People's EquipmentDetail (design §13): an asset the caller holds or held, or one in a holding they read as HR
+            (as get#AssignedEquipment): its identity (product, serial, status, location; never cost) and its custody history with
+            each open return task and whether the caller may end a holding (an HR editor of the employer it is held from). The
+            history is whole for HR of the employer that owns the asset and of shared equipment only their people held; else it
+            is the holdings the caller reads, a person's own alone. Refused alike when missing or outside
+            (RECORD_UNAVAILABLE).</description>
         <in-parameters><parameter name="assetId" required="true"/></in-parameters>
         <out-parameters>
             <parameter name="asset" type="Map"/>
@@ -1138,8 +1154,8 @@ along with this software (see the LICENSE.md file). If not, see
         <description>A holding ended by the equipment's return (EquipmentDetail's End assignment): the current AssetPartyAssignment
             of the asset, holder and role replaced by one of the receiving custodian (newPartyId: a person employed now by one of
             the caller's employers, not the holder) through mantle.product.AssetServices.replace#AssetPartyAssignment, which ends
-            every other holder of the role (F52); Mantle's rule on the end completes the return task. An HR editor of the holder's
-            employer (PERMISSION_DENIED; RECORD_UNAVAILABLE for a holding outside the scope); refuses no or a wrong custodian
+            every other holder of the role (F52); Mantle's rule on the end completes the return task. An HR editor of the
+            employer it is held from (PERMISSION_DENIED; RECORD_UNAVAILABLE for a holding outside the scope); refuses no or a wrong custodian
             (CUSTODIAN_INVALID).</description>
         <in-parameters>
             <parameter name="assetPartyAssignmentId"/>
@@ -1364,7 +1380,7 @@ along with this software (see the LICENSE.md file). If not, see
             Person party of its own with its names and phone, linked from the person by a dated PrtEmergencyContact relationship
             (relationshipName: spouse, parent, ...), held as private contact data (Party.privateOwnerUserId _PEOPLE_PRIVATE_, so
             no directory, contact book, palette, contact list or search shows it to anyone). The person themselves
-            (PEOPLE_SELF_SERVICE) or an HR editor (PEOPLE_HR_VIEW and PEOPLE_HR_EDIT) of an employer of theirs, as
+            (PEOPLE_SELF_SERVICE) or an HR editor (PEOPLE_HR_VIEW and PEOPLE_HR_EDIT) of an employer that keeps the data, as
             store#PersonalInfo. Without contactPartyId a contact is added; with it, changed at the revision read, or ended with end
             (never deleted). Refuses a person outside the scope and a contact not theirs (RECORD_UNAVAILABLE), a caller who may
             change nothing of the person (PERMISSION_DENIED), a stale revision (REVISION_CHANGED), no name (NAME_REQUIRED), no phone

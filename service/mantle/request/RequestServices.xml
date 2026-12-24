@@ -17,6 +17,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="create" noun="Request">
         <in-parameters>
             <auto-parameters include="nonpk"><exclude field-name="visitId"/></auto-parameters>
+            <parameter name="description" allow-html="any"><description>Text or markdown, so it may have a &lt;: what shows it escapes
+                or cleans it</description></parameter>
             <parameter name="statusId" default-value="ReqDraft"/>
             <parameter name="priority" type="Long" default="5"/>
             <parameter name="requestTypeEnumId" default-value="RqtSupport"/>
@@ -41,6 +43,9 @@ along with this software (see the LICENSE.md file). If not, see
                 path (CASE_TYPE_RESERVED) -->
             <if condition="requestTypeEnumId == 'RqtHrCase'"><return error="true"
                     message="CASE_TYPE_RESERVED: A confidential case is filed in People's Grievances"/></if>
+            <!-- a purchase or stock request begins approved only for one who approves it, as update#Request has it -->
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/request/RequestApproval.js').requireMove({}, {requestTypeEnumId,
+                    statusId, organizationPartyId, rootWorkEffortId, facilityId, requestCategoryId, productStoreId})"><return/></if>
             <script>ec.resource.script('component://mr-mantle/service/mantle/OrganizationScope.js').checkRequestOwner(organizationPartyId)</script>
             <set field="createOperation" from="operationKey ? ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
                     .operation(context, 'RequestCreate', null, {requestTypeEnumId:requestTypeEnumId, requestName:requestName, customerPartyId:customerPartyId}) : null"/>
@@ -56,15 +61,21 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- the StatusFlow its status follows (Data-Model-Review M9; create-only): a support case's workflow when the request is
                 a case from its start, else none (the Default flow); never the caller's -->
             <set field="statusFlowId" from="ec.resource.script('component://mr-mantle/service/mantle/request/SupportCases.js').caseFlowOf(context)"/>
-            <service-call name="create#mantle.request.Request" out-map="context" in-map="context"/>
-            <if condition="filedByPartyId"><service-call name="create#mantle.request.RequestParty"
+            <!-- a case split off or following up another may be in a queue the user does not see: its caller checked the queue -->
+            <if condition="ec.resource.script('component://mr-mantle/service/mantle/request/SupportCases.js').queueChecked(requestCategoryId)">
+                <service-call name="create#mantle.request.Request" out-map="context" in-map="context" disable-authz="true"/>
+                <else><service-call name="create#mantle.request.Request" out-map="context" in-map="context"/></else>
+            </if>
+            <!-- the people the new request starts with, past the user's filters: its own create was held to them, and one who sees
+                a request only as one of its people (a seller an RFQ, a handler a report) sees it from these rows on -->
+            <if condition="filedByPartyId"><service-call name="create#mantle.request.RequestParty" disable-authz="true"
                     in-map="{requestId:requestId, partyId:filedByPartyId, roleTypeId:'Reporter', fromDate:ec.user.nowTimestamp}"/></if>
-            <if condition="assignToPartyId"><service-call name="create#mantle.request.RequestParty"
+            <if condition="assignToPartyId"><service-call name="create#mantle.request.RequestParty" disable-authz="true"
                     in-map="{requestId:requestId, partyId:assignToPartyId, roleTypeId:'Assignee', fromDate:ec.user.nowTimestamp}"/></if>
-            <if condition="customerPartyId"><service-call name="create#mantle.request.RequestParty"
+            <if condition="customerPartyId"><service-call name="create#mantle.request.RequestParty" disable-authz="true"
                     in-map="{requestId:requestId, partyId:customerPartyId, roleTypeId:'Customer', fromDate:ec.user.nowTimestamp}"/></if>
             <!-- the client is a Customer too: one row when it is the customer (plans/archive/Data-Model-Review.md, fault B5) -->
-            <if condition="clientPartyId &amp;&amp; clientPartyId != customerPartyId"><service-call name="create#mantle.request.RequestParty"
+            <if condition="clientPartyId &amp;&amp; clientPartyId != customerPartyId"><service-call name="create#mantle.request.RequestParty" disable-authz="true"
                     in-map="{requestId:requestId, partyId:clientPartyId, roleTypeId:'Customer', fromDate:ec.user.nowTimestamp}"/></if>
             <if condition="createOperation"><script>ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
                 .complete(createOperation, 'mantle.request.Request', requestId, {requestId:requestId})</script></if>
@@ -154,9 +165,18 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="update" noun="Request">
+        <description>Changes a request's fields as given. Who filed it and its organization stay. An organization's purchase or
+            stock request is moved to or from approved (In Progress, Completed) by a person only with the permission that
+            approves it (RequestApproval.js). A purchase request's type, currency, facility, project and customer are changed by its
+            requester or a buyer until it is approved, its type only while it has no line, its assignee by them until it is closed,
+            and an approved one's cancel is cancel#PurchaseRequest's, which releases its demand and budget
+            (PurchaseRequests.js).</description>
         <in-parameters>
-            <auto-parameters include="nonpk"><exclude field-name="organizationPartyId"/></auto-parameters>
+            <auto-parameters include="nonpk"><exclude field-name="organizationPartyId"/><exclude field-name="filedByPartyId"/></auto-parameters>
+            <parameter name="description" allow-html="any"><description>Text or markdown, so it may have a &lt;: what shows it escapes
+                or cleans it</description></parameter>
             <parameter name="requestId" required="true"/>
+            <parameter name="changeReason"><description>Why an approved purchase request is cancelled</description></parameter>
             <parameter name="assignToPartyId"/>
             <parameter name="customerPartyId"/>
             <parameter name="clientPartyId"><description>Retained for backward compatibility, uses Customer role just like customerPartyId</description></parameter>
@@ -173,6 +193,9 @@ along with this software (see the LICENSE.md file). If not, see
                 <return error="true" message="Request ${requestId} not found"/></if>
             <if condition="requestTypeEnumId == 'RqtHrCase'"><return error="true"
                     message="CASE_TYPE_RESERVED: A confidential case is filed in People's Grievances"/></if>
+            <if condition="caseRequest &amp;&amp; !ec.resource.script('component://mr-mantle/service/mantle/request/RequestApproval.js')
+                    .requireMove(caseRequest, {requestTypeEnumId, statusId:'statusId' in context ? statusId || '' : null, rootWorkEffortId,
+                        facilityId, requestCategoryId, productStoreId})"><return/></if>
             <!-- a request made a stock request, or a stock request moved to another facility: the same check as create#Request
                 (impl-warehouse P15 review B3) -->
             <if condition="requestTypeEnumId == 'RqtInventory' || facilityId">
@@ -190,20 +213,27 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <!-- a support case (impl-customer-service P2, F64): its due date, resolution, status, priority and queue are Customer
                 Service's (mantle.request.SupportCaseServices.transition#Case, update#Case, SlaServices), so this path, mr-marble's
-                EditRequest among its callers, refuses a change of them on a case (CASE_MANAGED); a request that is not a case is
-                unchanged -->
-            <if condition="'responseRequiredDate' in context || requestResolutionEnumId || statusId || priority || requestCategoryId">
-                <script><![CDATA[
-                    const caseFields = {}
-                    if ('responseRequiredDate' in context) caseFields.responseRequiredDate = responseRequiredDate
-                    if (requestResolutionEnumId) caseFields.requestResolutionEnumId = requestResolutionEnumId
-                    if (statusId) caseFields.statusId = statusId
-                    if (priority) caseFields.priority = priority
-                    if (requestCategoryId) caseFields.requestCategoryId = requestCategoryId
-                    ec.resource.script('component://mr-mantle/service/mantle/request/SupportCases.js').execute('guardUpdate',
-                            {requestId: requestId, fields: caseFields})
-                ]]></script>
-            </if>
+                EditRequest among its callers, refuses a change of them on a case (CASE_MANAGED), one that clears them too; a
+                request that is not a case is unchanged -->
+            <script><![CDATA[
+                const caseFields = {}
+                for (const field of ['responseRequiredDate', 'requestResolutionEnumId', 'statusId', 'priority', 'requestCategoryId'])
+                    if (field in context) caseFields[field] = context[field]
+                if (Object.keys(caseFields).length) ec.resource.script('component://mr-mantle/service/mantle/request/SupportCases.js')
+                        .execute('guardUpdate', {requestId: requestId, fields: caseFields})
+            ]]></script>
+            <!-- an organization's purchase request: what was asked and approved stays, and a cancel lets go of what it holds -->
+            <set field="purchaseRequests" from="ec.resource.script('component://mr-mantle/service/mantle/request/PurchaseRequests.js')"/>
+            <script><![CDATA[
+                const asked = {}
+                for (const name of ['requestTypeEnumId', 'currencyUomId', 'facilityId', 'rootWorkEffortId']) if (name in context) asked[name] = context[name]
+                purchaseRequests.requireFields(requestId, asked)
+                purchaseRequests.requireParty(requestId, 'Assignee', assignToPartyId)
+                for (const partyId of [customerPartyId, clientPartyId]) purchaseRequests.requireParty(requestId, 'Customer', partyId)
+            ]]></script>
+            <if condition="statusId == 'ReqCancelled' &amp;&amp; purchaseRequests.cancelReleases(caseRequest)">
+                <service-call name="mantle.request.PurchaseRequestServices.cancel#PurchaseRequest"
+                        in-map="{requestId:requestId, reason:changeReason || ec.l10n.localize('Cancelled')}"/></if>
             <service-call name="update#mantle.request.Request" out-map="context" in-map="context"/>
             <if condition="assignToPartyId"><service-call name="mantle.request.RequestServices.replace#RequestParty"
                     in-map="{requestId:requestId, roleTypeId:'Assignee', newPartyId:assignToPartyId}"/></if>
@@ -297,9 +327,10 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
 
             <service-call name="create#mantle.request.Request" out-map="context" in-map="context"/>
-            <service-call name="create#mantle.request.RequestParty"
+            <!-- as in create#Request: past the filters of the user, if there is one -->
+            <service-call name="create#mantle.request.RequestParty" disable-authz="true"
                     in-map="{requestId:requestId, partyId:filedByPartyId, roleTypeId:'Reporter', fromDate:ec.user.nowTimestamp}"/>
-            <service-call name="create#mantle.request.RequestParty"
+            <service-call name="create#mantle.request.RequestParty" disable-authz="true"
                     in-map="{requestId:requestId, partyId:customerPartyId, roleTypeId:'Customer', fromDate:ec.user.nowTimestamp}"/>
 
             <message public="true" type="success">Thank you, we have received your request. Your request number is ${requestId}</message>
@@ -392,6 +423,9 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="roleTypeId == 'Assignee' &amp;&amp; ec.entity.find('mantle.request.support.CaseProfile').condition('requestId', requestId)
                     .disableAuthz().count() &gt; 0">
                 <return error="true" message="CASE_IN_CUSTOMER_SERVICE: Request ${requestId} is a support case: it is assigned in Customer Service"/></if>
+            <!-- an organization's purchase request: a person's call by its requester or a buyer -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/request/PurchaseRequests.js')
+                .requireParty(requestId, roleTypeId, newPartyId)</script>
             <set field="requestPartyId" from="ec.resource.script('component://mr-mantle/service/mantle/request/RequestPartyPeriods.js').replace(context)"/>
         </actions>
     </service>
@@ -526,6 +560,9 @@ along with this software (see the LICENSE.md file). If not, see
             // IronStone People P21 review: a confidential case's comments are its people's alone (ADMIN's delete included)
             if (ec.resource.script('component://mr-mantle/service/mantle/request/PeopleCases.js').hiddenRequestIds([requestId]).length) {
                 ec.message.addError(`Comment ${communicationEventId} not found on request ${requestId}`); return }
+            // and an internal one of a support case is for who may open or handles the case (CaseNotes.js)
+            if (ec.resource.script('component://mr-mantle/service/mantle/request/CaseNotes.js').hiddenEventIds([communicationEventId]).length) {
+                ec.message.addError(`Comment ${communicationEventId} not found on request ${requestId}`); return }
             const joined = ec.entity.find('mantle.request.RequestCommEvent').condition('requestId', requestId)
                     .condition('communicationEventId', communicationEventId).count() > 0
             const value = joined ? ec.entity.find('mantle.party.communication.CommunicationEvent')
@@ -541,7 +578,8 @@ along with this software (see the LICENSE.md file). If not, see
                     ec.message.addError('You may delete only your own comments'); return }
                 // a support case's comment a merge or split referenced on another case is evidence on both: deleting it here
                 // would delete it there too (impl-customer-service P8, F-P8-4)
-                const item = Array.from(ec.entity.find('mantle.request.support.CaseRelationItem')
+                // (asked past the user's filters: also when the other case is one they do not see)
+                const item = Array.from(ec.entity.find('mantle.request.support.CaseRelationItem').disableAuthz()
                         .condition('communicationEventId', communicationEventId).limit(1).list())[0]
                 if (item) { ec.message.addError(`Comment ${communicationEventId} is on case ${item.toRequestId} too, by a merge or split; it stays`); return }
             } else if (!isAuthor) { ec.message.addError('You may change only your own comments'); return }
@@ -630,7 +668,8 @@ along with this software (see the LICENSE.md file). If not, see
             Puts a request on a record, its full entity name and single primary key value. The link is the record's own
             join when it has one (mantle.request.RequestWorkEffort for a work effort, mantle.request.WikiPageRequest for
             a wiki page), else a RequestRecord. Linking again changes nothing. The record must be one the user sees
-            (get#RecordLinkInfo). A maintenance request (RqtMaintenance) has at most one Asset or Facility target: another is
+            (get#RecordLinkInfo), and in a person's call the request one they see (WorkAccess.js requireRequest). A maintenance
+            request (RqtMaintenance) has at most one Asset or Facility target: another is
             ONE_TARGET (IronStone Maintenance design §3 Requests; MaintenanceIntake.js checkTargetLink).
         </description>
         <in-parameters>
@@ -645,6 +684,7 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions><script><![CDATA[
             created = false
+            if (!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireRequest(requestId)) return
             const request = ec.entity.find('mantle.request.Request').condition('requestId', requestId).one()
             if (request == null) { ec.message.addError(`Request ${requestId} not found`); return }
             const info = ec.service.sync().name('mantle.party.CommunicationServices.get#RecordLinkInfo')
@@ -671,7 +711,8 @@ along with this software (see the LICENSE.md file). If not, see
         ]]></script></actions>
     </service>
     <service verb="unlink" noun="RequestRecord">
-        <description>Takes a request off a record: the own join row and any RequestRecord for that request and record.</description>
+        <description>Takes a request off a record: the own join row and any RequestRecord for that request and record. Asks what
+            link#RequestRecord asks.</description>
         <in-parameters>
             <parameter name="requestId" required="true"/>
             <parameter name="recordEntityName" required="true"/>
@@ -680,6 +721,7 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters><parameter name="unlinked" type="Boolean"><description>True when a link row was removed</description></parameter></out-parameters>
         <actions><script><![CDATA[
             unlinked = false
+            if (!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireRequest(requestId)) return
             const info = ec.service.sync().name('mantle.party.CommunicationServices.get#RecordLinkInfo')
                     .parameters({recordEntityName: recordEntityName, recordId: recordId}).call()
             if (ec.message.hasError()) return
@@ -753,7 +795,8 @@ along with this software (see the LICENSE.md file). If not, see
 
     <service verb="create" noun="IntakeToken">
         <description>Turns on a project's public request form, or rotates its link: a new random token (WstIntakeToken), so the
-            old link stops working. The form is at /r/&lt;token&gt; (IronStone's token route r). For a service queue
+            old link stops working. The form is at /r/&lt;token&gt; (IronStone's token route r); by one who manages the
+            project. For a service queue
             (requestCategoryId; Customer Service P6, F10): the token is an ExternalAccessCapability on the queue's
             RequestCategory (scope CaseIntake), its earlier tokens revoked, lasting the web form route's token days (else 60);
             needs SUPPORT_POLICY_EDIT in the queue's organization; url is the Support app's form when the organization has a
@@ -776,6 +819,7 @@ along with this software (see the LICENSE.md file). If not, see
                 return
             }
             if (!workEffortId) { ec.message.addError('Choose the project or queue of the form'); return }
+            if (!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireProject(workEffortId, 'change')) return
             const project = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', workEffortId).one()
             if (project == null || project.workEffortTypeEnumId !== 'WetProject') { ec.message.addError(ec.resource.expand('Project ${workEffortId} not found', '', {workEffortId})); return }
             token = ec.user.randomString(32).replace(/[^A-Za-z0-9_-]/g, 'x')
@@ -784,7 +828,7 @@ along with this software (see the LICENSE.md file). If not, see
         ]]></script></actions>
     </service>
     <service verb="remove" noun="IntakeToken">
-        <description>Turns off a project's public request form: its link stops working. For a service queue
+        <description>Turns off a project's public request form: its link stops working; by one who manages it. For a service queue
             (requestCategoryId; Customer Service P6) revokes the queue's intake tokens, with SUPPORT_POLICY_EDIT in its
             organization.</description>
         <in-parameters>
@@ -797,6 +841,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <return/>
             </if>
             <if condition="!workEffortId"><return error="true" message="Choose the project or queue of the form"/></if>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireProject(workEffortId, 'change')"><return/></if>
             <service-call name="mantle.work.ProjectServices.store#ProjectSetting" in-map="{workEffortId:workEffortId, settingTypeEnumId:'WstIntakeToken', settingValue:null}"/>
         </actions>
     </service>
@@ -1036,7 +1081,7 @@ along with this software (see the LICENSE.md file). If not, see
                     salesChannelEnumId: 'ScWeb', senderVerified: 'N'}).call()
                 if (org) ec.service.sync().name('mantle.request.RequestServices.add#RequestComment').parameters({requestId: requestId, body: ec.resource.expand('Organization (as the requester gave it): ${org}', '', {org})}).call()
                 if (settings.triagePartyId) ec.service.sync().name('create#mantle.request.RequestParty').parameters({requestId: requestId,
-                    partyId: settings.triagePartyId, roleTypeId: 'Assignee', fromDate: ec.user.nowTimestamp}).call()
+                    partyId: settings.triagePartyId, roleTypeId: 'Assignee', fromDate: ec.user.nowTimestamp}).disableAuthz().call()
                 // each file on its own: one that cannot be kept is logged and the request stands
                 files.forEach((file, index) => {
                     try {
@@ -1417,10 +1462,12 @@ along with this software (see the LICENSE.md file). If not, see
                 // the reporter in effect now, not any that ever was (plans/archive/Data-Model-Review.md, fault S7)
                 const sender = Array.from(ec.entity.find('mantle.request.RequestParty').condition('requestId', requestId).condition('roleTypeId', 'Reporter')
                     .conditionDate('fromDate', 'thruDate', null).orderBy('-fromDate').limit(1).list())[0] || null
+                // the links are past the user's filters: this service is internal and its callers chose the request (a mail rule, a
+                // case's reply, an agent's follow-up), which the mailbox's user need not see
                 step('link', () => {
                     if (ec.entity.find('mantle.request.RequestEmailMessage').condition('requestId', requestId).condition('emailMessageId', emailMessageId).count() > 0) return
                     ec.service.sync().name('create#mantle.request.RequestEmailMessage').parameters({requestId: requestId, emailMessageId: emailMessageId,
-                        partyId: sender?.partyId || null}).call()
+                        partyId: sender?.partyId || null}).disableAuthz().call()
                 })
                 step('conversation', () => {
                     const out = ec.service.sync().name('mantle.party.CommunicationServices.create#EmailCommunicationEvent').parameters({emailMessageId: emailMessageId,
@@ -1432,7 +1479,7 @@ along with this software (see the LICENSE.md file). If not, see
                             communicationEventId: communicationEventId, purposeEnumId: 'CpAcknowledgement'}).call()
                     if (communicationEventId && ec.entity.find('mantle.request.RequestCommEvent').condition('requestId', requestId)
                             .condition('communicationEventId', communicationEventId).count() === 0)
-                        ec.service.sync().name('create#mantle.request.RequestCommEvent').parameters({requestId: requestId, communicationEventId: communicationEventId}).call()
+                        ec.service.sync().name('create#mantle.request.RequestCommEvent').parameters({requestId: requestId, communicationEventId: communicationEventId}).disableAuthz().call()
                 })
                 for (const file of ec.entity.find('moqui.basic.email.EmailMessageAttachment').condition('emailMessageId', emailMessageId).list()) {
                     if (!file.attachmentLocation || file.isInline === 'Y') continue
@@ -1526,7 +1573,7 @@ along with this software (see the LICENSE.md file). If not, see
                     hasAttachment: 'N'}, true, null, null)
                 draft.create()
                 emailMessageId = draft.emailMessageId
-                ec.service.sync().name('create#mantle.request.RequestEmailMessage').parameters({requestId: requestId, emailMessageId: emailMessageId}).call()
+                ec.service.sync().name('create#mantle.request.RequestEmailMessage').parameters({requestId: requestId, emailMessageId: emailMessageId}).disableAuthz().call()
                 // Only the acknowledgement just generated by the intake flow can be delivered for this account.
                 const sent = ec.service.sync().name('org.moqui.mail.EmailClientServices.deliver#DraftMessage').parameters({emailMessageId: emailMessageId,
                     fromStatusIdList: ['ES_DRAFT']}).disableAuthz().call()
@@ -1659,7 +1706,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="priority" type="Long"/>
             <parameter name="estimatedCompletionDate" type="Timestamp"/>
             <parameter name="estimatedWorkTime" type="BigDecimal"/>
-            <parameter name="description"/>
+            <parameter name="description" allow-html="any"/>
             <parameter name="assignToPartyId"/>
         </in-parameters>
         <out-parameters><parameter name="workEffortId"/></out-parameters>
@@ -1705,9 +1752,10 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="complete" noun="RequestFromWork" authenticate="anonymous-all" allow-remote="false">
         <description>
-            A request follows its work (design-projects.md §6 RequestDetail Actions), when the item is a project's and the
-            project's setting WstRequestFromWork is Y, or is not set and the project has the Requests module; a
-            task with no project (Commons' tasks on a request) or a project outside Projects moves nothing, as in Mantle: when a linked work item (RequestWorkEffort, a task) starts (In Progress, In Review or
+            A request follows its work (design-projects.md §6 RequestDetail Actions), when the item and the request are a project's
+            and the request's project has the setting WstRequestFromWork Y, or has not set it and has the Requests module; a
+            request of no project, a task with no project (Commons' tasks on a request) or a project outside Projects moves
+            nothing: when a linked work item (RequestWorkEffort, a task) starts (In Progress, In Review or
             In Testing) an open request not yet in progress moves to In Progress; when every linked item is done (Complete or
             Closed; a Cancelled one counts as neither, and at least one must be done) it moves to Completed with the resolution
             Fixed for a bug, else Completed. The followers of the request and its Reporter's and Assignee's users are told on the
@@ -1762,8 +1810,9 @@ along with this software (see the LICENSE.md file). If not, see
                             }
                             continue
                         }
-                        // a project's requests and work only (a personal task on a Commons request moves nothing)
-                        const projectId = request.rootWorkEffortId || item.rootWorkEffortId
+                        // a project's requests and work only (a personal task on a Commons request moves nothing), by the setting of the
+                        // request's own project: that of a project the item alone is in decides nothing for a request
+                        const projectId = request.rootWorkEffortId
                         if (!projectId || !item.rootWorkEffortId) continue
                         // on when the project says Y, or says nothing and has the Requests module (Projects' default; a project
                         // outside Projects, with no modules, keeps Mantle's own way: its requests are completed by hand)
@@ -1786,7 +1835,7 @@ along with this software (see the LICENSE.md file). If not, see
                         changedList.push({requestId: request.requestId, statusId: toStatusId})
                         // the request's people are told
                         const userIds = new Set(Array.from(ec.entity.find('mantle.record.RecordFollower').condition('recordEntityName', 'mantle.request.Request')
-                                .condition('recordId', request.requestId).list()).map((row) => row.userId))
+                                .condition('recordId', request.requestId).disableAuthz().list()).map((row) => row.userId))
                         const partyIds = Array.from(ec.entity.find('mantle.request.RequestParty').condition('requestId', request.requestId)
                                 .condition('roleTypeId', 'in', ['Reporter', 'Assignee']).conditionDate('fromDate', 'thruDate', null).list()).map((row) => row.partyId)
                         if (partyIds.length) for (const account of ec.entity.find('moqui.security.UserAccount').condition('partyId', 'in', partyIds).selectField('userId').list())

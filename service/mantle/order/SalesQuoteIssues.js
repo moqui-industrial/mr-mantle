@@ -26,7 +26,7 @@
 // hemp: mr-mantle:process/IssueQuote
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const salesAccess = ec.resource.script("component://mr-mantle/service/mantle/sales/SalesAccess.js")
-const {find, one, rows, denied, call, ms} = lib
+const {find, one, rows, denied, call, uncheckedCall, ms} = lib
 const approvals = () => ec.resource.script("component://mr-mantle/service/mantle/order/SalesApprovals.js")
 const confirmations = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderConfirmations.js")
 // the native status steps of a quote's verbs, which the generic verbs refuse outside them (SalesQuoteGuard.js)
@@ -457,6 +457,7 @@ function proposeQuote(p) {
             productId: item.productId,
             usage: "Sell",
             quantity: item.quantity ?? 1,
+            quantityUomId: item.quantityUomId,
             productStoreId: order.productStoreId || null,
             vendorPartyId: quote.organizationPartyId,
             customerPartyId: quote.customerPartyId
@@ -1120,7 +1121,8 @@ function cloneQuote(p) {
         })
     for (const link of rows(ORDER_LINK, {orderId: source.order.orderId}))
         if (!one(ORDER_LINK, {orderId, salesOpportunityId: link.salesOpportunityId}))
-            call("create#" + ORDER_LINK, {orderId, salesOpportunityId: link.salesOpportunityId})
+            // the copy keeps the deals of the quote, which was checked
+            uncheckedCall("create#" + ORDER_LINK, {orderId, salesOpportunityId: link.salesOpportunityId})
     const days = Number(policyOf(source.organizationPartyId).quoteValidityDays || 0)
     call("update#" + PART, {
         orderId,

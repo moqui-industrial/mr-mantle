@@ -20,7 +20,7 @@
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
 const forms = ec.resource.script("component://mr-mantle/service/mantle/party/FormDefinitions.js")
-const {one, rows, call, denied, access, ms} = lib
+const {one, rows, call, uncheckedCall, denied, access, ms} = lib
 
 const FORM = "moqui.screen.form.DbForm",
     PROFILE = "mantle.request.support.CaseProfile",
@@ -300,7 +300,8 @@ function record(requestId, formId, values) {
         responseDate: ec.user.nowTimestamp,
         responseMap: values || {}
     })
-    call("update#" + PROFILE, {requestId, templateFormId: formId, formResponseId: out.formResponseId})
+    // its caller checked the case or has just made it, maybe in a queue the user does not see
+    uncheckedCall("update#" + PROFILE, {requestId, templateFormId: formId, formResponseId: out.formResponseId})
     return out.formResponseId
 }
 

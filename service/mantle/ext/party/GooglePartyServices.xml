@@ -52,10 +52,11 @@ along with this software (see the LICENSE.md file). If not, see
             </parameter></parameter>
         </out-parameters>
         <actions>
-            <set field="googleCloudKey" from="ec.entity.find('moqui.service.message.SystemMessageRemote')
-                    .condition('systemMessageRemoteId', 'GoogleMaps').disableAuthz().one()?.password"/>
+            <set field="googleMaps" from="ec.entity.find('moqui.service.message.SystemMessageRemote')
+                    .condition('systemMessageRemoteId', 'GoogleMaps').disableAuthz().one()"/>
+            <set field="googleCloudKey" from="googleMaps?.isUnreadable('password') ? null : googleMaps?.password"/>
             <if condition="!googleCloudKey">
-                <log level="warn" message="In get#MapsGeoCodeResults no API key found, returning no results"/>
+                <log level="warn" message="In get#MapsGeoCodeResults no API key found, or the password of the SystemMessageRemote GoogleMaps could not be decrypted, returning no results"/>
                 <return/>
             </if>
             <set field="address" from="address?.trim()"/>
@@ -111,10 +112,11 @@ along with this software (see the LICENSE.md file). If not, see
             </parameter></parameter>
         </out-parameters>
         <actions>
-            <set field="googleCloudKey" from="ec.entity.find('moqui.service.message.SystemMessageRemote')
-                    .condition('systemMessageRemoteId', 'GoogleMaps').disableAuthz().one()?.password"/>
+            <set field="googleMaps" from="ec.entity.find('moqui.service.message.SystemMessageRemote')
+                    .condition('systemMessageRemoteId', 'GoogleMaps').disableAuthz().one()"/>
+            <set field="googleCloudKey" from="googleMaps?.isUnreadable('password') ? null : googleMaps?.password"/>
             <if condition="!googleCloudKey">
-                <log level="warn" message="In get#MapsPlacesResults no API key found, returning no results"/>
+                <log level="warn" message="In get#MapsPlacesResults no API key found, or the password of the SystemMessageRemote GoogleMaps could not be decrypted, returning no results"/>
                 <return/>
             </if>
             <set field="query" from="query?.trim()"/>
@@ -172,10 +174,11 @@ along with this software (see the LICENSE.md file). If not, see
             </parameter>
         </out-parameters>
         <actions>
-            <set field="googleCloudKey" from="ec.entity.find('moqui.service.message.SystemMessageRemote')
-                    .condition('systemMessageRemoteId', 'GoogleMaps').disableAuthz().one()?.password"/>
+            <set field="googleMaps" from="ec.entity.find('moqui.service.message.SystemMessageRemote')
+                    .condition('systemMessageRemoteId', 'GoogleMaps').disableAuthz().one()"/>
+            <set field="googleCloudKey" from="googleMaps?.isUnreadable('password') ? null : googleMaps?.password"/>
             <if condition="!googleCloudKey">
-                <log level="warn" message="In get#MapsPlacesResults no API key found, returning no results"/>
+                <log level="warn" message="In get#MapsPlacesResults no API key found, or the password of the SystemMessageRemote GoogleMaps could not be decrypted, returning no results"/>
                 <return/>
             </if>
 

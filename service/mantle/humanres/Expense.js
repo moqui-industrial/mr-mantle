@@ -29,7 +29,10 @@
 // hemp: mr-mantle:process/SettleExpenseClaim
 const people = ec.resource.script("component://mr-mantle/service/mantle/humanres/People.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {find, one, oneWith, rows, denied, call, dateText} = lib
+// A claim's link to its project is written past the user's filters (uncheckedCall): checkProject answers for the project, which
+// may be another organization's.
+const {find, one, oneWith, rows, denied, uncheckedCall, dateText} = lib
+const {call} = ec.resource.script("component://mr-mantle/service/mantle/humanres/PeopleRecords.js")
 const approvals = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/Approvals.js")
 const invoiceLib = () => ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceWorkflowLib.js")
 const obligations = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/PayrollObligations.js")
@@ -120,19 +123,12 @@ function accessKinds(userScope, partyId, organizationPartyId) {
     if (managedEmployers(userScope).includes(organizationPartyId)) kinds.push("manage")
     return kinds
 }
-// whether a party decided a step of a record's approval requests
-function decidedBy(kind, recordId, partyId) {
-    if (!partyId) return false
-    return approvals()
-        .decisionsOf(kind, recordId)
-        .some(row => row.decidedByPartyId === partyId)
-}
 // The ways the caller reads a claim (or an advance): their access kinds, and approver when they may decide its step waiting or
-// decided one; with its approval summary.
+// decided one and still belong to the employer; with its approval summary.
 function recordAccess(userScope, record, kind, recordId) {
     const kinds = accessKinds(userScope, record.partyId, record.organizationPartyId)
     const summary = approvals().summary(kind, recordId)
-    if (summary?.canDecide || decidedBy(kind, recordId, userScope.partyId)) kinds.push("approver")
+    if (summary?.canDecide || approvals().decidedBy(kind, recordId, userScope, record.organizationPartyId)) kinds.push("approver")
     return {kinds, summary}
 }
 // who changes a claim or asks an advance for a person: the person themselves, or a holder of PEOPLE_EXPENSE_MANAGE at the employer
@@ -295,7 +291,7 @@ function createClaim(p) {
         currencyUomId: text(p.currencyUomId) || null,
         description: text(p.description) || purpose
     })
-    if (workEffortId) call("create#mantle.work.effort.WorkEffortInvoice", {workEffortId, invoiceId: created.invoiceId})
+    if (workEffortId) uncheckedCall("create#mantle.work.effort.WorkEffortInvoice", {workEffortId, invoiceId: created.invoiceId})
     writeClaim(created.invoiceId, employment, {workEffortId, purpose, operationKey})
     return {invoiceId: created.invoiceId, repeated: false}
 }
@@ -341,8 +337,11 @@ function storeClaim(p) {
         const workEffortId = text(p.workEffortId) || null
         if (workEffortId) checkProject(workEffortId, claim.partyId)
         for (const link of rows("mantle.work.effort.WorkEffortInvoice", {invoiceId: claim.invoiceId}))
-            call("delete#mantle.work.effort.WorkEffortInvoice", {workEffortId: link.workEffortId, invoiceId: claim.invoiceId})
-        if (workEffortId) call("create#mantle.work.effort.WorkEffortInvoice", {workEffortId, invoiceId: claim.invoiceId})
+            uncheckedCall("delete#mantle.work.effort.WorkEffortInvoice", {
+                workEffortId: link.workEffortId,
+                invoiceId: claim.invoiceId
+            })
+        if (workEffortId) uncheckedCall("create#mantle.work.effort.WorkEffortInvoice", {workEffortId, invoiceId: claim.invoiceId})
         changesOf.workEffortId = workEffortId
     }
     const invoiceChanges = {}
@@ -1885,6 +1884,7 @@ function storeExpenseInvoiceItem(p) {
 }
 
 const operations = {
+    checkProject: ({workEffortId, partyId}) => checkProject(workEffortId, partyId),
     storeExpenseInvoice,
     storeExpenseInvoiceItem,
     claimRecordAccess,

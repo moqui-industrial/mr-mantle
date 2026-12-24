@@ -565,7 +565,7 @@ along with this software (see the LICENSE.md file). If not, see
                     if (num(entry.clientHourRate) != null) return {amount: num(entry.clientHourRate), uom: null}
                     if (!entry.rateAmountId) return null
                     if (!(entry.rateAmountId in rates)) {
-                        const rate = ec.entity.find('mantle.humanres.rate.RateAmount').condition('rateAmountId', entry.rateAmountId).useCache(true).one()
+                        const rate = ec.entity.find('mantle.humanres.rate.RateAmount').condition('rateAmountId', entry.rateAmountId).useCache(true).disableAuthz().one()
                         rates[entry.rateAmountId] = rate && rate.rateAmount != null ? {amount: num(rate.rateAmount), uom: rate.rateCurrencyUomId || null} : null
                     }
                     return rates[entry.rateAmountId]
@@ -1183,7 +1183,7 @@ along with this software (see the LICENSE.md file). If not, see
                     if (num(own) != null) return {amount: num(own), uom: null}
                     if (!rateAmountId) return null
                     if (!(rateAmountId in rates)) {
-                        const rate = ec.entity.find('mantle.humanres.rate.RateAmount').condition('rateAmountId', rateAmountId).useCache(true).one()
+                        const rate = ec.entity.find('mantle.humanres.rate.RateAmount').condition('rateAmountId', rateAmountId).useCache(true).disableAuthz().one()
                         rates[rateAmountId] = rate && rate.rateAmount != null ? {amount: num(rate.rateAmount), uom: rate.rateCurrencyUomId || null} : null
                     }
                     return rates[rateAmountId]

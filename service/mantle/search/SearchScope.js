@@ -117,9 +117,30 @@ function privateClause() {
         : notPrivate
 }
 
+// The tasks of the ids kept from the user by a rule of their own, whichever project or organization they are in, as a Set: a
+// protected People task, the task of a confidential Smithy issue, a maintenance work order outside the user's reach (hitHidden,
+// and work/WorkAccess.js seenWork). Each rule reads the list once, and asks only the tasks it is about one by one.
+function keptTasks(workEffortIds, userPartyId) {
+    const ids = Array.from(new Set(workEffortIds))
+    if (!ids.length) return new Set()
+    const script = location => ec.resource.script("component://mr-mantle/service/mantle/" + location)
+    const smithy = (name, parameters) =>
+        ec.service.sync().name("mantle.smithy.SmithyIssueServices." + name).parameters(parameters).disableAuthz().call()
+    const protectedIds = script("request/PeopleCases.js").protectedTaskIds(ids)
+    const kept = new Set(protectedIds.length ? script("humanres/Checklists.js").hiddenTaskIds(protectedIds, userPartyId) : [])
+    // of a list the confidential issues' tasks first (all of it when they are not answered), then check#TaskHidden decides
+    const issues =
+        ids.length > 1 ? smithy("get#HiddenTaskIds", {userId: ec.user.userId, workEffortIdList: ids})?.workEffortIdList : null
+    for (const workEffortId of Array.from(issues || ids))
+        if (smithy("check#TaskHidden", {workEffortId})?.hidden !== false) kept.add(workEffortId)
+    for (const workEffortId of script("work/MaintenanceAccess.js").hiddenWork(ids, userPartyId)) kept.add(workEffortId)
+    return kept
+}
+
 // Whether a hit's record is kept from the user inside their organizations, by the record's own rule as get#RecordLinkInfo
-// has it: a confidential HR case and a message filed on one (PeopleCases.js), a person who is only an applicant the user does
-// not recruit (Recruiting.js hiddenApplicants), a protected People task (Checklists.js hiddenTaskIds), the task of a
+// has it: a confidential HR case and a message filed on one (PeopleCases.js), an internal message of a support case the user
+// neither may open nor handles (CaseNotes.js), a person who is only an applicant the user does not recruit
+// (Recruiting.js hiddenApplicants), a protected People task (Checklists.js hiddenTaskIds), the task of a
 // confidential Smithy issue (check#TaskHidden), and a maintenance work order or request outside the user's Maintenance reach
 // (MaintenanceAccess.js). current is the hit's primary entity row. search#Universal and Marble's search#MantleFiltered ask
 // it of every hit (SEC-DAT-98).
@@ -137,7 +158,8 @@ function hitHidden(documentId, current, userPartyId) {
     }
     if (
         documentId === "MantleCommunicationEvent" &&
-        script("request/PeopleCases.js").caseEvents([current.communicationEventId])[current.communicationEventId]
+        (script("request/PeopleCases.js").caseEvents([current.communicationEventId])[current.communicationEventId] ||
+            script("request/CaseNotes.js").hiddenEventIds([current.communicationEventId]).length)
     )
         return true
     if (
@@ -147,19 +169,7 @@ function hitHidden(documentId, current, userPartyId) {
     )
         return true
     if (documentId === "MantleTask") {
-        if (
-            script("request/PeopleCases.js").protectedTaskIds([current.workEffortId]).length > 0 &&
-            script("humanres/Checklists.js").hiddenTaskIds([current.workEffortId], userPartyId).length > 0
-        )
-            return true
-        const smithy = ec.service
-            .sync()
-            .name("mantle.smithy.SmithyIssueServices.check#TaskHidden")
-            .parameter("workEffortId", current.workEffortId)
-            .disableAuthz()
-            .call()
-        if (smithy?.hidden !== false) return true
-        if (script("work/MaintenanceAccess.js").workHidden(current.workEffortId, userPartyId)) return true
+        if (keptTasks([current.workEffortId], userPartyId).size) return true
         // a task the user may not name by the record's own rule: sharing the organization does not open a members-only
         // project's task, nor a restricted or confidential one to more than its parties and its project's managers; so no
         // count of a search tells that one matches (Big-Reviews1 small faults 2)
@@ -255,6 +265,139 @@ function hideClauses(type) {
     return []
 }
 
+// ===== amounts =====
+// The indexed fields that hold amounts not every finder of a record is shown, each with the trusted clause of the documents it
+// is shown of to the user, or null for none of them; a field the user reads in every document is not in it, and {} is no limit.
+// An order's total goes by the side of the order (order/OrderAmounts.js), an invoice's totals by the side of the invoice
+// (AccountingPolicy.js capabilities), and a product's prices, sales prices and suppliers' in one list which does not say whose
+// each is, are for a reader of both (PriceResolver.js).
+function withheldFields() {
+    const has = permission => ec.resource.script("component://mr-mantle/service/mantle/product/ProductAccess.js").has(permission)
+    let internalIds = null
+    // the clause of a side: the party of it is an internal organization
+    const ofSide = name => {
+        internalIds ??= Array.from(
+            ec.entity
+                .find("mantle.party.PartyRole")
+                .condition("roleTypeId", "OrgInternal")
+                .selectField("partyId")
+                .disableAuthz()
+                .useCache(true)
+                .list()
+        ).map(row => row.partyId)
+        return {field: {name, op: "in", values: internalIds}}
+    }
+    const out = {}
+    const bySide = (names, ours, theirs, ourField, theirField) => {
+        if (ours && theirs) return
+        for (const name of names) out[name] = ours ? ofSide(ourField) : theirs ? ofSide(theirField) : null
+    }
+    const order = ec.resource.script("component://mr-mantle/service/mantle/order/OrderAmounts.js").sidesRead()
+    bySide(["grandTotal"], order.sale, order.purchase, "parts.vendorPartyId", "parts.customerPartyId")
+    const finance = ec.resource.script("component://mr-mantle/service/mantle/ledger/AccountingPolicy.js").capabilities()
+    const books = finance.systemAdmin || finance.admin || finance.reportRead
+    bySide(["invoiceTotal", "unpaidTotal"], books || finance.arRead, books || finance.apRead, "fromPartyId", "toPartyId")
+    const salePrices = has("PRICE_VIEW") || has("PRICE_EDIT")
+    const supplierPrices = has("SUPPLIER_PRICE_VIEW") || has("SUPPLIER_PRICE_EDIT")
+    if (!salePrices || !supplierPrices) out.prices = null
+    return out
+}
+// The withheld field a name is of, itself or as its child list ("prices.price"), or null.
+const withheldName = (fields, name) => {
+    const root = String(name ?? "")
+        .replace(/^[+-]/, "")
+        .split(".")[0]
+    return Object.hasOwn(fields, root) ? root : null
+}
+// matches no document of any type
+const noDocument = {field: {name: "_document", op: "eq", value: ""}}
+
+// The caller's query (a query map, or a query string) held to what the user is shown (withheldFields): words match by the
+// other fields alone, so that a number finds no order by its total, and a clause that names a withheld field matches only in
+// the documents the field is shown of. Such a clause tests the value and does not score, so the order of the hits does not tell
+// it either. A name with a wildcard names every field that fits it, so it matches nothing here.
+function withhold(query, fields) {
+    const names = Object.keys(fields)
+    if (!names.length || query == null || query === "match_all") return query
+    if (typeof query === "string") return withhold(ec.search.parseQuery(query), fields)
+    const keys = Object.keys(query)
+    // not a query: the search says so
+    if (keys.length !== 1 || query[keys[0]] == null) return query
+    const kind = keys[0]
+    const body = query[kind]
+    const held = (name, clause) => {
+        if (/[*?]/.test(String(name))) return noDocument
+        const field = withheldName(fields, name)
+        return !field ? clause : fields[field] ? {bool: {all: [clause, fields[field]]}} : noDocument
+    }
+    const each = list => (list == null ? null : [].concat(list).map(item => withhold(item, fields)))
+    if (kind === "lucene") return withhold(String(body), fields)
+    if (kind === "bool") return {bool: {...body, all: each(body.all), any: each(body.any), none: each(body.none)}}
+    if (kind === "boost") return {boost: {...body, query: withhold(body.query, fields)}}
+    if (kind === "field") return held(body.name, query)
+    if (kind === "child")
+        return withheldName(fields, body.path) ? held(body.path, query) : {child: {...body, query: withhold(body.query, fields)}}
+    if (!["text", "near", "fuzzy"].includes(kind)) return query
+    // a fuzzy query with no fields is of the title
+    if (body.fields == null && kind === "fuzzy") return query
+    if (body.fields == null || body.fields === "all" || body.fields === "*") return {[kind]: {...body, fields: {not: names}}}
+    if (body.fields.not) return {[kind]: {...body, fields: {not: names.concat(body.fields.not)}}}
+    const asked = [].concat(body.fields)
+    const others = asked.filter(name => held(name, true) === true)
+    const any = others.length ? [{[kind]: {...body, fields: others}}] : []
+    if (kind === "text") {
+        const op = {prefix: "prefix", wildcard: "wildcard", contains: "wildcard"}[body.match] || "eq"
+        const value = body.match === "contains" ? "*" + body.terms + "*" : body.terms
+        for (const name of asked) if (withheldName(fields, name)) any.push(held(name, {field: {name, op, value}}))
+    }
+    return any.length === 1 ? any[0] : any.length ? {bool: {any}} : noDocument
+}
+
+// What a search answers the user of those amounts, asked once for a search (fields: what is withheld, withheldFields):
+// withhold(query), heldSearch(asked) and shown(type, id, document).
+function amountScope(fields = withheldFields()) {
+    const names = Object.keys(fields)
+    let orders = null
+    // What a caller asks of search#DataDocuments ({queryString, query, nestedQueryMap, orderByFields, highlightFields}) held to
+    // what the user is shown: the same map when nothing is withheld, else its query as one query map, found by words, and not
+    // sorted or marked by a withheld field. Text that does not parse is left as it is: the search answers that it does not.
+    function heldSearch(asked) {
+        if (!names.length) return asked
+        const all = []
+        try {
+            all.push(ec.search.parseQuery(asked.queryString))
+            for (const [path, nested] of Object.entries(asked.nestedQueryMap || {})) {
+                const inner = ec.search.elasticQuery(nested)
+                all.push(path && path !== "null" ? {child: {path, query: inner}} : inner)
+            }
+        } catch (error) {
+            return asked
+        }
+        if (asked.query) all.push(asked.query)
+        const others = list => (list ? Array.from(list).filter(name => !withheldName(fields, name)) : null)
+        return {
+            ...asked,
+            queryString: "*:*",
+            query: withhold({bool: {all}}, fields),
+            nestedQueryMap: null,
+            orderByFields: others(asked.orderByFields),
+            highlightFields: others(asked.highlightFields),
+            retrieval: "lexical"
+        }
+    }
+    // A document of the index as the user is shown it: an order without its total and currency when they are not shown to them
+    // (order/OrderAmounts.js), a product without its prices when those are withheld.
+    function shown(type, id, document) {
+        const without = dropped => Object.fromEntries(Object.entries(document).filter(([name]) => !dropped.includes(name)))
+        if (type === "MantleOrder" && document.grandTotal != null) {
+            orders ??= ec.resource.script("component://mr-mantle/service/mantle/order/OrderAmounts.js").reader()
+            if (!orders.shown(document.orderId || id)) return without(["grandTotal", "currencyUomId"])
+        }
+        return type === "MantleProduct" && Object.hasOwn(fields, "prices") ? without(["prices"]) : document
+    }
+    return {withhold: query => withhold(query, fields), heldSearch, shown}
+}
+
 ;({
     scopes,
     scopeOf,
@@ -263,9 +406,11 @@ function hideClauses(type) {
     findOrganizations,
     scopeClauses,
     privateClause,
+    keptTasks,
     hitHidden,
     recordSeen,
     financeHidden,
     keepPage,
-    hideClauses
+    hideClauses,
+    amountScope
 })
