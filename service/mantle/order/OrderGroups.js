@@ -129,62 +129,6 @@ function calculate(orderId, orderPartSeqId, lock) {
         )
     return direct
 }
-// What the live payments of an order's other parts have left over for an invoice of this part, as a payment stays with its part when
-// lines leave it: all of them less what their part has still to bill and what is unpaid of its invoices. Each as payments answers it,
-// applicableAmount its share of that, the money already taken first. Only payments of the same payer and seller.
-function spare(orderId, orderPartSeqId, {fromPartyId, toPartyId}, {lock = false} = {}) {
-    return acrossBooks(() => {
-        const parts = rows(PART, {orderId}).filter(part => part.orderPartSeqId !== orderPartSeqId)
-        if (!parts.length) return []
-        const all = calculate(orderId, null, lock).filter(p => !shared(p) && live(p) && !p.refundForPaymentId)
-        const taken = p => ["PmntDelivered", "PmntConfirmed"].includes(p.statusId)
-        return parts.flatMap(part => {
-            const own = all
-                .filter(p => p.orderPartSeqId === part.orderPartSeqId)
-                .sort((a, b) => Number(taken(b)) - Number(taken(a)))
-            if (!own.length) return []
-            const {currencyUomId} = header(orderId)
-            let left = positive(
-                ec.l10n.roundCurrency(sum(own, p => p.applicableAmount).subtract(neededBy(part, currencyUomId)), currencyUomId)
-            )
-            return own
-                .filter(p => p.fromPartyId === fromPartyId && p.toPartyId === toPartyId)
-                .map(p => {
-                    const applicableAmount = min(left, p.applicableAmount)
-                    left = left.subtract(applicableAmount)
-                    return Object.assign(p, {applicableAmount})
-                })
-                .filter(p => p.applicableAmount.compare(0) > 0)
-        })
-    })
-}
-// What a part has still to bill, and what is unpaid of the invoices that bill it.
-function neededBy({orderId, orderPartSeqId, statusId}, currencyUomId) {
-    const items = rows("mantle.order.OrderItem", {orderId, orderPartSeqId})
-    const billings = items.flatMap(({orderItemSeqId}) => rows("mantle.order.OrderItemBilling", {orderId, orderItemSeqId}))
-    const invoices = [...new Set(billings.map(row => row.invoiceId).filter(Boolean))]
-        .map(invoiceId => one("mantle.account.invoice.Invoice", {invoiceId}))
-        .filter(invoice => invoice && invoice.statusId !== "InvoiceCancelled")
-    const billed = new Set(invoices.map(invoice => invoice.invoiceId))
-    const {lineTotal} = ec.resource.script("component://mr-mantle/service/mantle/order/OrderFacts.js")
-    const unbilled = item => {
-        const total = toDecimal(lineTotal(item, currencyUomId))
-        const own = billings.filter(row => row.orderItemSeqId === item.orderItemSeqId && billed.has(row.invoiceId))
-        if (!own.length) return total
-        const quantity = toDecimal(item.quantity ?? 1)
-        // a product line by its quantity; shipping, tax and the like by what each invoice took of them
-        if (item.productId && !quantity.isZero())
-            return total.subtract(total.multiply(sum(own, row => row.quantity)).divide(quantity, 6, "HALF_UP"))
-        return total.subtract(sum(own, row => toDecimal(row.quantity ?? 1).multiply(row.amount ?? 0)))
-    }
-    const toBill = ["OrderCancelled", "OrderRejected"].includes(statusId) ? zero : positive(sum(items, unbilled))
-    return toBill.add(
-        sum(
-            invoices,
-            invoice => call("mantle.account.InvoiceServices.get#InvoiceTotal", {invoiceId: invoice.invoiceId}).unpaidTotal
-        )
-    )
-}
 // What each shared payment has settled and has left for each order of the group. balances is what the orders still owe
 // before the payments' open shares.
 function allocate(lead, orders, all, joint) {
@@ -368,4 +312,4 @@ function releaseIfUnused(order) {
         }
     }
 }
-;({payments, spare, sameGroup, checkPayment, needsPayment, needed, prorate, info, adjust, closed, displayPayments})
+;({payments, sameGroup, checkPayment, needsPayment, needed, prorate, info, adjust, closed, displayPayments})

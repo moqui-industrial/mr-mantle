@@ -1,6 +1,6 @@
 // The payments of a sales order whose lines were split into parts (move#SalesOrderLines), once its parts ship and are invoiced: what a
 // payment has left over of its own part pays the other parts' invoices, whichever ships first, or once a part is cancelled or lowered or
-// a payment is taken late (GroupPayment.js settleOrder, OrderGroups.js spare). None is charged that no invoice needs.
+// a payment is taken late (GroupPayment.js applyOffers, OrderSettlement.js). None is charged that no invoice needs.
 // Standalone: SalesOrderEditFixtures.
 // Run: ./moq test mr-mantle --spec SalesOrderSplitPayments
 const lib = ec.resource.script("component://mr-mantle/test/order/SalesOrderEditFixtures.js")
@@ -8,6 +8,7 @@ const {S, O, one, rows, n, orderOf} = lib
 const fx = lib.fixtures("SOP")
 const {productA, productB, state, salesOrder, edit} = fx
 const PAYMENT = "mantle.account.payment.Payment"
+const BILL = "mantle.account.InvoiceServices.create#EntireOrderPartInvoice"
 const cents = value => Math.round(value * 100)
 
 const pay = (orderId, amount, orderPartSeqId = "01") =>
@@ -78,11 +79,85 @@ function moneyOf(orderId) {
     }
 }
 
+// work as it was done last month, and with that month closed since
+function past(work) {
+    ec.user.setEffectiveTime(Date.now() - 35 * 86400000)
+    try {
+        return work()
+    } finally {
+        ec.user.setEffectiveTime(null)
+    }
+}
+function closed(lockScope, work) {
+    const {accountingLockId} = call("create#mantle.ledger.config.AccountingLock", {
+        ...{organizationPartyId: fx.org, lockScope, isHard: "Y", changeReason: "Month closed"},
+        lockThroughDate: new Date(Date.now() - 20 * 86400000).toISOString().slice(0, 10)
+    })
+    try {
+        return work()
+    } finally {
+        lib.find("mantle.ledger.config.AccountingLock", {accountingLockId}).deleteAll()
+    }
+}
+// two parts shipped at once
+function shipBoth(orderId, parts) {
+    const errors = parallel(
+        2,
+        (index, {orderId, parts}) => {
+            login("john.doe")
+            ec.artifactExecution.disableAuthz()
+            try {
+                ec.service
+                    .sync()
+                    .name("mantle.shipment.ShipmentServices.ship#OrderPart")
+                    .parameters({orderId, orderPartSeqId: parts[index]})
+                    .requireNewTransaction(true)
+                    .call()
+                return ec.message.getErrorsString() || ""
+            } catch (error) {
+                return String(error.message || error)
+            } finally {
+                ec.message.clearErrors()
+            }
+        },
+        {orderId, parts},
+        {transaction: false}
+    )
+    ec.factory.waitWorkerPoolEmpty(50)
+    return Array.from(errors).join("")
+}
+// a supplier's order of parts not billed yet, with a payment promised at a gateway
+function supplierOrder(count) {
+    const vendorPartyId = "SOP_SUPPLIER"
+    call("create#mantle.party.Party", {partyId: vendorPartyId, partyTypeEnumId: "PtyOrganization"})
+    call("create#mantle.party.Organization", {partyId: vendorPartyId, organizationName: "Split payments supplier"})
+    call("create#mantle.party.PartyRole", {partyId: vendorPartyId, roleTypeId: "Supplier"})
+    const parties = {vendorPartyId, customerPartyId: fx.org, facilityId: fx.org.replace("_ORG", "_FAC")}
+    const {orderId} = call(O + "create#Order", {...parties, currencyUomId: "USD"})
+    const parts = ["01"]
+    while (parts.length < count) parts.push(call(O + "create#OrderPart", {...parties, orderId}).orderPartSeqId)
+    for (const orderPartSeqId of parts)
+        call(O + "add#OrderProductQuantity", {
+            ...{orderId, orderPartSeqId, productId: productA, quantity: 1, unitAmount: 5},
+            itemTypeEnumId: "ItemInventory"
+        })
+    call(O + "place#Order", {orderId})
+    call(O + "approve#Order", {orderId})
+    const payment = {orderId, orderPartSeqId: "01", paymentInstrumentEnumId: "PiCompanyCheck", amount: 5 * count}
+    const {paymentId} = call(O + "add#OrderPartPayment", payment)
+    lib.find(PAYMENT, {paymentId}).updateAll({paymentGatewayConfigId: "TEST_APPROVE"})
+    return {paymentId, bill: () => parts.length && call(BILL, {orderId, orderPartSeqId: parts.pop()})}
+}
+
 spec({
     setupSpec() {
-        fx.setup()
-        // a change its writer may decide, so that one is applied at once
+        past(() => fx.setup())
         ec.artifactExecution.disableAuthz()
+        call("mantle.ledger.LedgerServices.get#OrganizationFiscalTimePeriods", {
+            organizationPartyId: fx.org,
+            filterDate: ec.user.nowTimestamp
+        })
+        // a change its writer may decide, so that one is applied at once
         call("create#mantle.request.support.ServicePolicy", {
             organizationPartyId: fx.org,
             orderChangeSelfApproval: "Y",
@@ -263,7 +338,8 @@ function returned(orderId, orderPartSeqId, returnResponseEnumId) {
 }
 
 // Orders of two to four lines in up to three parts, paid in full, in part or too much by payments promised or authorized of one part or
-// two; then in any order parts shipped, cancelled and lowered, a payment added late, money refunded, goods returned.
+// two; then in any order parts shipped, two at once too, cancelled and lowered, a payment added late, money refunded, goods returned.
+// Half of them begin in a month that is closed for the rest. Beside them the bills of a supplier's order are drafted.
 feature(
     "at random: no money taken of an order is left beside an unpaid invoice of it, and none is charged that nothing billed needs",
     {
@@ -274,6 +350,7 @@ feature(
                 return Math.floor(seed / 65536) % limit
             }
             const wrong = []
+            const supplier = supplierOrder(4)
             const started = Date.now()
             let orders = 0
             while (orders < 10 && Date.now() - started < 4500) {
@@ -281,8 +358,11 @@ feature(
                 const lines = [productA, productB, productA, productB]
                     .slice(0, 2 + random(3))
                     .map((productId, index) => [productId, 1 + random(3), [7, 5.13, 6.66, 3.33][(random(2) + index) % 4]])
-                const orderId = salesOrder(lines)
-                const log = []
+                // begun last month, which is closed for what follows
+                const old = orders % 2 === 0
+                const log = [old ? "last month" : "today"]
+                const then = work => (old ? past(work) : work())
+                const orderId = then(() => salesOrder(lines))
                 const note = (what, error = "") => log.push(what + (error ? " " + error : ""))
                 const pays = (amount, part) => {
                     const paymentId = pay(orderId, amount, part)
@@ -302,11 +382,11 @@ feature(
                             .error
                     )
                 if (!random(3)) pays(5, "02")
-                call(O + "approve#Order", {orderId})
+                then(() => call(O + "approve#Order", {orderId}))
                 const parts = rows("mantle.order.OrderPart", {orderId}).map(row => row.orderPartSeqId)
                 const shipped = []
                 let before = moneyOf(orderId)
-                while (parts.length) {
+                const step = () => {
                     const part = parts.splice(random(parts.length), 1)[0]
                     const act = random(8)
                     if (act === 0 && parts.length) {
@@ -329,11 +409,16 @@ feature(
                         )
                     }
                     if (act === 1 && shipped.length) note("cancelled " + part, cancel(orderId, part))
-                    else {
+                    else if (act > 5 && parts.length) {
+                        const both = [part, parts.pop()]
+                        note("shipped at once " + both.join(" "), shipBoth(orderId, both))
+                        shipped.push(...both)
+                    } else {
                         ship(orderId, part)
                         shipped.push(part)
                         note("shipped " + part)
                     }
+                    if (act === 4) supplier.bill()
                     if (act === 2) {
                         const live = rows("mantle.order.OrderPart", {orderId}).find(row => row.statusId === "OrderApproved")
                         if (live) pays(4, live.orderPartSeqId)
@@ -355,6 +440,12 @@ feature(
                         wrong.push(["charged for nothing", orderId, log, after])
                     before = after
                 }
+                then(step)
+                const rest = () => {
+                    while (parts.length) step()
+                }
+                if (old) closed(random(2) ? "all" : "sales", rest)
+                else rest()
                 if (!random(4) && shipped.length) {
                     returned(orderId, shipped[0], ["RrspRefund", "RrspCredit"][random(2)])
                     note("returned " + shipped[0])
@@ -368,6 +459,7 @@ feature(
                 if (money.captures.split(" ").some(count => Number(count) > 1)) wrong.push(["charged twice", orderId, log, money])
                 if (/[A-Z]{4,}_|rror/.test(log.join())) wrong.push(["refused", orderId, log])
             }
+            if (one(PAYMENT, {paymentId: supplier.paymentId}).statusId !== "PmntPromised") wrong.push(["sent to the supplier"])
             if (wrong.length) ec.logger.warn("SPLIT " + wrong.map(row => JSON.stringify(row)).join("\nSPLIT "))
             return {orders, wrong}
         },

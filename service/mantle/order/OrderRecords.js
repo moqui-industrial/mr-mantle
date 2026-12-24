@@ -708,6 +708,19 @@ function alertsOf(facts, record, audience, invoices) {
             )
         return found
     }
+    // authorized for a part that is cancelled: no invoice charges it (OrderSettlement.js)
+    const cancelledParts = facts.parts.filter(part => part.statusId === "OrderCancelled").map(part => part.orderPartSeqId)
+    const unused = facts.payments
+        .filter(row => row.statusId === "PmntAuthorized" && cancelledParts.includes(row.orderPartSeqId))
+        .reduce((total, row) => total.add(row.amount ?? 0), toDecimal(0))
+    if (unused.compare(0) > 0)
+        add(
+            "paymentOfCancelledPart",
+            "warning",
+            [L("A payment is authorized for a cancelled part and is not charged; Accounting releases it"), amount(unused)]
+                .filter(Boolean)
+                .join(": ")
+        )
     for (const payment of record.payments.filter(row => !row.outcomeUnknown && !row.gatewayHeld)) {
         const extra = {action: payment.can.authorize.allowed ? "authorize" : null, paymentId: payment.paymentId}
         if (payment.statusId === "PmntDeclined" || payment.authorizationResult === "refused")
