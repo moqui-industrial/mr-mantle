@@ -2,7 +2,7 @@
 // Sales: a placed, a processing and a held order's lines, header and delivery changed at the revision read, an old revision
 // refused; an approved order, on hold too, and a line on a shipment, billed or returned, refused; another organization's order
 // answered as missing and Sales' reads still closed to the desk; the credit check of a raised total; edits and approvals at the
-// same moment. SalesOrderPayments has its payments, SalesOrderParts its parts. Standalone: SalesOrderEditFixtures.
+// same moment, and a part shipped or invoiced twice. SalesOrderPayments has its payments, SalesOrderParts its parts. Standalone: SalesOrderEditFixtures.
 // Run: ./moq test mr-mantle --spec SalesOrderEdits
 const lib = ec.resource.script("component://mr-mantle/test/order/SalesOrderEditFixtures.js")
 const {S, O, since, find, one, rows, n, code, user, run, orderOf, partOf, itemOf, revisionOf, reserved, hold, release} = lib
@@ -445,6 +445,41 @@ feature("of two changes of an order at the same moment the first is done and the
         r.deadlock.startsWith("REVISION_CHANGED: ")
         r.deadlock.includes("deadlock") === false
         r.other === "another error"
+    }
+})
+
+feature("of two people who ship or invoice a part at the same moment one does, and the second is told what there is", {
+    when() {
+        const username = user("SOE_SHIPS", ["SALES_TEAM_VIEW", "SHIPMENT_LOAD_EDIT", "RECEIVABLE_EDIT"], org)
+        const orderId = salesOrder([[productA, 2, 5]])
+        const calls = service => ["1", "2"].map(tried => ({username, service, parameters: {orderId, orderPartSeqId: "01", operationKey: service.slice(-9) + tried}}))
+        const ship = "mantle.shipment.WarehouseTaskServices.create#OutgoingShipment"
+        const invoice = "mantle.account.InvoiceServices.create#InvoiceFromSource"
+        const early = calls(ship).concat(calls(invoice)).map(({service, parameters}) => code(run(username, service, parameters)))
+        call(O + "approve#Order", {orderId})
+        const canOf = () => run(username, "mantle.order.OrderRecordServices.get#OrderRecord", {orderId}).parts[0].can
+        const before = canOf()
+        return {
+            early,
+            before,
+            shipped: race(orderId, calls(ship)),
+            invoiced: race(orderId, calls(invoice)),
+            after: canOf(),
+            shipments: rows("mantle.shipment.ShipmentItemSource", {orderId}).length,
+            billings: rows("mantle.order.OrderItemBilling", {orderId})
+        }
+    },
+    then(r) {
+        r.early == ["NOT_APPROVED", "NOT_APPROVED", "ORDER_STATE_INVALID", "ORDER_STATE_INVALID"]
+        r.before.createShipment.allowed && r.before.createInvoice.allowed
+        r.shipped[0] === ""
+        r.shipped[1].includes("NOTHING_TO_SHIP: ")
+        r.shipments === 1
+        r.invoiced[0] === ""
+        r.invoiced[1].includes("SOURCE_ALREADY_INVOICED: This source is already invoiced as " + r.billings[0].invoiceId)
+        r.billings.length === 1
+        r.after.createShipment.allowed === false && r.after.createShipment.reason === "What is left to ship is on a shipment"
+        r.after.createInvoice.reason === "Nothing is left to invoice"
     }
 })
 

@@ -444,7 +444,10 @@ function fulfillmentInvoice(p) {
     if (source.payable) denied("SOURCE_BASIS_INVALID", "Only a sale is invoiced for fulfillment")
     return invoiceSource(Object.assign({}, p, {basis: "ordered"}), source)
 }
-function invoiceSource(p, {part, header, payable, organizationPartyId}) {
+function invoiceSource(p, {part, payable, organizationPartyId}) {
+    // of two people who invoice the part at the same moment the second waits here, and is told the first one's invoice
+    find("mantle.order.OrderPart", {orderId: p.orderId, orderPartSeqId: part.orderPartSeqId}).forUpdate(true).one()
+    const header = find("mantle.order.OrderHeader", {orderId: p.orderId}).forUpdate(true).one()
     requireApprovedOrder(header)
     // a recurring base (RecurringTemplate, X5) is the next period's template, never invoiced (mr-pass impl-shop P7)
     if (header.orderPurposeEnumId === "OrpRecurringTemplate")

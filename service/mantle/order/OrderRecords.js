@@ -332,6 +332,7 @@ function lineRow(facts, line, names, audience, children, rights) {
 }
 
 // ===== parts =====
+const sumOf = (list, field) => list.reduce((total, row) => total.add(row[field] ?? 0), toDecimal(0))
 function totalsRow(items, currencyUomId, audience) {
     const totals = orderFacts.totalsOf(items, currencyUomId)
     const amount = value => (audience.amounts ? moneyText(value, currencyUomId) : withheld())
@@ -362,7 +363,10 @@ function partRow(facts, part, names, audience, children, order) {
     const lines = items
         .filter(item => !item.parentItemSeqId && itemKinds.kindOf(item) !== "tax")
         .map(item => lineRow(facts, facts.lines.get(String(item.orderItemSeqId)), names, audience, children, rights))
-    const toShip = items.some(item => facts.lines.get(String(item.orderItemSeqId)).open > 0 && item.productId)
+    const productLines = items.filter(item => item.productId).map(item => facts.lines.get(String(item.orderItemSeqId)))
+    const toShip = productLines.some(line => line.open > 0)
+    // a shipment that is not sent yet has its share of the part already
+    const toPlan = productLines.some(line => line.open > 0 && line.quantity > line.inLineUnit(sumOf(line.sources, "quantity")))
     const unbilled = items.some(item => {
         const line = facts.lines.get(String(item.orderItemSeqId))
         return line.quantity > line.billedFinal + line.billedInProcess
@@ -426,7 +430,10 @@ function partRow(facts, part, names, audience, children, order) {
                     access.has("SHIPMENT_LOAD_EDIT"),
                     order.held
                         ? because(L("The order is on hold"))
-                        : partApproved || (toShip ? null : because(L("Nothing is left to ship")))
+                        : partApproved ||
+                              (toPlan
+                                  ? null
+                                  : because(L(toShip ? "What is left to ship is on a shipment" : "Nothing is left to ship")))
                 ),
                 createInvoice: can(
                     access.has("RECEIVABLE_EDIT"),
