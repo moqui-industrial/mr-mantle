@@ -147,7 +147,13 @@ function uploadText(p) {
         }
         return {fileText: out?.text == null ? "" : String(out.text), fileName: text(p.fileName) || name}
     }
-    return {fileText: p.fileText == null ? "" : String(p.fileText), fileName: text(p.fileName)}
+    const given = {fileText: p.fileText == null ? "" : String(p.fileText), fileName: text(p.fileName)}
+    // the text is kept as a file: by the malware scan, as an uploaded one is
+    if (given.fileText)
+        ec.resource
+            .script("component://framework/service/org/moqui/resource/MalwareScan.js")
+            .check([{content: given.fileText, fileName: given.fileName}], "an audience import")
+    return given
 }
 const safeName = name => (text(name) || "audience-import.csv").replace(/[^A-Za-z0-9._-]+/g, "_").slice(0, 80)
 function stagedText(row) {

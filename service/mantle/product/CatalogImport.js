@@ -84,6 +84,11 @@ function stage(p) {
     if (file && file.size > 2 * 1024 * 1024) throw new Error("Import files may contain at most 2 MiB")
     // a CSV in UTF-8, or a workbook's sheet (sheetName, else the first) read as one within the import's bounds
     let read = {source: String(p.sourceText || ""), sheet: null}
+    // the text is kept as a file: by the malware scan, as an uploaded one is
+    if (read.source && !(file && file.size > 0))
+        ec.resource
+            .script("component://framework/service/org/moqui/resource/MalwareScan.js")
+            .check([{content: read.source, fileName: p.filename || "catalog.csv"}], "a catalog import")
     if (file && file.size > 0) {
         read = transfer().uploadedText(file, p.sheetName, {maxBytes: 2 * 1024 * 1024, maxRows: 5000, maxColumns: 100})
         if (!read.sheet) {
