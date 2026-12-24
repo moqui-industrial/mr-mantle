@@ -247,13 +247,15 @@ function approve(p) {
     const decided = approvals().decideRecord(facts(payment, need), {recordEntityName: P})
     return {approvalId: decided.approvalId, complete: decided.complete, isSelfApproved: author ? "Y" : "N"}
 }
+const sentToGateway = paymentId =>
+    ec.resource.script("component://mr-mantle/service/mantle/account/GatewaySends.js").everSent(paymentId)
 // Deliver a refund that waited for its approval, made by hand and not through a gateway: change#PaymentState does not move a refund.
 function deliverRefund(p) {
     const {record, organizationPartyId} = workflow().paymentScope(p, true, true)
     const {paymentId} = record
     if (!record.refundForPaymentId || !open.includes(record.statusId) || !rows(APPROVAL, {approvalKindEnumId: KIND, recordId: paymentId}).length)
         denied("PAYMENT_STATE_INVALID", "Payment " + paymentId + " is not a refund that waited for an approval")
-    if (ec.resource.script("component://mr-mantle/service/mantle/account/GatewaySends.js").everSent(paymentId))
+    if (sentToGateway(paymentId))
         denied("GATEWAY_PAYMENT_MANAGED", "Use the gateway for this refund")
     if (workflow().paymentVersion(record) !== String(p.sourceVersion || "")) denied("STALE_REVISION", "The refund changed; read it again")
     requireApproved(record)
@@ -301,7 +303,8 @@ function summary(given, organizationPartyId) {
         approvalVersion: waiting ? version(payment) : null,
         canAsk: waiting && !asked && lib.access.has("PAYMENT_EDIT"),
         canApprove: waiting && mayDecide,
-        canDeliverRefund: isOpen && !waiting && !!last && !!payment.refundForPaymentId && lib.access.has("PAYMENT_EDIT")
+        canDeliverRefund:
+            isOpen && !waiting && !!last && !!payment.refundForPaymentId && lib.access.has("PAYMENT_EDIT") && !sentToGateway(payment.paymentId)
     }
 }
 function userName(userId) {
