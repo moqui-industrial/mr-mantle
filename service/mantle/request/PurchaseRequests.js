@@ -147,12 +147,12 @@ function governs(requestId) {
 }
 // A change of a purchase request's people, before it is made: one rule for every page, service and REST. A party of the request may
 // edit its lines, so its people change as its lines do: by its requester or a buyer, and no more once it is approved, but for its
-// assignee, who works on it until it is closed. newPartyId: the one party the role is given (replace#RequestParty), no change when
-// it holds it.
+// assignee, who works on it until it is closed. newPartyId: the one party the role is given (replace#RequestParty), which ends the
+// role's others, so no change only when that party alone holds it.
 function requirePeople({requestId, roleTypeId, newPartyId}) {
     if (!governs(requestId)) return
-    const holds = row => row.roleTypeId === roleTypeId && row.partyId === newPartyId && lib.active(row)
-    if (newPartyId && rows(REQUEST_PARTY, {requestId}).some(holds)) return
+    const holders = newPartyId ? rows(REQUEST_PARTY, {requestId, roleTypeId}).filter(row => lib.active(row)) : []
+    if (holders.length && holders.every(row => row.partyId === newPartyId)) return
     const pr = purchaseRequest(requestId)
     requireEdit(pr)
     const status = pr.request.statusId
