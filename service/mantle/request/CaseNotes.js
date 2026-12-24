@@ -1,12 +1,14 @@
 // The internal notes and messages of a support case (a Request with a CaseProfile): outside the case's own page they are read only by
-// the people who may open the case, whatever else shows the request (its card in Commons, a project, the search, a notice). Internal is
-// what is not for the customer (RecordNotes.js external), as Commerce leaves them out (StoreOperations.js). The others read the rest and
-// are not told that something is left out.
+// the people who may open the case and by those who handle it, whatever else shows the request (its card in Commons, Marble's request
+// page, a project, the search, a notice). Internal is what is not for the customer (RecordNotes.js external), as Commerce leaves them
+// out (StoreOperations.js). The others read the rest and are not told that something is left out.
 //
 // Who may open a case is the rule of the app that has its page: each registers its own (ServiceRegister, type SupportCaseAccess, a
 // service of the interface SupportCaseServices.check#CaseAccess), as MR BOSS does for Customer Service. With none registered it is who
-// works support cases and may work this one (QueueAccess.js). A person's own note, a message they take part in and a post of a mailbox
-// they read stay theirs. A call with no user (a job) reads all, as before.
+// works support cases and may work this one (QueueAccess.js). Who handles a case needs no permission: a current member of its queue's
+// service team and the person it is assigned to now, but in a restricted queue the team alone. That is for reading these notes only,
+// not for opening, changing or answering the case. A person's own note, a message they take part in and a post of a mailbox they read
+// stay theirs. A call with no user (a job) reads all, as before.
 const {find, access} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {unique} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const REQUEST = "mantle.request.Request"
@@ -31,19 +33,27 @@ function supportCases(communicationEventIds) {
             .filter(([, ids]) => ids.length)
     )
 }
+const queueAccess = () => ec.resource.script("component://mr-mantle/service/mantle/request/QueueAccess.js")
+const queueOf = request => queueAccess().currentQueues().find(row => row.requestCategoryId === request.requestCategoryId)
+const assignees = requestId =>
+    find("mantle.request.RequestParty", {requestId, roleTypeId: "Assignee"})
+        .conditionDate("fromDate", "thruDate", ec.user.nowTimestamp)
 // Mantle's own answer, for a server without an app that has the case's page.
 function mayWork(requestId) {
     if (!["SUPPORT_CASE_EDIT", "SUPPORT_CASE_MANAGE", "SUPPORT_POLICY_EDIT"].some(permission => access.has(permission))) return false
     const request = find(REQUEST, {requestId}).one()
     const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
     if (!request || !facilityScope.owns(facilityScope.requestScope(), request.organizationPartyId)) return false
-    const queueAccess = ec.resource.script("component://mr-mantle/service/mantle/request/QueueAccess.js")
-    const queue = queueAccess.currentQueues().find(row => row.requestCategoryId === request.requestCategoryId)
-    const assignee = find("mantle.request.RequestParty", {requestId, roleTypeId: "Assignee"})
-        .conditionDate("fromDate", "thruDate", ec.user.nowTimestamp)
-        .limit(1)
-        .list()[0]
-    return queueAccess.canWork(queue, request.organizationPartyId, assignee?.partyId || null)
+    const assignee = assignees(requestId).limit(1).list()[0]
+    return queueAccess().canWork(queueOf(request), request.organizationPartyId, assignee?.partyId || null)
+}
+// Whether the user handles the support case now: a member of its queue's service team, or its assignee (QueueAccess.js handles).
+function handles(requestId) {
+    const partyId = ec.user.userAccount?.partyId
+    const request = partyId && find(REQUEST, {requestId}).one()
+    if (!request) return false
+    const assigned = assignees(requestId).condition("partyId", partyId).count() > 0
+    return queueAccess().handles(queueOf(request), request.organizationPartyId, assigned)
 }
 // Whether the user may open the support case. An app whose rule fails is logged and does not open it.
 function mayOpen(requestId) {
@@ -92,7 +102,7 @@ function hiddenEventIds(communicationEventIds) {
     )
     if (!events.length) return []
     const open = new Map()
-    const opens = requestId => (open.has(requestId) ? open : open.set(requestId, mayOpen(requestId))).get(requestId)
+    const opens = requestId => (open.has(requestId) ? open : open.set(requestId, handles(requestId) || mayOpen(requestId))).get(requestId)
     events = events.filter(event => !filedOn[event.communicationEventId].some(opens))
     if (!events.length || !partyId) return events.map(event => event.communicationEventId)
     const received = new Set(

@@ -1404,8 +1404,8 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="check" noun="CaseAccess" type="interface">
         <description>Interface of an app's rule of who may open a support case on its page, for who reads the case's internal notes
-            elsewhere (CaseNotes.js). An app registers its service with a ServiceRegister row of type SupportCaseAccess; it answers for
-            the current user, false for a case they may not open and for one that does not exist, and adds no error.</description>
+            elsewhere (CaseNotes.js; the queue's service team and the assignee read them besides). An app registers its service with
+            a ServiceRegister row of type SupportCaseAccess; it answers for the current user, false for a case they may not open and for one that does not exist, and adds no error.</description>
         <in-parameters><parameter name="requestId" required="true"/></in-parameters>
         <out-parameters><parameter name="mayOpen" type="Boolean"/></out-parameters>
     </service>

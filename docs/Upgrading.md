@@ -66,17 +66,23 @@ already, and says what is not available. It does nothing for a completed order, 
 
 ## A support case's internal notes (December 2026)
 
-The internal notes and messages of a support case (a request with a `CaseProfile`) are read only by the people who may open the case,
-wherever else its request shows (the owner's decision of December 2026): its timeline (`get#RecordTimeline`), a message's page and link
-(`get#RecordLinkInfo`), a party's messages, a project's activity (`get#ProjectActivity`), the search, the notices of a mention and to
-followers, and answering, linking, changing or deleting one. Everybody still reads their own notes, the messages they take part in and
-the posts of a mailbox they read (`mantle/request/CaseNotes.js`).
+The internal notes and messages of a support case (a request with a `CaseProfile`) are read only by the people who may open the case
+and those who handle it, wherever else its request shows (the owner's decisions of December 2026): its timeline
+(`get#RecordTimeline`), a message's page and link (`get#RecordLinkInfo`), a party's messages, a project's activity
+(`get#ProjectActivity`), the search, the notices of a mention and to followers, and answering, linking, changing or deleting one.
+Everybody still reads their own notes, the messages they take part in and the posts of a mailbox they read
+(`mantle/request/CaseNotes.js`).
 
 - **Who may open a case** is the rule of the app that has its page, registered as a `ServiceRegister` row of the new type
   `SupportCaseAccess`, a service of the interface `mantle.request.SupportCaseServices.check#CaseAccess`. MR BOSS registers Customer
   Service's. With none registered it is who holds a support permission (`SUPPORT_CASE_EDIT`, `SUPPORT_CASE_MANAGE` or
   `SUPPORT_POLICY_EDIT`) and may work the case by its organization, queue and assignee. A component with a case page of its own registers
   its rule the same way.
+- **Who handles a case** reads its notes without a support permission: a current member of the service team of its queue, and the person
+  it is assigned to now. In a restricted queue (`SqvRestricted`) the assignment is not enough, only the team reads them. Once the case is
+  moved to another queue or assigned to somebody else, or the membership ends, it is as for any colleague. This is for reading the
+  notes, and for the notices of them; opening, changing and answering the case need what they needed. Look at who is in your service
+  teams: each member reads the internal notes of the team's cases in every app that shows the request.
 - **The search** (`MantleRequest`) no longer has the text of these notes, for anyone: a case is found by its name, description, parties and
   what was said with the customer. Index the requests again once after the start, to take the earlier text out:
   `org.moqui.search.SearchServices.index#DataFeedDocuments` with `dataFeedId` `MantleSearch` and `dataDocumentId` `MantleRequest`.

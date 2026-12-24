@@ -1,13 +1,16 @@
 // Who reads the internal notes of a support case with no app registered that has the case's page (request/CaseNotes.js): who works
-// support cases and may work this one. A colleague of the organization reads what was said with the customer; a note's mention reaches who
-// may read it. A request that is no case shows its notes as before. A message of the case that is also on a project is in the project's
-// activity for who reads it on the case. Standalone: spec-local organization, queue, users and requests,
+// support cases and may work this one, and who handles it without that permission: a current member of the queue's service team and the
+// current assignee, in a restricted queue the team alone. A colleague of the organization reads what was said with the customer; a
+// note's mention reaches who may read it. A request that is no case shows its notes as before. A message of the case that is also on a
+// project is in the project's activity for who reads it on the case. Standalone: spec-local organization, queues, users and requests,
 // artifact authorization disabled (the rules are the services' own checks).
 // Run: ./moq test mr-mantle --spec CaseNotes
 const prefix = "SCN"
 const org = prefix + "_ORG",
     team = prefix + "_TEAM",
     queue = prefix + "_QUEUE",
+    otherTeam = prefix + "_TEAM2",
+    otherQueue = prefix + "_QUEUE2",
     supportCase = prefix + "_CASE",
     plain = prefix + "_PLAIN",
     project = prefix + "_PROJECT",
@@ -61,6 +64,30 @@ function write(username, requestId, body, audienceEnumId) {
             .create(REQUEST, requestId, {body, audienceEnumId})
     )
 }
+// the case's notes that the user reads, whatever shows them
+const reads = username => {
+    const ids = [events.internal, events.shared]
+    const hidden = as(username, () =>
+        ec.resource.script("component://mr-mantle/service/mantle/request/CaseNotes.js").hiddenEventIds(ids)
+    )
+    return ids.filter(id => !hidden.includes(id))
+}
+// the case assigned to the person from now on, as the case services write it
+function assign(partyId) {
+    const now = ec.user.nowTimestamp
+    ec.resource.script("component://mr-mantle/service/mantle/request/SupportCases.js").withAssigneeWrite(supportCase, () => {
+        for (const row of ec.entity
+            .find("mantle.request.RequestParty")
+            .condition({requestId: supportCase, roleTypeId: "Assignee"})
+            .conditionDate("fromDate", "thruDate", now)
+            .list()) {
+            row.set("thruDate", now)
+            row.update()
+        }
+        if (partyId) make("mantle.request.RequestParty", {requestId: supportCase, partyId, roleTypeId: "Assignee", fromDate: now})
+    })
+}
+const setQueue = values => call("update#mantle.request.support.ServiceQueue", {serviceQueueId: queue, ...values})
 const timeline = (username, recordId) =>
     as(username, () =>
         Array.from(
@@ -80,25 +107,38 @@ spec({
         make("mantle.party.Party", {partyId: org, partyTypeEnumId: "PtyOrganization"})
         make("mantle.party.Organization", {partyId: org, organizationName: "Case Notes Org"})
         make("mantle.party.PartyRole", {partyId: org, roleTypeId: "OrgInternal"})
-        make("mantle.party.Party", {partyId: team, partyTypeEnumId: "PtyOrganization", ownerPartyId: org})
-        make("mantle.party.Organization", {partyId: team, organizationName: "Case Notes Team"})
+        for (const partyId of [team, otherTeam]) {
+            make("mantle.party.Party", {partyId, partyTypeEnumId: "PtyOrganization", ownerPartyId: org})
+            make("mantle.party.Organization", {partyId, organizationName: "Case Notes Team " + partyId})
+        }
         user("AGENT", ["SUPPORT_CASE_EDIT"])
         user("AGENT2", ["SUPPORT_CASE_EDIT"])
-        user("COLLEAGUE", [])
-        make("mantle.party.PartyRelationship", {
-            relationshipTypeEnumId: "PrtServiceTeam",
-            fromPartyId: prefix + "_AGENT",
-            toPartyId: team,
-            fromDate: since
-        })
-        make("mantle.request.RequestCategory", {requestCategoryId: queue, ownerPartyId: org, description: "Case notes queue"})
-        make("mantle.request.support.ServiceQueue", {
-            serviceQueueId: queue,
-            requestCategoryId: queue,
-            responsibleTeamPartyId: team,
-            visibilityEnumId: "SqvTeam",
-            fromDate: since
-        })
+        for (const kind of ["COLLEAGUE", "MEMBER", "MEMBER2"]) user(kind, [])
+        for (const [kind, toPartyId] of [
+            ["AGENT", team],
+            ["MEMBER", team],
+            ["MEMBER2", otherTeam]
+        ])
+            make("mantle.party.PartyRelationship", {
+                partyRelationshipId: prefix + "_" + kind,
+                relationshipTypeEnumId: "PrtServiceTeam",
+                fromPartyId: prefix + "_" + kind,
+                toPartyId,
+                fromDate: since
+            })
+        for (const [requestCategoryId, responsibleTeamPartyId] of [
+            [queue, team],
+            [otherQueue, otherTeam]
+        ]) {
+            make("mantle.request.RequestCategory", {requestCategoryId, ownerPartyId: org, description: "Case notes queue"})
+            make("mantle.request.support.ServiceQueue", {
+                serviceQueueId: requestCategoryId,
+                requestCategoryId,
+                responsibleTeamPartyId,
+                visibilityEnumId: "SqvTeam",
+                fromDate: since
+            })
+        }
         for (const requestId of [supportCase, plain])
             make(REQUEST, {
                 requestId,
@@ -179,12 +219,67 @@ feature("a project's activity has the case's message for who works the case, and
     }
 })
 
+feature("a member of the queue's service team reads the case's notes without a support permission, as long as they are one", {
+    when() {
+        const member = timeline(prefix + "_MEMBER", supportCase)
+        const setEnd = thruDate => call("update#mantle.party.PartyRelationship", {partyRelationshipId: prefix + "_MEMBER", thruDate})
+        setEnd(ec.user.nowTimestamp)
+        const after = reads(prefix + "_MEMBER")
+        setEnd(null)
+        return {member, after}
+    },
+    then({member, after}) {
+        member == [events.internal, events.shared].sort()
+        after == [events.shared]
+    }
+})
+
+feature("the person a case is assigned to reads its notes, until it is somebody else's", {
+    when() {
+        assign(prefix + "_COLLEAGUE")
+        const assignee = timeline(prefix + "_COLLEAGUE", supportCase)
+        assign(prefix + "_AGENT")
+        return {assignee, after: reads(prefix + "_COLLEAGUE")}
+    },
+    then({assignee, after}) {
+        assignee == [events.internal, events.shared].sort()
+        after == [events.shared]
+    }
+})
+
+feature("in a restricted queue the team reads the notes, whoever the case is assigned to", {
+    when() {
+        assign(prefix + "_COLLEAGUE")
+        setQueue({visibilityEnumId: "SqvRestricted"})
+        const found = {member: reads(prefix + "_MEMBER"), assignee: reads(prefix + "_COLLEAGUE")}
+        setQueue({visibilityEnumId: "SqvTeam"})
+        assign(null)
+        return found
+    },
+    then({member, assignee}) {
+        member == [events.internal, events.shared]
+        assignee == [events.shared]
+    }
+})
+
+feature("a case moved to another queue is read by that queue's team", {
+    when() {
+        const move = requestCategoryId => call("update#" + REQUEST, {requestId: supportCase, requestCategoryId})
+        move(otherQueue)
+        const found = {before: reads(prefix + "_MEMBER"), now: reads(prefix + "_MEMBER2")}
+        move(queue)
+        return found
+    },
+    then({before, now}) {
+        before == [events.shared]
+        now == [events.internal, events.shared]
+    }
+})
+
 feature("an agent outside the team reads the notes of a queue that is open to the organization", {
     when() {
         const ofTeam = timeline(prefix + "_AGENT2", supportCase)
-        as("john.doe", () =>
-            call("update#mantle.request.support.ServiceQueue", {serviceQueueId: queue, visibilityEnumId: "SqvOrganization"})
-        )
+        as("john.doe", () => setQueue({visibilityEnumId: "SqvOrganization"}))
         return {ofTeam, ofOrganization: timeline(prefix + "_AGENT2", supportCase)}
     },
     then({ofTeam, ofOrganization}) {

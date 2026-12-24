@@ -102,7 +102,7 @@ along with this software (see the LICENSE.md file). If not, see
                 const listedIds = Array.from(commEventList).map((row) => row.communicationEventId)
                 const onCase = listedIds.length ? ec.resource.script('component://mr-mantle/service/mantle/request/PeopleCases.js').caseEvents(listedIds) : {}
                 if (Object.keys(onCase).length) commEventList = Array.from(commEventList).filter((row) => !onCase[row.communicationEventId])
-                // an internal message of a support case is read by who may open the case
+                // an internal message of a support case is read by who may open or handles the case
                 const caseNotes = new Set(ec.resource.script('component://mr-mantle/service/mantle/request/CaseNotes.js').hiddenEventIds(listedIds))
                 if (caseNotes.size) commEventList = Array.from(commEventList).filter((row) => !caseNotes.has(row.communicationEventId))
                 // a post of a record conversation (an issue's; ForumTopic.kindCode record) is read on its record's page under that
@@ -2741,7 +2741,7 @@ along with this software (see the LICENSE.md file). If not, see
                     if (value.audienceEnumId === 'RecPrivate') return false
                     const filedOn = peopleCases().caseEvents([value.communicationEventId])[value.communicationEventId]
                     if (filedOn) return peopleCases().hiddenRequestIds([filedOn]).length === 0
-                    // an internal note or message of a support case: who may open the case, for every caller too
+                    // an internal note or message of a support case: who may open or handles the case, for every caller too
                     if (ec.resource.script('component://mr-mantle/service/mantle/request/CaseNotes.js')
                             .hiddenEventIds([value.communicationEventId]).length) return false
                 }
@@ -3969,7 +3969,7 @@ along with this software (see the LICENSE.md file). If not, see
                     const forClient = new Set(Array.from(out?.visibleCommunicationEventIds || []))
                     found = candidates.filter((value) => forClient.has(value.communicationEventId)).slice(0, fetch)
                 } else {
-                    // the internal notes of a support case the user may not open are left out before the page is cut, so its length
+                    // the internal notes of a support case that the user does not read are left out before the page is cut, so its length
                     // and hasMore tell nothing of them (a party's come without them); the threads are read only for such a case
                     const caseNotes = ec.resource.script('component://mr-mantle/service/mantle/request/CaseNotes.js')
                     if (!info.isParty && caseNotes.anyOnCase(idList)) {
@@ -4795,7 +4795,7 @@ along with this software (see the LICENSE.md file). If not, see
             that of notify#RecordMention plus kind and workEffortId; a record of a ConfidentialRecordType is told to the
             followers alone (directOnly), as there. A follower not found to open the record now is told on RecordFollowHidden
             instead, with the author's name and the kind alone (SH-UI-009), as notify#RecordMention does, but of an internal note or
-            message of a support case only the followers who may open the case are told (CaseNotes.js). notifiedUserIds is
+            message of a support case only the followers who read it are told (CaseNotes.js). notifiedUserIds is
             everyone told, withheldUserIds those told without the record. Of a private note only the followers who may read it
             are told. A failed send is logged and notifies no one.
         </description>
@@ -4871,7 +4871,7 @@ along with this software (see the LICENSE.md file). If not, see
             open it there, as the notice of an item's changes asks (WorkNotices.js). With communicationEventId, an internal
             note with a writer's organization (Big-Reviews1 2.6) must also be found by the user under the same grant, so the
             other organization's staff on a shared record are not told its text, a private note must be one the user may read
-            (PrivateNotes.js), and an internal note or message of a support case one of a case the user may open (CaseNotes.js).
+            (PrivateNotes.js), and an internal note or message of a support case one that the user reads (CaseNotes.js).
             Never an error: a failure is logged.</description>
         <in-parameters>
             <parameter name="recordEntityName" required="true"/>
@@ -4973,7 +4973,7 @@ along with this software (see the LICENSE.md file). If not, see
                 unreachedUserIds = hidden
             } else if (hiddenTopic === 'RecordFollowHidden' && message.communicationEventId
                     && ec.resource.script('component://mr-mantle/service/mantle/request/CaseNotes.js').onCase([message.communicationEventId])) {
-                // who follows a support case and may not open it is not told that it has an internal note
+                // who follows a support case and does not read its internal notes is not told that it has one
             } else if (hidden.length) try {
                 ec.makeNotificationMessage().topic(hiddenTopic).message(hiddenMessage).userIds(hidden).directOnly().send()
                 for (const id of hidden) told.add(id)
