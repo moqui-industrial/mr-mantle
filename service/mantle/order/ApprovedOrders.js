@@ -1,10 +1,17 @@
-// The commercial terms of an approved order, where its organization has its orders approved by someone else: a purchase order
-// whose buyer's approval gate is on (PurchaseOrders.js gatedParts), a sales order whose seller's approval setting is on
-// (SalesOrders.js gatedParts). An approval is of the revision that was approved, and shipping, receiving, sending and billing
-// read the order's status, so a person changes the lines, parties and terms only while the order is not approved: an approved
-// one goes back to Placed first (its approvers are then asked at the new revision), one sent is changed by its revision
-// (PurchaseRevisions.js) or order change (OrderChanges.js, SalesOrderChanges.js), which ask them again. Orders not yet
-// approved, organizations with the setting off, and Mantle's own services beneath (personCall) go on.
+// The commercial terms of an approved order: its lines, parties, ship-to, facility and terms. An approval is of the revision that
+// was approved, and shipping, receiving, sending and billing read the order's status, so a person changes them only while the order
+// is not approved.
+//
+// - A sales order, or a part of it, approved or sent, on hold too, changes by a proposed change (OrderChanges.js,
+//   SalesOrderChanges.js), whoever approved it: the order page's own refusals (SalesOrderEdits.js refusals), in its words. What is
+//   left of one that shipped in part may be cancelled at once.
+// - Where the organization has its orders approved by someone else (a purchase order whose buyer's approval gate is on,
+//   PurchaseOrders.js gatedParts; a sales order whose seller's approval setting is on, SalesOrders.js gatedParts), an approved one
+//   goes back to Placed first (its approvers are then asked at the new revision), and one sent changes by its revision
+//   (PurchaseRevisions.js) or order change, which ask them again.
+//
+// Orders not yet approved, purchase orders with the gate off, how a sales part is handled (HANDLING), and Mantle's own services
+// beneath (personCall: a proposed change applied, a receipt, a drop shipment) go on.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {one, rows, denied} = lib
 const ORDER = "mantle.order.OrderHeader",
@@ -12,6 +19,9 @@ const ORDER = "mantle.order.OrderHeader",
     APPROVAL = "mantle.approval.Approval"
 const purchases = () => ec.resource.script("component://mr-mantle/service/mantle/order/PurchaseOrders.js")
 const sales = () => ec.resource.script("component://mr-mantle/service/mantle/order/SalesOrders.js")
+const salesAccess = () => ec.resource.script("component://mr-mantle/service/mantle/sales/SalesAccess.js")
+const orderFacts = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderFacts.js")
+const pageRefusals = () => ec.resource.script("component://mr-mantle/service/mantle/order/SalesOrderEdits.js").refusals
 const approvals = () => ec.resource.script("component://mr-mantle/service/mantle/approval/Approvals.js")
 // the statuses that shipping, receiving and billing take as approved
 const approvedStatuses = ["OrderApproved", "OrderSent", "OrderProcessing", "OrderCompleted"]
@@ -42,20 +52,83 @@ function approved(order, parts) {
         )
     )
 }
-// A person's change of the order's lines, parties or terms, asked before it: refused on an approved order of an organization
-// that has its orders approved; on one placed and not approved yet the user is one of those who wrote it, whom its approval
-// does not take as its approver (PurchaseApprovals.js and SalesApprovals.js orderAuthors).
-function requireChange(orderId) {
-    if (!lib.personCall()) return
+// Whether an order, or the part of it given, counts as approved, sent or completed (OrderFacts.js standingStatus)
+function settled(facts, part = null) {
+    const {standingStatus, approvedStatuses: approvedOrSent} = orderFacts()
+    const statuses = [...approvedOrSent, "OrderCompleted"]
+    return statuses.includes(standingStatus(facts)) || (!!part && statuses.includes(standingStatus(facts, part)))
+}
+function gateRefusal({orderId, order, parts}) {
+    if (!gated(parts) || !approved(order, parts)) return null
+    return {
+        code: "ORDER_APPROVED",
+        message: "Order " + orderId + " is approved: change it by a revision or an order change, or take it back to Placed first"
+    }
+}
+// Why the terms of an order, or of the part given, do not change now: {code, message}, or null. what is the page's refusal that
+// answers for a sales order: "part"; "facility", which a proposed change does not cover; or "order", for the order's own fields,
+// which a part approved before the others leaves open.
+function refusalOf(orderId, orderPartSeqId = null, what = "part") {
+    const facts = orderFacts().factsOf(orderId)
+    if (!facts.order || !facts.parts.length) return null
+    const part = facts.parts.find(
+        row =>
+            (!orderPartSeqId || row.orderPartSeqId === String(orderPartSeqId)) &&
+            sales().isSalesPart(row) &&
+            settled(facts, what === "order" ? null : row)
+    )
+    if (!part) return gateRefusal(facts)
+    return what === "order" ? pageRefusals().order(facts) : pageRefusals()[what](facts, part)
+}
+// Why lines of a part are not cancelled now, {code, message}, or null: of a sales part as the order page cancels what is left of an
+// order (SalesOrderEdits.js remainderRefusal), of another as any change of it.
+function cancelRefusal(orderId, orderPartSeqId) {
+    const facts = orderFacts().factsOf(orderId)
+    const part = facts.order && facts.parts.find(row => row.orderPartSeqId === String(orderPartSeqId))
+    if (!part) return null
+    if (!sales().isSalesPart(part)) return refusalOf(orderId, orderPartSeqId)
+    if (part.statusId === "OrderCompleted") return pageRefusals().part(facts, part)
+    const orderDesk = !!salesAccess().editableOrderOf(salesAccess().scope(), orderId)?.orderDesk
+    return pageRefusals().remainder(Object.create(facts, {parts: {value: [part]}}), orderDesk)
+}
+// The same of a whole part: with other parts of the order left it is lines cancelled, and the last one (or one cancelled together
+// with the others, withPartSeqIds) is the order cancelled, which is not refused here.
+function partCancelRefusal(orderId, orderPartSeqId, withPartSeqIds = []) {
+    const left = rows(PART, {orderId}).filter(
+        row =>
+            row.orderPartSeqId !== String(orderPartSeqId) &&
+            !["OrderCancelled", "OrderRejected"].includes(row.statusId) &&
+            !withPartSeqIds.includes(row.orderPartSeqId)
+    )
+    return left.length ? cancelRefusal(orderId, orderPartSeqId) : null
+}
+// Refused, or else the user is one of those who wrote an order that waits for its approval (recordAuthor)
+function allow(orderId, refused) {
+    if (refused) denied(refused.code, refused.message)
     const order = one(ORDER, {orderId})
-    const parts = order ? rows(PART, {orderId}) : []
-    if (!parts.length || !gated(parts)) return
-    if (approved(order, parts))
-        denied(
-            "ORDER_APPROVED",
-            "Order " + orderId + " is approved: change it by a revision or an order change, or take it back to Placed first"
-        )
-    recordAuthor(order, parts)
+    if (order) recordAuthor(order, rows(PART, {orderId}))
+}
+// A person's change of the order's lines, parties or terms, or of the part's, asked before it (refusalOf); on one placed and not
+// approved yet the user is one of those who wrote it, whom its approval does not take as its approver (PurchaseApprovals.js and
+// SalesApprovals.js orderAuthors).
+function requireChange(orderId, orderPartSeqId = null, what = "part") {
+    if (lib.personCall()) allow(orderId, refusalOf(orderId, orderPartSeqId, what))
+}
+const partOfLine = (orderId, orderItemSeqId) => one("mantle.order.OrderItem", {orderId, orderItemSeqId})?.orderPartSeqId || null
+// The same of one line: its part's, and that of the part it moves to
+function requireLineChange(orderId, orderItemSeqId, orderPartSeqId = null) {
+    if (!lib.personCall()) return
+    const from = partOfLine(orderId, orderItemSeqId)
+    requireChange(orderId, from)
+    if (orderPartSeqId && String(orderPartSeqId) !== from) requireChange(orderId, orderPartSeqId)
+}
+// A person's cancel of a line's open quantity (cancel#OrderItem), and of one part (cancel#OrderPart; OrderBatch.js and
+// change#OrderPartsStatus ask it before they call that one)
+function requireLineCancel(orderId, orderItemSeqId) {
+    if (lib.personCall()) allow(orderId, cancelRefusal(orderId, partOfLine(orderId, orderItemSeqId)))
+}
+function requirePartCancel(orderId, orderPartSeqId, withPartSeqIds = []) {
+    allow(orderId, partCancelRefusal(orderId, orderPartSeqId, withPartSeqIds))
 }
 // Who changed an order that waits for its approval, placed or on hold, is one of those who wrote it: its approval does not take them
 // as its approver. For the change here, and for the services that check it themselves (SalesOrderEdits.js).
@@ -85,4 +158,18 @@ function purchaseStands(order, organizationPartyId) {
     return !latest || (latest.statusId === "ApvApproved" && latest.recordRevision === String(order.orderRevision ?? 1))
 }
 
-;({ASSIGNMENT_ROLES, HANDLING, gated, requireChange, recordAuthor, handlingOnly, purchaseStands})
+;({
+    ASSIGNMENT_ROLES,
+    HANDLING,
+    gated,
+    refusalOf,
+    cancelRefusal,
+    partCancelRefusal,
+    requireChange,
+    requireLineChange,
+    requireLineCancel,
+    requirePartCancel,
+    recordAuthor,
+    handlingOnly,
+    purchaseStands
+})

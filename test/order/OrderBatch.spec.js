@@ -428,13 +428,13 @@ feature(
 feature("a price its caller gives with its own source keeps that source and names no person", {
     when() {
         const out = as(holder, "mantle.order.OrderServices.update#OrderItem", {
-            orderId: ORDERS.done,
+            orderId: ORDERS.open,
             orderItemSeqId: "01",
             unitAmount: 6,
             priceSource: "award",
             requireInventory: false
         })
-        return {out, item: itemOf(ORDERS.done)}
+        return {out, item: itemOf(ORDERS.open)}
     },
     then({out, item}) {
         out.error == "" && toDecimal(item.unitAmount).toNumber() == 6
@@ -449,13 +449,13 @@ feature("a person's edit is manual whatever source it posts, and needs its reaso
                 holder,
                 "mantle.order.OrderServices.update#OrderItem",
                 Object.assign(
-                    {orderId: ORDERS.done, orderItemSeqId: "01", requireInventory: false, requirePriceReason: true},
+                    {orderId: ORDERS.open, orderItemSeqId: "01", requireInventory: false, requirePriceReason: true},
                     parameters
                 )
             )
         const noReason = update({unitAmount: 8, priceSource: "store-price"})
         const posted = update({unitAmount: 8, priceSource: "store-price", priceOverrideReason: "spec posted source"})
-        return {noReason, posted, item: itemOf(ORDERS.done)}
+        return {noReason, posted, item: itemOf(ORDERS.open)}
     },
     then({noReason, posted, item}) {
         noReason.error.includes("PRICE_REASON_REQUIRED")

@@ -903,11 +903,12 @@ feature("an 855 reports a changed quantity and a cancelled line (AC with IQ and 
         call("mantle.order.OrderServices.cancel#OrderItem", {orderId: doc.orderId, orderItemSeqId: items[1].orderItemSeqId})
         call("mantle.order.OrderServices.approve#Order", {orderId: doc.orderId})
         const changed = sendAll().posted.find(body => body.includes("BAK*"))
-        // approved again, as by the release of a hold: none goes again for the same content, and a changed quantity's does
+        // approved again, as by the release of a hold: none goes again for the same content, and that of a quantity an
+        // applied change wrote does
         const approvedAgain = () => !!call(S + "record#OrderAcknowledgment", {orderId: doc.orderId}).ediDocumentId
         const same = approvedAgain()
-        const line = {orderId: doc.orderId, orderItemSeqId: items[0].orderItemSeqId, unitAmount: 10}
-        call("mantle.order.OrderServices.update#OrderItem", {...line, quantity: 3})
+        const line = {orderId: doc.orderId, orderItemSeqId: items[0].orderItemSeqId}
+        call("update#mantle.order.OrderItem", {...line, quantity: 3})
         const again = [same, approvedAgain(), approvedAgain()]
         sendAll()
         const other = documentsOf(receive(interchange([{sets: [po("0002", "PO-9102", [lineA(1)])]}])).systemMessageId)[0]

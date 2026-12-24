@@ -300,8 +300,9 @@ feature("a price change and a quantity increase with a new line are applied by t
             revision: revisionOfOrder(orderId)
         }
         // a quantity increase and a new line, filed by the change operator, on an order with a Credit hold
-        const orderTwo = salesOrder([["SOC_A", 4, 5]])
+        const orderTwo = salesOrder([["SOC_A", 4, 5]], {approve: false})
         call("mantle.order.OrderServices.cancel#OrderItem", {orderId: orderTwo, orderItemSeqId: "01", cancelQuantity: 2})
+        call("mantle.order.OrderServices.approve#Order", {orderId: orderTwo})
         const tooLow = run(state.salesChange, S + "save#OrderChange", {
             orderId: orderTwo,
             orderChangeKindEnumId: "OckQuantity",
@@ -421,10 +422,10 @@ feature("a commercial change waits on an active pick, a shipped and invoiced lin
                 lines: [{orderItemSeqId: "01", proposedUnitAmount: 3}]
             })
         }
-        // a stale order: the line changed after the approval
+        // a stale order: the line changed after the approval, as another applied change does
         const staleOrder = salesOrder([["SOC_A", 2, 5]])
         const stale = approvedCommercial(state.requester, staleOrder, "OckPrice", [{orderItemSeqId: "01", proposedUnitAmount: 4}])
-        call("mantle.order.OrderServices.update#OrderItem", {
+        call("update#mantle.order.OrderItem", {
             orderId: staleOrder,
             orderItemSeqId: "01",
             quantity: 3,

@@ -215,8 +215,12 @@ const operations = {
         from: ["OrderOpen", "OrderProposed", "OrderPlaced", "OrderProcessing", "OrderApproved", "OrderHold"],
         edit: true,
         run: ({orderId, orderPartSeqId, whole}) => {
-            if (orderPartSeqId && !whole) call(SERVICES + "cancel#OrderPart", {orderId, orderPartSeqId})
-            else call(SERVICES + "cancel#Order", {orderId})
+            if (orderPartSeqId && !whole) {
+                // one part of several of an approved order is lines cancelled (ApprovedOrders.js)
+                const approvedOrders = ec.resource.script("component://mr-mantle/service/mantle/order/ApprovedOrders.js")
+                approvedOrders.requirePartCancel(orderId, orderPartSeqId)
+                call(SERVICES + "cancel#OrderPart", {orderId, orderPartSeqId})
+            } else call(SERVICES + "cancel#Order", {orderId})
             return {outcome: "closed"}
         }
     }

@@ -1,0 +1,303 @@
+// What a person may change of an approved order by the order services beneath the order page (ApprovedOrders.js), which Marble's
+// order screen and the REST API call: a sales order's ship-to, shipping method, facility, terms and lines wait for a proposed
+// change, on hold after the approval too, in the order page's words, while how it is handled, the cancel of the whole order and
+// of what is left of one part shipped go on; a purchase order follows its buyer's approval gate; who changes an order that waits
+// for its approval is one of its authors. SalesOrderEdits has the order page's own edits, SalesOrderChanges an applied proposal,
+// DropShip a line moved to a supplier and PurchaseReceipts a purchase remainder, which go on. Fixtures: SalesOrderEditFixtures.
+// Run: ./moq test mr-mantle --spec ApprovedOrders
+const lib = ec.resource.script("component://mr-mantle/test/order/SalesOrderEditFixtures.js")
+const {O, since, find, one, rows, n, code, run, orderOf, partOf, itemOf, hold} = lib
+const fx = lib.fixtures("SAO")
+const {org, customer, productA, productB, state, salesOrder} = fx
+const supplier = "SAO_SUPPLIER"
+const facility = "SAO_FAC"
+const facility2 = "SAO_FAC2"
+const desk = (service, parameters) => run(state.desk, O + service, parameters)
+const approvedOrder = (lines, options) => {
+    const orderId = salesOrder(lines, options)
+    call(O + "approve#Order", {orderId})
+    return orderId
+}
+// one of a line's units shipped (packed and issued to a shipment that left)
+const issue = (orderId, orderItemSeqId, quantity) => {
+    const {assetId} = rows("mantle.product.asset.Asset", {productId: productA, ownerPartyId: org})[0]
+    call("create#mantle.product.issuance.AssetIssuance", {orderId, orderItemSeqId, assetId, productId: productA, quantity})
+}
+const authors = orderId =>
+    rows("mantle.approval.ApprovalContributor", {recordEntityName: "mantle.order.OrderHeader", recordId: orderId}).map(row =>
+        String(row.userId).toLowerCase()
+    )
+const shipTo = ({postalContactMechId, facilityId, shipmentMethodEnumId}) => ({
+    postalContactMechId,
+    facilityId,
+    shipmentMethodEnumId
+})
+
+spec({
+    setupSpec() {
+        fx.setup()
+        ec.artifactExecution.disableAuthz()
+        call("create#mantle.facility.Facility", {facilityId: facility2, facilityTypeEnumId: "FcTpWarehouse", ownerPartyId: org})
+        call("create#mantle.party.Party", {partyId: supplier, partyTypeEnumId: "PtyOrganization"})
+        call("create#mantle.party.Organization", {partyId: supplier, organizationName: "Approved Orders Supplier"})
+        call("create#mantle.party.PartyRole", {partyId: supplier, roleTypeId: "Supplier"})
+        ec.artifactExecution.enableAuthz()
+    },
+    setup() {
+        ec.artifactExecution.disableAuthz()
+    },
+    cleanup() {
+        ec.message.clearErrors()
+        login("john.doe")
+        ec.artifactExecution.enableAuthz()
+    }
+})
+
+feature("an approved sales order keeps its ship-to, method, facility and terms, on hold too, and its handling changes", {
+    when() {
+        const orderId = salesOrder([[productA, 2, 5]])
+        const key = {orderId, orderPartSeqId: "01"}
+        const placed = desk("set#OrderPartAddress", {...key, postalContactMechId: state.address2})
+        call(O + "approve#Order", {orderId})
+        const before = partOf(orderId)
+        const same = shipTo(before)
+        const contactInfo = {
+            postalContactMechId: state.address2,
+            address1: "4 Edit Street",
+            city: "Springfield",
+            postalCode: "11111"
+        }
+        const addresses = () => rows("mantle.party.contact.PartyContactMech", {partyId: customer}).length
+        const addressCount = addresses()
+        const refusedAll = () => ({
+            address: desk("update#OrderPart", {...key, postalContactMechId: state.address, priority: 2}),
+            method: desk("update#OrderPart", {...key, shipmentMethodEnumId: "ShMthNextDay"}),
+            shippingCalc: desk("update#OrderPart", {...key, disableShippingCalc: "Y"}),
+            taxCalc: desk("update#OrderPart", {...key, disableTaxCalc: "Y"}),
+            promotions: desk("update#OrderPart", {...key, disablePromotions: "Y"}),
+            shippingInfo: desk("set#OrderBillingShippingInfo", {...key, shippingPostalContactMechId: state.address}),
+            combinedMethod: desk("set#OrderBillingShippingInfo", {...key, carrierAndShipmentMethod: "_NA_:ShMthNextDay"}),
+            named: desk("set#OrderPartAddress", {...key, postalContactMechId: state.address}),
+            byAddress: desk("set#OrderPartAddress", {
+                orderId,
+                postalContactMechId: state.address,
+                replacesContactMechId: state.address2
+            }),
+            stored: desk("store#OrderPartAddress", {...key, contactInfo}),
+            facility: desk("update#OrderPart", {...key, facilityId: facility2})
+        })
+        const approved = refusedAll()
+        // what a form posts with a handling field, unchanged, is no change; an address checked by its carrier changes nothing
+        const handling = desk("update#OrderPart", {...key, ...same, priority: 2, shippingInstructions: "Ring twice"})
+        const sameInfo = desk("set#OrderBillingShippingInfo", {
+            ...key,
+            shippingPostalContactMechId: state.address2,
+            carrierAndShipmentMethod: "_NA_:ShMthGround"
+        })
+        hold(orderId)
+        const held = refusedAll()
+        const heldHandling = desk("update#OrderPart", {...key, priority: 3})
+        const corrected = desk("set#OrderPartAddress", {
+            orderId,
+            postalContactMechId: state.address,
+            replacesContactMechId: state.address2,
+            openOnly: true
+        })
+        return {
+            placed,
+            same,
+            approved,
+            handling,
+            sameInfo,
+            held,
+            heldHandling,
+            corrected,
+            moreAddresses: addresses() - addressCount,
+            after: partOf(orderId),
+            contactMechId: state.address2
+        }
+    },
+    then(r) {
+        r.placed.error === "" && r.same.postalContactMechId === r.contactMechId
+        Object.values(r.approved).every(out => code(out) === "ORDER_APPROVED")
+        Object.values(r.held).every(out => code(out) === "ORDER_APPROVED")
+        r.approved.address.error.includes("; propose a change of it")
+        r.approved.stored.error.includes("; propose a change of it")
+        r.held.address.error.includes("was approved before its hold; propose a change of it")
+        r.approved.facility.error.includes("Warehouse moves it")
+        r.handling.error === "" && r.sameInfo.error === "" && r.heldHandling.error === ""
+        Array.from(r.corrected.orderPartSeqIds).length === 0 && r.corrected.error === ""
+        r.moreAddresses === 0
+        shipTo(r.after) == r.same
+        n(r.after.priority) === 3 && r.after.shippingInstructions === "Ring twice"
+        r.after.disableTaxCalc == null && r.after.telecomContactMechId == null
+    }
+})
+
+feature("over REST an approved order's ship-to, facility and lines are refused and its handling is taken", {
+    when() {
+        const orderId = approvedOrder([[productA, 2, 5]])
+        const rest = screenTest("rest")
+        const send = (method, path, parameters) => {
+            const out = rest.render(
+                "s1/mantle/orders/" + orderId + path,
+                {moquiSessionToken: "TestSessionToken", ...parameters},
+                method
+            )
+            const told = Array.from(out.errorMessages || []).join(" ") + " " + out.output
+            ec.message.clearErrors()
+            return told
+        }
+        return {
+            address: send("patch", "/parts/01", {postalContactMechId: state.address2}),
+            facility: send("patch", "/parts/01", {facilityId: facility2}),
+            shippingInfo: send("put", "/shippingBilling", {shippingPostalContactMechId: state.address2}),
+            quantity: send("patch", "/items/01", {quantity: 1}),
+            deleted: send("delete", "/items/01", {}),
+            handling: send("patch", "/parts/01", {priority: 2, facilityId: facility}),
+            part: partOf(orderId),
+            quantityAfter: n(itemOf(orderId, "01").quantity),
+            address1: state.address
+        }
+    },
+    then(r) {
+        ;["address", "facility", "shippingInfo", "quantity", "deleted"].filter(name => !r[name].includes("ORDER_APPROVED")) == []
+        !r.handling.includes("ORDER_APPROVED")
+        n(r.part.priority) === 2
+        r.part.postalContactMechId === r.address1 && r.part.facilityId === facility
+        r.quantityAfter === 2
+    }
+})
+
+feature("an approved sales order's lines wait for a proposal until some of it ships; the whole order is cancelled as before", {
+    when() {
+        const lines = [
+            [productA, 3, 5],
+            [productB, 2, 6]
+        ]
+        const orderId = approvedOrder(lines, {part2: [[productA, 4, 5]]})
+        const other = salesOrder([[productB, 1, 6]])
+        const line = {orderId, orderItemSeqId: "01"}
+        const part = {orderId, orderPartSeqId: "02"}
+        const unshipped = {
+            closed: desk("cancel#OrderItem", line),
+            // a line sent with the call stands in for none of the ids checked
+            otherLine: desk("cancel#OrderItem", {...line, orderItem: itemOf(other, "01")}),
+            lowered: desk("update#OrderItem", {...line, quantity: 1}),
+            added: desk("add#OrderProductQuantity", {orderId, orderPartSeqId: "01", productId: productB, quantity: 1}),
+            deleted: desk("delete#OrderItem", line),
+            merged: desk("merge#OrderItems", {orderId, fromOrderId: other}),
+            recalculated: desk("recalc#OrderItemAmount", line),
+            part: desk("cancel#OrderPart", part),
+            closedPart: desk("apply#OrderBatchItem", {operation: "close", ...part})
+        }
+        const bulk = (id, partId) =>
+            run(state.desk, "mantle.order.OrderBulkServices.change#OrderPartsStatus", {
+                toStatusId: "OrderCancelled",
+                inputFieldsMap: {orderId: id, orderPartSeqId: partId, orderType: "Sales"}
+            })
+        unshipped.bulk = bulk(orderId, "02")
+        const agentRecalc = run(state.agent, O + "recalc#OrderItemAmount", {orderId: other, orderItemSeqId: "01"})
+        const untouched = [n(itemOf(orderId, "01").quantity), partOf(orderId, "02").statusId]
+        issue(orderId, "01", 1)
+        const remainder = {
+            desk: desk("cancel#OrderItem", line),
+            line: run(state.sales, O + "cancel#OrderItem", line),
+            part: run(state.sales, O + "cancel#OrderPart", part)
+        }
+        const after = {item: itemOf(orderId, "01"), partStatusId: partOf(orderId, "02").statusId}
+        const single = approvedOrder([[productB, 1, 6]])
+        const singlePart = desk("cancel#OrderPart", {orderId: single, orderPartSeqId: "01"})
+        const whole = approvedOrder([[productB, 1, 6]], {part2: [[productB, 1, 6]]})
+        const wholeOrder = desk("cancel#Order", {orderId: whole})
+        const together = approvedOrder([[productB, 1, 6]], {part2: [[productB, 1, 6]]})
+        const togetherOut = bulk(together, null)
+        return {
+            unshipped,
+            agentRecalc,
+            untouched,
+            remainder,
+            after,
+            singlePart,
+            wholeOrder,
+            togetherOut,
+            statuses: [single, whole, together].map(id => orderOf(id).statusId)
+        }
+    },
+    then(r) {
+        Object.entries(r.unshipped)
+            .filter(([name, out]) => !out.error.includes("ORDER_APPROVED"))
+            .map(([name]) => name) == []
+        r.unshipped.closed.error.includes("; propose a change of it")
+        code(r.agentRecalc) === "PERMISSION_DENIED"
+        r.untouched == [3, "OrderApproved"]
+        code(r.remainder.desk) === "ORDER_APPROVED"
+        r.remainder.line.error === "" && r.remainder.part.error === ""
+        n(r.after.item.quantity) === 1 && n(r.after.item.quantityCancelled) === 2
+        r.after.partStatusId === "OrderCancelled"
+        r.singlePart.error === "" && r.wholeOrder.error === "" && r.togetherOut.error === ""
+        r.statuses == ["OrderCancelled", "OrderCancelled", "OrderCancelled"]
+    }
+})
+
+feature("where someone else approves, a change before it makes its author, and a purchase order changes once the gate is off", {
+    when() {
+        const salesPolicyId = "SAO_POLICY"
+        const orders = ["address", "method", "line", "part"].map(kind => [
+            kind,
+            salesOrder([[productA, 2, 5]], kind === "part" ? {part2: [[productB, 1, 6]]} : {})
+        ])
+        call("create#mantle.sales.policy.SalesPolicy", {
+            salesPolicyId,
+            organizationPartyId: org,
+            fromDate: since,
+            orderApprovalRequired: "Y"
+        })
+        const before = orders.map(([, orderId]) => authors(orderId).includes(state.desk))
+        const change = {
+            address: orderId =>
+                desk("set#OrderPartAddress", {orderId, orderPartSeqId: "01", postalContactMechId: state.address2}),
+            method: orderId => desk("update#OrderPart", {orderId, orderPartSeqId: "01", facilityId: facility2}),
+            line: orderId => desk("cancel#OrderItem", {orderId, orderItemSeqId: "01", cancelQuantity: 1}),
+            part: orderId => desk("cancel#OrderPart", {orderId, orderPartSeqId: "02"})
+        }
+        const errors = orders.map(([kind, orderId]) => change[kind](orderId).error)
+        const wrote = orders.map(([, orderId]) => authors(orderId).includes(state.desk))
+
+        const purchase = () => {
+            const {orderId, orderPartSeqId} = call(O + "create#Order", {
+                vendorPartyId: supplier,
+                customerPartyId: org,
+                currencyUomId: "USD",
+                facilityId: facility
+            })
+            fx.addLines(orderId, orderPartSeqId, [[productA, 5, 2]])
+            for (const entity of ["mantle.order.OrderHeader", "mantle.order.OrderPart"])
+                find(entity, {orderId}).updateAll({statusId: "OrderApproved"})
+            return orderId
+        }
+        const buyer = (service, parameters) => run("john.doe", O + service, parameters)
+        const open = buyer("cancel#OrderItem", {orderId: purchase(), orderItemSeqId: "01", cancelQuantity: 1})
+        call("create#mantle.order.purchase.PurchasePolicy", {
+            organizationPartyId: org,
+            fromDate: since,
+            approvalGateEnabled: "Y",
+            changeReason: "Spec"
+        })
+        const orderId = purchase()
+        const gated = [
+            buyer("cancel#OrderItem", {orderId, orderItemSeqId: "01", cancelQuantity: 1}),
+            buyer("update#OrderPart", {orderId, orderPartSeqId: "01", facilityId: facility2}),
+            buyer("update#OrderPart", {orderId, orderPartSeqId: "01", priority: 1})
+        ]
+        return {before, errors, wrote, open, gated, quantity: n(itemOf(orderId, "01").quantity)}
+    },
+    then({before, errors, wrote, open, gated, quantity}) {
+        before == [false, false, false, false]
+        errors == ["", "", "", ""]
+        wrote == [true, true, true, true]
+        open.error === ""
+        gated.every(out => code(out) === "ORDER_APPROVED" && out.error.includes("change it by a revision"))
+        quantity === 5
+    }
+})
