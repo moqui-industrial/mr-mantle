@@ -17,6 +17,9 @@ along with this software (see the LICENSE.md file). If not, see
   <!-- hemp: mr-mantle:data-statement/Site#d94tg -->
   <entity entity-name="PublicSite" package="mantle.public">
     <field name="siteId" type="id" is-pk="true"/>
+    <field name="ownerPartyId" type="id" enable-audit-log="update"><description>The organization whose site it is: its people with
+      PUBLIC_SITE_OPERATE operate the site, and its staff find what the site is set up with. With none only the site's Owners
+      (PublicSiteParty) and an operator limited to no organization administer it.</description></field>
     <field name="name" type="text-medium"/>
     <field name="statusId" type="id"><description>PublicSite: disabled or published (the API's state)</description></field>
     <field name="locale" type="text-short"/>
@@ -31,6 +34,8 @@ along with this software (see the LICENSE.md file). If not, see
     <relationship type="one" title="PublicSite" related="moqui.basic.StatusItem"/>
     <relationship type="one" title="PublicRegistrationMode" related="moqui.basic.Enumeration">
       <key-map field-name="registrationModeEnumId"/></relationship>
+    <relationship type="one" title="Owner" related="mantle.party.Party" short-alias="owner">
+        <key-map field-name="ownerPartyId" related="partyId"/></relationship>
     <relationship type="one-nofk" title="Publishing" related="moqui.resource.wiki.WikiSpace">
         <key-map field-name="publishingWikiSpaceId" related="wikiSpaceId"/></relationship>
     <seed-data>
@@ -53,7 +58,7 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="hostname" type="text-medium" not-null="true"/>
     <field name="siteId" type="id"/>
     <field name="canonical" type="text-indicator"/>
-    <relationship type="one" related="mantle.public.PublicSite"/>
+    <relationship type="one" related="mantle.public.PublicSite" filter-through="all"/>
     <index name="PUBLIC_SITE_HOSTNAME" unique="true"><index-field name="hostname"/></index>
   </entity>
 
@@ -80,7 +85,7 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="revision" type="number-integer"/>
     <field name="guidelinesRevision" type="number-integer"/>
     <field name="stateSetByPartyId" type="id"><description>Who last set the status: the member (leave/join) or staff; staff suspensions and removals cannot be undone by rejoining.</description></field>
-    <relationship type="one" related="mantle.public.PublicSite"/>
+    <relationship type="one" related="mantle.public.PublicSite" filter-through="all"/>
     <relationship type="one" related="mantle.party.Party"/>
     <relationship type="one" title="PublicSiteParty" related="moqui.basic.StatusItem"/>
     <relationship type="one" title="PublicSiteRole" related="moqui.basic.Enumeration">
@@ -164,7 +169,7 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="expireDate" type="date-time"/>
     <field name="redeemedDate" type="date-time"/>
     <field name="revokedDate" type="date-time"/>
-    <relationship type="one" related="mantle.public.PublicSite"/>
+    <relationship type="one" related="mantle.public.PublicSite" filter-through="all"/>
     <relationship type="one-nofk" title="Inviter" related="mantle.party.Party">
         <key-map field-name="inviterPartyId" related="partyId"/></relationship>
     <index name="PASS_INVITE_HASH" unique="true">
@@ -216,11 +221,11 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="changeReason" type="text-medium" enable-audit-log="true"/>
     <field name="createdByUserId" type="id"/>
     <field name="createdDate" type="date-time"/>
-    <relationship type="one" related="mantle.public.PublicSite"/>
+    <relationship type="one" related="mantle.public.PublicSite" filter-through="any"/>
     <relationship type="one" related="moqui.resource.wiki.WikiPage"/>
     <relationship type="one" title="PublicSitePageRole" related="moqui.basic.Enumeration">
       <key-map field-name="pageRoleEnumId"/></relationship>
-    <relationship type="one" related="mantle.public.PublicSiteApp"/>
+    <relationship type="one" related="mantle.public.PublicSiteApp" filter-through="any"/>
     <relationship type="one-nofk" title="PublishedBy" related="moqui.security.UserAccount">
         <key-map field-name="publishedByUserId" related="userId"/></relationship>
     <relationship type="one-nofk" title="ScheduledBy" related="moqui.security.UserAccount">
@@ -332,7 +337,7 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="targetRecordId" type="id"/>
     <field name="createdDate" type="date-time"/>
     <field name="revision" type="number-integer"/>
-    <relationship type="one" related="mantle.public.PublicSite"/>
+    <relationship type="one" related="mantle.public.PublicSite" filter-through="all"/>
     <relationship type="one" related="mantle.product.subscription.SubscriptionResource"/>
   </entity>
 
@@ -355,8 +360,8 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="draftText" type="text-very-long"/>
     <field name="draftRevision" type="number-integer"/>
     <field name="lastChangedByUserId" type="id-long"/>
-    <relationship type="one" related="mantle.public.PublicSite"/>
-    <relationship type="one" related="mantle.public.PublicSiteApp"/>
+    <relationship type="one" related="mantle.public.PublicSite" filter-through="any"/>
+    <relationship type="one" related="mantle.public.PublicSiteApp" filter-through="any"/>
     <relationship type="one-nofk" title="LastChangedBy" related="moqui.security.UserAccount">
         <key-map field-name="lastChangedByUserId" related="userId"/></relationship>
     <index name="PASS_NAV_MENU">
@@ -383,7 +388,7 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="changeReason" type="text-medium"/>
     <field name="failureCode" type="text-short"/>
     <field name="failureMessage" type="text-medium"/>
-    <relationship type="one" related="mantle.public.PublicSiteNavigation"/>
+    <relationship type="one" related="mantle.public.PublicSiteNavigation" filter-through="all"/>
     <relationship type="one" title="SitePublicationState" related="moqui.basic.Enumeration">
       <key-map field-name="publicationStateEnumId"/></relationship>
     <relationship type="one-nofk" title="PublishedBy" related="moqui.security.UserAccount">
@@ -424,12 +429,12 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="changeReason" type="text-medium" enable-audit-log="true"/>
     <field name="failureCode" type="text-short"/>
     <field name="failureMessage" type="text-medium"/>
-    <relationship type="one" related="mantle.public.PublicSite"/>
+    <relationship type="one" related="mantle.public.PublicSite" filter-through="any"/>
     <relationship type="one" title="SiteDestinationType" related="moqui.basic.Enumeration">
       <key-map field-name="destinationTypeEnumId"/></relationship>
     <relationship type="one" title="SitePublicationState" related="moqui.basic.Enumeration">
       <key-map field-name="publicationStateEnumId"/></relationship>
-    <relationship type="one" related="mantle.public.PublicSiteApp"/>
+    <relationship type="one" related="mantle.public.PublicSiteApp" filter-through="any"/>
     <relationship type="one-nofk" title="PublishedBy" related="moqui.security.UserAccount">
         <key-map field-name="publishedByUserId" related="userId"/></relationship>
     <index name="PASS_REDIRECT_PATH">
@@ -463,8 +468,8 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="expireDate" type="date-time"/>
     <field name="createdDate" type="date-time"/>
     <relationship type="one" related="mantle.public.PublicTheme"/>
-    <relationship type="one" related="mantle.public.PublicSite"/>
-    <relationship type="one-nofk" related="mantle.public.PublicSiteApp"/>
+    <relationship type="one" related="mantle.public.PublicSite" filter-through="any"/>
+    <relationship type="one-nofk" related="mantle.public.PublicSiteApp" filter-through="any"/>
     <relationship type="one-nofk" related="moqui.security.UserAccount"/>
     <index name="PASS_THEME_PREVIEW_TOKEN" unique="true">
       <index-field name="tokenHash"/>
@@ -560,8 +565,8 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="siteGeneration" type="number-integer"><description>The site's generation the switch advanced to.</description></field>
     <field name="activatedDate" type="date-time"/>
     <field name="activatedByUserId" type="id-long"/>
-    <relationship type="one" related="mantle.public.PublicSite"/>
-    <relationship type="one" related="mantle.public.PublicSiteApp"/>
+    <relationship type="one" related="mantle.public.PublicSite" filter-through="any"/>
+    <relationship type="one" related="mantle.public.PublicSiteApp" filter-through="any"/>
     <relationship type="one" related="mantle.public.PublicThemeRelease"/>
     <relationship type="one-nofk" related="mantle.public.PublicTheme"/>
     <relationship type="one-nofk" title="ActivatedBy" related="moqui.security.UserAccount">

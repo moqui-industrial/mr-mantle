@@ -124,7 +124,7 @@
     <moqui.security.UserPermission userPermissionId="RECORD_NOTE_PRIVATE_ADD" description="Record Note Private Add (private notes on the work items the user sees)"/>
     <moqui.security.UserGroupPermission userGroupPermissionId="SEED_UGP_NOTE_PRIVATE_ADD" userGroupId="ADMIN" userPermissionId="RECORD_NOTE_PRIVATE_ADD" fromDate="0"/>
     <!-- Every-organization access follows the protected application root grant. -->
-    <moqui.security.UserPermission userPermissionId="PUBLIC_SITE_OPERATE" description="Public Site Operate (the operator of every forum and Smithy site)"/>
+    <moqui.security.UserPermission userPermissionId="PUBLIC_SITE_OPERATE" description="Public Site Operate (the operator of the forum and Smithy sites of their organizations)"/>
     <moqui.security.UserGroupPermission userGroupPermissionId="SEED_UGP_PUBLIC_SITE_OPERATE" userGroupId="ADMIN" userPermissionId="PUBLIC_SITE_OPERATE" fromDate="0"/>
     <!-- Evidence (R38, R43; service/mantle/record/Evidence.js): EVIDENCE_ADMIN sets an organization's retention of each kind of
         evidence, lists the protected uses past their date and releases them; EVIDENCE_VERIFY verifies an imported file (never

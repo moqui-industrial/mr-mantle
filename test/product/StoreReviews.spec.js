@@ -219,6 +219,7 @@ spec({
             })
             make("mantle.public.PublicSite", {
                 siteId: ids.site,
+                ownerPartyId: ids.org,
                 name: "Store reviews site",
                 statusId: "PsiPublished",
                 locale: "en",

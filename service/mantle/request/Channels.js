@@ -193,6 +193,9 @@ function saveRoute(p) {
     if (channelEnumId === "SrcForum") {
         const site = text(p.siteId) ? one("mantle.public.PublicSite", {siteId: p.siteId}) : null
         if (!site) denied("SITE_REQUIRED", "Choose the forum's site")
+        // the forum of a site is its owner organization's to take into a queue; a route keeps the site it has
+        if (site.ownerPartyId !== organizationPartyId && site.siteId !== existing?.siteId)
+            denied("SITE_UNAVAILABLE", "Choose a site of the organization")
         values.siteId = site.siteId
         if (text(p.forumContactListId)) {
             const category = one("mantle.forum.ForumCategory", {contactListId: p.forumContactListId})

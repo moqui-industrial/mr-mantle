@@ -109,7 +109,7 @@
        repository it is bound to. The category as the caller holds it, or Unauthorized. */
     function listStaff(p) {
         const a = category(p.contactListId, p.siteId)
-        if (!(isOperator() || a.isOwner || a.canInvite || core.scopeOwner(p.contactListId, me())))
+        if (!(isOperator(a.site) || a.isOwner || a.canInvite || core.scopeOwner(p.contactListId, me())))
             fail("Unauthorized", "The owners of this list do this")
         return a
     }
@@ -1053,7 +1053,7 @@
                 ". Confirm to receive its mail; nothing is sent to you unless you do.</p>"
             // operators run a list's cutover; the site's owners invite up to the site's day's cap, all lists together
             // (SEC-PFS-94); anyone else a day's allowance by trust level, as the inviter and for the list
-            const unlimited = isOperator()
+            const unlimited = isOperator(p.siteId)
             const counts = {invited: 0, alreadyInvited: 0, invalidCount: 0, unsent: 0, limitedCount: 0}
             const fresh = []
             const seen = new Set()

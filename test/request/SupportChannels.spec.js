@@ -1080,6 +1080,7 @@ feature("a forum topic escalated through a route: in the queue on ScForum, held 
             }).result
         const siteId = forum("mantle.public.SiteServices.create#Site", {
             name: "Channel spec forum",
+            ownerOrganizationId: org,
             ownerPartyId: ec.user.userAccount.partyId
         }).siteId
         forum("mantle.public.SiteServices.update#Site", {siteId, state: "published", expectedRevision: 1})
@@ -1152,7 +1153,14 @@ feature("a forum topic escalated through a route: in the queue on ScForum, held 
             forumContactListId: categoryId,
             defaultPriority: 4
         })
-        const clash = run(state.otherAdmin, S + "save#ServiceRoute", {
+        const clash = run(state.admin, S + "save#ServiceRoute", {
+            requestCategoryId: run(state.admin, S + "save#ServiceQueue", {organizationPartyId: org, description: "Second Support"})
+                .requestCategoryId,
+            channelEnumId: "SrcForum",
+            siteId,
+            forumContactListId: categoryId
+        })
+        const other = run(state.otherAdmin, S + "save#ServiceRoute", {
             requestCategoryId: state.otherQueue,
             channelEnumId: "SrcForum",
             siteId,
@@ -1175,6 +1183,7 @@ feature("a forum topic escalated through a route: in the queue on ScForum, held 
         return {
             route,
             clash,
+            other,
             request: one(REQUEST, {requestId}),
             heldRole,
             note,
@@ -1184,9 +1193,11 @@ feature("a forum topic escalated through a route: in the queue on ScForum, held 
             poster
         }
     },
-    then({route, clash, request, heldRole, note, accepted, profile, customerRows, poster}) {
+    then({route, clash, other, request, heldRole, note, accepted, profile, customerRows, poster}) {
         route.error == ""
         code(clash) == "ROUTE_EXISTS"
+        // the site is the queue's organization's to take in
+        code(other) == "SITE_UNAVAILABLE"
         request.statusId == "ReqSubmitted"
         request.requestCategoryId == state.queue
         request.salesChannelEnumId == "ScForum"

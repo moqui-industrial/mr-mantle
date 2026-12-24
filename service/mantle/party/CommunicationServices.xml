@@ -2724,6 +2724,10 @@ along with this software (see the LICENSE.md file). If not, see
                     const row = ec.resource.script('component://mr-mantle/service/mantle/work/WorkRows.js').find(entityName).condition(keyField, id).one()
                     if (row && (entityName === TIMESHEET || (row.workEffortTypeEnumId === 'WetEvent' && row.purposeEnumId !== 'WepProductionRun'))) value = row
                 }
+                // A site's record is its members' (siteField, below), of whatever organization, where the filters find it for the
+                // organization that owns the site.
+                if (!value && registrations[entityName]?.siteField && !ec.resource.script('component://mr-mantle/service/mantle/party/RecordLinkTypes.js')
+                        .overridesCode(registrations[entityName])) value = ec.entity.find(entityName).condition(keyField, id).disableAuthz().one()
                 if (value == null) return false
                 // A registration may not replace the actual parent rule of a merged attachment.
                 if (contentRow) {

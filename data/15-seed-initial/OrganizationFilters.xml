@@ -482,6 +482,15 @@
             filterMap="({facilityId:filterFacilityIds || []})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_STOCK_FACILITY" entityFilterId="MANTLE_STOCK_FACILITY_CONTACT" entityName="mantle.facility.FacilityContactMech"
             filterMap="({facilityId:filterFacilityIds || []})"/>
+    <!-- Public sites: a site by its owner organization, and one the user is a named Owner of. Its mounts are also found by the
+         organization a mount serves (a store's, an app's), whose people work the mount's pages; what else a site has follows the
+         site or the mount (relationship@filter-through). Visitors, members and moderators read through the forum and Smithy
+         services, which go by role. -->
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_PublicSite" entityName="mantle.public.PublicSite"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/public/SiteOwnership.js').siteMap(filterOrgIds || [])"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_PublicSiteApp" entityName="mantle.public.PublicSiteApp"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/public/SiteOwnership.js').mountMap(filterOrgIds || [])"
+            writeMap="ec.resource.script('component://mr-mantle/service/mantle/public/SiteOwnership.js').mountWriteMap(filterOrgIds || [])"/>
     <!-- Records of no organization of their own, through views joining them back to their internal organizations
         (PartyViewEntities; mr-boss impl-admin §4): a user account by the organizations its party works for, and the internal
         organizations themselves (Mantle's identity scope, mantle.party.IdentityServices) -->
@@ -988,6 +997,15 @@
             filterMap="({ownerPartyId: activeOrgId})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_CLST" entityName="mantle.marketing.contact.ContactList"
             filterMap="({_join: 'or', _list: [{contactListTypeEnumId: 'MAILBOX'}, {ownerPartyId: activeOrgId}]})"/>
+    <!-- Public sites: a site by its owner organization, and one the user is a named Owner of. Its mounts are also found by the
+         organization a mount serves (a store's, an app's), whose people work the mount's pages; what else a site has follows the
+         site or the mount (relationship@filter-through). Visitors, members and moderators read through the forum and Smithy
+         services, which go by role. -->
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_PublicSite" entityName="mantle.public.PublicSite"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/public/SiteOwnership.js').siteMap([activeOrgId])"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_PublicSiteApp" entityName="mantle.public.PublicSiteApp"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/public/SiteOwnership.js').mountMap([activeOrgId])"
+            writeMap="ec.resource.script('component://mr-mantle/service/mantle/public/SiteOwnership.js').mountWriteMap([activeOrgId])"/>
     <!-- The active organization's facilities and stock, as MANTLE_USER_ORG_F, _AST and _CNTR: a third party's facility is found
         whatever organization is active -->
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_F" entityName="mantle.facility.Facility"

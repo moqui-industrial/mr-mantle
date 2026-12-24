@@ -62,18 +62,18 @@
         ],
         "a forum's readers are its members and roles, not an organization's staff": [
             "mantle.forum.ForumAttachment", "mantle.forum.ForumBookmark", "mantle.forum.ForumCategory", "mantle.forum.ForumCursor",
-            "mantle.forum.ForumDataRequest", "mantle.forum.ForumDelivery", "mantle.forum.ForumDigestState",
-            "mantle.forum.ForumDraft", "mantle.forum.ForumExport", "mantle.forum.ForumHeldMail", "mantle.forum.ForumImportMap",
-            "mantle.forum.ForumImportMapping", "mantle.forum.ForumImportRun", "mantle.forum.ForumInboundReceipt",
-            "mantle.forum.ForumJobItem", "mantle.forum.ForumJobRun", "mantle.forum.ForumLegacyUrl", "mantle.forum.ForumMailRoute",
-            "mantle.forum.ForumMailSettings", "mantle.forum.ForumMemberPreference", "mantle.forum.ForumMemberState",
+            "mantle.forum.ForumDelivery", "mantle.forum.ForumDigestState",
+            "mantle.forum.ForumDraft", "mantle.forum.ForumHeldMail", "mantle.forum.ForumImportMap",
+            "mantle.forum.ForumInboundReceipt",
+            "mantle.forum.ForumJobItem", "mantle.forum.ForumJobRun", "mantle.forum.ForumLegacyUrl",
+            "mantle.forum.ForumMemberPreference", "mantle.forum.ForumMemberState",
             "mantle.forum.ForumModerationAction", "mantle.forum.ForumOperationReceipt", "mantle.forum.ForumOptOut",
-            "mantle.forum.ForumOutbox", "mantle.forum.ForumParticipant", "mantle.forum.ForumPermalink", "mantle.forum.ForumPolicy",
+            "mantle.forum.ForumOutbox", "mantle.forum.ForumParticipant", "mantle.forum.ForumPermalink",
             "mantle.forum.ForumPoll", "mantle.forum.ForumPollOption", "mantle.forum.ForumPollVote",
             "mantle.forum.ForumPostRevision", "mantle.forum.ForumPostState", "mantle.forum.ForumPreference",
-            "mantle.forum.ForumReaction", "mantle.forum.ForumReplyToken", "mantle.forum.ForumRetentionPolicy",
+            "mantle.forum.ForumReaction", "mantle.forum.ForumReplyToken",
             "mantle.forum.ForumReviewItem", "mantle.forum.ForumReviewNote", "mantle.forum.ForumReviewReport",
-            "mantle.forum.ForumRule", "mantle.forum.ForumSanction", "mantle.forum.ForumTag", "mantle.forum.ForumTagAlias",
+            "mantle.forum.ForumSanction", "mantle.forum.ForumTag", "mantle.forum.ForumTagAlias",
             "mantle.forum.ForumTagCategory", "mantle.forum.ForumTopic", "mantle.forum.ForumTopicTag",
             "mantle.forum.ForumTopicTimer", "mantle.forum.ForumTopicUser", "mantle.forum.ForumTrackingMode"
         ],
@@ -179,12 +179,8 @@
         "one lot may be in the stock of two organizations and has no owner until stock names it": [
             "mantle.product.asset.Lot"
         ],
-        "a public site is all visitors', and its roles decide who works it": [
-            "mantle.public.PublicAccessGrant", "mantle.public.PublicDiscussionLink", "mantle.public.PublicSite",
-            "mantle.public.PublicSiteApp", "mantle.public.PublicSiteHost", "mantle.public.PublicSiteInvitation",
-            "mantle.public.PublicSiteNavigation", "mantle.public.PublicSiteNavigationVersion", "mantle.public.PublicSitePage",
-            "mantle.public.PublicSiteParty", "mantle.public.PublicSiteProfile", "mantle.public.PublicSiteRedirect",
-            "mantle.public.PublicSubscriptionBinding", "mantle.public.PublicThemeBinding", "mantle.public.PublicThemePreview"
+        "a public site is all visitors', and its roles decide who reads and gives what a member has there": [
+            "mantle.public.PublicAccessGrant", "mantle.public.PublicDiscussionLink", "mantle.public.PublicSiteProfile"
         ],
         "its service decides, as its area has no rule through a parent yet: requests": [
             "mantle.request.InventoryRequestAllocation", "mantle.request.RequestCommEvent", "mantle.request.RequestEmailMessage",
@@ -205,7 +201,7 @@
             "mantle.smithy.SmithyImportRun", "mantle.smithy.SmithyIssue", "mantle.smithy.SmithyLabel",
             "mantle.smithy.SmithyMergeRequest", "mantle.smithy.SmithyMilestone", "mantle.smithy.SmithyPathRedirect",
             "mantle.smithy.SmithyRedirect", "mantle.smithy.SmithyReleaseAsset", "mantle.smithy.SmithyRepository",
-            "mantle.smithy.SmithyRepositoryParty", "mantle.smithy.SmithyRunApproval", "mantle.smithy.SmithySite",
+            "mantle.smithy.SmithyRepositoryParty", "mantle.smithy.SmithyRunApproval",
             "pass.smithy.ReportEvidence", "pass.smithy.ReportReceipt"
         ],
         "the owner is often a person and the shares decide": [
