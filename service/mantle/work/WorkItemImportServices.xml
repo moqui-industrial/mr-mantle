@@ -415,6 +415,7 @@ along with this software (see the LICENSE.md file). If not, see
             const changed = new Map(planned.filter((row) => row.action === 'update').map((row) => [String(row.existingWorkEffortId), row]))
             const closing = ec.resource.script('component://mr-mantle/service/mantle/work/WorkClosing.js').order(Array.from(changed.keys()))
             const inOrder = planned.map((row) => changed.get(String(row.existingWorkEffortId)) === row ? changed.get(closing.shift()) : row)
+            const fieldRules = ec.resource.script('component://mr-mantle/service/mantle/work/WorkFieldRules.js')
             // one notice a user for all the rows and their parents
             ec.resource.script('component://mr-mantle/service/mantle/work/WorkClosing.js').together(() => {
                 for (const row of inOrder) {
@@ -438,8 +439,15 @@ along with this software (see the LICENSE.md file). If not, see
                     }
                     if (row.action === 'create') { rank += 1000; row.sequenceNum = rank }
                     try {
-                        const out = ec.service.sync().name('mantle.work.WorkItemImportServices.import#WorkItemRow').parameters({row: row, rootWorkEffortId: rootWorkEffortId,
+                        const write = () => ec.service.sync().name('mantle.work.WorkItemImportServices.import#WorkItemRow').parameters({row: row, rootWorkEffortId: rootWorkEffortId,
                             visibilityEnumId: visibilityEnumId}).requireNewTransaction(true).call()
+                        // a new item is asked for whole: it has what its flow requires in its status, and is given what is read only there
+                        const isNew = row.action === 'create'
+                        const refusal = isNew && fieldRules.refusal({rootWorkEffortId, purposeEnumId: row.purposeEnumId, statusId: row.statusId}, {description: row.description,
+                            start: row.startDay, due: row.dueDay, estimate: row.estimate, remaining: row.estimate, points: row.points, parent: row.parentKey, milestone: row.milestoneId,
+                            release: row.releaseId, component: row.componentId, sprint: row.sprintId, labels: Array.from(row.labelIds || []), assignees: row.assigneePartyId, resolution: 'WerCompleted'})
+                        if (refusal) throw new Error(refusal)
+                        const out = isNew ? fieldRules.settled(null, write) : write()
                         if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
                         if (row.action === 'create') createdCount++
                         else updatedCount++
@@ -479,8 +487,9 @@ along with this software (see the LICENSE.md file). If not, see
                     try {
                         const current = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', row.workEffortId).one()
                         if (current.parentWorkEffortId === parentId) continue
-                        ec.service.sync().name('mantle.work.TaskServices.move#Task').parameters({workEffortId: row.workEffortId, parentWorkEffortId: parentId})
+                        const move = () => ec.service.sync().name('mantle.work.TaskServices.move#Task').parameters({workEffortId: row.workEffortId, parentWorkEffortId: parentId})
                                 .requireNewTransaction(true).call()
+                        row.action === 'create' ? fieldRules.settled(row.workEffortId, move) : move()
                         if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
                     } catch (err) {
                         const error = errorText(err)
@@ -531,6 +540,7 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions><script><![CDATA[
             warningList = []; statusChange = null
+            const fieldRules = ec.resource.script('component://mr-mantle/service/mantle/work/WorkFieldRules.js')
             const L = (text, values) => ec.resource.expand(ec.l10n.localize(text), '', values || {})
             const stamp = (day, time) => day ? ec.l10n.parseTimestamp(day + ' ' + (time || '00:00:00.000'), 'yyyy-MM-dd HH:mm:ss.SSS') : null
             const done = ['WeComplete', 'WeClosed'].includes(row.statusId)
@@ -544,6 +554,8 @@ along with this software (see the LICENSE.md file). If not, see
                 if (current == null) { ec.message.addError(L('Work item ${id} not found', {id: workEffortId})); return }
                 const changes = {workEffortId: workEffortId}
                 for (const [name, value] of Object.entries(fields)) if (value != null) changes[name] = value
+                const refusal = fieldRules.updateRefusal(workEffortId, (name) => changes[name])
+                if (refusal) { ec.message.addError(refusal); return }
                 ec.service.sync().name('update#mantle.work.effort.WorkEffort').parameters(changes).call()
                 if (ec.message.hasError()) return
                 if (current.statusId !== row.statusId) {
@@ -564,6 +576,8 @@ along with this software (see the LICENSE.md file). If not, see
                 const there = ec.entity.find('mantle.work.effort.WorkEffortParty').condition('workEffortId', workEffortId).condition('partyId', partyId)
                         .condition('roleTypeId', roleTypeId).conditionDate('fromDate', 'thruDate', null).count()
                 if (there) return
+                const refusal = fieldRules.assigneeRefusal(workEffortId, roleTypeId, (ids) => ids.concat(partyId))
+                if (refusal) { ec.message.addError(refusal); return }
                 ec.service.sync().name('create#mantle.work.effort.WorkEffortParty').parameters({workEffortId: workEffortId, partyId: partyId, roleTypeId: roleTypeId,
                     fromDate: stamp(fromDay) || ec.user.nowTimestamp, statusId: 'WeptAssigned'}).call()
             }
@@ -588,6 +602,8 @@ along with this software (see the LICENSE.md file). If not, see
                 const there = ec.entity.find('mantle.work.effort.WorkEffortAssoc').condition('workEffortId', sprintId).condition('toWorkEffortId', workEffortId)
                         .condition('workEffortAssocTypeEnumId', 'WeatSprint').count()
                 if (there) return
+                const refusal = ended ? null : fieldRules.refusalOf(workEffortId, () => ({sprint: sprintId}))
+                if (refusal) { ec.message.addError(refusal); return }
                 const sprint = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', sprintId).one()
                 const from = sprint?.estimatedStartDate || ec.user.nowTimestamp
                 ec.service.sync().name('create#mantle.work.effort.WorkEffortAssoc').parameters({workEffortId: sprintId, toWorkEffortId: workEffortId,

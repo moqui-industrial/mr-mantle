@@ -448,6 +448,9 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="workEffortId">
                 <!-- WorkEffort specific: handle remainingWorkTime -->
                 <if condition="remainingWorkTime != null"><then>
+                    <set field="refusal" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkFieldRules.js')
+                            .updateRefusal(workEffortId, name =&gt; name == 'remainingWorkTime' ? remainingWorkTime : undefined)"/>
+                    <if condition="refusal"><script>ec.message.addError(refusal)</script><return/></if>
                     <service-call name="update#mantle.work.effort.WorkEffort" disable-authz="true"
                             in-map="{workEffortId:workEffortId, remainingWorkTime:remainingWorkTime}"/>
                 </then><else-if condition="hours != null &amp;&amp; !toDecimal(hours).isZero() &amp;&amp; !entryHasHours">
@@ -456,7 +459,9 @@ along with this software (see the LICENSE.md file). If not, see
                     <if condition="task?.remainingWorkTime != null &amp;&amp; !toDecimal(task.remainingWorkTime).isZero()">
                         <set field="newRemainingWorkTime" from="toDecimal(task.remainingWorkTime).subtract(hours)"/>
                         <set field="task.remainingWorkTime" from="newRemainingWorkTime.compare(0) &lt; 0 ? toDecimal(0) : newRemainingWorkTime"/>
-                        <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkRows.js').save(task)</script>
+                        <!-- worked out from the time, so no field rule of the item holds it (WorkFieldRules.js) -->
+                        <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkFieldRules.js').settled(workEffortId, () =&gt;
+                            ec.resource.script('component://mr-mantle/service/mantle/work/WorkRows.js').save(task))</script>
                     </if>
                 </else-if></if>
             </if>
