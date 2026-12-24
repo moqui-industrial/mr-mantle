@@ -52,7 +52,7 @@ along with this software (see the LICENSE.md file). If not, see
         what was left undone; charge nothing for it, say in the invoice's history what set it off and who did, and
         never hold up or undo that change. A completed part has only what it shipped still to bill. An invoice of a closed day is paid today.</text></step>
     <step id="tq8vd"><text>A payment made for an invoice pays that one alone until it is paid. One a person took off an invoice
-        stays off until a person applies it to that invoice again. One authorized for a cancelled part is not charged. Money that waits (its posting is in the
+        stays off until a person applies it to that invoice again. One authorized for a cancelled part is not charged (ReleaseCancelledPayments releases it). Money that waits (its posting is in the
         error journal, a person took it off, it is in another currency, its gateway's answer is not known) is not used, and what it covers is charged to no
         other payment. What a gateway gave back, its record lost too, pays nothing.</text></step>
     <step id="tcr3a"><text>If a person bills an order part before anything of it ships, make a draft of what is not

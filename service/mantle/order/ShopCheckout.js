@@ -1828,15 +1828,20 @@ function checkCaptureOutcome(p) {
     const row = p.paymentId ? attempts().attemptOf(p.paymentId) : null
     if (!row || !attempts().ofPurpose(row, "shopCheckout") || !row.orderId) return {}
     const response = p.paymentGatewayResponseId ? one(R, {paymentGatewayResponseId: p.paymentGatewayResponseId}) : null
-    if (!response || response.paymentOperationEnumId !== "PgoCapture" || response.resultSuccess === "Y") return {}
-    if (response.resultUnknown === "Y" || ![response.resultDeclined, response.resultError, response.resultNsf].includes("Y"))
-        return {}
+    const takenOther = p.reasonCode === "GATEWAY_TAKEN_OTHER"
+    if (!takenOther) {
+        if (!response || response.paymentOperationEnumId !== "PgoCapture" || response.resultSuccess === "Y") return {}
+        if (response.resultUnknown === "Y" || ![response.resultDeclined, response.resultError, response.resultNsf].includes("Y"))
+            return {}
+    }
     const order = orderOf(row.orderId)
     if (!placedStatuses.includes(order?.statusId)) return {}
     holdPayment(
         row.orderId,
         p.paymentId,
-        "The capture of payment " + p.paymentId + " failed: " + text(response.reasonMessage || response.reasonCode).slice(0, 200)
+        takenOther
+            ? "Payment " + p.paymentId + " is not captured: its gateway took money for it already that is not recorded here"
+            : "The capture of payment " + p.paymentId + " failed: " + text(response.reasonMessage || response.reasonCode).slice(0, 200)
     )
     return {held: true}
 }

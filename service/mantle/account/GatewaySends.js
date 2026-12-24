@@ -42,6 +42,9 @@ const ATTEMPT = "mantle.account.payment.PortalPaymentAttempt"
 const SVC = "mantle.account.PaymentServices."
 const SENDING = "mantle.gatewaySend"
 const authorizations = ["PgoAuthorize", "PgoAuthAndCapture"]
+// An adapter refuses a release with this when the gateway has taken the money already.
+const CAPTURED = "ALREADY_CAPTURED"
+const TAKEN_OTHER = "GATEWAY_TAKEN_OTHER"
 const approvedStatuses = ["PmntAuthorized", "PmntDelivered", "PmntConfirmed"]
 const takesAtOnce = config => String(config.authorizeServiceName).includes("authorizeAndCapture#")
 // The operations: the gateway's service, what each is recorded as, and what a gateway without the service does not do.
@@ -223,15 +226,20 @@ function takeCapture({paymentId, answer, organizationPartyId, direction}) {
         settlement().charged("update#" + P, {paymentId, statusId, effectiveDate, organizationPartyId, direction})
     } else if (answer.resultDeclined === "Y") call("update#" + P, {paymentId, statusId: "PmntDeclined"})
 }
-// A capture of a part makes the payment that amount: a gateway that captures once gives the rest back to the card. With no
-// answer, that of a capture a lookup found done: the last one, lost or recorded as not done by mistake, unless the payment was
-// authorized again after it.
-function tookPart({paymentId, amount, isGroupPayment}, taken = null) {
-    const last = taken || answersOf(paymentId).find(row => [...authorizations, "PgoCapture"].includes(row.paymentOperationEnumId))
+// The capture that a lookup which finds the money taken is of: the last one, lost or recorded as not done by mistake, unless the
+// payment was authorized again after it. Or null.
+function lostCapture(paymentId) {
+    const last = answersOf(paymentId).find(row => [...authorizations, "PgoCapture"].includes(row.paymentOperationEnumId))
     const lost = last && (last.outcomeByHand === "Y" || (last.resultUnknown === "Y" && last.outcomeFound !== "N"))
-    const answer = taken || (lost ? last : null)
-    if (answer?.paymentOperationEnumId !== "PgoCapture" || answer.amount == null || isGroupPayment === "Y") return
-    if (toDecimal(answer.amount).compare(amount ?? 0) < 0) call("update#" + P, {paymentId, amount: answer.amount})
+    return lost && last.paymentOperationEnumId === "PgoCapture" ? last : null
+}
+// A capture of a part makes the payment that amount: a gateway that captures once gives the rest back to the card. With no
+// answer, that of lostCapture, or what a lookup says it took.
+function tookPart({paymentId, amount, isGroupPayment}, taken = null, capturedAmount = null) {
+    const answer = taken || lostCapture(paymentId)
+    const part = capturedAmount ?? answer?.amount
+    if (answer?.paymentOperationEnumId !== "PgoCapture" || part == null || isGroupPayment === "Y") return
+    if (toDecimal(part).compare(amount ?? 0) < 0) call("update#" + P, {paymentId, amount: part})
 }
 // Promised again, without the authorization's references. One whose capture was declined stays declined.
 const released = ({paymentId, statusId}) => ({
@@ -240,8 +248,16 @@ const released = ({paymentId, statusId}) => ({
     paymentAuthCode: null,
     paymentRefNum: null
 })
+// A release refused because the money was taken (CAPTURED) is told as a lookup's that does not say how much; one that is done leaves
+// nothing of that to settle.
 function takeRelease({paymentId, answer}) {
-    if (answer.resultSuccess === "Y") call("update#" + P, released(one(P, {paymentId})))
+    const done = answer.resultSuccess === "Y"
+    if (done || answer.reasonCode === CAPTURED)
+        takenOther(paymentId, {gatewayStatusId: done ? "PmntPromised" : "PmntDelivered"}, {strict: true})
+    if (!done) return
+    // what a cancel released says which one, in the payment's history
+    const because = ec.resource.script("component://mr-mantle/service/mantle/account/OrderReleases.js").because()
+    call("update#" + P, {...released(one(P, {paymentId})), ...(because ? {statusId_changeReason: because} : {})})
 }
 // The refund payment delivered, and applied to the payment it gives back (one made for a return's credit is applied to it by its
 // delivery), or declined. A refund with no payment of its own yet gets one when the gateway did it, still decides it or may have done
@@ -532,6 +548,11 @@ function releaseToEnd(payments) {
     for (const payment of payments) {
         requireAnswered(payment)
         requireMoneyBack(payment)
+        if (takenThere(payment))
+            denied(
+                TAKEN_OTHER,
+                "The gateway took money for payment " + payment.paymentId + " that is not recorded here; record it first"
+            )
     }
     for (const payment of payments.filter(row => standing(row) || approval(row))) {
         const {paymentId} = payment
@@ -648,6 +669,149 @@ function approve(payment, unknownAnswer, {operationFound, gatewayStatusId}) {
     return true
 }
 const endedStatuses = ["PmntPromised", "PmntDeclined", "PmntCancelled", "PmntVoid"]
+// Whether a lookup says that the gateway took money which may not be recorded for the payment, as the books never say that more was
+// taken than the gateway did: another amount (capturedAmount) than the payment would be recorded with, or, with strict, where nobody
+// asked for the money, one the gateway does not tell. Then nothing of the lookup is recorded: that is kept on the authorization or the
+// lost capture (takenThere) and told once, for a person to settle (settleTaken), until a lookup says otherwise. lost: the answer looked
+// up. amount: what a capture was asked for. A shared payment's captures are each recorded at their own amount (GroupCapture.js).
+function takenOther(
+    paymentId,
+    {gatewayStatusId, capturedAmount, referenceNum},
+    {lost = null, amount = null, strict = false} = {}
+) {
+    if (!gatewayStatusId) return false
+    const payment = locked(paymentId)
+    if (paidStatuses.includes(payment.statusId) || payment.isGroupPayment === "Y" || payment.refundForPaymentId) return false
+    // as approve and tookPart record it: an authorization as it was sent, and a part captured as that
+    const sent = lost || undecided(payment) || standing(payment)
+    const own = toDecimal((authorizations.includes(sent?.paymentOperationEnumId) ? sent.amount : null) ?? payment.amount ?? 0)
+    const part = lostCapture(paymentId)?.amount
+    const due = amount ?? (part != null && own.compare(part) > 0 ? part : own)
+    // a gateway takes no less than a cent
+    const is = value => [value, ec.l10n.roundCurrency(value, payment.amountUomId)].some(v => toDecimal(capturedAmount).compare(v) === 0)
+    // all of the payment is never another amount, whatever part was asked for before
+    const other =
+        paidStatuses.includes(gatewayStatusId) &&
+        (capturedAmount == null ? strict : !is(due) && !(amount == null && is(own)))
+    // not what was found of another transaction, of an authorization recorded as not done (askNotDone)
+    const reference = referenceNum || payment.paymentRefNum
+    const before = answersOf(paymentId).find(row => row.takenThereDate && !(isNotDone(row) && row.referenceNum !== reference))
+    // a lookup that says authorized does not undo what a release was told
+    if (before && gatewayStatusId === "PmntAuthorized" && toldAtRelease(paymentId)) return true
+    const row = before || lost || lastApproved(payment) || undecided(payment)
+    if (!other && !before) return false
+    const took = other ? (capturedAmount ?? null) : null
+    const mark = {
+        takenThereDate: other ? before?.takenThereDate || ec.user.nowTimestamp : null,
+        takenThereAmount: took,
+        ...(other && referenceNum && !(row && did(row)) ? {referenceNum} : {})
+    }
+    if (row) find(R, {paymentGatewayResponseId: row.paymentGatewayResponseId}).updateAll(mark)
+    // a payment entered with its reference has no answer to keep it on
+    else
+        call("create#" + R, {
+            paymentGatewayConfigId: payment.paymentGatewayConfigId,
+            paymentOperationEnumId: "PgoTxDetails",
+            paymentId,
+            amount: payment.amount,
+            amountUomId: payment.amountUomId,
+            transactionDate: ec.user.nowTimestamp,
+            ...mark
+        })
+    if (other && !before)
+        tellFinance(took == null ? "takenUntold" : "takenOther", payment, {
+            ...{amount: took, amountUomId: payment.amountUomId},
+            referenceNum: reference
+        })
+    return other
+}
+// Whether the last release of the payment's authorization was refused because its gateway took the money.
+function toldAtRelease(paymentId) {
+    const last = answersOf(paymentId).find(row => [...authorizations, "PgoRelease"].includes(row.paymentOperationEnumId))
+    return last?.paymentOperationEnumId === "PgoRelease" && last.reasonCode === CAPTURED
+}
+const isNotDone = row =>
+    row.outcomeByHand === "Y" && row.outcomeFound === "N" && authorizations.includes(row.paymentOperationEnumId)
+const noMark = {takenThereDate: null, takenThereAmount: null}
+// The answer on which that is kept of a payment not recorded as taken, or null. While there is one, nothing is authorized or captured
+// for the payment (begin#PaymentGatewayOperation).
+const takenThere = ({paymentId, statusId}) =>
+    paidStatuses.includes(statusId) ? null : answersOf(paymentId).find(row => row.takenThereDate) || null
+// For capture#SinglePayment of a payment that has that: nothing is sent. Its gateway is asked again first. A capture of the amount it
+// took records it, also when it is more than the payment's, whose amount it then is; where the gateway does not say how much, the amount
+// a person enters (typed) does. A payment given up, or shared, stays as it is, and what was taken is a payment of its own. Null to go
+// on, when there is nothing of the kind any more and all of the payment is asked for; else {message}, with a reasonCode when nothing is
+// recorded.
+function settleTaken({paymentId}, {amount, typed, organizationPartyId, direction}) {
+    const asked = takenThere(one(P, {paymentId}))
+    if (!asked) return null
+    askTaken(paymentId, asked)
+    const payment = locked(paymentId)
+    const name = "Payment " + paymentId
+    const same = value => toDecimal(amount ?? 0).compare(value ?? 0) === 0
+    if (paidStatuses.includes(payment.statusId)) return {message: name + " is recorded as the gateway took it"}
+    const row = takenThere(payment)
+    if (!row)
+        return same(payment.amount)
+            ? null
+            : {reasonCode: TAKEN_OTHER, message: "The gateway says otherwise of " + name + " now, so nothing is recorded; look at it again"}
+    const took = row.takenThereAmount
+    const entered = typed && toDecimal(amount).compare(0) > 0 && same(ec.l10n.roundCurrency(amount, payment.amountUomId))
+    if (took == null ? !(entered && covers(row, amount)) : !same(took))
+        return {
+            reasonCode: TAKEN_OTHER,
+            message:
+                "Nothing is sent for " +
+                name +
+                ": the gateway took " +
+                (took == null
+                    ? "money already and did not say how much; a capture of the amount it took, entered by hand, records it"
+                    : ec.l10n.formatCurrency(took, payment.amountUomId) + " already; a capture of that amount records it")
+        }
+    if (toDecimal(call(SVC + "get#PaymentTotals", {paymentId}).appliedTotal ?? 0).compare(amount) > 0)
+        denied("AMOUNT_INVALID", "More of " + name + " is applied than the gateway took; take it off its invoice first")
+    // of what has no answer yet, all but a release is what took it
+    const answers = [row, ...unknownAnswers(paymentId).filter(lost => lost.paymentOperationEnumId !== "PgoRefund")]
+    for (const answer of answers)
+        find(R, {paymentGatewayResponseId: answer.paymentGatewayResponseId}).updateAll({
+            ...noMark,
+            ...(did(answer)
+                ? {}
+                : {
+                      outcomeFound: answer.paymentOperationEnumId === "PgoRelease" ? "N" : "Y",
+                      outcomeByHand: "N",
+                      outcomeResolvedDate: ec.user.nowTimestamp
+                  })
+        })
+    const {paymentGatewayConfigId, approvalCode} = row
+    const referenceNum = row.referenceNum || payment.paymentRefNum
+    if (payment.isGroupPayment === "Y" || givenUp(payment)) {
+        const own = takeApart(payment, {...lib.map(row), amount}, {referenceNum, approvalCode})
+        return {message: "What the gateway took for " + name + " is recorded as payment " + own.paymentId}
+    }
+    promise(payment)
+    if (!same(payment.amount)) call("update#" + P, {paymentId, amount})
+    call(SVC + "record#PaymentAuthorized", {
+        ...{paymentId, paymentGatewayConfigId, approvalCode, referenceNum},
+        ...{captured: true, organizationPartyId, direction}
+    })
+    return {message: name + " is recorded as the gateway took it"}
+}
+// The gateway asked again about what takenThere has, which that then says.
+function askTaken(paymentId, row) {
+    recordLost(paymentId)
+    const {paymentGatewayConfigId, paymentGatewayResponseId} = row
+    const config = lookupGateway(paymentGatewayConfigId)
+    if (!config) return
+    if (isNotDone(row)) return void askNotDone({paymentGatewayResponseId})
+    const lost = unknownAnswers(paymentId).find(answer => answer.paymentOperationEnumId !== "PgoRefund") || null
+    const {operationKey, idempotencyKey, paymentOperationEnumId} = lost || {}
+    const details = call(config.detailsServiceName, {
+        ...{paymentId, paymentGatewayConfigId, operationKey, idempotencyKey, paymentOperationEnumId},
+        referenceNum: knownReference(lost)
+    })
+    takenOther(paymentId, lib.map(details), {lost, strict: true})
+}
 // For apply#PaymentGatewayDetails: whether the open authorization of a payment that waits, or one that still stands, has ended
 // there.
 function endedThere(payment, unknownAnswer, {operationFound, gatewayStatusId}) {
@@ -680,6 +844,7 @@ function useStanding(payment, {organizationPartyId, direction, release = false} 
             fits(payment, row) &&
             (row.amount == null || toDecimal(row.amount).compare(payment.amount ?? 0) === 0) &&
             ["paymentMethodId", "finAccountId"].every(name => !row[name] || row[name] === payment[name])
+        if (takenOther(paymentId, details, {strict: release})) return stands
         if (same || gatewayStatusId !== "PmntAuthorized") {
             call(SVC + "apply#PaymentGatewayDetails", {
                 paymentId,
@@ -703,6 +868,34 @@ function useStanding(payment, {organizationPartyId, direction, release = false} 
     if (answer) take({paymentId, paymentGatewayConfigId, answer})
     return standing(one(P, {paymentId})) ? stands : null
 }
+// Asks the gateway of an approval that stands before it is released, as useStanding: "held" when it says that it holds the amount and
+// has taken nothing, which changes nothing here. What was taken or has ended there is recorded ("recorded"); null when the gateway
+// could not tell, told of another transaction than the payment's, or took what may not be recorded (takenOther). The caller holds the
+// payment's row, and no answer of it is unknown.
+function stillHeld(payment) {
+    const {paymentId, lastUpdatedStamp, paymentRefNum} = payment
+    const {paymentGatewayConfigId} = approval(payment) || standing(payment)
+    const config = lookupGateway(paymentGatewayConfigId)
+    const details = lib.map(call(config.detailsServiceName, {paymentId, paymentGatewayConfigId}))
+    const {gatewayStatusId, referenceNum} = details
+    if (referenceNum && referenceNum !== paymentRefNum) return null
+    if (takenOther(paymentId, details, {strict: true})) return null
+    if (gatewayStatusId === "PmntAuthorized") return "held"
+    if (endedStatuses.includes(gatewayStatusId)) call("update#" + P, {...released(payment), lastUpdatedStamp})
+    else if (approvedStatuses.includes(gatewayStatusId))
+        call(SVC + "apply#PaymentGatewayDetails", {paymentId, paymentGatewayConfigId, details})
+    else return null
+    return "recorded"
+}
+// Notes that the gateway could not tell of an approval, in a transaction of its own, and whether a job asks about it again: each time
+// for mantle@payment-not-done-days after it was sent, and once after that.
+function noteUntold({paymentGatewayResponseId}) {
+    apart("noting the lookup of", () => find(R, {paymentGatewayResponseId}).updateAll({lookupDate: ec.user.nowTimestamp}))
+}
+const asksAgain = ({transactionDate, lookupDate, outcomeResolvedDate}) =>
+    !lookupDate ||
+    ms(lookupDate) <= (ms(outcomeResolvedDate) || 0) ||
+    ms(ec.user.nowTimestamp) - ms(transactionDate) <= daysOf("payment-not-done-days")
 // A send as a response dated when it was sent, in its place: with the answer it has, else with an unknown outcome and why.
 function respond(row, lost) {
     // a method, an account or an invoice made in the transaction that ended is gone with it
@@ -987,17 +1180,17 @@ function askNotDone({paymentGatewayResponseId}) {
         call("update#" + R, {paymentGatewayResponseId, lookupDate: ec.user.nowTimestamp, ...values})
     const isTrue = value => value != null && String(value) === "true"
     if (isTrue(out.operationEnded)) {
-        note({approvedLaterDate: null, outcomeByHand: "N"})
+        note({approvedLaterDate: null, outcomeByHand: "N", ...noMark})
         return false
     }
     const found = out.operationFound == null || isTrue(out.operationFound)
     if (!found || !approvedStatuses.includes(out.gatewayStatusId)) {
         // the gateway has it no more
-        note(answer.approvedLaterDate && (!found || out.gatewayStatusId) ? {approvedLaterDate: null} : {})
+        note(!found || out.gatewayStatusId ? {approvedLaterDate: null, ...noMark} : {})
         return false
     }
     const referenceNum = out.referenceNum || answer.referenceNum
-    const taken = {outcomeFound: "Y", outcomeByHand: "N", outcomeResolvedDate: ec.user.nowTimestamp, referenceNum}
+    const taken = {outcomeFound: "Y", outcomeByHand: "N", outcomeResolvedDate: ec.user.nowTimestamp, referenceNum, ...noMark}
     const holder = referenceNum && holderOf(answer, referenceNum)
     if (holder || (referenceNum && answeredElsewhere(answer, referenceNum))) {
         // the payment's own, by the reference it kept: the gateway did what was recorded as not done
@@ -1009,7 +1202,7 @@ function askNotDone({paymentGatewayResponseId}) {
     }
     const later = kind => {
         if (!answer.approvedLaterDate) tellFinance(kind, payment, {...lib.map(answer), referenceNum})
-        note({approvedLaterDate: answer.approvedLaterDate || ec.user.nowTimestamp, referenceNum})
+        note({approvedLaterDate: answer.approvedLaterDate || ec.user.nowTimestamp, referenceNum, ...noMark})
         return false
     }
     if (refund) {
@@ -1029,13 +1222,24 @@ function askNotDone({paymentGatewayResponseId}) {
         return true
     }
     const captured = out.gatewayStatusId !== "PmntAuthorized"
+    const {capturedAmount} = out
+    const other = captured && capturedAmount != null && toDecimal(capturedAmount).compare(answer.amount ?? 0) !== 0
+    const own = !sentAgain(payment, answer) && !givenUp(payment) && fits(payment, answer)
+    // another amount than was sent is not what the payment is for (takenOther); one of its own is for what was taken
+    if (own && other) {
+        if (!answer.takenThereDate)
+            tellFinance("takenOther", payment, {...lib.map(answer), amount: out.capturedAmount, referenceNum})
+        note({takenThereDate: answer.takenThereDate || ec.user.nowTimestamp, takenThereAmount: out.capturedAmount, referenceNum})
+        return false
+    }
     const effectiveDate = out.effectiveDate || answer.transactionDate
-    if (sentAgain(payment, answer) || givenUp(payment) || !fits(payment, answer)) {
+    if (!own) {
         if (!captured) return later("held")
-        const own = takeApart(payment, answer, {referenceNum, approvalCode: out.approvalCode, effectiveDate})
+        const took = {...lib.map(answer), ...(other ? {amount: capturedAmount} : {})}
+        const apart = takeApart(payment, took, {referenceNum, approvalCode: out.approvalCode, effectiveDate})
         // of this payment it stays not done
-        note({outcomeByHand: "N", approvedLaterDate: null, referenceNum})
-        tellFinance("taken", own, {...lib.map(answer), referenceNum})
+        note({outcomeByHand: "N", approvedLaterDate: null, referenceNum, ...noMark})
+        tellFinance("taken", apart, {...took, referenceNum})
         return true
     }
     promise(payment)
@@ -1099,6 +1303,8 @@ const foundLate = {
     refunded: "The gateway gave back an amount that was recorded as not done",
     voided: "The gateway voided an amount it had taken; the payment is void, and what it paid is due again",
     voidedKept: "The gateway voided an amount recorded as taken here, and no refund says so; record a refund with its reference",
+    takenOther: "The gateway took another amount than it was asked for; it is not recorded here, and Accounting settles it",
+    takenUntold: "The gateway took money and did not say how much; it is not recorded here, and Accounting settles it",
     unsaved: "The gateway was sent an amount for a payment that was not saved; look for it there"
 }
 function tellFinance(kind, {paymentId, fromPartyId, toPartyId}, {amount, amountUomId, referenceNum}) {
@@ -1118,7 +1324,13 @@ function tellFinance(kind, {paymentId, fromPartyId, toPartyId}, {amount, amountU
                 text:
                     ec.l10n.localize(foundLate[kind]) +
                     ": " +
-                    [ec.l10n.formatCurrency(amount ?? 0, amountUomId), lib.partyName(partyId), referenceNum].filter(Boolean).join(" · ")
+                    [
+                        kind === "takenUntold" ? "" : ec.l10n.formatCurrency(amount ?? 0, amountUomId),
+                        lib.partyName(partyId),
+                        referenceNum
+                    ]
+                        .filter(Boolean)
+                        .join(" · ")
             }
         })
     ec.logger.warn("Payment " + paymentId + ": " + foundLate[kind] + " " + [amount, amountUomId, referenceNum].filter(Boolean).join(" "))
@@ -1412,6 +1624,16 @@ function recordOutcome(p) {
     if (!reason || reason.length > reasonLimit)
         denied("PAYMENT_REASON_REQUIRED", "Enter a reason of at most " + reasonLimit + " characters")
     const done = p.outcome === "done"
+    const marked = takenThere(payment)
+    if (done && marked?.takenThereAmount != null)
+        denied(
+            TAKEN_OTHER,
+            "The gateway took " +
+                ec.l10n.formatCurrency(marked.takenThereAmount, payment.amountUomId) +
+                " for payment " +
+                payment.paymentId +
+                ", not what was sent; capture that amount, which records it and sends nothing"
+        )
     const referenceNum = text(p.referenceNum) || lost.referenceNum
     if (done && authorizations.includes(lost.paymentOperationEnumId) && !referenceNum)
         denied("GATEWAY_REFERENCE_REQUIRED", "Enter the gateway's reference of the authorization")
@@ -1463,6 +1685,7 @@ function recordOutcome(p) {
         lookedUpResponseId: lost.paymentGatewayResponseId,
         organizationPartyId: p.organizationPartyId
     })
+    if (done && marked) find(R, {paymentGatewayResponseId: marked.paymentGatewayResponseId}).updateAll(noMark)
     if (!lost.authorized && lost.paymentOperationEnumId !== "PgoRelease")
         call("update#" + R, {paymentGatewayResponseId: lost.paymentGatewayResponseId, outcomeByHand: "Y"})
     // an approval recorded as released is asked about as one recorded as not done
@@ -1491,6 +1714,12 @@ function recordOutcome(p) {
     fits,
     standing,
     useStanding,
+    stillHeld,
+    takenOther,
+    takenThere,
+    settleTaken,
+    noteUntold,
+    asksAgain,
     released,
     tookPart,
     endedThere,

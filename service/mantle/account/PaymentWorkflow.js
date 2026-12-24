@@ -1154,6 +1154,7 @@ function paymentDetailRead(p) {
         out.gatewayActions.openOperation = gateway.openOperation || null
         out.gatewayActions.approvedLater = Array.from(gateway.approvedLater || [])
         out.gatewayActions.voidedThere = gateway.voidedThere || null
+        out.gatewayActions.takenThere = gateway.takenThere || null
         out.gatewayActions.actionList = actions
         out.refundSummary = gateway.refundSummary
         Object.assign(capabilities, {

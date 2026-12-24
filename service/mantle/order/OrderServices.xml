@@ -2701,6 +2701,9 @@ General Order Placement and eCommerce Usage
             <service-call name="mantle.order.OrderServices.checkCancelComplete#Order" in-map="{orderId:orderId}"/>
             <!-- what the order's payments have left over now pays its unpaid invoices -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/account/OrderSettlement.js').settleLater(orderId, 'Part ' + orderPartSeqId + ' of the order was cancelled')</script>
+            <!-- one that had shipped some ends completed: an authorization it leaves is released too, once it is paid another way -->
+            <script>if (targetStatusId == 'OrderCompleted') ec.resource.script('component://mr-mantle/service/mantle/account/OrderReleases.js')
+                .releaseLater(orderId, 'What was left of part ' + orderPartSeqId + ' of order ' + orderId + ' was cancelled', orderPartSeqId)</script>
         </actions>
     </service>
     <!-- hemp: mr-mantle:process/CompleteOrder -->
@@ -3026,6 +3029,9 @@ General Order Placement and eCommerce Usage
 
             <!-- if all parts Rejected set header Rejected, if any Completed and all others Completed or Rejected set header Completed -->
             <service-call name="mantle.order.OrderServices.checkRejectedComplete#Order" in-map="{orderId:orderId}"/>
+            <!-- one that had shipped some ends completed, as in cancel#OrderPart -->
+            <script>if (targetStatusId == 'OrderCompleted') ec.resource.script('component://mr-mantle/service/mantle/account/OrderReleases.js')
+                .releaseLater(orderId, 'What was left of part ' + orderPartSeqId + ' of order ' + orderId + ' was rejected', orderPartSeqId)</script>
         </actions>
     </service>
     <service verb="reject" noun="OrderItem">

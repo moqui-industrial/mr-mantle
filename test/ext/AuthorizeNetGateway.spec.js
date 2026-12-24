@@ -333,6 +333,24 @@ feature("an authorization that expired, held or approved, ends: promised again w
     }
 })
 
+feature("a capture made at the gateway itself is recorded when it settles the payment's amount, and another amount is not", {
+    when() {
+        const taken = (amount, transId, settleAmount) => {
+            const paymentId = cardPayment(amount)
+            answer("authOnlyTransaction", transaction("1", transId))
+            call(P + "authorize#SinglePayment", {paymentId, paymentToken: token()})
+            answer(`"transId":"${transId}"`, details(transId, "capturedPendingSettlement", {authAmount: amount, settleAmount}))
+            call(P + "get#SinglePaymentGatewayDetails", {paymentId})
+            return payment(paymentId)
+        }
+        return {all: taken(24, "60410", 24), part: taken(25, "60411", 10)}
+    },
+    then({all, part}) {
+        all.statusId == "PmntDelivered"
+        part.statusId == "PmntAuthorized" && toDecimal(part.amount).eq(25)
+    }
+})
+
 feature("a settled sale refunds linked to its transaction; before settlement the whole amount is voided and a part refused", {
     when() {
         const settledId = cardPayment(40, "ANET_SPEC_SALE")
@@ -885,7 +903,7 @@ feature("a lost capture is found captured, and a lost void found voided, on the 
         answer('"transId":"60120"', details("60120", "authorizedPendingCapture"))
         lostRequest("priorAuthCaptureTransaction")
         const capture = call(P + "capture#SinglePayment", {paymentId: captureId})
-        answer('"transId":"60120"', details("60120", "capturedPendingSettlement"))
+        answer('"transId":"60120"', details("60120", "capturedPendingSettlement", {settleAmount: 36}))
         call(P + "get#SinglePaymentGatewayDetails", {paymentId: captureId})
         const voidId = cardPayment(37)
         answer("authOnlyTransaction", transaction("1", "60121"))
@@ -953,8 +971,8 @@ feature("a lost answer found held for review stays open with its reference; one 
             const {idempotencyKey} = response(authorize(paymentId).paymentGatewayResponseId)
             return {
                 paymentId,
-                found: (transId, status) => {
-                    answer("transrefId", details(transId, status, {order: {invoiceNumber: idempotencyKey.slice(0, 20)}}))
+                found: (transId, status, amounts) => {
+                    answer("transrefId", details(transId, status, {order: {invoiceNumber: idempotencyKey.slice(0, 20)}, ...amounts}))
                     return lookup(paymentId)
                 }
             }
@@ -966,7 +984,7 @@ feature("a lost answer found held for review stays open with its reference; one 
         const approved = held.found("60500", "authorizedPendingCapture")
         const voided = lost(cardPayment(52))
         const over = voided.found("60501", "voided")
-        const settled = lost(cardPayment(53)).found("60502", "settledSuccessfully")
+        const settled = lost(cardPayment(53)).found("60502", "settledSuccessfully", {settleAmount: 53})
         // held at once, then declined in the review, which voids it
         const reviewedId = cardPayment(54)
         answer("authOnlyTransaction", transaction("4", "60503", "252"))

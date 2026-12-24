@@ -194,6 +194,8 @@ function owed(payment) {
 // capture is declined is released too, so that its customer can pay another way with nothing held. Whether the gateway refused
 // it.
 function finish(paymentId, again = false) {
+    // its gateway took money that is not recorded: Accounting settles that, and a release could give it back
+    if (gatewaySends().takenThere(one(P, {paymentId}))) return true
     const needed = owed(one(P, {paymentId}))
     if (!needed) call("update#" + ATT, {paymentId, outcome: NOT_NEEDED})
     const refused = operate(paymentId, needed ? "capture" : "release", again)

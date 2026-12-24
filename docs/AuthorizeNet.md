@@ -32,7 +32,8 @@ product store takes cards with it through a `ProductStorePaymentGateway`.
   recorded as unknown, and `get#PaymentGatewayDetails` looks the transaction up: by `transrefId`, then the invoice
   numbers of the unsettled transactions (those held for review, `pendingApproval`, and the others), then those of the
   batches settled since. Not found answers "not done" only once the lost request is older than `lookupGraceSeconds`
-  (300 by default, and always the duplicate window plus 60).
+  (300 by default, and always the duplicate window plus 60). What a captured transaction took is its `settleAmount`; one that is not
+  the payment's amount is not recorded ([Accounting](AccountingImplementation.md), Taken at the gateway itself).
 - **Held for review** (response code 4) is pending with its transaction id on the payment, and the payment is not
   authorized again meanwhile (`GATEWAY_OUTCOME_PENDING`); the details lookup or the fraud webhook finishes it, as an
   approved answer would (approval code, security code cleared). One declined in the review is voided there, and the payment

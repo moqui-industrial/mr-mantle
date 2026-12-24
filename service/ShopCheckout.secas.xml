@@ -6,7 +6,7 @@
         (PAYMENT_HOLD_RELEASE). Only a payment with a Shop checkout attempt is looked at; every other capture is unchanged. -->
     <!-- hemp: mr-mantle:process/CheckOut -->
     <seca id="ShopCheckoutCaptureHold" service="mantle.account.PaymentServices.capture#SinglePayment" when="post-service" run-on-error="false">
-        <condition><expression>paymentGatewayResponseId &amp;&amp; paymentId</expression></condition>
+        <condition><expression>(paymentGatewayResponseId || reasonCode == 'GATEWAY_TAKEN_OTHER') &amp;&amp; paymentId</expression></condition>
         <actions>
             <entity-find-count entity-name="mantle.account.payment.PortalPaymentAttempt" count-field="shopAttemptCount" disable-authz="true">
                 <econdition field-name="paymentId"/>
@@ -14,7 +14,7 @@
             </entity-find-count>
             <if condition="shopAttemptCount &gt; 0">
                 <service-call name="mantle.order.ShopCheckoutServices.check#CaptureOutcome" disable-authz="true"
-                        in-map="{paymentId:paymentId, paymentGatewayResponseId:paymentGatewayResponseId}"/>
+                        in-map="{paymentId:paymentId, paymentGatewayResponseId:paymentGatewayResponseId, reasonCode:reasonCode}"/>
             </if>
         </actions>
     </seca>
