@@ -1332,7 +1332,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <!-- only bill up to the quantity on this shipment -->
                 <set field="shippedNotBilled" from="allShippedQuantity.subtract(billedQuantity)"/>
                 <set field="quantityToBill" from="toDecimal(shipmentItemSource.quantity).compare(shippedNotBilled) &gt; 0 ? shippedNotBilled : shipmentItemSource.quantity"/>
-                <if condition="toDecimal(quantityToBill).isZero()"><continue/></if>
+                <if condition="toDecimal(quantityToBill).compare(0) &lt;= 0"><continue/></if>
 
                 <set field="sourceVendorPartyId" from="shipmentItemSource.vendorPartyId || orderItem['mantle.order.OrderPart']?.vendorPartyId"/>
                 <set field="invoiceDay" from="entityLib.bookDay(null, invoiceDate, sourceVendorPartyId)"/>

@@ -176,7 +176,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="shipmentId" required="true"/>
             <parameter name="productId" required="true"/>
             <auto-parameters entity-name="mantle.shipment.ShipmentItem" include="nonpk"/>
-            <auto-parameters entity-name="mantle.shipment.ShipmentItemSource" include="nonpk"/>
+            <auto-parameters entity-name="mantle.shipment.ShipmentItemSource" include="nonpk">
+                <!-- a return's items go on a shipment by add#ReturnToShipment, which checks the return -->
+                <exclude field-name="returnId"/><exclude field-name="returnItemSeqId"/></auto-parameters>
             <!-- Java's default="SisPending" is a Groovy expression naming an unset field, so it is null: the
                 ShipmentItemSource gets no status unless one is passed, as on Java. -->
             <parameter name="statusId"/>

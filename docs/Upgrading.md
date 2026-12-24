@@ -525,6 +525,12 @@ shipment `STOCK_RECEIVE`) and a shipment of the user's organizations. `create#Pr
 `issue#AssetToWorkEffort` and `issue#AnyAssetToWorkEffort` `STOCK_ISSUE`. A planned product of a run is changed or ended by
 `WorkEffortServices.update#WorkEffortProduct`, which asks what `add#WorkEffortProduct` does.
 
+`create#ShipmentItem` no longer takes `returnId` and `returnItemSeqId`: a return's items go on a shipment by
+`add#ReturnToShipment`, which needs the return's edit permission or `STOCK_RECEIVE`, and the shipment's step. `receive#ReturnItem`
+records what the receipts of the item's shipment have and no more than the return authorizes; without a shipment it is for who may
+change the return. A delivery that receives another organization's return records up to what was authorized; what came beyond that
+stays in the receipt.
+
 An invoice made from an order or a shipment part, and one made or changed by `create#Invoice` and `update#Invoice`, needs
 `RECEIVABLE_EDIT` or `PAYABLE_EDIT` in its organization, so Order Detail's Invoice button is accounting's. A customer credit memo
 that names no invoice is finalized or applied with `INVOICE_APPROVE`; give it to who issues such credits. `update#Payment` needs

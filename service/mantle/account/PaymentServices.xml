@@ -4463,7 +4463,7 @@ along with this software (see the LICENSE.md file). If not, see
                     in-map="{paymentId:paymentId, organizationPartyId:organizationPartyId}"/>
             <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment" disable-authz="true"/>
             <service-call name="mantle.account.PaymentServices.get#PaymentTotals" out-map="totalOut"
-                    in-map="{paymentId:paymentId}"/>
+                    in-map="{paymentId:paymentId}" disable-authz="true"/>
             <entity-find entity-name="mantle.account.payment.Payment" list="refundList" disable-authz="true">
                 <econdition field-name="refundForPaymentId" from="paymentId"/>
                 <econdition field-name="statusId" operator="not-in" value="PmntCancelled,PmntVoid,PmntDeclined"/>
