@@ -346,6 +346,8 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="releaseId" entity-alias="RLSE" field="workEffortId"/>
         <alias name="sprintId" entity-alias="SPRT" field="workEffortId"/>
         <alias name="componentId" entity-alias="CMPN" field="workEffortId"/>
+        <!-- how much of its own estimate is done, 100 for one that is complete; null with no estimate -->
+        <alias name="percentWorked" type="number-decimal"><complex-alias expression="CASE WHEN WEFF.STATUS_ID IN ('WeComplete', 'WeClosed') THEN 100 WHEN WEFF.ESTIMATED_WORK_TIME &gt; 0 THEN ROUND(GREATEST(0, LEAST(1, 1 - COALESCE(WEFF.REMAINING_WORK_TIME, WEFF.ESTIMATED_WORK_TIME) / WEFF.ESTIMATED_WORK_TIME)) * 100, 0) END"/></alias>
     </view-entity>
     <view-entity entity-name="WorkItemTotalsView" package="mantle.work.effort">
         <description>The number and the hours of the items of a WorkItemFindView find, by the fields selected.</description>
@@ -376,6 +378,8 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="releaseId" entity-alias="RLSE" field="workEffortId"/>
         <alias name="sprintId" entity-alias="SPRT" field="workEffortId"/>
         <alias name="componentId" entity-alias="CMPN" field="workEffortId"/>
+        <!-- how much of its own estimate is done, 100 for one that is complete; null with no estimate -->
+        <alias name="percentWorked" type="number-decimal"><complex-alias expression="CASE WHEN WEFF.STATUS_ID IN ('WeComplete', 'WeClosed') THEN 100 WHEN WEFF.ESTIMATED_WORK_TIME &gt; 0 THEN ROUND(GREATEST(0, LEAST(1, 1 - COALESCE(WEFF.REMAINING_WORK_TIME, WEFF.ESTIMATED_WORK_TIME) / WEFF.ESTIMATED_WORK_TIME)) * 100, 0) END"/></alias>
         <alias name="itemCount" entity-alias="WEFF" field="workEffortId" function="count"/>
         <alias name="estimatedSum" entity-alias="WEFF" field="estimatedWorkTime" function="sum"/>
         <alias name="remainingSum" entity-alias="WEFF" field="remainingWorkTime" function="sum"/>
