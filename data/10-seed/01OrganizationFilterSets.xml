@@ -106,6 +106,8 @@
                 filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
         <filters entityFilterId="MANTLE_HR_ORG_WorkingSchedule" entityName="mantle.humanres.schedule.WorkingSchedule"
                 filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
+        <filters entityFilterId="MANTLE_HR_ORG_EmploymentApplication" entityName="mantle.humanres.employment.EmploymentApplication"
+                filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
     </moqui.security.EntityFilterSet>
 
     <!-- A finance user may also hold a payroll role. Evaluate their permission across all memberships on every find,

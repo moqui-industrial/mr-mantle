@@ -804,9 +804,10 @@ function submitExitInterview(p) {
     const values = typeof p.values === "string" ? lib.json(p.values, {}) : Object.assign({}, p.values || {})
     const formResponseId = forms().recordAnswer(formId, values)
     const answered = {formResponseId, responseDate: ec.user.nowTimestamp, statusId: "FinResponded"}
-    if (earlier) call("update#" + INVITATION, Object.assign({formInvitationId: earlier.formInvitationId}, answered))
+    // one of the task's people may work for another organization than the leaver's
+    if (earlier) uncheckedCall("update#" + INVITATION, Object.assign({formInvitationId: earlier.formInvitationId}, answered))
     else
-        call(
+        uncheckedCall(
             "create#" + INVITATION,
             Object.assign(
                 {

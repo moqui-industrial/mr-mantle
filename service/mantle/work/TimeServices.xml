@@ -286,7 +286,7 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <if condition="!clientPartyId &amp;&amp; facilityId">
                 <!-- set vendorPartyId to facility Customer -->
-                <entity-find entity-name="mantle.facility.FacilityParty" list="customerList">
+                <entity-find entity-name="mantle.facility.FacilityParty" list="customerList" disable-authz="true">
                     <date-filter valid-date="fromDate"/><econdition field-name="facilityId"/>
                     <econdition field-name="roleTypeId" operator="in" value="Customer,CustomerBillTo"/>
                 </entity-find>
@@ -323,7 +323,7 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <if condition="!vendorPartyId &amp;&amp; facilityId">
                 <!-- set vendorPartyId to facility Manager or Vendor -->
-                <entity-find entity-name="mantle.facility.FacilityParty" list="vendorList">
+                <entity-find entity-name="mantle.facility.FacilityParty" list="vendorList" disable-authz="true">
                     <date-filter valid-date="fromDate"/><econdition field-name="facilityId"/>
                     <econdition field-name="roleTypeId" operator="in" value="Manager,Vendor,VendorBillFrom"/>
                 </entity-find>

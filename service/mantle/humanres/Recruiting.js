@@ -1279,7 +1279,8 @@ function submitScorecard(p) {
     if (invitation.formResponseId) denied("ALREADY_ANSWERED", "You submitted this scorecard " + dateText(invitation.responseDate))
     const values = typeof p.values === "string" ? lib.json(p.values, {}) : Object.assign({}, p.values || {})
     const formResponseId = forms().recordAnswer(invitation.formId, values)
-    call("update#" + INVITATION, {
+    // a panel member may work for another organization than the opening's
+    uncheckedCall("update#" + INVITATION, {
         formInvitationId: invitation.formInvitationId,
         formResponseId,
         responseDate: ec.user.nowTimestamp,

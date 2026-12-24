@@ -1084,7 +1084,8 @@ function completeTraining(p) {
     if (formId) {
         if (!Object.keys(values).length) denied("ASSESSMENT_REQUIRED", "Answer the session's assessment")
         formResponseId = forms().recordAnswer(formId, values)
-        invitationId = call("create#" + INVITATION, {
+        // the trainer may work for another organization than the person's
+        invitationId = uncheckedCall("create#" + INVITATION, {
             formId,
             organizationPartyId: enrollment.organizationPartyId,
             partyId: enrollment.partyId,

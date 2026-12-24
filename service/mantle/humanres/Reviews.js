@@ -1062,7 +1062,8 @@ function submitStep(review, step, p, userScope, ratingAllowed) {
     if (step.formId) {
         if (!Object.keys(values).length) denied("ASSESSMENT_REQUIRED", "Answer the review form")
         formResponseId = forms().recordAnswer(step.formId, values)
-        invitationId = call("create#" + INVITATION, {
+        // a reviewer may work for another organization than the person's
+        invitationId = uncheckedCall("create#" + INVITATION, {
             formId: step.formId,
             organizationPartyId: review.organizationPartyId,
             partyId: review.partyId,
