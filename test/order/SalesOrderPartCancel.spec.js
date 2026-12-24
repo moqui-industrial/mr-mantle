@@ -84,6 +84,9 @@ feature("the last open part of a partly shipped order is cancelled by a change, 
             return orderId
         }
         const [byChange, byPage] = [twoParts(), twoParts()]
+        // a hold a person placed ends with the order
+        const held = {orderId: byChange, holdTypeEnumId: "OhtManual", holdComment: "Spec"}
+        call(O + "hold#Order", held)
         const change = cancelByChange(byChange, "02", 2)
         const page = run(state.all, S + "cancel#SalesOrderRemainder", {orderId: byPage, orderRevision: revisionOf(byPage)})
         const after = orderId => ({
