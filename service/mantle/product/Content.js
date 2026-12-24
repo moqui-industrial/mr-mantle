@@ -77,13 +77,16 @@ const downloadLocationRefused = "A download's file is kept in its product's cont
 // the text types Shop publishes (a product's name and descriptions): their file too is only in the product's folder (SEC-PSS-82)
 const shopTextTypes = ["PcntProductName", "PcntDescription", "PcntDescriptionLong"]
 const textLocationRefused = "A product's name or description is kept in its product's content folder: enter the text, a location is not taken"
+// The folders the content of a catalog record may be under: the content root first, then the one for large files, the default last
+const contentRoots = () =>
+    [
+        ec.factory.getConfValue("mantle@content-root"),
+        ec.factory.getConfValue("mantle@content-large-root"),
+        "dbresource://mantle/content"
+    ].filter(Boolean)
 function owned(row, c, location = row.contentLocation) {
     const value = String(location || ""),
-        roots = [
-            "dbresource://mantle/content",
-            ec.factory.getConfValue("mantle@content-root"),
-            ec.factory.getConfValue("mantle@content-large-root")
-        ].filter(Boolean)
+        roots = contentRoots()
     // no step out of the folder: a .. segment, a backslash or an encoded dot, slash or backslash (as ShopCatalog's image rule)
     return (
         !/(?:^|[\/\\])\.\.(?:[\/\\]|$)|\\|%2e|%2f|%5c/i.test(value) &&
@@ -109,12 +112,7 @@ function locationRefusal(row, c, location) {
 function served(row, c) {
     if (owned(row, c)) return true
     const location = String(row.contentLocation || "")
-    const roots = [
-        "dbresource://mantle/content",
-        ec.factory.getConfValue("mantle@content-root"),
-        ec.factory.getConfValue("mantle@content-large-root")
-    ]
-        .filter(Boolean)
+    const roots = contentRoots()
         .map(root => String(root).replace(/\/+$/, "") + "/")
     return (
         (location.startsWith("component://") || roots.some(root => location.startsWith(root))) &&
@@ -157,12 +155,16 @@ function safeName(name) {
     return ec.resource.script("component://mr-mantle/service/mantle/record/RecordContent.js").fileName(last || "document.txt")
 }
 // The file of a product's document (location) copied for another product's row: into that product's own folder, content_<the row's
-// id>, where its text is edited and Shop reads it. Answers the copy's place.
+// id>, where its text is edited and Shop reads it, under the root the file is under (images are under the large one). Answers the
+// copy's place, or null when the file is not there.
 function copyFile(location, productId, productContentId) {
-    const root = String(ec.factory.getConfValue("mantle@content-root") || "dbresource://mantle/content").replace(/\/+$/, "")
+    const source = ec.resource.getLocationReference(location)
+    if (!source.exists) return null
+    const bare = value => String(value).replace(/\/+$/, "")
+    const root = contentRoots().map(bare).find(value => String(location).startsWith(value + "/product/")) || bare(contentRoots()[0])
     const target = root + "/product/" + productId + "/content_" + productContentId + "/" + safeName(String(location).split("/").pop())
     if (!owned({productId}, config({}), target)) throw new Error(ec.l10n.localize("A copied file's place is not its product's folder"))
-    const stream = ec.resource.getLocationReference(location).openStream()
+    const stream = source.openStream()
     try {
         ec.resource.getLocationReference(target).putStream(stream)
     } finally {

@@ -459,8 +459,12 @@ along with this software (see the LICENSE.md file). If not, see
                     <set field="pcnt.productContentId" from="null"/>
                     <entity-sequenced-id-primary value-field="pcnt"/>
                     <if condition="ownFile">
-                        <set field="pcnt.contentLocation" from="ec.resource.getLocationReference(ownFile).exists
-                                ? content.copyFile(ownFile, productId, pcnt.productContentId) : null"/></if>
+                        <set field="pcnt.contentLocation" from="content.copyFile(ownFile, productId, pcnt.productContentId)"/>
+                        <if condition="!pcnt.contentLocation">
+                            <message type="warning">The file of content ${pcnt.description || pcnt.productContentTypeEnumId} of product ${baseProductId} is missing; it was not copied</message>
+                            <continue/>
+                        </if>
+                    </if>
                     <entity-create value-field="pcnt"/>
                 </iterate>
             </if>
