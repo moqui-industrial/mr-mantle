@@ -17,13 +17,9 @@ function told() {
     const found = Array.from(ec.entity.getCustomFields(WORK))
     return found.length && tells() ? found : []
 }
-// The values of an item (its row) that the user is told of, by key: for what goes to the browser, as the row has them all.
-const toldValues = item =>
-    Object.fromEntries(
-        told()
-            .map(({key}) => [key, item?.customFields?.[key]])
-            .filter(([, value]) => value != null)
-    )
+// The values of an item (its row) that the user is told of, by key, null for a field with none: for what goes to the browser, as the row
+// has them all.
+const toldValues = item => Object.fromEntries(told().map(({key}) => [key, item?.customFields?.[key] ?? null]))
 const labelOf = field => ec.l10n.localize(field.label)
 // A value in words, a stored one or one of the audit log.
 const textOf = (field, value) =>
