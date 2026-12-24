@@ -78,7 +78,8 @@ along with this software (see the LICENSE.md file). If not, see
             needs no more). Notes and restricted items the user may not see are not copied, nor to another project or its tasks a
             party the user may not put on it (copiedParties). Mantle's services beneath check their own. A task or an event of a
             project takes the project's next number (KEY-n), as a new one does, when neither a workEffortId nor an idPrefix is
-            given, and so do the items copied with a project. An id that is taken is refused.</description>
+            given, and so do the items copied with a project. An id that is taken is refused. Equipment assigned to an event
+            is a booking of its time (book#Resource): a copy has none of it, and a message names it (copyAssetAssign).</description>
         <in-parameters>
             <parameter name="workEffortId"><description>The new workEffortId unless no baseWorkEffortId is specified then this is
                 the base and a sequenced ID will be generated for the new ID</description></parameter>
@@ -92,7 +93,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="idPrefix"/>
             <parameter name="baseIdPrefix"/>
             <parameter name="clearDates" type="Boolean" default="false"/>
-            <parameter name="copyAssetAssign" type="Boolean" default="false"/>
+            <parameter name="copyAssetAssign" type="Boolean" default="false"><description>The equipment assigned to the work, but not
+                that of an event, which is booked for the copy with book#Resource</description></parameter>
             <parameter name="copyAssetNeeded" type="Boolean" default="true"/>
             <parameter name="copyAssoc" type="Boolean" default="false"/>
             <parameter name="copyCommEvent" type="Boolean" default="false"/>
@@ -171,12 +173,19 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="copyAssetAssign">
                 <entity-find entity-name="mantle.work.effort.WorkEffortAssetAssign" list="valueList">
                     <date-filter/><econdition field-name="workEffortId" from="baseWorkEffortId"/></entity-find>
-                <iterate list="valueList" entry="value">
+                <if condition="workEffort.workEffortTypeEnumId == 'WetEvent'"><then>
+                    <!-- a booking, checked against the others of its equipment: made for the copy by book#Resource, never here -->
+                    <if condition="valueList.length"><script><![CDATA[
+                        const names = Array.from(valueList).map((row) => row.assetId).join(', ')
+                        ec.message.addMessage(ec.resource.expand('The copy ${workEffortId} has no booking of the equipment of its original (${names}): book it for the copy',
+                            '', {workEffortId, names}), 'warning')
+                    ]]></script></if>
+                </then><else><iterate list="valueList" entry="value">
                     <set field="value.workEffortAssetAssignId" from="null"/>
                     <entity-sequenced-id-primary value-field="value"/>
                     <set field="value.workEffortId" from="workEffortId"/>
                     <entity-create value-field="value"/>
-                </iterate>
+                </iterate></else></if>
             </if>
             <if condition="copyAssetNeeded">
                 <entity-find entity-name="mantle.work.effort.WorkEffortAssetNeeded" list="valueList">
