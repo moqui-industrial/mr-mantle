@@ -122,8 +122,11 @@ feature("a refund made at the gateway is recorded by hand with its reference, an
             operationKey: "gmt-refund"
         })
         const cancelled = code(cancelInvoice(invoiceId))
+        // it stays with its refund
+        const voided = [detail(paymentId).capabilities.canVoid, code(run(finance, P + "void#Payment", {paymentId}))]
         return {
             off,
+            voided,
             stillTaken,
             review: code(review),
             refunded: [refunded.reasonCode, refundsOf(paymentId)],
@@ -138,6 +141,7 @@ feature("a refund made at the gateway is recorded by hand with its reference, an
         r.refunded == ["REFUND_COMPLETED", ["Delivered 60"]]
         r.cancelled === ""
         r.after == ["Cancelled", "Delivered 60"]
+        r.voided == [false, "REFUND_FUNDING_IMMUTABLE"]
     }
 })
 
@@ -168,6 +172,39 @@ feature("an authorized payment is released at the gateway before it ends with it
     }
 })
 
+feature("of two approved payments the one released stays released when the other is not, and the cancel goes on from there", {
+    when() {
+        const {invoiceId, paymentId} = paidInvoice({capture: "error"})
+        const second = settlement.payment(f, "5", "receivable", {
+            forInvoiceId: invoiceId,
+            statusId: "PmntPromised",
+            paymentInstrumentEnumId: "PiCreditCard",
+            paymentGatewayConfigId: fx.LEDGER
+        })
+        lib.authorize(second)
+        // the later one has expired there
+        const [first, last] = [paymentId, second].sort()
+        lib.decide(last, "authorized", "expired")
+        const press = () => {
+            const out = cancelInvoice(invoiceId)
+            return [code(out), (out.error || "").includes("did release payment " + first), statusOf(invoiceId)]
+        }
+        const state = () => [first, last].map(id => books(id).split(" ")[0])
+        const pressed = [press(), state(), press()]
+        lookup(last)
+        return {pressed, looked: state(), again: press(), ended: state(), there: atGateway(first).map(text => text.split(" ")[0])}
+    },
+    then(r) {
+        r.pressed[0] == ["GATEWAY_APPROVAL_STANDS", true, "Finalized"]
+        r.pressed[1] == ["Promised", "Authorized"]
+        r.pressed[2] == ["GATEWAY_APPROVAL_STANDS", false, "Finalized"]
+        r.looked == ["Promised", "Promised"]
+        r.again == ["", false, "Cancelled"]
+        r.ended == ["Cancelled", "Cancelled"]
+        r.there == ["voided"]
+    }
+})
+
 feature("a payment no gateway took is voided as before, one the gateway voided is void, and a refund it made stays", {
     when() {
         const {invoiceId} = invoice()
@@ -179,8 +216,9 @@ feature("a payment no gateway took is voided as before, one the gateway voided i
             operationKey: "gmt-void"
         })
         const hand = [code(reviewed), code(voided), books(byHand), fx.unpaid(invoiceId)]
-        // voided at the gateway's console, found by a lookup
+        // voided at the gateway's console, found by a lookup, though a refund that failed still waits
         const there = paidInvoice()
+        call(P + "create#RefundPayment", {paymentId: there.paymentId, amount: 5, statusId: "PmntPromised"})
         lib.decide(there.paymentId, "captured", "voided")
         lookup(there.paymentId)
         const found = [books(there.paymentId), fx.unpaid(there.invoiceId), notices(there.paymentId).length]
