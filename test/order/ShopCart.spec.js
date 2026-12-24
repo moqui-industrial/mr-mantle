@@ -469,6 +469,33 @@ feature("sign-in merges the proven guest cart into the account's cart once and r
     }
 })
 
+feature("a guest's cart with a payment in progress is attached to the account once that is done", {
+    when() {
+        const {token} = cart("add#CartItem", {siteId: ids.euroSite, productId: ids.book, quantity: "1"}).result
+        const access = list("mantle.order.StoreCartAccess", {siteId: ids.euroSite}).find(
+            row => row.capabilityHash === ec.user.singleUseCodeHash(token)
+        )
+        const key = {storeCheckoutId: prefix + "_PENDING"}
+        const {storeCartAccessId, orderId} = access
+        system(() =>
+            make("mantle.order.StoreCheckout", {
+                ...key,
+                ...{storeCartAccessId, orderId, siteId: ids.euroSite, productStoreId: ids.euroStore},
+                statusId: "ScoPaymentPending"
+            })
+        )
+        const attach = () => cart("attach#Cart", {siteId: ids.euroSite, token}, "john.doe").result
+        const waiting = attach()
+        system(() => ec.entity.find("mantle.order.StoreCheckout").condition(key).disableAuthz().deleteAll())
+        return {waiting, done: attach()}
+    },
+    then({waiting, done}) {
+        waiting.checkoutPending == true && waiting.attached == false && waiting.token == null
+        waiting.cart.items.length == 1
+        done.attached == true && done.cart.items.length == 1
+    }
+})
+
 feature("merge#Parties moves a cart's access with its party (F23)", {
     when() {
         return system(() => {

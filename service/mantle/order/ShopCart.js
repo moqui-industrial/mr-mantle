@@ -661,19 +661,16 @@ function attachCart(p) {
     let target = null
     let merged = false
     let missing = []
+    // a cart whose payment is being checked stays the guest's until it is done
+    const waiting = () =>
+        answer(shop, session, {token: null, attached: false, merged: false, checkoutPending: true, unavailableItems: []})
     if (session && !session.row.customerPartyId && own && own.row.storeCartAccessId !== session.row.storeCartAccessId) {
-        if (pendingCheckout(session) || pendingCheckout(own))
-            return answer(shop, session, {
-                token: null,
-                attached: false,
-                merged: false,
-                checkoutPending: true,
-                unavailableItems: []
-            })
+        if (pendingCheckout(session) || pendingCheckout(own)) return waiting()
         missing = merge(shop, session, own)
         target = own
         merged = true
     } else if (session && !session.row.customerPartyId) {
+        if (pendingCheckout(session)) return waiting()
         lib.call("update#mantle.order.OrderPart", {
             orderId: session.part.orderId,
             orderPartSeqId: session.part.orderPartSeqId,
