@@ -230,6 +230,13 @@ cancelled. That runs as the system; the invoice's status history says what set i
 waits (its posting is in the error journal, a person took it off an invoice, another party paid it, it is in another
 currency, or its gateway's answer is not known) stays, and the order says so.
 
+**A cancelled order's authorizations** (`OrderReleases.js`). Once an order, or a part whose authorization nothing else on the order
+needs, is cancelled or rejected, a worker releases the authorizations at their gateways, each under its payment's lock, so one
+release is sent. The payment goes back to promised, and its status history names the cancel and its user. One without its gateway's
+answer is asked about first; one still open on the payment page, or shared by several sellers' orders, is left. What a gateway
+refuses stays authorized with the order's alert; `settle_WaitingOrderPayments` tries again until three refusals. Money taken is
+refunded by a person.
+
 **A new card for a customer** (`CardEntries.js`, `mantle.account.CardEntryServices`). The number is typed at the
 gateway, in its own page or in its fields, and never reaches this server. A gateway takes part by services on its
 `PaymentGatewayConfig`: `cardEntryServiceName` (`prepare#CardEntry`: whether it can, and what the user's window shows),

@@ -14,7 +14,7 @@
 //   leaves the whole invoice to a person; and a payment its gateway may have taken, as its answer is not known or it has not decided.
 // - A payment made for an invoice (forInvoiceId) pays that one alone until it is paid or cancelled.
 // - A part's payments pay its own invoices and keep what it has still to bill and owes. What is over pays the other invoices. What is
-//   authorized for a cancelled part is never charged; Accounting releases it, as a cancelled order's. The money taken for a
+//   authorized for a cancelled part is never charged; OrderReleases.js releases what nothing else needs (unneeded). The money taken for a
 //   completed part is held only for what it shipped still to bill; what is authorized for it, for all it has not billed.
 // - settleLater is called by what changes either side: an invoice issued, cancelled or no longer disputed, a payment taken or ended, a
 //   refund called off, a part cancelled or lowered. settle runs as soon as that is committed, as the system and each application
@@ -252,6 +252,32 @@ function overs(state, partSeqIds = []) {
         })
 }
 
+// ===== what a cancel leaves =====
+// The payments not taken of an order that ended, or of its ended parts, that neither what the other parts still bill nor an unpaid
+// invoice needs, by id. whole: the order was cancelled, though what it had shipped leaves it completed.
+function unneeded(orderId, whole = false) {
+    const state = read(orderId)
+    if (!state) return []
+    const all = whole || ended(one("mantle.order.OrderHeader", {orderId}))
+    const endedIds = state.parts.filter(ended).map(part => part.orderPartSeqId)
+    const over = p => !p.taken && !madeFor(state, p) && (all || endedIds.includes(p.orderPartSeqId))
+    const gone = ["PmntCancelled", "PmntVoid", "PmntDeclined"]
+    const stays = state.payments.filter(p => !over(p) && !gone.includes(p.payment.statusId))
+    const covers = list => sum(list, p => p.money.add(p.waiting))
+    let left = all
+        ? above(sum(state.parts, part => needOf(state, part, true)).subtract(covers(stays)))
+        : above(
+              sum(state.parts, part =>
+                  above(needOf(state, part, true).subtract(covers(stays.filter(p => p.orderPartSeqId === part.orderPartSeqId))))
+              ).subtract(covers(stays.filter(p => !p.orderPartSeqId)))
+          )
+    const found = []
+    for (const p of state.payments.filter(over))
+        if (left.compare(0) > 0) left = left.subtract(p.money)
+        else found.push(p.paymentId)
+    return found
+}
+
 // ===== an invoice being issued =====
 // The payments not taken that their gateway may have taken all the same: sent with no answer known, with it for its decision, or open on
 // the customer's payment page (GatewaySends.js unanswered). By id, why.
@@ -477,11 +503,15 @@ function settle({orderId, again, because}) {
         else ec.logger.warn("Order " + orderId + " has money no invoice took: another change was in the way")
     })
 }
+// Who makes the running change, to say after it
+function byUser() {
+    const userId = ec.user.userId || ec.resource.script("component://mr-mantle/service/mantle/party/OtherCompany.js").worker()
+    return userId ? ", by user " + userId : ""
+}
 // change: what makes it, in words, as "Payment 1 was taken"
 function settleLater(orderId, change) {
     if (!orderId || !find(BILLING, {orderId}).count()) return
-    const userId = ec.user.userId || ec.resource.script("component://mr-mantle/service/mantle/party/OtherCompany.js").worker()
-    const because = change + (userId ? ", by user " + userId : "")
+    const because = change + byUser()
     ec.service.special().name(SETTLE).parameters({orderId, because}).runOnCommit()
 }
 // settle#WaitingOrderPayments: the orders that have money taken beside an unpaid invoice, each settled as after a change of it: what a
@@ -544,7 +574,10 @@ function settleWaiting({limit, minutes}) {
             ec.logger.error("The payments of order " + orderId + " are not settled: " + error.message)
         }
     }
-    return {orderIds: settled, failed}
+    const released = ec.resource
+        .script("component://mr-mantle/service/mantle/account/OrderReleases.js")
+        .releaseWaiting({limit, until})
+    return {orderIds: settled, releasedOrderIds: released, failed}
 }
 // After the posting of a payment that waited in the error journal
 function posted(paymentId) {
@@ -556,6 +589,8 @@ function posted(paymentId) {
 function paymentChanged(paymentId) {
     const payment = one(PAYMENT, {paymentId})
     if (!payment || payment.isGroupPayment === "Y") return
+    if (payment.statusId === "PmntAuthorized")
+        return ec.resource.script("component://mr-mantle/service/mantle/account/OrderReleases.js").authorized(paymentId)
     if (!payment.refundForPaymentId)
         settleLater(payment.orderId, "Payment " + paymentId + (taken(payment) ? " was taken" : " ended"))
     else if (!taken(payment))
@@ -578,6 +613,8 @@ function saleParts(orderId, invoiceId) {
     settle,
     settleLater,
     settleWaiting,
+    unneeded,
+    byUser,
     posted,
     paymentChanged,
     orderOf,

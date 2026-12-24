@@ -20,6 +20,7 @@ const orderFacts = ec.resource.script("component://mr-mantle/service/mantle/orde
 const salesOrders = ec.resource.script("component://mr-mantle/service/mantle/order/SalesOrders.js")
 const {refusals, remainingOf} = ec.resource.script("component://mr-mantle/service/mantle/order/SalesOrderEdits.js")
 const statusLabels = ec.resource.script("component://mr-mantle/service/mantle/other/StatusLabels.js")
+const releases = () => ec.resource.script("component://mr-mantle/service/mantle/account/OrderReleases.js")
 const itemKinds = ec.resource.script("component://mr-mantle/service/mantle/order/OrderItemKinds.js")
 const approvals = () => ec.resource.script("component://mr-mantle/service/mantle/order/SalesApprovals.js")
 const quotes = () => ec.resource.script("component://mr-mantle/service/mantle/order/SalesQuotes.js")
@@ -607,6 +608,44 @@ function paidText(facts, audience) {
 }
 
 // A change of the order as its other facts read: a quantity without the zeros it is stored with, a price with its currency's digits.
+// What cancelling the order releases at a gateway, in words, "" for nothing (OrderReleases.js)
+function releaseTextOf(facts, audience) {
+    if (!audience.payments) return ""
+    return releases()
+        .wouldRelease(facts.payments)
+        .map(({amount, amountUomId}) =>
+            audience.amounts
+                ? ec.resource.expand("The card's authorization of ${amountText} is released.", "", {
+                      amountText: moneyText(amount, amountUomId)
+                  })
+                : L("The card's authorization is released.")
+        )
+        .join(" ")
+}
+// The releases a cancel made, in the order's history: whose cancel is in the reason
+function releaseHistory(payments) {
+    const ids = payments.map(row => row.paymentId)
+    if (!ids.length) return []
+    return Array.from(
+        find("moqui.entity.EntityAuditLog", {changedEntityName: "mantle.account.payment.Payment", changedFieldName: "statusId"})
+            .condition("pkPrimaryValue", "in", ids)
+            .condition("oldValueText", "equals", "PmntAuthorized")
+            .condition("newValueText", "equals", "PmntPromised")
+            .condition("changeReason", "is-not-null", null)
+            .list(),
+        row => ({
+            changedMs: ms(row.changedDate),
+            changedText: lib.dateText(row.changedDate),
+            fieldName: "paymentRelease",
+            fieldText: L("Payment") + " " + row.pkPrimaryValue,
+            lineText: "",
+            oldText: statusText(row.oldValueText),
+            newText: L("Released##Payment"),
+            reason: row.changeReason,
+            userName: ""
+        })
+    )
+}
 function historyTexts({changedMs, fieldName, oldText, newText}, currencyUomId) {
     const shown = value =>
         value === ""
@@ -661,7 +700,11 @@ function alertsOf(facts, record, audience, invoices) {
     }
     if (!audience.payments) return found
     const amount = value => (audience.amounts ? moneyText(value, currencyUomId) : "")
-    const {captured, authorized, live} = orderFacts.paymentTotals(facts.payments)
+    // one released for a cancelled part, or not sent for it yet, pays for nothing
+    const cancelledSeqIds = facts.parts.filter(part => endedStatuses.includes(part.statusId)).map(part => part.orderPartSeqId)
+    const {captured, authorized, live} = orderFacts.paymentTotals(
+        facts.payments.filter(row => !(row.statusId === "PmntPromised" && cancelledSeqIds.includes(row.orderPartSeqId)))
+    )
     const secured = captured.add(authorized)
     for (const payment of record.payments.filter(row => row.outcomeUnknown || row.gatewayHeld))
         add(
@@ -717,11 +760,15 @@ function alertsOf(facts, record, audience, invoices) {
         add(
             "paymentOfCancelledPart",
             "warning",
-            [L("A payment is authorized for a cancelled part and is not charged; Accounting releases it"), amount(unused)]
+            [
+                L("A payment is authorized for a cancelled part and is not charged; it is released, or Accounting releases it"),
+                amount(unused)
+            ]
                 .filter(Boolean)
                 .join(": ")
         )
-    for (const payment of record.payments.filter(row => !row.outcomeUnknown && !row.gatewayHeld)) {
+    const ofLivePart = row => !cancelledSeqIds.includes(row.orderPartSeqId)
+    for (const payment of record.payments.filter(row => !row.outcomeUnknown && !row.gatewayHeld && ofLivePart(row))) {
         const extra = {action: payment.can.authorize.allowed ? "authorize" : null, paymentId: payment.paymentId}
         if (payment.statusId === "PmntDeclined" || payment.authorizationResult === "refused")
             // the same card is seldom accepted the second time: another payment first, for as long as the order takes one
@@ -1093,6 +1140,8 @@ function record(orderId, audienceOf, {orderItemSeqId = null, approvalWarnings = 
         confirmation: audience.confirmation || mayConfirm ? confirmationOf(orderId) : null,
         history: quotes()
             .history(orderId, "salesOrder")
+            .concat(audience.payments ? releaseHistory(facts.payments) : [])
+            .sort((a, b) => b.changedMs - a.changedMs)
             .filter(row => (audience.trail && audience.amounts) || !priceFields.includes(row.fieldName))
             .map(row => Object.assign(row, historyTexts(row, currencyUomId), audience.trail ? null : {reason: "", userName: ""})),
         can: {
@@ -1115,7 +1164,7 @@ function record(orderId, audienceOf, {orderItemSeqId = null, approvalWarnings = 
             addPayment: can(editor, refusals.addPayment(facts), editor ? {unpaidAmount: String(remainingOf(facts))} : {}),
             promoCode: can(editor && !!order.productStoreId, refusals.promo(facts)),
             hold: can(types.length > 0, null, {types}),
-            cancel: can(editor && !draft, refusals.cancel(facts)),
+            cancel: can(editor && !draft, refusals.cancel(facts), {releaseText: releaseTextOf(facts, audience)}),
             cancelRemainder: can(
                 editor && !draft && openLines && salesOrders.openStatuses.includes(order.statusId),
                 refusals.remainder(facts, !!so?.orderDesk)

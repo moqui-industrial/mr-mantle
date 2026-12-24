@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="A cancelled order gives back its card authorizations" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>An amount held on a customer's card for goods that will not come is held for nothing.</description>
+    <link type="designs" ref="story/ManageOrders#a476p"/>
+    <link type="designs" ref="story/ManageOrders#a0c8p"/>
+    <link type="implements" artifact="seca:component://mr-mantle/service/OrderReturn.secas.xml#CancelledOrderReleases"/>
+    <link type="implements" artifact="seca:component://mr-mantle/service/OrderReturn.secas.xml#CancelledOrderPartReleases"/>
+    <link type="implements" artifact="service:mantle.account.PaymentServices.release#CancelledOrderPayments"/>
+    <link type="implements" artifact="service:mantle.account.PaymentServices.settle#WaitingOrderPayments"/>
+    <link type="code" file="service/mantle/account/OrderReleases.js"/>
+    <trigger>An order, or a part of one, is cancelled or rejected.</trigger>
+    <step id="tr1ca"><text>Once the cancel is saved, find the payments authorized for what ended that neither the rest of the order nor an
+        unpaid invoice of it needs. Never hold up, fail or undo the cancel for them.</text></step>
+    <step id="tr2ca"><text>Ask the gateway first about a payment it has not answered for. Leave one the customer still has open on the
+        payment page.</text></step>
+    <step id="tr3ca"><text>Release each at its gateway, once, and say in its history which cancel it was and whose. Never release money
+        taken: a person refunds it.</text></step>
+    <step id="tr4ca"><text>When the gateway does not release one, tell Accounting and try again each day, three times at most.</text></step>
+</process-outline>

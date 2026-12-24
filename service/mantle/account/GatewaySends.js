@@ -241,7 +241,10 @@ const released = ({paymentId, statusId}) => ({
     paymentRefNum: null
 })
 function takeRelease({paymentId, answer}) {
-    if (answer.resultSuccess === "Y") call("update#" + P, released(one(P, {paymentId})))
+    if (answer.resultSuccess !== "Y") return
+    // what a cancel released says which one, in the payment's history
+    const because = ec.resource.script("component://mr-mantle/service/mantle/account/OrderReleases.js").because()
+    call("update#" + P, {...released(one(P, {paymentId})), ...(because ? {statusId_changeReason: because} : {})})
 }
 // The refund payment delivered, and applied to the payment it gives back (one made for a return's credit is applied to it by its
 // delivery), or declined. A refund with no payment of its own yet gets one when the gateway did it, still decides it or may have done

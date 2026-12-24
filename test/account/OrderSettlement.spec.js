@@ -142,6 +142,7 @@ feature("a shipment charges neither for a disputed invoice nor a cancelled part'
         ship(three, seqOf(28))
         cancel(three, seqOf(14))
         ship(three, seqOf(5))
+        ec.factory.waitWorkerPoolEmpty(1000)
 
         const failing = parted()
         const [one1, two] = [card(failing, 20), card(failing, 22)]
@@ -162,6 +163,7 @@ feature("a shipment charges neither for a disputed invoice nor a cancelled part'
     then({first, resolved, cancelledPart, asked, left}) {
         first == "28 0/Delivered 14 Authorized 28/5"
         resolved == "23 0"
+        // the invoice unpaid is the first part's, which its own part's money has still to pay
         cancelledPart.startsWith("28 5/Authorized 14/") && cancelledPart.includes("paymentOfCancelledPart")
         asked == 1 && left == "Authorized 20 Authorized 22"
     }
