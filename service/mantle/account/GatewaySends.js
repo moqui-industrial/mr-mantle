@@ -217,8 +217,14 @@ function takeCapture({paymentId, answer, organizationPartyId, direction}) {
     else if (answer.resultSuccess === "Y") {
         const effectiveDate = one(P, {paymentId}).effectiveDate || answer.transactionDate || ec.user.nowTimestamp
         const statusId = "PmntDelivered"
+        tookPart(one(P, {paymentId}), answer)
         settlement().charged("update#" + P, {paymentId, statusId, effectiveDate, organizationPartyId, direction})
     } else if (answer.resultDeclined === "Y") call("update#" + P, {paymentId, statusId: "PmntDeclined"})
+}
+// A capture of a part makes the payment that amount: a gateway that captures once gives the rest back to the card.
+function tookPart({paymentId, amount, isGroupPayment}, answer) {
+    if (answer?.paymentOperationEnumId !== "PgoCapture" || answer.amount == null || isGroupPayment === "Y") return
+    if (toDecimal(answer.amount).compare(amount ?? 0) < 0) call("update#" + P, {paymentId, amount: answer.amount})
 }
 // Promised again, without the authorization's references. One whose capture was declined stays declined.
 const released = ({paymentId, statusId}) => ({
@@ -234,7 +240,8 @@ function takeRelease({paymentId, answer}) {
 // delivery), or declined. A refund with no payment of its own yet gets one when the gateway did it, still decides it or may have done
 // it: promised, it counts against the original, and its lookup completes it.
 function takeRefund({paymentId, paymentGatewayConfigId, answer, refundPaymentId, amount}) {
-    const {referenceNum, paymentGatewayResponseId} = answer
+    const {paymentGatewayResponseId} = answer
+    const referenceNum = knownReference(answer)
     const original = one(P, {paymentId})
     const done = answer.resultSuccess === "Y"
     const open = answer.resultUnknown === "Y" || (!!referenceNum && !flagged(answer, refusals))
@@ -449,12 +456,15 @@ function requireAnswered(payment) {
     const why = payment && unanswered(payment)
     if (why) denied(why.reasonCode, why.message)
 }
-// The new values of an update of the payment, refused while it is not answered when they change its amount or what it is paid
-// with, or end it. A value not given (null) stays as it is.
+// What names the payment at its gateway: its operations there, and the lookups of them, go by these.
+const gatewayFields = ["paymentGatewayConfigId", "paymentRefNum", "paymentAuthCode"]
+// The new values of an update of the payment, refused while it is not answered when they change its amount, what it is paid
+// with or what names it at its gateway, or end it. What a gateway that approved it gave stays. A value not given (null) stays as
+// it is.
 function requireChangeable(payment, values) {
-    const changed = ["paymentMethodId", "finAccountId"].some(
-        name => values[name] != null && (values[name] || null) !== (payment[name] || null)
-    )
+    const changes = names => names.filter(name => values[name] != null && (values[name] || null) !== (payment[name] || null))
+    const renamed = changes(gatewayFields)
+    const changed = changes(["paymentMethodId", "finAccountId"]).length > 0 || renamed.length > 0
     const amountChanged = values.amount != null && toDecimal(values.amount).compare(payment.amount ?? 0) !== 0
     const ends = values.statusId !== payment.statusId && ["PmntCancelled", "PmntVoid"].includes(values.statusId)
     if (changed || amountChanged || ends) requireAnswered(payment)
@@ -462,6 +472,11 @@ function requireChangeable(payment, values) {
         denied(
             "GATEWAY_APPROVAL_STANDS",
             "The gateway may still hold the amount of payment " + payment.paymentId + "; release it before the payment ends"
+        )
+    if (renamed.some(name => payment[name]) && lastApproved(payment))
+        denied(
+            "GATEWAY_REFERENCE_FIXED",
+            "Payment " + payment.paymentId + " was approved by its gateway; its gateway, reference and approval code stay"
         )
 }
 // Whether the payment was ever sent to a gateway. The response to a refund names the payment it gives back, and the refund itself
@@ -612,14 +627,22 @@ function respond(row, lost) {
     return one(R, {paymentGatewayResponseId})
 }
 // Each send of the payment that is left, the oldest first, as a response; an answer it has is taken as if it had just come, and a
-// refund gets the refund payment it lost. The caller holds the payment's row, so no send of it is still on its way. The responses.
-function recordLost(paymentId) {
+// refund gets the refund payment it lost: that of the refund asked for now ({amount, refundPaymentId}) when it is for the same
+// amount, as that is the lost one tried again. The caller holds the payment's row, so no send of it is still on its way. The
+// responses.
+function recordLost(paymentId, asked = {}) {
+    let again = asked.refundPaymentId ? one(P, {paymentId: asked.refundPaymentId}) : null
+    if (again?.statusId !== "PmntPromised" || everSent(again.paymentId)) again = null
     return sendsOf(paymentId).map(row => {
+        const refund = row.paymentOperationEnumId === "PgoRefund"
+        if (refund && again && !refundOf(row) && toDecimal(row.amount ?? 0).compare(asked.amount ?? again.amount) === 0) {
+            row.refundPaymentId = again.paymentId
+            again = null
+        }
         const answer = respond(
             row,
             "The change that sent the payment did not finish, so what the gateway answered is not recorded"
         )
-        const refund = row.paymentOperationEnumId === "PgoRefund"
         const payment = one(P, {paymentId: row.paymentId})
         if (payment && authorizations.includes(row.paymentOperationEnumId)) promise(payment)
         if (row.answeredDate || refund) takeLate(one(P, {paymentId: row.paymentId}), answer, row.organizationPartyId)
@@ -951,6 +974,8 @@ function tellFinance(kind, {paymentId, fromPartyId, toPartyId}, {amount, amountU
     ec.logger.warn("Payment " + paymentId + ": " + foundLate[kind] + " " + [amount, amountUomId, referenceNum].filter(Boolean).join(" "))
 }
 
+// The gateway that has the payment's authorization, for its lookup: that of its response, or the payment's own (null).
+const gatewayOf = payment => (undecided(payment) || standing(payment) || approval(payment))?.paymentGatewayConfigId || null
 // Whether the gateway of the payment has an operation of it to tell of, beside those of notDone.
 const openThere = payment =>
     !!payment.paymentRefNum || unrecorded(payment.paymentId) || !!undecided(payment) || payment.isGroupPayment === "Y"
@@ -1220,12 +1245,14 @@ function recordOutcome(p) {
     unrecorded,
     lostRefundTotal,
     approved,
+    did,
     approval,
     covers,
     fits,
     standing,
     useStanding,
     released,
+    tookPart,
     endedThere,
     promise,
     undecided,
@@ -1246,6 +1273,7 @@ function recordOutcome(p) {
     approvedLater,
     lookupGateway,
     knownReference,
+    gatewayOf,
     askInstead,
     askNotDone,
     askEachNotDone,

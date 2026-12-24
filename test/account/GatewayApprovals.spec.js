@@ -2,7 +2,7 @@
 // of its own: no approval is doubled or forgotten, whoever asks and in whatever order the answers come. Standalone:
 // GatewayLedgerFixtures. Run: ./moq test mr-mantle --spec GatewayApprovals
 const lib = ec.resource.script("component://mr-mantle/test/account/GatewayLedgerFixtures.js")
-const {answering, atGateway, decide, books, authorize, capture, release, update, jobs, paymentOf, run} = lib
+const {answering, atGateway, decide, books, authorize, capture, release, update, jobs, aDayLater, paymentOf, run} = lib
 const fx = lib.fixtures("GAP")
 const {state, orderPayment, invoice, pay, actions, lookup, record, edit} = fx
 
@@ -153,5 +153,110 @@ feature("an invoice whose card was declined at the capture holds nothing when it
         r.after == ["Declined 60", ["voided 60"]]
         r.second == ["paid", ["captured 60"], ["voided 60"]]
         r.unpaid == [0, 60]
+    }
+})
+
+feature("what names a payment at its gateway stays while that has it; an undecided one is asked of the gateway that has it", {
+    when() {
+        const held = orderPayment(),
+            authorized = orderPayment(),
+            waiting = orderPayment()
+        answering({authorize: "held"})
+        authorize(held.paymentId)
+        answering()
+        authorize(authorized.paymentId)
+        const changes = [{paymentRefNum: "OTHER"}, {paymentGatewayConfigId: fx.BARE}, {paymentAuthCode: "OTHER"}]
+        const refused = [held, authorized].map(({paymentId}) => changes.map(values => update(paymentId, values)))
+        const free = [update(waiting.paymentId, changes[1]), update(authorized.paymentId, {comments: "Checked"})]
+        lib.find(lib.PAYMENT, {paymentId: held.paymentId}).updateAll({paymentGatewayConfigId: fx.BARE})
+        decide(held.paymentId, "review", "authorized")
+        lookup(held.paymentId)
+        return {refused, free, told: books(held.paymentId)}
+    },
+    then(r) {
+        r.refused[0] == ["GATEWAY_OUTCOME_PENDING", "GATEWAY_OUTCOME_PENDING", "GATEWAY_OUTCOME_PENDING"]
+        r.refused[1] == ["GATEWAY_REFERENCE_FIXED", "GATEWAY_REFERENCE_FIXED", "GATEWAY_REFERENCE_FIXED"]
+        r.free == ["", ""]
+        r.told === "Authorized 20"
+    }
+})
+
+feature("a capture of a part makes the payment that amount, also when its answer is found later; more than the payment is refused", {
+    when() {
+        const {invoiceId, token} = invoice()
+        answering({capture: "lostNot"})
+        const {attemptId} = pay(token)
+        aDayLater(attemptId)
+        answering()
+        lookup(attemptId)
+        const refused = [61, 0, -5].map(amount => capture(attemptId, amount))
+        const taken = [capture(attemptId, 10), books(attemptId), atGateway(attemptId), fx.unpaid(invoiceId)]
+        const lost = orderPayment()
+        authorize(lost.paymentId)
+        answering({capture: "lostDone"})
+        capture(lost.paymentId, 8)
+        answering()
+        const unknown = books(lost.paymentId)
+        lookup(lost.paymentId)
+        return {refused, taken, unknown, found: [books(lost.paymentId), atGateway(lost.paymentId)]}
+    },
+    then(r) {
+        r.refused == ["AMOUNT_INVALID", "AMOUNT_INVALID", "AMOUNT_INVALID"]
+        r.taken == ["", "Delivered 10", ["captured 10"], 50]
+        r.unknown === "Authorized 20"
+        r.found == ["Delivered 8", ["captured 8"]]
+    }
+})
+
+feature("a capture whose authorization expired goes on only when the payment is approved again", {
+    when() {
+        const story = mode => {
+            const {paymentId} = orderPayment()
+            authorize(paymentId)
+            decide(paymentId, "authorized", "expired")
+            answering({authorize: mode})
+            const reason = capture(paymentId)
+            answering()
+            return [reason, books(paymentId), lib.answers(paymentId, {paymentOperationEnumId: "PgoCapture"}).length, atGateway(paymentId)[1]]
+        }
+        return {stories: ["ok", "decline", "held", "lostDone"].map(story)}
+    },
+    then({stories: [ok, declined, held, lost]}) {
+        ok == ["", "Delivered 20", 1, "captured 20"]
+        declined.slice(1, 3) == ["Declined 20", 0]
+        held.slice(1) == ["Promised 20", 0, "review 20"]
+        lost == ["GATEWAY_OUTCOME_UNKNOWN", "Promised 20", 0, "authorized 20"]
+    }
+})
+
+feature("a refund tried again after its change failed is the one the gateway made; a duplicate's reference is never a refund's", {
+    when() {
+        const captured = () => {
+            const {paymentId} = orderPayment()
+            authorize(paymentId)
+            capture(paymentId)
+            return paymentId
+        }
+        const giveBack = paymentId => {
+            const {paymentId: refundPaymentId} = call(lib.P + "create#RefundPayment", {paymentId, amount: 5, statusId: "PmntPromised"})
+            call(lib.P + "refund#SinglePayment", {paymentId, refundPaymentId, amount: 5})
+            return refundPaymentId
+        }
+        const paymentId = captured()
+        lib.undone(() => giveBack(paymentId))
+        lib.undone(() => giveBack(paymentId))
+        const refundPaymentId = giveBack(paymentId)
+        const again = [atGateway(paymentId), lib.refundsOf(paymentId), books(refundPaymentId)]
+        const duplicates = [captured(), captured()].map(id => {
+            answering({refund: "dup"})
+            const refundId = giveBack(id)
+            answering()
+            return [books(refundId), paymentOf(refundId).paymentRefNum]
+        })
+        return {again, duplicates}
+    },
+    then(r) {
+        r.again == [["captured 20", "refunded 5"], ["Delivered 5"], "Delivered 5"]
+        r.duplicates == [["Promised 5", null], ["Promised 5", null]]
     }
 })
