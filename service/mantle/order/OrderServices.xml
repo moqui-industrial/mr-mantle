@@ -504,6 +504,8 @@ General Order Placement and eCommerce Usage
             <if condition="quoteRefusal"><return error="true" message="${quoteRefusal}"/></if>
             <!-- a person's change of an approved order's lines waits for its revision (ApprovedOrders.js) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/order/ApprovedOrders.js').requireLineChange(orderId, orderItemSeqId, orderPartSeqId)</script>
+            <!-- the order locked before its line (OrderLocks.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderLocks.js').order(orderId)</script>
             <entity-find-one entity-name="mantle.order.OrderItem" value-field="orderItem" for-update="true"/>
             <if condition="orderItem == null"><return error="true" message="ORDER_ITEM_UNAVAILABLE: Order ${orderId} item ${orderItemSeqId} not found"/></if>
             <if condition="expectedOrderRevision != null">
@@ -768,6 +770,8 @@ General Order Placement and eCommerce Usage
                 order's price waits for its revision (ApprovedOrders.js) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonEdit(orderId)
                 ec.resource.script('component://mr-mantle/service/mantle/order/ApprovedOrders.js').requireLineChange(orderId, orderItemSeqId)</script>
+            <!-- the order locked before its line (OrderLocks.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderLocks.js').order(orderId)</script>
             <entity-find-one entity-name="mantle.order.OrderItem" value-field="orderItem" for-update="true"/>
             <if condition="orderItem.productId == null"><return/></if>
 
@@ -801,6 +805,8 @@ General Order Placement and eCommerce Usage
             <!-- a person's call: the order's organization and the edit permission of its direction (OrderNotes.js) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonEdit(orderId, orderPartSeqId)
                 ec.resource.script('component://mr-mantle/service/mantle/order/ApprovedOrders.js').requireChange(orderId, orderPartSeqId)</script>
+            <!-- the order locked before its part (OrderLocks.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderLocks.js').order(orderId)</script>
             <entity-find-one entity-name="mantle.order.OrderPart" value-field="orderPart" for-update="true"/>
 
             <entity-find entity-name="moqui.basic.EnumGroupMember" list="productItemTypeEgms" cache="true">
@@ -953,7 +959,8 @@ General Order Placement and eCommerce Usage
                 <set field="orderPartSeqId" from="orderPartList[0]?.orderPartSeqId"/>
             </if>
 
-            <entity-find-one entity-name="mantle.order.OrderHeader" value-field="orderHeader" for-update="true"/>
+            <!-- as each change of it (OrderLocks.js) -->
+            <set field="orderHeader" from="ec.resource.script('component://mr-mantle/service/mantle/order/OrderLocks.js').order(orderId)"/>
             <entity-find-one entity-name="mantle.order.OrderPart" value-field="orderPart" for-update="true"/>
 
             <set field="productStoreId" from="productStoreId || orderHeader?.productStoreId"/>
@@ -1121,7 +1128,8 @@ General Order Placement and eCommerce Usage
             <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonEdit(orderId)</script>
             <!-- a person's change of an approved order's lines waits for its revision (ApprovedOrders.js) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/order/ApprovedOrders.js').requireLineChange(orderId, orderItemSeqId)</script>
-            <entity-find-one entity-name="mantle.order.OrderHeader" value-field="orderHeader" for-update="true"/>
+            <!-- as each change of it (OrderLocks.js) -->
+            <set field="orderHeader" from="ec.resource.script('component://mr-mantle/service/mantle/order/OrderLocks.js').order(orderId)"/>
             <if condition="toDecimal(quantity).compare(0) &lt;= 0">
                 <service-call name="mantle.order.OrderServices.delete#OrderItem"
                         in-map="{orderId:orderId, orderItemSeqId:orderItemSeqId}"/>

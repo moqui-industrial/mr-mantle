@@ -39,6 +39,7 @@ const locked = query => Array.from(query.forNoKeyUpdate(true).list())
 // An order for a change of it or an invoice of all of it: its shipments, its parts, its header, which it answers,
 // and its lines.
 function order(orderId) {
+    if (!orderId) return null
     for (const shipmentId of unique(rows(SOURCE, {orderId}).map(row => row.shipmentId)).sort())
         locked(find(SHIPMENT, {shipmentId}))
     locked(find(PART, {orderId}).orderBy("orderPartSeqId"))

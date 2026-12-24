@@ -208,4 +208,24 @@ function fixtures(prefix) {
         picked, received, bill, ship, whole, itemOf, drafted, arrive, sentBack, request, settle, creditedAt, back, credits, refusal
     }
 }
-;({fixtures, R, S, O, I, W, INVOICE, ORDER_ITEM, BILLING, ITEM, CREDIT, SOURCE, RECEIPT, dec, num, cents, sum, unique})
+// The calls [service, parameters, user] started one after the other while another transaction has the rows of the key: each goes as far
+// as it can without them, then the first of them gets them first. A user of null is the system. Answers each one's refusal.
+function queued([entity, key], calls) {
+    return parallel(calls.length + 1, (threadNum, args) => {
+        const [service, parameters, username] = threadNum ? args.calls[threadNum - 1] : []
+        if (username === null) logout()
+        else login(username || "john.doe")
+        try {
+            ec.transaction.runRequireNew(30, "Not done", () => {
+                ec.artifactExecution.disableAuthz()
+                sleep(threadNum * 120)
+                if (service) return call(service, parameters)
+                ec.entity.find(args.entity).condition(args.key).forUpdate(true).list()
+                sleep(400)
+                return 1
+            })
+        } catch (e) { ec.message.clearErrors(); return String(e.message) }
+        return ""
+    }, {calls, entity, key}, {timeout: 30, transaction: false}).slice(1)
+}
+;({fixtures, queued, R, S, O, I, W, INVOICE, ORDER_ITEM, BILLING, ITEM, CREDIT, SOURCE, RECEIPT, dec, num, cents, sum, unique})

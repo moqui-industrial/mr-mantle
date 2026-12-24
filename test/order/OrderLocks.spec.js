@@ -1,8 +1,8 @@
 // Two services that take the records of one order at the same moment (service/mantle/order/OrderLocks.js, their one order): the
 // second waits for the first and then does its own, or is refused in plain words; neither fails on the other's lock, nothing is
-// billed, shipped or credited twice. InvoiceConcurrency has two that bill one line. Run: ./moq test mr-mantle --spec OrderLocks
+// billed, shipped or credited twice. InvoiceConcurrency has two that bill one line, OrderChangeLocks an order that is changed. Run: ./moq test mr-mantle --spec OrderLocks
 const lib = ec.resource.script("component://mr-mantle/test/order/ReturnFixtures.js")
-const {R, S, O, I, ITEM, INVOICE, num, sum} = lib
+const {R, S, O, I, ITEM, INVOICE, num, sum, queued} = lib
 const fx = lib.fixtures("OLCK")
 const {svc, one, rows} = fx
 const PARTY = "mantle.party.Party", SHIPMENT = "mantle.shipment.Shipment", PART = "mantle.order.OrderPart", HEADER = "mantle.order.OrderHeader"
@@ -13,25 +13,6 @@ spec({
     cleanup() { fx.signIn() }
 })
 
-// The calls [service, parameters, user] started one after the other while another transaction has the rows of the key: each goes as far
-// as it can without them, then the first of them gets them first. Answers each one's refusal.
-function queued([entity, key], calls) {
-    return parallel(calls.length + 1, (threadNum, args) => {
-        const [service, parameters, username] = threadNum ? args.calls[threadNum - 1] : []
-        login(username || "john.doe")
-        try {
-            ec.transaction.runRequireNew(30, "Not done", () => {
-                ec.artifactExecution.disableAuthz()
-                sleep(threadNum * 120)
-                if (service) return call(service, parameters)
-                ec.entity.find(args.entity).condition(args.key).forUpdate(true).list()
-                sleep(400)
-                return 1
-            })
-        } catch (e) { ec.message.clearErrors(); return String(e.message) }
-        return ""
-    }, {calls, entity, key}, {timeout: 30, transaction: false}).slice(1)
-}
 // The first call [service, parameters] keeps its transaction open while the second starts.
 const during = calls => parallel(2, (threadNum, args) => {
     login("john.doe")
