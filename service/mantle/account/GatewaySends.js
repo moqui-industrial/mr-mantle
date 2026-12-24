@@ -224,9 +224,10 @@ function takeCapture({paymentId, answer, organizationPartyId, direction}) {
     } else if (answer.resultDeclined === "Y") call("update#" + P, {paymentId, statusId: "PmntDeclined"})
 }
 // A capture of a part makes the payment that amount: a gateway that captures once gives the rest back to the card. With no
-// answer, that of a capture a lookup found done: the last one, lost or recorded as not done by mistake.
+// answer, that of a capture a lookup found done: the last one, lost or recorded as not done by mistake, unless the payment was
+// authorized again after it.
 function tookPart({paymentId, amount, isGroupPayment}, taken = null) {
-    const last = taken || answersOf(paymentId).find(row => row.paymentOperationEnumId === "PgoCapture")
+    const last = taken || answersOf(paymentId).find(row => [...authorizations, "PgoCapture"].includes(row.paymentOperationEnumId))
     const lost = last && (last.outcomeByHand === "Y" || (last.resultUnknown === "Y" && last.outcomeFound !== "N"))
     const answer = taken || (lost ? last : null)
     if (answer?.paymentOperationEnumId !== "PgoCapture" || answer.amount == null || isGroupPayment === "Y") return
@@ -360,8 +361,12 @@ function undecided(payment) {
     const released = answers.slice(0, at).some(row => row.paymentOperationEnumId === "PgoRelease" && row.resultSuccess === "Y")
     return released ? null : last
 }
-// Whether the payment is open on its customer's payment page.
-const onPage = paymentId => rows(ATTEMPT, {paymentId}).some(row => !row.settledDate)
+// Whether the payment is open on its customer's payment page: not one whose approval was released, which has nothing to finish.
+function onPage(paymentId) {
+    if (!rows(ATTEMPT, {paymentId}).some(row => !row.settledDate)) return false
+    const [last] = answersOf(paymentId)
+    return !(last?.paymentOperationEnumId === "PgoRelease" && did(last))
+}
 // Whether a payment is held for its gateway's review: not one whose customer still pays at the gateway.
 const held = payment => !!undecided(payment) && !onPage(payment.paymentId)
 // The approval of a payment that waits again, as after a declined capture, while it may still hold the amount at the gateway;
@@ -487,21 +492,26 @@ function movedBy(payment) {
     const config = one("mantle.account.method.PaymentGatewayConfig", {paymentGatewayConfigId: row.paymentGatewayConfigId})
     return config?.paymentGatewayTypeEnumId === "PgtFinancialAccount" ? null : row
 }
-// Whether all of the payment is given back.
-function givenBack({paymentId, amount}) {
-    const total = rows(P, {refundForPaymentId: paymentId})
+// What of the payment is given back, by the refunds that were made.
+const refunded = paymentId =>
+    rows(P, {refundForPaymentId: paymentId})
         .filter(row => paidStatuses.includes(row.statusId))
         .reduce((sum, row) => sum.add(row.amount ?? 0), toDecimal(0))
-    return total.compare(0) > 0 && total.compare(amount ?? 0) >= 0
-}
+const isRefunded = paymentId => refunded(paymentId).compare(0) > 0
+// Whether all of the payment is given back.
+const givenBack = ({paymentId, amount}) => isRefunded(paymentId) && refunded(paymentId).compare(amount ?? 0) >= 0
 // Whether a gateway took the payment's money and has not given all of it back, or made the refund it is.
 function moneyTaken(paymentId) {
     const payment = one(P, {paymentId})
     return !!payment && !!movedBy(payment) && (!!payment.refundForPaymentId || !givenBack(payment))
 }
+// Whether the payment stays as it is paid: for that, or for a refund of it that was made, which would be left without it.
+const staysPaid = paymentId => moneyTaken(paymentId) || isRefunded(paymentId)
 // Refuses to cancel, void or set back such a payment, whoever asks. The gateway's own answers do not pass here.
 function requireMoneyBack({paymentId, refundForPaymentId}) {
-    if (!moneyTaken(paymentId)) return
+    if (!staysPaid(paymentId)) return
+    if (!moneyTaken(paymentId))
+        denied("REFUND_FUNDING_IMMUTABLE", "Payment " + paymentId + " was refunded; it stays with its refund and is not voided")
     denied(
         "GATEWAY_MONEY_TAKEN",
         refundForPaymentId
@@ -513,25 +523,43 @@ function requireMoneyBack({paymentId, refundForPaymentId}) {
     )
 }
 // Before payments end with what they were made for: each may end, which is checked before anything is sent, then what the
-// gateways hold for them is released. One that is not released stops it, with why.
+// gateways hold for them is released. One that is not released stops it, with why. Each is released in a transaction of its
+// own, so that those released stay so here too when the caller's is undone; the caller has locked and changed none of them.
 function releaseToEnd(payments) {
+    const done = []
+    const stop = (reasonCode, message) =>
+        denied(reasonCode, message + (done.length ? ". The gateway did release payment " + done.join(", ") + " before that" : ""))
     for (const payment of payments) {
         requireAnswered(payment)
         requireMoneyBack(payment)
     }
     for (const payment of payments.filter(row => standing(row) || approval(row))) {
         const {paymentId} = payment
-        const {paymentGatewayResponseId} = call(SVC + "release#SinglePayment", {paymentId})
+        let answer = null
+        let failure = null
+        try {
+            const {paymentGatewayResponseId} = probe(SVC + "release#SinglePayment", {paymentId})
+            if (paymentGatewayResponseId) answer = one(R, {paymentGatewayResponseId})
+        } catch (error) {
+            ec.message.clearErrors()
+            failure = String(error.message).split("\n")[0]
+        }
         const now = one(P, {paymentId})
-        if (unknown(paymentId)) requireAnswered(now)
-        if (!standing(now) && !approval(now)) continue
-        const answer = paymentGatewayResponseId ? one(R, {paymentGatewayResponseId}) : null
-        denied(
+        const why = unknown(paymentId) && unanswered(now)
+        if (why) stop(why.reasonCode, why.message)
+        if (!standing(now) && !approval(now)) {
+            done.push(paymentId)
+            continue
+        }
+        stop(
             "GATEWAY_APPROVAL_STANDS",
             "The gateway holds the amount of payment " +
                 paymentId +
                 " and did not release it, so nothing is cancelled: " +
-                (answer?.reasonMessage || answer?.reasonCode || (answer ? "it gave no reason" : "it has no release here"))
+                (failure ||
+                    answer?.reasonMessage ||
+                    answer?.reasonCode ||
+                    (answer ? "it gave no reason" : "it has no release here"))
         )
     }
 }
@@ -540,9 +568,12 @@ function releaseToEnd(payments) {
 function voidedThere(payment, {operationEnded}, lookedUp) {
     const {paymentId, statusId, isGroupPayment} = payment
     if (String(operationEnded) !== "true" || lookedUp || statusId !== "PmntDelivered" || isGroupPayment === "Y") return false
-    const {refundTotal} = ec.resource.script("component://mr-mantle/service/mantle/account/PaymentRuns.js")
-    const refunded = refundTotal(paymentId).compare(0) > 0 || unknown(paymentId)
-    if (refunded || notDone(payment).some(row => row.paymentOperationEnumId === "PgoRefund") || !movedBy(payment)) return false
+    // one the gateway still decides may be what gave it back
+    const refundWaits = rows(P, {refundForPaymentId: paymentId, statusId: "PmntPromised"}).some(refund =>
+        rows(R, {refundPaymentId: refund.paymentId}).some(row => !row.outcomeFound && !flagged(row, results))
+    )
+    if (isRefunded(paymentId) || refundWaits || unknown(paymentId)) return false
+    if (notDone(payment).some(row => row.paymentOperationEnumId === "PgoRefund") || !movedBy(payment)) return false
     const {amount, amountUomId, paymentRefNum: referenceNum} = payment
     tellFinance("voided", payment, {amount, amountUomId, referenceNum})
     return true
@@ -968,6 +999,8 @@ function askNotDone({paymentGatewayResponseId}) {
         // the payment's own, by the reference it kept: the gateway did what was recorded as not done
         const own = holder && [paymentId, answer.refundPaymentId].includes(holder.paymentId)
         note({...(own ? taken : {}), ...(holder ? {approvedLaterDate: null} : {})})
+        if (own && paidStatuses.includes(holder.statusId))
+            tellFinance(refund ? "refunded" : "taken", payment, {...lib.map(answer), referenceNum})
         return false
     }
     const later = kind => {
@@ -1400,6 +1433,7 @@ function recordOutcome(p) {
     unanswered,
     requireAnswered,
     moneyTaken,
+    staysPaid,
     givenBack,
     requireMoneyBack,
     releaseToEnd,

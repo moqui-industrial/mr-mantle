@@ -2,13 +2,12 @@
 // from its own seed. After each the gateway's transactions are compared with the books: every amount it holds or took is on a
 // payment, or told to be settled there, and nothing is charged twice. A failure gives the seed and the steps.
 const lib = ec.resource.script("component://mr-mantle/test/account/GatewayLedgerFixtures.js")
-const {PAYMENT, ATTEMPT, SEND, one, rows, n, changeState, answering, transactions, paymentOf, books, update} = lib
+const {PAYMENT, ATTEMPT, SEND, one, rows, n, run, code, changeState, answering, transactions, paymentOf, books, update} = lib
 const {undone, jobs, aDayLater} = lib
 const fx = lib.fixtures("GWX")
 const {pay, page, actions, lookup, record} = fx
-const FIRST = 74,
-    COUNT = 5,
-    STEPS = 12
+const SEEDS = [74, 75, 76, 88, 7051],
+    STEPS = 14
 
 let seed = 1
 function random(limit) {
@@ -137,6 +136,16 @@ const steps = {
         ])
         return [JSON.stringify(values), update(current(story), values)]
     },
+    // the invoice cancelled with its payments, or the payment of an order
+    cancel(story) {
+        answering({release: pick(answersOf.release)})
+        const {invoiceId} = story
+        const out = invoiceId
+            ? run("john.doe", "mantle.account.InvoiceServices.cancel#InvoiceAndPayments", {invoiceId})
+            : run("john.doe", lib.P + "cancel#PaymentAndInvoices", {paymentId: current(story)})
+        answering()
+        return code(out) || out.error || "cancelled"
+    },
     customer(story) {
         if (!story.token) return null
         answering({authorize: pick(answersOf.authorize), capture: pick(answersOf.capture), release: pick(answersOf.release)})
@@ -145,7 +154,7 @@ const steps = {
         return result
     }
 }
-const often = {send: 4, look: 1, job: 1, day: 1, byHand: 2, gateway: 1, heldAfterAll: 1, change: 1, customer: 2}
+const often = {send: 4, look: 1, job: 1, day: 1, byHand: 2, gateway: 1, heldAfterAll: 1, change: 1, cancel: 1, customer: 2}
 const order = Object.entries(often).flatMap(([name, times]) => Array(times).fill(name))
 
 // ===== the comparison =====
@@ -163,9 +172,11 @@ function differences(paymentId) {
         const shown = isIts && n(payment.amount) <= row.amount
         if (!shown && !isTold(row)) found.push("holds " + row.ref + " " + row.amount)
     }
-    for (const row of captured)
-        if (!paymentsWith(row).some(shown => paid(shown) && n(shown.amount) === row.captured))
-            found.push("took " + row.ref + " " + row.captured)
+    for (const row of captured) {
+        const shown = paymentsWith(row).filter(one => paid(one) && !one.refundForPaymentId)
+        if (shown.length > 1) found.push("booked twice " + row.ref)
+        if (!shown.some(one => n(one.amount) === row.captured)) found.push("took " + row.ref + " " + row.captured)
+    }
     if (paid(payment) && !captured.some(row => row.ref === payment.paymentRefNum)) found.push("shown as paid, not taken")
     // an approval that expired at a gateway that cannot be asked is found out by its capture, which is refused
     const holds = row => row.state === "authorized" || (row.state === "expired" && row.gw === fx.BARE)
@@ -234,7 +245,7 @@ spec({
 
 feature("whatever is done with a payment, in any order, the books end as the gateway has it", {
     when() {
-        const failures = Array.from({length: COUNT}, (_, i) => play(FIRST + i)).filter(Boolean)
+        const failures = SEEDS.map(play).filter(Boolean)
         failures.forEach(text => ec.logger.warn("GATEWAY RANDOM " + text))
         return {failures}
     },
