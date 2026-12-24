@@ -30,9 +30,9 @@ along with this software (see the LICENSE.md file). If not, see
     <trigger>An outgoing shipment becomes Packed.</trigger>
     <step id="tqrfi"><text>Make one invoice for each order part in the shipment, from its vendor to the party the
         part is billed to, or to its customer.</text></step>
-    <step id="trqcp"><text>For each order item bill the quantity in the shipment that no earlier invoice billed;
-        charges and discounts under an item go along in proportion, and the last invoice takes what is left of
-        them.</text></step>
+    <step id="trqcp"><text>For each order item bill the quantity in the shipment that no earlier invoice billed,
+        in the unit it was sold in, so that the parts of an item add up to its price; charges and discounts
+        under an item go along in proportion, and the last invoice takes what is left of them.</text></step>
     <step id="t6ogu"><text>Record which order item each invoice item bills, so that the next shipment bills only the
         rest.</text></step>
     <step id="to85i"><text>Finalize the invoice, which posts it and sets the days it is due.</text></step>

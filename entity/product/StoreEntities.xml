@@ -841,7 +841,7 @@ along with this software (see the LICENSE.md file). If not, see
   </entity>
 
   <!-- hemp: mr-mantle:data-statement/Cart#dgpql -->
-  <entity entity-name="StoreDownloadGrant" package="mantle.product.store" cache="never">
+  <entity entity-name="StoreDownloadGrant" package="mantle.product.store" cache="never" generic-access="read">
     <description>A recipient's entitlement to one downloadable file (a ProductContent of type PcntDownload, its version
       the content's own) of a settled order line, from the line's fulfillment: from and thru dates, the revocation with its
       reason (StoreDownloadRevokeReason: a refund, a return's settlement, a chargeback, staff), and the use count. The file's

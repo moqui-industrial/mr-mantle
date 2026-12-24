@@ -62,11 +62,99 @@ It writes the rows of the filter sets as shipped, so redo a deployment's own cha
 loaded, the records these filters are on, and their parts, are found as before. With MR Marble load its groups' file as well
 (mr-marble `docs/Upgrading.md`).
 
+## A line sold or bought in another unit is billed in that unit (December 2026)
+
+An order line whose unit is not the product's stock unit (a box of four of a product stocked by the piece) is shipped,
+reserved and received in stock units, and now billed, matched, credited and costed in the line's unit: two boxes at 5.00 are
+billed 10.00, where the shipment's invoice billed eight at 5.00. A line in the stock unit, or in a unit with no
+`UomConversion` to it, changes nothing.
+
+Records made before are not changed. A database may have such records when it has lines with `OrderItem.quantityUomId` set,
+not the product's `amountUomId`, and a conversion between them. The examples are of two boxes of four at 5.00, with 8 as the
+quantity of the old billing link. Do the steps for a line in the order given here, an invoice before the credit of its
+return. The services are run by an administrator (Tools, Service Run).
+
+**An invoice made from a shipment** has the stock quantity at the line's price: 40.00, not 10.00. Its order line counts as
+billed beyond what was ordered, so a later shipment of the line bills nothing.
+
+- In an open period, in this order:
+  1. Cancel all of the line's old invoices with `mantle.account.InvoiceServices.cancel#Invoice`. While one of them stands,
+     the line counts as billed: a shipment that is billed too early bills nothing or too little, with no error.
+  2. Bill each shipment of the line, also one that billed nothing, with `create#SalesShipmentInvoices` (a supplier's:
+     `create#PurchaseShipmentInvoices`) and its `shipmentId`. Two boxes in one shipment make an invoice of 10.00.
+  3. Check that the order's invoices come to the order's total, or, of an order shipped in part, to that part's. If they come
+     to less, do step 2 again for each shipment.
+
+  A change that a person made on an invoice (a price, a discount, a line) is lost when it is cancelled: note it first, and make
+  it again on the new one. A payment that was applied is unapplied by the cancel: apply it to the new invoice, and refund or
+  keep on account what is left of it.
+- In a closed period do not cancel: the invoice is cancelled, but its reversal stays unposted, also when the period is opened
+  again. The same goes for an invoice that must stand as it was sent. Credit the difference, 30.00, with
+  `create#InvoiceCreditMemo` (`linkToOriginal`, `allocateToLines`). Do not bill the shipment again after a credit: nothing is
+  made, as the line still counts as billed. For the same reason a later shipment of the line needs an invoice written by
+  hand, put on the shipment with `apply#InvoiceToShipment`.
+
+**A credit of a return** has the stock quantity at the line's price: 20.00 for one box, not 5.00.
+
+- Where the organization settles its returns (`returnSettlementRequired`), cancel it (in an open period) and settle the return
+  again: 5.00.
+- Where returns are responded to on receipt, no step makes it again. Cancel it (in an open period) and credit 5.00 with
+  `create#InvoiceCreditMemo` on the invoice that stands.
+- If it was used or refunded, or its period is closed, a person decides whether to invoice the customer for the difference,
+  15.00, by hand.
+- A return made after the upgrade credits 5.00 for a box, whatever the old invoice says.
+
+**An asset received on a purchase line** has the price of a box as the cost of each piece.
+
+- `mantle.product.AssetServices.update#AssetAcquireCost` with the `assetId` and the cost of one piece, to four decimals,
+  posts its receipt, issues and count variances again. It keeps no reason.
+- `mantle.ledger.AssetBookServices.repair#ProductAcquireCost` (`ACCOUNTING_ADMIN`) does the same and keeps the reason, but it
+  gives all of the organization's stock of the product, or of a facility, one cost. Use it only when all of that stock was
+  bought at that cost.
+- Both refuse an asset with a posting in a closed period, and change nothing. What is left of its stock is brought to the right
+  cost in the open period with a revaluation: `preview#Revaluation` and `post#Revaluation` of `AssetBookServices`, from an
+  approved standard cost of one piece. The organization needs its `inventoryRevaluationEnabled` switch on and an account of
+  the type `GatInventoryRevaluation`. It revalues all of the organization's stock of the product (or of a facility), and what
+  was issued stays posted at the old cost: a person posts that difference by hand, or leaves it.
+- `mantle.ledger.AssetBookServices.repair#AcquireCost` is for fixed assets and refuses stock.
+
+**A reservation of an open order** is for the line's quantity, two pieces for two boxes.
+`mantle.product.AssetServices.reserve#AssetForOrderItem` with `resetReservations` reserves all eight, less what is packed
+already, and says what is not available. It does nothing for a completed order, which needs nothing.
+
+## A support case's internal notes (December 2026)
+
+The internal notes and messages of a support case (a request with a `CaseProfile`) are read only by the people who may open the case
+and those who handle it, wherever else its request shows (the owner's decisions of December 2026): its timeline
+(`get#RecordTimeline`), a message's page and link (`get#RecordLinkInfo`), a party's messages, a project's activity
+(`get#ProjectActivity`), the search, the notices of a mention and to followers, and answering, linking, changing or deleting one.
+Everybody still reads their own notes, the messages they take part in and the posts of a mailbox they read
+(`mantle/request/CaseNotes.js`).
+
+- **Who may open a case** is the rule of the app that has its page, registered as a `ServiceRegister` row of the new type
+  `SupportCaseAccess`, a service of the interface `mantle.request.SupportCaseServices.check#CaseAccess`. MR BOSS registers Customer
+  Service's. With none registered it is who holds a support permission (`SUPPORT_CASE_EDIT`, `SUPPORT_CASE_MANAGE` or
+  `SUPPORT_POLICY_EDIT`) and may work the case by its organization, queue and assignee. A component with a case page of its own registers
+  its rule the same way.
+- **Who handles a case** reads its notes without a support permission: a current member of the service team of its queue, and the person
+  it is assigned to now. In a restricted queue (`SqvRestricted`) the assignment is not enough, only the team reads them. Once the case is
+  moved to another queue or assigned to somebody else, or the membership ends, it is as for any colleague. This is for reading the
+  notes, and for the notices of them; opening, changing and answering the case need what they needed. Look at who is in your service
+  teams: each member reads the internal notes of the team's cases in every app that shows the request.
+- **The search** (`MantleRequest`) no longer has the text of these notes, for anyone: a case is found by its name, description, parties and
+  what was said with the customer. Index the requests again once after the start, to take the earlier text out:
+  `org.moqui.search.SearchServices.index#DataFeedDocuments` with `dataFeedId` `MantleSearch` and `dataDocumentId` `MantleRequest`.
+  Until that has run, a search can still find a case by the text of its earlier notes.
+
+The type is seed data: `moqui load types=seed`, with the server stopped.
+
 ## A second person for a payment above an amount (December 2026)
 
 An organization may set an amount above which a single outgoing payment is delivered only once another person approved it (the owner's
 decision of December 2026): `AccountingPolicy.paymentApprovalAmount`, in its base currency, set with a reason beside the write-off
-tolerance (`store#OrganizationSwitches`; Marble's Accounting Preference, BOSS's Accounting Preferences) by who may change those. **It is
+tolerance (`store#OrganizationSwitches`; Marble's Accounting Preference, BOSS's Accounting Preferences) by who may change those.
+Raising or removing an amount that is set also needs `ACCOUNTING_SELF_APPROVAL` (`APPROVAL_AMOUNT_PERMISSION`), which `ADMIN` holds
+and no BOSS bundle does; a first or a lower amount does not. Several payments to one payee on a day are not added up in 0.1.0. **It is
 off until an amount is set**, so nothing changes with the upgrade; 0 asks it of every payment. The table check adds the field. The
 approval's kind is seed data and its notification topic and BOSS's grants are initial data, so before an amount is set on a database
 made before, load them with the server stopped:
@@ -159,6 +247,21 @@ Rules that change what some people can do from the day of the upgrade. No data h
 - A contact whose relationship to a customer or supplier ends loses their access to its records on the public sites, and gets
   it again by an invitation.
 
+## Accounts, invitations, approvals and generic writes (December 2026)
+
+- On their own account a person changes their name, locale, time zone, currency, username and email address
+  (`update#PartyUserAccount`). The account's person (`partyId`), its end date and the rest take `ADMIN_IDENTITY_MANAGE`.
+- When an administrator disables an account, revokes its access or gives it another email address, the open staff and site
+  invitations to it end. Whoever still wants the person sends a new one. A person who changes their own address keeps them.
+- A separation tells whoever may act on the leaver's account, the members of `ADMIN` too when it is an administrator's or the
+  organization has no identity operator. An operator who may not act on that account is no longer told. The HR officer reads
+  beside the separation that access is still open and whom it waits for.
+- An approval of a merge request names the commit its reviewer read: `expectedHeadCommitId` of the code and Smithy services,
+  `commit_id` of Smithy's Forgejo API (422 without it).
+- Tools › Data › Load, an entity sync, the generic REST, the entity tools and an ETL no longer write the tables that carry a
+  right (`generic-access` on the entity: invitations, approvals, calendar and contact book shares, badges and the like): their
+  services do. `moqui load` and a component's own data are not concerned.
+
 ## Searches and amounts (December 2026)
 
 `search#Universal` (Mantle's REST `search`, BOSS's Commons Search) and `search#MantleFiltered` (Marble's search) follow the user's
@@ -167,11 +270,20 @@ reads of amounts:
 - An order's `grandTotal` and `currencyUomId` are in a result for a reader of that side's amounts (`PRICE_VIEW`,
   `RECEIVABLE_VIEW` or `ACCOUNTING_VIEW` for a sale; a purchaser, an approver of purchases, `SUPPLIER_PRICE_VIEW` or
   `ACCOUNTING_VIEW` for a purchase), and for one Sales or Commerce opens the order to.
-- A search by an amount (`grandTotal:`, `invoiceTotal:`, `unpaidTotal:`, `prices.price:`, or a number among the words) finds an
-  order or an invoice of a side whose amounts the user reads, and a product for a reader of both sales and supplier prices.
-  Other searches find what they found before.
+- A search by an amount that names its field (`grandTotal:`, `invoiceTotal:`, `unpaidTotal:`) finds an order or an invoice of a
+  side whose amounts the user reads; `prices.price:` finds a product for a reader of both sales and supplier prices. A plain
+  number among the words finds a record by its amount only for a reader of both sides: a reader of one side, such as Marble's
+  Sell group or a receivables clerk, names the field (`grandTotal:24000`). Other searches find what they found before.
+- `search#Party`, the product lookups and the sales and stock reports read the shipped documents (`MantleParty`,
+  `MantleProduct` and the reports' own). A site that set another in a screen (`searchPartyDocType`, `searchProductDocType`) or
+  passed one to them now gets the shipped one, with no message.
 
 An integration that reads totals from the search signs in as a user with these permissions. The index is not changed.
+
+## Imports of contacts, time and work items: at most 1,000 columns (December 2026)
+
+A file of contacts, time entries or work items is refused with more than 1,000 columns, beside the limits it had on its size and rows. A
+contact file's groups keep the first 255 characters of a name. No data has to change.
 
 ## The test carrier answers nothing on a production instance (December 2026)
 

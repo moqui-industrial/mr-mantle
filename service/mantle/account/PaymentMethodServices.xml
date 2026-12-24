@@ -53,8 +53,7 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions>
             <!-- the whole numbers only for the owner's own user or a holder of PAYMENT_NUMBER_VIEW (SEC-BAP-04) -->
-            <set field="fullNumbers" from="(ec.user.userAccount?.partyId != null &amp;&amp; ec.user.userAccount.partyId == partyId)
-                     || ec.user.hasPermission('PAYMENT_NUMBER_VIEW')"/>
+            <set field="fullNumbers" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').readsNumbers(partyId)"/>
             <if condition="paymentMethodId">
                 <entity-find-one entity-name="mantle.account.method.PaymentMethodDetail" value-field="visibleMethod"/>
                 <if condition="visibleMethod == null || visibleMethod.ownerPartyId != partyId ||

@@ -61,6 +61,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="orderItemSeqId" entity-alias="OITM"/>
         <alias name="itemTypeEnumId" entity-alias="OITM"/>
         <alias name="productId" entity-alias="OITM"/>
+        <alias name="quantityUomId" entity-alias="OITM"/>
         <!-- best not to include this with sum on invoiceQuantity: <alias name="quantity" entity-alias="OITM"/> -->
         <alias name="placedDate" entity-alias="ORHD"/>
         <!-- if it's invoiced we don't care about status: <alias name="statusId" entity-alias="OPRT"/> -->

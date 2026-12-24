@@ -1,7 +1,7 @@
 // A warehouse that works for a sister company, under a grant of the warehouse's organization alone (MANTLE_USER_ORG): what it
 // receives of the sister's purchase is the sister's, at the order's cost and in its books; the sister's shipment that leaves the
-// warehouse is found, packed and shipped, its order completed and billed; our shipment to the sister's warehouse shows that
-// warehouse's address; a cancelled line leaves a shipment in the sister's name.
+// warehouse is found, packed and shipped, its order completed and billed, in parts as the whole; our shipment to the sister's
+// warehouse shows that warehouse's address; a cancelled line leaves a shipment in the sister's name.
 // Standalone: spec-local organizations, users, facilities and products. Run: ./moq test mr-mantle --spec SisterWarehouse
 const org = "SWH_ORG",
     sister = "SWH_SISTER",
@@ -217,6 +217,53 @@ feature("our warehouse packs and ships what a sister company sold, and the siste
         part.statusId == "OrderCompleted"
         issued.length == 1 && issued[0].organizationPartyId == sister && number(issued[0].quantity) == 2
         invoice.fromPartyId == sister && number(invoice.invoiceTotal) == 10
+    }
+})
+
+feature("a sister company's line sold by the box ships in two parts, which with the charge under it bill what the order comes to", {
+    when() {
+        call("create#moqui.basic.Uom", {
+            uomId: "SWH_BX3",
+            description: "Box of 3",
+            abbreviation: "swhbx3",
+            uomTypeEnumId: "UT_OTHER_MEASURE"
+        })
+        call("create#moqui.basic.UomConversion", {uomId: "SWH_BX3", toUomId: "OTH_ea", conversionFactor: 3})
+        stock(sister, ours, 3)
+        const {orderId, orderPartSeqId} = call(ORDERS + "create#Order", {
+            vendorPartyId: sister,
+            customerPartyId: customer,
+            facilityId: ours,
+            currencyUomId: "USD"
+        })
+        const part = {orderId, orderPartSeqId}
+        call(ORDERS + "create#OrderItem", {...part, productId, quantity: 1, quantityUomId: "SWH_BX3", unitAmount: 10})
+        call("create#mantle.order.OrderItem", {
+            ...part,
+            parentItemSeqId: "01",
+            itemTypeEnumId: "ItemMiscCharge",
+            quantity: 1,
+            unitAmount: 1
+        })
+        call(ORDERS + "place#Order", {orderId})
+        call(ORDERS + "approve#Order", {orderId})
+        // one piece, then the two that are left
+        const invoices = [1, 2].map(quantity => {
+            const made = {...part, originFacilityId: ours, createPackage: true}
+            const {shipmentId} = call(SHIPMENTS + "create#OrderPartShipment", made)
+            call(SHIPMENTS + "update#ShipmentItem", {shipmentId, productId, quantity})
+            as("SWH_WORKER", SHIPMENTS + "pack#ShipmentProduct", {shipmentId, productId, quantity})
+            as("SWH_WORKER", SHIPMENTS + "pack#Shipment", {shipmentId})
+            fixture()
+            const {invoiceId} = rows("mantle.shipment.ShipmentItemSource", {shipmentId}).find(source => source.invoiceId)
+            return one("mantle.account.invoice.Invoice", {invoiceId})
+        })
+        return {invoices, lines: rows("mantle.order.OrderItemBilling", {orderId})}
+    },
+    then({invoices, lines}) {
+        invoices.every(invoice => invoice.fromPartyId == sister)
+        invoices.map(invoice => number(invoice.invoiceTotal)) == [3.66, 7.34]
+        lines.length == 4
     }
 })
 

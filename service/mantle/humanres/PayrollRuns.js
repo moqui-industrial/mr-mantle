@@ -1080,6 +1080,11 @@ function finishEmployment(run, group, period, zone, member, byCode, taken, waiti
             partyRelationshipId: member.partyRelationshipId,
             payrollLocalizationId: localization.payrollLocalizationId
         }).find(row => !voided(row) && openAt(row, noonOf(period.thruDay, zone)))
+        if (profileRow?.isUnreadable("profileValues"))
+            return failure(
+                "PROFILE_UNREADABLE",
+                "The tax profile " + profileRow.payrollTaxProfileId + " could not be decrypted: store it again before this run"
+            )
         const out = call(localization.calculationServiceName, {
             payrollLocalizationId: localization.payrollLocalizationId,
             organizationPartyId: group.organizationPartyId,

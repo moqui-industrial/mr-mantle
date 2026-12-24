@@ -40,7 +40,13 @@ function usable(p) {
             vendorPartyId: p.vendorPartyId,
             customerPartyId: p.customerPartyId
         }).availableToPromiseTotal
-        if (toDecimal(available || 0).compare(p.quantity || 1) < 0)
+        // the quantity may be in another unit than the stock
+        const {needs} = ec.resource.script("component://mr-mantle/service/mantle/order/LineUnits.js").of({
+            productId: p.productId,
+            quantity: p.quantity || 1,
+            quantityUomId: p.quantityUomId
+        })
+        if (toDecimal(available || 0).compare(needs) < 0)
             return {usable: false, reason: "Discontinued product has insufficient remaining stock", statusId}
     }
     if (!["PrdActive", "PrdDiscontinued"].includes(statusId))

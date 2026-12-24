@@ -3,7 +3,8 @@
 // when the HR officer who hired could not run them, and the operator's retry sending the invitation; an access end for one
 // employer keeping the account's access for the other, and the last employer's ending its memberships; the account closed with a
 // separation that says so, now or on its date, given back by a withdrawal or to a person who works on, and restored for a person
-// hired again; of two employers' separations the last to take effect closes it; a move keeps the groups the new employer gives.
+// hired again; of two employers' separations the last to take effect closes it; a move keeps the groups the new employer gives;
+// an operator of one organization gives a hire's groups to an account of its own people, one of both to a person of both.
 // Standalone: spec-local organizations, people, groups, a registered bundle and accounts; the calls run with authorization on, as
 // the services' own checks and the identity scope read it. Run: ./moq test mr-mantle --spec UserProvisioning
 const S = "mantle.party.IdentityServices."
@@ -369,6 +370,8 @@ feature("an operator's access end of a person whose access only a wider administ
         group(prefix + "_WIDER", ["ADMIN_IDENTITY_VIEW", "ADMIN_IDENTITY_MANAGE", "ADMIN_ACCESS_MANAGE"])
         const wider = person("Wider", [state.orgA], "uprov.wider", "PrtAgent")
         member(prefix + "_WIDER", wider.userId)
+        const admin = person("Admin", [state.orgB], "uprov.admin", "PrtAgent")
+        member("ADMIN", admin.userId)
         const leaver = person("Leaver", [state.orgA], "uprov.leaver")
         member(prefix + "_APPADMIN", leaver.userId)
         const ended = as(state.operator.username, S + "request#AccessEnd", {
@@ -379,12 +382,24 @@ feature("an operator's access end of a person whose access only a wider administ
         out.first = [ended.error, ended.statusId, steps(ended.operationId)]
         out.code = memberships.reasonCode
         out.reason = memberships.reason
-        out.told = rows("moqui.security.user.NotificationMessageUser", {userId: wider.userId}).filter(row => {
-            const message = one("moqui.security.user.NotificationMessage", {notificationMessageId: row.notificationMessageId})
-            return (
-                message?.topic === "IdentityOperatorRequest" && String(message.messageJson || "").includes(ended.operationId)
-            )
-        }).length
+        const told = userId =>
+            rows("moqui.security.user.NotificationMessageUser", {userId}).filter(row => {
+                const message = one("moqui.security.user.NotificationMessage", {
+                    notificationMessageId: row.notificationMessageId
+                })
+                return (
+                    message?.topic === "IdentityOperatorRequest" &&
+                    String(message.messageJson || "").includes(ended.operationId)
+                )
+            }).length
+        // who may act on the account is told, a member of ADMIN too, and the HR officer reads whom it waits for
+        out.told = [told(wider.userId), told(admin.userId), told(state.operator.userId)]
+        // (as People's page reads it: the service's own checks, with the page's authorization)
+        ec.user.internalLoginUser(state.hr.username)
+        ec.artifactExecution.disableAuthz()
+        out.waits = call(P + "find#EmploymentChanges", {partyId: leaver.partyId, includeDone: true}).changes[0]?.accessWaitsText
+        login("john.doe")
+        ec.artifactExecution.disableAuthz()
         const done = as(wider.username, S + "retry#LifecycleStep", {
             operationId: ended.operationId,
             stepSeqId: memberships.stepSeqId
@@ -397,7 +412,9 @@ feature("an operator's access end of a person whose access only a wider administ
         out.first.join("|") === "|UlopAttention|endRelationships:Done,revokeSessions:Failed,endMemberships:Failed"
         out.code === "IDENTITY_PRIVILEGED"
         out.reason.endsWith("the account keeps its memberships until someone who may act on the account runs this step again")
-        out.told === 1
+        out.told.join("|") === "1|1|0"
+        out.waits.startsWith("Access is still open: waits for ")
+        out.waits.includes("Wider Provision")
         out.done.join("|") === "|true"
         out.open === 0
     }
@@ -678,6 +695,32 @@ const endsOf = (who, groupKey, now) =>
         .sort()
         .join()
 
+feature("a hire's groups are given to an account at once: to their own people by an operator of one organization, to a person of two by an operator of both", {
+    when() {
+        const operatorA = person("OperatorA", [state.orgA], "uprov.operatora", "PrtAgent")
+        member(prefix + "_OPERATORS", operatorA.userId)
+        const given = (operator, hired) => {
+            const out = as(operator.username, S + "request#Provisioning", {
+                employmentChangeId: change(hired.partyId, state.orgA, "EckHire", operator.userId, {accessRequested: "Y"}),
+                bundleGroupIdList: [prefix + "_STAFF"]
+            })
+            return [
+                out.error,
+                steps(out.operationId),
+                rows("moqui.security.UserGroupMember", {userId: hired.userId, userGroupId: prefix + "_STAFF"}).length
+            ].join("|")
+        }
+        return {
+            own: given(operatorA, person("OwnHire", [state.orgA], "uprov.ownhire")),
+            both: given(state.operator, person("BothHire", [state.orgA, state.orgB], "uprov.bothhire"))
+        }
+    },
+    then({own, both}) {
+        own === "|membership:Done,invite:Skipped,grants:Done,notify:Skipped|1"
+        both === own
+    }
+})
+
 feature("a move to another employer keeps the groups the hire gives, and the operators there are told of the others that end with the separation", {
     when() {
         const now = ec.user.timestampMillis(ec.user.nowTimestamp)
@@ -759,12 +802,17 @@ feature("a person who works on whose account was closed for another reason: noth
         const date = ec.user.timestampMillis(ec.user.nowTimestamp) + day
         const who = leaver("Suspended", date, "Y")
         const {operationId} = endAccess(who.changeId, state.hr.username)
+        const lifecycle = ec.resource.script("component://mr-mantle/service/mantle/party/Lifecycle.js")
+        const waits = [lifecycle.accessEndWaits(operationId).split(":")[0]]
         hireAt(who, state.orgB, date)
+        waits.push(lifecycle.accessEndWaits(operationId))
         call("update#moqui.security.UserAccount", {userId: who.userId, disabled: "Y"})
         runDueJob([who], date)
-        return {steps: steps(operationId), told: toldOf(operationId), after: accountOf(who, "Suspended").split(" ")[0]}
+        waits.push(lifecycle.accessEndWaits(operationId))
+        return {waits, steps: steps(operationId), told: toldOf(operationId), after: accountOf(who, "Suspended").split(" ")[0]}
     },
-    then({steps, told, after}) {
+    then({waits, steps, told, after}) {
+        waits.join("|") === "Access does not end on the date yet||"
         steps === "endRelationships:Done,endDate:Skipped,endMemberships:Skipped,revokeAccess:Skipped,disableAccount:Skipped"
         told.includes("An account that is closed Provision Spec B")
         after === "disabled"

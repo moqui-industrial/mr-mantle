@@ -278,7 +278,8 @@ along with this software (see the LICENSE.md file). If not, see
     <entity entity-name="ShipmentItem" package="mantle.shipment" cache="never">
         <field name="shipmentId" type="id" is-pk="true"/>
         <field name="productId" type="id" is-pk="true"/>
-        <field name="quantity" type="number-decimal" enable-audit-log="update"/>
+        <field name="quantity" type="number-decimal" enable-audit-log="update"><description>In the product's stock
+            unit</description></field>
         <relationship type="one" related="mantle.shipment.Shipment" short-alias="shipment" filter-through="all"/>
         <relationship type="one" related="mantle.product.Product" short-alias="product"/>
         <relationship type="many" related="mantle.shipment.ShipmentItemSource" short-alias="sources">
@@ -305,7 +306,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="returnId" type="id"/>
         <field name="returnItemSeqId" type="id"/>
         <field name="statusId" type="id"/>
-        <field name="quantity" type="number-decimal"/>
+        <field name="quantity" type="number-decimal"><description>In the product's stock unit, whatever unit the order line is
+            in (see OrderItem.quantity)</description></field>
         <field name="quantityNotHandled" type="number-decimal"/>
         <field name="quantityPicked" type="number-decimal"/>
         <field name="invoiceId" type="id"/>

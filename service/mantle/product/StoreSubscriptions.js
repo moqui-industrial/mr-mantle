@@ -74,7 +74,7 @@ function methodLabel(paymentMethodId) {
     const method = paymentMethodId ? one("mantle.account.method.PaymentMethod", {paymentMethodId}) : null
     if (!method) return ""
     const card = one("mantle.account.method.CreditCard", {paymentMethodId})
-    const last4 = card?.cardNumber ? String(card.cardNumber).replace(/\D/g, "").slice(-4) : ""
+    const last4 = lib.lastFour(card?.cardNumber)
     const kind = card?.creditCardTypeEnumId ? enumText(card.creditCardTypeEnumId) : enumText(method.paymentMethodTypeEnumId)
     return [kind || "Card", last4 ? "ending " + last4 : "", method.thruDate ? "(ended)" : ""].filter(Boolean).join(" ")
 }

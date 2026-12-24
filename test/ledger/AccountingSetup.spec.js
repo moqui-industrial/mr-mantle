@@ -551,6 +551,173 @@ feature("turning self approval on takes ACCOUNTING_SELF_APPROVAL; keeping it on 
     }
 })
 
+// the amount above which a payment needs a second person: finance administration sets a first one and lowers it, and saves other
+// settings with it as it is; a holder of ACCOUNTING_SELF_APPROVAL also raises and removes it, on the page's service and on the row
+feature("a payment approval amount is set and lowered by finance administration, raised and removed with ACCOUNTING_SELF_APPROVAL", {
+    when() {
+        const entity = "mantle.ledger.config.AccountingPolicy"
+        const policies = ec.resource.script("component://mr-mantle/service/mantle/ledger/OrganizationPolicies.js")
+        login("john.doe")
+        const permitted = helper().user({org}, "RAISEAMT", ["ACCOUNTING_ADMIN", "ACCOUNTING_SELF_APPROVAL"])
+        const amount = () => {
+            const value = policies.accounting(org).paymentApprovalAmount
+            return value == null ? null : toDecimal(value).toNumber()
+        }
+        const save = settings => {
+            const preference = one("mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: org})
+            setup("store#Preferences", {
+                organizationPartyId: org,
+                settings,
+                changeReason: "Spec payment amount",
+                lastUpdatedStamp: new Date(Math.max(Number(preference?.lastUpdatedStamp ?? 0), policies.revision(org) ?? 0))
+            })
+            return amount()
+        }
+        const row = values => {
+            svc("update#" + entity, {accountingPolicyId: policies.accounting(org).accountingPolicyId, ...values})
+            return amount()
+        }
+        login(users.admin)
+        const byAdmin = [
+            save({paymentApprovalAmount: "500"}),
+            save({paymentApprovalAmount: "300"}),
+            save({paymentApprovalAmount: "300.00", writeOffToleranceAmount: "5"}),
+            row({paymentApprovalAmount: "200"}),
+            row({writeOffToleranceAmount: "6"})
+        ]
+        login(permitted)
+        const byPermitted = [save({paymentApprovalAmount: "400"}), row({paymentApprovalAmount: "450"}), save({paymentApprovalAmount: ""})]
+        login(users.admin)
+        save({writeOffToleranceAmount: ""})
+        login("john.doe")
+        return {byAdmin, byPermitted}
+    },
+    then({byAdmin, byPermitted}) {
+        byAdmin == [500, 300, 300, 200, 200]
+        byPermitted == [400, 450, null]
+    }
+})
+
+// an organization that is given its own accounting configuration keeps the amount it had from its parent
+feature("an organization's own configuration made by finance administration keeps the payment approval amount it inherited", {
+    when() {
+        const policies = ec.resource.script("component://mr-mantle/service/mantle/ledger/OrganizationPolicies.js")
+        login("john.doe")
+        const parent = prefix + "_AMTTOP",
+            made = prefix + "_AMTNEW"
+        party(parent, "OrgInternal")
+        party(made, "OrgInternal")
+        svc("mantle.ledger.LedgerServices.init#PartyAccountingConfiguration", {
+            organizationPartyId: parent,
+            sourcePartyId: "DefaultSettings",
+            baseCurrencyUomId: "USD"
+        })
+        svc("create#mantle.party.PartyRelationship", {
+            relationshipTypeEnumId: "PrtOrgRollup",
+            fromPartyId: made,
+            fromRoleTypeId: "OrgInternal",
+            toPartyId: parent,
+            toRoleTypeId: "OrgInternal",
+            fromDate: 0
+        })
+        svc("mantle.ledger.LedgerServices.store#OrganizationSwitches", {
+            organizationPartyId: parent,
+            settings: {paymentApprovalAmount: "100"},
+            changeReason: "Spec payment amount"
+        })
+        login(users.admin)
+        svc("mantle.ledger.LedgerServices.init#PartyAccountingConfiguration", {
+            organizationPartyId: made,
+            sourcePartyId: "DefaultSettings",
+            baseCurrencyUomId: "USD"
+        })
+        login("john.doe")
+        const {paymentApprovalAmount, policyOrganizationPartyId} = policies.accounting(made)
+        return {amount: toDecimal(paymentApprovalAmount).toNumber(), own: policyOrganizationPartyId === made}
+    },
+    then({amount, own}) {
+        amount == 100
+        own == true
+    }
+})
+
+// a copy of another organization's preferences keeps the same, whether the source has a higher amount or no policy of its own, and
+// names it in the preview; a holder of ACCOUNTING_SELF_APPROVAL copies the source's as they are
+feature("a copy of another organization's preferences by finance administration keeps the payment approval amount and self approval in force", {
+    when() {
+        const policies = ec.resource.script("component://mr-mantle/service/mantle/ledger/OrganizationPolicies.js")
+        login("john.doe")
+        const permitted = helper().user({org}, "COPYAMT", ["ACCOUNTING_ADMIN", "ACCOUNTING_SELF_APPROVAL"])
+        const internal = (key, parent) => {
+            const partyId = prefix + key
+            party(partyId, "OrgInternal")
+            for (const username of [users.admin, permitted])
+                svc("create#mantle.party.PartyRelationship", {
+                    relationshipTypeEnumId: "PrtAgent",
+                    fromPartyId: one("moqui.security.UserAccount", {username}).partyId,
+                    toPartyId: partyId,
+                    toRoleTypeId: "OrgInternal",
+                    fromDate: 0
+                })
+            if (parent)
+                svc("create#mantle.party.PartyRelationship", {
+                    relationshipTypeEnumId: "PrtOrgRollup",
+                    fromPartyId: partyId,
+                    fromRoleTypeId: "OrgInternal",
+                    toPartyId: parent,
+                    toRoleTypeId: "OrgInternal",
+                    fromDate: 0
+                })
+            return partyId
+        }
+        const preference = (organizationPartyId, allowAccountingSelfApproval) =>
+            svc("create#mantle.ledger.config.PartyAcctgPreference", {
+                organizationPartyId,
+                baseCurrencyUomId: "USD",
+                allowAccountingSelfApproval
+            })
+        const amount = (organizationPartyId, paymentApprovalAmount) =>
+            svc("mantle.ledger.LedgerServices.store#OrganizationSwitches", {
+                organizationPartyId,
+                settings: {paymentApprovalAmount},
+                changeReason: "Spec payment amount"
+            })
+        const parent = internal("_CPYTOP"),
+            higher = internal("_CPYHIGH"),
+            bare = internal("_CPYBARE")
+        preference(parent, "N")
+        preference(higher, "Y")
+        preference(bare, "Y")
+        amount(parent, "100")
+        amount(higher, "900")
+        const copied = (username, key, source) => {
+            login("john.doe")
+            const target = internal(key, parent)
+            login(username)
+            const p = {organizationPartyId: target, sourceOrganizationPartyId: source, mappingKinds: []}
+            const view = setup("clone#Preferences", p)
+            setup("clone#Preferences", {...p, apply: true, inputHash: view.inputHash, changeReason: "Spec copy"})
+            login("john.doe")
+            const inForce = policies.accounting(target).paymentApprovalAmount
+            return [
+                inForce == null ? "none" : toDecimal(inForce).toNumber(),
+                one("mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: target}).allowAccountingSelfApproval,
+                Array.from(view.conflicts).map(row => row.kind).join("+")
+            ].join(",")
+        }
+        return {
+            fromHigher: copied(users.admin, "_CPYA", higher),
+            fromBare: copied(users.admin, "_CPYB", bare),
+            byPermitted: copied(permitted, "_CPYC", higher)
+        }
+    },
+    then({fromHigher, fromBare, byPermitted}) {
+        fromHigher == "100,N,allowAccountingSelfApproval+paymentApprovalAmount"
+        fromBare == "100,N,allowAccountingSelfApproval+paymentApprovalAmount"
+        byPermitted == "900,Y,"
+    }
+})
+
 // SEC-BOS-06 follow-up: an organization's accounting configuration made from a source with self approval on starts with it
 // off unless its maker holds ACCOUNTING_SELF_APPROVAL
 feature("cloning configuration keeps the target's accounts and starts with self approval off for a finance administrator", {

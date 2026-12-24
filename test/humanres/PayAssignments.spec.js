@@ -1117,6 +1117,43 @@ feature("a replacement benefit keeps its own ID when it starts on a cancelled be
     }
 })
 
+feature("a tax profile that could not be decrypted is shown as not readable and stays as it is until its values are entered again", {
+    when() {
+        const keys = ec.resource.script("component://mr-mantle/test/LostKeys.js")
+        const inEffect = () =>
+            rows("mantle.humanres.payroll.PayrollTaxProfile", {partyRelationshipId: state.anaEmp}).find(row => row.thruDate == null)
+        const at = ["PAYROLL_TAX_PROFILE", "PROFILE_VALUES", "PAYROLL_TAX_PROFILE_ID", inEffect().payrollTaxProfileId]
+        const lost = keys.lose(...at)
+        const read = () => run(state.payroll, G + "get#Compensation", {partyId: state.ana})
+        const shown = read()
+        const store = profileValues =>
+            code(
+                run(state.payroll, G + "store#PayrollProfile", {
+                    partyRelationshipId: state.anaEmp,
+                    payrollLocalizationId: "PlzDemonstration",
+                    profileValues,
+                    expectedRevision: read().profile?.revision
+                })
+            )
+        // the form as it was opened, with no value
+        const unchanged = store({levyRegion: "", levyExempt: ""})
+        const kept = keys.stored(...at) === lost && inEffect().payrollTaxProfileId === at[3]
+        const entered = store({levyRegion: "NORTH"})
+        const after = read()
+        return {shown, unchanged, kept, entered, after}
+    },
+    then({shown, unchanged, kept, entered, after}) {
+        shown.profile.isUnreadable
+        shown.profile.fields.every(field => field.value == null && field.valueText === "Not readable")
+        shown.readiness.reasonCode == "PROFILE_UNREADABLE"
+        unchanged == "FIELD_REQUIRED"
+        kept
+        entered == ""
+        !after.profile.isUnreadable
+        after.readiness.state == "ready"
+    }
+})
+
 feature("concurrent first salaries, bands and benefits serialize by employment or grade", {
     when() {
         const results = []

@@ -1,11 +1,12 @@
 // A file of contacts, work items, time entries or calendar events that a person imports is at most 10 MB and 5,000 rows, cards or
-// events (party/ImportFiles.js), whoever gives it: an upload, a text (service REST, an agent's tool) or the stored file of a draft.
+// events, and 1,000 columns of a table (party/ImportFiles.js), whoever gives it: an upload, a text (service REST, an agent's tool) or the stored file of a draft.
 // Does not prove: how long an import within the limits takes, nor a file sent by CalDAV or CardDAV, one event or card each.
 // Run: ./moq test mr-mantle --spec ImportLimits
 const contacts = "mantle.party.ContactImportServices."
 const time = "mantle.work.TimeServices."
 const SIZE = "An import file may be at most 10 MB. Split it and import the parts"
 const ROWS = "An import file may have at most 5,000 rows. Split it and import the parts"
+const COLUMNS = "An import file may have at most 1,000 columns. Take out the ones you do not need"
 const attempt = (name, parameters) => {
     ec.message.pushErrors()
     try {
@@ -20,6 +21,9 @@ const attempt = (name, parameters) => {
 }
 const large = "First Name,Notes\nAnn," + "x".repeat(10485760)
 const lines = (header, row, count) => header + "\n" + (row + "\n").repeat(count)
+// a header of so many columns, the first ones named, and one row with values for those alone
+const wide = (names, values, count) =>
+    [...names, ...Array.from({length: count - names.length}, (_, at) => "Extra " + at)].join(",") + "\n" + values + "\n"
 const cards = count => "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Ann Lee\r\nN:Lee;Ann;;;\r\nEND:VCARD\r\n".repeat(count)
 let clientPartyId, calendarId
 
@@ -39,7 +43,7 @@ spec({
 })
 
 feature(
-    "v5.0.0-5.2.1: an import of contacts, work items, time or a calendar over 10 MB or 5,000 rows is refused before it is parsed",
+    "v5.0.0-5.2.1: an import of contacts, work items, time or a calendar over 10 MB, 5,000 rows or 1,000 columns is refused before it is parsed",
     {
         when() {
             const file = uploadedFile("large.csv", large, "text/csv")
@@ -77,16 +81,24 @@ feature(
                         fileText: "BEGIN:VCALENDAR\r\n" + event.repeat(5001) + "END:VCALENDAR"
                     }).error
                 ].filter(error => !error.includes(ROWS)),
+                columns: [
+                    contact(wide(["First Name"], "Ann", 1001)).error,
+                    attempt(imports.workItems[0], {fileText: wide(["Title"], "A task", 1001)}).error,
+                    attempt(imports.time[0], {preview: true, fileText: wide(["Date", "Hours"], "2026-11-02,1", 1001)}).error
+                ].filter(error => !error.includes(COLUMNS)),
+                mostColumns: contact(wide(["First Name"], "Ann", 1000)),
                 // the controls: the most rows there may be, with blank lines after them
                 most: contact(lines("First Name", "Ann", 5000) + "\n".repeat(200)),
                 blank: contact(lines("First Name", "Ann", 1) + "\n".repeat(30000)).error
             }
         },
-        then({read, uploads, texts, rows, most, blank}) {
+        then({read, uploads, texts, rows, columns, mostColumns, most, blank}) {
         read.includes(SIZE)
             uploads == []
             texts == []
             rows == []
+            columns == []
+            mostColumns.error == "" && mostColumns.out.columnList.length == 1000 && mostColumns.out.rowCount == 1
             most.error == "" && most.out.rowCount == 5000
             blank.includes(ROWS)
         }

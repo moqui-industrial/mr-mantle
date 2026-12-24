@@ -677,3 +677,57 @@ feature(
         }
     }
 )
+
+feature("a person whose tax profile could not be decrypted is left in error by name, and the others are calculated", {
+    when() {
+        const payrollGroupId = prefix + "_PROFILES"
+        call("create#mantle.humanres.payroll.PayrollGroup", {
+            payrollGroupId,
+            organizationPartyId: orgA,
+            groupName: "Run spec profiles",
+            currencyUomId: "USD",
+            timePeriodTypeId: "PayrollMonth",
+            firstPeriodFromDay: "2026-03-01",
+            periodsPerYear: 12,
+            payDateOffsetDays: 0,
+            prorationEnumId: "PprCalendarDays",
+            timeBasisEnumId: "PtbTimesheets",
+            payrollLocalizationId: "PlzDemonstration",
+            liveEnabled: "N",
+            fromDate: since
+        })
+        call("create#mantle.humanres.payroll.PayrollGroupPeriod", {payrollGroupId, timePeriodId: state.march, payDay: "2026-03-31"})
+        const worker = kind => {
+            const partyId = person(kind)
+            const partyRelationshipId = employ(partyId, orgA)
+            assign(partyRelationshipId, partyId, prefix + "_SAL", {payrollGroupId})
+            salary(partyRelationshipId, "60000", payFrom)
+            const {payrollTaxProfileId} = call("create#mantle.humanres.payroll.PayrollTaxProfile", {
+                partyRelationshipId,
+                partyId,
+                organizationPartyId: orgA,
+                payrollLocalizationId: "PlzDemonstration",
+                profileValues: '{"levyRegion":"NORTH"}',
+                fromDate: payFrom
+            })
+            return {partyRelationshipId, payrollTaxProfileId}
+        }
+        const known = worker("KNOWN")
+        const lost = worker("LOST")
+        ec.resource
+            .script("component://mr-mantle/test/LostKeys.js")
+            .lose("PAYROLL_TAX_PROFILE", "PROFILE_VALUES", "PAYROLL_TAX_PROFILE_ID", lost.payrollTaxProfileId)
+        const {payrollRunId} = run(state.payroll, S + "create#Run", {payrollGroupId, timePeriodId: state.march})
+        const calculated = run(state.payroll, S + "calculate#Run", {payrollRunId})
+        const unit = ({partyRelationshipId}) => one(UNIT, {payrollRunId, partyRelationshipId})
+        return {calculated, known: unit(known), lost: unit(lost), payrollTaxProfileId: lost.payrollTaxProfileId}
+    },
+    then({calculated, known, lost, payrollTaxProfileId}) {
+        calculated.calculatedCount == 1
+        calculated.errorCount == 1
+        known.statusId == "PruCalculated"
+        lost.statusId == "PruError"
+        lost.reasonCode == "PROFILE_UNREADABLE"
+        lost.message.includes(payrollTaxProfileId)
+    }
+})

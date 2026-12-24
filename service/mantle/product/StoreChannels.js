@@ -180,7 +180,7 @@ const registered = connectorId => {
 }
 function credentialsSet(remote) {
     try {
-        return credentialFields.some(field => text(remote[field]) !== "")
+        return credentialFields.some(field => !remote.isUnreadable(field) && text(remote[field]) !== "")
     } catch (error) {
         // a credential that will not decrypt is not a usable one (AGENTS.md: log it and go on)
         ec.logger.error("Store channel: credentials of remote " + remote.systemMessageRemoteId + " not read: " + error.message)

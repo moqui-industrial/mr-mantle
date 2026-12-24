@@ -269,6 +269,9 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="ReqOnHold" toStatusId="ReqCompleted" transitionName="Complete"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="ReqOnHold" toStatusId="ReqCancelled" transitionName="Cancel"/>
 
+            <!-- an app's rule of who may open a support case on its page (mantle.request.SupportCaseServices.check#CaseAccess; CaseNotes.js) -->
+            <moqui.basic.Enumeration description="Support Case Access" enumId="SupportCaseAccess" enumTypeId="ServiceRegisterType"/>
+
             <!-- the privacy request (design §8, Admin Open 5): a case type offered only in a restricted Privacy queue -->
             <moqui.basic.Enumeration enumId="RqtPrivacy" description="Privacy" enumTypeId="RequestType"/>
 

@@ -2184,6 +2184,7 @@ along with this software (see the LICENSE.md file). If not, see
             const lines = records.filter((rec) => rec.some((value) => String(value).trim() !== ''))
             if (files.tooManyRecords(records, lines)) return
             if (!lines.length) { ec.message.addError(L('The time file has no header line')); return }
+            if (files.tooManyColumns(lines[0].length)) return
             const headers = lines[0].map((header) => String(header).trim())
             const norm = (text) => String(text).toLowerCase().replace(/[^a-z0-9]/g, '')
             // each target by its header words, in order of preference
@@ -2335,7 +2336,7 @@ along with this software (see the LICENSE.md file). If not, see
                     const rowNumber = i + 2
                     const problems = [], warnings = []
                     const raw = {}
-                    headers.forEach((header, at) => { if (header) raw[header] = values[at] ?? '' })
+                    for (let at = 0; at < Math.min(headers.length, values.length); at++) if (headers[at]) raw[headers[at]] = values[at] ?? ''
                     const row = {rowNumber: rowNumber, values: raw, problems: problems, warnings: warnings, action: 'create'}
                     planned.push(row)
                     try {

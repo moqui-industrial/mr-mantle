@@ -18,7 +18,8 @@ along with this software (see the LICENSE.md file). If not, see
         <description>A financial account's statement for a month (year and month, in the zone of the account's organization) or
             from and thru: the account, its owner and organization, its transactions and the balances before and after. Called
             by a person (a screen, REST), it needs payment view, accounting view or administration in the account's organization
-            (check#FinancialAccountAccess); a Mantle service calling it and a call with no user check their own.</description>
+            (check#FinancialAccountAccess); a Mantle service calling it and a call with no user check their own. The account is
+            without its code and PIN; a print shows the code by EntityLib.js accountCodeText.</description>
         <in-parameters>
             <parameter name="finAccountId" required="true"/>
             <parameter name="year"/>
@@ -48,6 +49,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <field-map field-name="partyId" from="financialAccount.ownerPartyId"/></entity-find-one>
             <entity-find-one entity-name="mantle.party.PartyDetail" value-field="organizationDetail">
                 <field-map field-name="partyId" from="financialAccount.organizationPartyId"/></entity-find-one>
+            <set field="financialAccount" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').withoutAccountCode(financialAccount)"/>
 
             <!-- a timestamp in a script is epoch millis text; the month runs from the first of the month to one second
                 before the first of the next, in the zone of the account's organization -->
@@ -181,7 +183,7 @@ along with this software (see the LICENSE.md file). If not, see
             user check their own.</description>
         <in-parameters>
             <auto-parameters entity-name="mantle.account.financial.FinancialAccount" include="nonpk">
-                <exclude field-name="actualBalance"/><exclude field-name="availableBalance"/>
+                <exclude field-name="actualBalance"/><exclude field-name="availableBalance"/><exclude field-name="ownerChangedDate"/>
             </auto-parameters>
             <parameter name="finAccountTypeId" required="true"/>
             <parameter name="finAccountName" required="true"/>
@@ -223,7 +225,7 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="finAccountId" required="true"/>
             <auto-parameters entity-name="mantle.account.financial.FinancialAccount" include="nonpk">
-                <exclude field-name="actualBalance"/><exclude field-name="availableBalance"/></auto-parameters>
+                <exclude field-name="actualBalance"/><exclude field-name="availableBalance"/><exclude field-name="ownerChangedDate"/></auto-parameters>
             <parameter name="lastUpdatedStamp" type="Timestamp"/>
         </in-parameters>
         <actions>
@@ -245,6 +247,8 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- if needed adjust availableBalance -->
             <if condition="negativeBalanceLimit != null &amp;&amp; !toDecimal(negativeBalanceLimit).eq(financialAccount.negativeBalanceLimit ?? 0)">
                 <set field="availableBalance" from="toDecimal(financialAccount.availableBalance ?? 0).add(toDecimal(negativeBalanceLimit).subtract(financialAccount.negativeBalanceLimit ?? 0))"/></if>
+            <!-- an owner the account is given to sees its code whole only with the permission (EntityLib.js accountCodeText) -->
+            <set field="ownerChangedDate" from="ownerPartyId &amp;&amp; ownerPartyId != financialAccount.ownerPartyId ? ec.user.nowTimestamp : financialAccount.ownerChangedDate"/>
             <service-call name="update#mantle.account.financial.FinancialAccount" in-map="context" out-map="context"/>
         </actions>
     </service>

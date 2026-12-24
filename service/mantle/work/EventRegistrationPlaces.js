@@ -134,13 +134,18 @@ function move(row, statusId, actionEnumId, values = {}, reason = null) {
 }
 // The offer's secret its entry codes are derived from: made at publication (EventRegistrations.js), else here once under the offer's
 // row lock (an offer published before follow-up 1). Read before a registration's row is locked, so the lock order stays the offer's
-// first.
+// first. Null, so no code is issued, when the secret could not be decrypted: codes issued before still check in by their digest.
 function entryKeyOf(eventRegistrationOfferId) {
+    const keyOf = offer => {
+        if (!offer.isUnreadable("entryCodeKey")) return String(offer.entryCodeKey)
+        ec.logger.error("No entry code is issued: the entryCodeKey of offer " + eventRegistrationOfferId + " could not be decrypted")
+        return null
+    }
     const offer = one(OFFER, {eventRegistrationOfferId})
     if (!offer) return null
-    if (offer.entryCodeKey) return String(offer.entryCodeKey)
+    if (offer.entryCodeKey) return keyOf(offer)
     const locked = find(OFFER, {eventRegistrationOfferId}).forUpdate(true).one()
-    if (locked.entryCodeKey) return String(locked.entryCodeKey)
+    if (locked.entryCodeKey) return keyOf(locked)
     const entryCodeKey = ec.user.randomString(64)
     call("update#" + OFFER, {eventRegistrationOfferId, entryCodeKey})
     return entryCodeKey

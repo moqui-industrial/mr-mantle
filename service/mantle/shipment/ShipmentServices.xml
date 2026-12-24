@@ -605,8 +605,11 @@ along with this software (see the LICENSE.md file). If not, see
             </entity-find>
             <iterate list="orderItemList" entry="orderItem">
                 <if condition="orderItem.productId &amp;&amp; productItemTypes.includes(orderItem.itemTypeEnumId)">
+                    <!-- what is packed is in the product's stock unit (LineUnits.js) -->
+                    <set field="packUnits" from="ec.resource.script('component://mr-mantle/service/mantle/order/LineUnits.js').of(orderItem)"/>
                     <service-call name="mantle.shipment.ShipmentServices.pack#ShipmentProduct"
-                            in-map="{productId:orderItem.productId, quantity:orderItem.quantity, shipmentId:shipmentId,
+                            in-map="{productId:orderItem.productId, shipmentId:shipmentId,
+                                quantity:(packUnits.converted ? packUnits.stockQuantity : orderItem.quantity),
                                 shipmentPackageSeqId:shipmentPackageSeqId}"/>
                 </if>
             </iterate>

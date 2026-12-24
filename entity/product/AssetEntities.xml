@@ -238,7 +238,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="acquireWorkEffortId" type="id"><description>For assets created from production runs, etc.</description></field>
         <field name="acquireShipmentId" type="id"/>
         <!-- hemp: mr-mantle:data-statement/AssetValue#dtt91 -->
-        <field name="acquireCost" type="currency-amount" enable-audit-log="update"/>
+        <field name="acquireCost" type="currency-amount" enable-audit-log="update"><description>For one of the product's stock
+            unit</description></field>
         <!-- hemp: mr-mantle:data-statement/AssetValue#dtt91 -->
         <field name="acquireCostUomId" type="id" enable-audit-log="update"/>
 

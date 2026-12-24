@@ -624,7 +624,8 @@ along with this software (see the LICENSE.md file). If not, see
             approver</description></field>
         <field name="paymentApprovalAmount" type="currency-amount" enable-audit-log="true"><description>The largest single
             outgoing payment, in the base currency, delivered without the approval of a second person (PaymentApprovals.js);
-            empty: no payment needs one, 0: every payment does. Payments each within it are not added up</description></field>
+            empty: no payment needs one, 0: every payment does. Payments each within it are not added up. Raising or removing it
+            takes ACCOUNTING_SELF_APPROVAL (OrganizationPolicies.js)</description></field>
         <field name="taxGatewayConfigId" type="id" enable-audit-log="true">
             <description>The sales tax gateway for the organization's invoices without a store, or whose store has
                 none.</description></field>

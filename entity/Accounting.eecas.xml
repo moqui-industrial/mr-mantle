@@ -65,4 +65,17 @@ along with this software (see the LICENSE.md file). If not, see
         <description>Maintain isDebit and isTemporary flags on GlAccount</description>
         <actions><service-call name="mantle.ledger.LedgerServices.set#GlAccountFlags" in-map="{entityValue:entityValue}"/></actions>
     </eeca>
+    <!-- The amount above which a payment needs a second person is raised or removed by a holder of ACCOUNTING_SELF_APPROVAL, in a
+        write of the row itself too (OrganizationPolicies.js guardPolicy; the services that publish a policy ask it before) -->
+    <eeca id="PaymentApprovalAmountKept" entity="mantle.ledger.config.AccountingPolicy" on-create="true" on-update="true"
+            run-before="true" run-on-error="false" get-entire-entity="true" get-original-value="true">
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/ledger/OrganizationPolicies.js')
+            .guardPolicy({organizationPartyId, paymentApprovalAmount, fromDate, thruDate}, originalValue)</script></actions>
+    </eeca>
+    <eeca id="PaymentApprovalAmountNotDeleted" entity="mantle.ledger.config.AccountingPolicy" on-delete="true"
+            run-before="true" run-on-error="false" get-original-value="true">
+        <condition><expression>originalValue != null</expression></condition>
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/ledger/OrganizationPolicies.js')
+            .guardPolicy(null, originalValue)</script></actions>
+    </eeca>
 </eecas>
