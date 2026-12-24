@@ -543,7 +543,8 @@ function fit(lines, given, scope) {
     for (const from of short) {
         // the cents that several adjustments are rounded apart by are no more than that
         let most = heldDown(from, orderIds, scope, given, lines).add(centsApart(others.length, currencyUomId))
-        for (const line of lines.filter(row => row.parts.some(part => part.originalInvoiceId === from)))
+        // a charge added late may be on an invoice that its line is not on
+        for (const line of lines.filter(row => dec(creditedBy(row, currencyUomId)[from]).compare(0) > 0))
             for (const to of others) {
                 let amount = min(room[from].negate(), min(roomOf(to), most))
                 if (scope.supplierReturn) amount = min(amount, dec(creditedBy(line, currencyUomId)[from]))

@@ -104,3 +104,20 @@ feature("a discount taken off a return by a person does not come again when it i
         given == 6
     }
 })
+
+feature("a charge and a discount added late are on an invoice without the line's goods: what is over that one is credited on the first", {
+    when() {
+        const o = fx.order([[0, 2, 10], [0, 2, 10]])
+        fx.whole(o)
+        const late = item => svc("create#" + ORDER_ITEM, {...fx.partOf(o), quantity: 1, ...item})
+        late({parentItemSeqId: "01", itemTypeEnumId: CHARGE, unitAmount: 9})
+        late({itemTypeEnumId: DISCOUNT, unitAmount: -6})
+        fx.whole(o)
+        fx.ship(o, {"01": 2, "02": 2})
+        return {billed: fx.totals(o), back: [fx.back(o, {"01": 2}), fx.back(o, {"02": 2})]}
+    },
+    then({billed, back}) {
+        billed == [40, 3]
+        back == [25.45, 17.55]
+    }
+})
