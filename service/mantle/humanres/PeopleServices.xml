@@ -824,7 +824,8 @@ along with this software (see the LICENSE.md file). If not, see
             decisions move on the date. And each account that closes with a separation whose date has come (party/Lifecycle.js
             closeDueAccounts) is disabled, with its sessions, keys, app passwords, SSH keys and phones revoked.</description>
         <in-parameters>
-            <parameter name="partyRelationshipIds" type="List"><description>Only these employments</description></parameter>
+            <parameter name="partyRelationshipIds" type="List"><description>Only the seats of these employments and the
+                accounts that close with their separations; the decisions are routed for every employer</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="applied" type="Integer"/>

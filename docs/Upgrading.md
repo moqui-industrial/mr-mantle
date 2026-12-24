@@ -496,7 +496,8 @@ keys, app passwords, SSH keys and phones end. `EmploymentChange` has a new field
 adds; a caller of `mantle.humanres.PeopleServices.apply#EmploymentChange` who does not give it closes the account, so
 send `N` to keep it open. Load the seed data for the step's new state, `UlstScheduled`
 (`data/10-seed/PartyAndIdentity.xml`). For a later date the job `apply_EmploymentDueAssignments` finishes it: keep it
-running. Separations made before the upgrade, those waiting for approval too, end the group memberships only, as they did;
+running. Somebody who works for another internal organization on the date keeps the account, without the group memberships
+that ended; of two employers' separations the last to take effect closes it. Separations made before the upgrade, those waiting for approval too, end the group memberships only, as they did;
 disable such an account in Admin. A person hired again after their account closed needs it restored by an identity operator:
 the hire's account request waits for that and says so.
 
