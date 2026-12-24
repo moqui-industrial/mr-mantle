@@ -40,7 +40,8 @@
 // hemp: mr-mantle:process/AccrueLeave mr-mantle:process/DecideLeave
 const people = ec.resource.script("component://mr-mantle/service/mantle/humanres/People.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {find, one, oneWith, rows, denied, call, dateText} = lib
+const {find, one, oneWith, rows, denied, dateText} = lib
+const {call} = ec.resource.script("component://mr-mantle/service/mantle/humanres/PeopleRecords.js")
 
 const POLICY = "mantle.humanres.leave.LeavePolicy"
 const RULE = "mantle.humanres.leave.LeaveAccrualRule"

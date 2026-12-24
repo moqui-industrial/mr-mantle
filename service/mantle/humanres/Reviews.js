@@ -37,7 +37,8 @@ const people = ec.resource.script("component://mr-mantle/service/mantle/humanres
 const approvals = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/Approvals.js")
 const forms = () => ec.resource.script("component://mr-mantle/service/mantle/party/FormDefinitions.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {find, one, rows, denied, call, uncheckedCall, dateText} = lib
+const {find, one, rows, denied, uncheckedCall, dateText} = lib
+const {call} = ec.resource.script("component://mr-mantle/service/mantle/humanres/PeopleRecords.js")
 
 const TEMPLATE = "mantle.humanres.ability.ReviewTemplate"
 const CYCLE = "mantle.humanres.ability.ReviewCycle"

@@ -1,0 +1,184 @@
+// People's records (employment, pay, leave, time clock, reviews, learning, recruiting, expenses) and rates found under a grant with
+// the organization filters: by who reads people's records, of the employers they work for or the one chosen; an advance by the
+// person it is of; a confidential case by who handles them. Run: ./moq test mr-mantle --spec PeopleRecordScope
+const prefix = "PRS"
+const orgA = prefix + "_ORG_A",
+    orgB = prefix + "_ORG_B"
+const {system, make, put, keyOf, organization, user, grants, as, idsOf, differences} =
+    ec.resource.script("component://mr-mantle/test/party/RecordScopeFixtures.js")(prefix, "People record scope")
+const H = "mantle.humanres."
+const names = (area, list) => list.split(" ").map(name => H + area + "." + name)
+// what names its organization
+const own = [
+    ...names("ability", "PerformanceReview PersonGoal PersonTraining ReviewCycle ReviewTemplate TrainingClass TrainingSession"),
+    ...names("attendance", "AttendanceCorrection AttendanceDay AttendanceImport AttendancePunch KioskBadge"),
+    ...names("checklist", "ChecklistTemplate EmploymentChecklist"),
+    ...names("employment", "EmploymentAssignment EmploymentChange EmploymentDraft EmploymentLetter PayrollAdjustment"),
+    ...names("leave", "LeaveAllocation LeaveBlockedInterval LeaveLedgerEntry LeavePolicy LeavePolicyAssignment LeaveRequest"),
+    ...names("payroll", "PayrollAssignment PayrollComponent PayrollExchangeBatch PayrollGroup PayrollInput PayrollObligation PayrollRecovery PayrollRun PayrollStructure PayrollTaxProfile"),
+    ...names("position", "EmplPosition"),
+    ...names("recruitment", "ApplicationInterview EmploymentOffer JobOpening"),
+    ...names("schedule", "WorkingSchedule")
+]
+// a part and the record it is found with
+const parts = [
+    ["ability.PerformanceReviewStep", "ability.PerformanceReview"],
+    ["attendance.AttendanceCorrectionInterval", "attendance.AttendanceCorrection", {intervalSeqId: "01"}],
+    ["leave.LeaveRequestSegment", "leave.LeaveRequest", {segmentSeqId: "01"}],
+    ["leave.LeaveAccrualRule", "leave.LeavePolicy"],
+    ["payroll.PayrollComponentTerm", "payroll.PayrollComponent"],
+    ["payroll.PayrollRunEmployment", "payroll.PayrollRun"],
+    ["schedule.WorkingScheduleLine", "schedule.WorkingSchedule"]
+]
+const users = {}
+const suffixes = {[orgA]: "_A", [orgB]: "_B"}
+const person = suffix => prefix + suffix + "_EMPLOYEE"
+// Each reader with the organization chosen and the employers whose records they find.
+const readers = () => [[users.hr, null, [orgA]], [users.other, null, [orgB]], [users.payroll, null, [orgA, orgB]], [users.colleague, null, []],
+    [users.admin, orgB, [orgB]]]
+const theirs = (entity, organizations) => organizations.map(partyId => prefix + suffixes[partyId])
+
+spec({
+    setupSpec() {
+        system(() => {
+            organization(orgA, "People record scope A")
+            organization(orgB, "People record scope B")
+            grants()
+            for (const [kind, orgs, permissions] of [["hr", [orgA], ["PEOPLE_HR_VIEW"]], ["other", [orgB], ["PEOPLE_HR_VIEW"]],
+                ["payroll", [orgA, orgB], ["PAYROLL_VIEW"]], ["colleague", [orgA], []], ["handler", [orgA], ["PEOPLE_CASE_HANDLE"]]])
+                users[kind] = user(kind, orgs, permissions, prefix + "_USER_GRANT")
+            users.admin = user("admin", [orgA, orgB], ["PEOPLE_HR_VIEW"], prefix + "_ADMIN_GRANT")
+            // of each, the work an interview, a session, a goal or a rate names, and an employee, A's of an employment that has ended
+            for (const [partyId, suffix] of Object.entries(suffixes)) {
+                put("mantle.work.effort.WorkEffort", {workEffortId: prefix + suffix, workEffortTypeEnumId: "WetProject",
+                    workEffortName: "People record scope", organizationPartyId: partyId})
+                make("mantle.party.Party", {partyId: person(suffix), partyTypeEnumId: "PtyPerson"})
+                make("mantle.party.Person", {partyId: person(suffix), firstName: "Scope", lastName: "Employee" + suffix})
+                put("mantle.party.PartyRelationship", {partyRelationshipId: prefix + suffix, fromPartyId: person(suffix), toPartyId: partyId,
+                    relationshipTypeEnumId: "PrtEmployee", fromDate: 0, ...(suffix === "_A" ? {thruDate: 86400000} : {})})
+                put(H + "employment.Employment", {partyRelationshipId: prefix + suffix})
+            }
+        })
+    }
+})
+
+feature("a people's record is found by who reads them, of the employers they work for, and its parts with it", {
+    when() {
+        system(() => {
+            for (const [organizationPartyId, suffix] of Object.entries(suffixes)) {
+                const id = prefix + suffix
+                const values = {organizationPartyId, partyRelationshipId: id, partyId: person(suffix), fromDate: 0}
+                const fill = (entity, more = {}) => {
+                    const fields = Array.from(ec.entity.getEntityDefinition(entity).allFieldNames)
+                    put(entity, {...Object.fromEntries(Object.entries(values).filter(([field]) => fields.includes(field))), ...more, [keyOf(entity)]: id})
+                }
+                for (const entity of own) fill(entity)
+                for (const [part, whole, more] of parts) fill(H + part, {[keyOf(H + whole)]: id, ...more})
+            }
+        })
+        return {
+            own: differences(own, theirs, readers()),
+            parts: differences(parts.map(([part]) => H + part), theirs, readers())
+        }
+    },
+    then({own, parts}) {
+        own.join("\n") == ""
+        parts.join("\n") == ""
+    }
+})
+
+feature("an employment, its pay and what is known of a person are found by their employer, also after it has ended", {
+    when() {
+        system(() => {
+            make("moqui.basic.Enumeration", {enumId: prefix + "_SKILL", enumTypeId: "SkillType", description: "People record scope"})
+            for (const suffix of Object.values(suffixes)) {
+                const partyId = person(suffix)
+                put(H + "employment.EmploymentPayHistory", {employmentPayHistoryId: prefix + suffix, partyRelationshipId: prefix + suffix, payDate: "2026-01-31"})
+                put(H + "ability.PartyQualification", {partyQualificationId: prefix + suffix, partyId})
+                put(H + "ability.PartySkill", {partyId, skillTypeEnumId: prefix + "_SKILL"})
+                put(H + "employment.Employee", {partyId})
+            }
+        })
+        const people = (entity, organizations) => organizations.map(partyId => person(suffixes[partyId]))
+        return {
+            employments: differences([H + "employment.Employment", H + "employment.EmploymentAndRelationship", H + "employment.EmploymentPayHistory",
+                H + "ability.PartyQualification"], theirs, readers()),
+            people: differences([H + "ability.PartySkill", H + "employment.Employee"], people, readers())
+        }
+    },
+    then({employments, people}) {
+        employments.join("\n") == ""
+        people.join("\n") == ""
+    }
+})
+
+feature("an advance is found by the person it is of, and a confidential case by who handles them", {
+    when() {
+        const ADVANCE = H + "expense.EmployeeAdvance",
+            CASE = "mantle.request.PeopleCase"
+        system(() => {
+            put(ADVANCE, {employeeAdvanceId: prefix + "_A", organizationPartyId: orgA, partyId: users.colleague})
+            put(ADVANCE, {employeeAdvanceId: prefix + "_B", organizationPartyId: orgB, partyId: person("_B")})
+            for (const [organizationPartyId, suffix] of Object.entries(suffixes)) {
+                put("mantle.request.Request", {requestId: prefix + suffix, requestName: "People record scope"})
+                put(CASE, {requestId: prefix + suffix, organizationPartyId})
+            }
+        })
+        const read = (username, entity) => as(username, null, () => idsOf(entity).join())
+        return {
+            own: read(users.colleague, ADVANCE),
+            hr: read(users.hr, ADVANCE),
+            handler: read(users.handler, CASE),
+            notHandler: read(users.hr, CASE)
+        }
+    },
+    then({own, hr, handler, notHandler}) {
+        own == "PRS_A"
+        hr == "PRS_A"
+        handler == "PRS_A"
+        notHandler == ""
+    }
+})
+
+feature("a rate is found in its organization, with its project's, and one of neither by all; what a person is paid by who sees pay", {
+    when() {
+        const RATE = H + "rate.RateAmount"
+        const amount = {ratePurposeEnumId: "RaprClient", rateTypeEnumId: "RatpStandard", timePeriodUomId: "TF_hr", rateAmount: 90,
+            rateCurrencyUomId: "USD", fromDate: 0}
+        system(() => {
+            for (const [organizationPartyId, suffix] of Object.entries(suffixes)) {
+                put(RATE, {...amount, rateAmountId: prefix + suffix, organizationPartyId})
+                put(RATE, {...amount, rateAmountId: prefix + suffix + "_P", workEffortId: prefix + suffix})
+            }
+            put(RATE, {...amount, rateAmountId: prefix + "_N"})
+        })
+        const cases = readers().map(reader => (reader[0] === users.colleague ? [users.colleague, null, [orgA]] : reader))
+        const found = differences([RATE], (entity, organizations) => theirs(entity, organizations)
+            .flatMap(id => [id, id + "_P"]).concat(prefix + "_N").sort(), cases)
+        system(() => {
+            put(RATE, {...amount, rateAmountId: prefix + "_PAY", rateAmount: 40, ratePurposeEnumId: "RaprVendor", partyId: person("_A"),
+                organizationPartyId: orgA})
+            put("mantle.work.time.TimeEntry", {timeEntryId: prefix + "_A", partyId: person("_A"), workEffortId: prefix + "_A", hours: 2,
+                fromDate: 0, rateAmountId: prefix + "_A_P", vendorRateAmountId: prefix + "_PAY"})
+        })
+        const entryAmount = ratePurposeEnumId => String(Number(String(call("mantle.work.TimeServices.get#TimeEntryAmount",
+            {timeEntryId: prefix + "_A", ratePurposeEnumId}).amountTotal)))
+        return {
+            found,
+            // what the time is billed at, and what its worker is paid for it
+            billed: as(users.colleague, null, () => entryAmount("RaprClient")),
+            paid: as(users.payroll, null, () => entryAmount("RaprVendor")),
+            pay: [users.payroll, users.colleague].map(username => as(username, null, () => idsOf(RATE).includes(prefix + "_PAY"))),
+            // one of B alone enters time on A's project: the project's rate applies
+            priced: as(users.other, null, () => call("mantle.work.TimeServices.find#RateAmount", {ratePurposeEnumId: "RaprClient",
+                rateTypeEnumId: "RatpStandard", rateCurrencyUomId: "USD", workEffortId: prefix + "_A"}).rateAmountId)
+        }
+    },
+    then({found, pay, priced, billed, paid}) {
+        found.join("\n") == ""
+        pay.join() == "true,false"
+        priced == "PRS_A_P"
+        billed == "180"
+        paid == "80"
+    }
+})

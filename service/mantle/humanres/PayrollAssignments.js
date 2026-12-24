@@ -25,7 +25,8 @@
 const people = ec.resource.script("component://mr-mantle/service/mantle/humanres/People.js")
 const configuration = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/PayrollConfiguration.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {find, one, rows, denied, call, dateText} = lib
+const {find, one, rows, denied, dateText} = lib
+const {call} = ec.resource.script("component://mr-mantle/service/mantle/humanres/PeopleRecords.js")
 const keyedCreates = ec.resource.script("component://mr-mantle/service/mantle/ledger/KeyedCreates.js")
 
 const ASSIGNMENT = "mantle.humanres.payroll.PayrollAssignment"

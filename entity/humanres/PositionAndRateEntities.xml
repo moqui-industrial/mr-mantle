@@ -177,7 +177,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="fromDate" type="date-time" not-null="true" audit-identity="true" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="comments" type="text-medium"/>
-        <relationship type="one" related="mantle.humanres.position.EmplPosition" short-alias="position"/>
+        <relationship type="one" related="mantle.humanres.position.EmplPosition" short-alias="position" filter-through="all"/>
         <relationship type="one" related="mantle.party.Party" short-alias="party"/>
         <relationship type="one" related="mantle.party.RoleType" short-alias="roleType"/>
         <index name="EMP_POS_PARTY_PERIOD"><index-field name="emplPositionId"/>
@@ -243,7 +243,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="maxAmount" type="currency-amount" ai-opt-out="true"/>
         <field name="currencyUomId" type="id"/>
         <field name="timePeriodTypeId" type="id"/>
-        <relationship type="one" related="mantle.humanres.rate.PayGrade"/>
+        <relationship type="one" related="mantle.humanres.rate.PayGrade" filter-through="all"/>
         <relationship type="one" title="Currency" related="moqui.basic.Uom">
             <key-map field-name="currencyUomId"/></relationship>
         <relationship type="one" related="mantle.party.time.TimePeriodType"/>

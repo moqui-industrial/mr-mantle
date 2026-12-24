@@ -101,6 +101,15 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="CRA" name="clientRateCurrencyUomId" field="rateCurrencyUomId"/>
         <alias entity-alias="VRA" name="vendorRateAmount" field="rateAmount"/>
         <alias entity-alias="VRA" name="vendorRateCurrencyUomId" field="rateCurrencyUomId"/>
+        <!-- whose the rates are, which an entity filter reads -->
+        <alias entity-alias="CRA" name="clientRateOrganizationPartyId" field="organizationPartyId" default-select="false"/>
+        <alias entity-alias="CRA" name="clientRateWorkEffortId" field="workEffortId" default-select="false"/>
+        <alias entity-alias="CRA" name="clientRatePartyId" field="partyId" default-select="false"/>
+        <alias entity-alias="CRA" name="clientRatePurposeEnumId" field="ratePurposeEnumId" default-select="false"/>
+        <alias entity-alias="VRA" name="vendorRateOrganizationPartyId" field="organizationPartyId" default-select="false"/>
+        <alias entity-alias="VRA" name="vendorRateWorkEffortId" field="workEffortId" default-select="false"/>
+        <alias entity-alias="VRA" name="vendorRatePartyId" field="partyId" default-select="false"/>
+        <alias entity-alias="VRA" name="vendorRatePurposeEnumId" field="ratePurposeEnumId" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="TimeEntryAndEmployment" package="mantle.work.time">

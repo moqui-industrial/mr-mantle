@@ -44,7 +44,8 @@ const offers = () => ec.resource.script("component://mr-mantle/service/mantle/hu
 const letters = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/Letters.js")
 const payroll = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/PayrollAssignments.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {find, one, rows, denied, call, dateText} = lib
+const {find, one, rows, denied, dateText} = lib
+const {call} = ec.resource.script("component://mr-mantle/service/mantle/humanres/PeopleRecords.js")
 // M6: a keyed hire or change claims its scoped receipt (kind people) once its locks are held; the change row keeps the key
 const keyedCreates = ec.resource.script("component://mr-mantle/service/mantle/ledger/KeyedCreates.js")
 const claimChange = (operationType, operationKey, scopeKey = null) =>

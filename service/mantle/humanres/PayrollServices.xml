@@ -468,28 +468,28 @@ along with this software (see the LICENSE.md file). If not, see
                 <!-- If the rates are defined by a rate amount ID, but the rate is not set, set it on the time entry. -->
                 <set field="updated" from="false" type="Boolean"/>
                 <if condition="timeEntry.clientHourRate == null &amp;&amp; timeEntry.rateAmountId != null">
-                    <entity-find-one entity-name="mantle.humanres.rate.RateAmount" value-field="clientHourRateMap" cache="true">
+                    <entity-find-one entity-name="mantle.humanres.rate.RateAmount" value-field="clientHourRateMap" cache="true" disable-authz="true">
                         <field-map field-name="rateAmountId" from="timeEntry.rateAmountId"/>
                     </entity-find-one>
                     <set field="timeEntry.clientHourRate" from="clientHourRateMap?.rateAmount"/>
                     <set field="updated" from="true" type="Boolean"/>
                 </if>
                 <if condition="timeEntry.clientPieceRate == null &amp;&amp; timeEntry.pieceRateAmountId != null">
-                    <entity-find-one entity-name="mantle.humanres.rate.RateAmount" value-field="clientPieceRateMap" cache="true">
+                    <entity-find-one entity-name="mantle.humanres.rate.RateAmount" value-field="clientPieceRateMap" cache="true" disable-authz="true">
                         <field-map field-name="rateAmountId" from="timeEntry.pieceRateAmountId"/>
                     </entity-find-one>
                     <set field="timeEntry.clientPieceRate" from="clientPieceRateMap?.rateAmount"/>
                     <set field="updated" from="true" type="Boolean"/>
                 </if>
                 <if condition="timeEntry.vendorHourRate == null &amp;&amp; timeEntry.vendorRateAmountId != null">
-                    <entity-find-one entity-name="mantle.humanres.rate.RateAmount" value-field="vendorHourRateMap" cache="true">
+                    <entity-find-one entity-name="mantle.humanres.rate.RateAmount" value-field="vendorHourRateMap" cache="true" disable-authz="true">
                         <field-map field-name="rateAmountId" from="timeEntry.vendorRateAmountId"/>
                     </entity-find-one>
                     <set field="timeEntry.vendorHourRate" from="vendorHourRateMap?.rateAmount"/>
                     <set field="updated" from="true" type="Boolean"/>
                 </if>
                 <if condition="timeEntry.vendorPieceRate == null &amp;&amp; timeEntry.vendorPieceRateAmountId != null">
-                    <entity-find-one entity-name="mantle.humanres.rate.RateAmount" value-field="vendorPieceRateMap" cache="true">
+                    <entity-find-one entity-name="mantle.humanres.rate.RateAmount" value-field="vendorPieceRateMap" cache="true" disable-authz="true">
                         <field-map field-name="rateAmountId" from="timeEntry.vendorPieceRateAmountId"/>
                     </entity-find-one>
                     <set field="timeEntry.vendorPieceRate" from="vendorPieceRateMap?.rateAmount"/>

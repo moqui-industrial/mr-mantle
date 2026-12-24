@@ -4,6 +4,33 @@ The table check adds new tables and columns on start, but never changes a primar
 `docs/Run-Deploy.md`, Upgrading). A Mantle entity whose key changed needs its table rebuilt once on a database made
 before the change. A new database needs nothing.
 
+## Organization filters: people, pay and rates (December 2026)
+
+A user held to their organizations finds, in lists, reports, searches and by REST, people's records (employment and its pay, leave,
+time clock, checklists, reviews, learning, recruiting, payroll) only with a right to read them (`PEOPLE_HR_VIEW`, `PAYROLL_VIEW`,
+`PEOPLE_RECRUIT_VIEW` or `PEOPLE_DEVELOP_VIEW`) or to edit them, and only of the employers they work for. An administrator with an organization
+chosen finds that employer's. The People pages already showed them so, and what a person, a line manager, an approver or an
+interviewer does there is as before: those pages decide by name who may see and change what.
+
+- What is known of a person (their skills, qualifications, resumes and position classes) is found by their employers, also after the
+  employment has ended. That of a person nobody employs is found by a user held to no organization only.
+- An advance, a published shift, an issued payslip, and a person's skills, qualifications and resume are found by the person they
+  are of too. An expense claim is found as its bill is.
+- A confidential case (`PeopleCase`) is found by who handles them (`PEOPLE_CASE_HANDLE`), in their organizations. The People grants
+  (`MANTLE_HR_ORG`) hold employments, skills and cases to the employers now, as they did the rest.
+- A pay grade or a payroll calculation with no organization is every employer's, as before.
+- A rate (`RateAmount`) is found in its organization, or that of its project; one of neither is found by all. What a person is paid
+  (`RaprVendor` with a person) is found only with `PAYROLL_VIEW` or `TIME_ENTRY_RATE`. Time is priced and billed with the rate that
+  applies, whoever enters or bills it. Asked by a person or by REST, `get#TimeEntryAmount` answers what the worker is paid
+  (`RaprVendor`, its default) and `find#RateAmount` a person's worker rate only for who reads that person's pay (an employee's
+  `PAYROLL_VIEW` at their employer, a contractor's `TIME_ENTRY_RATE`). `get#TimeEntryAmount` reads the stored entry then, not one
+  given as `timeEntry`.
+- A job application is found by who sees the recruiting alone (`PEOPLE_RECRUIT_VIEW`).
+- A page, report or integration of your own that reads these records as a user with none of these rights finds none. Give its
+  group the right, or read them in a service that checks the user first.
+
+Load the same two files as for the next section, once for both.
+
 ## Organization filters: settings, marketing, messages, plans and facilities (December 2026)
 
 A user held to their organizations finds, in lists, reports, searches and by REST, only their organizations' records of these

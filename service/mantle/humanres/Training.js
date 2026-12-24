@@ -41,7 +41,8 @@ const forms = () => ec.resource.script("component://mr-mantle/service/mantle/par
 const bookings = () => ec.resource.script("component://mr-mantle/service/mantle/work/ResourceBookingDecisions.js")
 const rooms = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/EventRooms.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {find, one, rows, denied, call, uncheckedCall, dateText} = lib
+const {find, one, rows, denied, uncheckedCall, dateText} = lib
+const {call} = ec.resource.script("component://mr-mantle/service/mantle/humanres/PeopleRecords.js")
 
 const COURSE = "mantle.humanres.ability.TrainingClass"
 const SESSION = "mantle.humanres.ability.TrainingSession"

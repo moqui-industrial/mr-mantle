@@ -1706,7 +1706,7 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="update" noun="TaskFromTime" authenticate="anonymous-all">
         <in-parameters><parameter name="workEffortId" required="true"/></in-parameters>
         <actions>
-            <entity-find entity-name="mantle.work.time.TimeEntryAndRates" list="tearList">
+            <entity-find entity-name="mantle.work.time.TimeEntryAndRates" list="tearList" disable-authz="true">
                 <econdition field-name="workEffortId"/></entity-find>
             <set field="actualWorkTime" from="toDecimal(0)"/>
             <set field="actualClientCost" from="toDecimal(0)"/>

@@ -32,7 +32,8 @@
 // records are refused alike (RECORD_UNAVAILABLE).
 const people = ec.resource.script("component://mr-mantle/service/mantle/humanres/People.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {find, one, rows, denied, call, dateText} = lib
+const {find, one, rows, denied, dateText} = lib
+const {call} = ec.resource.script("component://mr-mantle/service/mantle/humanres/PeopleRecords.js")
 // P14: the shift roster (Shifts.js), whose published shifts take their days' planned hours
 const shifts = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/Shifts.js")
 

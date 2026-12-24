@@ -22,7 +22,8 @@ const people = ec.resource.script("component://mr-mantle/service/mantle/humanres
 // P6: the dated assignments of a hire and an employment change (the employment history's)
 const employmentChanges = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/Employment.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {find, one, denied, call, dateText, hash} = lib
+const {find, one, denied, dateText, hash} = lib
+const {call} = ec.resource.script("component://mr-mantle/service/mantle/humanres/PeopleRecords.js")
 
 const EMPLOYMENT = "mantle.humanres.employment.Employment"
 // the contact purposes of the public work identity, and of the private contacts

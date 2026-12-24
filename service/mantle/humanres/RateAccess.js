@@ -93,6 +93,14 @@ function requireRate(rate, {employeePay = false, changed = false} = {}) {
         denied("PERMISSION_DENIED", "A rate shared by every organization is changed by one who works in every organization")
     denied("ORGANIZATION_REQUIRED", "Choose the organization whose time the rate is for")
 }
+// Whether a person's call is told what the worker of a time entry is paid (partyId, date: the entry's): an employee's pay by who
+// reads it on that date (get#PayRateAccess), anyone else's by who manages money. The rate itself is read past the user's filters.
+function readsWorkerRate(partyId, date) {
+    if (passes()) return true
+    const pay = partyId ? ask("mantle.humanres.EmploymentServices.get#PayRateAccess", {entryList: [{key: "worker", partyId, date}]}) : {}
+    const has = name => Array.from(pay[name] || []).length > 0
+    return has("employeeKeys") ? !has("hiddenKeys") : access.managesMoney()
+}
 // The organization of a person's new rate of no project that names none: their only one.
 function defaultOrganization() {
     if (passes()) return null
@@ -136,4 +144,4 @@ function readable(rates, may) {
     return list.filter(shown).map(rate => Object.assign({}, rate.getMap ? rate.getMap() : rate, {canChange: canChange(rate)}))
 }
 
-;({reachedEmployers, requireRate, defaultOrganization, readable})
+;({reachedEmployers, requireRate, readsWorkerRate, defaultOrganization, readable})

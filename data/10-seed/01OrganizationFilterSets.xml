@@ -108,6 +108,22 @@
                 filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
         <filters entityFilterId="MANTLE_HR_ORG_EmploymentApplication" entityName="mantle.humanres.employment.EmploymentApplication"
                 filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
+        <filters entityFilterId="MANTLE_HR_ORG_PartyQualification" entityName="mantle.humanres.ability.PartyQualification"
+                filterMap="ec.resource.script('component://mr-mantle/service/mantle/humanres/PeopleRecords.js').employers('person', filterOrgIds)"/>
+        <filters entityFilterId="MANTLE_HR_ORG_PartyResume" entityName="mantle.humanres.ability.PartyResume"
+                filterMap="ec.resource.script('component://mr-mantle/service/mantle/humanres/PeopleRecords.js').employers('person', filterOrgIds)"/>
+        <filters entityFilterId="MANTLE_HR_ORG_PartySkill" entityName="mantle.humanres.ability.PartySkill"
+                filterMap="ec.resource.script('component://mr-mantle/service/mantle/humanres/PeopleRecords.js').employers('person', filterOrgIds)"/>
+        <filters entityFilterId="MANTLE_HR_ORG_PartySkillEvaluation" entityName="mantle.humanres.ability.PartySkillEvaluation"
+                filterMap="ec.resource.script('component://mr-mantle/service/mantle/humanres/PeopleRecords.js').employers('person', filterOrgIds)"/>
+        <filters entityFilterId="MANTLE_HR_ORG_Employee" entityName="mantle.humanres.employment.Employee"
+                filterMap="ec.resource.script('component://mr-mantle/service/mantle/humanres/PeopleRecords.js').employers('person', filterOrgIds)"/>
+        <filters entityFilterId="MANTLE_HR_ORG_EmplPositionClassParty" entityName="mantle.humanres.position.EmplPositionClassParty"
+                filterMap="ec.resource.script('component://mr-mantle/service/mantle/humanres/PeopleRecords.js').employers('person', filterOrgIds)"/>
+        <filters entityFilterId="MANTLE_HR_ORG_Employment" entityName="mantle.humanres.employment.Employment"
+                filterMap="ec.resource.script('component://mr-mantle/service/mantle/humanres/PeopleRecords.js').employers('employment', filterOrgIds)"/>
+        <filters entityFilterId="MANTLE_HR_ORG_PeopleCase" entityName="mantle.request.PeopleCase"
+                filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
     </moqui.security.EntityFilterSet>
 
     <!-- A finance user may also hold a payroll role. Evaluate their permission across all memberships on every find,

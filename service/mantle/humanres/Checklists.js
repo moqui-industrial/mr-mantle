@@ -23,7 +23,8 @@
 const people = ec.resource.script("component://mr-mantle/service/mantle/humanres/People.js")
 const processes = () => ec.resource.script("component://mr-mantle/service/mantle/work/WorkProcesses.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {find, one, rows, denied, call, uncheckedCall, dateText} = lib
+const {find, one, rows, denied, uncheckedCall, dateText} = lib
+const {call} = ec.resource.script("component://mr-mantle/service/mantle/humanres/PeopleRecords.js")
 
 const WORK = "mantle.work.effort.WorkEffort"
 const TEMPLATE = "mantle.humanres.checklist.ChecklistTemplate"

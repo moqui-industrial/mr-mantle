@@ -2410,7 +2410,7 @@ along with this software (see the LICENSE.md file). If not, see
                 const entryHours = toDecimal(row.hours ?? 0)
                 const ownRate = workerInvoice ? row.vendorHourRate : row.clientHourRate
                 const rateAmountId = workerInvoice ? row.vendorRateAmountId : row.rateAmountId
-                const rateAmount = ownRate == null && rateAmountId ? ec.entity.find('mantle.humanres.rate.RateAmount').condition('rateAmountId', rateAmountId).useCache(true).one() : null
+                const rateAmount = ownRate == null && rateAmountId ? ec.entity.find('mantle.humanres.rate.RateAmount').condition('rateAmountId', rateAmountId).useCache(true).disableAuthz().one() : null
                 const rate = ownRate != null ? toDecimal(ownRate) : (rateAmount?.rateAmount != null ? toDecimal(rateAmount.rateAmount) : null)
                 const entryAmount = rate == null ? null : entryHours.multiply(rate).setScale(2, 'HALF_UP')
                 const seqId = (workerInvoice ? row.vendorInvoiceItemSeqId : row.invoiceItemSeqId) || ''

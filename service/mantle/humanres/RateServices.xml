@@ -66,7 +66,8 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <!-- a person's rate is of a project or task they see, or of an organization of theirs -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/humanres/RateAccess.js').requireRate({ratePurposeEnumId, workEffortId, organizationPartyId}, {employeePay})</script>
-            <service-call name="create#mantle.humanres.rate.RateAmount" in-map="context" out-map="context"/>
+            <!-- past the entity filters: the checks above say whose rates the user makes, a shared one with them -->
+            <service-call name="create#mantle.humanres.rate.RateAmount" in-map="context" out-map="context" disable-authz="true"/>
         </actions>
     </service>
 
@@ -105,7 +106,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <script>ec.resource.script('component://mr-mantle/service/mantle/humanres/CostingRates.js').execute('checkWrite', {organizationPartyId: rate.organizationPartyId || null})</script></if>
             <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').asRead('mantle.humanres.rate.RateAmount',
                     {rateAmountId:rateAmountId}, lastUpdatedStamp, 'The rate')</script>
-            <service-call name="update#mantle.humanres.rate.RateAmount" in-map="context" out-map="context"/>
+            <!-- past the entity filters: the checks above say whose rates the user changes, a shared one with them -->
+            <service-call name="update#mantle.humanres.rate.RateAmount" in-map="context" out-map="context" disable-authz="true"/>
         </actions>
     </service>
 
