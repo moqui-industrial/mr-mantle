@@ -379,7 +379,9 @@ URL slugs needs `PRODUCT_CATALOG_EDIT` over the owner of the product or category
 (`service/mantle/product/CatalogPolicy.js`, `Content.js`): one of an organization of theirs, a shared product or the content of
 a shared category by a system administrator, and another change of a shared category with `PRODUCT_CATALOG_ADMIN`. A clone of a
 shared product is of the user's organization, and `clone#Product` leaves out, with a message, the categories, features,
-associations and prices the user could not add. A new document takes only an editor's fields from the call.
+associations and prices the user could not add. A price with neither a vendor nor a customer, as a list price often is, is
+among them for all but a system administrator, `PRICE_EDIT` or not: give the clone a price with their organization as vendor.
+A new document takes only an editor's fields from the call.
 `delete#Product` and `delete#VariantProducts` take a `callOutServiceName` only from another Mantle service: do the work before
 the delete in the component's own service. `StoreServices.clone#ProductStore` needs `COMMERCE_STORE_EDIT`, stays in the base
 store's organization and takes only `storeName` from the call.
