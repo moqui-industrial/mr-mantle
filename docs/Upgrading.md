@@ -23,10 +23,14 @@ interviewer does there is as before: those pages decide by name who may see and 
   organizations does not change it. The older pay calculation (`PayrollServices`) reads what it needs past the filters for an
   employment the user finds, so no adjustment is left out.
 - A rate (`RateAmount`) is found in its organization, or that of its project; one of neither is found by all. What a person is paid
-  (`RaprVendor` with a person) is found only with `PAYROLL_VIEW` or `TIME_ENTRY_RATE`. Time is priced and billed with the rate that
+  (`RaprVendor` with a person) is found with `PAYROLL_VIEW` at their employer when they are or were an employee, and with
+  `TIME_ENTRY_RATE` when they never were. Rates shows a leaver's the same way but for one thing: a rate that begins after the
+  employment, as a contractor, is of `TIME_ENTRY_RATE` there. One that was in effect during it stays payroll's, so end it and add
+  another for the contractor. Time is priced and billed with the rate that
   applies, whoever enters or bills it. Asked by a person or by REST, `get#TimeEntryAmount` answers what the worker is paid
   (`RaprVendor`, its default) and `find#RateAmount` a person's worker rate only for who reads that person's pay (an employee's
-  `PAYROLL_VIEW` at their employer, a contractor's `TIME_ENTRY_RATE`). `get#TimeEntryAmount` reads the stored entry then, not one
+  `PAYROLL_VIEW` at their employer, a contractor's `TIME_ENTRY_RATE`). `get#TimeEntryRate` leaves the worker's rates out of its answer otherwise.
+  `get#TimeEntryAmount` reads the stored entry then, not one
   given as `timeEntry`.
 - A job application is found by who sees the recruiting alone (`PEOPLE_RECRUIT_VIEW`).
 - A page, report or integration of your own that reads these records as a user with none of these rights finds none. Give its

@@ -45,7 +45,8 @@ spec({
             organization(orgB, "People record scope B")
             grants()
             for (const [kind, orgs, permissions] of [["hr", [orgA], ["PEOPLE_HR_VIEW"]], ["other", [orgB], ["PEOPLE_HR_VIEW"]],
-                ["payroll", [orgA, orgB], ["PAYROLL_VIEW"]], ["colleague", [orgA], []], ["handler", [orgA], ["PEOPLE_CASE_HANDLE"]]])
+                ["payroll", [orgA, orgB], ["PAYROLL_VIEW"]], ["money", [orgA, orgB], ["TIME_ENTRY_RATE"]], ["both", [orgA], ["TIME_ENTRY_RATE", "PAYROLL_VIEW"]],
+                ["colleague", [orgA], []], ["handler", [orgA], ["PEOPLE_CASE_HANDLE"]]])
                 users[kind] = user(kind, orgs, permissions, prefix + "_USER_GRANT")
             users.admin = user("admin", [orgA, orgB], ["PEOPLE_HR_VIEW"], prefix + "_ADMIN_GRANT")
             // of each, the work an interview, a session, a goal or a rate names, and an employee, A's of an employment that has ended
@@ -229,10 +230,12 @@ feature("a rate is found in its organization, with its project's, and one of nei
         const found = differences([RATE], (entity, organizations) => theirs(entity, organizations)
             .flatMap(id => [id, id + "_P"]).concat(prefix + "_N").sort(), cases)
         system(() => {
-            put(RATE, {...amount, rateAmountId: prefix + "_PAY", rateAmount: 40, ratePurposeEnumId: "RaprVendor", partyId: person("_A"),
-                organizationPartyId: orgA})
+            // what A's former employee and B's employee are paid, and one nobody has employed
+            put(RATE, {...amount, rateAmountId: prefix + "_PAY_C", rateAmount: 40, ratePurposeEnumId: "RaprVendor", partyId: users.colleague})
+            for (const suffix of Object.values(suffixes))
+                put(RATE, {...amount, rateAmountId: prefix + "_PAY" + suffix, rateAmount: 40, ratePurposeEnumId: "RaprVendor", partyId: person(suffix)})
             put("mantle.work.time.TimeEntry", {timeEntryId: prefix + "_A", partyId: person("_A"), workEffortId: prefix + "_A", hours: 2,
-                fromDate: 0, rateAmountId: prefix + "_A_P", vendorRateAmountId: prefix + "_PAY"})
+                fromDate: 0, rateAmountId: prefix + "_A_P", vendorRateAmountId: prefix + "_PAY_A"})
         })
         const entryAmount = ratePurposeEnumId => String(Number(String(call("mantle.work.TimeServices.get#TimeEntryAmount",
             {timeEntryId: prefix + "_A", ratePurposeEnumId}).amountTotal)))
@@ -241,15 +244,26 @@ feature("a rate is found in its organization, with its project's, and one of nei
             // what the time is billed at, and what its worker is paid for it
             billed: as(users.colleague, null, () => entryAmount("RaprClient")),
             paid: as(users.payroll, null, () => entryAmount("RaprVendor")),
-            pay: [users.payroll, users.colleague].map(username => as(username, null, () => idsOf(RATE).includes(prefix + "_PAY"))),
+            // an employee's pay by payroll at their employer, also when they have left, and a contractor's by who manages money
+            pay: [users.payroll, users.money, users.both, users.colleague].map(username => as(username, null, () =>
+                idsOf(RATE).filter(id => id.startsWith(prefix + "_PAY")).join())).join("/"),
+            // Rates: the former employee's rate of then, and the one they have since as a contractor
+            leaver: [users.payroll, users.money].map(username => as(username, null, () => {
+                const rate = {ratePurposeEnumId: "RaprVendor", partyId: person("_A"), workEffortId: null, organizationPartyId: orgA}
+                const rates = [{...rate, rateAmountId: "then", fromDate: 0}, {...rate, rateAmountId: "since", fromDate: 2 * 86400000}]
+                const {readable} = ec.resource.script("component://mr-mantle/service/mantle/humanres/RateAccess.js")
+                const may = call("mantle.work.ProjectBillingServices.check#RateAccess", {need: "none"})
+                return readable(rates, may).map(found => found.rateAmountId).join()
+            })).join("/"),
             // one of B alone enters time on A's project: the project's rate applies
             priced: as(users.other, null, () => call("mantle.work.TimeServices.find#RateAmount", {ratePurposeEnumId: "RaprClient",
                 rateTypeEnumId: "RatpStandard", rateCurrencyUomId: "USD", workEffortId: prefix + "_A"}).rateAmountId)
         }
     },
-    then({found, pay, priced, billed, paid}) {
+    then({found, pay, leaver, priced, billed, paid}) {
         found.join("\n") == ""
-        pay.join() == "true,false"
+        pay == "PRS_PAY_A,PRS_PAY_B/PRS_PAY_C/PRS_PAY_A,PRS_PAY_C/"
+        leaver == "then/since"
         priced == "PRS_A_P"
         billed == "180"
         paid == "80"

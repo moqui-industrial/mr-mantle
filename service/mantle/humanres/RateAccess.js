@@ -7,12 +7,13 @@
 //   One of no organization applies to every organization's time: all read it, and one who works in every internal organization,
 //   or administers every project, changes it.
 // - An employee's pay rate is their employer's payroll's: read and set with the payroll permissions by one who works at the
-//   employer (reachedEmployers, asked by get#PayRateAccess), on any project, and never one's own.
+//   employer (reachedEmployers, asked by get#PayRateAccess), on any project, and never one's own. A rate in effect in an
+//   employment stays the employer's when it ends (payRates); one that begins later is a contractor's.
 // - A costing rate has its own rule (CostingRates.js).
 // A system administrator reads and changes every one; a Mantle service beneath and a call with authorization off pass.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {access, denied, find, one, personCall, rows} = lib
-const {blank, unique} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {blank, uncheckedCall, unique} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 
 const EFFORT = "mantle.work.effort.WorkEffort"
 const WORKER = "RaprVendor"
@@ -93,6 +94,20 @@ function requireRate(rate, {employeePay = false, changed = false} = {}) {
         denied("PERMISSION_DENIED", "A rate shared by every organization is changed by one who works in every organization")
     denied("ORGANIZATION_REQUIRED", "Choose the organization whose time the rate is for")
 }
+const isWorker = rate => rate.ratePurposeEnumId === WORKER && !!rate.partyId
+// Whose pay the rates (RateAmount rows, or what a new one holds) are, asked once for a list: of a rate of the list, whether it is an
+// employee's, and whether the user may not read (hidden) or set it (locked), by the time it is in effect (get#PayRateAccess).
+function payRates(rates) {
+    const keys = new Map(Array.from(rates).map((rate, index) => [rate, String(index)]))
+    const entryList = Array.from(keys).filter(([rate]) => isWorker(rate))
+        .map(([rate, key]) => ({key, partyId: rate.partyId, date: rate.fromDate, thruDate: rate.thruDate, period: true}))
+    const pay = entryList.length ? uncheckedCall("mantle.humanres.EmploymentServices.get#PayRateAccess", {entryList}) || {} : {}
+    const among = name => {
+        const found = new Set(Array.from(pay[name] || []))
+        return rate => found.has(keys.get(rate))
+    }
+    return {employee: among("employeeKeys"), hidden: among("hiddenKeys"), locked: among("lockedKeys")}
+}
 // Whether a person's call is told what the worker of a time entry is paid (partyId, date: the entry's): an employee's pay by who
 // reads it on that date (get#PayRateAccess), anyone else's by who manages money. The rate itself is read past the user's filters.
 function readsWorkerRate(partyId, date) {
@@ -100,6 +115,27 @@ function readsWorkerRate(partyId, date) {
     const pay = partyId ? ask("mantle.humanres.EmploymentServices.get#PayRateAccess", {entryList: [{key: "worker", partyId, date}]}) : {}
     const has = name => Array.from(pay[name] || []).length > 0
     return has("employeeKeys") ? !has("hiddenKeys") : access.managesMoney()
+}
+// Whose worker rates (RaprVendor with a person) the user finds, as the maps on a rate any of which finds it, for the organization
+// filters (PeopleRecords.js rates; organizationIds: those they hold the user to): get#PayRateAccess's rule, said so that the
+// database answers it for each rate. Every rate of who is or was an employee is payroll's at their employer (one of these
+// organizations, or an outside company), also one they have as a contractor later, which the services show to who manages money.
+// That of anyone else is of who manages money. null for all.
+function workerRates(organizationIds) {
+    if (access.systemAdmin()) return null
+    const employed = where => ({
+        _exists: "mantle.party.PartyRelationship",
+        _on: {partyId: "fromPartyId"},
+        _where: {relationshipTypeEnumId: "PrtEmployee", ...where}
+    })
+    const found = []
+    if (access.managesMoney()) found.push({...employed(), _not: true})
+    if (access.has("PAYROLL_VIEW")) {
+        const {others} = ec.resource.script("component://mr-mantle/service/mantle/OrganizationScope.js")
+        const outside = others(organizationIds)
+        found.push(employed(outside.length ? {_list: [{toPartyId: outside, _comp: "not-in"}]} : {}))
+    }
+    return found
 }
 // The organization of a person's new rate of no project that names none: their only one.
 function defaultOrganization() {
@@ -112,12 +148,7 @@ function defaultOrganization() {
 // caller has found the rates' purposes.
 function readable(rates, may) {
     const list = Array.from(rates)
-    const isWorker = rate => rate.ratePurposeEnumId === WORKER && !!rate.partyId
-    const people = unique(list.filter(isWorker).map(rate => rate.partyId))
-    const pay = people.length ? ask("mantle.humanres.EmploymentServices.get#PayRateAccess", {partyIdList: people}) : {}
-    const [employees, hidden, locked] = ["employeePartyIds", "hiddenPartyIds", "lockedPartyIds"].map(
-        name => new Set(Array.from(pay[name] || []))
-    )
+    const pay = payRates(list)
     const costing = new Map()
     if (list.some(rate => rate.ratePurposeEnumId === COST))
         for (const row of Array.from(ask("mantle.humanres.RateServices.find#CostingRates", {showEnded: true}).rateList || []))
@@ -131,17 +162,17 @@ function readable(rates, may) {
     const me = ec.user.userAccount?.partyId
     const canChange = rate => {
         if (rate.ratePurposeEnumId === COST) return costing.get(rate.rateAmountId)
-        if (isWorker(rate) && employees.has(rate.partyId)) return !locked.has(rate.partyId) && rate.partyId !== me
+        if (pay.employee(rate)) return !pay.locked(rate) && rate.partyId !== me
         return !!may.client && (!!rate.workEffortId || !!rate.organizationPartyId || scope.everywhere())
     }
     const shown = rate => {
         if (rate.ratePurposeEnumId === COST) return costing.has(rate.rateAmountId)
-        const employeePay = isWorker(rate) && employees.has(rate.partyId)
-        if (employeePay && hidden.has(rate.partyId)) return false
+        const employeePay = pay.employee(rate)
+        if (pay.hidden(rate)) return false
         // payroll without money reads the employees' pay, on any project, and no other rate
         return may.payOnly ? employeePay : reads(rate, scope, efforts.get(rate.workEffortId))
     }
     return list.filter(shown).map(rate => Object.assign({}, rate.getMap ? rate.getMap() : rate, {canChange: canChange(rate)}))
 }
 
-;({reachedEmployers, requireRate, readsWorkerRate, defaultOrganization, readable})
+;({reachedEmployers, requireRate, payRates, readsWorkerRate, workerRates, defaultOrganization, readable})

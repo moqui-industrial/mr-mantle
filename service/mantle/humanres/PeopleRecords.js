@@ -46,7 +46,8 @@ function general(kind, organizationIds, own = false) {
 // A confidential case, for who handles them.
 const cases = organizationIds => employers("organization", reads(["PEOPLE_CASE_HANDLE"]) ? organizationIds : [])
 // A rate is an organization's, else that of its project; one of neither is every organization's. What a person is paid is found
-// by who sees pay or manages money; RateAccess.js says who sees and changes which.
+// nearly as the services show it (RateAccess.js workerRates): that of who is or was an employee by who sees their pay, anyone
+// else's by who manages money.
 function rates(organizationIds) {
     const organizationPartyId = Array.from(organizationIds || [])
     const shown = [
@@ -58,8 +59,9 @@ function rates(organizationIds) {
             ]}]}
         ]}
     ]
-    if (!reads(["PAYROLL_VIEW", "TIME_ENTRY_RATE"]))
-        shown.push({_join: "or", _list: [{partyId: null}, {ratePurposeEnumId: null}, {ratePurposeEnumId: "RaprVendor", _comp: "not-equals"}]})
+    const theirs = ec.resource.script("component://mr-mantle/service/mantle/humanres/RateAccess.js").workerRates(organizationPartyId)
+    if (theirs)
+        shown.push({_join: "or", _list: [{partyId: null}, {ratePurposeEnumId: null}, {ratePurposeEnumId: "RaprVendor", _comp: "not-equals"}, ...theirs]})
     return {_join: "and", _list: shown}
 }
 ;({call, employers, general, cases, rates})

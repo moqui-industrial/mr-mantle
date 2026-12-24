@@ -1194,7 +1194,8 @@ along with this software (see the LICENSE.md file). If not, see
             owner contract): one a finalized pay input paid stays as it was paid (the client rates still found again), and a change of
             one a pay input not finalized consumed voids that input (mantle.humanres.PayrollInputServices release#Sources), so payroll
             prepares it again. resetAndGet#TimeEntryRates and resetAndGet#ProjectTimeEntryRates reach it. Called by a person (not
-            through another Mantle service), by one who manages money and keeps the entry's rates (WorkAccess.js requireRates).</description>
+            through another Mantle service), by one who manages money and keeps the entry's rates (WorkAccess.js requireRates), and
+            answers the worker's rates only to who reads what the worker is paid (RateAccess.js readsWorkerRate).</description>
         <in-parameters>
             <parameter name="timeEntryId" required="true"/>
             <!-- TODO: where to get currency... project setting? client or internal org setting? -->
@@ -1310,6 +1311,11 @@ along with this software (see the LICENSE.md file). If not, see
                 </else-if></if>
             </if>
             <entity-update value-field="timeEntry"/>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/humanres/RateAccess.js')
+                    .readsWorkerRate(timeEntry.partyId, timeEntry.fromDate ?? timeEntry.thruDate)">
+                <set field="vendorRateAmountId" from="null"/><set field="vendorRateAmount" from="null"/>
+                <set field="vendorPieceRateAmountId" from="null"/><set field="vendorPieceRateAmount" from="null"/>
+            </if>
             <!-- <log level="warn" message="=============== rateAmountId=${rateAmountId}, rateAmount=${rateAmount}, vendorRateAmountId=${vendorRateAmountId}, vendorRateAmount=${vendorRateAmount}, pieceRateAmountId=${pieceRateAmountId}, pieceRateAmount=${pieceRateAmount}, vendorPieceRateAmountId=${vendorPieceRateAmountId}, vendorPieceRateAmount=${vendorPieceRateAmount}"/> -->
         </actions>
     </service>
