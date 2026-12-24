@@ -119,7 +119,7 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <!-- hemp: mr-mantle:data-statement/ContactInformation#dphx0 -->
-    <entity entity-name="ContactBookShare" package="mantle.party.contact" cache="never">
+    <entity entity-name="ContactBookShare" package="mantle.party.contact" cache="never" generic-access="read">
         <description>A shared contact book opened to a user (userId) or a user group (userGroupId) with a permission: view
             (read and export), edit (members, groups and favorites) or manage (the book itself and its shares). Unsharing
             sets thruDate.</description>

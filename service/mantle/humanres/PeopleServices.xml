@@ -742,7 +742,8 @@ along with this software (see the LICENSE.md file). If not, see
             employers in their scope (those waiting, and with includeDone those applied, refused or superseded), and a waiting one
             whose step waiting the caller decides (a manager sees their report's transfer to approve it); each with its kind,
             dates, new terms as names, reason and, while it waits or once refused, its approval (state, who asked, the steps, the
-            decisions, canDecide). Never pay. Others get none.</description>
+            decisions, canDecide). An HR editor also reads of a separation that the account's access is still open and whom it
+            waits for (accessWaitsText). Never pay. Others get none.</description>
         <in-parameters>
             <parameter name="partyId" required="true"/>
             <parameter name="partyRelationshipId"/>

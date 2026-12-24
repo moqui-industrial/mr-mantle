@@ -241,7 +241,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <!-- One confirmation link of a public request (P7): made by each attempt of its verification message, its token in that
         message only and its digest here; any of a request's links confirms it until the request expires. -->
-    <entity entity-name="SubscriptionRequestToken" package="mantle.marketing.contact" cache="never">
+    <entity entity-name="SubscriptionRequestToken" package="mantle.marketing.contact" cache="never" generic-access="read">
         <field name="subscriptionRequestTokenId" type="id" is-pk="true"/>
         <field name="tokenHash" type="text-medium"/>
         <field name="requestGroupId" type="id"/>
@@ -411,7 +411,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
-    <entity entity-name="ContactListToken" package="mantle.marketing.contact" cache="never">
+    <entity entity-name="ContactListToken" package="mantle.marketing.contact" cache="never" generic-access="read">
         <description>The token of an unsubscribe link for a party on a contact list: the /u/&lt;token&gt; of the public
             Unsubscribe page and of the List-Unsubscribe header's one-click POST (RFC 8058), usually one per message sent
             (communicationEventId, messageId). The token is random (32 URL-safe characters, 192 bits) and is given only
