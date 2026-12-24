@@ -224,4 +224,20 @@ along with this software (see the LICENSE.md file). If not, see
             <script>access.endRelated({partyId:partyId, outsidePartyId:outsidePartyId, thruDate:thruDate})</script>
         </actions>
     </service>
+    <service verb="end" noun="SiteMember" allow-remote="false">
+        <description>A person's membership of a public site ended, by its staff or because they left (the entity ECA
+            MembershipEndsAccess): their access to customers' and suppliers' records on the apps the site mounts ends at the same
+            time, as end#Contact ends it, unless they are an active member of another site that serves the same app for the same
+            organization. A suspended membership ends no access. A membership given back gives no access again: the contact is
+            invited again.</description>
+        <in-parameters>
+            <parameter name="siteId" required="true"/>
+            <parameter name="partyId" required="true"/>
+            <parameter name="thruDate" type="Timestamp" required="true"/>
+        </in-parameters>
+        <actions>
+            <set field="access" from="ec.resource.script('component://mr-mantle/service/mantle/party/ExternalAccess.js')"/>
+            <script>access.endMember({siteId:siteId, partyId:partyId, thruDate:thruDate})</script>
+        </actions>
+    </service>
 </services>

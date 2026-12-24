@@ -704,3 +704,31 @@ feature("an inviter lists a customer's contacts and ends one's access with the l
         still == true
     }
 })
+
+feature("the end of a contact's membership of the site ends their access to its portal pages, while a suspension leaves it", {
+    when() {
+        // the contact who stays in the feature above
+        const partyId = "ACCT_PORTAL_STAYER"
+        const invoiceId = invoice("37")
+        const membership = () => one("mantle.public.PublicSiteParty", {siteId: site, partyId})
+        const opens = () => {
+            login(partyId.toLowerCase())
+            const reached = !!portal("get#Invoice", {siteId: site, invoiceId}).invoice
+            login("john.doe")
+            ec.artifactExecution.disableAuthz()
+            return reached
+        }
+        const suspend = statusId => settlement().call("update#mantle.public.PublicSiteParty", {siteId: site, partyId, statusId})
+        suspend("PspSuspended")
+        const whileSuspended = opens()
+        suspend("PspActive")
+        login(partyId.toLowerCase())
+        settlement().call("mantle.public.SiteServices.leave#Site", {input: {siteId: site, expectedRevision: membership().revision}})
+        return {whileSuspended, afterEnd: opens(), statusId: membership().statusId}
+    },
+    then({whileSuspended, afterEnd, statusId}) {
+        whileSuspended == true
+        afterEnd == false
+        statusId == "PspEnded"
+    }
+})

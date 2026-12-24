@@ -898,6 +898,24 @@ function endContact(p) {
     if (lib.entityLib.active(row)) endGrant(row)
     return {externalAccessContactId: row.externalAccessContactId}
 }
+// A person's membership of a public site ended (the site's staff, or the person leaving): the grants on the apps the site
+// mounts, in the organizations it mounts them for, end with it. A grant is the app's and the organization's, so one stays while
+// the person is an active member of another site that serves the same app for the same organization.
+function endMember(p) {
+    if (!p.siteId || !p.partyId || !p.thruDate) return
+    const held = rows(G, {partyId: p.partyId}).filter(row => !row.thruDate || lib.ms(row.thruDate) > lib.ms(p.thruDate))
+    if (!held.length) return
+    const apps = ec.resource.script("component://mr-mantle/service/mantle/public/PublicApps.js")
+    const mounts = rows("mantle.public.PublicSiteApp", {siteId: p.siteId})
+    const memberElsewhere = row =>
+        apps.sitesFor(row.app, row.organizationPartyId).some(siteId => {
+            const other = siteId === p.siteId ? null : one("mantle.public.PublicSiteParty", {siteId, partyId: p.partyId})
+            return other?.statusId === "PspActive" && lib.entityLib.active(other)
+        })
+    for (const row of held)
+        if (mounts.some(m => m.appCode === row.app && m.targetId === row.organizationPartyId) && !memberElsewhere(row))
+            endGrant(row, p.thruDate)
+}
 // The types of a person's relationship to a customer or supplier they are a contact of.
 const contactTypes = ["PrtContact", "PrtEmployee", "PrtRepresentative"]
 // A person's relationship to an outside party ended (or gets its end): the grants of that person there end with it, unless
@@ -950,5 +968,6 @@ function endRelated(p) {
     bindContact,
     contacts,
     endContact,
+    endMember,
     endRelated
 })
