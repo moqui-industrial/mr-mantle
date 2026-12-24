@@ -1401,10 +1401,15 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <!-- a person's call: the return's side, its customer's own while open, or a receiver (ReturnHeaders.js requirePersonWrite) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js').requirePersonWriteOf(returnId, {customerOwn: true})</script>
-            <entity-find-one entity-name="mantle.order.return.ReturnItem" value-field="returnItem"/>
+            <entity-find-one entity-name="mantle.order.return.ReturnItem" value-field="returnItem" for-update="true"/>
             <if condition="returnItem == null"><return error="true" message="Return item ${returnId}:${returnItemSeqId} not found"/></if>
             <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').asRead('mantle.order.return.ReturnItem',
                     {returnId:returnId, returnItemSeqId:returnItemSeqId}, lastUpdatedStamp, 'Return item ' + returnId + ':' + returnItemSeqId)</script>
+            <!-- zero would leave nothing to work an adjustment's share out from again -->
+            <if condition="returnQuantity != null &amp;&amp; toDecimal(returnQuantity).compare(0) &lt;= 0">
+                <return error="true" message="QUANTITY_INVALID: Give a quantity above zero, or remove the item"/></if>
+            <if condition="returnQuantity != null &amp;&amp; toDecimal(returnQuantity).compare(toDecimal(returnItem.receivedQuantity ?? 0)) &lt; 0">
+                <return error="true" message="QUANTITY_BELOW_RECEIVED: ${returnItem.receivedQuantity} of item ${returnItemSeqId} came back already; its quantity cannot be ${returnQuantity}"/></if>
             <!-- a raised quantity of an order line's item meets add#OrderItemToReturn's checks again (SEC-BAP-93): the return still
                 open, or a return authorizer's, and what was billed and, for a sale's shipped product, shipped -->
             <if condition="returnQuantity != null &amp;&amp; returnItem.orderId &amp;&amp;
