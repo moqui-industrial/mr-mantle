@@ -68,6 +68,17 @@ function count(row) {
     if (!inventory || (row.facilityId && row.facilityId !== inventory.facilityId)) conflict()
     return checked(row, inventory.organizationPartyId)
 }
+// Where an asset is, for a service that has checked what it is reserved or issued for: the asset, its location and its container
+function place(assetId) {
+    const asset = one("mantle.product.asset.Asset", {assetId}) || {}
+    const {facilityId, locationSeqId, containerId} = asset
+    const get = (entity, key) => (Object.values(key).every(Boolean) ? one(entity, key) : null)
+    return {
+        asset,
+        location: get("mantle.facility.FacilityLocation", {facilityId, locationSeqId}),
+        container: get("mantle.product.asset.Container", {containerId})
+    }
+}
 // Whether a write of an organization's stock movement is the system's: of another company's stock in the user's facility
 function forOther(organizationPartyId) {
     const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
@@ -117,4 +128,4 @@ function issueUnreserved(existing, base, {quantity, issuedDate, ...fields}) {
     call("mantle.product.AssetServices.change#AssetQuantity", {...base, effectiveDate: issuedDate, quantityDiff, assetIssuanceId})
     return assetIssuanceId
 }
-;({receipt, movement, detail, inventory, count, issue, issueUnreserved, writeReceipt, orderOf})
+;({receipt, movement, detail, inventory, count, issue, issueUnreserved, writeReceipt, orderOf, place})
