@@ -813,7 +813,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <econdition field-name="paymentMethodId" operator="is-not-null"/>
                 </entity-find>
                 <if condition="(paymentList?.length > 0)">
-                    <entity-find entity-name="mantle.account.method.PaymentMethod" list="paymentMethodList">
+                    <entity-find entity-name="mantle.account.method.PaymentMethod" list="paymentMethodList" disable-authz="true">
                         <econdition field-name="paymentMethodId" operator="in" from="paymentList.map((it) =&gt; it.paymentMethodId)"/>
                         <econdition field-name="postalContactMechId" operator="is-not-null"/>
                     </entity-find>
@@ -945,8 +945,8 @@ along with this software (see the LICENSE.md file). If not, see
             </iterate>
             <if condition="noCustomerOrVendor"><return/></if>
 
-            <!-- get all PaymentMethods -->
-            <entity-find entity-name="mantle.account.method.PaymentMethod" list="paymentMethodList">
+            <!-- get all PaymentMethods, another company's of ours too: the warnings are about the order's payments -->
+            <entity-find entity-name="mantle.account.method.PaymentMethod" list="paymentMethodList" disable-authz="true">
                 <econdition field-name="paymentMethodId" operator="in" from="paymentMethodIdSet"/></entity-find>
 
             <!-- get all billing addresses -->

@@ -401,20 +401,21 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/>
             <if condition="['PmntProposed', 'PmntPromised', 'PmntAuthorized', 'PmntDeclined'].includes(payment?.statusId)"><return/></if>
+            <!-- a method already marked for deletion, by either side's own people -->
             <if condition="payment?.paymentMethodId">
-                <entity-find-one entity-name="mantle.account.method.PaymentMethod" value-field="paymentMethod">
+                <entity-find-one entity-name="mantle.account.method.PaymentMethod" value-field="paymentMethod" disable-authz="true">
                     <field-map field-name="paymentMethodId" from="payment.paymentMethodId"/></entity-find-one>
-                <if condition="paymentMethod.thruDateSetAuto == 'Y'">
-                    <service-call name="mantle.account.PaymentMethodServices.delete#PaymentMethod"
-                            in-map="{paymentMethodId:paymentMethod.paymentMethodId}"/>
+                <if condition="paymentMethod?.thruDateSetAuto == 'Y'">
+                    <script>ec.resource.script('component://mr-mantle/service/mantle/party/OtherCompany.js')
+                        .callFor([[paymentMethod.ownerPartyId]], 'mantle.account.PaymentMethodServices.delete#PaymentMethod', {paymentMethodId:paymentMethod.paymentMethodId})</script>
                 </if>
             </if>
             <if condition="payment?.toPaymentMethodId">
-                <entity-find-one entity-name="mantle.account.method.PaymentMethod" value-field="paymentMethod">
+                <entity-find-one entity-name="mantle.account.method.PaymentMethod" value-field="paymentMethod" disable-authz="true">
                     <field-map field-name="paymentMethodId" from="payment.toPaymentMethodId"/></entity-find-one>
-                <if condition="paymentMethod.thruDateSetAuto == 'Y'">
-                    <service-call name="mantle.account.PaymentMethodServices.delete#PaymentMethod"
-                            in-map="{paymentMethodId:paymentMethod.paymentMethodId}"/>
+                <if condition="paymentMethod?.thruDateSetAuto == 'Y'">
+                    <script>ec.resource.script('component://mr-mantle/service/mantle/party/OtherCompany.js')
+                        .callFor([[paymentMethod.ownerPartyId]], 'mantle.account.PaymentMethodServices.delete#PaymentMethod', {paymentMethodId:paymentMethod.paymentMethodId})</script>
                 </if>
             </if>
         </actions>

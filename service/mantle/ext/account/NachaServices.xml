@@ -256,10 +256,11 @@ along with this software (see the LICENSE.md file). If not, see
                     // Get PaymentMethod and BankAccount; use toPaymentMethodId if outgoing
                     const outgoing = payment.fromPartyId === paymentMethod.ownerPartyId
                     const pmtPaymentMethodId = outgoing ? payment.toPaymentMethodId : payment.paymentMethodId
+                    // the other party's account, which may be another company's of ours
                     const pmtPaymentMethod = ec.entity.find("mantle.account.method.PaymentMethod")
-                            .condition("paymentMethodId", pmtPaymentMethodId).one()
+                            .condition("paymentMethodId", pmtPaymentMethodId).disableAuthz().one()
                     const pmtBankAccount = ec.entity.find("mantle.account.method.BankAccount")
-                            .condition("paymentMethodId", pmtPaymentMethodId).one()
+                            .condition("paymentMethodId", pmtPaymentMethodId).disableAuthz().one()
                     if (pmtBankAccount == null) {
                         ec.message.addMessage(`No Bank Account for payment method ${pmtPaymentMethodId} on payment ${payment.paymentId}`, "danger")
                         continue

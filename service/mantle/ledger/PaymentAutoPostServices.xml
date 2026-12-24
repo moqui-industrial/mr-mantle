@@ -185,9 +185,10 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
 
             <!-- create balancing entry for PaymentMethod -->
-            <if condition="payment.paymentInstrumentEnumId == 'PiCreditCard'">
-                <entity-find-related-one value-field="payment" relationship-name="mantle.account.method.CreditCard"
-                        to-value-field="creditCard"/>
+            <if condition="payment.paymentInstrumentEnumId == 'PiCreditCard' &amp;&amp; payment.paymentMethodId">
+                <!-- its type chooses the account, whosever card it is -->
+                <entity-find-one entity-name="mantle.account.method.CreditCard" value-field="creditCard" disable-authz="true">
+                    <field-map field-name="paymentMethodId" from="payment.paymentMethodId"/></entity-find-one>
             </if>
             <if condition="payment.paymentInstrumentEnumId == 'PiFinancialAccount'">
                 <entity-find-related-one value-field="payment" relationship-name="mantle.account.financial.FinancialAccount"
