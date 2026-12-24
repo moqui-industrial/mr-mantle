@@ -661,8 +661,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="timesheetId" type="id" is-pk="true"/>
         <field name="partyId" type="id"/>
         <field name="organizationPartyId" type="id"><description>The internal organization the person worked for in the week, set as
-            the week is made (mantle.work.TimesheetServices.fill#TimesheetOrganizations for one made before it was known); none for
-            a person who worked for none, such as a contractor</description></field>
+            the week is made (mantle.work.TimesheetServices.fill#TimesheetOrganizations for one made before it was known): that of
+            the employment in effect in the week, the newest first, so in a week with a change of employer the later one's; none
+            for a person who worked for none, such as a contractor</description></field>
         <field name="clientPartyId" type="id"/>
         <field name="fromDate" type="date-time"/>
         <field name="thruDate" type="date-time"/>

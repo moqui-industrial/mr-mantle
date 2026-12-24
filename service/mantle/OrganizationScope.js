@@ -179,11 +179,19 @@ function inherit(row, original, parent, key) {
     if (row.organizationPartyId && row.organizationPartyId !== owner) refused()
     if (owner) row.organizationPartyId = owner
 }
+// Whether rows are loaded: by no user or with authorization off (the command line, a component's data, a database load), by an
+// administrator limited to no organization (the data page) or by an account of no person (a sync partner). A load brings a week
+// before its person's employment, or with one corrected since.
+function loading() {
+    if (!ec.user.userId || ec.artifactExecution.authzDisabled() || !ec.user.userAccount?.partyId) return true
+    return ec.resource.script("component://mr-mantle/service/mantle/work/ProjectScope.js").scope().all
+}
 // A person's week is the organization's they worked for in it (ProjectPeople.weekOrganization): set as it is made, or later on
-// one that has none (TimesheetServices.fill#TimesheetOrganizations), and then it stays.
+// one that has none (TimesheetServices.fill#TimesheetOrganizations), and then it stays. A load keeps the one it names.
 function timesheet(row, original) {
     if (original && row.organizationPartyId === original.organizationPartyId) return
     if (original?.organizationPartyId) refused()
+    if (row.organizationPartyId && loading()) return
     const people = ec.resource.script("component://mr-mantle/service/mantle/work/ProjectPeople.js")
     const organizationPartyId = row.partyId ? people.weekOrganization(row.partyId, row.fromDate, row.thruDate) : null
     if (row.organizationPartyId && row.organizationPartyId !== organizationPartyId) refused()

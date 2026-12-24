@@ -278,12 +278,25 @@ feature("a week is of the organization its person works for in it: one made befo
         const before = organizations()
         call("create#mantle.party.PartyRelationship", { fromPartyId: newcomer, fromRoleTypeId: "Employee", toPartyId: made.org, toRoleTypeId: "OrgEmployer",
             relationshipTypeEnumId: "PrtEmployee", fromDate: at(2, 0) })
-        call(`${TS}.fill#TimesheetOrganizations`)
-        return { before, after: organizations() }
+        const filled = call(`${TS}.fill#TimesheetOrganizations`)
+        return { before, after: organizations(), failedCount: filled.failedCount }
     },
-    then({ before, after }) {
+    then({ before, after, failedCount }) {
         before == [null, null]
         after == [made.org, null]
+        failedCount == 0
+    },
+})
+
+feature("a week loaded as data before its person's employment keeps the organization it names", {
+    when() {
+        const partyId = call("mantle.party.PartyServices.create#Person", { firstName: "Week", lastName: "Loaded" }).partyId
+        ec.entity.makeDataLoader().xmlText(`<entity-facade-xml type="demo"><mantle.work.time.Timesheet timesheetId="TSW_LOADED" partyId="${partyId}"
+            organizationPartyId="${made.org}" fromDate="2032-02-16 00:00:00" thruDate="2032-02-23 00:00:00" statusId="TmshInProcess"/></entity-facade-xml>`).load()
+        return { organizationPartyId: one("mantle.work.time.Timesheet", { timesheetId: "TSW_LOADED" })?.organizationPartyId }
+    },
+    then({ organizationPartyId }) {
+        organizationPartyId == made.org
     },
 })
 

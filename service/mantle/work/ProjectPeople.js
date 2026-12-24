@@ -3,6 +3,9 @@
  * or member of, a department or team counting as the organization it is a unit of; one who works for none (a contractor, a
  * supplier's or a client's person) belongs to no organization here, and is managed by the project they work on. CC0 plus patent
  * grant. */
+const {toMillis} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+// the relationships of one who works for an organization
+const WORKS_FOR = ["PrtAgent", "PrtEmployee", "PrtMember"]
 const relationships = (partyId, kinds) =>
     Array.from(
         ec.entity
@@ -34,29 +37,34 @@ function lineOf(organizationPartyId) {
 /* the internal organizations a party works for */
 function organizationsOf(partyId) {
     if (!partyId) return []
-    const employers = relationships(partyId, ["PrtAgent", "PrtEmployee", "PrtMember"])
+    const employers = relationships(partyId, WORKS_FOR)
     return Array.from(new Set(employers.map(id => lineOf(id).find(internal)).filter(id => id)))
 }
-/* the internal organization a party's week is (Timesheet.organizationPartyId): their employer's in that week, else that of
- * other work for an organization, the one begun last; none for a party that worked for none (a contractor) */
-function weekOrganization(partyId, fromDate, thruDate) {
-    const cf = ec.entity.conditionFactory
-    const [from, thru] = [fromDate || ec.user.nowTimestamp, thruDate || ec.user.nowTimestamp]
-    const during = kinds =>
-        Array.from(
-            ec.entity
-                .find("mantle.party.PartyRelationship")
-                .condition("fromPartyId", partyId)
-                .condition("relationshipTypeEnumId", "in", kinds)
-                .condition("fromDate", "less-than", thru)
-                .condition(cf.makeCondition("thruDate", "greater-than", from, true))
-                .orderBy("-fromDate,toPartyId")
-                .disableAuthz()
-                .list(),
-            row => lineOf(row.toPartyId).find(internal)
-        ).find(id => id)
-    return during(["PrtEmployee"]) || during(["PrtAgent", "PrtMember"]) || null
+/* the internal organization of each week of a party (Timesheet.organizationPartyId), (fromDate, thruDate) => its id, with the
+ * party's relationships read once: their employer's in that week, else that of other work for an organization, of two the one
+ * begun last (in a week with a change of employer the later one's); null for a party that worked for none (a contractor) */
+function weekOrganizations(partyId) {
+    const worked = Array.from(
+        ec.entity
+            .find("mantle.party.PartyRelationship")
+            .condition("fromPartyId", partyId)
+            .condition("relationshipTypeEnumId", "in", WORKS_FOR)
+            .orderBy("-fromDate,toPartyId")
+            .disableAuthz()
+            .list()
+    )
+    return (fromDate, thruDate) => {
+        const [from, thru] = [fromDate, thruDate].map(value => toMillis(value || ec.user.nowTimestamp))
+        const during = worked.filter(row => toMillis(row.fromDate) < thru && (!row.thruDate || toMillis(row.thruDate) > from))
+        const organization = employee =>
+            during
+                .filter(row => (row.relationshipTypeEnumId === "PrtEmployee") === employee)
+                .map(row => lineOf(row.toPartyId).find(internal))
+                .find(id => id)
+        return organization(true) || organization(false) || null
+    }
 }
+const weekOrganization = (partyId, fromDate, thruDate) => weekOrganizations(partyId)(fromDate, thruDate)
 /* one is the other or a part of it */
 const related = (one, other) => lineOf(one).includes(other) || lineOf(other).includes(one)
 const anyRelated = (some, others) => some.some(one => others.some(other => related(one, other)))
@@ -142,4 +150,4 @@ function offered(partyIds, organizationPartyId) {
         bases = organizationPartyId ? [organizationPartyId] : [...own, ...organizationsOfProjects(info.managedProjectIds)]
     return people.filter(id => id === self || contractors.has(id) || anyInGroup(employers.get(id), bases))
 }
-;({organizationsOf, weekOrganization, managesWeek, onOthersProject, mayPutOn, offered})
+;({WORKS_FOR, organizationsOf, weekOrganization, weekOrganizations, managesWeek, onOthersProject, mayPutOn, offered})

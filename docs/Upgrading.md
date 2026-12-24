@@ -645,7 +645,8 @@ empty. A caller that gave another expression there puts its titles together from
 `Timesheet` has a new field, `organizationPartyId`, which the table check adds: the organization the person works for, set when
 the week is made. The daily job `fill_TimesheetOrganizations` (`data/15-seed-initial/ServicesAndJobs.xml`; it runs
 `mantle.work.TimesheetServices.fill#TimesheetOrganizations`) gives weeks made before theirs, so load that file, or run the
-service once. A contractor of no organization has weeks without one.
+service once. A contractor of no organization has weeks without one. The job takes at most five minutes a night (`maxSeconds`) and goes on the
+next night. A data load keeps the organization a week names, whatever is loaded first.
 
 A task of no project that is made for a request, an order, a sales opportunity or a collection case takes the record's organization,
 and an article's task its case's or its owner's, never for an HR case. When the record has none, the task has none.
