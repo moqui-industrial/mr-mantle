@@ -29,8 +29,8 @@ function settle() {
     throw new Error("the git updates did not settle")
 }
 
-function commitFiles(message, fileMap) {
-    const out = call("org.moqui.git.GitServices.commit#GitFiles", { repositoryId, message, fileMap })
+function commitFiles(message, fileMap, more) {
+    const out = call("org.moqui.git.GitServices.commit#GitFiles", { repositoryId, message, fileMap, ...more })
     settle()
     return out.commitId
 }
@@ -95,6 +95,102 @@ feature("Fixes and Closes complete their tasks on the default branch", {
         // the Default status flow goes from In Planning to Complete too
         two.statusId == "WeComplete"
         countOf("mantle.work.effort.WorkEffortGitCommit", { workEffortId: taskOne }) == 2
+    },
+})
+
+// The rule of a push to the default branch, as the git events run it: signed in as who pushed, with authorization on but for the
+// rule's own call. The commit itself is written by the spec's user.
+function pushed({ userId, username, password }, commitId) {
+    login(username, password)
+    ec.artifactExecution.enableAuthz()
+    try {
+        ec.service.sync().name("mantle.work.GitServices.apply#CommitKeywords").parameters({ repositoryId, userId, newId: commitId, newCommitIds: [commitId] })
+            .disableAuthz().call()
+    } finally {
+        login("john.doe")
+        ec.artifactExecution.disableAuthz()
+    }
+}
+const john = () => ({ userId: ec.user.userId, username: "john.doe" })
+const toldOf = (userId) => Array.from(ec.entity.find("moqui.security.user.NotificationMessageByUser").condition({ topic: "CommitCommandRefused", userId })
+    .orderBy("notificationMessageId").useCache(false).list(), (row) => JSON.parse(row.messageJson).refusalList.map(({ workEffortId, text }) => workEffortId + ": " + text))
+
+feature("a commit acts once on a task: not again when it is reverted, nor as a rebase makes another commit of it", {
+    when() {
+        const reopen = () => call("mantle.work.TaskServices.set#TaskStatus", { workEffortId: taskOne, statusId: "WeInProgress" })
+        const status = () => workEffort(taskOne).statusId
+        reopen()
+        // on a branch of its own, and acted on there as if it were the default one
+        const first = commitFiles(`Fixed ${taskOne} for good`, { "src/again.js": "again()\n" }, { newBranch: "again" })
+        const onBranch = status()
+        pushed(john(), first)
+        const acted = status()
+        reopen()
+        commitFiles(`Revert "Fixes ${taskOne}: the token expires"\n\nThis reverts commit ${first}.`, { "src/login.js": "login()\n" })
+        const reverted = status()
+        const { madeCommitIds } = call("org.moqui.git.GitServices.merge#GitRefs", { repositoryId, source: "again", target: "main", method: "GmmRebase" })
+        settle()
+        return { onBranch, acted, reverted, rebased: status(), again: !madeCommitIds.includes(first) && countOf("mantle.work.effort.WorkEffortGitCommit",
+            { workEffortId: taskOne, repositoryId, commitId: madeCommitIds[0] }) }
+    },
+    then({ onBranch, acted, reverted, rebased, again }) {
+        failures() == []
+        [onBranch, acted, reverted, rebased] == ["WeInProgress", "WeComplete", "WeInProgress", "WeInProgress"]
+        again == 1
+    },
+})
+
+feature("a word completes a task only for who pushed it and may change it, in a project whose commits complete tasks; they alone are told", {
+    when() {
+        const password = "Lantern-quartz-41!"
+        const account = (name) => ({ username: `git.${name}`, password, ...call("mantle.party.PartyServices.create#Account", { firstName: name, lastName: "Pusher",
+            emailAddress: `git.${name}@test.com`, username: `git.${name}`, newPassword: password, newPasswordVerify: password, loginAfterCreate: false }) })
+        // Ann works on this project alone, Ben on the other one too; neither holds an app
+        const [ann, ben] = [account("ann"), account("ben")]
+        call("mantle.work.ProjectServices.create#Project", { workEffortId: "GITQ", workEffortName: "Another project of the repository", vendorPartyId: "ORG_ZIZI_SERVICES" })
+        call("mantle.work.GitServices.add#ProjectRepository", { workEffortId: "GITQ", repositoryId })
+        const on = (workEffortId, partyId) => call("create#mantle.work.effort.WorkEffortParty", { workEffortId, partyId, roleTypeId: "Programmer", fromDate: ec.user.nowTimestamp })
+        on(PROJECT, ann.partyId); on(PROJECT, ben.partyId); on("GITQ", ben.partyId)
+        const task = (root) => call("mantle.work.TaskServices.create#Task", { rootWorkEffortId: root, workEffortName: "Pushed", statusId: "WeInProgress" }).workEffortId
+        const [own, off, theirs, merged, selected] = [PROJECT, PROJECT, "GITQ", "GITQ", "GITQ"].map(task)
+        const settings = (settingValue) => call("mantle.work.ProjectServices.store#ProjectSetting", { workEffortId: PROJECT, settingTypeEnumId: "WstKeywordComplete", settingValue })
+        // the commit is on a branch that is not the default, so the rules leave the word to the push told of below
+        const commitId = commitFiles(`Fixes ${own}. Fixes ${theirs}. Fixes GITQ-NOPE`, { "src/both.js": "both()\n" }, { newBranch: "both" })
+        const status = (...ids) => ids.map((id) => workEffort(id).statusId)
+        pushed(ann, commitId)
+        const byAnn = status(own, theirs)
+        pushed(ben, commitId)
+        const byBen = status(own, theirs)
+        settings("N")
+        pushed(ann, commitFiles(`Fixes ${off}`, { "src/off.js": "off()\n" }, { newBranch: "off" }))
+        call("create#moqui.resource.GitMergeRequest", { mergeRequestId: "GITP_MR0", repositoryId, mergeRequestNum: 1, statusId: "GmrOpen", title: `Closes ${off}` })
+        call("mantle.work.GitServices.link#MergeRequestItems", { mergeRequestId: "GITP_MR0" })
+        const switchedOff = [...status(off), ec.entity.find("mantle.work.effort.WorkEffortGitMergeRequest").condition({ workEffortId: off, mergeRequestId: "GITP_MR0" }).one().completeOnMerge]
+        settings("Y")
+        // a merge has the rights of who merged
+        call("create#moqui.resource.GitMergeRequest", { mergeRequestId: "GITP_MR", repositoryId, mergeRequestNum: 2, statusId: "GmrMerged", title: "Merged" })
+        call("create#mantle.work.effort.WorkEffortGitMergeRequest", { workEffortId: merged, mergeRequestId: "GITP_MR", completeOnMerge: "Y" })
+        const byMerge = [ann, ben].flatMap(({ userId }) => {
+            call("mantle.work.GitServices.handle#MergeRequestEvent", { mergeRequestId: "GITP_MR", action: "merged", actorUserId: userId })
+            return status(merged)
+        })
+        // an administrator who works in another organization at the moment
+        ec.user.setPreference("ACTIVE_ORGANIZATION", "ORG_ZIZI_RETAIL")
+        try { pushed(john(), commitFiles(`Fixes ${selected}`, { "src/selected.js": "selected()\n" }, { newBranch: "selected" })) }
+        finally { ec.user.setPreference("ACTIVE_ORGANIZATION", null) }
+        return { theirs, merged, byAnn, byBen, byMerge, bySelected: status(selected), organization: workEffort(selected).organizationPartyId, switchedOff, told: [ann, ben].map(({ userId }) => toldOf(userId)), others: toldOf(ec.user.userId) }
+    },
+    then({ theirs, merged, byAnn, byBen, byMerge, bySelected, organization, switchedOff, told, others }) {
+        failures() == []
+        byAnn == ["WeComplete", "WeInProgress"]
+        byBen == ["WeComplete", "WeComplete"]
+        byMerge == ["WeInProgress", "WeComplete"]
+        [organization, bySelected] == ["ORG_ZIZI_SERVICES", ["WeComplete"]]
+        switchedOff == ["WeInProgress", "N"]
+        // a task that is not there is told as one they may not change
+        told[0] == [["GITQ-NOPE", theirs], [merged]].map((ids) => ids.map((id) => `${id}: Work item ${id} is not available, or you may not change it`))
+        told[1] == [["GITQ-NOPE: Work item GITQ-NOPE is not available, or you may not change it"]]
+        others == []
     },
 })
 

@@ -15,10 +15,9 @@
 // What decides is read past the user's filters: a rule holds though its user sees neither the project nor the flow. Not inert: who
 // the user is counts at each call.
 const {find, one, blank, statusText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
-const {active, denied, inLogin} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const {active, denied} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {WORK, DONE, itemOf, ownAccess} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkItems.js")
 const ASKED = "WorkRules|asked"
-const NOBODY = "_NA_"
 const MOVE = "moqui.basic.StatusFlowTransition"
 const ON_PROJECT = "WrrProject"
 const L = (text, values) => ec.resource.expand(text, "", values || {})
@@ -177,14 +176,13 @@ function movesOfUser(task) {
     return movesFrom(statusFlowId, task.statusId).filter(({toStatusId}) => holds(moveRoles(statusFlowId, task.statusId, toStatusId)))
 }
 const mayMove = (task, toStatusId) => movesOfUser(task).some(move => move.toStatusId === toStatusId)
-// The same for the account that a git event comes from: actorUserId, _NA_ for one that is not known, who has no role; none for the
-// current user.
-function mayMoveAs(task, toStatusId, actorUserId) {
-    if (!actorUserId || actorUserId === ec.user.userId) return mayMove(task, toStatusId)
+// Whether a move is of the item's flow and kept for no role: what a change with no person (a mirror's fetch) may make.
+function isOpenMove(task, toStatusId) {
     const statusFlowId = flowOf(task)
-    if (!movesFrom(statusFlowId, task.statusId).some(move => move.toStatusId === toStatusId)) return false
-    if (!moveRoles(statusFlowId, task.statusId, toStatusId).length) return true
-    return actorUserId !== NOBODY && inLogin(actorUserId, () => mayMove(task, toStatusId), () => false)
+    return (
+        movesFrom(statusFlowId, task.statusId).some(move => move.toStatusId === toStatusId) &&
+        !moveRoles(statusFlowId, task.statusId, toStatusId).length
+    )
 }
 
 // ---- why a move is not made ----
@@ -322,5 +320,5 @@ function guard(original, row) {
 const isUnknownMove = (statusId, toStatusId) =>
     !cached(MOVE, {statusId, toStatusId}).some(move => !move.userPermissionId || ec.user.hasPermission(move.userPermissionId))
 
-;({flowOf, flowOfAll, statusesOf, isStop, firstStatuses, firstStatus, choices, isChoice, strandedCount, manages, movesOfUser, mayMoveAs, refusal, refusalOf, moveRefusal, keepsFor, roleRefusal,
+;({flowOf, flowOfAll, statusesOf, isStop, firstStatuses, firstStatus, choices, isChoice, strandedCount, manages, movesOfUser, isOpenMove, reason, refusal, refusalOf, moveRefusal, keepsFor, roleRefusal,
     isUnknownMove, asked, guard})

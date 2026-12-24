@@ -1442,7 +1442,11 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="summary" type="text-medium"/>
         <field name="authorName" type="text-medium"/>
         <field name="authorEmail" type="text-medium"/>
+        <field name="authorDate" type="date-time"><description>When it was first written: a rebase, an amend and a cherry-pick keep it
+            and make another commitId</description></field>
         <field name="commitDate" type="date-time"/>
+        <field name="keywordDate" type="date-time"><description>When its word for the item (Fixes PROJ-12) was acted on, once for all
+            commits of the same author and authorDate (WorkCommits.js)</description></field>
         <field name="refName" type="text-medium"><description>The branch or tag the commit came on</description></field>
         <field name="linkSourceEnumId" type="id"/>
         <field name="linkedByUserId" type="id"/>
