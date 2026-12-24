@@ -66,6 +66,33 @@ feature("each authorization recorded as not done is asked about: one approved af
     }
 })
 
+feature("a charge the payment takes by the reference it kept is booked once, and its own approval is no one's to release", {
+    when() {
+        const story = (state, ask) => {
+            const {paymentId} = orderPayment()
+            notDone(paymentId, "held")
+            decide(paymentId, "review", state)
+            ask(paymentId)
+            const [{ref}] = lib.transactions(paymentId)
+            const shown = rows(lib.PAYMENT, {paymentRefNum: ref, paymentGatewayConfigId: fx.LEDGER}).map(row => books(row.paymentId))
+            const found = [shown, lateAt(paymentId), notices(paymentId).filter(text => text.includes("release it there"))]
+            jobs(paymentId)
+            return [...found, lib.update(paymentId, {statusId: "PmntCancelled"})]
+        }
+        const webhook = paymentId => {
+            lib.send("get#SinglePaymentGatewayDetails", {paymentId})
+            ec.resource.script("component://mr-mantle/service/mantle/account/GatewaySends.js").askEachNotDone(paymentId)
+        }
+        const asks = [lookup, webhook, paymentId => jobs(paymentId)]
+        return {taken: asks.map(ask => story("captured", ask)), approved: asks.map(ask => story("authorized", ask))}
+    },
+    then(r) {
+        r.taken.every(([shown]) => shown.join() === "Delivered 20")
+        r.approved.every(([shown, listed, told]) => shown.join() === "Authorized 20" && !listed.length && !told.length)
+        r.approved.map(row => row[3]) == Array(3).fill("GATEWAY_APPROVAL_STANDS")
+    }
+})
+
 feature("an invoice payment approved after it was given up is captured, or released once the invoice is paid another way", {
     when() {
         const story = mode => {
@@ -174,6 +201,28 @@ feature("a refund recorded as not done and a release recorded as done are asked 
         r.told === 1
         r.stands == ["Authorized 20", true]
         r.taken == ["", ["captured 20"]]
+    }
+})
+
+feature("a refund the gateway declined, in a change that then failed, is not the answer to the next one", {
+    when() {
+        const {paymentId} = orderPayment()
+        authorize(paymentId)
+        capture(paymentId)
+        const refund = () => {
+            const refundPaymentId = call(lib.P + "create#RefundPayment", {paymentId, amount: 5, statusId: "PmntPromised"}).paymentId
+            call(lib.P + "refund#SinglePayment", {paymentId, refundPaymentId, amount: 5})
+        }
+        answering({refund: "decline"})
+        lib.undone(refund)
+        answering()
+        refund()
+        return {refunds: lib.refundsOf(paymentId), there: atGateway(paymentId), left: rows(lib.SEND, {paymentId}).length}
+    },
+    then(r) {
+        r.refunds == ["Delivered 5"]
+        r.there == ["captured 20", "refunded 5"]
+        r.left === 0
     }
 })
 

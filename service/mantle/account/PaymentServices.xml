@@ -2780,7 +2780,8 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <actions>
             <set field="detailOut" from="details || {}"/>
-            <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/>
+            <set field="gatewaySends" from="ec.resource.script('component://mr-mantle/service/mantle/account/GatewaySends.js')"/>
+            <set field="payment" from="gatewaySends.locked(paymentId)"/>
             <if condition="lookedUpResponseId">
                 <entity-find-one entity-name="mantle.account.method.PaymentGatewayResponse" value-field="lookedUp">
                     <field-map field-name="paymentGatewayResponseId" from="lookedUpResponseId"/></entity-find-one>
@@ -2791,7 +2792,6 @@ along with this software (see the LICENSE.md file). If not, see
                 reference it found is the payment's, and a found authorization does what an approved answer does -->
             <set field="operationFound" from="detailOut.operationFound == null ? null : String(detailOut.operationFound) == 'true'"/>
             <set field="released" from="false"/>
-            <set field="gatewaySends" from="ec.resource.script('component://mr-mantle/service/mantle/account/GatewaySends.js')"/>
             <!-- an authorization of a payment that waits, lost, undecided or still standing, that has ended there leaves no reference -->
             <set field="endedThere" from="gatewaySends.endedThere(payment, unknownResponse, {operationFound,
                 gatewayStatusId:detailOut.gatewayStatusId})"/>

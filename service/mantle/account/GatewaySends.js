@@ -639,7 +639,10 @@ function recordLost(paymentId, asked = {}) {
     if (again?.statusId !== "PmntPromised" || everSent(again.paymentId)) again = null
     return sendsOf(paymentId).map(row => {
         const refund = row.paymentOperationEnumId === "PgoRefund"
-        if (refund && again && !refundOf(row) && toDecimal(row.amount ?? 0).compare(asked.amount ?? again.amount) === 0) {
+        // one the gateway refused is not the refund asked for now, which is still to be sent
+        const refused = row.answeredDate && flagged(row, refusals)
+        const same = again && toDecimal(row.amount ?? 0).compare(asked.amount ?? again.amount) === 0
+        if (refund && !refused && same && !refundOf(row)) {
             row.refundPaymentId = again.paymentId
             again = null
         }
@@ -692,6 +695,12 @@ function takeLate(payment, answer, organizationPartyId) {
                 " there"
         )
 }
+// The payment with its row locked, a refund after the payment it gives back, as a refund that is sent locks them.
+function locked(paymentId) {
+    const {refundForPaymentId} = one(P, {paymentId}) || {}
+    if (refundForPaymentId) find(P, {paymentId: refundForPaymentId}).forUpdate(true).one()
+    return find(P, {paymentId}).forUpdate(true).one()
+}
 // Which of the answers recordLost has just taken is the answer to the operation asked for now, or null: the last the gateway did, of the
 // same amount and refund payment where one is asked (an approval is the answer whatever its amount).
 function repeated(answers, {operation, amount, refundPaymentId}) {
@@ -709,7 +718,7 @@ function repeated(answers, {operation, amount, refundPaymentId}) {
 // it, so that nothing is left to ask.
 function recordLostOf(paymentId) {
     if (!sendsOf(paymentId).length) return false
-    const payment = find(P, {paymentId}).forUpdate(true).one()
+    const payment = locked(paymentId)
     const answers = recordLost(paymentId)
     if (!answers.length || !payment || answers.some(row => row.resultUnknown === "Y")) return false
     const open = openOperation(one(P, {paymentId}))
@@ -766,7 +775,7 @@ function lookUp({paymentId, organizationPartyId}) {
 function noteLookup(paymentId) {
     try {
         apart("noting the lookup of", () => {
-            find(P, {paymentId}).forUpdate(true).one()
+            locked(paymentId)
             recordLost(paymentId)
             const payment = one(P, {paymentId})
             const {paymentGatewayResponseId} = openOperation(payment) || {}
@@ -813,15 +822,22 @@ const givenUp = ({paymentId, statusId}) =>
     ["PmntCancelled", "PmntVoid"].includes(statusId) ||
     rows(ATTEMPT, {paymentId}).some(row => row.phase === "failed" && !!row.settledDate && !isInvoice(row))
 const isInvoice = attempt => !attempt.purposeEnumId || attempt.purposeEnumId === "PapInvoice"
-// Whether what a lookup found is what the payment, or another answer, has already.
-const known = (payment, answer, referenceNum) =>
-    !!referenceNum &&
-    ((!!approval(payment) && referenceNum === payment.paymentRefNum) ||
-        rows(R, {paymentGatewayConfigId: answer.paymentGatewayConfigId, referenceNum, resultSuccess: "Y"}).some(
-            row =>
-                row.paymentGatewayResponseId !== answer.paymentGatewayResponseId &&
-                row.paymentOperationEnumId === answer.paymentOperationEnumId
-        ))
+// The payment that has what a lookup found of an answer, approved with that reference at that gateway, or null. Of a refund, the
+// payment's refund with the reference, also one recorded by hand; one made before settlement has the reference of the payment it
+// gives back.
+const holderOf = ({paymentGatewayConfigId, paymentOperationEnumId, paymentId}, referenceNum) =>
+    rows(P, {paymentRefNum: referenceNum}).find(
+        row =>
+            approvedStatuses.includes(row.statusId) &&
+            (paymentOperationEnumId === "PgoRefund"
+                ? row.refundForPaymentId === paymentId
+                : !row.refundForPaymentId && row.paymentGatewayConfigId === paymentGatewayConfigId)
+    ) || null
+// Whether another answer has it.
+const answeredElsewhere = ({paymentGatewayConfigId, paymentOperationEnumId, paymentGatewayResponseId}, referenceNum) =>
+    rows(R, {paymentGatewayConfigId, paymentOperationEnumId, referenceNum, resultSuccess: "Y"}).some(
+        row => row.paymentGatewayResponseId !== paymentGatewayResponseId
+    )
 // ask#PaymentNotDone: the gateway asked about one of notDone. What it did after all is recorded as it is: an approval is the
 // payment's when that was not sent again or given up, and its invoice's page or job captures or releases it; money taken is a
 // payment of its own when this one cannot have it, an open credit of the customer; a refund is made. An approval nothing here
@@ -842,7 +858,7 @@ function askNotDone({paymentGatewayResponseId}) {
     })
     const {paymentId} = asked
     const payment = find(P, {paymentId}).forUpdate(true).one()
-    const answer = one(R, {paymentGatewayResponseId})
+    const answer = find(R, {paymentGatewayResponseId}).useCache(false).forUpdate(true).one()
     // another lookup was first
     if (answer.outcomeByHand !== "Y" || answer.outcomeFound !== "N") return false
     const note = values =>
@@ -859,11 +875,14 @@ function askNotDone({paymentGatewayResponseId}) {
         return false
     }
     const referenceNum = out.referenceNum || answer.referenceNum
-    if (known(payment, answer, referenceNum)) {
-        note({})
+    const taken = {outcomeFound: "Y", outcomeByHand: "N", outcomeResolvedDate: ec.user.nowTimestamp, referenceNum}
+    const holder = referenceNum && holderOf(answer, referenceNum)
+    if (holder || (referenceNum && answeredElsewhere(answer, referenceNum))) {
+        // the payment's own, by the reference it kept: the gateway did what was recorded as not done
+        const own = holder && [paymentId, answer.refundPaymentId].includes(holder.paymentId)
+        note({...(own ? taken : {}), ...(holder ? {approvedLaterDate: null} : {})})
         return false
     }
-    const taken = {outcomeFound: "Y", outcomeByHand: "N", outcomeResolvedDate: ec.user.nowTimestamp, referenceNum}
     const later = kind => {
         if (!answer.approvedLaterDate) tellFinance(kind, payment, {...lib.map(answer), referenceNum})
         note({approvedLaterDate: answer.approvedLaterDate || ec.user.nowTimestamp, referenceNum})
@@ -1163,7 +1182,7 @@ function recordOutcome(p) {
     const {actionList} = call(SVC + "get#PaymentGatewayActions", {paymentId, organizationPartyId: p.organizationPartyId})
     if (!Array.from(actionList || []).includes("record"))
         denied("GATEWAY_ACTION_UNAVAILABLE", "No outcome of payment " + paymentId + " can be recorded by hand now")
-    const before = find(P, {paymentId}).forUpdate(true).one()
+    const before = locked(paymentId)
     const recorded = recordLost(paymentId)
     // a refund that lost its refund payment has one now, whose outcome it is
     const refund = recorded.find(row => row.refundPaymentId && ms(row.transactionDate) === ms(p.sentDate))
@@ -1268,6 +1287,7 @@ function recordOutcome(p) {
     left,
     openOperation,
     recordLost,
+    locked,
     repeated,
     recordLostOf,
     approve,
