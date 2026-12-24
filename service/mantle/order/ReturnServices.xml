@@ -448,7 +448,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="orderItemSeqId" required="true"/>
             <auto-parameters entity-name="mantle.order.return.ReturnItem" include="nonpk">
                 <exclude field-name="statusId"/><exclude field-name="itemTypeEnumId"/><exclude field-name="productId"/>
-                <exclude field-name="returnQuantity"/><exclude field-name="receivedQuantity"/>
+                <exclude field-name="returnQuantity"/><exclude field-name="receivedQuantity"/><exclude field-name="authorizedQuantity"/>
                 <exclude field-name="replacementOrderId"/><exclude field-name="refundPaymentId"/><exclude field-name="finAccountTransId"/>
                 <exclude field-name="responseDate"/></auto-parameters>
             <parameter name="statusId"/>
@@ -806,6 +806,8 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="update#mantle.order.return.ReturnItem" out-map="context"
                     in-map="{returnId:returnId, returnItemSeqId:returnItemSeqId, receivedQuantity:receivedQuantity,
                         returnQuantity:(hasResponse ? returnItem.returnQuantity : receivedQuantity),
+                        authorizedQuantity:(hasResponse || allReceived ? returnItem.authorizedQuantity :
+                            returnItem.authorizedQuantity ?? returnItem.returnQuantity),
                         statusId:(allReceived || !hasResponse ? 'ReturnReceived' : returnItem.statusId)}"/>
 
             <!-- update receivedQuantity, possibly prorated, on non-product child items -->
@@ -1434,7 +1436,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="returnItemSeqId" required="true"/>
             <auto-parameters entity-name="mantle.order.return.ReturnItem" include="nonpk">
                 <!-- exclude automatically maintained fields (what was received is the receipt's: receive#ReturnItem) -->
-                <exclude field-name="statusId"/><exclude field-name="receivedQuantity"/>
+                <exclude field-name="statusId"/><exclude field-name="receivedQuantity"/><exclude field-name="authorizedQuantity"/>
                 <exclude field-name="responseDate"/><exclude field-name="responseAmount"/>
                 <exclude field-name="replacementOrderId"/><exclude field-name="finAccountTransId"/>
                 <exclude field-name="refundPaymentId"/><exclude field-name="invoiceId"/>
@@ -1514,6 +1516,10 @@ along with this software (see the LICENSE.md file). If not, see
                                 .multiply(returnQuantity).divide(toDecimal(returnItem.returnQuantity), 6, 'HALF_UP')}"/>
                 </iterate>
             </if>
+
+            <!-- a quantity given by hand is what it is authorized for -->
+            <if condition="returnQuantity != null &amp;&amp; toDecimal(returnQuantity).compare(toDecimal(returnItem.returnQuantity ?? 0)) != 0">
+                <set field="authorizedQuantity" from="null"/></if>
 
             <!-- if responseImmediate set also set on child items -->
             <if condition="responseImmediate &amp;&amp; responseImmediate != returnItem.responseImmediate">
@@ -1652,7 +1658,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <if condition="isShippable">
                         <set field="itemSisQuantity" from="Array.from(allItemSisList).filter((sis) =&gt; sis.returnItemSeqId === returnItem.returnItemSeqId).reduce((total, sis) =&gt; total.add(sis.quantity ?? 0), toDecimal(0))"/>
                         <set field="quantityToReceive" from="toDecimal(returnItem.returnQuantity ?? 0).subtract(itemSisQuantity)"/>
-                        <if condition="quantityToReceive.isZero()"><continue/></if>
+                        <if condition="quantityToReceive.compare(0) &lt;= 0"><continue/></if>
 
                         <!-- see if there is already a ShipmentItem for the product -->
                         <entity-find-one entity-name="mantle.shipment.ShipmentItem" value-field="shipmentItem">

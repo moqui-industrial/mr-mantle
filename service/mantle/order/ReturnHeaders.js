@@ -320,6 +320,9 @@ function unrecordedReceipt(returnId, returnItemSeqId, quantity) {
     const left = accepted.subtract(toDecimal(item?.receivedQuantity ?? 0))
     return left.compare(quantity) < 0 ? left : toDecimal(quantity)
 }
+// What a return item may have received: its quantity or, while it has no response, the one it was authorized for, which a
+// receipt of a part lowered (receive#ReturnItem)
+const receivableOf = item => (item.responseDate ? null : item.authorizedQuantity) ?? item.returnQuantity
 // A return item of another organization, received by a warehouse whose delivery was checked: recorded as the system, as the
 // return and the responses its receipt starts are that organization's, up to what was authorized and not yet received. What is
 // over stays in the receipt. Answers whether it was; what the services said names that organization's records, so it is logged.
@@ -327,7 +330,7 @@ function receiveForOther({returnId, returnItemSeqId, receivedQuantity}) {
     const item = find(ITEM, {returnId, returnItemSeqId}).forUpdate(true).one()
     if (!item) return false
     const about = "Return item " + returnId + ":" + returnItemSeqId + " received for its organization"
-    const left = toDecimal(item.returnQuantity ?? 0).subtract(toDecimal(item.receivedQuantity ?? 0))
+    const left = toDecimal(receivableOf(item) ?? 0).subtract(toDecimal(item.receivedQuantity ?? 0))
     const over = left.compare(receivedQuantity) < 0
     const quantity = over ? left : toDecimal(receivedQuantity)
     if (over) ec.logger.warn(`${about}: received ${receivedQuantity}, authorized and not yet received ${left}`)
@@ -353,8 +356,9 @@ function requirePersonReceived(item, receivedQuantity, onShipment) {
     if (onShipment && unrecordedReceipt(item.returnId, item.returnItemSeqId, quantity).compare(quantity) < 0)
         denied("QUANTITY_EXCEEDS_RECEIVED", "The receipts of return item " + item.returnItemSeqId + " have less than that left to record")
     const total = quantity.add(toDecimal(item.receivedQuantity ?? 0))
-    if (item.returnQuantity != null && total.compare(item.returnQuantity) > 0)
-        denied("QUANTITY_EXCEEDS_RETURNED", "Return item " + item.returnItemSeqId + " is a return of " + item.returnQuantity)
+    const receivable = receivableOf(item)
+    if (receivable != null && total.compare(receivable) > 0)
+        denied("QUANTITY_EXCEEDS_RETURNED", "Return item " + item.returnItemSeqId + " is a return of " + receivable)
 }
 
 // Who adds, changes or removes a line of an open customer return, noted as an author of it beside who entered it: an author

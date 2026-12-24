@@ -738,6 +738,33 @@ feature("our warehouse receives a sister company's return and a part more, and t
     }
 })
 
+feature("a sister company's return comes back in two shipments, with a line of it still out: each part is recorded for it", {
+    when() {
+        const returnId = "FGW_RET_PARTS"
+        customerReturn(returnId, sister)
+        const shipmentIds = [1, 1].map(quantity => returnShipment(returnId, sister, quantity))
+        call("create#mantle.order.return.ReturnItem", {
+            returnId,
+            returnItemSeqId: "02",
+            itemTypeEnumId: "ItemProduct",
+            productId: componentId,
+            returnQuantity: 1,
+            returnPrice: 5,
+            returnResponseEnumId: "RrspCredit",
+            statusId: "ReturnApproved"
+        })
+        const parts = shipmentIds.map(shipmentId => {
+            as("FGW_FORWARDER", SHIPMENTS + "deliver#Shipment", {shipmentId})
+            const item = one("mantle.order.return.ReturnItem", {returnId, returnItemSeqId: "01"})
+            return [item.receivedQuantity, item.returnQuantity].map(number)
+        })
+        return {parts}
+    },
+    then({parts}) {
+        parts == [[1, 1], [2, 2]]
+    }
+})
+
 feature("one shipment brings returns of two companies: ours is credited as it is delivered, the sister's waits for its settlement", {
     when() {
         const [settled, ours] = ["FGW_RET_SETTLED", "FGW_RET_OURS"]
