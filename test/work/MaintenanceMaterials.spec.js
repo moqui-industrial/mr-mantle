@@ -3,9 +3,10 @@
 // the line and starting the next, a supplies part planned as a part is), the assigned technician without the stock permission is
 // refused an issue, one with it issues twice (a second issuance, a retry answering the first) and issues supplies (the user's call of
 // Nov 12: routed to the maintenance expense, test/ledger/MaintenanceExpenseRouting), another owner's stock refused, a
-// return above the net issued refused and a partial one received at the original cost, naming its issuance. Standalone: spec-local
+// return above the net issued refused and a partial one received at the original cost, naming its issuance; an organization whose
+// books are its parent's needs a maintenance expense mapping for an issue too, whoever issues. Standalone: spec-local
 // organizations, facilities, parts, groups and users; the services called as each user with the artifact check aside (their own
-// permission and scope checks decide). The ledger side is test/ledger/MaintenanceExpenseRouting.
+// permission and scope checks decide), but for the last. The ledger side is test/ledger/MaintenanceExpenseRouting.
 // Run: ./moq test mr-mantle --spec MaintenanceMaterials
 const prefix = "MNT_MAT_SPEC"
 const orgA = prefix + "_A",
@@ -310,5 +311,42 @@ feature("a return above what is left of an issuance is refused; a partial one is
         read.usedList.find(row => row.productId == prefix + "_FILTER").used == "1.5"
         read.receiptList.length == 1 && read.receiptList[0].reason == "Half a pack unused"
         read.issuanceList.find(row => row.assetIssuanceId == state.firstIssuance).returnable == "0.5"
+    }
+})
+
+feature("an issue is refused with no expense mapping in books that are the parent's, by a technician with no part in the parent", {
+    when() {
+        const parent = prefix + "_PARENT"
+        organization(parent, "Materials Spec Parent")
+        call("create#mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: parent, baseCurrencyUomId: "USD"})
+        call("create#mantle.party.PartyRelationship", {
+            relationshipTypeEnumId: "PrtOrgRollup",
+            fromPartyId: orgA,
+            fromRoleTypeId: "OrgInternal",
+            toPartyId: parent,
+            toRoleTypeId: "OrgInternal",
+            fromDate: since
+        })
+        const before = rows("mantle.product.issuance.AssetIssuance", {workEffortId: state.work}).length
+        const issue = X + "issue#MaintenanceMaterial"
+        const grants = ec.resource.script("component://mr-mantle/test/ServiceGrants.js")
+        grants.services(state.tech, [issue], ["MANTLE_USER_ORG", "MANTLE_MAINTENANCE"])
+        let refused = ""
+        try {
+            grants.granted(state.tech, () =>
+                call(issue, {operationKey: "mat-6", workEffortId: state.work, assetId: state.filterStock, quantity: 1})
+            )
+        } catch (error) {
+            refused = String(error.message)
+        } finally {
+            ec.message.clearErrors()
+            login("john.doe")
+            ec.artifactExecution.disableAuthz()
+        }
+        return {refused, before, after: rows("mantle.product.issuance.AssetIssuance", {workEffortId: state.work}).length}
+    },
+    then({refused, before, after}) {
+        refused.includes("COST_POLICY_MISSING")
+        after == before
     }
 })
