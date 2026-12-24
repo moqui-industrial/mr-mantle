@@ -34,6 +34,6 @@ along with this software (see the LICENSE.md file). If not, see
     <step id="ttfq6"><text>Authorize and capture it at the organization's payment processor, on the processor's page
         if it has one.</text></step>
     <step id="t3vki"><text>Take the result from the processor, never from what the browser brings back.</text></step>
-    <step id="tjzm6"><text>Every ten minutes ask the processor about payments left open; one that never got an
-        answer is cancelled, and one open for a week is given up.</text></step>
+    <step id="tjzm6"><text>Every ten minutes ask the processor about payments left open; one the processor never
+        had is cancelled, and any other stays open until the processor says what became of it.</text></step>
 </process-outline>

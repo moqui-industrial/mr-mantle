@@ -102,12 +102,20 @@ function attempts(invoiceId) {
         .filter(Boolean)
 }
 const pending = row => ["PmntPromised", "PmntAuthorized"].includes(row.statusId)
-// A gateway answer of the payment that was lost and not looked up yet: the gateway may have charged it, so it is pending
-// and looked up, never cancelled or tried again.
-const unknownOpen = paymentId =>
-    ec.resource.script("component://mr-mantle/service/mantle/account/GatewaySends.js").unrecorded(paymentId)
+const gatewaySends = () => ec.resource.script("component://mr-mantle/service/mantle/account/GatewaySends.js")
+// The gateway's page the payer pays on, or null.
 const redirectOf = paymentId =>
-    Array.from(find(R, {paymentId}).orderBy("-transactionDate").limit(10).list()).find(row => row.redirectUrl)?.redirectUrl || null
+    Array.from(
+        find(R, {paymentId}).condition("redirectUrl", "is-not-null", null).orderBy("-transactionDate").limit(1).list()
+    )[0]?.redirectUrl || null
+// Whether its gateway may have something of a pending payment: it is authorized, has a reference, or its last answer was
+// lost or left it undecided (held for review, its page open). It may still be approved there, so only the gateway's own
+// answer ends it.
+const atGateway = payment =>
+    payment.statusId === "PmntAuthorized" ||
+    !!payment.paymentRefNum ||
+    gatewaySends().unrecorded(payment.paymentId) ||
+    !!gatewaySends().undecided(payment)
 function attemptView(payment, organizationPartyId = null) {
     const state = ["PmntDelivered", "PmntConfirmed"].includes(payment.statusId)
         ? "paid"
@@ -145,17 +153,15 @@ function asPortalPayment(paymentId, work) {
         else shared[PORTAL_PAYMENT] = before
     }
 }
-// How long an attempt with no reference yet may wait (the gateway may still be answering), and how long a hosted attempt
-// may stay pending before it is taken as abandoned.
+// How long an attempt its gateway has nothing of may wait (it may still be being sent), and the age past which the job asks
+// about an attempt only after the younger ones.
 const STARTING_MS = 5 * 60000,
-    ABANDONED_MS = 7 * 86400000
-// Whether a pending attempt has failed without asking the gateway: nothing to ask and no page after its start-up grace,
-// or pending past the abandonment cutoff.
+    OLD_MS = 7 * 86400000
+// Whether a pending attempt has failed without asking the gateway, which has nothing of it after its start-up grace. No age
+// ends one the gateway may have: approved there later, its customer would have paid twice.
 function failedWithoutAnswer(payment, attempt) {
     const age = lib.ms(ec.user.nowTimestamp) - (lib.ms(attempt?.createdDate) ?? 0)
-    if (unknownOpen(payment.paymentId)) return false
-    if (age > ABANDONED_MS) return true
-    return !payment.paymentRefNum && !redirectOf(payment.paymentId) && age > STARTING_MS
+    return age > STARTING_MS && !atGateway(payment)
 }
 // Record when an attempt stopped being pending, which bounds how long its return reference reads it.
 function settle(paymentId) {
@@ -174,7 +180,7 @@ function refresh(paymentId) {
         call("update#" + P, {paymentId, statusId: "PmntCancelled"})
         return settle(paymentId)
     }
-    if (!payment.paymentRefNum && !unknownOpen(paymentId)) return payment
+    if (!atGateway(payment)) return payment
     asPortalPayment(paymentId, () => {
         try {
             call("mantle.account.PaymentServices.get#SinglePaymentGatewayDetails", {paymentId})
@@ -187,10 +193,20 @@ function refresh(paymentId) {
     })
     return settle(paymentId)
 }
+// refresh for a page, in a transaction of its own: a payment whose gateway cannot be asked, or whose capture fails, stays as it
+// is, and the page still shows it.
+function asked(paymentId) {
+    try {
+        lib.entityLib.probe("mantle.account.PortalServices.refresh#PortalPayment", {input: {paymentId}})
+    } catch (error) {
+        ec.logger.error("Portal payment " + paymentId + " was not resolved: " + String(error.message).split("\n")[0])
+    }
+    return one(P, {paymentId})
+}
 // The invoice's attempt still pending after asking the gateway, or null.
 function openAttempt(invoiceId) {
     for (const payment of attempts(invoiceId).filter(pending)) {
-        const after = refresh(payment.paymentId)
+        const after = asked(payment.paymentId)
         if (pending(after)) return after
     }
     return null
@@ -337,7 +353,7 @@ function startInvoicePayment(p) {
     const paymentId = begun.attemptId
     if (!begun.returnKey)
         return {
-            attempt: attemptView(refresh(paymentId), checked.organizationPartyId),
+            attempt: attemptView(asked(paymentId), checked.organizationPartyId),
             resumed: !!begun.resumed,
             alreadyApplied: !!begun.alreadyApplied
         }
@@ -350,22 +366,18 @@ function startInvoicePayment(p) {
         "/InvoicePay/return?attemptId=" + encodeURIComponent(paymentId) + "&returnToken=" + encodeURIComponent(begun.returnKey)
     )
     asPortalPayment(paymentId, () => {
-        const auth = call("mantle.account.PaymentServices.authorize#SinglePayment", {
+        call("mantle.account.PaymentServices.authorize#SinglePayment", {
             paymentId,
             operationKey: "pay-auth-" + paymentId,
             returnUrl
         })
         const payment = one(P, {paymentId})
-        const response = auth.paymentGatewayResponseId && one(R, {paymentGatewayResponseId: auth.paymentGatewayResponseId})
-        // a pending answer keeps its reference, which the gateway's details service looks up
-        if (pending(payment) && response?.referenceNum && !payment.paymentRefNum)
-            call("update#" + P, {paymentId, paymentRefNum: response.referenceNum})
         if (payment.statusId === "PmntAuthorized")
             call("mantle.account.PaymentServices.capture#SinglePayment", {paymentId, operationKey: "pay-capture-" + paymentId})
     })
-    // pending with nothing to look up and no page to go to: failed, not left to be resumed
+    // pending with nothing of it at the gateway: failed, not left to be resumed
     const after = one(P, {paymentId})
-    if (pending(after) && !after.paymentRefNum && !redirectOf(paymentId) && !unknownOpen(paymentId))
+    if (pending(after) && !atGateway(after))
         call("update#" + P, {paymentId, statusId: "PmntCancelled"})
     return {attempt: attemptView(settle(paymentId), checked.organizationPartyId), resumed: false}
 }
@@ -392,22 +404,25 @@ function getPaymentResult(p) {
             settledLongAgo
         )
             unavailable()
-        const {attemptId, state} = attemptView(refresh(row.paymentId), organizationPartyId)
+        const {attemptId, state} = attemptView(asked(row.paymentId), organizationPartyId)
         return {attempt: {attemptId, state}}
     }
     const checked = checkInvoice(p, row.invoiceId)
     return {
-        attempt: attemptView(refresh(row.paymentId), checked.organizationPartyId),
+        attempt: attemptView(asked(row.paymentId), checked.organizationPartyId),
         invoice: invoiceView(row.invoiceId, checked.organizationPartyId)
     }
 }
-// The job (resolve_PortalPayments): the portal payments still pending, oldest first, each asked of its gateway in its own
-// transaction; one that fails is named and the rest go on.
+// The job (resolve_PortalPayments): the portal payments still pending, each asked of its gateway in its own transaction; one
+// that fails is named and the rest go on.
 function resolvePending(p) {
-    // the portal attempts not yet settled, oldest first (no other payment is read)
-    const ids = Array.from(
+    // the portal attempts not yet settled (no other payment is read), oldest first, those that stay open for long after the
+    // others and with a limit of their own, so they never keep the job from the rest
+    const old = new Date(lib.ms(ec.user.nowTimestamp) - OLD_MS)
+    const unsettled = age => Array.from(
         find(ATT)
             .condition("settledDate", "is-null", null)
+            .condition("createdDate", age, old)
             // Billing's worker selects its own purpose (X9): an invoice attempt, or one made before purposes
             .condition(
                 ec.entity.conditionFactory.makeCondition(
@@ -420,6 +435,7 @@ function resolvePending(p) {
             .limit(Number(p.limit || 200))
             .list()
     ).map(row => row.paymentId)
+    const ids = [...unsettled("greater-equals"), ...unsettled("less-than")]
     let resolved = 0,
         failed = 0
     for (const paymentId of ids) {

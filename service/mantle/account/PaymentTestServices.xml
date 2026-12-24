@@ -416,6 +416,11 @@ along with this software (see the LICENSE.md file). If not, see
                         resultSuccess:'N', resultDeclined:'N', resultNsf:'N', resultBadExpire:'N', resultBadCardNumber:'N'}"/>
         </actions>
     </service>
+    <service verb="pageLeft" noun="PaymentDetails">
+        <description>Answers that nobody paid on the hosted page, which nobody can use any more.</description>
+        <implements service="mantle.account.PaymentServices.get#PaymentGatewayDetails"/>
+        <actions><set field="gatewayStatusId" value="PmntCancelled"/></actions>
+    </service>
     <service verb="alwaysDecline" noun="PaymentDetails">
         <description>Answers that the gateway declined the payment.</description>
         <implements service="mantle.account.PaymentServices.get#PaymentGatewayDetails"/>

@@ -93,6 +93,8 @@ spec({
         gateway("ACCT_PORTAL_DECLINE", "alwaysDecline", "alwaysApprove")
         gateway("ACCT_PORTAL_LOST", "alwaysUnknown", "alwaysApprove")
         gateway("ACCT_PORTAL_CONFLICT", "alwaysConflict", "alwaysApprove")
+        gateway("ACCT_PORTAL_LEFT", "hostedPending", "pageLeft")
+        gateway("ACCT_PORTAL_GONE", "hostedPending", "alwaysPending")
         capture.enable()
     },
     setup() {
@@ -588,13 +590,12 @@ feature("pending attempts resolve: the invoice page asks the gateway, the job se
         const stuckStart = portal("start#InvoicePayment", {siteId: site, token: stuckToken, operationId: "portal-res-0003", confirm: true})
         login("john.doe")
         ec.artifactExecution.disableAuthz()
-        // the gateway gave neither a reference to ask about nor a page to go to, and the start-up grace has passed
+        // nothing was sent to the gateway, and the start-up grace has passed
         settlement().call("update#mantle.account.payment.Payment", {paymentId: stuckStart.attempt.attemptId, paymentRefNum: null})
-        for (const row of settlement().lib.rows("mantle.account.method.PaymentGatewayResponse", {paymentId: stuckStart.attempt.attemptId}))
-            settlement().call("update#mantle.account.method.PaymentGatewayResponse", {
-                paymentGatewayResponseId: row.paymentGatewayResponseId,
-                redirectUrl: null
-            })
+        ec.entity
+            .find("mantle.account.method.PaymentGatewayResponse")
+            .condition({paymentId: stuckStart.attempt.attemptId})
+            .deleteAll()
         logout()
         const stuckView = laterInvoice(stuckToken, 10 * 60000)
         login("john.doe")
@@ -751,7 +752,7 @@ feature("a new pay link ends the invoice's earlier ones, an expiry is capped at 
     }
 })
 
-feature("the return's reference reads for a day after its attempt settles and only while the invoice stands; a young attempt waits and an abandoned one fails", {
+feature("the return's reference reads for a day after its attempt settles and only while the invoice stands; a young attempt waits", {
     when() {
         const c = settlement().call
         const paidId = invoice("21"),
@@ -793,32 +794,86 @@ feature("the return's reference reads for a day after its attempt settles and on
         const waitCancelled = portal("get#PaymentResult", {siteId: site, attemptId: wait.attempt.attemptId, returnKey: waitKey})
         const youngView = portal("get#Invoice", {siteId: site, token: youngToken})
         login("john.doe")
-        ec.artifactExecution.disableAuthz()
-        // pending at the gateway for eight days: abandoned
-        c("update#mantle.account.payment.Payment", {paymentId: young.attempt.attemptId, paymentRefNum: "TEST-HOSTED-OLD"})
-        logout()
-        const abandonedView = laterInvoice(youngToken, 8 * 86400000)
-        login("john.doe")
-        ec.artifactExecution.disableAuthz()
-        return {
-            paidRead,
-            paidLater,
-            waitRead,
-            waitCancelled,
-            youngView,
-            abandonedView,
-            youngStatus: one("mantle.account.payment.Payment", {paymentId: young.attempt.attemptId}).statusId
-        }
+        return {paidRead, paidLater, waitRead, waitCancelled, youngView}
     },
-    then({paidRead, paidLater, waitRead, waitCancelled, youngView, abandonedView, youngStatus}) {
+    then({paidRead, paidLater, waitRead, waitCancelled, youngView}) {
         paidRead.attempt.state == "paid"
         paidLater.errorKind == "NotFound"
         waitRead.attempt.state == "pending"
         waitRead.attempt.redirectUrl == null && waitRead.invoice == null
         waitCancelled.errorKind == "NotFound"
         youngView.attempt.state == "pending"
-        abandonedView.attempt == null
-        youngStatus == "PmntCancelled"
+    }
+})
+
+feature("no age ends a payment the gateway may have: held, or authorized at a gateway that cannot be asked, it stays and no other is made; one whose page nobody paid on ends", {
+    when() {
+        const {call: c, lib} = settlement()
+        const later = 8 * 86400000
+        const start = (amount, gatewayId) => {
+            login("john.doe")
+            ec.artifactExecution.disableAuthz()
+            const invoiceId = invoice(amount)
+            login(f.users.ar)
+            const {token} = access("create#AccessCapability", {recordType: "Invoice", recordId: invoiceId, scopes: "InvoicePay"})
+            login("john.doe")
+            payThrough(gatewayId)
+            logout()
+            const {attemptId} = portal("start#InvoicePayment", {siteId: site, token, operationId: "portal-old-" + invoiceId, confirm: true}).attempt
+            login("john.doe")
+            ec.artifactExecution.disableAuthz()
+            return {invoiceId, token, attemptId}
+        }
+        const statusOf = ({attemptId}) => one("mantle.account.payment.Payment", {paymentId: attemptId}).statusId
+        const held = start("24", "ACCT_PORTAL_WAIT")
+        const gone = start("25", "ACCT_PORTAL_GONE")
+        const left = start("26", "ACCT_PORTAL_LEFT")
+        c("update#mantle.account.payment.Payment", {paymentId: gone.attemptId, statusId: "PmntAuthorized"})
+        c("update#mantle.account.method.PaymentGatewayConfig", {
+            paymentGatewayConfigId: "ACCT_PORTAL_GONE",
+            detailsServiceName: null,
+            captureServiceName: tests + "removed#PaymentCapture"
+        })
+        logout()
+        const heldView = laterInvoice(held.token, later),
+            goneView = laterInvoice(gone.token, later),
+            leftView = laterInvoice(left.token, later)
+        ec.user.setEffectiveTime(Date.now() + later)
+        let again
+        try {
+            again = portal("start#InvoicePayment", {siteId: site, token: held.token, operationId: "portal-old-again", confirm: true})
+        } finally {
+            ec.user.setEffectiveTime(null)
+        }
+        // the job asks about the young ones however many old ones are open
+        const young = start("27", "ACCT_PORTAL_HOSTED")
+        ec.entity.runSqlStatement(
+            "transactional",
+            "UPDATE portal_payment_attempt SET created_date = created_date - INTERVAL '8 days' WHERE payment_id = '" + held.attemptId + "'",
+            1
+        )
+        const open = lib.rows("mantle.account.payment.PortalPaymentAttempt", {settledDate: null, purposeEnumId: "PapInvoice"}).length
+        const job = c("mantle.account.PortalServices.resolve#PortalPayments", {limit: open - 1})
+        return {
+            open,
+            job,
+            held,
+            heldView,
+            goneView,
+            leftView,
+            again,
+            payments: lib.rows("mantle.account.payment.Payment", {forInvoiceId: held.invoiceId}).length,
+            statuses: [held, gone, left, young].map(statusOf).join()
+        }
+    },
+    then({open, job, held, heldView, goneView, leftView, again, payments, statuses}) {
+        statuses == "PmntPromised,PmntAuthorized,PmntCancelled,PmntDelivered"
+        heldView.attempt.state == "pending"
+        again.attempt.attemptId == held.attemptId
+        payments == 1
+        job.checked == open
+        goneView.attempt.state == "pending"
+        leftView.attempt == null && leftView.capabilities.canPay
     }
 })
 

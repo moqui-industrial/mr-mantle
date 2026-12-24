@@ -1066,8 +1066,10 @@ Accounting's customer and supplier pages are the PASS Billing and Supplier apps 
   (`forInvoiceId`) with its `PortalPaymentAttempt` (in its own transaction), then calls `authorize#SinglePayment` with
   `returnUrl`, the app's return path carrying the attempt and a reference only it holds. The pages show, refresh and
   capture only portal attempts; the invoice page and the `resolve_PortalPayments` job (unsettled attempts only) ask the
-  gateway; an attempt with nothing to ask and no page after five minutes, or pending for seven days, is cancelled. The
-  return reference reads its attempt while pending and for a day after it settles, while the invoice is issued. A hosted gateway answers
+  gateway; an attempt the gateway has nothing of after five minutes is cancelled. One it may have (authorized, held for review,
+  its answer lost, its page open) ends only by the gateway's answer, however old: until then the invoice takes no other
+  payment from the page. Accounting settles one the gateway cannot tell about on the payment's Gateway tab (Record the
+  outcome, or Release for an authorization that cannot be captured). The return reference reads its attempt while pending and for a day after it settles, while the invoice is issued. A hosted gateway answers
   pending with its page (`PaymentGatewayResponse.redirectUrl`); `get#PaymentResult` asks the gateway
   (`get#SinglePaymentGatewayDetails`) and captures an authorization, and `PaymentApplyForInvoice` applies a delivered
   payment. Nothing the payer's browser brings back is read. Test gateway: `hostedPending#PaymentAuthorization`,

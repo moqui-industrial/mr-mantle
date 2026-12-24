@@ -1525,7 +1525,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="cardSecurityCode"/>
             <parameter name="returnUrl"><description>For a hosted gateway: where its page sends the payer back, an address
                 Mantle builds (never one from a request). Such a gateway answers pending, with its page in the response's
-                redirectUrl, and its details service later answers the outcome.</description></parameter>
+                redirectUrl, and its details service later answers the outcome: PmntCancelled once nobody paid and nobody can
+                pay on that page any more, as no age ends a payment the gateway still has.</description></parameter>
             <parameter name="operationKey"><description>The caller's operation key, when it gave one; the adapter sends
                 idempotencyKey, not this.</description></parameter>
             <parameter name="idempotencyKey"><description>Always given (make#GatewayIdempotencyKey): send it as the provider's
