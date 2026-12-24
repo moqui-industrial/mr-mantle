@@ -317,7 +317,9 @@ along with this software (see the LICENSE.md file). If not, see
          issuance aggregates are scoped by organization and payroll visibility before aggregation. Filtering a
          shared product in the outer query cannot isolate its organizations' sales or costs. -->
     <view-entity entity-name="InvoiceProductSalesSummary" package="mantle.account.invoice">
-        <description>Like InvoiceItemSalesSummary but Product based instead of InvoiceItem based</description>
+        <description>Like InvoiceItemSalesSummary but Product based instead of InvoiceItem based. It totals the invoices of every
+            organization that sells the product, whatever the user's filters: read it only in a service that checks the user may
+            see all of them.</description>
         <member-entity entity-alias="PROD" entity-name="mantle.product.Product"/>
         <member-entity entity-alias="IIS" entity-name="mantle.account.invoice.InvoiceItemSummary" join-from-alias="PROD" sub-select="true">
             <key-map field-name="productId"/></member-entity>

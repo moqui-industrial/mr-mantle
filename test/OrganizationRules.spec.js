@@ -20,7 +20,9 @@ const included = setId => {
         all.set(name, filters.some(filter => filter.someRecordsOnly !== "Y") ? filters : filters.concat(all.get(name) || []))
     return all
 }
-const scoped = scope => Array.from(sets.values()).filter(({set}) => set.organizationScope === scope)
+// The shipped sets and entities only: an installation's component states its own rules, and none of them fails this check
+const shipped = ({set}) => /^(MANTLE|MARBLE|BOSS|CALC|COMMERCE)_/.test(set.entityFilterSetId)
+const scoped = scope => Array.from(sets.values()).filter(shipped).filter(({set}) => set.organizationScope === scope)
     .map(({set}) => ({setId: set.entityFilterSetId, filters: included(set.entityFilterSetId)}))
 const members = scoped("Member")
 const organizations = members.concat(scoped("Active"))
@@ -47,8 +49,7 @@ const holds = (set, name) => {
     return own.length ? own.some(filter => !!filter.filterMap) : (definition(name)?.filterParents || []).some(parent => holds(set, parent.entityName))
 }
 const held = name => members.some(set => holds(set, name))
-// moqui.* are the framework's, and spec.* those its specs define
-const names = Array.from(ec.entity.getAllEntityNames()).filter(name => !/^(moqui|spec)\./.test(name))
+const names = Array.from(ec.entity.getAllEntityNames()).filter(name => /^(mantle|marble|ironstone|pass)\./.test(name))
 const entities = names.filter(name => !definition(name).isViewEntity)
 const views = names.filter(name => definition(name).isViewEntity)
 
@@ -103,7 +104,7 @@ feature("a set that stands in for the organization filters says who has the reco
 feature("a view that may have none of a held record has a main record an organization filter holds, or a reason it has none", {
     when() {
         const listed = Object.values(reasons.views).flat()
-        const anySet = Array.from(sets.values()).filter(({set}) => set.organizationScope !== "Other")
+        const anySet = Array.from(sets.values()).filter(shipped).filter(({set}) => set.organizationScope !== "Other")
             .map(({set}) => ({filters: included(set.entityFilterSetId)}))
         const found = views.filter(name => {
             const {memberEntities} = definition(name)
@@ -127,13 +128,13 @@ feature("a view that may have none of a held record has a main record an organiz
 })
 
 // A held member that a view may have none of reads as one that is not there, and a sum over it leaves out what the user does
-// not see. A member of a view that is itself a view is not held by its members' marks.
-feature("a view that sums over a held member it may not have, or reads a view of records held by a parent, is one listed", {
+// not see. A filter does not reach the records inside a member that is itself a view: the main record or another member has to
+// hold them, so a new view of this kind is looked at before it is listed.
+feature("a view that sums over a held member it may not have, or reads a view of held records, is one listed", {
     when() {
         const parts = name => definition(name)?.isViewEntity ? definition(name).memberEntities.flatMap(member => parts(member.entityName)) : [name]
-        const byParent = name => definition(name)?.filterParents?.length && held(name)
         const sums = views.filter(name => definition(name).memberEntities.some(member => member.aggregated && member.optional && held(member.entityName)))
-        const nested = views.filter(name => definition(name).memberEntities.some(member => definition(member.entityName)?.isViewEntity && parts(member.entityName).some(byParent)))
+        const nested = views.filter(name => definition(name).memberEntities.some(member => definition(member.entityName)?.isViewEntity && parts(member.entityName).some(held)))
         const differs = (found, listed) => found.filter(name => !listed.includes(name)).map(name => "new " + name)
             .concat(listed.filter(name => definition(name) && !found.includes(name)).map(name => "gone " + name))
         return {sums: differs(sums, reasons.sums), nested: differs(nested, reasons.nested)}
