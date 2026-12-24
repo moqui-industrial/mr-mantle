@@ -101,6 +101,21 @@ Rules that change what some people can do from the day of the upgrade. No data h
 - A contact whose relationship to a customer or supplier ends loses their access to its records on the public sites, and gets
   it again by an invitation.
 
+## Accounts, invitations, approvals and generic writes (December 2026)
+
+- On their own account a person changes their name, locale, time zone, currency, username and email address
+  (`update#PartyUserAccount`). The account's person (`partyId`), its end date and the rest take `ADMIN_IDENTITY_MANAGE`.
+- When an administrator disables an account, revokes its access or gives it another email address, the open staff and site
+  invitations to it end. Whoever still wants the person sends a new one. A person who changes their own address keeps them.
+- A separation tells whoever may act on the leaver's account, the members of `ADMIN` too when it is an administrator's or the
+  organization has no identity operator. An operator who may not act on that account is no longer told. The HR officer reads
+  beside the separation that access is still open and whom it waits for.
+- An approval of a merge request names the commit its reviewer read: `expectedHeadCommitId` of the code and Smithy services,
+  `commit_id` of Smithy's Forgejo API (422 without it).
+- Tools › Data › Load, an entity sync, the generic REST, the entity tools and an ETL no longer write the tables that carry a
+  right (`generic-access` on the entity: invitations, approvals, calendar and contact book shares, badges and the like): their
+  services do. `moqui load` and a component's own data are not concerned.
+
 ## Searches and amounts (December 2026)
 
 `search#Universal` (Mantle's REST `search`, BOSS's Commons Search) and `search#MantleFiltered` (Marble's search) follow the user's
@@ -109,9 +124,13 @@ reads of amounts:
 - An order's `grandTotal` and `currencyUomId` are in a result for a reader of that side's amounts (`PRICE_VIEW`,
   `RECEIVABLE_VIEW` or `ACCOUNTING_VIEW` for a sale; a purchaser, an approver of purchases, `SUPPLIER_PRICE_VIEW` or
   `ACCOUNTING_VIEW` for a purchase), and for one Sales or Commerce opens the order to.
-- A search by an amount (`grandTotal:`, `invoiceTotal:`, `unpaidTotal:`, `prices.price:`, or a number among the words) finds an
-  order or an invoice of a side whose amounts the user reads, and a product for a reader of both sales and supplier prices.
-  Other searches find what they found before.
+- A search by an amount that names its field (`grandTotal:`, `invoiceTotal:`, `unpaidTotal:`) finds an order or an invoice of a
+  side whose amounts the user reads; `prices.price:` finds a product for a reader of both sales and supplier prices. A plain
+  number among the words finds a record by its amount only for a reader of both sides: a reader of one side, such as Marble's
+  Sell group or a receivables clerk, names the field (`grandTotal:24000`). Other searches find what they found before.
+- `search#Party`, the product lookups and the sales and stock reports read the shipped documents (`MantleParty`,
+  `MantleProduct` and the reports' own). A site that set another in a screen (`searchPartyDocType`, `searchProductDocType`) or
+  passed one to them now gets the shipped one, with no message.
 
 An integration that reads totals from the search signs in as a user with these permissions. The index is not changed.
 

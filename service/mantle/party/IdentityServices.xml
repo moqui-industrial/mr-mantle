@@ -615,7 +615,10 @@ along with this software (see the LICENSE.md file). If not, see
             whichever was recorded first). The steps run now for an identity operator of the organization, checked as
             start#Lifecycle checks them (a privileged identity, the administration path); for anyone else they wait for one
             (OPERATOR_REQUIRED). The account's steps of a person whose access the operator may not end (IDENTITY_PRIVILEGED) say
-            what stays open until someone who may runs them again, and the other operators are told. A person with no account has nothing to end (NO_ACCOUNT, nothing recorded). Refuses a change that
+            what stays open until someone who may runs them again. Whoever may act on the account is told: the employer's operators
+            and, for an administrator's account or an employer with no operator, the members of ADMIN; the operation keeps whom
+            (waitsForUserIds), and People shows the HR editor. A person with no account has nothing to end (NO_ACCOUNT, nothing
+            recorded). Refuses a change that
             is not an applied separation the caller may request for (its requester, the one whose decision applied it, an HR
             editor of the employer, an identity operator of it; RECORD_UNAVAILABLE).</description>
         <in-parameters>

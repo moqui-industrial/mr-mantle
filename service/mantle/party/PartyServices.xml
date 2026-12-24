@@ -1069,7 +1069,9 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="update" noun="PartyUserAccount">
         <description>Update only the UserAccount and EmailPrimary. The account is partyId's own (a userId given must be
             that party's account), and it is the caller's own or the caller holds ADMIN_IDENTITY_MANAGE, as update#Account
-            asks; work with authorization disabled answers for itself (SEC-ADM-89).</description>
+            asks; work with authorization disabled answers for itself (SEC-ADM-89). On their own account a user changes
+            their name, locale, time zone, currency, username and email address; the rest is an account administrator's
+            (update#UserAccount, AccountFields.js).</description>
         <in-parameters>
             <!-- NOTE: these are the same excludes as org.moqui.impl.UserServices.update#UserAccount -->
             <auto-parameters entity-name="moqui.security.UserAccount" include="nonpk">

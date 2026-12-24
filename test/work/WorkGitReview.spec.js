@@ -277,7 +277,8 @@ feature("a failed check tells the commit's author; an approval and the merge com
         call("org.moqui.git.GitServices.create#GitCommitStatus", { repositoryId, commitId: mr.headCommitId, state: "failure", context: "ci/build",
             description: "Build failed" })
         const failed = notices(userIdOf(JOE), "CommitStatusFailed")
-        call("org.moqui.git.GitReviewServices.submit#MergeRequestReview", { mergeRequestId, decision: "approve", note: "Looks good" })
+        call("org.moqui.git.GitReviewServices.submit#MergeRequestReview", { mergeRequestId, decision: "approve", note: "Looks good",
+            expectedHeadCommitId: mr.headCommitId })
         const approvedNotice = notices(userIdOf(JOE), "MergeRequestUpdate").map((notice) => notice.change)
         const merged = call("org.moqui.git.GitReviewServices.merge#MergeRequest", { mergeRequestId })
         settle()

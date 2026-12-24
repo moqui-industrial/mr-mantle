@@ -369,6 +369,8 @@ feature("an operator's access end of a person whose access only a wider administ
         group(prefix + "_WIDER", ["ADMIN_IDENTITY_VIEW", "ADMIN_IDENTITY_MANAGE", "ADMIN_ACCESS_MANAGE"])
         const wider = person("Wider", [state.orgA], "uprov.wider", "PrtAgent")
         member(prefix + "_WIDER", wider.userId)
+        const admin = person("Admin", [state.orgB], "uprov.admin", "PrtAgent")
+        member("ADMIN", admin.userId)
         const leaver = person("Leaver", [state.orgA], "uprov.leaver")
         member(prefix + "_APPADMIN", leaver.userId)
         const ended = as(state.operator.username, S + "request#AccessEnd", {
@@ -379,12 +381,24 @@ feature("an operator's access end of a person whose access only a wider administ
         out.first = [ended.error, ended.statusId, steps(ended.operationId)]
         out.code = memberships.reasonCode
         out.reason = memberships.reason
-        out.told = rows("moqui.security.user.NotificationMessageUser", {userId: wider.userId}).filter(row => {
-            const message = one("moqui.security.user.NotificationMessage", {notificationMessageId: row.notificationMessageId})
-            return (
-                message?.topic === "IdentityOperatorRequest" && String(message.messageJson || "").includes(ended.operationId)
-            )
-        }).length
+        const told = userId =>
+            rows("moqui.security.user.NotificationMessageUser", {userId}).filter(row => {
+                const message = one("moqui.security.user.NotificationMessage", {
+                    notificationMessageId: row.notificationMessageId
+                })
+                return (
+                    message?.topic === "IdentityOperatorRequest" &&
+                    String(message.messageJson || "").includes(ended.operationId)
+                )
+            }).length
+        // who may act on the account is told, a member of ADMIN too, and the HR officer reads whom it waits for
+        out.told = [told(wider.userId), told(admin.userId), told(state.operator.userId)]
+        // (as People's page reads it: the service's own checks, with the page's authorization)
+        ec.user.internalLoginUser(state.hr.username)
+        ec.artifactExecution.disableAuthz()
+        out.waits = call(P + "find#EmploymentChanges", {partyId: leaver.partyId, includeDone: true}).changes[0]?.accessWaitsText
+        login("john.doe")
+        ec.artifactExecution.disableAuthz()
         const done = as(wider.username, S + "retry#LifecycleStep", {
             operationId: ended.operationId,
             stepSeqId: memberships.stepSeqId
@@ -397,7 +411,9 @@ feature("an operator's access end of a person whose access only a wider administ
         out.first.join("|") === "|UlopAttention|endRelationships:Done,revokeSessions:Failed,endMemberships:Failed"
         out.code === "IDENTITY_PRIVILEGED"
         out.reason.endsWith("the account keeps its memberships until someone who may act on the account runs this step again")
-        out.told === 1
+        out.told.join("|") === "1|1|0"
+        out.waits.startsWith("Access is still open: waits for ")
+        out.waits.includes("Wider Provision")
         out.done.join("|") === "|true"
         out.open === 0
     }
@@ -759,12 +775,17 @@ feature("a person who works on whose account was closed for another reason: noth
         const date = ec.user.timestampMillis(ec.user.nowTimestamp) + day
         const who = leaver("Suspended", date, "Y")
         const {operationId} = endAccess(who.changeId, state.hr.username)
+        const lifecycle = ec.resource.script("component://mr-mantle/service/mantle/party/Lifecycle.js")
+        const waits = [lifecycle.accessEndWaits(operationId).split(":")[0]]
         hireAt(who, state.orgB, date)
+        waits.push(lifecycle.accessEndWaits(operationId))
         call("update#moqui.security.UserAccount", {userId: who.userId, disabled: "Y"})
         runDueJob([who], date)
-        return {steps: steps(operationId), told: toldOf(operationId), after: accountOf(who, "Suspended").split(" ")[0]}
+        waits.push(lifecycle.accessEndWaits(operationId))
+        return {waits, steps: steps(operationId), told: toldOf(operationId), after: accountOf(who, "Suspended").split(" ")[0]}
     },
-    then({steps, told, after}) {
+    then({waits, steps, told, after}) {
+        waits.join("|") === "Access does not end on the date yet||"
         steps === "endRelationships:Done,endDate:Skipped,endMemberships:Skipped,revokeAccess:Skipped,disableAccount:Skipped"
         told.includes("An account that is closed Provision Spec B")
         after === "disabled"
