@@ -1038,7 +1038,8 @@ along with this software (see the LICENSE.md file). If not, see
         <description>
             Work items (WetTask) as the work item tree shows them (design-projects.md §5 "The work item tree", style-guide §3.15),
             one level per call (impl-projects.md F13), each row with its subtree's roll-up:
-            - parentWorkEffortId: its children; topLevel with rootWorkEffortId: the project's items with no parent; or
+            - parentWorkEffortId: its children; topLevel with rootWorkEffortId: the project's items with no parent, or with
+              one the user may not see, which no row names; or
               workEffortIds (a list or comma text): those items, and with withAncestors each one's ancestors up to the top
               (first, from the top down), so the matches of a find sit in their place.
             - A level is in rank order (sequenceNum, then the number of the key); statusId (comma list) narrows it.
@@ -1120,7 +1121,8 @@ along with this software (see the LICENSE.md file). If not, see
                     byId.set(row.workEffortId, row)
                 }
                 for (const row of byId.values()) {
-                    const parent = row.parentWorkEffortId || ''
+                    // under a parent the user may not see it stands at the top
+                    const parent = byId.has(row.parentWorkEffortId) ? row.parentWorkEffortId : ''
                     if (!kids.has(parent)) kids.set(parent, [])
                     kids.get(parent).push(row)
                 }
@@ -1189,9 +1191,10 @@ along with this software (see the LICENSE.md file). If not, see
                 return sum
             }
             const round = (value) => Math.round(value * 100) / 100
+            const parentSeen = (row) => !!parents.get(row.parentWorkEffortId) || !!universes.get(row.rootWorkEffortId)?.byId.has(row.parentWorkEffortId)
             const decorate = (row, depth) => {
                 const sum = rollupOf(row)
-                return Object.assign({}, row, {childCount: childrenOf(row).length, hasChildren: childrenOf(row).length > 0, depth: depth,
+                return Object.assign({}, row, {parentWorkEffortId: parentSeen(row) ? row.parentWorkEffortId : null, childCount: childrenOf(row).length, hasChildren: childrenOf(row).length > 0, depth: depth,
                     totalEstimatedWorkTime: round(sum.estimated), totalRemainingWorkTime: round(sum.remaining), totalActualWorkTime: round(sum.actual),
                     totalBudget: round(sum.budget), totalEstimatedPoints: round(sum.points), itemCount: sum.items, doneCount: sum.done,
                     percentDone: sum.estimated > 0 ? Math.max(0, Math.min(100, Math.round((sum.estimated - sum.remaining) / sum.estimated * 100))) : null})
@@ -1214,6 +1217,7 @@ along with this software (see the LICENSE.md file). If not, see
                 const parentRow = plain(parent)
                 readUnder([parentRow])
                 readAbove([parentRow])
+                parents.set(parentRow.workEffortId, parentRow)
                 const depth = depthOf(parentRow) + 1
                 rows = childrenOf(parentRow).filter(statusOk).sort(byRank).map((row) => decorate(row, depth))
             } else if (topLevel && rootWorkEffortId) {
