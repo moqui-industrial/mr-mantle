@@ -314,13 +314,23 @@ feature("a price outside tolerance holds the bill, naming the rule, and the bill
 feature("a charge of the order is matched by its money, over several bills, and waits for no receipt", {
     when() {
         const source = purchase(supplier, 1, 5, 40)
+        // the third takes it over what was ordered
         const bills = [15, 25, 9].map((amount, index) => {
             const invoiceId = bill("MATCH-F" + index, null, amount, supplier, "ItemShipping")
             login(users.matcher)
             const evaluated = match("evaluate#InvoiceMatch", {invoiceId, orderId: source.orderId})
             const allocationList = [allocation({...source, orderItemSeqId: source.chargeSeqId}, null, 1, lineSeq(invoiceId))]
             const error = refused("mantle.account.InvoiceMatchServices.apply#InvoiceMatch", {invoiceId, allocationList})
-            return {evaluated, error}
+            return {evaluated, error, holds: openHolds(invoiceId).length}
+        })
+        // four of 10 billed as one line of 40, matched with a quantity of one
+        const lot = purchase(supplier, 1, 5, 40)
+        const asLot = [40, 30].map((amount, index) => {
+            const invoiceId = bill("MATCH-L" + index, index ? 1 : 4, index ? amount : 10, supplier, "ItemShipping")
+            login(users.matcher)
+            const allocationList = [allocation({...lot, orderItemSeqId: lot.chargeSeqId}, null, 1, lineSeq(invoiceId))]
+            refused("mantle.account.InvoiceMatchServices.apply#InvoiceMatch", {invoiceId, allocationList})
+            return openHolds(invoiceId).length
         })
         const over = bill("MATCH-F9", null, 60, supplier, "ItemShipping")
         const other = purchase(supplier, 1, 5, 40)
@@ -332,16 +342,18 @@ feature("a charge of the order is matched by its money, over several bills, and 
             invoiceId: goods,
             allocationList: [allocation({...other, orderItemSeqId: other.chargeSeqId}, null, 1, lineSeq(goods))]
         })
-        return {source, bills, excess, product}
+        return {source, bills, asLot, excess, product}
     },
-    then({source, bills, excess, product}) {
+    then({source, bills, asLot, excess, product}) {
         bills[0].evaluated.sourceRows[0].orderItemSeqId == source.chargeSeqId
         bills[0].evaluated.resultEnumId == "ImrMatched"
         !bills[0].error
         bills[1].evaluated.resultEnumId == "ImrMatched"
         !bills[1].error
-        bills[2].evaluated.sourceRows.length == 0
-        bills[2].error.includes("ALREADY_BILLED")
+        bills[2].evaluated.exceptionRows.map(row => row.exceptionEnumId).join() == "MePriceVariance"
+        !bills[2].error
+        bills.map(row => row.holds).join() == "0,0,1"
+        asLot.join() == "0,1"
         excess.exceptionRows.map(row => row.exceptionEnumId).join() == "MePriceVariance"
         product.includes("SOURCE_INVALID")
     }

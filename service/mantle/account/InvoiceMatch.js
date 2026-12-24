@@ -477,8 +477,7 @@ function checkAllocation(scope, line, allocation, policy, taken = newTaken()) {
     }
 }
 // A bill line of a charge of the order, a line without a product: it waits for no receipt, and what all bills take of it is held against
-// what was ordered, in money, within the price tolerance. More than that is an exception as a price is, and one billed in full
-// before is refused.
+// what was ordered, in money, within the price tolerance. More than that is an exception as a price is, also once it is billed in full.
 function checkCharge(scope, line, item, allocation, policy, taken) {
     const orderKey = {orderId: item.orderId, orderItemSeqId: item.orderItemSeqId}
     const where = "order line " + orderKeyText(orderKey) + (item.itemDescription ? " (" + item.itemDescription + ")" : "")
@@ -492,7 +491,6 @@ function checkCharge(scope, line, item, allocation, policy, taken) {
     const variance = before.add(billing).subtract(ordered)
     const over = variance.compare(allowed) > 0
     const left = max(ordered.subtract(before), zero())
-    const billedBefore = before.compare(0) > 0
     return {
         ...orderKey,
         assetReceiptId: null,
@@ -513,32 +511,28 @@ function checkCharge(scope, line, item, allocation, policy, taken) {
         priceVariance: over ? variance : zero(),
         billBasisEnumId: policy.billBasisEnumId || "ImbReceived",
         invoiceMatchPolicyId: policy.invoiceMatchPolicyId,
-        refusal:
-            over && billedBefore && left.isZero()
-                ? ["ALREADY_BILLED", "The " + where + " is already billed, " + shown(before)]
-                : null,
-        exceptions:
-            over && !(billedBefore && left.isZero())
-                ? [
-                      {
-                          exceptionEnumId: "MePriceVariance",
-                          holds: holds(policy),
-                          text:
-                              shown(before.add(billing)) +
-                              " is billed of the " +
-                              shown(ordered) +
-                              " of " +
-                              where +
-                              ", outside the price tolerance of " +
-                              policyName(policy) +
-                              " (" +
-                              text(policy.priceTolerancePercent) +
-                              "% or " +
-                              shown(policy.priceToleranceAmount) +
-                              ")"
-                      }
-                  ]
-                : []
+        refusal: null,
+        exceptions: over
+            ? [
+                  {
+                      exceptionEnumId: "MePriceVariance",
+                      holds: holds(policy),
+                      text:
+                          shown(before.add(billing)) +
+                          " is billed of the " +
+                          shown(ordered) +
+                          " of " +
+                          where +
+                          ", outside the price tolerance of " +
+                          policyName(policy) +
+                          " (" +
+                          text(policy.priceTolerancePercent) +
+                          "% or " +
+                          shown(policy.priceToleranceAmount) +
+                          ")"
+                  }
+              ]
+            : []
     }
 }
 // What of a bill line its sources leave unmatched (negative: more than it has). The line of a part of a box has its quantity
@@ -685,9 +679,16 @@ function propose(scope, line, policy, orderId, taken = newTaken()) {
 }
 
 // A bill line of a charge: the first charge of its type with money left to bill, on the order asked for or those the bill's products
-// are proposed from.
+// are proposed from; else the last one, billed in full, so that a charge billed again is seen.
 function proposeCharge(scope, line, orderId, taken) {
     if (!line.itemTypeEnumId) return []
+    const quantity = dec(line.quantity ?? 1)
+    let billed = null
+    const propose = orderKey => {
+        const proposal = {assetReceiptId: null, ...orderKey, quantity}
+        takeSource(taken, {...proposal, money: quantity.multiply(dec(line.amount))})
+        return [proposal]
+    }
     const orderIds = orderId ? [orderId] : [...new Set(Object.keys(taken.order).map(key => key.split(":")[0]))]
     for (const item of orderIds
         .flatMap(id => [...approvedOrderIds(scope, id)])
@@ -695,18 +696,11 @@ function proposeCharge(scope, line, orderId, taken) {
         if (item.productId || item.parentItemSeqId) continue
         const orderKey = {orderId: item.orderId, orderItemSeqId: item.orderItemSeqId}
         const before = moneyByOthers(scope.invoiceId, orderKey).add(takenOf(taken, "money", orderKeyText(orderKey)))
-        if (
-            dec(item.quantity ?? 1)
-                .multiply(dec(item.unitAmount))
-                .compare(before) <= 0
-        )
-            continue
-        const quantity = dec(line.quantity ?? 1)
-        const proposal = {assetReceiptId: null, ...orderKey, quantity}
-        takeSource(taken, {...proposal, money: quantity.multiply(dec(line.amount))})
-        return [proposal]
+        const ordered = dec(item.quantity ?? 1).multiply(dec(item.unitAmount))
+        if (ordered.compare(before) > 0) return propose(orderKey)
+        billed = orderKey
     }
-    return []
+    return billed ? propose(billed) : []
 }
 
 // ---- evaluation
@@ -731,7 +725,10 @@ function evaluateAllocations(scope, allocations, policyOf) {
     for (const line of lines) {
         const policy = policyOf(line)
         let allocated = zero()
-        for (const allocation of byLine[line.invoiceItemSeqId] || []) {
+        const asked = byLine[line.invoiceItemSeqId] || []
+        // a charge is matched by its money, all of the line's, whatever quantity is given
+        if (!isProductLine(line) && asked.length === 1) asked[0] = Object.assign({}, asked[0], {quantity: line.quantity ?? 1})
+        for (const allocation of asked) {
             let checked
             try {
                 checked = checkAllocation(scope, line, allocation, policy, taken)
