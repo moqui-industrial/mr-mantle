@@ -160,6 +160,13 @@ function requireLineChange(orderId, orderItemSeqId, orderPartSeqId = null) {
     requireChange(orderId, from)
     if (orderPartSeqId && String(orderPartSeqId) !== from) requireChange(orderId, orderPartSeqId)
 }
+// A line a person puts under another (parentItemSeqId) is in that line's part, whose shipment bills it: under a line of another part
+// it would change what that part bills while its own part is the one asked.
+function requireParentPart(orderId, orderPartSeqId, parentItemSeqId) {
+    if (!lib.personCall() || !parentItemSeqId) return
+    if (partOfLine(orderId, parentItemSeqId) !== String(orderPartSeqId))
+        denied("PARENT_LINE_OTHER_PART", "A line under another line is in the same part of the order as that line")
+}
 // A person's cancel of a line's open quantity (cancel#OrderItem, reject#OrderItem), and of one part (cancel#OrderPart,
 // reject#OrderPart; OrderBatch.js and change#OrderPartsStatus ask it before they call cancel#OrderPart)
 function requireLineCancel(orderId, orderItemSeqId) {
@@ -229,6 +236,7 @@ function purchaseStands(order, organizationPartyId) {
     lockOrder,
     requireChange,
     requireLineChange,
+    requireParentPart,
     requireLineCancel,
     requirePartCancel,
     recordAuthor,

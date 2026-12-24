@@ -366,6 +366,8 @@ General Order Placement and eCommerce Usage
 
     <service verb="create" noun="OrderItem">
         <!-- NOTE had transaction="cache" but causing issues with updating single Payment amount and sometimes part/header total when there are multiple promotions active (ie New Customer and BOGO) -->
+        <description>Add a line to a part of an order. A person puts one under another line (parentItemSeqId) only in that line's
+            part, whose shipment bills it (PARENT_LINE_OTHER_PART).</description>
         <in-parameters>
             <parameter name="orderId" required="true"/>
             <auto-parameters entity-name="mantle.order.OrderItem" include="nonpk"/>
@@ -392,6 +394,7 @@ General Order Placement and eCommerce Usage
             <if condition="quoteRefusal"><return error="true" message="${quoteRefusal}"/></if>
             <!-- a person's change of an approved order's lines waits for its revision (ApprovedOrders.js) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/order/ApprovedOrders.js').requireChange(orderId, orderPartSeqId)</script>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/ApprovedOrders.js').requireParentPart(orderId, orderPartSeqId, parentItemSeqId)</script>
             <set field="isProductItem" from="false"/>
             <if condition="productId">
                 <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true"/>
@@ -468,7 +471,8 @@ General Order Placement and eCommerce Usage
             date, priceOverrideReason, kept as the unitAmount audit row's change reason); with requirePriceReason true (a
             screen where a person enters prices) one without a reason is refused (PRICE_REASON_REQUIRED). An unchanged price
             keeps its provenance. With expectedOrderRevision an order whose revision moved since it was read is refused
-            (REVISION_CHANGED).</description>
+            (REVISION_CHANGED). A line moved to another part takes the lines under it along; a person puts none under a line of
+            another part (PARENT_LINE_OTHER_PART).</description>
         <in-parameters>
             <auto-parameters include="pk" required="true"/>
             <auto-parameters include="nonpk"/>
@@ -508,6 +512,9 @@ General Order Placement and eCommerce Usage
             <set field="productId" from="productId || orderItem.productId"/>
             <set field="quantity" from="quantity != null ? quantity : orderItem.quantity"/>
             <set field="orderPartSeqId" from="orderPartSeqId || orderItem.orderPartSeqId"/>
+            <set field="movesPart" from="orderPartSeqId != orderItem.orderPartSeqId"/>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/ApprovedOrders.js')
+                .requireParentPart(orderId, orderPartSeqId, parentItemSeqId || (movesPart ? orderItem.parentItemSeqId : null))</script>
 
             <!-- is this a product item? -->
             <set field="isProductItem" from="false"/>
@@ -700,6 +707,20 @@ General Order Placement and eCommerce Usage
             <if condition="enteredPrice || ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()">
                 <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').personPrice(context, orderItem, isProductItem))</script></if>
             <service-call name="update#mantle.order.OrderItem" in-map="context"/>
+            <!-- the lines under it go with it to its new part -->
+            <if condition="movesPart">
+                <script>
+                    globalThis.linesUnder = []
+                    for (let above = [orderItemSeqId]; above.length;) {
+                        above = Array.from(ec.entity.find('mantle.order.OrderItem').condition({orderId:orderId})
+                            .condition('parentItemSeqId', 'in', above).disableAuthz().list(), (it) =&gt; it.orderItemSeqId)
+                        linesUnder.push(...above)
+                    }
+                </script>
+                <iterate list="linesUnder" entry="underSeqId">
+                    <service-call name="update#mantle.order.OrderItem"
+                            in-map="{orderId:orderId, orderItemSeqId:underSeqId, orderPartSeqId:orderPartSeqId}"/></iterate>
+            </if>
             <!-- leave this out, may be nice to have a way to easily ignore messages from a specific service call: <message>Order item ${orderItemSeqId} updated</message> -->
         </actions>
     </service>

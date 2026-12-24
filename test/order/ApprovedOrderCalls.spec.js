@@ -141,6 +141,59 @@ feature("a person's payment term, shipping and tax on an order take the order's 
     }
 })
 
+feature(
+    "a line under another line is in its part: a person puts none under another part's line, and a moved line takes its own along",
+    {
+        when() {
+            const orderId = salesOrder([[productA, 2, 10]], {part2: [[productB, 1, 6]]})
+            const lineOf = orderPartSeqId =>
+                rows("mantle.order.OrderItem", {orderId, orderPartSeqId}).find(
+                    row => row.productId === (orderPartSeqId === "01" ? productA : productB)
+                ).orderItemSeqId
+            const [first, second] = ["01", "02"].map(lineOf)
+            const discount = {orderId, orderPartSeqId: "02", itemTypeEnumId: "ItemDiscount", quantity: 1, unitAmount: -1}
+            const add = parentItemSeqId => run(state.desk, O + "create#OrderItem", {...discount, parentItemSeqId})
+            const own = add(second)
+            const nested = add(own.orderItemSeqId)
+            const change = fields =>
+                run(state.desk, O + "update#OrderItem", {orderId, orderItemSeqId: own.orderItemSeqId, ...fields})
+            const told = {
+                under: add(first),
+                putUnder: change({parentItemSeqId: first, unitAmount: -1}),
+                movedAlone: change({orderPartSeqId: "01", unitAmount: -1}),
+                unknown: add("99")
+            }
+            const lines = rows("mantle.order.OrderItem", {orderId}).length
+            const moved = run(state.desk, O + "update#OrderItem", {
+                orderId,
+                orderItemSeqId: second,
+                orderPartSeqId: "01",
+                unitAmount: 6
+            })
+            logout()
+            const system = call(O + "create#OrderItem", {...discount, parentItemSeqId: first})
+            login("john.doe")
+            ec.artifactExecution.disableAuthz()
+            return {
+                errors: [own, nested, moved].map(out => out.error),
+                told,
+                lines,
+                parts: [second, own.orderItemSeqId, nested.orderItemSeqId].map(seq => itemOf(orderId, seq).orderPartSeqId),
+                total: n(partOf(orderId).partTotal),
+                system: system.orderItemSeqId
+            }
+        },
+        then(r) {
+            r.errors == ["", "", ""]
+            Object.values(r.told).map(code) == Array(4).fill("PARENT_LINE_OTHER_PART")
+            r.lines === 4
+            r.parts == ["01", "01", "01"]
+            r.total === 24
+            !!r.system
+        }
+    }
+)
+
 // (last: the seller's approval setting stays on)
 feature("with the approval setting on, a part not approved changes over REST while another is approved, as on the order's page", {
     when() {
