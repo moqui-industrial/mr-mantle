@@ -1495,7 +1495,7 @@ function closeDueAccount(operation) {
               : null
     const runs = {
         revokeAccess: () => {
-            const out = frameworkIdentity().endClosedAccess(operation.userId, operation.reason || "Separated")
+            const out = frameworkIdentity().endClosedAccess(operation.userId, operation.reason || "Separated", signInKinds)
             if (out.failedKinds.length) throw new Error("Not revoked: " + out.failedKinds.join(", "))
         },
         disableAccount: () => identitySteps.disableAccount(operation, operation.reason || "Separated")
