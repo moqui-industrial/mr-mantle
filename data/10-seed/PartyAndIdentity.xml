@@ -329,7 +329,8 @@
     <!-- impl-people P7 review (the user's call, Nov 11): a People provisioning or access end whose steps wait for an identity operator
         (IdentityServices.request#Provisioning and request#AccessEnd, Lifecycle.js notifyOperators) tells the employer's identity
         operators, who act from the tray or LifecycleOperations. The message holds operationId, kind, actionText, personName,
-        organizationName and dateText: the person and employer an operator reads on the operation, no email, reason or terms. The app
+        organizationName and dateText: the person and employer an operator reads on the operation, no email, reason or terms; and
+        accountUserId when it is about the account, the groups ended for a person who works for the operator's organization. The app
         that shows it sets the link (IronStone: BossSetupData11AttentionAndAdministration.xml, LifecycleDetail). -->
     <moqui.security.user.NotificationTopic topic="IdentityOperatorRequest" inboxEnumId="NinNotifications"
             description="Account request waiting for an identity operator" typeString="info" showAlert="Y" persistOnSend="Y"
