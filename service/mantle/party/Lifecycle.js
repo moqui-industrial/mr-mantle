@@ -364,6 +364,7 @@ function previewLifecycle(p) {
 }
 
 // ===== start#Lifecycle =====
+// A step of an operation the caller has been checked for, written as the operation's other records are (recordWrite)
 function makeStep(operationId, seq, fields) {
     const value = ec.entity.makeValue(STEP)
     value.setFields(
@@ -383,7 +384,7 @@ function makeStep(operationId, seq, fields) {
         null,
         null
     )
-    value.create()
+    recordWrite(() => value.create())
     return value
 }
 // What signs in or acts as the account. Not the links it made: a file link goes on working until it is ended
@@ -690,7 +691,7 @@ function startLifecycle(p) {
             Object.assign(fields, outcome, {completedDate: outcome.statusId === "UlstDone" ? ec.user.nowTimestamp : null})
         )
     }
-    const statusId = refreshStatus(operationId)
+    const statusId = recordWrite(() => refreshStatus(operationId))
     ec.logger.warn(
         "Lifecycle " +
             operationId +
@@ -936,8 +937,11 @@ function retryLifecycleStep(p) {
         null,
         null
     )
-    value.update()
-    const statusId = refreshStatus(operation.userLifecycleOperationId)
+    // scopedOperation has admitted the caller, also to an operation of no organization
+    const statusId = recordWrite(() => {
+        value.update()
+        return refreshStatus(operation.userLifecycleOperationId)
+    })
     return {
         applied: outcome.statusId === "UlstDone",
         reasonCode: outcome.statusId === "UlstDone" ? null : outcome.reasonCode || "STEP_FAILED",

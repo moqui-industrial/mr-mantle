@@ -32,6 +32,21 @@ moqui load location=runtime/components/addon/mr-mantle/data/15-seed-initial/Orga
 The second writes the rows of the filter sets as shipped, so redo a deployment's own changes to those sets afterwards. Until it is
 loaded these records are found as before. With MR BOSS load its Projects file too (mr-boss `docs/Upgrading.md`).
 
+## Organization filters: the parts of agreements, plans and requirements (December 2026)
+
+A user held to their organizations finds these parts of a record as they find the record, and changes them so, in lists, reports,
+searches and by REST: the items, parties and terms of an agreement; the measures and evidence of a supplier's evaluation; the
+limits of a purchase approval policy; the facilities, times and suggestions of supply plans; the parties, lines, supply and work of
+a requirement; an order's recurrence; the groups an invitation proposes; the steps of an account's lifecycle operation; and who
+verified an imported file. The entity says by which record (`filter-through`), so nothing has to be loaded for that.
+
+- A link of two agreements (`AgreementAssoc`) is found by who finds both.
+- A scan of a badge (`PartyBadgeScan`) is found with the badge, or with the facility it was scanned at.
+- An agreement's term with no agreement, a suggestion with no planning run and a supply line with no requirement are nobody's:
+  only a user held to no organization finds them. Mantle writes none.
+- A component's own service that writes one of these for a record its user does not find is refused. Check the user, then write it
+  with authorization off for that one call.
+
 ## Organization filters: the parts of money, shipments and stock (December 2026)
 
 A user held to their organizations finds the parts of a record as they find the record, and changes them so: the entries of a

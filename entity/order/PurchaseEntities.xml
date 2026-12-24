@@ -95,7 +95,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="approvalPolicyId" type="id" is-pk="true"/>
         <field name="productCategoryId" type="id" enable-audit-log="true"/>
         <field name="facilityId" type="id" enable-audit-log="true"/>
-        <relationship type="one" related="mantle.approval.ApprovalPolicy" short-alias="policy"/>
+        <relationship type="one" related="mantle.approval.ApprovalPolicy" short-alias="policy" filter-through="all"/>
         <relationship type="one-nofk" related="mantle.product.category.ProductCategory"/>
         <relationship type="one-nofk" related="mantle.facility.Facility"/>
     </entity>

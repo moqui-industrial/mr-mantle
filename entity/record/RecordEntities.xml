@@ -243,7 +243,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="observedContentUseId" type="id"/>
         <field name="contentUseId" type="id"><description>Empty: a first verification, waiting for a second verifier</description></field>
         <field name="note" type="text-medium"/>
-        <relationship type="one" related="mantle.record.RecordContent"/>
+        <relationship type="one" related="mantle.record.RecordContent" filter-through="all"/>
         <relationship type="one" title="VerifiedBy" related="moqui.security.UserAccount">
             <key-map field-name="verifiedByUserId" related="userId"/></relationship>
         <relationship type="one-nofk" related="moqui.resource.ProtectedContentUse"/>

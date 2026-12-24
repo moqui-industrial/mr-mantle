@@ -235,7 +235,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="recurFailureDate" type="date-time"><description>When a recurring base's last occurrence failed; empty after one
             succeeds.</description></field>
         <field name="recurFailureMessage" type="text-medium"><description>Why a recurring base's last occurrence failed.</description></field>
-        <relationship type="one-nofk" related="mantle.order.OrderHeader" short-alias="orderHeader"/>
+        <relationship type="one-nofk" related="mantle.order.OrderHeader" short-alias="orderHeader" filter-through="all"/>
         <relationship type="one-nofk" title="Recurrence" related="mantle.party.agreement.Agreement" short-alias="recurAgreement">
             <key-map field-name="recurAgreementId" related="agreementId"/></relationship>
         <index name="ORDER_RECUR_AGREEMENT"><index-field name="recurAgreementId"/></index>

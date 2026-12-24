@@ -25,7 +25,7 @@ const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/Enti
 const policyModule = ec.resource.script("component://mr-mantle/service/mantle/order/PurchasePolicy.js")
 const purchaseRequests = () => ec.resource.script("component://mr-mantle/service/mantle/request/PurchaseRequests.js")
 const methodPolicy = () => ec.resource.script("component://mr-mantle/service/mantle/product/MethodPolicy.js")
-const {find, one, rows, call, probe, denied, ms} = lib
+const {find, one, rows, call, uncheckedCall, probe, denied, ms} = lib
 
 const SUGGESTION = "mantle.request.requirement.PlanningSuggestion",
     SUPPLY = "mantle.request.requirement.RequirementSupply",
@@ -391,11 +391,11 @@ function refusedNow(requestId) {
 }
 const ended = row => !!row.thruDate && ms(row.thruDate) <= ms(ec.user.nowTimestamp)
 // A cancelled purchase request's coverage of the plan's demand ended (its RequirementSupply RstPurchaseRequest rows), so
-// the demand is the plan's to convert again (cancel#PurchaseRequest).
+// the demand is the plan's to convert again (cancel#PurchaseRequest, which has checked who cancels it).
 function releaseRequestSupply(requestId) {
     let released = 0
     for (const row of rows(SUPPLY, {requestId}).filter(each => each.supplyTypeEnumId === "RstPurchaseRequest" && !ended(each))) {
-        call("update#" + SUPPLY, {requirementSupplyId: row.requirementSupplyId, thruDate: ec.user.nowTimestamp})
+        uncheckedCall("update#" + SUPPLY, {requirementSupplyId: row.requirementSupplyId, thruDate: ec.user.nowTimestamp})
         released++
     }
     return released
