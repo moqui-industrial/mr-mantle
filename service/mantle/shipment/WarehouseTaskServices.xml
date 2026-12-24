@@ -1415,7 +1415,7 @@ along with this software (see the LICENSE.md file). If not, see
             repack contents into packs, by Products' packaging through resolve#ScannedProduct), the target product and
             quantity, the lot carried and, for a user with ACCOUNTING_VIEW, the unit cost carried (the issued cost divided
             by the target quantity). Refuses as repack#Asset: STOCK_MOVE, the user's facilities, the stock and its
-            quantity, no packaging between the products (PACK_UNDEFINED), a repack that is not whole packs
+            quantity, stock that is held, reserved or another organization's, no packaging between the products (PACK_UNDEFINED), a repack that is not whole packs
             (QUANTITY_NOT_WHOLE_PACKS).</description>
         <in-parameters>
             <parameter name="assetId" required="true"/>
@@ -1434,7 +1434,9 @@ along with this software (see the LICENSE.md file). If not, see
                     from="ec.resource.script('component://mr-mantle/service/mantle/shipment/StockAdjustments.js')"/>
             <script>posting.requirePermission('STOCK_MOVE')</script>
             <!-- a read: the asset is not locked -->
-            <set field="asset" from="posting.stock(posting.scope(), assetId, quantity, false)"/>
+            <set field="userScope" from="posting.scope()"/>
+            <set field="asset" from="posting.stock(userScope, assetId, quantity, false)"/>
+            <script>adjustments.requireRepack(asset, posting.facility(userScope, asset.facilityId), quantity)</script>
             <set field="conversion" from="adjustments.repackPlan(asset, targetProductId, quantity)"/>
             <set field="costIncluded" from="ec.resource.script('component://mr-mantle/service/mantle/product/ProductAccess.js')
                     .has('ACCOUNTING_VIEW')"/>
@@ -1500,21 +1502,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="home" from="posting.facility(userScope, asset.facilityId)"/>
             <set field="result" from="posting.settled(begun.op)"/>
             <if condition="result"><return/></if>
-            <!-- only stock free of holds: quarantined, morgue or defective stock would come out of the work effort held,
-                with no inspection to release it -->
-            <if condition="!['AstAvailable', 'AstOnHold'].includes(asset.statusId)">
-                <return error="true"
-                        message="HELD_STOCK: Asset ${assetId} is ${asset.statusId}; only available stock is repacked"/>
-            </if>
-            <!-- whose stock it is, as a pack asks (StockScope.js) -->
-            <script>ec.resource.script('component://mr-mantle/service/mantle/product/StockScope.js').requireHandles(asset, home.ownerPartyId)</script>
-            <if condition="!asset.ownerPartyId">
-                <return error="true" message="OWNER_REQUIRED: Asset ${assetId} has no owner, so its work effort would have none"/>
-            </if>
-            <if condition="toDecimal(quantity).compare(toDecimal(asset.availableToPromiseTotal ?? 0)) &gt; 0">
-                <set field="freeText" from="String(toDecimal(asset.availableToPromiseTotal ?? 0).toNumber())"/>
-                <return error="true" message="RESERVED_STOCK: Only ${freeText} of asset ${assetId} is free to repack"/>
-            </if>
+            <script>adjustments.requireRepack(asset, home, quantity)</script>
             <set field="conversion" from="adjustments.repackPlan(asset, targetProductId, quantity)"/>
             <set field="target" from="posting.destination(userScope, asset.facilityId,
                     {toLocationSeqId: toLocationSeqId || asset.locationSeqId})"/>

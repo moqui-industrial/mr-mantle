@@ -297,6 +297,18 @@ function resolverOf(asset) {
             organizationPartyId: asset.ownerPartyId || null
         })
 }
+// Stock that may be repacked: free of holds (quarantined, morgue or defective stock would come out of the work effort held, with no
+// inspection to release it), the facility's to handle (StockScope.js requireHandles), of an owner, and not reserved
+function requireRepack(asset, facility, quantity) {
+    if (!["AstAvailable", "AstOnHold"].includes(asset.statusId))
+        denied("HELD_STOCK", "Asset " + asset.assetId + " is " + asset.statusId + "; only available stock is repacked")
+    ec.resource.script("component://mr-mantle/service/mantle/product/StockScope.js").requireHandles(asset, facility.ownerPartyId)
+    if (blank(asset.ownerPartyId))
+        denied("OWNER_REQUIRED", "Asset " + asset.assetId + " has no owner, so its work effort would have none")
+    const free = decimal(asset.availableToPromiseTotal)
+    if (decimal(quantity).compare(free) > 0)
+        denied("RESERVED_STOCK", "Only " + free.toNumber() + " of asset " + asset.assetId + " is free to repack")
+}
 function repackPlan(asset, targetProductId, quantity) {
     const source = asset.productId
     const resolve = resolverOf(asset)
@@ -397,6 +409,7 @@ function repackTargets(asset) {
     previewOf,
     postingOrganizations,
     lotScope,
+    requireRepack,
     repackPlan,
     repackTargets
 })
