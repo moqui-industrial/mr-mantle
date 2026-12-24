@@ -108,10 +108,11 @@ function access(r, write = false, scope = call(P + "ProductServices.get#CatalogO
     }
     return {direction: d, organizationPartyId: org, product: b, systemAdmin: admin, scope}
 }
-// Whether the user may store the price: access's rule for a write, for a caller that leaves out what they may not
-function settable(r) {
+// Whether the user may store the price: access's rule for a write in the owner scope given, for a caller that leaves out what
+// they may not. Any error is a no: a price that cannot be checked is left out as one refused is.
+function settable(r, scope) {
     try {
-        return !!access(r, true)
+        return !!access(r, true, scope)
     } catch (e) {
         return false
     }

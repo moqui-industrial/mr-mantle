@@ -1040,15 +1040,22 @@ function acceptInvitation(p) {
             needsValidation: "Y"
         }).factorId
     ec.context.putAll({statusId_changeReason: created ? "Accepted with a new account" : "Accepted by " + account.username})
-    update(INVITATION, {
-        userInvitationId: row.userInvitationId,
-        statusId: "UinvAccepted",
-        acceptedDate: iso(now),
-        userId: account.userId,
-        partyId: account.partyId,
-        factorId,
-        acceptVisitId: factorId ? currentVisitId() : null
-    })
+    // The invitation is the inviting organization's, which the entity filters of who accepts it do not reach: the token and
+    // the account are checked above, so this one write is made with authorization off.
+    const authzOff = ec.artifactExecution.disableAuthz()
+    try {
+        update(INVITATION, {
+            userInvitationId: row.userInvitationId,
+            statusId: "UinvAccepted",
+            acceptedDate: iso(now),
+            userId: account.userId,
+            partyId: account.partyId,
+            factorId,
+            acceptVisitId: factorId ? currentVisitId() : null
+        })
+    } finally {
+        if (!authzOff) ec.artifactExecution.enableAuthz()
+    }
     ec.logger.info("Invitation " + row.userInvitationId + " accepted by " + account.username + (created ? " (new account)" : ""))
     return {
         applied: true,

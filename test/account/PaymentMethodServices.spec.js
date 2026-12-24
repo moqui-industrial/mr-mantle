@@ -90,6 +90,25 @@ feature("mutable fields update in place; create and update a bank account", {
     },
 })
 
+feature("an organization's own bank account changes in place, with its old and new numbers in the audit log, the account's encrypted", {
+    when() {
+        const ownerPartyId = call("mantle.party.PartyServices.create#Organization", { organizationName: "Audited Bank Co", roleTypeId: "OrgInternal" }).partyId
+        const paymentMethodId = call("mantle.account.PaymentMethodServices.create#BankAccount", { ownerPartyId, bankName: "Audited Bank",
+            routingNumber: "021000021", accountNumber: "700800900", typeEnumId: "BatChecking" }).paymentMethodId
+        const updated = call("mantle.account.PaymentMethodServices.update#BankAccount", { paymentMethodId, routingNumber: "111000025", accountNumber: "700800901" })
+        const audits = Array.from(ec.entity.find("moqui.entity.EntityAuditLog").condition({
+            changedEntityName: "mantle.account.method.BankAccount", pkPrimaryValue: paymentMethodId }).disableAuthz().list())
+        const of = field => audits.filter(row => row.changedFieldName === field)
+        return { updated, paymentMethodId, routing: of("routingNumber"), account: of("accountNumber") }
+    },
+    then({ updated, paymentMethodId, routing, account }) {
+        updated.paymentMethodId == paymentMethodId
+        routing.length == 1 && routing[0].oldValueText == "021000021" && routing[0].newValueText == "111000025"
+        account.length == 1 && account[0].changedByUserId == ec.user.userId
+        [account[0].oldValueText, account[0].newValueText].every(text => text && !text.includes("700800"))
+    },
+})
+
 // the account number is stored encrypted and the default label shows its last four digits only (SEC-BAP-02); a number
 // stored in plain text before the field was encrypted is encrypted by the migration, and its label masked
 const storedNumber = (id) => {

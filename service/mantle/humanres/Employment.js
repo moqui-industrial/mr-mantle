@@ -596,7 +596,10 @@ function applyDueAssignments(p) {
     // F134: the employers whose separation or manager change has come since it was applied (dated later) route their waiting
     // People decisions again on its date, each employer in its own transaction (a leaver decides nothing from then)
     const rerouted = rerouteDueChanges(failedList)
-    return {applied, rerouted, failed: failedList.length, failedList}
+    // the accounts that close with a separation whose date has come (Lifecycle.js; each in its own transaction)
+    const accounts = ec.resource.script("component://mr-mantle/service/mantle/party/Lifecycle.js").closeDueAccounts(only)
+    failedList.push(...accounts.failedList)
+    return {applied, rerouted, accountsClosed: accounts.closed, failed: failedList.length, failedList}
 }
 const rerouteKinds = ["EckSeparation", "EckManager", "EckTransfer", "EckReorganization"]
 function rerouteDueChanges(failedList) {
@@ -1910,12 +1913,14 @@ function planChange(p, userScope) {
             if (text(p.terminationTypeEnumId))
                 attempt(findings, () => checkVocabulary("TerminationType", text(p.terminationTypeEnumId)))
         }
-        impact.push(...impactOf(employment, kindEnumId, before, terms, at))
+        impact.push(...impactOf(employment, kindEnumId, before, terms, at, closesAccount(p)))
     }
     if (!text(p.reason) && kindEnumId && approvalKinds.includes(kindEnumId))
         findings.push({code: "REASON_REQUIRED", severity: "error", message: "Say why"})
     return {employment, kindEnumId, at, before, current, terms, findings, impact, pay}
 }
+// Whether a separation closes the person's account on its date: yes unless the caller says no (the form's box, ticked at first).
+const closesAccount = p => !["N", "false"].includes(String(p.closeAccount ?? "Y"))
 // An HR vocabulary value (People's lookups): of the family and not ended.
 function checkVocabulary(enumTypeId, enumId) {
     const row = one("moqui.basic.Enumeration", {enumId})
@@ -1925,7 +1930,7 @@ function checkVocabulary(enumTypeId, enumId) {
 // What a change moves besides the assignment (design §4 EmploymentChange's ImpactAndConfirm): the seat, the department
 // membership, the reporting line, and for a separation the reports, the units led, the employment at another employer and the
 // waiting decisions. Later phases add theirs (equipment, checklists, access end, leave, pay).
-function impactOf(employment, kindEnumId, before, terms, at) {
+function impactOf(employment, kindEnumId, before, terms, at, closes = false) {
     const items = []
     const add = (kind, impactText) => items.push({kind, impactText})
     const names = (ids, of) => of(ids.filter(Boolean))
@@ -2046,7 +2051,13 @@ function impactOf(employment, kindEnumId, before, terms, at) {
                 "access",
                 elsewhere.length
                     ? "Their account keeps its access for the other employer"
-                    : "Their account's access ends from " + dateText(at) + " (Admin's lifecycle)"
+                    : closes
+                      ? "Their account closes from " +
+                        dateText(at) +
+                        ": no sign-in, and its access, sessions, keys, app passwords, SSH keys and phones end (Admin's lifecycle)"
+                      : "Their account's access ends from " +
+                        dateText(at) +
+                        " (Admin's lifecycle); the account, its keys and its phones stay"
             )
     }
     return items
@@ -2165,7 +2176,8 @@ function applyEmploymentChange(p) {
     if (plan.kindEnumId === "EckSeparation")
         Object.assign(values, {
             terminationReasonEnumId: text(p.terminationReasonEnumId) || null,
-            terminationTypeEnumId: text(p.terminationTypeEnumId) || null
+            terminationTypeEnumId: text(p.terminationTypeEnumId) || null,
+            closeAccount: closesAccount(p) ? "Y" : "N"
         })
     else if (plan.kindEnumId === payKind)
         Object.assign(values, {
@@ -2365,6 +2377,7 @@ function changeRow(row, approval, hrEdit = false, readsPay = false) {
             withdrawnDateText: dateText(row.withdrawnDate),
             withdrawReason: row.withdrawReason || "",
             accessRequested: row.accessRequested === "Y",
+            closeAccount: row.closeAccount === "Y",
             hrEdit,
             accessOperationId: hrEdit ? row.accessOperationId || null : null,
             accessFailure: hrEdit ? row.accessRequestFailure || "" : "",
@@ -2487,6 +2500,7 @@ const draftFields = {
         "returnDate",
         "terminationReasonEnumId",
         "terminationTypeEnumId",
+        "closeAccount",
         "reason"
     ]
 }

@@ -15,7 +15,8 @@ along with this software (see the LICENSE.md file). If not, see
 <system-interface title="Orders" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
     <description>Orders for the programs of an organization and its partners. A program that keeps the orders of
-        another place stores them by their number there, and storing one again updates it.</description>
+        another place stores them by their number there, and storing one again updates it. The prices a person sends
+        are judged as those typed on the pages; those of a partner's own account are the partner's.</description>
     <link type="designs" ref="story/PlaceOrder#a5bd1"/>
     <link type="designs" ref="story/PlaceOrder#a285y"/>
     <link type="designs" ref="story/PlaceOrder#atikl"/>

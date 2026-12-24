@@ -972,7 +972,8 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- NOTE: these are the same excludes as org.moqui.impl.UserServices.create#UserAccount -->
             <auto-parameters entity-name="moqui.security.UserAccount" include="nonpk"><exclude field-name="currentPassword"/>
                 <exclude field-name="resetPassword"/><exclude field-name="passwordSalt"/><exclude field-name="passwordHashType"/>
-                <exclude field-name="passwordBase64"/><exclude field-name="passwordSetDate"/><exclude field-name="hasLoggedOut"/>
+                <exclude field-name="passwordBase64"/><exclude field-name="passwordSetDate"/>
+                <exclude field-name="hasLoggedOut"/><exclude field-name="accessEndedDate"/>
                 <exclude field-name="disabledDateTime"/><exclude field-name="successiveFailedLogins"/>
             </auto-parameters>
 
@@ -1076,7 +1077,7 @@ along with this software (see the LICENSE.md file). If not, see
             <auto-parameters entity-name="moqui.security.UserAccount" include="nonpk">
                 <exclude field-name="currentPassword"/><exclude field-name="resetPassword"/><exclude field-name="passwordSalt"/>
                 <exclude field-name="passwordHashType"/><exclude field-name="passwordBase64"/><exclude field-name="passwordSetDate"/>
-                <exclude field-name="hasLoggedOut"/><exclude field-name="disabledDateTime"/><exclude field-name="successiveFailedLogins"/>
+                <exclude field-name="hasLoggedOut"/><exclude field-name="accessEndedDate"/><exclude field-name="disabledDateTime"/><exclude field-name="successiveFailedLogins"/>
             </auto-parameters>
 
             <parameter name="userId"/>
@@ -1317,7 +1318,8 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="update" noun="PartyDetail">
         <description>The descriptive fields of a party, its person or its organization. A person's call needs the right to change
-            the party, as its contact information (PartyNotes.js requirePartyEdit), and changes neither whose personal contact
+            the party, as its contact information (PartyNotes.js requirePartyEdit), or for a shared customer or supplier that is
+            nothing else the edit permission of its roles, and changes neither whose personal contact
             it is, its owner organization, its kind, whether it is hidden, what it was merged into nor its gateway id
             (PARTY_FIELD_RESTRICTED; PartyDetails.js says which service does), nor an employee's birth date or gender, unless
             the caller is shown them.</description>

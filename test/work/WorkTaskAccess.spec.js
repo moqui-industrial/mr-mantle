@@ -762,3 +762,52 @@ feature("a project's sprints and release are its team's to change, its settings 
         sprints == 2
     }
 })
+
+feature(
+    "with writes held to a grant's filters, a project made from a template has its items, and a personal task goes by its assignee or its owner's organization",
+    {
+        when() {
+            const grants = ec.resource.script("component://mr-mantle/test/ServiceGrants.js")
+            for (const entityFilterSetId of ["MANTLE_USER_ORG", "MANTLE_PROJECT_STAFF"])
+                call("create#moqui.security.ArtifactAuthzFilter", {artifactAuthzId: "WTA_AUTHZ", entityFilterSetId})
+            // Pat makes projects, and sees those of everyone and their own alone
+            call("create#moqui.security.UserGroup", {userGroupId: "WTA_MAKERS", description: "Spec project makers"})
+            call("create#moqui.security.UserGroupPermission", {
+                userGroupId: "WTA_MAKERS",
+                userPermissionId: "PROJECT_MANAGE",
+                fromDate: 0
+            })
+            call("create#moqui.security.UserGroupMember", {userGroupId: "WTA_MAKERS", userId: users.Pat, fromDate: 0})
+            call("mantle.work.ProjectServices.create#Project", {
+                workEffortId: "WTATP",
+                workEffortName: "Template for makers",
+                visibilityEnumId: "WevGeneral",
+                ownerPartyId: "WTA_ORG",
+                isTemplate: "Y"
+            })
+            const create = "mantle.work.TaskServices.create#"
+            call(create + "Task", {rootWorkEffortId: "WTATP", workEffortName: "First step"})
+            const pat = grants.granted("wta.pat", () => ({
+                // seen by its members only, and Pat is put on it after
+                copy: call("mantle.work.ProjectServices.clone#Project", {
+                    baseWorkEffortId: "WTATP",
+                    workEffortId: "WTACP",
+                    workEffortName: "Made from the template",
+                    visibilityEnumId: "WevWorkGroup"
+                }).workEffortId,
+                own: call(create + "SimpleTask", {workEffortName: "Assigned to Pat", assignToPartyId: parties.Pat}).workEffortId,
+                forMia: call(create + "Task", {workEffortName: "Mia's own", ownerPartyId: parties.Mia}).workEffortId
+            }), "Lantern-quartz-41!")
+            login("john.doe")
+            const items = ec.entity.find("mantle.work.effort.WorkEffort").condition("rootWorkEffortId", "WTACP").list()
+            return {pat, items: Array.from(items, row => row.workEffortName), copy: we("WTACP"), own: we(pat.own), forMia: we(pat.forMia)}
+        },
+        then({pat, items, copy, own, forMia}) {
+            pat.copy == "WTACP"
+            copy.organizationPartyId == "WTA_ORG"
+            items == ["First step"]
+            own.workEffortName == "Assigned to Pat"
+            forMia.ownerPartyId == parties.Mia
+        }
+    }
+)

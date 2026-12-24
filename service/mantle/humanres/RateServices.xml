@@ -37,6 +37,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="rateAmountId"/></out-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').requirePersonQuantity({rateAmount})</script>
             <!-- If the timePeriodUomId (which may not be time related) is not set, attempt to default it
                  to what makes the most sense; 'Each' for anything containing the word Piece, and
                  'Hour' for anything else. -->
@@ -85,6 +86,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="rateAmountId"/></out-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').requirePersonQuantity({rateAmount})</script>
             <entity-find-one entity-name="mantle.humanres.rate.RateAmount" value-field="rate" disable-authz="true"/>
             <if condition="rate?.ratePurposeEnumId == 'RaprVendor' &amp;&amp; rate?.partyId">
                 <service-call name="mantle.humanres.EmploymentServices.get#PayRateAccess" out-map="payAccess" disable-authz="true"
