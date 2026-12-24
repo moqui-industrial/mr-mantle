@@ -45,7 +45,7 @@
     <moqui.security.user.NotificationTopic topic="PeoplePayAdjustmentApproval" inboxEnumId="NinNotifications"
             description="Pay adjustments to approve" typeString="info" showAlert="Y" persistOnSend="Y"
             receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION"
-            approveServiceName="mantle.humanres.PayrollInputServices.approve#Adjustment"
+            approveServiceName="mantle.humanres.PayrollInputServices.approve#Adjustment" approveRecentAuth="Y"
             refuseServiceName="mantle.humanres.PayrollInputServices.refuse#Adjustment" refuseReasonRequired="Y"
             titleTemplate="Approve ${subjectText} (${organizationName}, ${stepText})"/>
 
@@ -61,7 +61,7 @@
     <moqui.security.user.NotificationTopic topic="PayrollRunApproval" inboxEnumId="NinNotifications"
             description="Pay runs to approve" typeString="info" showAlert="Y" persistOnSend="Y"
             receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION"
-            approveServiceName="mantle.humanres.PayrollRunServices.approve#Run"
+            approveServiceName="mantle.humanres.PayrollRunServices.approve#Run" approveRecentAuth="Y"
             refuseServiceName="mantle.humanres.PayrollRunServices.return#Run" refuseReasonRequired="Y"
             titleTemplate="Approve ${subjectText} (${groupName}, ${periodText}, ${stepText})"/>
 

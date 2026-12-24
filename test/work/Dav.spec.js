@@ -405,14 +405,19 @@ feature("a card's photo that the malware scan refuses is left out, and the card 
         const put = (name, tail) => {
             const res = dav("PUT", `/dav/addressbooks/dv.ana/${s.bookId}/${name}.vcf`, vcard(name, "Sam", name, [photo(tail)]))
             const row = ec.entity.find("mantle.party.contact.ContactBookParty").condition("contactBookId", s.bookId).condition("davName", `${name}.vcf`).one()
-            const photos = row == null ? null : ec.entity.find("mantle.party.PartyContent").condition("partyId", row.partyId)
-                .condition("partyContentTypeEnumId", "PcntFaceImage").count()
-            return { status: res.status, photos }
+            const photos = row == null ? [] : Array.from(ec.entity.find("mantle.party.PartyContent").condition("partyId", row.partyId)
+                .condition("partyContentTypeEnumId", "PcntFaceImage").list())
+            const size = photos.length ? Number(ec.resource.getLocationReference(photos[0].contentLocation).getSize()) : -1
+            return { status: res.status, photos: photos.length, size }
         }
         const [bad, good] = withConf("resource-facade/malware-scan@address", scanner.start(), () => [put("scan-bad", EICAR), put("scan-good", "1")])
-        return { bad, good, off: put("scan-off", EICAR) }
+        // the deployer's rule for a picture that arrives (resource-facade/uploads): the photo is kept without what follows its end
+        const bare = withConf("resource-facade/uploads@remove-image-metadata", "true", () => put("scan-bare", "Pat"))
+        return { bad, good, off: put("scan-off", EICAR), bare, size: bytes.length }
     },
-    then({ bad, good, off }) {
+    then({ bad, good, off, bare, size }) {
+        bare.photos == 1 && bare.size == size
+        off.size > size
         bad.status == 201
         bad.photos == 0
         good.status == 201

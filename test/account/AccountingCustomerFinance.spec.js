@@ -28,14 +28,30 @@ feature("a treasury writer stores a customer bank account while AR is refused th
         }
         login(f.users.ar)
         const denied = helper().rejected("mantle.account.CustomerFinanceServices.store#CustomerBankAccount", parameters)
+        // a person's own call: their sign-in is asked for, and what is refused for want of access is not
+        const {as, asked} = ec.resource.script("component://mr-mantle/test/RecentAuthCalls.js")
+        const S = "mantle.account.CustomerFinanceServices.store#CustomerBankAccount"
+        const stale = as(f.users.treasury, 6, S, parameters)
+        const byAr = as(f.users.ar, 6, S, parameters)
+        const recent = as(f.users.treasury, 1, S, parameters)
+        // a change ends the account and makes another, so it is of the row as it is now
+        const now = ec.entity.find("mantle.account.method.PaymentMethod").condition({paymentMethodId: recent.paymentMethodId}).disableAuthz().one()
+        const change = Object.assign({}, parameters, {paymentMethodId: recent.paymentMethodId, bankName: "Native Other Bank",
+            lastUpdatedStamp: now.lastUpdatedStamp})
+        const changes = [6, 1].map(minutes => as(f.users.treasury, minutes, S, change))
         login(f.users.treasury)
         const stored = native("store#CustomerBankAccount", parameters)
         bankMethodId = stored.paymentMethodId
         const detail = native("get#CustomerFinance", parameters)
-        return {denied, stored, detail}
+        return {denied, stored, detail, stale: [asked(stale), stale.paymentMethodId], byAr: byAr.error, recent, changes: changes.map(asked),
+            changed: changes[1].error}
     },
-    then({denied, stored, detail}) {
+    then({denied, stored, detail, stale, byAr, recent, changes, changed}) {
         denied.includes("PERMISSION_DENIED")
+        stale == [true, undefined]
+        byAr.includes("PERMISSION_DENIED")
+        recent.error == "" && !!recent.paymentMethodId
+        changes == [true, false] && changed == ""
         !!stored.paymentMethodId
         detail.paymentMethods.some(row => row.paymentMethodId == bankMethodId && row.maskedAccountNumber == "•••• 9012")
         !JSON.stringify(detail).includes("123456789012")

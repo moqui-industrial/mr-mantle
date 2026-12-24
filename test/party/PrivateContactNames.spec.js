@@ -51,8 +51,11 @@ function result(name, params) {
 }
 // as username (null: no one signed in) with artifact authorization on
 function as(username, action) {
-    if (username) ec.user.internalLoginUser(username)
-    else logout()
+    if (username) {
+        ec.user.internalLoginUser(username)
+        // an invitation asks for a recent sign-in (mr-moqui docs/security/Recent-Auth.md)
+        signedInAgo()
+    } else logout()
     ec.artifactExecution.enableAuthz()
     try {
         return action()
