@@ -182,8 +182,9 @@ along with this software (see the LICENSE.md file). If not, see
         <description>One proposal for OrderChangeDetail: the request (kind, state, reason, consent, the case, who asked and
             when), its revision and the order's, its lines with their order lines, its decisions (current or not, expiry), the
             applied change's stored PDF, the seller's rules it meets (rules, each {ruleText, inputsText, approverText, state,
-            stateText, decidedByName}), and what the user may do (save, decide, apply, withdraw), each false with the reason
-            when not. Prices and amounts only for a price or finance reader (PRICE_VIEW, ACCOUNTING_VIEW, RECEIVABLE_VIEW,
+            stateText, decidedByName}), and what the user may do (save, decide, apply, withdraw, confirm), each false with the
+            reason when not, with the addresses and accounts for a confirmation to who may send it. Prices and amounts only for
+            a price or finance reader (PRICE_VIEW, ACCOUNTING_VIEW, RECEIVABLE_VIEW,
             ORDER_APPROVE, and for a commercial kind SALES_APPROVE or SALES_ORDER_CHANGE, or a Sales reader who sees the order),
             else withheld. Requires ORDER_CHANGE_REQUEST, ORDER_CHANGE_APPROVE, ORDER_CHANGE_APPLY, SALES_APPROVE or
             SALES_ORDER_CHANGE (PERMISSION_DENIED), the filer, who decides or decided it by the seller's rules, or a Sales reader who sees the order in Sales

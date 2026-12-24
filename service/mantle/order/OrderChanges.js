@@ -16,6 +16,7 @@ const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/Enti
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
 const cases = () => ec.resource.script("component://mr-mantle/service/mantle/request/SupportCases.js")
 const confirmations = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderConfirmations.js")
+const orderRecords = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderRecords.js")
 // impl-sales P14: the order owner's part of the commercial kinds
 const sales = () => ec.resource.script("component://mr-mantle/service/mantle/order/SalesOrderChanges.js")
 const engine = () => ec.resource.script("component://mr-mantle/service/mantle/approval/Approvals.js")
@@ -1681,6 +1682,8 @@ function get(p) {
     }))
     const content = appliedContentOf(ch)
     const r = ch.request
+    const actions = actionsOf(ch, state, revision)
+    const {allowed: confirms} = actions.confirm
     return {
         change: {
             requestId: ch.requestId,
@@ -1722,7 +1725,10 @@ function get(p) {
             partAfterText: checked.partChange?.afterText || "",
             // the seller's rules the change meets, each with who decides it and its state
             rules: ruleRowsOf(ch, revision),
-            actions: actionsOf(ch, state, revision)
+            actions,
+            // the customer's addresses a confirmation may go to and the accounts the user sends from
+            confirmRecipients: confirms ? orderRecords().recipientOptions(ch.so.customerPartyIds) : [],
+            confirmSenders: confirms ? orderRecords().senderOptions() : []
         }
     }
 }

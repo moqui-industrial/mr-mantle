@@ -835,8 +835,11 @@ function getOrder(p) {
     const facts = orderFacts.factsOf(orderId)
     const shippedBy = {}
     const shipmentIds = []
+    // only goods that have left are shipped, not those packed
+    const left = facts.shipments.filter(row => orderFacts.shippedStatuses.includes(row.statusId)).map(row => row.shipmentId)
     for (const row of facts.sources) {
-        shippedBy[row.orderItemSeqId] = toDecimal(shippedBy[row.orderItemSeqId] ?? 0).add(toDecimal(row.quantity ?? 0))
+        if (left.includes(row.shipmentId))
+            shippedBy[row.orderItemSeqId] = toDecimal(shippedBy[row.orderItemSeqId] ?? 0).add(toDecimal(row.quantity ?? 0))
         if (!shipmentIds.includes(row.shipmentId)) shipmentIds.push(row.shipmentId)
     }
     const billedBy = {}

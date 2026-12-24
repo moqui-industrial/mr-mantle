@@ -7,6 +7,7 @@
 // Standalone: spec-local organizations, stores, users, customers and records made directly. Run:
 // ./moq test mr-mantle --spec StoreOperations
 const O = "mantle.order.StoreOperationsServices."
+const RECORD = "mantle.order.OrderRecordServices.get#OrderRecord"
 const prefix = "STOP8"
 const orgA = prefix + "_ORG_A",
     orgB = prefix + "_ORG_B"
@@ -328,19 +329,23 @@ feature(
     {
         when() {
             const all = run(users.operator, O + "find#StoreOrders", {pageSize: 100})
+            // the order's page in Commerce: one the user may not see answers as a missing one
+            const record = (user, orderId) => run(user, RECORD, {orderId, appRoot: "Commerce"})
             return {
                 all,
                 held: run(users.operator, O + "find#StoreOrders", {attention: "paymentHold"}),
                 stuck: run(users.operator, O + "find#StoreOrders", {attention: "stuck"}),
-                detail: run(users.operator, O + "get#StoreOrder", {orderId: ids.placed}),
-                cartAsOrder: run(users.operator, O + "get#StoreOrder", {orderId: ids.cart}),
+                detail: record(users.operator, ids.placed),
+                missing: record(users.operator, "NO_SUCH_ORDER"),
+                readerDetail: record(users.reader, ids.placed),
+                cartAsOrder: record(users.operator, ids.cart),
                 reader: run(users.reader, O + "find#StoreOrders", {}),
                 other: run(users.other, O + "find#StoreOrders", {pageSize: 100}),
-                otherDetail: run(users.other, O + "get#StoreOrder", {orderId: ids.placed}),
-                foreignDetail: run(users.operator, O + "get#StoreOrder", {orderId: ids.foreign}),
+                otherDetail: record(users.other, ids.placed),
+                foreignDetail: record(users.operator, ids.foreign),
                 staff: run(users.staff, O + "find#StoreOrders", {pageSize: 100}),
-                staffDetail: run(users.staff, O + "get#StoreOrder", {orderId: ids.placed2}),
-                staffPlaced: run(users.staff, O + "get#StoreOrder", {orderId: ids.placed}),
+                staffDetail: record(users.staff, ids.placed2),
+                staffPlaced: record(users.staff, ids.placed),
                 staffStore: run(users.staff, O + "find#StoreOrders", {productStoreId: ids.storeA2}),
                 summary: run(users.reader, O + "get#StoreWorkSummary", {productStoreId: ids.storeA}),
                 // Home's Unpaid count is the Unpaid list's: the same orders
@@ -361,19 +366,20 @@ feature(
             idsOf(r.held.orders, "orderId") == [ids.placed]
             idsOf(r.stuck.orders, "orderId") == [ids.stuck]
             r.stuck.orders[0].stuck == true
-            r.detail.holds[0].payment == true
+            r.detail.holds[0].typeText == "Payment"
             r.detail.changes[0].cancel == true
             idsOf(r.detail.returns, "returnId") == [ids.return1]
             // a case of a restricted queue is its team's: the operator is on it, the store's other staff are not
             idsOf(r.detail.cases, "requestId").sort() == [ids.case1, ids.teamCase].sort()
             idsOf(r.staffPlaced.cases, "requestId") == [ids.case1]
-            code(r.cartAsOrder) == "RECORD_UNAVAILABLE"
-            code(r.reader) == "PERMISSION_DENIED"
+            r.missing.orderFound == false && r.missing.order == null
+            JSON.stringify(r.cartAsOrder) == JSON.stringify(r.missing)
+            code(r.reader) == "PERMISSION_DENIED" && code(r.readerDetail) == "PERMISSION_DENIED"
             idsOf(r.other.orders, "orderId") == [ids.otherOrder]
-            code(r.otherDetail) == "RECORD_UNAVAILABLE"
-            code(r.foreignDetail) == "RECORD_UNAVAILABLE"
+            JSON.stringify(r.otherDetail) == JSON.stringify(r.missing)
+            JSON.stringify(r.foreignDetail) == JSON.stringify(r.missing)
             idsOf(r.staff.orders, "orderId") == [ids.placed]
-            code(r.staffDetail) == "RECORD_UNAVAILABLE"
+            JSON.stringify(r.staffDetail) == JSON.stringify(r.missing)
             code(r.staffStore) == "RECORD_UNAVAILABLE"
             r.summary.counts.paymentHolds == 1
             r.summary.counts.openCarts == 2
