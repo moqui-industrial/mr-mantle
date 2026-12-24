@@ -23,7 +23,7 @@
 // lookup#ById, the record notices, a note's edit, delete, reply and link) and leave a case out of every other app's lists and
 // screens.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {find, one, rows, denied, call, dateText, calendarDateText, ms} = lib
+const {find, one, rows, denied, call, uncheckedCall, dateText, calendarDateText, ms} = lib
 
 const CASE_TYPE = "RqtHrCase"
 const REQUEST = "mantle.request.Request"
@@ -280,7 +280,7 @@ function follow(requestId, partyIds) {
         for (const userId of userIds) {
             const keys = {recordEntityName: REQUEST, recordId: requestId, userId}
             if (one(FOLLOWER, keys)) continue
-            call("create#" + FOLLOWER, {
+            uncheckedCall("create#" + FOLLOWER, {
                 ...keys,
                 fromDate: now(),
                 notifyMessages: "Y",

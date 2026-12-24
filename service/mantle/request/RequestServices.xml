@@ -1822,7 +1822,7 @@ along with this software (see the LICENSE.md file). If not, see
                         changedList.push({requestId: request.requestId, statusId: toStatusId})
                         // the request's people are told
                         const userIds = new Set(Array.from(ec.entity.find('mantle.record.RecordFollower').condition('recordEntityName', 'mantle.request.Request')
-                                .condition('recordId', request.requestId).list()).map((row) => row.userId))
+                                .condition('recordId', request.requestId).disableAuthz().list()).map((row) => row.userId))
                         const partyIds = Array.from(ec.entity.find('mantle.request.RequestParty').condition('requestId', request.requestId)
                                 .condition('roleTypeId', 'in', ['Reporter', 'Assignee']).conditionDate('fromDate', 'thruDate', null).list()).map((row) => row.partyId)
                         if (partyIds.length) for (const account of ec.entity.find('moqui.security.UserAccount').condition('partyId', 'in', partyIds).selectField('userId').list())

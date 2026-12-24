@@ -197,11 +197,6 @@
         "a message is its participants' and the record's it hangs on, not an organization's": [
             "mantle.party.communication.CommunicationEventParty"
         ],
-        "its service decides, as its area has no rule through a parent yet: contact books and labels": [
-            "mantle.party.communication.CommunicationEventPartyLabel", "mantle.party.contact.ContactBookGroup",
-            "mantle.party.contact.ContactBookGroupParty", "mantle.party.contact.ContactBookParty",
-            "mantle.party.contact.ContactBookShare", "mantle.record.RecordFollower"
-        ],
         "the row names any kind of record; RecordLinkType names the service that decides": [
             "mantle.party.communication.CommunicationEventRecord", "mantle.party.communication.EmailMessageRecord"
         ],
@@ -334,7 +329,7 @@
             "mantle.humanres.schedule.WorkingSchedule"
         ],
         "its service decides, and an organization filter holds back some kinds of it": [
-            "mantle.party.communication.CommunicationEvent", "mantle.party.contact.ContactBook"
+            "mantle.party.communication.CommunicationEvent"
         ]
     },
     views: {
