@@ -708,7 +708,7 @@ function makeOrder(userScope, target, p, options) {
             estimatedStartDate: p.estimatedStartDate,
             estimatedCompletionDate: p.estimatedCompletionDate
         }
-        assetMaintenanceId = call("mantle.product.EquipmentServices.create#AssetMaintenance", {
+        assetMaintenanceId = write("create#" + MAINTENANCE, {
             assetId: target.assetId,
             statusId: maintenanceStatusFor(root) === "AsMntScheduled" ? "AsMntScheduled" : "AsMntCreated",
             maintenanceDate: p.estimatedStartDate || ec.user.nowTimestamp,
@@ -803,7 +803,8 @@ function adoptWith(userScope, p) {
         },
         {sourceEnumId: fromProduction ? "MsrcProduction" : "MsrcAdopted", assetMaintenanceId, statusId}
     )
-    call("update#" + MAINTENANCE, {assetMaintenanceId, taskWorkEffortId: made.workEffortId})
+    // targetOf has checked the record's equipment; the area's filters find a maintenance record by its work, which it gets here
+    uncheckedCall("update#" + MAINTENANCE, {assetMaintenanceId, taskWorkEffortId: made.workEffortId})
     return Object.assign(made, {adopted: true})
 }
 
