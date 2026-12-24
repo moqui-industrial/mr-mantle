@@ -1797,7 +1797,8 @@ along with this software (see the LICENSE.md file). If not, see
             (partyRelationshipId, else the one with toPartyId, else their only one: EMPLOYMENT_REQUIRED, NOT_EMPLOYED); a project
             must be one the claimant works on (PROJECT_UNAVAILABLE); and the claim's record is written (ExpenseClaim: a draft on
             the accounts payable route, with purpose). A retry with the same operationKey answers the first claim. Without
-            expenseClaim its project behavior is unchanged.</description>
+            expenseClaim a person's call is for their own invoice, or for another worker's with PAYABLE_EDIT in the organization
+            it is to, and for a project the worker works on (PROJECT_UNAVAILABLE).</description>
         <in-parameters>
             <auto-parameters entity-name="mantle.account.invoice.Invoice" include="nonpk"/>
             <parameter name="workEffortId"/>
@@ -1830,10 +1831,17 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="vendorWep" from="vendorWepList?.[0]"/>
                 <set field="toPartyId" from="vendorWep.partyId"/>
             </if>
+            <!-- create#Invoice beneath leaves these to this service, its caller -->
+            <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()"><script><![CDATA[
+                if (!fromPartyId || fromPartyId !== ec.user.userAccount?.partyId)
+                    ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflowLib.js').organization(toPartyId, 'PAYABLE_EDIT')
+                if (workEffortId) ec.resource.script('component://mr-mantle/service/mantle/humanres/Expense.js')
+                        .execute('checkProject', {workEffortId, partyId: fromPartyId})
+            ]]></script></if>
 
             <service-call name="mantle.account.InvoiceServices.create#Invoice" in-map="context" out-map="context"/>
 
-            <!-- past the user's filters: the invoice is checked above, and a contractor's project may be another organization's -->
+            <!-- past the user's filters: the project is one the worker works on (above), and it may be another organization's -->
             <if condition="workEffortId">
                 <service-call name="create#mantle.work.effort.WorkEffortInvoice" disable-authz="true" in-map="context" out-map="context"/></if>
         </actions>

@@ -668,3 +668,5 @@ What some people notice:
 - A time entry that names no person is stored, changed and deleted by one who approves its week or manages its project. A user with
   no person of their own names one (`PARTY_REQUIRED`). `delete#TimeEntries` is gone: delete each entry with `delete#TimeEntry`.
 - `store#WorkEffortPartyTime` has no `moveToTeam` any more: a person joins or leaves a team in People.
+- `create#ProjectExpenseInvoice` without `expenseClaim` is for one's own invoice, or needs `PAYABLE_EDIT` in the organization it is to,
+  and the worker works on the project.

@@ -1883,6 +1883,7 @@ function storeExpenseInvoiceItem(p) {
 }
 
 const operations = {
+    checkProject: ({workEffortId, partyId}) => checkProject(workEffortId, partyId),
     storeExpenseInvoice,
     storeExpenseInvoiceItem,
     claimRecordAccess,
