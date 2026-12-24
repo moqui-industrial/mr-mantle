@@ -330,8 +330,8 @@
         (IdentityServices.request#Provisioning and request#AccessEnd, Lifecycle.js notifyOperators) tells the employer's identity
         operators, who act from the tray or LifecycleOperations. The message holds operationId, kind, actionText, personName,
         organizationName and dateText: the person and employer an operator reads on the operation, no email, reason or terms; and
-        accountUserId when it is about the account, the groups ended for a person who works for the operator's organization. The app
-        that shows it sets the link (IronStone: BossSetupData11AttentionAndAdministration.xml, LifecycleDetail). -->
+        accountUserId when it is about the account of a person who works for the operator's organization, the groups ended or the
+        account closed. The app that shows it sets the link (IronStone: BossSetupData11AttentionAndAdministration.xml, LifecycleDetail). -->
     <moqui.security.user.NotificationTopic topic="IdentityOperatorRequest" inboxEnumId="NinNotifications"
             description="Account request waiting for an identity operator" typeString="info" showAlert="Y" persistOnSend="Y"
             receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION"

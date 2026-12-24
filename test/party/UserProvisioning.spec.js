@@ -754,7 +754,24 @@ feature("on its date a separation of a restored account waits for an identity op
     }
 })
 
-feature("an operator's late run of a separation's step ends the memberships of that employment, none of a person who works on or of one given since", {
+feature("a person who works on whose account was closed for another reason: nothing waits, and the operators where they work are told", {
+    when() {
+        const date = ec.user.timestampMillis(ec.user.nowTimestamp) + day
+        const who = leaver("Suspended", date, "Y")
+        const {operationId} = endAccess(who.changeId, state.hr.username)
+        hireAt(who, state.orgB, date)
+        call("update#moqui.security.UserAccount", {userId: who.userId, disabled: "Y"})
+        runDueJob([who], date)
+        return {steps: steps(operationId), told: toldOf(operationId), after: accountOf(who, "Suspended").split(" ")[0]}
+    },
+    then({steps, told, after}) {
+        steps === "endRelationships:Done,endDate:Skipped,endMemberships:Skipped,revokeAccess:Skipped,disableAccount:Skipped"
+        told.includes("An account that is closed Provision Spec B")
+        after === "disabled"
+    }
+})
+
+feature("a separation's step that runs late, by the daily job or an operator, ends the memberships of that employment, none of a person who works on or of one given since", {
     when() {
         const now = ec.user.timestampMillis(ec.user.nowTimestamp)
         const run = (key, meanwhile) => {
@@ -766,17 +783,26 @@ feature("an operator's late run of a separation's step ends the memberships of t
             const isOpen = groupKey => endsOf(who, groupKey, now).includes("open")
             return [steps(operationId).split(",").pop(), isOpen("_STAFF"), isOpen("_KEYS")].join(" ")
         }
-        const give = who =>
-            call("create#moqui.security.UserGroupMember", {userGroupId: prefix + "_KEYS", userId: who.userId, fromDate: now + day})
+        const give = (who, fromDate = now + day) =>
+            call("create#moqui.security.UserGroupMember", {userGroupId: prefix + "_KEYS", userId: who.userId, fromDate})
+        // left for the date, as they worked elsewhere too, and out there by then
+        const byJob = leaver("LateJob", now + day, "N")
+        hireAt(byJob, state.orgB, now)
+        endAccess(byJob.changeId)
+        call("update#mantle.party.PartyRelationship", {partyRelationshipId: employmentAt(byJob, state.orgB), thruDate: now + day})
+        give(byJob, now + day + 1800000)
+        runDueJob([byJob], now + day)
         return {
             worksOn: run("LateOn", who => {
                 hireAt(who, state.orgB, ec.user.nowTimestamp)
                 give(who)
             }),
-            since: run("LateSince", give)
+            since: run("LateSince", who => give(who)),
+            byJob: [endsOf(byJob, "_STAFF", now), endsOf(byJob, "_KEYS", now)].join(" ")
         }
     },
-    then({worksOn, since}) {
+    then({worksOn, since, byJob}) {
+        byJob === "1 open"
         worksOn === "endMemberships:Skipped true true"
         since === "endMemberships:Done false true"
     }
@@ -857,9 +883,16 @@ feature("withdrawing a scheduled separation restores only the memberships it sho
         const undo = ec.transaction.runUseOrBegin(null, "Error withdrawing the separation", () =>
             lifecycle.withdrawAccessEnd(employmentChangeId, "Staying")
         )
-        return {result, undo, ended, restored: periods(), effectiveDate, meanwhile, next, cancelled}
+        // one that somebody ended for that day themselves, while the separation's own step waited
+        const other = leaver("StaysToo", effectiveDate, "N")
+        endAccess(other.changeId, state.hr.username)
+        const [membership] = rows(memberEntity, {userId: other.userId, userGroupId: prefix + "_STAFF"})
+        call("update#" + memberEntity, {userGroupMemberId: membership.userGroupMemberId, thruDate: effectiveDate})
+        withdraw(other.changeId)
+        return {result, undo, ended, restored: periods(), effectiveDate, meanwhile, next, cancelled, byHand: endsOf(other, "_STAFF", now)}
     },
-    then({result, undo, ended, restored, effectiveDate, meanwhile, next, cancelled}) {
+    then({result, undo, ended, restored, effectiveDate, meanwhile, next, cancelled, byHand}) {
+        byHand === "1"
         result.error === "" && result.applied === true
         ended.join() === [effectiveDate, next, cancelled].join()
         undo.withdrawn === 1
