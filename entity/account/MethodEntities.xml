@@ -446,6 +446,17 @@ along with this software (see the LICENSE.md file). If not, see
             <description>Service implementing the mantle.account.PaymentServices.refund#Payment interface</description></field>
         <field name="detailsServiceName" type="text-medium">
             <description>Service implementing the mantle.account.PaymentServices.get#PaymentGatewayDetails interface</description></field>
+        <field name="cardEntryServiceName" type="text-medium">
+            <description>Service implementing the mantle.account.PaymentServices.prepare#CardEntry interface, for a gateway that keeps
+                a new card staff add for a customer (CardEntries.js). Empty: it keeps none that way</description></field>
+        <field name="cardStoreServiceName" type="text-medium">
+            <description>Service implementing the mantle.account.PaymentServices.store#EnteredCard interface, for a gateway whose fields
+                give a token to store. Empty: the gateway's own page stores the card</description></field>
+        <field name="cardFindServiceName" type="text-medium">
+            <description>Service implementing the mantle.account.PaymentServices.find#EnteredCards interface</description></field>
+        <field name="cardRemoveServiceName" type="text-medium">
+            <description>Service implementing the mantle.account.PaymentServices.remove#EnteredCards interface, for a gateway whose own
+                page stores the card</description></field>
         <field name="systemMessageRemoteId" type="id"/>
         <relationship type="one" title="PaymentGatewayType" related="moqui.basic.Enumeration">
             <key-map field-name="paymentGatewayTypeEnumId"/></relationship>
@@ -557,6 +568,83 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one-nofk" related="mantle.account.method.PaymentGatewayConfig"/>
         <index name="PMT_GTWR_SEND_PMT"><index-field name="paymentId"/></index>
         <index name="PMT_GTWR_SEND_RFD"><index-field name="refundPaymentId"/></index>
+    </entity>
+
+    <entity entity-name="PaymentCardEntry" package="mantle.account.method" cache="never" generic-access="none">
+        <description>A new card that a user adds for a customer in the payment gateway's own page or fields (CardEntries.js): who
+            adds it, for whom, what the customer agreed to, and the payment method made from what the gateway answered. It holds no
+            card number, no token and no address of the gateway. The row stays as long as the card, as the record of the
+            agreement.</description>
+        <field name="paymentCardEntryId" type="id" is-pk="true"/>
+        <field name="statusId" type="id"/>
+        <field name="paymentGatewayConfigId" type="id"/>
+        <field name="partyId" type="id"><description>Whose card it is.</description></field>
+        <field name="organizationPartyId" type="id"/>
+        <field name="userId" type="id"><description>Who opened it, the only one who may go on with it.</description></field>
+        <field name="orderId" type="id"/>
+        <field name="orderPartSeqId" type="id"/>
+        <field name="postalContactMechId" type="id"><description>The billing address given to the gateway with the card, when its own
+            page does not ask for one.</description></field>
+        <field name="keepCard" type="text-indicator"><description>Y: the customer agreed that the card is kept for later. N: it is for
+            the order alone, and is removed here and at the gateway once the order is done with it (CardEntries.js
+            doneWith).</description></field>
+        <field name="consentText" type="text-medium"><description>The words of the choice as the user read them.</description></field>
+        <field name="openedDate" type="date-time"/>
+        <field name="expiresDate" type="date-time"><description>Until when the gateway's page or fields take a card.</description></field>
+        <field name="sentDate" type="date-time"><description>When the gateway's page was given out, or the token of its fields was
+            sent to be stored.</description></field>
+        <field name="closedDate" type="date-time"><description>When the user's window was closed or came back, as it
+            said.</description></field>
+        <field name="returnKey" type="text-short"><description>The random value in the address the gateway's page returns
+            to.</description></field>
+        <field name="lookupDate" type="date-time"><description>When the job last looked at it.</description></field>
+        <field name="finishedDate" type="date-time"/>
+        <field name="pageOverDate" type="date-time"><description>When the gateway said what its page saved in all, asked once the page
+            could save no more.</description></field>
+        <field name="removedDate" type="date-time"><description>For a card of one order: when the gateway no longer had
+            it.</description></field>
+        <field name="entryLabel" type="text-short"><description>The label of the entry's own record at the gateway, which only this
+            entry's cards are in. Empty for a card the payer keeps with a payment in their own record there.</description></field>
+        <field name="gatewayCustomerId" type="text-short" ai-opt-out="true"><description>The gateway's reference of that record, once
+            it answered it.</description></field>
+        <field name="knownReferences" type="text-long" ai-opt-out="true"><description>For an entry with no record of its own: the
+            gateway's references of the customer's cards there were before, a JSON list. Only another one is new; empty when they
+            could not be read, and then none is.</description></field>
+        <field name="paymentMethodId" type="id"><description>The payment method made.</description></field>
+        <field name="reasonText" type="text-medium"><description>Why the last try gave no card, to read.</description></field>
+        <relationship type="one" related="moqui.basic.StatusItem" short-alias="status"/>
+        <relationship type="one-nofk" related="mantle.account.method.PaymentGatewayConfig"/>
+        <relationship type="one-nofk" related="mantle.account.method.PaymentMethod"/>
+        <index name="PMT_CARD_ENTRY_PTY"><index-field name="partyId"/><index-field name="paymentGatewayConfigId"/></index>
+        <index name="PMT_CARD_ENTRY_PM"><index-field name="paymentMethodId"/></index>
+        <index name="PMT_CARD_ENTRY_LBL"><index-field name="entryLabel"/></index>
+        <index name="PMT_CARD_ENTRY_CUS"><index-field name="gatewayCustomerId"/></index>
+        <index name="PMT_CARD_ENTRY_STS"><index-field name="statusId"/><index-field name="keepCard"/></index>
+        <seed-data>
+            <moqui.basic.StatusType description="Payment Card Entry" statusTypeId="PaymentCardEntry"/>
+            <moqui.basic.StatusItem statusId="PceOpen" statusTypeId="PaymentCardEntry" sequenceNum="1" description="Open"/>
+            <moqui.basic.StatusItem statusId="PceSent" statusTypeId="PaymentCardEntry" sequenceNum="2" description="At the gateway"/>
+            <moqui.basic.StatusItem statusId="PceUnknown" statusTypeId="PaymentCardEntry" sequenceNum="3" description="Answer not known"/>
+            <moqui.basic.StatusItem statusId="PceDone" statusTypeId="PaymentCardEntry" sequenceNum="8" description="Card added"/>
+            <moqui.basic.StatusItem statusId="PceEnded" statusTypeId="PaymentCardEntry" sequenceNum="9" description="No card added"/>
+        </seed-data>
+    </entity>
+    <entity entity-name="PaymentGatewayCustomer" package="mantle.account.method" cache="never" generic-access="none">
+        <description>A customer whose own record at a gateway has cards kept here. The row is only there to be locked while a card of it
+            gets its payment method (GatewayLib.js lockCustomer).</description>
+        <field name="partyId" type="id" is-pk="true"/>
+        <field name="paymentGatewayConfigId" type="id" is-pk="true"/>
+    </entity>
+    <entity entity-name="PaymentGatewayTestCard" package="mantle.account.method" cache="never" generic-access="none">
+        <description>A card the local test gateway keeps, as a gateway's vault does (PaymentTestCards.js): under an entry's label, or
+            in the customer's own record. No real card is ever here.</description>
+        <field name="testCardId" type="id" is-pk="true"/>
+        <field name="paymentGatewayConfigId" type="id"/>
+        <field name="partyId" type="id"/>
+        <field name="entryLabel" type="text-short"/>
+        <field name="lastFour" type="text-short"/>
+        <field name="expireDate" type="text-short"/>
+        <index name="PMT_GTWR_TST_CARD"><index-field name="paymentGatewayConfigId"/><index-field name="partyId"/></index>
     </entity>
 
     <entity entity-name="PaymentGatewayOrganization" package="mantle.account.method" cache="never">

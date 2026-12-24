@@ -27,6 +27,7 @@ const salesApprovals = () => ec.resource.script("component://mr-mantle/service/m
 const shipmentRecords = () => ec.resource.script("component://mr-mantle/service/mantle/shipment/ShipmentRecords.js")
 const approvedOrders = () => ec.resource.script("component://mr-mantle/service/mantle/order/ApprovedOrders.js")
 const orderNotes = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderNotes.js")
+const cardEntries = () => ec.resource.script("component://mr-mantle/service/mantle/account/CardEntries.js")
 const paymentRuns = () => ec.resource.script("component://mr-mantle/service/mantle/account/PaymentRuns.js")
 const gatewaySends = () => ec.resource.script("component://mr-mantle/service/mantle/account/GatewaySends.js")
 const {find, one, rows, denied, call, ms, access} = lib
@@ -705,6 +706,7 @@ function addPayment(p) {
     if (values.paymentInstrumentEnumId) requireInstrument(values.paymentInstrumentEnumId)
     const payers = payersOf(part)
     paymentRuns().requireMethods({payment: null, payers, payee: part.vendorPartyId, outgoing: false}, values)
+    cardEntries().requireFor(values.paymentMethodId, edit.orderId)
     const due = toDecimal(part.partTotal ?? 0).compare(remaining) < 0 ? toDecimal(part.partTotal ?? 0) : remaining
     const {paymentId} = call(
         ORDERS + "add#OrderPartPayment",
@@ -752,6 +754,7 @@ function updatePayment(p) {
     if (given(p, ["amount"]).length && blank(p.amount)) denied("AMOUNT_REQUIRED", "Give the amount of the payment")
     const part = facts.parts.find(row => row.orderPartSeqId === payment.orderPartSeqId) || facts.parts[0]
     paymentRuns().requireMethods({payment, payers: payersOf(part), payee: payment.toPartyId, outgoing: false}, values)
+    cardEntries().requireFor(values.paymentMethodId, edit.orderId)
     if (!blank(p.amount)) values.amount = paymentAmount(edit, p.amount, remainingOf(facts).add(payment.amount ?? 0))
     if (Object.keys(values).length)
         call("mantle.account.PaymentServices.update#Payment", Object.assign(values, {paymentId: payment.paymentId}))
@@ -898,7 +901,7 @@ function editOptions(p) {
             shipmentMethodEnumId: row.shipmentMethodEnumId,
             shippingTotal: row.shippingTotal ?? null
         })),
-        paymentMethodOptions: orderFacts.methodOptions(Array.from(payersOf(part))),
+        paymentMethodOptions: orderFacts.methodOptions(Array.from(payersOf(part)), orderId),
         instrumentOptions: enums("PaymentInstrument"),
         signatureOptions: enums("SignatureRequired"),
         termOptions: Array.from(find("mantle.account.invoice.SettlementTerm").orderBy("description").list()).map(row =>
@@ -926,6 +929,7 @@ const operations = {
 }
 ;({
     remainingOf,
+    payersOf,
     // for a person's change by an older service (ApprovedOrders.js)
     settled,
     // why an action is not open now, for the order record (OrderRecords.js)

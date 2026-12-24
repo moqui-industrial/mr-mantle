@@ -56,6 +56,9 @@ function record(base, fields) {
     values.reasonMessage = clip(values.reasonMessage)
     return uncheckedCall("create#" + R, values).paymentGatewayResponseId
 }
+// A response that stays when the caller's transaction does not.
+const recordApart = (base, fields) =>
+    ec.transaction.runRequireNew(null, "Error recording a gateway's answer", () => record(base, fields))
 // Not sent: the gateway or the payment cannot be used for this operation (resultError, safe to send again once fixed).
 function refuse(base, reasonCode, message) {
     ec.logger.warn(
@@ -70,8 +73,10 @@ const response = paymentGatewayResponseId => paymentGatewayResponseId && one(R, 
 // (GatewaySends.js).
 const sends = () => ec.resource.script("component://mr-mantle/service/mantle/account/GatewaySends.js")
 const sending = () => sends().say("sent")
-function start(p, gw, operationEnumId, amount) {
+const cardEntries = () => ec.resource.script("component://mr-mantle/service/mantle/account/CardEntries.js")
+function start(p, gatewayOf, operationEnumId, amount) {
     sends().say("preparing")
+    const gw = gatewayOf(p.paymentGatewayConfigId)
     const payment = one(P, {paymentId: p.paymentId})
     const base = {
         gw,
@@ -179,8 +184,9 @@ function billingContact(method, partyId) {
         countryAlpha2: country?.geoCodeAlpha2 || null
     }
 }
-// The new credit card method of a stored profile: the provider references and the masked card only.
-function createCardMethod(partyId, references, last4, creditCardTypeEnumId) {
+// The new credit card method of a stored profile: the provider references and the masked card only, with its expiry (MM/yyyy)
+// when the provider tells it.
+function createCardMethod(partyId, references, last4, creditCardTypeEnumId, expireDate) {
     const paymentMethodId = call(
         "create#" + PM,
         Object.assign(
@@ -196,9 +202,77 @@ function createCardMethod(partyId, references, last4, creditCardTypeEnumId) {
     call("create#mantle.account.method.CreditCard", {
         paymentMethodId,
         cardNumber: last4 ? "XXXX" + last4 : null,
-        creditCardTypeEnumId: creditCardTypeEnumId || null
+        creditCardTypeEnumId: creditCardTypeEnumId || null,
+        expireDate: expireDate || null
     })
     return paymentMethodId
+}
+// The party's current method of a card the gateway has already, null when there is none. An ended method whose card is still there
+// gives its reference up, so removing it again does not take the card from a new method.
+function keptMethod(partyId, paymentGatewayConfigId, references) {
+    const methods = lib.rows(PM, Object.assign({ownerPartyId: partyId, paymentGatewayConfigId}, references))
+    for (const {paymentMethodId} of methods.filter(method => !lib.active(method)))
+        call("update#" + PM, {paymentMethodId, gatewayCimId: null})
+    return methods.find(method => lib.active(method)) || null
+}
+// Whether a card at the gateway has a payment method here, whosever.
+const isKept = (paymentGatewayConfigId, {gatewayCustomerId, gatewayCimId}) =>
+    find(PM, {paymentGatewayConfigId, gatewayCustomerId, gatewayCimId}).count() > 0
+// Holds a customer's own record at a gateway until the transaction ends, so a card in it that a payment, the customer's page and the job
+// find at once becomes one payment method. Take it once the gateway has answered, never over a request to it.
+const CUSTOMER = "mantle.account.method.PaymentGatewayCustomer"
+function lockCustomer(partyId, paymentGatewayConfigId) {
+    const key = {partyId, paymentGatewayConfigId}
+    if (!find(CUSTOMER, key).count())
+        try {
+            ec.transaction.runRequireNew(null, "Error keeping a customer of a gateway", () => call("create#" + CUSTOMER, key))
+        } catch (error) {
+            // another made it at the same moment, or it cannot be made and the lock below says so
+            ec.message.clearErrors()
+        }
+    if (!find(CUSTOMER, key).forUpdate(true).one())
+        throw new Error("CUSTOMER_NOT_LOCKED: The cards of customer " + partyId + " are not kept now")
+}
+const underLock = (partyId, paymentGatewayConfigId, work) =>
+    ec.transaction.runRequireNew(null, "Error keeping a card", () => {
+        lockCustomer(partyId, paymentGatewayConfigId)
+        return work()
+    })
+const newMethod = (partyId, paymentGatewayConfigId, card) =>
+    createCardMethod(
+        partyId,
+        {paymentGatewayConfigId, gatewayCimId: card.gatewayCimId, gatewayCustomerId: card.gatewayCustomerId},
+        card.lastFour,
+        card.creditCardTypeEnumId,
+        card.expireDate
+    )
+// The payment method of a card in the customer's own record, made now when there is none: {paymentMethodId, before}, before true when
+// there was one. It stays, whatever becomes of the caller's transaction, as the card does at the gateway.
+const keepCard = (partyId, paymentGatewayConfigId, card) =>
+    underLock(partyId, paymentGatewayConfigId, () => {
+        const {gatewayCimId, gatewayCustomerId} = card
+        const kept = keptMethod(partyId, paymentGatewayConfigId, {gatewayCimId, gatewayCustomerId})
+        return kept
+            ? {paymentMethodId: kept.paymentMethodId, before: true}
+            : {paymentMethodId: newMethod(partyId, paymentGatewayConfigId, card), before: false}
+    })
+// The cards of a customer's own record at the gateway that have no payment method yet, kept as the customer's: how many.
+function keepOwnCards(partyId, paymentGatewayConfigId, cards) {
+    if (cards.every(card => isKept(paymentGatewayConfigId, card))) return 0
+    return underLock(partyId, paymentGatewayConfigId, () => {
+        const added = cards.filter(card => !isKept(paymentGatewayConfigId, card))
+        for (const card of added) newMethod(partyId, paymentGatewayConfigId, card)
+        return added.length
+    })
+}
+// The end of a store of a card that has no profile: what was tried stays on record, whatever becomes of the caller's transaction.
+// lost says that the answer is not known, so the gateway may have the card.
+function notStored(base, message, lost, fields = {}) {
+    const values = Object.assign({reasonMessage: message}, lost ? {resultUnknown: "Y"} : {resultError: "Y"}, fields)
+    recordApart(base, values)
+    const error = new Error("PROFILE_NOT_STORED: " + clip(message, 200))
+    error.lost = lost
+    throw error
 }
 const last4Of = masked =>
     String(masked || "")
@@ -248,12 +322,19 @@ function operationIdOf(value) {
 }
 // submit#BrowserPaymentToken of a gateway: authorize the payment with the browser's single-use token. With the payer's
 // consent to keep the card (savePaymentMethod; only the payer's own), first make a reusable profile from it and authorize
-// with the profile; a profile whose card is then declined is deleted again and its method expired. The payment is locked
+// with the profile; one made here whose card is then declined is deleted again and its method expired. The payment is locked
 // and checked again, and a replay, a pending or an unknown earlier authorization sends nothing and makes no profile. The
 // state is the gateway response's; a page shows it but does not decide it.
+// A card whose answer from the gateway is lost, or whose method is rolled back, is looked for later (CardEntries.js payerCard).
 //   s: {paymentId, gatewayOf, operationPrefix, operationId, paymentToken, savePaymentMethod, storeProfile(token, payment,
-//       gw) -> {paymentMethodId}, deleteProfile(paymentMethodId)}
+//       gw, entryLabel) -> {paymentMethodId, before: whether the payer had it before}, deleteProfile(paymentMethodId)}
 function submitBrowserToken(s) {
+    const asked = s.savePaymentMethod === true || s.savePaymentMethod === "true"
+    // which cards the payer has there is read before the payment is locked, as others may wait for it
+    const seen = asked ? browserPayment(s.paymentId, false, s.gatewayOf) : null
+    const known = seen?.payer
+        ? cardEntries().knownReferences({paymentGatewayConfigId: seen.gw.id, partyId: seen.payment.fromPartyId})
+        : null
     const {payment, gw, payer} = browserPayment(s.paymentId, true, s.gatewayOf)
     const operationId = operationIdOf(s.operationId)
     const operationKey = operationId ? s.operationPrefix + "-" + payment.paymentId + "-" + operationId : null
@@ -281,15 +362,19 @@ function submitBrowserToken(s) {
     })
     // a replay answers the first response; a pending or unknown one sends nothing; neither makes a profile
     if (begun.replay || begun.blocked) return answer(authorize(null))
-    const save = payer && (s.savePaymentMethod === true || s.savePaymentMethod === "true")
-    if (!save) return answer(authorize(s.paymentToken))
-    const stored = s.storeProfile(s.paymentToken, payment, gw)
+    if (!payer || !asked) return answer(authorize(s.paymentToken))
+    const stored = cardEntries().payerCard(payment, gw.id, known, entryLabel =>
+        s.storeProfile(s.paymentToken, payment, gw, entryLabel)
+    )
     call("update#" + P, {paymentId: payment.paymentId, paymentMethodId: stored.paymentMethodId})
     const result = answer(authorize(null))
     if (["declined", "error"].includes(result.state) && stored.paymentMethodId !== payment.paymentMethodId) {
-        // a card that was not accepted is not kept: its new profile goes, and the payment has its method of before
-        s.deleteProfile(stored.paymentMethodId)
-        call("update#" + PM, {paymentMethodId: stored.paymentMethodId, thruDate: ec.user.nowTimestamp})
+        // a card that was not accepted is not kept: its new profile goes, and the payment has its method of before. One the payer had
+        // already, which other payments may name, stays
+        if (!stored.before) {
+            s.deleteProfile(stored.paymentMethodId)
+            call("update#" + PM, {paymentMethodId: stored.paymentMethodId, thruDate: ec.user.nowTimestamp})
+        }
         call("update#" + P, {paymentId: payment.paymentId, paymentMethodId: payment.paymentMethodId || null})
         result.paymentMethodId = payment.paymentMethodId || null
     }
@@ -313,6 +398,7 @@ function dispatch(label, operations, op, input) {
 ;({
     clip,
     record,
+    recordApart,
     refuse,
     response,
     start,
@@ -328,6 +414,12 @@ function dispatch(label, operations, op, input) {
     pastGrace,
     billingContact,
     createCardMethod,
+    keptMethod,
+    isKept,
+    lockCustomer,
+    keepCard,
+    keepOwnCards,
+    notStored,
     last4Of,
     browserPayment,
     stateOf,

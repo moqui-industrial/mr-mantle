@@ -903,7 +903,26 @@ feature("review: retries run out, then a changed card's consent charges the rene
         // a resume now answers as it is: nothing is charged again
         const resumed = op(ids.buyer, R + "resume#Renewal", {contractId})
         assert(ec.factory.waitWorkerPoolEmpty(50), "Worker pool did not drain")
+        // a card the customer gave for one order alone is not one to renew with
+        const offered = () =>
+            op(ids.buyer, R + "get#Subscription", {contractId}).result.subscription.methods.map(row => row.paymentMethodId)
+        const before = offered()
+        const stored = one("mantle.account.method.PaymentMethod", {paymentMethodId: contract.paymentMethodId})
+        const entry = system(() =>
+            call("create#mantle.account.method.PaymentCardEntry", {
+                partyId: current.customerPartyId,
+                paymentGatewayConfigId: stored.paymentGatewayConfigId,
+                gatewayCustomerId: stored.gatewayCustomerId,
+                paymentMethodId: contract.paymentMethodId,
+                orderId: failing.orderId,
+                keepCard: "N",
+                statusId: "PceDone"
+            })
+        )
+        const oneOrder = offered()
+        system(() => call("delete#mantle.account.method.PaymentCardEntry", {paymentCardEntryId: entry.paymentCardEntryId}))
         return {
+            offered: [before, oneOrder].map(methods => methods.includes(contract.paymentMethodId)),
             contract,
             exhausted,
             listed,
@@ -922,6 +941,7 @@ feature("review: retries run out, then a changed card's consent charges the rene
     then(r) {
         r.exhausted.statusId == "SrsFailed"
         r.listed.subscription.actionNeeded == true
+        r.offered == [true, false]
         r.paymentsExhausted.length == 2
         code(r.stale) == "STALE_REVISION"
         r.changed.error == null

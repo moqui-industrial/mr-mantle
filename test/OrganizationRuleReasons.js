@@ -115,6 +115,9 @@
         "held in its area's set, with no rule in the general ones yet": [
             "mantle.product.ProductPrice"
         ],
+        "only its own service reads it, for an order the user may change, and asks for the cards of all who use the gateway": [
+            "mantle.account.method.PaymentCardEntry", "mantle.account.method.PaymentGatewayTestCard"
+        ],
         "its service decides, and an organization filter holds back some kinds of it": [
             "mantle.party.communication.CommunicationEvent"
         ]

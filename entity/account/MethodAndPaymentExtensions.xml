@@ -77,6 +77,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="approvedLaterDate" type="date-time"><description>When the provider was found to have approved an authorization
             recorded as not done whose payment was sent again or ended since: it holds the amount beside what the payment has, until
             it is released there.</description></field>
+        <field name="voidedThereDate" type="date-time"><description>On the approval a payment's money was taken by: when a lookup found
+            it voided at the provider, with no refund here that says why (GatewaySends.js noteVoided).</description></field>
         <field name="lookupDate" type="date-time"><description>When the provider was last asked for the outcome and could
             not tell (lookup#PaymentGatewayDetails, run#PaymentGatewayLookups). A day after the operation was sent, its outcome
             may then be recorded by hand.</description></field>

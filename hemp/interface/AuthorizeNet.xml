@@ -34,6 +34,9 @@ along with this software (see the LICENSE.md file). If not, see
     <link type="implements" artifact="service:mantle.ext.account.gateway.AuthorizeNetServices.receive#Webhook"/>
     <link type="implements" artifact="service:mantle.ext.account.gateway.AuthorizeNetServices.consume#Webhook"/>
     <link type="implements" artifact="service:mantle.ext.account.gateway.AuthorizeNetServices.submit#BrowserPaymentToken"/>
+    <link type="implements" artifact="service:mantle.ext.account.gateway.AuthorizeNetServices.prepare#CardEntry"/>
+    <link type="implements" artifact="service:mantle.ext.account.gateway.AuthorizeNetServices.find#EnteredCards"/>
+    <link type="implements" artifact="service:mantle.ext.account.gateway.AuthorizeNetServices.remove#EnteredCards"/>
     <link type="code" file="service/mantle/ext/account/gateway/AuthorizeNet.js"/>
     <format>Authorize.Net's JSON API: a request to authorize, capture, void or refund a transaction, to look one up,
         and to keep a card in a customer profile. Its notices are JSON as well, and are only a sign to look the payment
