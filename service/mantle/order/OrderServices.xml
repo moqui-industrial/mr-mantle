@@ -2627,6 +2627,8 @@ General Order Placement and eCommerce Usage
         <in-parameters>
             <parameter name="orderId" required="true"/>
             <parameter name="orderPartSeqId" required="true"/>
+            <!-- what the order's payments have left over now pays its unpaid invoices -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/GroupPayment.js').settleOrder(orderId)</script>
         </in-parameters>
         <actions>
             <!-- a person's call: the order's organization and the edit permission of its direction (OrderNotes.js) -->
@@ -2675,6 +2677,8 @@ General Order Placement and eCommerce Usage
             <parameter name="orderId" required="true"/>
             <parameter name="orderItemSeqId" required="true"/>
             <parameter name="cancelQuantity" type="BigDecimal">
+            <!-- what the order's payments have left over now pays its unpaid invoices -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/GroupPayment.js').settleOrder(orderId)</script>
                 <description>Defaults to quantity not yet issued, if greater than quantity not issued will be reduced to quantity not issued</description></parameter>
             <parameter name="orderItem" type="EntityValue"/>
             <parameter name="fullAssetIssuanceList" type="List"><parameter name="assetIssuance" type="EntityValue"/></parameter>
@@ -2909,6 +2913,8 @@ General Order Placement and eCommerce Usage
             If partially shipped all items will be reduced to shipped quantity and the order will be Rejected.</description>
         <implements service="mantle.order.OrderServices.change#OrderStatusInterface"/>
         <actions>
+            <!-- what the order's payments have left over now pays its unpaid invoices -->
+            <script>if (checkCancelPart) ec.resource.script('component://mr-mantle/service/mantle/account/GroupPayment.js').settleOrder(orderId)</script>
             <!-- a person's call: the order's organization and the edit permission of its direction (OrderNotes.js) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonEdit(orderId, orderPartSeqId)</script>
             <!-- a sales quote not yet placed is its own verbs' (SalesQuoteGuard.js) -->

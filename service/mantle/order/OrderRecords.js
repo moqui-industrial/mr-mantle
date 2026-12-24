@@ -620,7 +620,7 @@ function historyTexts({changedMs, fieldName, oldText, newText}, currencyUomId) {
 
 // ===== alerts =====
 // What the page says above everything: {key, level (warning or info), text, action (a can key) and the record it is about}.
-function alertsOf(facts, record, audience) {
+function alertsOf(facts, record, audience, invoices) {
     const {order} = facts
     const {currencyUomId} = order
     const found = []
@@ -752,6 +752,21 @@ function alertsOf(facts, record, audience) {
             differenceText
         })
     }
+    // money taken that no invoice has, while one is unpaid or once nothing more is billed
+    const {unpaid, unapplied} = orderFacts.openMoney(invoices, facts.payments)
+    if (unapplied.compare(0) > 0 && (unpaid.compare(0) > 0 || order.statusId === "OrderCompleted"))
+        add(
+            "paymentUnapplied",
+            unpaid.compare(0) > 0 ? "warning" : "info",
+            [
+                unpaid.compare(0) > 0
+                    ? L("Money taken is applied to no invoice while one is unpaid; Accounting applies it")
+                    : L("Money taken is left over; Accounting applies or refunds it"),
+                amount(unapplied)
+            ]
+                .filter(Boolean)
+                .join(": ")
+        )
     return found
 }
 
@@ -1056,7 +1071,7 @@ function record(orderId, audienceOf, {orderItemSeqId = null, approvalWarnings = 
             newCase: can(audience.newCase)
         }
     })
-    out.alerts = alertsOf(facts, out, audience)
+    out.alerts = alertsOf(facts, out, audience, invoices)
     out.alerts.unshift(...delays().alertsOf(facts, out, names.products))
     for (const line of partRows.flatMap(part => part.lines).filter(row => row.unsoldText))
         out.alerts.push({

@@ -26,6 +26,8 @@ along with this software (see the LICENSE.md file). If not, see
     <link type="implements" artifact="service:mantle.account.PaymentServices.apply#OrderPaymentsToInvoice"/>
     <link type="implements" artifact="seca:component://mr-mantle/service/AccountingInvoice.secas.xml#ShipmentOutgoingPackedCreateInvoices"/>
     <link type="implements" artifact="seca:component://mr-mantle/service/AccountingInvoice.secas.xml#ShipmentShippedFinalizeInvoices"/>
+    <link type="implements" artifact="seca:component://mr-mantle/service/AccountingInvoice.secas.xml#OrderInvoiceSettles"/>
+    <link type="implements" artifact="seca:component://mr-mantle/service/AccountingPayment.secas.xml#OrderPaymentSettles"/>
     <link type="code" file="service/mantle/account/GroupPayment.js"/>
     <trigger>An outgoing shipment becomes Packed.</trigger>
     <step id="tqrfi"><text>Make one invoice for each order part in the shipment, from its vendor to the party the
@@ -36,8 +38,12 @@ along with this software (see the LICENSE.md file). If not, see
     <step id="t6ogu"><text>Record which order item each invoice item bills, so that the next shipment bills only the
         rest.</text></step>
     <step id="to85i"><text>Finalize the invoice, which posts it and sets the days it is due.</text></step>
-    <step id="ta9wq"><text>Until the invoice is paid, take the order's payments one after another: capture one that
-        is only authorized, then apply it to the invoice.</text></step>
+    <step id="ta9wq"><text>Until the invoice is paid, take the order's payments one after another, those with money taken
+        first: capture one that is only authorized, then apply it to the invoice. Capture nothing that no invoice needs, and
+        nothing for a draft.</text></step>
+    <step id="tq3lz"><text>What the payments of the order then have left over, less what their own parts have still to bill,
+        pays its other unpaid invoices. The same is done when a part is cancelled or lowered, a payment is taken or ends, or an
+        invoice is cancelled, but only with money already taken.</text></step>
     <step id="tcr3a"><text>If a person bills an order part before anything of it ships, make a draft of what is not
         billed yet, and leave it for them to finalize.</text></step>
     <step id="t8ffj"><text>If the organization finalizes invoices at shipment, leave the invoice in process at

@@ -1228,7 +1228,7 @@ function proposeOnce(p, now, foundTotal = null) {
     })
     return answer({outcome: "applied"})
 }
-// The checks under the lock and the writes; a policy decision (a customer's immediate cancel) skips the user's preview.
+// A change applied, and what the order's payments have left over then given to its unpaid invoices.
 function applyChange(ch, p, options) {
     const so = ch.so
     if (ch.request.statusId === "ReqCompleted") denied("CHANGE_CLOSED", "Order change " + ch.requestId + " is already applied")
@@ -1266,6 +1266,12 @@ function applyChange(ch, p, options) {
             "NOT_APPROVED",
             "What order change " + ch.requestId + " comes to changed since it was approved; it is asked for again"
         )
+    const result = writeChange(ch, p, options)
+    ec.resource.script("component://mr-mantle/service/mantle/account/GroupPayment.js").settleOrder(ch.so.orderId)
+    return result
+}
+// The checks under the lock and the writes; a policy decision (a customer's immediate cancel) skips the user's preview.
+function writeChange(ch, p, options) {
     const closed = ec.resource
         .script("component://mr-mantle/service/mantle/ledger/PostingGuard.js")
         .fiscal(so.organizationPartyId, ec.user.nowTimestamp, false)
