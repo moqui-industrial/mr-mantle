@@ -2716,7 +2716,7 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="${paymentGatewayConfig.detailsServiceName}" out-map="detailOut"
                     in-map="{paymentId:payment.paymentId, paymentGatewayConfigId:paymentGatewayConfig.paymentGatewayConfigId,
                         operationKey:lookedUp?.operationKey, idempotencyKey:lookedUp?.idempotencyKey,
-                        referenceNum:lookedUp?.referenceNum,
+                        referenceNum:gatewaySends.knownReference(lookedUp),
                         paymentOperationEnumId:lookedUp?.paymentOperationEnumId}"/>
             <set field="paymentGatewayResponseId" from="detailOut.paymentGatewayResponseId"/>
             <service-call name="mantle.account.PaymentServices.apply#PaymentGatewayDetails"
@@ -2900,7 +2900,7 @@ along with this software (see the LICENSE.md file). If not, see
             </iterate>
         </actions>
     </service>
-    <!-- hemp: mr-mantle:process/TakeCardPayment#t8blh -->
+    <!-- hemp: mr-mantle:process/TakeCardPayment -->
     <service verb="run" noun="PaymentGatewayLookups" semaphore="wait" authenticate="anonymous-all" allow-remote="false"
             transaction-timeout="1800">
         <description>The run_PaymentGatewayLookups job: asks the gateways, in a transaction for each payment, about the payments

@@ -756,7 +756,8 @@ feature("a payer pays in the browser with a token and keeps the card; another cu
 feature("a duplicate refusal is unknown, and the lookup by transrefId finds the first transaction", {
     when() {
         const paymentId = cardPayment(31)
-        answer("authOnlyTransaction", transaction("3", "0", "11"))
+        // with the ID of a transaction that is not this payment's: it is not looked up by that
+        answer("authOnlyTransaction", transaction("3", "60999", "11"))
         const duplicate = call(P + "authorize#SinglePayment", {paymentId, paymentToken: token(), operationKey: "anet-d-1"})
         const refId = response(duplicate.paymentGatewayResponseId).idempotencyKey.slice(0, 20)
         answer("transrefId", details("60090", "authorizedPendingCapture", {authAmount: 31, order: {invoiceNumber: refId}}))

@@ -353,6 +353,9 @@ function stranded(payment) {
     const captured = answers.find(row => row.paymentOperationEnumId === "PgoCapture")
     return can("captureServiceName") && !(captured && flagged(captured, refusals)) ? null : last
 }
+// The gateway's reference of an operation, or null: an unknown answer (a refused duplicate) may carry the one of another
+// transaction, unless it is an approval not taken for its age or its currency.
+const knownReference = row => (row && (row.resultUnknown !== "Y" || row.reasonCode === "ANSWER_OLD") ? row.referenceNum : null)
 // The payment's last operation whose outcome is not known, or, held Y, that its gateway still decides; or null. An authorized
 // payment that nothing can be asked about any more (authorized Y) counts as waiting for its capture. One of a refund is
 // its refund payment's. With what a person may do about it: ask the gateway (hasLookup), which also records an approval its send
@@ -369,7 +372,7 @@ function openOperation(payment) {
     if (!row) return null
     const authorized = !lost && payment.statusId === "PmntAuthorized"
     const paymentOperationEnumId = authorized ? "PgoCapture" : row.paymentOperationEnumId
-    const {paymentGatewayConfigId, amount, amountUomId, referenceNum, lookupDate} = row
+    const {paymentGatewayConfigId, amount, amountUomId, lookupDate} = row
     const config = paymentGatewayConfigId && one("mantle.account.method.PaymentGatewayConfig", {paymentGatewayConfigId})
     const hasLookup = !authorized && (!!config?.detailsServiceName || row.resultSuccess === "Y")
     const sentDate = row.sentDate || row.transactionDate
@@ -378,7 +381,7 @@ function openOperation(payment) {
         paymentOperationEnumId,
         amount,
         amountUomId,
-        referenceNum,
+        referenceNum: knownReference(row),
         sentDate,
         paymentGatewayResponseId: row.paymentGatewayResponseId || null,
         held: !lost && !authorized,
@@ -688,7 +691,7 @@ function askNotDone({paymentId}) {
         operationKey,
         idempotencyKey,
         paymentOperationEnumId,
-        referenceNum: asked.referenceNum
+        referenceNum: knownReference(asked)
     })
     const payment = find(P, {paymentId}).forUpdate(true).one()
     const answer = notDone(payment)
@@ -934,6 +937,7 @@ function recordOutcome(p) {
     notDone,
     approvedLater,
     lookupGateway,
+    knownReference,
     askNotDone,
     awaited,
     askAwaited,
