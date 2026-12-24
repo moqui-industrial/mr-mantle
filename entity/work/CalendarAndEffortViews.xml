@@ -183,7 +183,7 @@ along with this software (see the LICENSE.md file). If not, see
             <exclude field="statusId"/>
         </alias-all>
         <alias-all entity-alias="PTY" prefix="owner"/>
-        <alias entity-alias="PTY" name="ptyPartyId" field="partyId" default-select="false"/>
+        <alias entity-alias="PTY" name="ptyPartyId" field="partyId" default-select="false" is-pk="false"/>
         <alias-all entity-alias="PER" prefix="owner"><exclude field="birthDate"/><exclude field="gender"/></alias-all>
         <alias-all entity-alias="ORG" prefix="owner"/>
         <!-- the key of PER's encrypted mothersMaidenName, which an alias-all above takes the name of -->
@@ -209,7 +209,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias-all entity-alias="WEF"><exclude field="statusId"/></alias-all>
         <alias-all entity-alias="FAC"/>
         <alias-all entity-alias="PTY" prefix="owner"/>
-        <alias entity-alias="PTY" name="ptyPartyId" field="partyId" default-select="false"/>
+        <alias entity-alias="PTY" name="ptyPartyId" field="partyId" default-select="false" is-pk="false"/>
         <alias-all entity-alias="PER" prefix="owner"><exclude field="birthDate"/><exclude field="gender"/></alias-all>
         <alias-all entity-alias="ORG" prefix="owner"/>
         <!-- the key of PER's encrypted mothersMaidenName, which an alias-all above takes the name of -->
@@ -252,7 +252,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias-all entity-alias="WEFF"><exclude field="workTypeEnumId"/></alias-all>
         <alias-all entity-alias="WEP"><exclude field="statusId"/></alias-all>
         <alias-all entity-alias="PTY"><exclude field="comments"/><exclude field="ownerPartyId"/></alias-all>
-        <alias entity-alias="PTY" name="ptyPartyId" field="partyId" default-select="false"/>
+        <alias entity-alias="PTY" name="ptyPartyId" field="partyId" default-select="false" is-pk="false"/>
         <alias-all entity-alias="PER"><exclude field="birthDate"/><exclude field="gender"/></alias-all>
         <alias-all entity-alias="ORG"/>
         <alias name="partyStatusId" entity-alias="WEP" field="statusId"/>
@@ -274,7 +274,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="partyId"/></member-entity>
         <alias-all entity-alias="WEP"/>
         <alias-all entity-alias="PTY"><exclude field="comments"/></alias-all>
-        <alias entity-alias="PTY" name="ptyPartyId" field="partyId" default-select="false"/>
+        <alias entity-alias="PTY" name="ptyPartyId" field="partyId" default-select="false" is-pk="false"/>
         <alias-all entity-alias="PER"><exclude field="birthDate"/><exclude field="gender"/></alias-all>
         <alias-all entity-alias="ORG"/>
         <alias name="username" entity-alias="USRACT"/>
@@ -554,9 +554,9 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="WEFFFAC" name="wefffacFacilityId" field="facilityId" default-select="false"/>
         <alias entity-alias="WEFAFAC" name="wefafacFacilityId" field="facilityId" default-select="false"/>
         <alias entity-alias="WEFFPTY" name="weffptyOwnerPartyId" field="ownerPartyId" default-select="false"/>
-        <alias entity-alias="WEFFPTY" name="weffptyPartyId" field="partyId" default-select="false"/>
+        <alias entity-alias="WEFFPTY" name="weffptyPartyId" field="partyId" default-select="false" is-pk="false"/>
         <alias entity-alias="WEFAPTY" name="wefaptyOwnerPartyId" field="ownerPartyId" default-select="false"/>
-        <alias entity-alias="WEFAPTY" name="wefaptyPartyId" field="partyId" default-select="false"/>
+        <alias entity-alias="WEFAPTY" name="wefaptyPartyId" field="partyId" default-select="false" is-pk="false"/>
     </view-entity>
 
     <view-entity entity-name="WorkEffortProductMeasurementAndType" package="mantle.work.effort">

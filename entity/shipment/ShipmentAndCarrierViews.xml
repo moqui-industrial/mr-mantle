@@ -215,7 +215,7 @@ along with this software (see the LICENSE.md file). If not, see
         <!-- for the organization filter, only compared -->
         <alias entity-alias="SHMT" name="shmtFromPartyId" field="fromPartyId" default-select="false"/>
         <alias entity-alias="SHMT" name="shmtToPartyId" field="toPartyId" default-select="false"/>
-        <alias entity-alias="SHMT" name="shmtShipmentId" field="shipmentId" default-select="false"/>
+        <alias entity-alias="SHMT" name="shmtShipmentId" field="shipmentId" default-select="false" is-pk="false"/>
     </view-entity>
 
     <view-entity entity-name="ShipmentItemAssocView" package="mantle.shipment">
@@ -253,7 +253,7 @@ along with this software (see the LICENSE.md file). If not, see
         <!-- The shipment scopes both optional ends of a route. -->
         <alias entity-alias="SHMT" name="shmtFromPartyId" field="fromPartyId" default-select="false"/>
         <alias entity-alias="SHMT" name="shmtToPartyId" field="toPartyId" default-select="false"/>
-        <alias entity-alias="SHMT" name="shmtShipmentId" field="shipmentId" default-select="false"/>
+        <alias entity-alias="SHMT" name="shmtShipmentId" field="shipmentId" default-select="false" is-pk="false"/>
     </view-entity>
 
     <view-entity entity-name="ShipmentBoxTypeDetail" package="mantle.shipment">
@@ -515,7 +515,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="SHMT" name="statusId"/>
         <alias entity-alias="SHMT" name="fromPartyId"/>
         <alias entity-alias="SHMT" name="toPartyId"/>
-        <alias entity-alias="SHMT" name="shmtShipmentId" field="shipmentId" default-select="false"/>
+        <alias entity-alias="SHMT" name="shmtShipmentId" field="shipmentId" default-select="false" is-pk="false"/>
         <alias entity-alias="SHMT" name="estimatedShipDate"/>
         <alias entity-alias="SHRS" name="originFacilityId"/>
         <alias entity-alias="SHRS" name="destinationFacilityId"/>
@@ -539,7 +539,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="shipmentMethodDescription" entity-alias="SME" field="description"/>
         <!-- for the organization filter, only compared -->
         <alias entity-alias="CPTY" name="cptyOwnerPartyId" field="ownerPartyId" default-select="false"/>
-        <alias entity-alias="CPTY" name="cptyPartyId" field="partyId" default-select="false"/>
+        <alias entity-alias="CPTY" name="cptyPartyId" field="partyId" default-select="false" is-pk="false"/>
     </view-entity>
     <!-- ========================================================= -->
     <!-- mantle.shipment.picklist -->

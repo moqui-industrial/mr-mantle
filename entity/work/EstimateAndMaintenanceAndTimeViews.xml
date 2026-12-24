@@ -104,11 +104,11 @@ along with this software (see the LICENSE.md file). If not, see
         <!-- whose the rates are, which an entity filter reads -->
         <alias entity-alias="CRA" name="clientRateOrganizationPartyId" field="organizationPartyId" default-select="false"/>
         <alias entity-alias="CRA" name="clientRateWorkEffortId" field="workEffortId" default-select="false"/>
-        <alias entity-alias="CRA" name="clientRatePartyId" field="partyId" default-select="false"/>
+        <alias entity-alias="CRA" name="clientRatePartyId" field="partyId" default-select="false" is-pk="false"/>
         <alias entity-alias="CRA" name="clientRatePurposeEnumId" field="ratePurposeEnumId" default-select="false"/>
         <alias entity-alias="VRA" name="vendorRateOrganizationPartyId" field="organizationPartyId" default-select="false"/>
         <alias entity-alias="VRA" name="vendorRateWorkEffortId" field="workEffortId" default-select="false"/>
-        <alias entity-alias="VRA" name="vendorRatePartyId" field="partyId" default-select="false"/>
+        <alias entity-alias="VRA" name="vendorRatePartyId" field="partyId" default-select="false" is-pk="false"/>
         <alias entity-alias="VRA" name="vendorRatePurposeEnumId" field="ratePurposeEnumId" default-select="false"/>
     </view-entity>
 
@@ -138,7 +138,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="teamPartyId"/></member-entity>
         <alias-all entity-alias="TENT"/>
         <alias-all entity-alias="PTY"><exclude field="comments"/></alias-all>
-        <alias entity-alias="PTY" name="ptyPartyId" field="partyId" default-select="false"/>
+        <alias entity-alias="PTY" name="ptyPartyId" field="partyId" default-select="false" is-pk="false"/>
         <alias-all entity-alias="PER"><exclude field="birthDate"/><exclude field="gender"/></alias-all>
         <alias-all entity-alias="ORG"/>
         <alias name="teamName" field="organizationName" entity-alias="TORG"/>
@@ -217,7 +217,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias-all entity-alias="WEP"><exclude field="statusId"/><exclude field="comments"/><exclude field="fromDate"/>
             <exclude field="thruDate"/><exclude field="emplPositionClassId"/><exclude field="workTypeEnumId"/></alias-all>
         <alias-all entity-alias="PTY"><exclude field="comments"/><exclude field="ownerPartyId"/></alias-all>
-        <alias entity-alias="PTY" name="ptyPartyId" field="partyId" default-select="false"/>
+        <alias entity-alias="PTY" name="ptyPartyId" field="partyId" default-select="false" is-pk="false"/>
         <alias-all entity-alias="PER"><exclude field="birthDate"/><exclude field="gender"/></alias-all>
         <alias-all entity-alias="ORG"/>
         <alias name="workEffortFacilityId" entity-alias="WEFF" field="facilityId"/>
@@ -248,7 +248,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias-all entity-alias="WEP"/>
         <alias-all entity-alias="TENT" prefix="te"/>
         <alias-all entity-alias="PTY"><exclude field="comments"/></alias-all>
-        <alias entity-alias="PTY" name="ptyPartyId" field="partyId" default-select="false"/>
+        <alias entity-alias="PTY" name="ptyPartyId" field="partyId" default-select="false" is-pk="false"/>
         <alias-all entity-alias="PER"><exclude field="birthDate"/><exclude field="gender"/></alias-all>
         <alias-all entity-alias="ORG"/>
     </view-entity>

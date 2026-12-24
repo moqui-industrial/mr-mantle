@@ -248,7 +248,7 @@ along with this software (see the LICENSE.md file). If not, see
             compares the alias above -->
         <alias name="ownerPartyId" entity-alias="PTY" type="id" default-select="false">
             <complex-alias expression="CAST('_NA_' AS VARCHAR(40))"/></alias>
-        <alias name="ptyPartyId" entity-alias="PTY" field="partyId" default-select="false"/>
+        <alias name="ptyPartyId" entity-alias="PTY" field="partyId" default-select="false" is-pk="false"/>
         <alias name="organizationName" entity-alias="ORG"/>
         <alias name="firstName" entity-alias="PER"/>
         <alias name="lastName" entity-alias="PER"/>

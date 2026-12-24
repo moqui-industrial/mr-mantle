@@ -214,11 +214,16 @@ feature("a department's employee reaches its parent's and a sibling department's
 // an empty list for an account with no party
 feature("an organization filter with no organizations matches no rows, and an account with no party has none", {
     when() {
+        // a map takes the list as filterOrgIds || [], or gives it to a function for which none is as an empty one
+        ec.user.setEffectiveTime(ec.user.nowTimestamp)
+        const mapFor = (row, filterOrgIds) => JSON.stringify(ec.resource.expression(row.filterMap, null, {filterOrgIds}))
         const bare = Array.from(
             ec.entity.find("moqui.security.EntityFilter").condition("entityFilterSetId", "in", ["MANTLE_USER_ORG", "MANTLE_ACTIVE_ORG"]).list()
         )
             .filter(row => /(^|[^\w.])filterOrgIds(?!\s*\|\|)/.test(String(row.filterMap || "")))
+            .filter(row => mapFor(row, null) !== mapFor(row, []))
             .map(row => row.entityFilterId)
+        ec.user.setEffectiveTime(null)
         const username = "reach.noparty." + run
         ec.service
             .sync()

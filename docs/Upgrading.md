@@ -365,8 +365,9 @@ moqui load location=runtime/components/addon/mr-mantle/data/15-seed-initial/Orga
 A deployment's own view that joins `Person` or `Organization` to a document as an optional member shows an empty name where the user does
 not find the party. To keep the name, mark the member `filter-through` with the document's member. For a user whose own party is of
 an organization they do not work for, the filters on `Party` read `partyId` beside `ownerPartyId`: a deployment's own view with a `Party`
-member aliases both (`<alias entity-alias="PTY" name="ptyPartyId" field="partyId"/>`), or that user finds nothing in it; the log names the
-missing alias.
+member aliases both (`<alias entity-alias="PTY" name="ptyPartyId" field="partyId" default-select="false" is-pk="false"/>`), or that user
+finds nothing in it; the log names the missing alias. `is-pk="false"` keeps the alias out of the view's key, which a find of one row
+and a display of a record by its key go by.
 
 ## Organization filters: which ones hold some records only, and a party's files (December 2026)
 

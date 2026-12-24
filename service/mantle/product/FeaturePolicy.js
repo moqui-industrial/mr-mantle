@@ -60,10 +60,12 @@ function store(p) {
     const candidate = all.filter(row => row !== old).concat([data])
     const scopes = new Set([null, ...candidate.map(row => row.productId || null)])
     for (const scope of scopes) validateRules(candidate.filter(row => !row.productId || row.productId === scope))
+    // a rule of no product is every organization's to read and nobody's to write under the filters
     ec.service
         .sync()
         .name("store#" + entity)
         .parameters(data)
+        .disableAuthz()
         .call()
     return data
 }

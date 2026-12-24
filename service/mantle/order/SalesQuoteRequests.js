@@ -25,7 +25,7 @@ const salesAccess = ec.resource.script("component://mr-mantle/service/mantle/sal
 const settings = ec.resource.script("component://mr-mantle/service/mantle/sales/SalesSettings.js")
 const intake = () => ec.resource.script("component://mr-mantle/service/mantle/sales/SalesIntake.js")
 const quotes = () => ec.resource.script("component://mr-mantle/service/mantle/order/SalesQuotes.js")
-const {find, one, rows, denied, call, ms} = lib
+const {find, one, rows, denied, call, uncheckedCall, ms} = lib
 
 const REQUEST = "mantle.request.Request"
 const ITEM = "mantle.request.RequestItem"
@@ -103,16 +103,17 @@ function requireOpen(request) {
     if (!openStatuses.includes(request.statusId))
         denied("REQUEST_CLOSED", "Request " + request.requestId + " is " + statusText(request.statusId))
 }
-// a dated RequestParty row, ended (never deleted) when replaced
+// A dated RequestParty row, ended (never deleted) when replaced. Written past the user's filters, as what follows it on the request:
+// who sees a request goes by these rows, and each caller has checked the request, or the organization of a new one.
 function addParty(requestId, partyId, roleTypeId) {
     if (!partyId) return
     if (rows(PARTY, {requestId, partyId, roleTypeId}).some(row => lib.active(row))) return
-    call("create#" + PARTY, {requestId, partyId, roleTypeId, fromDate: ec.user.nowTimestamp})
+    uncheckedCall("create#" + PARTY, {requestId, partyId, roleTypeId, fromDate: ec.user.nowTimestamp})
 }
 function endParties(requestId, roleTypeId, keepPartyId) {
     for (const row of rows(PARTY, {requestId, roleTypeId}))
         if (lib.active(row) && row.partyId !== keepPartyId)
-            call("update#" + PARTY, {
+            uncheckedCall("update#" + PARTY, {
                 requestPartyId: row.requestPartyId,
                 thruDate: ec.user.nowTimestamp
             })
@@ -291,7 +292,7 @@ function fileSource(requestId, source) {
         if (source.kind === "email")
             call("mantle.request.RequestServices.file#RequestEmail", {requestId, emailMessageId: source.message.emailMessageId})
         else if (!one(EVENT_LINK, {requestId, communicationEventId: source.communicationEventId}))
-            call("create#" + EVENT_LINK, {requestId, communicationEventId: source.communicationEventId})
+            uncheckedCall("create#" + EVENT_LINK, {requestId, communicationEventId: source.communicationEventId})
     } catch (error) {
         ec.logger.error("Request for quote " + requestId + " was made but its message was not filed on it: " + error.message)
     } finally {
@@ -367,7 +368,7 @@ function makeRequest(organizationPartyId, assignment, parties, values, items, so
     addParty(requestId, assignment.ownerPartyId, roles.owner)
     addParty(requestId, assignment.teamPartyId, roles.team)
     items.forEach((item, index) =>
-        call(
+        uncheckedCall(
             "create#" + ITEM,
             Object.assign({requestId, requestItemSeqId: String(index + 1).padStart(2, "0"), statusId: "ReqSubmitted"}, item)
         )
@@ -690,7 +691,7 @@ function updateQuoteRequest(p) {
     if (p.requestName != null && text(p.requestName)) changes.requestName = text(p.requestName).substring(0, 255)
     if (p.description != null) changes.description = text(p.description)
     if (p.responseRequiredDate != null) changes.responseRequiredDate = dateOf(p.responseRequiredDate, "Response wanted by")
-    if (Object.keys(changes).length) call("update#" + REQUEST, Object.assign({requestId}, changes))
+    if (Object.keys(changes).length) uncheckedCall("update#" + REQUEST, Object.assign({requestId}, changes))
     return {requestId, requestRevision: revisionOf(requestId)}
 }
 

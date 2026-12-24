@@ -59,7 +59,7 @@ const costs = () => ec.resource.script("component://mr-mantle/service/mantle/wor
 const repairs = () => ec.resource.script("component://mr-mantle/service/mantle/work/MaintenanceRepairs.js")
 // P8: the qualification check of assignment and Start, and the bulk assignment's messages
 const dispatch = () => ec.resource.script("component://mr-mantle/service/mantle/work/MaintenanceDispatch.js")
-const {checkedFind, find, one, oneWith, denied, call, ms} = lib
+const {checkedFind, find, one, oneWith, denied, call, uncheckedCall, ms} = lib
 
 const WORK = "mantle.work.effort.WorkEffort"
 const ORDER = "mantle.work.maintenance.MaintenanceWorkOrder"
@@ -638,21 +638,13 @@ function previousCreate(userScope, operationKey, hash) {
         repeated: true
     }
 }
-// The WorkEffort of a new work order. The technician who completes a work order asks for its follow-up, which transitionWorkOrder
-// has checked is their work, and is not assigned to the follow-up: their entity filters list the work assigned to them, so that
-// one create runs with authorization off.
-function createRoot(rootFields, options) {
-    if (options.sourceEnumId !== "MsrcFollowUp") return call("create#" + WORK, rootFields)
-    return ec.service
-        .sync()
-        .name("create#" + WORK)
-        .parameters(rootFields)
-        .disableAuthz()
-        .throwOnError(true)
-        .call()
-}
+// What writes the rows of a new work order. The technician who completes a work order asks for its follow-up, which
+// transitionWorkOrder has checked is their work, and is not assigned to the follow-up: their entity filters list the work assigned
+// to them, so it is written past them.
+const writerOf = options => (options.sourceEnumId === "MsrcFollowUp" ? uncheckedCall : call)
 // The root, its row and the primary AssetMaintenance of new work (create and adoption share it).
 function makeOrder(userScope, target, p, options) {
+    const write = writerOf(options)
     const templateId = text(p.templateWorkEffortId)
     const template = templateId ? one(WORK, {workEffortId: templateId}) : null
     const name = text(p.workEffortName) || (template?.isTemplate === "Y" ? template.workEffortName : null)
@@ -722,7 +714,7 @@ function makeOrder(userScope, target, p, options) {
     if (!instantiatedId) rootFields.estimatedWorkTime = hours
     const workEffortId = instantiatedId
         ? (call("update#" + WORK, Object.assign({workEffortId: instantiatedId}, rootFields)), instantiatedId)
-        : createRoot(rootFields, options).workEffortId
+        : write("create#" + WORK, rootFields).workEffortId
     let assetMaintenanceId = options.assetMaintenanceId || null
     if (target.assetId && !assetMaintenanceId) {
         const root = {
@@ -739,7 +731,7 @@ function makeOrder(userScope, target, p, options) {
             comments: name
         }).assetMaintenanceId
     }
-    call("create#" + ORDER, {
+    write("create#" + ORDER, {
         workEffortId,
         assetId: target.assetId,
         assetMaintenanceId,
@@ -758,7 +750,7 @@ function makeOrder(userScope, target, p, options) {
         operationHash: options.operationHash || null
     })
     if (teamId)
-        call("create#" + PARTY, {
+        write("create#" + PARTY, {
             workEffortId,
             partyId: teamId,
             roleTypeId: teamRole,
@@ -1438,13 +1430,13 @@ function downtimeOf(userScope, ctx, action, p, workFields) {
             },
             {sourceEnumId: "MsrcFollowUp"}
         )
-        call("create#mantle.work.effort.WorkEffortAssoc", {
+        uncheckedCall("create#mantle.work.effort.WorkEffortAssoc", {
             workEffortId: made.workEffortId,
             toWorkEffortId: root.workEffortId,
             workEffortAssocTypeEnumId: "WeatCausedBy",
             fromDate: ec.user.nowTimestamp
         })
-        if (openId) call("update#" + ORDER, {workEffortId: made.workEffortId, resourceUnavailabilityId: openId})
+        if (openId) uncheckedCall("update#" + ORDER, {workEffortId: made.workEffortId, resourceUnavailabilityId: openId})
         answer.followUpWorkEffortId = made.workEffortId
     }
     return answer

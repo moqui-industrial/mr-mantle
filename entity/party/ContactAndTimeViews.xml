@@ -28,7 +28,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="partyId"/></member-entity>
         <alias-all entity-alias="CBP"/>
         <alias-all entity-alias="PTY"><exclude field="partyId"/><exclude field="comments"/></alias-all>
-        <alias entity-alias="PTY" name="ptyPartyId" field="partyId" default-select="false"/>
+        <alias entity-alias="PTY" name="ptyPartyId" field="partyId" default-select="false" is-pk="false"/>
         <alias-all entity-alias="PER"><exclude field="partyId"/><exclude field="mothersMaidenName"/><exclude field="birthDate"/><exclude field="gender"/></alias-all>
         <alias-all entity-alias="ORG"><exclude field="partyId"/></alias-all>
     </view-entity>
@@ -59,7 +59,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="PTY" name="partyTypeEnumId"/>
         <alias entity-alias="PTY" name="disabled"/>
         <alias entity-alias="PTY" name="ownerPartyId"/>
-        <alias entity-alias="PTY" name="ptyPartyId" field="partyId"/>
+        <alias entity-alias="PTY" name="ptyPartyId" field="partyId" is-pk="false"/>
         <alias entity-alias="PTY" name="privateOwnerUserId"/>
         <alias entity-alias="ORG" name="organizationName"/>
         <alias entity-alias="PER" name="firstName"/>
@@ -132,7 +132,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias-all entity-alias="PCM"/>
         <alias-all entity-alias="CM"/>
         <alias entity-alias="PTY" name="partyOwnerPartyId" field="ownerPartyId" default-select="false"/>
-        <alias entity-alias="PTY" name="ptyPartyId" field="partyId" default-select="false"/>
+        <alias entity-alias="PTY" name="ptyPartyId" field="partyId" default-select="false" is-pk="false"/>
         <alias entity-alias="PTY" name="privateOwnerUserId" default-select="false"/>
     </view-entity>
 
@@ -153,7 +153,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="STG" name="stateGeoCodeAlpha2" field="geoCodeAlpha2"/>
         <alias entity-alias="STG" name="stateGeoCodeAlpha3" field="geoCodeAlpha3"/>
         <alias entity-alias="PTY" name="partyOwnerPartyId" field="ownerPartyId" default-select="false"/>
-        <alias entity-alias="PTY" name="ptyPartyId" field="partyId" default-select="false"/>
+        <alias entity-alias="PTY" name="ptyPartyId" field="partyId" default-select="false" is-pk="false"/>
         <alias entity-alias="PTY" name="privateOwnerUserId" default-select="false"/>
     </view-entity>
 
@@ -166,7 +166,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias-all entity-alias="PCM"/>
         <alias-all entity-alias="PA"/>
         <alias entity-alias="PTY" name="partyOwnerPartyId" field="ownerPartyId" default-select="false"/>
-        <alias entity-alias="PTY" name="ptyPartyId" field="partyId" default-select="false"/>
+        <alias entity-alias="PTY" name="ptyPartyId" field="partyId" default-select="false" is-pk="false"/>
         <alias entity-alias="PTY" name="privateOwnerUserId" default-select="false"/>
     </view-entity>
 
@@ -182,7 +182,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias-all entity-alias="CM"/>
         <alias-all entity-alias="TN"/>
         <alias entity-alias="PTY" name="partyOwnerPartyId" field="ownerPartyId" default-select="false"/>
-        <alias entity-alias="PTY" name="ptyPartyId" field="partyId" default-select="false"/>
+        <alias entity-alias="PTY" name="ptyPartyId" field="partyId" default-select="false" is-pk="false"/>
         <alias entity-alias="PTY" name="privateOwnerUserId" default-select="false"/>
     </view-entity>
 

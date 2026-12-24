@@ -13,7 +13,7 @@ const another = prefix + "_ANOTHER"
 // each entity of their records with the field that names the parent and the fields a row needs beside it
 const kept = {
     [P + "ProductAssoc"]: ["productId", {toProductId: owned._NA_, productAssocTypeEnumId: "PatMfgBom", fromDate: 0, quantity: 2}],
-    [P + "ProductIdentification"]: ["productId", {productIdTypeEnumId: "PidtUpca", idValue: "012345678905"}],
+    [P + "ProductIdentification"]: ["productId", {productIdTypeEnumId: "PidtUpca", idValue: "099999000016"}],
     [P + "ProductContent"]: ["productId", {productContentTypeEnumId: "PcntDescriptionLong", contentLocation: "dbresource://product/text"}],
     [P + "category.ProductCategoryMember"]: ["productId", {productCategoryId: owned._NA_, fromDate: 0}],
     [P + "category.ProductCategoryIdent"]: ["productCategoryId", {idValue: "1"}],

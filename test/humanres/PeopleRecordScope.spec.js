@@ -1,7 +1,7 @@
 // People's records (employment, pay, leave, time clock, reviews, learning, recruiting, expenses) and rates found under a grant with
 // the organization filters: by who reads people's records, of the employers they work for or the one chosen; an advance by the
 // person it is of; a confidential case by who handles them. Run: ./moq test mr-mantle --spec PeopleRecordScope
-const prefix = "PRS"
+const prefix = "HRS"
 const orgA = prefix + "_ORG_A",
     orgB = prefix + "_ORG_B"
 const {system, make, put, keyOf, organization, user, grants, as, idsOf, differences} =
@@ -169,9 +169,9 @@ feature("an advance is found by the person it is of, and a confidential case by 
         }
     },
     then({own, hr, handler, notHandler}) {
-        own == "PRS_A"
-        hr == "PRS_A"
-        handler == "PRS_A"
+        own == "HRS_A"
+        hr == "HRS_A"
+        handler == "HRS_A"
         notHandler == ""
     }
 })
@@ -262,9 +262,9 @@ feature("a rate is found in its organization, with its project's, and one of nei
     },
     then({found, pay, leaver, priced, billed, paid}) {
         found.join("\n") == ""
-        pay == "PRS_PAY_A,PRS_PAY_B/PRS_PAY_C/PRS_PAY_A,PRS_PAY_C/"
+        pay == "HRS_PAY_A,HRS_PAY_B/HRS_PAY_C/HRS_PAY_A,HRS_PAY_C/"
         leaver == "then/since"
-        priced == "PRS_A_P"
+        priced == "HRS_A_P"
         billed == "180"
         paid == "80"
     }

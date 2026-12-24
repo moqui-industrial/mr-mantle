@@ -650,9 +650,9 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="toLastName" entity-alias="TPER" field="lastName"/>
         <alias name="toRoleTypeId" entity-alias="TPRL" field="roleTypeId"/>
         <alias entity-alias="FPTY" name="fptyOwnerPartyId" field="ownerPartyId" default-select="false"/>
-        <alias entity-alias="FPTY" name="fptyPartyId" field="partyId" default-select="false"/>
+        <alias entity-alias="FPTY" name="fptyPartyId" field="partyId" default-select="false" is-pk="false"/>
         <alias entity-alias="TPTY" name="tptyOwnerPartyId" field="ownerPartyId" default-select="false"/>
-        <alias entity-alias="TPTY" name="tptyPartyId" field="partyId" default-select="false"/>
+        <alias entity-alias="TPTY" name="tptyPartyId" field="partyId" default-select="false" is-pk="false"/>
     </view-entity>
 
     <view-entity entity-name="InvoiceOrgPaymentApplicationSummary" package="mantle.account.invoice">
@@ -724,9 +724,9 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="toLastName" entity-alias="TPER" field="lastName"/>
         <alias name="toRoleTypeId" entity-alias="TPRL" field="roleTypeId"/>
         <alias entity-alias="FPTY" name="fptyOwnerPartyId" field="ownerPartyId" default-select="false"/>
-        <alias entity-alias="FPTY" name="fptyPartyId" field="partyId" default-select="false"/>
+        <alias entity-alias="FPTY" name="fptyPartyId" field="partyId" default-select="false" is-pk="false"/>
         <alias entity-alias="TPTY" name="tptyOwnerPartyId" field="ownerPartyId" default-select="false"/>
-        <alias entity-alias="TPTY" name="tptyPartyId" field="partyId" default-select="false"/>
+        <alias entity-alias="TPTY" name="tptyPartyId" field="partyId" default-select="false" is-pk="false"/>
     </view-entity>
 
     <view-entity entity-name="InvoiceItemOnlySummary" package="mantle.account.invoice">
@@ -996,7 +996,7 @@ along with this software (see the LICENSE.md file). If not, see
         <!-- for the organization filter of the invoice, only compared -->
         <alias name="overrideOrgPartyId" entity-alias="INV" default-select="false"/>
         <alias name="fromOwnerPartyId" entity-alias="FROMP" field="ownerPartyId" default-select="false"/>
-        <alias entity-alias="FROMP" name="frompPartyId" field="partyId" default-select="false"/>
+        <alias entity-alias="FROMP" name="frompPartyId" field="partyId" default-select="false" is-pk="false"/>
     </view-entity>
 
     <view-entity entity-name="WorkEffortInvoiceBook" package="mantle.account.invoice">
@@ -1065,9 +1065,9 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="heldInvoiceId" type="id"><complex-alias>
             <complex-alias-field entity-alias="OHLD" field="invoiceId"/></complex-alias></alias>
         <alias entity-alias="FROMP" name="fromOwnerPartyId" field="ownerPartyId"/>
-        <alias entity-alias="FROMP" name="frompPartyId" field="partyId"/>
+        <alias entity-alias="FROMP" name="frompPartyId" field="partyId" is-pk="false"/>
         <alias entity-alias="TOP" name="toOwnerPartyId" field="ownerPartyId"/>
-        <alias entity-alias="TOP" name="topPartyId" field="partyId"/>
+        <alias entity-alias="TOP" name="topPartyId" field="partyId" is-pk="false"/>
         <alias entity-alias="FROMP" name="fromPrivateOwnerUserId" field="privateOwnerUserId"/>
         <alias entity-alias="FROMP" name="fromPartyTypeEnumId" field="partyTypeEnumId"/>
         <alias entity-alias="TOP" name="toPrivateOwnerUserId" field="privateOwnerUserId"/>
