@@ -873,7 +873,8 @@ along with this software (see the LICENSE.md file). If not, see
         <description>Update Person, UserAccount, and EmailPrimary. A change to the person's name refreshes the user's full
             name from PartyFullNameTemplate; other account changes preserve the user's existing display name. The account is
             the caller's own (its userId the caller's, and its party the caller's party), or the caller holds
-            ADMIN_IDENTITY_MANAGE, the account administrator's permission (check#AccountAction's), and update#UserAccount
+            ADMIN_IDENTITY_MANAGE, the account administrator's permission (check#AccountAction's), and ADMIN_IDENTITY_GLOBAL
+            for a person of an organization they do not administer (Identity.js requireAccountChange), and update#UserAccount
             still refuses another account's sign-in fields when that account holds access the caller lacks. An employee's birth
             date and gender are changed only by one who is shown them (PersonPrivacy.js); work with
             authorization disabled answers for itself (plans/archive/Security-Review.md SEC-RTE-81).</description>
@@ -907,6 +908,9 @@ along with this software (see the LICENSE.md file). If not, see
                 <if condition="!ec.user.userId || userId != ec.user.userId || (partyId &amp;&amp; partyId != ec.user.userAccount?.partyId)">
                     <return error="true" message="That account is not yours"/></if>
             </if>
+            <!-- another's account, a person's call: not of an organization the caller does not administer (Identity.js requireAccountChange) -->
+            <script>if (userId &amp;&amp; ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall())
+                ec.resource.script('component://mr-mantle/service/mantle/party/Identity.js').requireAccountChange(userId)</script>
             <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/PartyDetails.js').execute('keepPrivate', context))</script>
             <set field="accountNameFields" from="['salutation', 'firstName', 'middleName', 'lastName', 'personalTitle', 'suffix', 'nickname']"/>
             <set field="accountPersonBefore" from="partyId ? ec.entity.find('mantle.party.Person').condition('partyId', partyId).one() : null"/>
@@ -1069,7 +1073,9 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="update" noun="PartyUserAccount">
         <description>Update only the UserAccount and EmailPrimary. The account is partyId's own (a userId given must be
             that party's account), and it is the caller's own or the caller holds ADMIN_IDENTITY_MANAGE, as update#Account
-            asks; work with authorization disabled answers for itself (SEC-ADM-89).</description>
+            asks; that of a person who works for an organization the caller does not administer needs
+            ADMIN_IDENTITY_GLOBAL (Identity.js requireAccountChange). Work with authorization disabled answers for itself
+            (SEC-ADM-89).</description>
         <in-parameters>
             <!-- NOTE: these are the same excludes as org.moqui.impl.UserServices.update#UserAccount -->
             <auto-parameters entity-name="moqui.security.UserAccount" include="nonpk">
@@ -1104,6 +1110,9 @@ along with this software (see the LICENSE.md file). If not, see
                 <if condition="!ec.user.userId || partyId != ec.user.userAccount?.partyId || (userId &amp;&amp; userId != ec.user.userId)">
                     <return error="true" message="That account is not yours"/></if>
             </if>
+            <!-- another's account, a person's call: not of an organization the caller does not administer (Identity.js requireAccountChange) -->
+            <script>if (userId &amp;&amp; ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall())
+                ec.resource.script('component://mr-mantle/service/mantle/party/Identity.js').requireAccountChange(userId)</script>
 
             <if condition="userId"><service-call name="org.moqui.impl.UserServices.update#UserAccount" in-map="context"/></if>
 
