@@ -518,7 +518,7 @@ const identitySteps = {
         const account = operation.partyId ? one(ACCOUNT, {partyId: operation.partyId}) : null
         if (!account) return "Given when the invitation is accepted"
         const mine = identityLib.scope().organizationIds
-        if (identityLib.partyOrganizations(operation.partyId).some(id => !mine.includes(id)) && !ec.user.hasPermission(GLOBAL))
+        if (identityLib.partyOrganizations(operation.partyId, true).some(id => !mine.includes(id)) && !ec.user.hasPermission(GLOBAL))
             throw new Error(
                 partyName(operation.partyId) + " also works for an organization you do not administer: giving them access needs " + GLOBAL
             )
