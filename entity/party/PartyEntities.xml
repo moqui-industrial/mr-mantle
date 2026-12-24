@@ -471,7 +471,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="title" type="text-medium"/>
         <field name="resourceKind" type="text-short"/>
         <field name="resourceId" type="text-medium"><description>A participant step's resource; a provisioning's grants step's
-            bundles; an endDate step's earlier end date of the account (epoch millis), which a withdrawal gives back.</description></field>
+            bundles; an endDate step's earlier end date of the account (epoch millis), given back when the separation is
+            withdrawn or the person works for an internal organization on its date.</description></field>
         <field name="resourceName" type="text-medium"/>
         <field name="actionService" type="text-medium"><description>A participant step's service (the owner's pause or
             transfer).</description></field>

@@ -927,7 +927,9 @@ function retryLifecycleStep(p) {
 // separation says so (EmploymentChange closeAccount, offered ticked), the account closed: every session, key, app password, SSH
 // key and phone revoked and the account disabled. For a later date the account's end date is set at once, which stops every
 // sign-in on it, and the rest is done on the date by People's daily job (closeDueAccounts); a person who still works for another
-// organization keeps the account and its access. A failure is the step's, never the People fact's.
+// organization keeps the account and its access, and for a later date the job asks on it whether they still do, so of two
+// employers' separations the last to take effect ends the access, whichever was recorded first. A failure is the step's, never
+// the People fact's.
 const CHANGE = "mantle.humanres.employment.EmploymentChange"
 // the operation's own records written with authorization off, once the request is checked: its requester need not be in the
 // organization's identity scope (a manager whose approval applied the separation); the steps themselves run as the caller
@@ -1394,13 +1396,28 @@ function requestAccessEnd(p) {
             ? stepOutcome(operation, "endRelationships", runNow, reasonText)
             : {statusId: "UlstDone", reason: "The employment ended with the separation"}
     )
-    const elsewhere = otherOrganizations(change.partyId, org, at)
-    if (elsewhere.length)
+    const elsewhere = otherOrganizations(change.partyId, org, Math.max(at, nowMs()))
+    if (elsewhere.length && !future)
         record("endMemberships", {
             statusId: "UlstSkipped",
             reason: "Works for " + elsewhere.map(partyName).join(", ") + ": the account's access stays"
         })
-    else {
+    else if (elsewhere.length) {
+        // they may leave there too by the date: asked on it (closeDueAccounts). Who may end the access decides it now; for anyone
+        // else it waits for an identity operator then
+        const kindsOnDate = (closes ? ["endDate", "revokeAccess", "disableAccount"] : []).concat("endMemberships")
+        const decided =
+            runNow &&
+            !frameworkIdentity().heldBeyond(account.userId) &&
+            !kindsOnDate.some(stepKind => pathRefusal(operation, stepKind))
+        for (const stepKind of kindsOnDate)
+            record(stepKind, {
+                statusId: "UlstScheduled",
+                attemptCount: 0,
+                reasonCode: decided ? null : "OPERATOR_REQUIRED",
+                reason: "On " + timeText(at) + ", unless they work for " + elsewhere.map(partyName).join(", ") + " then"
+            })
+    } else {
         // now: the access revoked first, so it stays revoked whatever follows; for a later date the account's end date
         const kindsInOrder = future
             ? (closes ? ["endDate"] : []).concat("endMemberships")
@@ -1453,15 +1470,19 @@ function requestAccessEnd(p) {
 // The steps an access end set for its date (revokeAccess and disableAccount, UlstScheduled) run once it has come, by People's
 // daily job (PeopleServices.apply#DueAssignments), each operation in its own transaction, a failing one logged and the others
 // done. Who may decided it when the account's end date was set (the endDate step), and sign-in has stopped by that date already:
-// an account whose end date no one set yet waits for an identity operator, one restored or given another end date since is left
-// as it is, and so is that of a person who works for an internal organization again.
-function closeDueAccounts() {
+// an account whose end date no one set yet waits for an identity operator, and one restored or given another end date since is
+// left as it is. A person who works for an internal organization then keeps the account, and the end date the separation set is
+// taken back. When they worked for another one as the separation was recorded, the end date and the memberships are set for the
+// date too, and done here when they no longer do. With employments (partyRelationshipIds) given, only the separations of those.
+function closeDueAccounts(partyRelationshipIds = []) {
+    const only = new Set(partyRelationshipIds)
     const scheduled = Array.from(find(STEP).condition("statusId", "UlstScheduled").list())
     const failedList = []
     let closed = 0
     for (const operationId of new Set(scheduled.map(step => step.userLifecycleOperationId))) {
         const operation = one(OPERATION, {userLifecycleOperationId: operationId})
         if (!operation || (ms(operation.effectiveDate) ?? 0) > nowMs()) continue
+        if (only.size && !only.has(separatedEmployment(operation))) continue
         ec.message.pushErrors()
         try {
             ec.transaction.runRequireNew(null, "Error closing the account of lifecycle operation " + operationId, () => {
@@ -1478,43 +1499,72 @@ function closeDueAccounts() {
     }
     return {closed, failedList}
 }
+// the employment that ended with the separation an access end is of
+function separatedEmployment(operation) {
+    const employmentChangeId = text(operation.sourceReference).replace(peopleSource(""), "")
+    return one(CHANGE, {employmentChangeId})?.partyRelationshipId
+}
 function closeDueAccount(operation) {
     const operationId = operation.userLifecycleOperationId
     const steps = rows(STEP, {userLifecycleOperationId: operationId}).sort((a, b) => a.stepSeqId.localeCompare(b.stepSeqId))
     const account = one(ACCOUNT, {userId: operation.userId})
-    const dated = steps.find(step => step.stepKind === "endDate")?.statusId === "UlstDone"
+    const due = steps.filter(step => step.statusId === "UlstScheduled")
+    const endDate = steps.find(step => step.stepKind === "endDate")
+    const dated = endDate?.statusId === "UlstDone"
+    // recorded while the person worked elsewhere too: the memberships, and the end date of one that closes, are due as well
+    const deferred = due.some(step => step.stepKind === "endMemberships")
+    const decided = deferred ? !due.some(step => step.reasonCode === "OPERATOR_REQUIRED") : dated
     const stays = staysOpen(operation)
+    const left = steps.some(step => step.stepKind === "endMemberships" && step.statusId === "UlstDone")
+    const waiting = {statusId: "UlstWaiting", reasonCode: "OPERATOR_REQUIRED", reason: "Waiting for an identity operator"}
     const answer = !account
         ? {statusId: "UlstSkipped", reason: "The account is no longer there"}
         : stays
-          ? {statusId: "UlstSkipped", reasonCode: "WORKS_AGAIN", reason: stays}
-          : !dated
-            ? {statusId: "UlstWaiting", reasonCode: "OPERATOR_REQUIRED", reason: "Waiting for an identity operator"}
-            : !closedAt(account, null)
+          ? {
+                statusId: "UlstSkipped",
+                reasonCode: "WORKS_AGAIN",
+                reason: stays + (left ? ", without the group memberships that ended" : "")
+            }
+          : !decided
+            ? waiting
+            : dated && !closedAt(account, null)
               ? {statusId: "UlstSkipped", reason: "The account was restored, or its end date moved, since"}
               : null
+    if (account && stays && dated && giveBackEndDate(operation, endDate, stays)) due.unshift(endDate)
     const runs = {
         revokeAccess: () => {
             const out = frameworkIdentity().endClosedAccess(operation.userId, operation.reason || "Separated", signInKinds)
             if (out.failedKinds.length) throw new Error("Not revoked: " + out.failedKinds.join(", "))
         },
-        disableAccount: () => identitySteps.disableAccount(operation, operation.reason || "Separated")
+        disableAccount: () => identitySteps.disableAccount(operation, operation.reason || "Separated"),
+        endDate: () => identitySteps.endDate(operation, operation.reason || "Separated"),
+        endMemberships: () => identitySteps.endMemberships(operation, operation.reason || "Separated", [])
     }
-    for (const step of steps.filter(row => row.statusId === "UlstScheduled")) {
+    let closed = false
+    let waits = false
+    for (const step of due) {
         let outcome = answer
         if (!outcome)
             try {
-                runs[step.stepKind]()
-                outcome = {statusId: "UlstDone", reason: null}
+                const path = deferred ? pathRefusal(operation, step.stepKind) : null
+                outcome = path
+                    ? {statusId: "UlstFailed", reasonCode: path.reasonCode, reason: path.reason}
+                    : {statusId: "UlstDone", reason: runs[step.stepKind]() || null}
+                if (!path && step.stepKind === "disableAccount") closed = true
             } catch (error) {
                 ec.logger.error("Lifecycle " + operationId + " step " + step.stepKind + " failed: " + error.message)
                 ec.message.clearErrors()
-                outcome = {statusId: "UlstFailed", reasonCode: "STEP_FAILED", reason: String(error.message).slice(0, 1000)}
+                // a membership only an administrator may end: this job has no signed-in user
+                outcome =
+                    step.stepKind === "endMemberships"
+                        ? waiting
+                        : {statusId: "UlstFailed", reasonCode: "STEP_FAILED", reason: String(error.message).slice(0, 1000)}
             }
+        if (outcome === waiting) waits = true
         const value = ec.entity.makeValue(STEP)
         value.setFields(
             Object.assign({userLifecycleOperationId: operationId, stepSeqId: step.stepSeqId, reasonCode: null}, outcome, {
-                attemptCount: answer ? 0 : 1,
+                attemptCount: Number(step.attemptCount || 0) + (answer ? 0 : 1),
                 lastAttemptDate: ec.user.nowTimestamp,
                 completedDate: outcome.statusId === "UlstDone" ? ec.user.nowTimestamp : null
             }),
@@ -1525,8 +1575,40 @@ function closeDueAccount(operation) {
         value.update()
     }
     refreshStatus(operationId)
-    if (answer?.statusId === "UlstWaiting") notifyOperators(operationId, "accessEnd")
-    return !answer
+    if (waits) notifyOperators(operationId, "accessEnd")
+    return closed
+}
+// The end date a separation set on the account (its endDate step, done), given back to the one before it; one that something else
+// set since is left. When another separation of the person, for a later date, found this one's in place, its date comes next, with
+// the end date from before both as the one it gives back.
+function giveBackEndDate(operation, step, why) {
+    const at = ms(operation.effectiveDate)
+    if (ms(one(ACCOUNT, {userId: operation.userId})?.terminateDate) !== at) return false
+    let ends = step.resourceId ? Number(step.resourceId) : null
+    const next = rows(OPERATION, {userId: operation.userId, kindEnumId: "UlkOrgRemoval"})
+        .filter(other => other.statusId !== "UlopWithdrawn" && ms(other.effectiveDate) > at)
+        .sort((a, b) => ms(a.effectiveDate) - ms(b.effectiveDate))
+        .map(other => ({
+            at: ms(other.effectiveDate),
+            step: rows(STEP, {
+                userLifecycleOperationId: other.userLifecycleOperationId,
+                stepKind: "endDate",
+                statusId: "UlstDone"
+            })[0]
+        }))
+        .find(other => other.step)
+    if (next && next.at < (ends ?? Infinity)) {
+        const {userLifecycleOperationId, stepSeqId} = next.step
+        const value = ec.entity.makeValue(STEP)
+        value.setFields({userLifecycleOperationId, stepSeqId, resourceId: step.resourceId || null}, true, null, null)
+        value.update()
+        ends = next.at
+    }
+    ec.context.putAll({terminateDate_changeReason: why})
+    const value = ec.entity.makeValue(ACCOUNT)
+    value.setFields({userId: operation.userId, terminateDate: iso(ends)}, true, null, null)
+    value.update()
+    return true
 }
 
 // ===== an access end withdrawn (the user's call, Nov 11) =====
@@ -1610,19 +1692,7 @@ function withdrawAccessEnd(employmentChangeId, reasonText) {
                     }
                     undone = "; " + count + " relationship(s) continue"
                 } else if (step.statusId === "UlstDone" && step.stepKind === "endDate" && operation.userId) {
-                    const account = one(ACCOUNT, {userId: operation.userId})
-                    if (ms(account?.terminateDate) === at) {
-                        ec.context.putAll({terminateDate_changeReason: why})
-                        const value = ec.entity.makeValue(ACCOUNT)
-                        value.setFields(
-                            {userId: operation.userId, terminateDate: iso(step.resourceId ? Number(step.resourceId) : null)},
-                            true,
-                            null,
-                            null
-                        )
-                        value.update()
-                        undone = "; the account stays open"
-                    }
+                    if (giveBackEndDate(operation, step, why)) undone = "; the account stays open"
                 } else if (step.statusId === "UlstDone" || step.statusId === "UlstSkipped") continue
                 const value = ec.entity.makeValue(STEP)
                 value.setFields(
