@@ -557,6 +557,11 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="otherPartyId" entity-alias="OTHER" field="partyId"/>
         <alias name="communicationEventTypeId" entity-alias="CEV"/>
         <alias name="entryDate" entity-alias="CEV"/>
+        <alias entity-alias="CEV" name="cevAudienceEnumId" field="audienceEnumId" default-select="false"/>
+        <alias entity-alias="CEV" name="cevNoteBuyerOrganizationPartyId" field="noteBuyerOrganizationPartyId" default-select="false"/>
+        <alias entity-alias="CEV" name="cevNoteOrderId" field="noteOrderId" default-select="false"/>
+        <alias entity-alias="CEV" name="cevNoteOrganizationPartyId" field="noteOrganizationPartyId" default-select="false"/>
+        <alias entity-alias="CEV" name="cevNoteWriterOrganizationPartyId" field="noteWriterOrganizationPartyId" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="WikiPageCommEventDetail" package="mantle.party.communication">

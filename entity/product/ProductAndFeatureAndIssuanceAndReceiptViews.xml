@@ -278,6 +278,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="orderId" entity-alias="ASI"/>
         <alias name="orderItemSeqId" entity-alias="ASI"/>
         <alias name="shippedQuantity" entity-alias="ASI" field="quantity" function="sum"/>
+        <alias entity-alias="ASI" name="asiAssetIssuanceId" field="assetIssuanceId" default-select="false"/>
         <entity-condition>
             <econdition entity-alias="ASI" field-name="quantity" operator="greater" value="0"/>
             <econditions combine="or">

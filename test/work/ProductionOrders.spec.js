@@ -683,14 +683,15 @@ feature("an unposted draft is cancelled and an unposted release unreleased; comp
     }
 })
 
-feature("the seeded transitions carry their permission: a task takes them only with it", {
+feature("the seeded transitions carry their permission: a run's work takes them only with it", {
     when() {
         login("john.doe")
         ec.artifactExecution.disableAuthz()
         const task = call("create#mantle.work.effort.WorkEffort", {
             workEffortTypeEnumId: "WetTask",
+            purposeEnumId: "WepProductionRun",
             statusId: "WeApproved",
-            workEffortName: "Spec task",
+            workEffortName: "Spec operation",
             ownerPartyId: org
         }).workEffortId
         const update = (username, statusId) =>

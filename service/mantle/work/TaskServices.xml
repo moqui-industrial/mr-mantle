@@ -454,7 +454,8 @@ along with this software (see the LICENSE.md file). If not, see
             (get#TaskAccess), keeps it a task, gives it another owner as update#WorkEffort does, puts it in another project only
             where they may make a task (create#Task: a member of the project or one who manages it, PERMISSION_DENIED; not a
             closed one, PROJECT_CLOSED), and under another task, or a root that is no project, only when they may change that one
-            too (WorkAccess.js requireTaskUpdate).</description>
+            too (WorkAccess.js requireTaskUpdate). A status given is one that a work item's own flow goes to from where it is
+            (WorkRules.js); set#TaskStatus is the service of a change of status, with its resolution and dates.</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <auto-parameters entity-name="mantle.work.effort.WorkEffort" include="nonpk"/>
@@ -474,6 +475,8 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="ec.message.hasError()"><return/></if>
             <!-- who may change it, and put it there (WorkAccess.js requireTaskUpdate; Mantle's own callers pass) -->
             <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireTaskUpdate(context)"><return/></if>
+            <set field="refusal" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkRules.js').refusalOf(workEffortId, statusId)"/>
+            <if condition="refusal"><script>ec.message.addError(refusal)</script><return/></if>
             <!-- a task's parent is a task (impl-people follow-up 2: never a goal, an event, a project or a milestone) -->
             <if condition="parentWorkEffortId">
                 <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="parentTask" disable-authz="true">
@@ -1023,8 +1026,9 @@ along with this software (see the LICENSE.md file). If not, see
 
     <service verb="get" noun="TaskStatusFlow">
         <description>The status flow of a task: its own statusFlowId, else its project's (rootWorkEffortId), else Default
-            (impl-projects.md F11); the flow's transitions from the task's status (toStatusId and transitionName, by the
-            target's sequence) and the statuses of the flow in sequence order (flowStatusIds).</description>
+            (WorkRules.js flowOf); the moves the user may make from the task's status (toStatusId and transitionName, by the
+            target's sequence; from a status the flow has not, to any open one of the flow) and the statuses of the flow in
+            sequence order (flowStatusIds).</description>
         <in-parameters><parameter name="workEffortId" required="true"/></in-parameters>
         <out-parameters>
             <parameter name="statusFlowId"/>
@@ -1038,21 +1042,12 @@ along with this software (see the LICENSE.md file). If not, see
             flowStatusIds = []
             const task = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', workEffortId).one()
             if (task == null) { ec.message.addError(ec.resource.expand('Task ${workEffortId} not found', '', {workEffortId})); return }
+            const rules = ec.resource.script('component://mr-mantle/service/mantle/work/WorkRules.js')
             statusId = task.statusId || null
-            statusFlowId = task.statusFlowId || null
-            if (!statusFlowId && task.rootWorkEffortId) statusFlowId = ec.entity.find('mantle.work.effort.WorkEffort')
-                    .condition('workEffortId', task.rootWorkEffortId).one()?.statusFlowId || null
-            statusFlowId = statusFlowId || 'Default'
-            const items = {}
-            const itemOf = (id) => items[id] || (items[id] = ec.entity.find('moqui.basic.StatusItem').condition('statusId', id).useCache(true).one())
-            const sequence = (id) => { const item = itemOf(id); return item?.sequenceNum != null ? Number(String(item.sequenceNum)) : 999 }
-            const all = Array.from(ec.entity.find('moqui.basic.StatusFlowTransition').condition('statusFlowId', statusFlowId).useCache(true).list())
-            // the Default flow holds the transitions of every status type: only the work effort statuses
-            const statuses = new Set()
-            for (const row of all) { statuses.add(row.statusId); statuses.add(row.toStatusId) }
-            flowStatusIds = Array.from(statuses).filter((id) => itemOf(id)?.statusTypeId === 'WorkEffort').sort((left, right) => sequence(left) - sequence(right))
-            transitionList = all.filter((row) => row.statusId === statusId).sort((left, right) => sequence(left.toStatusId) - sequence(right.toStatusId))
-                    .map((row) => ({toStatusId: row.toStatusId, transitionName: row.transitionName || null, description: itemOf(row.toStatusId)?.description || row.toStatusId}))
+            statusFlowId = rules.flowOf(task)
+            flowStatusIds = rules.statusesOf(statusFlowId)
+            transitionList = rules.movesFrom(statusFlowId, statusId).map(({toStatusId, transitionName}) => ({toStatusId, transitionName,
+                description: ec.entity.find('moqui.basic.StatusItem').condition('statusId', toStatusId).useCache(true).one()?.description || toStatusId}))
         ]]></script></actions>
     </service>
     <!-- hemp: mr-mantle:process/RunSprint -->
@@ -1087,16 +1082,9 @@ along with this software (see the LICENSE.md file). If not, see
                     <service-call name="update#mantle.work.effort.WorkEffort" in-map="{workEffortId:workEffortId, resolutionEnumId:resolutionEnumId}"/></if>
                 <return/>
             </if>
-            <if condition="!flow.transitionList.some((transition) => transition.toStatusId == statusId)">
-                <script><![CDATA[
-                    // the framework's message for a move its status flows have not (StatusFlowTransitionNotFoundTemplate)
-                    const nameOf = (id) => ec.entity.find('moqui.basic.StatusItem').condition('statusId', id).useCache(true).one()?.description || null
-                    const localized = ec.l10n.localize('StatusFlowTransitionNotFoundTemplate')
-                    const template = localized && localized !== 'StatusFlowTransitionNotFoundTemplate' ? localized
-                            : 'Status change not allowed from ${lookedUpStatusName || lookedUpStatusId} to ${parameterStatusName || parameterStatusId}'
-                    ec.message.addError(ec.resource.expand(template, '', {fullEntityName: 'Work Effort', lookedUpStatusId: oldStatusId,
-                        lookedUpStatusName: nameOf(oldStatusId), parameterStatusId: statusId, parameterStatusName: nameOf(statusId)}))
-                ]]></script>
+            <set field="rules" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkRules.js')"/>
+            <if condition="!flow.transitionList.some((transition) =&gt; transition.toStatusId == statusId)">
+                <script>ec.message.addError(rules.notAllowed(oldStatusId, statusId))</script>
                 <return/>
             </if>
             <set field="refusal" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkClosing.js').refusal(workEffortId, statusId)"/>
@@ -1108,7 +1096,7 @@ along with this software (see the LICENSE.md file). If not, see
                 else if (statusId === 'WeCancelled') fields.resolutionEnumId = resolutionEnumId || 'WerWontComplete'
                 else if (statusId === 'WeClosed') { if (resolutionEnumId) fields.resolutionEnumId = resolutionEnumId }
                 else if (done.includes(oldStatusId)) Object.assign(fields, {resolutionEnumId: 'WerUnresolved', actualCompletionDate: null})
-                ec.service.sync().name('mantle.work.TaskServices.update#Task').parameters(fields).call()
+                rules.asked(workEffortId, statusId, () => ec.service.sync().name('mantle.work.TaskServices.update#Task').parameters(fields).call())
             ]]></script>
         </actions>
     </service>

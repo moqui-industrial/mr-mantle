@@ -3015,9 +3015,15 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').requirePersonQuantity({quantity})</script>
             <if condition="toDecimal(quantity).isZero()"><return type="warning" message="Not receiving zero quantity for Product ${productId}"/></if>
 
-            <entity-find-one entity-name="mantle.product.Product" value-field="product"><field-map field-name="productId"/></entity-find-one>
             <set field="stockOwnership" from="ec.resource.script('component://mr-mantle/service/mantle/product/StockOwnership.js')"/>
             <set field="ownCall" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()"/>
+            <!-- a person receives a product they find; Mantle's services one of theirs, which may be a sister company's -->
+            <if condition="ownCall"><then>
+                <entity-find-one entity-name="mantle.product.Product" value-field="product"><field-map field-name="productId"/></entity-find-one>
+            </then><else>
+                <entity-find-one entity-name="mantle.product.Product" value-field="product" disable-authz="true"><field-map field-name="productId"/></entity-find-one>
+            </else></if>
+            <if condition="product == null"><return error="true" message="Product ${productId} is not available"/></if>
             <!-- the order that bought it may be another company of ours', whose stock comes to this facility (StockOwnership.js) -->
             <script>ec.context.putAll(stockOwnership.orderOf({orderId, orderItemSeqId}))</script>
             <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="workEffort"><field-map field-name="workEffortId"/></entity-find-one>
