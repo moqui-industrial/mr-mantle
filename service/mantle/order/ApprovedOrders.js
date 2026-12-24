@@ -2,9 +2,9 @@
 // was approved, and shipping, receiving, sending and billing read the order's status, so a person changes them only while the order
 // is not approved.
 //
-// - A sales order, or a part of it, approved or sent, on hold too, changes by a proposed change (OrderChanges.js,
-//   SalesOrderChanges.js), whoever approved it: the order page's own refusals (SalesOrderEdits.js refusals), in its words. What is
-//   left of one that shipped in part may be cancelled at once.
+// - A sales order, or a part of it, approved or sent, on hold too, or in processing where its seller's approval setting is on,
+//   changes by a proposed change (OrderChanges.js, SalesOrderChanges.js), whoever approved it: the order page's own refusals
+//   (SalesOrderEdits.js refusals), in its words. What is left of one that shipped in part may be cancelled at once.
 // - Where the organization has its orders approved by someone else (a purchase order whose buyer's approval gate is on,
 //   PurchaseOrders.js gatedParts; a sales order whose seller's approval setting is on, SalesOrders.js gatedParts), an approved one
 //   goes back to Placed first (its approvers are then asked at the new revision), and one sent changes by its revision
@@ -21,7 +21,8 @@ const purchases = () => ec.resource.script("component://mr-mantle/service/mantle
 const sales = () => ec.resource.script("component://mr-mantle/service/mantle/order/SalesOrders.js")
 const salesAccess = () => ec.resource.script("component://mr-mantle/service/mantle/sales/SalesAccess.js")
 const orderFacts = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderFacts.js")
-const pageRefusals = () => ec.resource.script("component://mr-mantle/service/mantle/order/SalesOrderEdits.js").refusals
+const pageEdits = () => ec.resource.script("component://mr-mantle/service/mantle/order/SalesOrderEdits.js")
+const pageRefusals = () => pageEdits().refusals
 const changes = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderChanges.js")
 const approvals = () => ec.resource.script("component://mr-mantle/service/mantle/approval/Approvals.js")
 // the statuses that shipping, receiving and billing take as approved
@@ -60,11 +61,12 @@ function approved(order, parts) {
         )
     )
 }
-// Whether an order, or the part of it given, counts as approved, sent or completed (OrderFacts.js standingStatus)
+// Whether an order, or the part of it given, counts as completed or as one the order page takes as settled (OrderFacts.js
+// standingStatus)
 function settled(facts, part = null) {
-    const {standingStatus, approvedStatuses: approvedOrSent} = orderFacts()
-    const statuses = [...approvedOrSent, "OrderCompleted"]
-    return statuses.includes(standingStatus(facts)) || (!!part && statuses.includes(standingStatus(facts, part)))
+    const {standingStatus} = orderFacts()
+    const over = status => status === "OrderCompleted" || pageEdits().settled(facts, status)
+    return over(standingStatus(facts)) || (!!part && over(standingStatus(facts, part)))
 }
 function gateRefusal({orderId, order, parts}) {
     if (!gated(parts) || !approved(order, parts)) return null

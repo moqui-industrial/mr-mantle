@@ -9,7 +9,7 @@
 const lib = ec.resource.script("component://mr-mantle/test/order/SalesOrderEditFixtures.js")
 const {O, since, find, one, rows, n, code, run, orderOf, partOf, itemOf, hold} = lib
 const fx = lib.fixtures("SAO")
-const {org, customer, productA, productB, state, salesOrder} = fx
+const {org, customer, productA, productB, state, salesOrder, edit} = fx
 const supplier = "SAO_SUPPLIER"
 const facility = "SAO_FAC"
 const facility2 = "SAO_FAC2"
@@ -281,6 +281,26 @@ feature("a person's reject of an approved order's line or part follows the cance
 feature("where someone else approves, a change before it makes its author, and a purchase order changes once the gate is off", {
     when() {
         const salesPolicyId = "SAO_POLICY"
+        const inProcessing = () => {
+            const orderId = salesOrder([[productA, 2, 5]])
+            call(O + "update#OrderStatus", {orderId, statusId: "OrderProcessing"})
+            const line = {orderId, orderItemSeqId: "01"}
+            const each = [
+                edit("store#SalesOrderLine", orderId, {orderItemSeqId: "01", quantity: 3}),
+                desk("update#OrderItem", {...line, quantity: 4}),
+                desk("update#OrderPart", {orderId, orderPartSeqId: "01", postalContactMechId: state.address2}),
+                desk("cancel#OrderItem", {...line, cancelQuantity: 1})
+            ].map(out => out.error)
+            const proposed = run(state.desk, "mantle.order.OrderChangeServices.propose#OrderChange", {
+                orderId,
+                orderChangeKindEnumId: "OckShipDate",
+                reason: "Spec",
+                lines: [{orderItemSeqId: "01", requiredByDate: "2031-03-01T00:00:00Z"}]
+            }).error
+            hold(orderId)
+            return {each, proposed, held: desk("update#OrderItem", {...line, quantity: 5}).error}
+        }
+        const ungated = inProcessing()
         const orders = ["address", "method", "line", "part"].map(kind => [
             kind,
             salesOrder([[productA, 2, 5]], kind === "part" ? {part2: [[productB, 1, 6]]} : {})
@@ -300,6 +320,8 @@ feature("where someone else approves, a change before it makes its author, and a
             part: orderId => desk("cancel#OrderPart", {orderId, orderPartSeqId: "02"})
         }
         const errors = orders.map(([kind, orderId]) => change[kind](orderId).error)
+        // in processing, which is billed over REST and bought from a supplier before anyone approves it
+        const processed = inProcessing()
         const wrote = orders.map(([, orderId]) => authors(orderId).includes(state.desk))
 
         const purchase = () => {
@@ -328,9 +350,15 @@ feature("where someone else approves, a change before it makes its author, and a
             buyer("update#OrderPart", {orderId, orderPartSeqId: "01", facilityId: facility2}),
             buyer("update#OrderPart", {orderId, orderPartSeqId: "01", priority: 1})
         ]
-        return {before, errors, wrote, open, gated, quantity: n(itemOf(orderId, "01").quantity)}
+        return {before, errors, wrote, open, gated, quantity: n(itemOf(orderId, "01").quantity), ungated, processed}
     },
-    then({before, errors, wrote, open, gated, quantity}) {
+    then({before, errors, wrote, open, gated, quantity, ungated, processed}) {
+        ungated == {each: ["", "", "", ""], proposed: "", held: ""}
+        processed.each.every(
+            error => error.includes("ORDER_NOT_EDITABLE") && error.includes(" is Processing; propose a change of it")
+        )
+        processed.proposed === ""
+        processed.held.includes(" was in processing before its hold; propose a change of it")
         before == [false, false, false, false]
         errors == ["", "", "", ""]
         wrote == [true, true, true, true]

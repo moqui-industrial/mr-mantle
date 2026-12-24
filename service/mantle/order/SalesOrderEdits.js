@@ -64,26 +64,32 @@ const given = (p, names) => names.filter(name => name in p && p[name] !== undefi
 // Every refusal below starts from the status the order, and its part, counts as (OrderFacts.js standingStatus): a held one that was
 // approved or sent before its hold is refused as an approved one, with what may be done instead.
 const byProposal = "propose a change of it"
+// Whether what counts as this status is settled, and changes by a proposal: approved or sent, or in processing where a seller of the
+// order has the approval setting on, as an order in processing can be billed over REST (create#EntireOrderPartInvoice) and bought
+// from a supplier (DropShip.js route) before anyone approves it.
+const settled = (facts, standing) =>
+    approvedStatuses.includes(standing) || (standing === "OrderProcessing" && salesOrders.gatedParts(facts.parts).length > 0)
 function statusRefusal(facts, code, name, {statusId}, standing, instead) {
-    const approved = approvedStatuses.includes(standing)
+    const proposed = settled(facts, standing)
+    const before = approvedStatuses.includes(standing) ? "approved" : "in processing"
     const state =
-        approved && statusId === "OrderHold"
-            ? " was approved before its hold"
+        proposed && statusId === "OrderHold"
+            ? " was " + before + " before its hold"
             : " is " + salesOrders.orderText(statusId, {orderId: facts.orderId})
-    return refusal(code, name + state + (approved ? "; " + instead : " and takes no change"))
+    return refusal(code, name + state + (proposed ? "; " + instead : " and takes no change"))
 }
 // The order itself: a direct order's draft, or placed, processing or held.
 function orderRefusal(facts, instead = byProposal) {
     const {order} = facts
     const standing = orderFacts.standingStatus(facts)
-    if (editableStatuses.includes(standing) || salesOrders.isDirectDraft({order})) return null
+    if ((editableStatuses.includes(standing) && !settled(facts, standing)) || salesOrders.isDirectDraft({order})) return null
     const code = approvedStatuses.includes(standing) ? "ORDER_APPROVED" : "ORDER_NOT_EDITABLE"
     return statusRefusal(facts, code, "Order " + facts.orderId, order, standing, instead)
 }
 function partRefusal(facts, part, instead = byProposal) {
     const refused = orderRefusal(facts, instead)
     const standing = orderFacts.standingStatus(facts, part)
-    if (refused || editableStatuses.concat("OrderOpen").includes(standing)) return refused
+    if (refused || (editableStatuses.concat("OrderOpen").includes(standing) && !settled(facts, standing))) return refused
     const name = "Part " + part.orderPartSeqId + " of order " + facts.orderId
     return statusRefusal(facts, "PART_NOT_EDITABLE", name, part, standing, instead)
 }
@@ -217,8 +223,7 @@ function cancelRefusal(facts) {
 // does everyone for an order or a part held after its approval.
 function remainderRefusal(facts, orderDesk) {
     const shipped = Array.from(facts.lines.values()).some(line => line.shipped > 0)
-    const proposed = (row, standing) =>
-        approvedStatuses.includes(standing) && (orderDesk || !shipped || row.statusId === "OrderHold")
+    const proposed = (row, standing) => settled(facts, standing) && (orderDesk || !shipped || row.statusId === "OrderHold")
     if (proposed(facts.order, orderFacts.standingStatus(facts))) return orderRefusal(facts)
     const open = facts.parts.filter(part =>
         itemsOfPart(facts, part).some(item => item.productId && facts.lines.get(String(item.orderItemSeqId)).open > 0)
@@ -918,6 +923,8 @@ const operations = {
 }
 ;({
     remainingOf,
+    // for a person's change by an older service (ApprovedOrders.js)
+    settled,
     // why an action is not open now, for the order record (OrderRecords.js)
     refusals: {
         order: orderRefusal,
