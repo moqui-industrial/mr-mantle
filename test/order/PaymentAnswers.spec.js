@@ -17,6 +17,7 @@ const gateways = {
     PAN_PENDING: ["alwaysPending", "alwaysApprove#PaymentDetails"],
     PAN_NO_LOOKUP: ["alwaysConflict", null],
     PAN_UNSENT: ["unsent", null],
+    PAN_KEPT: ["alwaysApprove", "alwaysApprove#PaymentDetails"],
     PAN_SILENT: ["silent#PaymentOperation", null],
     PAN_HALF: ["alwaysApprove", null, "silent#PaymentOperation"]
 }
@@ -293,7 +294,9 @@ const undone = work => {
             throw new Error("ended for another reason")
         })
     } catch (error) {
-        if (!String(error.message).includes("another reason")) throw error
+        // alwaysConflict's own end
+        if (!/another reason|deadlock detected/.test(String(error.message))) throw error
+        ec.message.clearErrors()
     }
 }
 
@@ -364,6 +367,66 @@ feature("a payment is authorized once: pressed again its approval answers, until
         r.again == ["", true, 1, 2]
         r.proposed == ["", "PmntAuthorized 20"]
         r.undone == ["PmntProposed 20", "", "PmntAuthorized 20", 1]
+    }
+})
+
+feature("an approval is taken for what was sent: the payment becomes so; one in another currency or too old is not taken, but asked for", {
+    when() {
+        const john = (service, parameters) => run("john.doe", P + service, parameters)
+        // sent with other values in a change that then fails
+        const sentAs = (gateway, values) => {
+            const order = paidOrder(),
+                {paymentId} = order
+            undone(() => {
+                call(P + "update#Payment", {paymentId, ...values})
+                call(P + "authorize#SinglePayment", {paymentId, paymentGatewayConfigId: gateway})
+            })
+            return order
+        }
+        useGateway(null)
+        const other = {amount: 12, paymentMethodId: state.otherMethod}
+        const kept = sentAs("PAN_KEPT", other),
+            lost = sentAs("PAN_CONFLICT", other)
+        const before = [now(kept.paymentId), now(lost.paymentId)]
+        const repeat = john("authorize#SinglePayment", {paymentId: kept.paymentId})
+        john("get#SinglePaymentGatewayDetails", {paymentId: lost.paymentId})
+        const taken = [kept, lost].map(order => [
+            now(order.paymentId),
+            paymentOf(order.paymentId).paymentMethodId === state.otherMethod,
+            answers(order.paymentId).filter(row => row.paymentOperationEnumId === "PgoAuthorize").length,
+            !!alertOf(order, state.finance, "paymentDifference")
+        ])
+        const old = sentAs("PAN_KEPT", {})
+        ec.entity
+            .find("mantle.account.method.PaymentGatewaySend")
+            .condition({paymentId: old.paymentId})
+            .updateAll({sentDate: new Date(Date.now() - 8 * 86400000)})
+        const pressed = john("authorize#SinglePayment", {paymentId: old.paymentId}).reasonCode
+        const waiting = now(old.paymentId)
+        john("get#SinglePaymentGatewayDetails", {paymentId: old.paymentId})
+        const foreign = sentAs("PAN_KEPT", {})
+        ec.entity.find(PAYMENT).condition({paymentId: foreign.paymentId}).updateAll({amountUomId: "EUR"})
+        const {paymentId} = foreign
+        const refused = [john("authorize#SinglePayment", {paymentId}).reasonCode]
+        john("get#SinglePaymentGatewayDetails", {paymentId})
+        ec.entity.find("mantle.account.method.PaymentGatewayResponse").condition({paymentId}).updateAll({
+            lookupDate: new Date(Date.now() + 2 * 86400000)
+        })
+        const parameters = {organizationPartyId: org, paymentId}
+        const {openOperation} = run(state.finance, P + "get#PaymentGatewayActions", parameters)
+        const recorded = {...parameters, sentDate: Number(openOperation?.sentDate || 0), outcome: "done", reason: "Seen"}
+        refused.push(code(run(state.finance, P + "record#PaymentGatewayOutcome", recorded)), now(paymentId))
+        return {before, repeat: repeat.error, taken, old: [pressed, waiting, now(old.paymentId)], refused}
+    },
+    then(r) {
+        r.before == ["PmntPromised 20", "PmntPromised 20"]
+        r.repeat === ""
+        r.taken == [
+            ["PmntAuthorized 12", true, 1, true],
+            ["PmntAuthorized 12", true, 1, true]
+        ]
+        r.old == ["GATEWAY_OUTCOME_UNKNOWN", "PmntPromised 20", "PmntAuthorized 20"]
+        r.refused == ["GATEWAY_OUTCOME_UNKNOWN", "GATEWAY_CURRENCY_CHANGED", "PmntPromised 20"]
     }
 })
 

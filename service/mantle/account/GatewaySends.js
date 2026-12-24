@@ -19,6 +19,9 @@
 //   begin#PaymentGatewayOperation, before anything else of the payment is sent, or of get#SinglePaymentGatewayDetails. An answer
 //   the row has does to the payment what it would have done then; without one the response has resultUnknown Y, and the gateway
 //   is asked by the key it was sent with.
+// - An approval is for what was sent, so a payment that differs by then becomes as it was sent: its amount, its method and, as with
+//   every answer, its gateway. One in another currency is not taken, and neither is one kept for longer than an approval holds
+//   (mantle@payment-approval-days): its outcome is unknown, and the gateway is asked.
 // - An authorization the gateway has not decided (held for its review, or its payer at a hosted page) is a response with no result
 //   until a lookup or a person tells its outcome (outcomeResolvedDate).
 // - unanswered is the check of everything that changes a payment's amount or method, cancels it or sends it again: the answer
@@ -49,6 +52,9 @@ const results = ["resultSuccess", ...refusals]
 // What a send keeps of its answer beside the results.
 const told = ["referenceNum", "altReference", "approvalCode", "reasonCode", "authorizationExpiresDate"]
 const flagged = (row, names) => names.some(name => row[name] === "Y")
+const dayMillis = 86400000
+// The days of a setting of the mantle element, as a time.
+const daysOf = name => ec.resource.script("component://mr-mantle/service/mantle/other/Limits.js").limit(name) * dayMillis
 
 // ===== the send =====
 // Work on a send in a transaction of its own, whatever has become of the caller's. It waits for nothing the caller holds: a send
@@ -329,7 +335,6 @@ function undecided(payment) {
 const onPage = paymentId => rows("mantle.account.payment.PortalPaymentAttempt", {paymentId}).some(row => !row.settledDate)
 // Whether a payment is held for its gateway's review: not one whose customer still pays at the gateway.
 const held = payment => !!undecided(payment) && !onPage(payment.paymentId)
-const dayMillis = 86400000
 // The authorization of an authorized payment that its gateway can do nothing more with here, or null: it has no lookup and no
 // release, and no capture or one whose last was refused. A shared payment is settled by its invoices.
 function stranded(payment) {
@@ -423,11 +428,54 @@ const everSent = paymentId =>
 const left = paymentId => apart("reading", () => openSends(paymentId).length > 0)
 
 // ===== the lost answers =====
+// Whether what the gateway approved can be the payment's: in its currency.
+const fits = (payment, sent) => !sent.amountUomId || sent.amountUomId === payment.amountUomId
+// Why the approval a send has is not taken from it any more, or null.
+function outdated(row) {
+    if (!authorizations.includes(row.paymentOperationEnumId) || row.resultSuccess !== "Y") return null
+    const payment = one(P, {paymentId: row.paymentId})
+    if (payment && !fits(payment, row)) return "The gateway approved the payment in another currency than it has now"
+    // a sale took its money, whatever its age
+    if (row.paymentOperationEnumId !== "PgoAuthorize") return null
+    const now = ms(ec.user.nowTimestamp)
+    const expired = row.authorizationExpiresDate && ms(row.authorizationExpiresDate) <= now
+    return expired || now - ms(row.sentDate) > daysOf("payment-approval-days")
+        ? "The gateway approved the payment too long ago to count on; ask it whether the approval still stands"
+        : null
+}
+// A payment the gateway approved becomes as it was sent, so that it says what is held; its order shows the difference. A method made
+// in the change that failed is gone, and the payment keeps its own. A shared payment's renewal is for the part not captured.
+function asSent(payment, sent) {
+    if (payment.isGroupPayment === "Y" || ![...waitingStatuses, "PmntAuthorized"].includes(payment.statusId)) return
+    const values = {}
+    if (sent.amount != null && toDecimal(sent.amount).compare(payment.amount ?? 0) !== 0) values.amount = sent.amount
+    const {paymentMethodId = null, finAccountId = null} = lib.map(sent)
+    const method = paymentMethodId && one("mantle.account.method.PaymentMethod", {paymentMethodId})
+    if ((method && paymentMethodId !== payment.paymentMethodId) || (finAccountId && finAccountId !== payment.finAccountId)) {
+        const [instrument] = method
+            ? Array.from(find("moqui.basic.Enumeration", {relatedEnumId: method.paymentMethodTypeEnumId}).orderBy("description").list())
+            : [{enumId: "PiFinancialAccount"}]
+        Object.assign(values, {paymentMethodId, finAccountId})
+        if (instrument) values.paymentInstrumentEnumId = instrument.enumId
+    }
+    if (Object.keys(values).length) call("update#" + P, {paymentId: payment.paymentId, ...values})
+}
+// For apply#PaymentGatewayDetails: what a lookup or a person approves of the payment's open authorization is taken as it was sent.
+// Whether it can be: false leaves its outcome open.
+function approve(payment, unknownAnswer, {operationFound, gatewayStatusId}) {
+    const sent = unknownAnswer || undecided(payment)
+    if (!sent || !authorizations.includes(sent.paymentOperationEnumId) || operationFound === false) return true
+    if (!["PmntAuthorized", "PmntDelivered", "PmntConfirmed"].includes(gatewayStatusId)) return true
+    if (!fits(payment, sent)) return false
+    asSent(payment, sent)
+    return true
+}
 // A send as a response dated when it was sent, in its place: with the answer it has, else with an unknown outcome and why.
 function respond(row, lost) {
     // a method, an account or an invoice made in the transaction that ended is gone with it
     const kept = (entity, field, key = field) => (row[field] && one(entity, {[key]: row[field]}) ? row[field] : null)
-    const known = !!row.answeredDate
+    const old = outdated(row)
+    const known = !!row.answeredDate && !old
     const {paymentGatewayResponseId} = call("create#" + R, {
         paymentGatewayConfigId: row.paymentGatewayConfigId,
         paymentOperationEnumId: row.paymentOperationEnumId,
@@ -442,12 +490,12 @@ function respond(row, lost) {
         idempotencyKey: row.idempotencyKey,
         transactionDate: row.sentDate,
         ...Object.fromEntries(told.map(name => [name, row[name]])),
-        reasonCode: known ? row.reasonCode || "ANSWER_KEPT" : "ANSWER_LOST",
+        reasonCode: known ? row.reasonCode || "ANSWER_KEPT" : old ? "ANSWER_OLD" : "ANSWER_LOST",
         reasonMessage: known
             ? "The change that sent the payment did not finish; this is what the gateway had answered"
-            : lost,
+            : old || lost,
         resultUnknown: known ? "N" : "Y",
-        ...Object.fromEntries(results.map(name => [name, row[name] || "N"]))
+        ...Object.fromEntries(results.map(name => [name, (known && row[name]) || "N"]))
     })
     remove(row.paymentGatewaySendId)
     return one(R, {paymentGatewayResponseId})
@@ -488,6 +536,7 @@ function takeLate(payment, answer, organizationPartyId) {
     const done = answer.resultSuccess === "Y"
     const statusIds = awaiting[paymentOperationEnumId] || (done ? [...waitingStatuses, "PmntAuthorized"] : waitingStatuses)
     if (statusIds.includes(statusId)) {
+        if (done && authorizations.includes(paymentOperationEnumId)) asSent(payment, answer)
         const refundPaymentId = done ? awaitingRefund(answer.refundPaymentId) : answer.refundPaymentId
         take({paymentId, paymentGatewayConfigId, answer, organizationPartyId, refundPaymentId})
     } else if (done)
@@ -647,6 +696,11 @@ function recordOutcome(p) {
     const referenceNum = text(p.referenceNum) || lost.referenceNum
     if (done && authorizations.includes(lost.paymentOperationEnumId) && !referenceNum)
         denied("GATEWAY_REFERENCE_REQUIRED", "Enter the gateway's reference of the authorization")
+    if (done && authorizations.includes(lost.paymentOperationEnumId) && !fits(payment, lost))
+        denied(
+            "GATEWAY_CURRENCY_CHANGED",
+            "The payment was sent in " + lost.amountUomId + "; release it at the gateway, then record it as not done"
+        )
     const found = {
         operationFound: done,
         gatewayStatusId: done
@@ -709,6 +763,7 @@ function recordOutcome(p) {
     recordLost,
     repeated,
     recordLostOf,
+    approve,
     settleUndecided,
     lookUp,
     leftPayments,

@@ -157,7 +157,10 @@ delivered and applied to its original (`apply#RefundPayment`); a declined one is
 promised until `lookup#PaymentGatewayDetails` (over `get#SinglePaymentGatewayDetails`) finds the gateway's answer.
 Every operation is recorded before it is sent (`GatewaySends.js` `send`, `PaymentGatewaySend`), and so is the gateway's answer, so a
 caller that fails afterwards loses neither: the next operation or lookup of the payment takes the answer, and the same operation
-asked for again is answered with it and not sent. A refund whose payment went with the change gets another, and counts against the
+asked for again is answered with it and not sent. An approval is for what was sent: a payment that has another amount or method by
+then becomes as it was sent, and its order shows the difference. One kept for more than `mantle@payment-approval-days` (7), or in
+another currency than the payment has, is not taken but looked up. A payment is authorized once: `authorize#SinglePayment` answers
+the approval it has until that expires or is released. A refund whose payment went with the change gets another, and counts against the
 original from the moment it is sent; what a return's credit pays out this way is not applied to an invoice meanwhile
 (`REFUND_PENDING`). One whose answer is not known, or that the gateway holds for review, blocks every later operation, and a change of the payment's amount or method, until
 the lookup settles it. `record#PaymentGatewayOutcome` records by hand what the gateway did, at a gateway with no lookup or once a

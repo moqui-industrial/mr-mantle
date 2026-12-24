@@ -2742,6 +2742,10 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="operationFound" from="detailOut.operationFound == null ? null : String(detailOut.operationFound) == 'true'"/>
             <set field="released" from="false"/>
             <set field="gatewaySends" from="ec.resource.script('component://mr-mantle/service/mantle/account/GatewaySends.js')"/>
+            <!-- an approval is for what was sent: the payment becomes so, or the outcome stays open -->
+            <if condition="!gatewaySends.approve(payment, unknownResponse, {operationFound, gatewayStatusId:detailOut.gatewayStatusId})">
+                <return type="warning" message="The gateway approved Payment ${paymentId} in another currency than it has now; release it at the gateway"/></if>
+            <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/>
             <script>gatewaySends.settleUndecided(payment, {operationFound, gatewayStatusId:detailOut.gatewayStatusId,
                 paymentGatewayResponseId:detailOut.paymentGatewayResponseId})</script>
             <!-- a lost authorization the gateway has, held for its review: its outcome stays unknown until it is decided -->
