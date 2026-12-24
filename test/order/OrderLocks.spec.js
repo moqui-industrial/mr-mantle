@@ -5,8 +5,7 @@ const lib = ec.resource.script("component://mr-mantle/test/order/ReturnFixtures.
 const {R, S, O, I, ITEM, INVOICE, num, sum} = lib
 const fx = lib.fixtures("OLCK")
 const {svc, one, rows} = fx
-const PARTY = "mantle.party.Party", SHIPMENT = "mantle.shipment.Shipment", PART = "mantle.order.OrderPart", HEADER = "mantle.order.OrderHeader",
-    LINE = "mantle.order.OrderItem"
+const PARTY = "mantle.party.Party", SHIPMENT = "mantle.shipment.Shipment", PART = "mantle.order.OrderPart", HEADER = "mantle.order.OrderHeader"
 
 spec({
     setupSpec() { fx.setup() },
@@ -33,6 +32,20 @@ function queued([entity, key], calls) {
         return ""
     }, {calls, entity, key}, {timeout: 30, transaction: false}).slice(1)
 }
+// The first call [service, parameters] keeps its transaction open while the second starts.
+const during = calls => parallel(2, (threadNum, args) => {
+    login("john.doe")
+    try {
+        ec.transaction.runRequireNew(30, "Not done", () => {
+            ec.artifactExecution.disableAuthz()
+            sleep(threadNum * 150)
+            call(...args.calls[threadNum])
+            if (!threadNum) sleep(500)
+            return 1
+        })
+    } catch (e) { ec.message.clearErrors(); return String(e.message) }
+    return ""
+}, {calls}, {timeout: 30, transaction: false})
 const books = () => [PARTY, {partyId: fx.state.org}]
 const sold = () => fx.order([[0, 2, 5]], [["ItemShipping", 1, 4]])
 const whole = o => [I + "create#EntireOrderPartInvoice", fx.partOf(o)]
@@ -105,7 +118,7 @@ feature("an order's approval invoices it while its shipment is packed", {
         billed == 14
     }
 })
-feature("a return is settled while its invoice, or an earlier credit of the line, is cancelled", {
+feature("a return is settled while its invoice, or an earlier credit of the line, is cancelled: the invoice of a settled one is not", {
     when() {
         const returned = () => {
             const o = fx.order([[0, 4, 10]])
@@ -128,7 +141,8 @@ feature("a return is settled while its invoice, or an earlier credit of the line
     },
     then({earlier, errors, credited}) {
         earlier == 10
-        errors == [["", ""], ["", ""]]
+        errors[0][0] == "" && errors[0][1].includes("INVOICE_CREDITED")
+        errors[1] == ["", ""]
         credited == [20, 20]
     }
 })
@@ -138,7 +152,7 @@ feature("two returns of a line raised at the same moment stay within what was bi
         fx.ship(o, {"01": 4})
         const raise = [1, 1].map(quantity => fx.drafted(o, {"01": quantity})).map(returnId =>
             [R + "update#ReturnItem", {returnId, returnItemSeqId: fx.itemOf(returnId, "01"), returnQuantity: 3}])
-        return {errors: queued([LINE, {orderId: o.orderId}], raise),
+        return {errors: during(raise),
             returned: num(sum(rows(ITEM, {orderId: o.orderId}), row => row.returnQuantity))}
     },
     then({errors, returned}) {

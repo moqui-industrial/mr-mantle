@@ -453,7 +453,9 @@ of a pack, an invoice, a cancel, a hold and a settlement of one order at the sam
 for the other. Its functions lock what a service needs before it starts: `order` (a change of an order or an invoice of all of
 it), `shipment` (packed, shipped, received, cancelled or billed, with the orders and returns on it), `sources` (before stock is issued to them), `returnedLines` (a
 return's item added or changed), `wholeReturn` (one settled, cancelled or closed), `invoice` (before it is cancelled). A posting and a finance operation lock the organization,
-and all of its others wait for it, so it comes late: a pack holds it only while it issues its invoice.
+and all of its others wait for it, so it comes late: a pack holds it only while it issues its invoice. A payment about to be taken or
+sent has its organizations locked before it (the `PaymentOrganizationsFirst` SECA). An invoice with a credit that stands is not
+cancelled (`INVOICE_CREDITED`, `cancel#Invoice`): its credit is cancelled first, and one paid out as a refund keeps its invoice.
 
 A discount, charge or tax under a line that does not have the line's quantity is billed with each part as a share of its
 total, in a quantity of 1: the share up to the end of the part, rounded, less the share up to its start. What is left of it is

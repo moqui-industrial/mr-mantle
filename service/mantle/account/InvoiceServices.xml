@@ -2767,7 +2767,8 @@ along with this software (see the LICENSE.md file). If not, see
 
     <service verb="cancel" noun="Invoice">
         <description>Set to Cancelled status if not already in Cancelled. Un-apply payment invoice if any applied. May
-            be called directly or through SECA rule on Cancelled status.</description>
+            be called directly or through SECA rule on Cancelled status. Refused while a credit of the invoice stands, which
+            is cancelled first (INVOICE_CREDITED).</description>
         <in-parameters><parameter name="invoiceId" required="true"/></in-parameters>
         <actions>
             <!-- the order lines it billed and the returns it credited, then its organizations and the invoice (OrderLocks.js) -->
@@ -2775,6 +2776,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>
                 ec.resource.script('component://mr-mantle/service/mantle/order/OrderLocks.js').invoice(invoiceId)
                 ec.resource.script('component://mr-mantle/service/mantle/order/OrderLocks.js').organizations([lockingInvoice?.fromPartyId, lockingInvoice?.toPartyId])
+                ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflowLib.js').requireNoCredit(invoiceId)
             </script>
             <service-call name="mantle.account.InvoiceServices.unpay#Invoice"
                     in-map="{invoiceId:invoiceId, statusId:'InvoiceCancelled'}"/>

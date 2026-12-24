@@ -664,6 +664,7 @@ function changeState(p) {
     if (["cancel", "cancelWithPayments"].includes(action)) {
         lib.writeInvoice(p, false)
         ec.resource.script("component://mr-mantle/service/mantle/order/OrderLocks.js").invoice(p.invoiceId)
+        lib.requireNoCredit(p.invoiceId)
     }
     const scope = action === "approve" ? lib.invoice(p, "INVOICE_APPROVE", true) : lib.writeInvoice(p)
     const record = scope.record

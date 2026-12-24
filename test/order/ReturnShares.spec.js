@@ -38,6 +38,35 @@ feature("the order's own discount comes back in shares with its lines, also over
     }
 })
 
+feature("an invoice is not cancelled while a credit of it stands, over one invoice or several, or once one was paid out", {
+    when() {
+        const cancel = invoiceId => fx.refusal(() => svc(lib.I + "cancel#Invoice", {invoiceId}))
+        const one1 = fx.order([[0, 2, 10]]), split = fx.order([[0, 4, 10]], [[DISCOUNT, 1, -4]])
+        fx.ship(one1, {"01": 2})
+        fx.back(one1, {"01": 1})
+        for (const quantity of [1, 3]) fx.ship(split, {"01": quantity})
+        fx.back(split, {"01": 1})
+        const [invoiceId] = fx.invoiceIds(one1), [credit] = fx.credits(one1), first = cancel(invoiceId)
+        const after = [cancel(credit.invoiceId), cancel(invoiceId)]
+        const refunded = fx.order([[0, 1, 10]])
+        fx.ship(refunded, {"01": 1})
+        fx.back(refunded, {"01": 1})
+        svc("mantle.account.PaymentServices.create#Payment", {paymentTypeEnumId: "PtRefund", statusId: "PmntPromised", fromPartyId: fx.state.org,
+            toPartyId: fx.state.customer, amount: 10, amountUomId: "USD", forInvoiceId: fx.credits(refunded)[0].invoiceId})
+        ec.entity.find("mantle.account.payment.Payment").condition({forInvoiceId: fx.credits(refunded)[0].invoiceId, paymentTypeEnumId: "PtRefund"})
+            .updateAll({statusId: "PmntDelivered"})
+        return {first: first.includes("INVOICE_CREDITED") && first.includes("cancel credit " + credit.invoiceId + " first"), after,
+            split: fx.invoiceIds(split).map(cancel), paid: cancel(fx.invoiceIds(refunded)[0]), statusId: one(INVOICE, {invoiceId}).statusId}
+    },
+    then({first, after, split, paid, statusId}) {
+        first
+        after == ["", ""]
+        statusId == "InvoiceCancelled"
+        split.length == 2 && split.every(refused => refused.includes("INVOICE_CREDITED"))
+        paid.includes("was paid out as refund")
+    }
+})
+
 feature("a share too small for a cent comes with a later piece", {
     when() {
         const o = fx.order([[0, 4, 10, [[DISCOUNT, 1, -0.02]]]])
