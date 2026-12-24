@@ -1047,7 +1047,8 @@ along with this software (see the LICENSE.md file). If not, see
             - totals: the same sums over the rows returned that are not an ancestor added for them.
             Only items the user may see (get#VisibleProjectInfo, impl-projects.md F1): of a project the user sees, a Restricted
             or Confidential one only for its parties and the project's managers; an item of no project for its owner and
-            parties. Items of a project are read once per project, so the roll-ups of a level cost one find of the project.
+            parties. With topLevel the items of the project are read once; else only the branches under the rows, one find
+            a level, so the roll-ups of a page of a large project do not read the project.
         </description>
         <in-parameters>
             <parameter name="rootWorkEffortId"/>
@@ -1090,8 +1091,8 @@ along with this software (see the LICENSE.md file). If not, see
             // the items of no project the user is on: owner or a current party
             const myLooseIds = new Set()
             const seen = (row) => {
-                if (all) return true
                 if (hiddenItems.has(row.workEffortId)) return false
+                if (all) return true
                 if (!row.rootWorkEffortId) return (!!me && row.ownerPartyId === me) || myLooseIds.has(row.workEffortId)
                 if (!visible.has(row.rootWorkEffortId)) return false
                 // a client sees the items shared with it only (impl-projects.md P10)
@@ -1120,7 +1121,7 @@ along with this software (see the LICENSE.md file). If not, see
                     if (!kids.has(parent)) kids.set(parent, [])
                     kids.get(parent).push(row)
                 }
-                const universe = {byId, kids, rollups: new Map()}
+                const universe = {byId, kids}
                 universes.set(root, universe)
                 return universe
             }
@@ -1130,11 +1131,47 @@ along with this software (see the LICENSE.md file). If not, see
                 if (!looseKids.has(id)) looseKids.set(id, Array.from(find().condition('parentWorkEffortId', id).list()).map(plain).filter(seen))
                 return looseKids.get(id)
             }
-            const childrenOf = (row) => row.rootWorkEffortId ? (universeOf(row.rootWorkEffortId).kids.get(row.workEffortId) || []) : looseKidsOf(row.workEffortId)
-            const looseRollups = new Map()
+            // the branches under the given items of projects, a level at a time: the children of each by its id
+            const branches = new Map()
+            const inSets = (ids, field, each) => { for (let i = 0; i < ids.length; i += 500) {
+                const level = find().condition(field, 'in', ids.slice(i, i + 500))
+                for (const name of fields) level.selectField(name)
+                // seen is the rule the entity filters have, which would read the user's projects again for each find
+                for (const row of level.disableAuthz().list()) if (seen(row)) each(plain(row))
+            } }
+            const readUnder = (tops) => {
+                let level = new Map(tops.filter((row) => row.rootWorkEffortId).map((row) => [row.workEffortId, row]))
+                while (level.size) {
+                    const above = level
+                    for (const id of above.keys()) branches.set(id, [])
+                    level = new Map()
+                    inSets(Array.from(above.keys()), 'parentWorkEffortId', (row) => {
+                        if (row.rootWorkEffortId !== above.get(row.parentWorkEffortId).rootWorkEffortId) return
+                        branches.get(row.parentWorkEffortId).push(row)
+                        if (row.statusId !== 'WeCancelled' && !branches.has(row.workEffortId)) level.set(row.workEffortId, row)
+                    })
+                }
+            }
+            const childrenOf = (row) => branches.get(row.workEffortId)
+                    || (row.rootWorkEffortId ? universeOf(row.rootWorkEffortId).kids.get(row.workEffortId) || [] : looseKidsOf(row.workEffortId))
+            // the parents the user sees, of the same project or of none, up to the top
+            const parents = new Map()
+            const readAbove = (rows) => {
+                const missing = (list) => Array.from(new Set(list.map((row) => row.parentWorkEffortId).filter((id) => id && !parents.has(id))))
+                for (let ids = missing(rows); ids.length;) {
+                    const found = []
+                    for (const id of ids) parents.set(id, null)
+                    inSets(ids, 'workEffortId', (row) => { parents.set(row.workEffortId, row); found.push(row) })
+                    ids = missing(found)
+                }
+            }
+            const parentOf = (row) => {
+                const parent = parents.get(row.parentWorkEffortId)
+                return parent && (parent.rootWorkEffortId || null) === (row.rootWorkEffortId || null) ? parent : null
+            }
+            const rollups = new Map()
             const rollupOf = (row, depth) => {
-                const cache = row.rootWorkEffortId ? universeOf(row.rootWorkEffortId).rollups : looseRollups
-                if (cache.has(row.workEffortId)) return cache.get(row.workEffortId)
+                if (rollups.has(row.workEffortId)) return rollups.get(row.workEffortId)
                 const sum = {estimated: num(row.estimatedWorkTime), remaining: num(row.remainingWorkTime), actual: num(row.actualWorkTime),
                     budget: num(row.totalTimeAllowed), points: num(row.estimatedPoints), items: 0, done: 0}
                 if ((depth || 0) < 200) for (const child of childrenOf(row)) {
@@ -1145,7 +1182,7 @@ along with this software (see the LICENSE.md file). If not, see
                     sum.items += 1 + under.items
                     sum.done += (['WeComplete', 'WeClosed'].includes(child.statusId) ? 1 : 0) + under.done
                 }
-                cache.set(row.workEffortId, sum)
+                rollups.set(row.workEffortId, sum)
                 return sum
             }
             const round = (value) => Math.round(value * 100) / 100
@@ -1158,12 +1195,7 @@ along with this software (see the LICENSE.md file). If not, see
             }
             const depthOf = (row) => {
                 let depth = 0
-                let at = row
-                const byId = row.rootWorkEffortId ? universeOf(row.rootWorkEffortId).byId : null
-                for (let guard = 0; at && at.parentWorkEffortId && guard < 500; guard++) {
-                    at = byId ? byId.get(at.parentWorkEffortId) : find().condition('workEffortId', at.parentWorkEffortId).one()
-                    depth++
-                }
+                for (let at = row; at && at.parentWorkEffortId && depth < 500; depth++) at = parentOf(at)
                 return depth
             }
             const statusIds = statusId ? String(statusId).split(',').map((id) => id.trim()).filter((id) => id) : []
@@ -1177,6 +1209,8 @@ along with this software (see the LICENSE.md file). If not, see
                 const parent = find().condition('workEffortId', parentWorkEffortId).one()
                 if (parent == null || !seen(parent)) return
                 const parentRow = plain(parent)
+                readUnder([parentRow])
+                readAbove([parentRow])
                 const depth = depthOf(parentRow) + 1
                 rows = childrenOf(parentRow).filter(statusOk).sort(byRank).map((row) => decorate(row, depth))
             } else if (topLevel && rootWorkEffortId) {
@@ -1185,22 +1219,14 @@ along with this software (see the LICENSE.md file). If not, see
             } else if (workEffortIds) {
                 const ids = (typeof workEffortIds === 'string' ? workEffortIds.split(',') : Array.from(workEffortIds)).map((id) => String(id).trim()).filter((id) => id)
                 if (!ids.length) return
-                const found = Array.from(find().condition('workEffortId', 'in', ids).list()).map(plain).filter(seen)
                 const wanted = []
-                for (const row of found) {
-                    const fromUniverse = row.rootWorkEffortId ? universeOf(row.rootWorkEffortId).byId.get(row.workEffortId) || row : row
-                    wanted.push(fromUniverse)
-                }
+                inSets(ids, 'workEffortId', (row) => wanted.push(row))
+                readAbove(wanted)
                 const ancestors = []
                 if (withAncestors) {
                     for (const row of wanted) {
                         const chain = []
-                        let at = row
-                        const byId = row.rootWorkEffortId ? universeOf(row.rootWorkEffortId).byId : null
-                        for (let guard = 0; at && at.parentWorkEffortId && guard < 500; guard++) {
-                            at = byId ? byId.get(at.parentWorkEffortId) : (() => { const one = find().condition('workEffortId', at.parentWorkEffortId).one(); return one && seen(one) ? plain(one) : null })()
-                            if (at) chain.unshift(at)
-                        }
+                        for (let at = parentOf(row); at && chain.length < 500; at = parentOf(at)) chain.unshift(at)
                         for (const ancestor of chain) if (!added.has(ancestor.workEffortId) && !ids.includes(ancestor.workEffortId)) {
                             added.add(ancestor.workEffortId)
                             ancestors.push(ancestor)
@@ -1209,6 +1235,7 @@ along with this software (see the LICENSE.md file). If not, see
                 }
                 const byOrder = new Map(ids.map((id, i) => [id, i]))
                 wanted.sort((left, right) => byOrder.get(left.workEffortId) - byOrder.get(right.workEffortId))
+                readUnder(ancestors.concat(wanted))
                 rows = ancestors.map((row) => decorate(row, depthOf(row))).concat(wanted.map((row) => decorate(row, depthOf(row))))
             }
             workItemList = rows
