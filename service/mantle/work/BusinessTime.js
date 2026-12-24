@@ -141,7 +141,8 @@ function calendarOf(ctx, schedule, fromMs, thruMs) {
           })()
         : []
     if (efforts.length) {
-        const out = lib.call("mantle.work.EventServices.get#EventInstances", {
+        // its hours are the schedule's, whoever asks: a calendar's work efforts name no organization
+        const out = lib.uncheckedCall("mantle.work.EventServices.get#EventInstances", {
             workEffortList: efforts.map(row => lib.map(row)),
             rangeStart: new Date(fromMs - dayMs),
             rangeEnd: new Date(thruMs + dayMs)
