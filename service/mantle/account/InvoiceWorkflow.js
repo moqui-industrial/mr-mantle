@@ -11,7 +11,7 @@ const gatewaySends = () => ec.resource.script("component://mr-mantle/service/man
 const approvals = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceApprovals.js")
 const I = lib.invoiceEntity
 const T = "mantle.ledger.transaction.AcctgTrans"
-const draftStatuses = ["InvoiceInProcess", "InvoiceIncoming", "InvoiceReceived"]
+const {draftStatuses} = lib
 const changeableStatuses = [...draftStatuses, "InvoiceFinalized", "InvoiceApproved", "InvoiceSent"]
 const stateActions = {
     InvoiceFinalized: "finalize",
@@ -853,23 +853,41 @@ function creditLines(p) {
     return {creditLineList}
 }
 // apply#InvoiceToInvoice as a person calls it (Edit Invoice, REST): the side's edit permission on both invoices in the user's
-// organization, and for a customer credit issued with no approver the approver's, as applyCredit asks it.
+// organization, and for a customer credit issued with no approver the approver's, as applyCredit asks it. A credit of named
+// invoices is applied to those, to each for what it credits of it, as applyCredit does.
 function application(p) {
     if (!lib.entityLib.personCall()) return {}
-    for (const invoiceId of [p.invoiceId, p.toInvoiceId]) {
+    const records = [p.invoiceId, p.toInvoiceId].map(invoiceId => {
         const scope = lib.writeInvoice({invoiceId})
         if (creditNeedsApprover(scope) && !scope.record.approvedByUserId) lib.requirePermission("INVOICE_APPROVE")
-    }
+        return scope.record
+    })
+    const balancesOf = records.map(record => lib.totals(record).unpaidTotal)
+    const within = [p.amount, ...balancesOf].filter(value => value != null && !toDecimal(value).isZero()).map(value => toDecimal(value))
+    const amount = within.reduce((least, value) => (value.compare(least) < 0 ? value : least), within[0] ?? toDecimal(0))
+    records.forEach((record, index) => {
+        if (!balances.isCredit(record) || !lib.creditedIds(record).length) return
+        const {invoiceId} = records[1 - index]
+        if (amount.compare(lib.creditUnapplied(creditOf(record, invoiceId), invoiceId)) > 0) overCredit()
+    })
     return {}
 }
+// What the credit is of the invoice (creditsOf), refused when it is no credit of it.
+const creditOf = (credit, invoiceId) =>
+    lib.creditsOf(invoiceId).find(row => row.record.invoiceId === credit.invoiceId) ||
+    denied("CREDIT_SOURCE_INVALID", "Choose a credit of this invoice")
+const overCredit = () =>
+    denied(
+        "SETTLEMENT_AMOUNT_INVALID",
+        "The amount must be positive, within both remaining balances and no more than is left of the credit for this invoice"
+    )
 // Apply a credit to an invoice it credits through apply#InvoiceToInvoice, under both invoices' locks: the same parties and
 // currency, both issued, the amount within both balances and what the credit has left for that invoice (creditsOf), and the
 // period of the later document's date open.
 function applyCredit(p) {
     const credit = lib.writeInvoice(p)
     const target = lib.writeInvoice({invoiceId: p.toInvoiceId, organizationPartyId: credit.organizationPartyId})
-    const linked = lib.creditsOf(target.record.invoiceId).find(row => row.record.invoiceId === credit.record.invoiceId)
-    if (!linked) denied("CREDIT_SOURCE_INVALID", "Choose a credit of this invoice")
+    const linked = creditOf(credit.record, target.record.invoiceId)
     if (
         credit.record.currencyUomId !== target.record.currencyUomId ||
         credit.record.fromPartyId !== target.record.toPartyId ||
@@ -896,11 +914,7 @@ function applyCredit(p) {
     // The application posts on the later document's date: a closed period of the original does not close the credit.
     const dated = lib.ms(credit.record.invoiceDate) >= lib.ms(target.record.invoiceDate) ? credit.record : target.record
     period(credit, dated)
-    if (amount.compare(0) <= 0 || amount.compare(creditBalance) > 0 || amount.compare(invoiceBalance) > 0)
-        denied(
-            "SETTLEMENT_AMOUNT_INVALID",
-            "The amount must be positive, within both remaining balances and no more than is left of the credit for this invoice"
-        )
+    if (amount.compare(0) <= 0 || amount.compare(creditBalance) > 0 || amount.compare(invoiceBalance) > 0) overCredit()
     const result = call("mantle.account.PaymentServices.apply#InvoiceToInvoice", {
         invoiceId: p.invoiceId,
         toInvoiceId: p.toInvoiceId,

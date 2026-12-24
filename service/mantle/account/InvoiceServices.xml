@@ -183,8 +183,12 @@ along with this software (see the LICENSE.md file). If not, see
                 <script>unappliedPaymentInfoList.push(Object.assign({}, pmtTotal, {payment:unappliedPayment, maxApplicableAmount:maxApplicableAmount,
                         allowApply:(!toDecimal(maxApplicableAmount ?? 0).isZero() &amp;&amp; ['PmntDelivered','PmntConfirmed'].includes(unappliedPayment.statusId))}))</script>
             </iterate>
-            <!-- get invoices with reverse from/to parties that this payment might be applied to -->
+            <!-- get invoices with reverse from/to parties that this invoice might be applied to; a credit is applied by
+                apply#InvoiceCredit or a reviewed settlement, so it has none and is not listed -->
+            <set field="balances" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/InvoiceBalances.js')"/>
+            <set field="notCreditCondition" from="balances.creditCondition(false)"/>
             <entity-find entity-name="mantle.account.invoice.InvoiceAndOrganization" list="unpaidInvoiceList" limit="50">
+                <econdition-object field="notCreditCondition"/>
                 <econdition field-name="organizationPartyId"/>
                 <econdition field-name="fromPartyId" from="invoice.toPartyId"/>
                 <econdition field-name="toPartyId" from="invoice.fromPartyId"/>
@@ -193,6 +197,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="unpaidTotal" operator="greater" from="toDecimal(0)"/>
                 <order-by field-name="invoiceDate,invoiceId"/>
             </entity-find>
+            <if condition="balances.isCredit(invoice)"><set field="unpaidInvoiceList" from="[]"/></if>
             <set field="unpaidInvoiceInfoList" from="[]"/>
             <iterate list="unpaidInvoiceList" entry="unpaidInvoice">
                 <service-call name="mantle.account.InvoiceServices.get#InvoiceTotal" in-map="{invoiceId:unpaidInvoice.invoiceId}"

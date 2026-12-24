@@ -132,6 +132,35 @@ feature("a credit whose refund is on its way is applied for the rest only, linke
     }
 })
 
+feature("a credit is offered for the invoices it can be applied to, and a person's direct application keeps to what it credits of each", {
+    when() {
+        const [first, cancelled, foreign, other] = ["20", "20", "20", "60"].map(amount => settle().invoice(f, amount))
+        const creditId = creditOver({[first]: "10", [cancelled]: "15", [foreign]: "5"})
+        helper().call("update#" + I, {invoiceId: cancelled, statusId: "InvoiceCancelled"})
+        ec.entity.find(I).condition({invoiceId: foreign}).updateAll({currencyUomId: "EUR"})
+        const offered = Object.fromEntries(lib().creditTargets(invoiceOf(creditId)).map(row => [row.invoiceId, number(row.amount)]))
+        ec.entity.find(I).condition({invoiceId: foreign}).updateAll({currencyUomId: "USD"})
+        login(f.users.ar)
+        const direct = "mantle.account.PaymentServices.apply#InvoiceToInvoice"
+        const refused = [
+            {invoiceId: creditId, toInvoiceId: other, amount: 10},
+            {invoiceId: creditId, toInvoiceId: first},
+            {invoiceId: first, toInvoiceId: creditId, amount: 11}
+        ].map(fields => helper().rejected(direct, fields))
+        const listOf = invoiceId => Array.from(call(A + "get#InvoiceDisplayInfo", {invoiceId}).unpaidInvoiceInfoList).map(row => row.invoice.invoiceId)
+        const listed = [listOf(creditId).length, listOf(first).includes(creditId)]
+        return {offered: [first, cancelled, foreign].map(id => offered[id]), refused, listed,
+            applied: number(call(direct, {invoiceId: creditId, toInvoiceId: first, amount: 10}).amountApplied)}
+    },
+    then({offered, refused, listed, applied}) {
+        offered == [10, 0, 0]
+        refused[0].includes("CREDIT_SOURCE_INVALID")
+        refused[1].includes("SETTLEMENT_AMOUNT_INVALID") && refused[2].includes("SETTLEMENT_AMOUNT_INVALID")
+        listed == [0, false]
+        applied == 10
+    }
+})
+
 // Another customer (or supplier) of the organization, with the fixtures' fields
 function another(partyId) {
     call("create#mantle.party.Party", {partyId, partyTypeEnumId: "PtyOrganization"})

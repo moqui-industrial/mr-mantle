@@ -4,6 +4,7 @@ const policy = ec.resource.script("component://mr-mantle/service/mantle/ledger/A
 const entityLib = policy.lib
 const access = entityLib.access
 const books = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js")
+const draftStatuses = ["InvoiceInProcess", "InvoiceIncoming", "InvoiceReceived"]
 const invoiceEntity = "mantle.account.invoice.Invoice",
     returnBilling = "mantle.order.return.ReturnItemBilling"
 const {find, one, rows, call, probe, ms, map, display, hash, denied, partyNames, page, operationEntity, complete, previous} =
@@ -275,16 +276,19 @@ function requireRefundLeft({paymentId, forInvoiceId}, amount) {
             "Credit " + forInvoiceId + " has " + ec.l10n.formatCurrency(left, credit.currencyUomId) + " left to refund; the rest is used"
         )
 }
-// What one of an invoice's creditsOf may still be applied to it: what it credits of it less what is applied between the two,
-// within the credit's balance less what is on its way back to the customer.
-function creditLeft({record, amount}, toInvoiceId) {
+// What one of an invoice's creditsOf credits of it, less what is applied between the two.
+function creditUnapplied({record, amount}, toInvoiceId) {
     const {invoiceId} = record
     const applied = [
         ...rows("mantle.account.payment.PaymentApplication", {invoiceId, toInvoiceId}),
         ...rows("mantle.account.payment.PaymentApplication", {invoiceId: toInvoiceId, toInvoiceId: invoiceId})
     ]
-    const left = applied.reduce((rest, row) => rest.subtract(row.amountApplied ?? 0), amount)
-    const balance = totals(record).unpaidTotal.subtract(refunding(invoiceId))
+    return applied.reduce((rest, row) => rest.subtract(row.amountApplied ?? 0), amount)
+}
+// What of it may still be applied to the invoice: within the credit's balance less what is on its way back to the customer.
+function creditLeft(credit, toInvoiceId) {
+    const left = creditUnapplied(credit, toInvoiceId)
+    const balance = totals(credit.record).unpaidTotal.subtract(refunding(credit.record.invoiceId))
     return left.compare(balance) < 0 ? left : balance
 }
 // The ids of an invoice's credits with something left for it.
@@ -298,13 +302,21 @@ function creditedIds(record) {
     const ids = rows(returnBilling, {invoiceId: record.invoiceId}).map(row => row.originalInvoiceId)
     return [...new Set(ids.filter(Boolean))].sort()
 }
+// Whether a credit and an invoice can be applied to each other: both issued, in one currency, the parties of one the other's
+// the other way round.
+const opposite = (credit, invoice) =>
+    ![credit, invoice].some(row => draftStatuses.includes(row.statusId) || row.statusId === "InvoiceCancelled") &&
+    credit.currencyUomId === invoice.currencyUomId &&
+    credit.fromPartyId === invoice.toPartyId &&
+    credit.toPartyId === invoice.fromPartyId
 // The invoices a credit is of, each with the most that may be applied to it now: what is left of the credit for it within its
-// own balance.
+// own balance, nothing where the two cannot be applied to each other.
 const creditTargets = record =>
     creditedIds(record).map(invoiceId => {
-        const credit = creditsOf(invoiceId).find(row => row.record.invoiceId === record.invoiceId)
+        const invoice = one(invoiceEntity, {invoiceId})
+        const credit = opposite(record, invoice) && creditsOf(invoiceId).find(row => row.record.invoiceId === record.invoiceId)
         const left = credit ? creditLeft(credit, invoiceId) : toDecimal(0)
-        const {unpaidTotal} = totals({invoiceId})
+        const {unpaidTotal} = storedTotals(invoice)
         const amount = left.compare(unpaidTotal) < 0 ? left : unpaidTotal
         return {invoiceId, amount: amount.compare(0) > 0 ? amount : toDecimal(0)}
     })
@@ -481,10 +493,13 @@ function writeOffTolerated(organizationPartyId, amount, currencyUomId, originalI
     creditedTotal,
     refunding,
     requireRefundLeft,
+    creditUnapplied,
     creditLeft,
     openCreditIds,
     creditedIds,
     creditTargets,
+    creditedIds,
+    draftStatuses,
     storedTotals,
     totals,
     totalsMany,
