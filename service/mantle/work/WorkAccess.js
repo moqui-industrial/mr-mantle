@@ -373,6 +373,25 @@ function createTask(parameters) {
     const request = ec.entity.find("mantle.request.Request").condition("requestId", String(parameters.requestId)).disableAuthz().one()
     return forOrganization(request?.organizationPartyId, () => create(fields))
 }
+/* Puts the person who makes a restricted or confidential task of a project on it as its reporter, unless they have a part in it: only
+ * its own people and the project's managers see it, and they made it. Nothing for Mantle's own work. */
+function putMakerOn(workEffortId, p) {
+    const self = me()
+    if (!self || !p.rootWorkEffortId || !["WevRestricted", "WevConfidential"].includes(p.visibilityEnumId) || systemCall()) return
+    if (p.assignToPartyId === self) return
+    ec.service
+        .sync()
+        .name("create#mantle.work.effort.WorkEffortParty")
+        .parameters({
+            workEffortId,
+            partyId: self,
+            roleTypeId: "Reporter",
+            fromDate: ec.user.nowTimestamp,
+            statusId: "WeptAssigned"
+        })
+        .disableAuthz()
+        .call()
+}
 /* The row create#Task, create#SimpleTask and create#Event make, within the user's filters but for the one named by making, once,
  * and a task or event of no project, or a restricted one of a project, which requireCreate, requireEventCreate or the Mantle
  * service calling have answered for by what the row does not say (its assignee, its owner's organization, its parent, that its
@@ -828,6 +847,7 @@ function requireCopy(workEffortId, p) {
     forOrganization,
     create,
     createTask,
+    putMakerOn,
     requirePartyAdd,
     requireParty,
     requireProjectParty,

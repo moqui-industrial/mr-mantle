@@ -7,13 +7,19 @@ before the change. A new database needs nothing.
 ## A work item's status goes along its own flow (December 2026)
 
 A status of a work item (a task of a project or of none, not a production run's, a work order's or a shipment's) changes only by a move that
-its own status flow has: its `statusFlowId`, else its project's, else Default. Before, `update#Task`, `update#WorkEffort`, REST and a
+its own status flow has: its `statusFlowId`, else that of its type in its project (`WorkTypeFlow`), else its project's, else Default. Before, `update#Task`, `update#WorkEffort`, REST and a
 write of the entity took a move that any flow had, so an item of the Development flow could go from In Planning to Complete.
 
 - A write by a user is refused with `STATUS_FLOW` and the message `set#TaskStatus` gives. A data load with no user passes.
 - `get#TaskStatusFlow` answers only the moves the user may make: one kept for a permission is left out for who does not hold it. From a status
   that the flow does not have, it answers every open status of the flow, where it answered none.
 - An integration that sends a status an item may not go to gets a 400. Move the item step by step, or give the project a flow with the move.
+- A flow with a `WorkFlow` row is the projects' own (WorkEffortDevelopment is). Other work (a project itself, a run, a work order) does not make a
+  move that only such flows have, unless its record names the flow. Other flows of your own open their moves to it as before.
+- A move with rows in `WorkFlowMoveRole` is made by a holder of one of the roles on the project or the item, by the project's managers and by an
+  administrator of Projects. The commit keyword and merge requests have the rights of who pushed, merged or opened (`actorUserId` of
+  `complete#TaskFromCommit`, `complete#MergeRequestItems` and `move#MergeRequestItemsToReview`).
+- Who makes a restricted or confidential task of a project (`create#Task`) is its reporter, so they see what they made.
 
 ## Organization filters: people, pay and rates (December 2026)
 

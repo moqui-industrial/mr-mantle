@@ -142,3 +142,71 @@ feature("an item in a status that its flow has not goes to any open status of th
         other == [[null, "WeClosed"], [null, "WeClosed"], [null, "WeClosed"]]
     },
 })
+
+// A flow of the projects' own: a review sends an item back or completes it, the last by a quality lead on the project or the
+// reporter of the item; and a way back to planning that no other flow has.
+function reviewFlow() {
+    call("create#moqui.basic.StatusFlow", { statusFlowId: "PF_REVIEW", statusTypeId: "WorkEffort", description: "Reviewed" })
+    call("create#mantle.work.effort.WorkFlow", { statusFlowId: "PF_REVIEW" })
+    for (const [statusId, toStatusId] of [["WeInPlanning", "WeInProgress"], ["WeInProgress", "WeInReview"], ["WeInReview", "WeInProgress"], ["WeInReview", "WeComplete"],
+        ["WeInProgress", "WeInPlanning"]]) call("create#moqui.basic.StatusFlowTransition", { statusFlowId: "PF_REVIEW", statusId, toStatusId })
+    for (const [roleOfEnumId, roleTypeId] of [["WrrProject", "QualityLead"], ["WrrItem", "Reporter"]])
+        call("create#mantle.work.effort.WorkFlowMoveRole", { statusFlowId: "PF_REVIEW", statusId: "WeInReview", toStatusId: "WeComplete", roleOfEnumId, roleTypeId })
+}
+
+feature("a move kept for roles is made by who has one on the project or the item, or manages the project; others are told whose it is", {
+    when() {
+        reviewFlow()
+        call("mantle.work.ProjectServices.create#Project", { workEffortId: "PFR", workEffortName: "Flow PFR", visibilityEnumId: "WevWorkGroup", statusFlowId: "PF_REVIEW" })
+        const people = {}
+        for (const [name, roleTypeId] of [["Quinn", "QualityLead"], ["Mona", "ProjectManager"], ["Pat", "Programmer"]]) {
+            const username = "pf." + name.toLowerCase()
+            const { partyId } = call("mantle.party.PartyServices.create#Person", { firstName: name, lastName: "Flow" })
+            const { userId } = call("mantle.party.PartyServices.create#PartyUserAccount", { partyId, emailAddress: username + "@example.com", username,
+                newPassword: "Lantern-quartz-41!", newPasswordVerify: "Lantern-quartz-41!" })
+            call("create#moqui.security.UserGroupMember", { userGroupId: "PF_SCREEN", fromDate: "0", userId })
+            call("mantle.work.WorkEffortServices.add#WorkEffortParty", { workEffortId: "PFR", partyId, roleTypeId, statusId: "WeptAssigned" })
+            people[name] = { username, partyId, userId }
+        }
+        const reviewed = (more) => item("PFR", "WeInReview", more)
+        const by = (name, id, service = "set#TaskStatus") => grants.granted(people[name].username, () => ({
+            offered: Array.from(call(`${TASK}.get#TaskStatusFlow`, { workEffortId: id }).transitionList).map(({ toStatusId }) => toStatusId),
+            error: errorOf(() => call(`${TASK}.${service}`, { workEffortId: id, statusId: "WeComplete" })) }), "Lantern-quartz-41!")
+        const asked = reviewed()
+        const reported = reviewed()
+        call("mantle.work.WorkEffortServices.add#WorkEffortParty", { workEffortId: reported, partyId: people.Pat.partyId, roleTypeId: "Reporter", statusId: "WeptAssigned" })
+        const out = { refused: by("Pat", asked), updated: by("Pat", asked, "update#Task"), stays: statusOf(asked), reporter: by("Pat", reported), lead: by("Quinn", asked),
+            manager: by("Mona", reviewed()) }
+        // a commit has the rights of who pushed it
+        const pushed = (actorUserId) => { const id = reviewed(); return [call("mantle.work.GitServices.complete#TaskFromCommit", { workEffortId: id, commitId: "abc", actorUserId }).completed, statusOf(id)] }
+        return { ...out, commits: [people.Pat.userId, "_NA_", people.Quinn.userId].map(pushed) }
+    },
+    then({ refused, updated, stays, reporter, lead, manager, commits }) {
+        refused.offered == ["WeInProgress"]
+        [refused, updated].every(({ error }) => error?.includes("From In Review to Complete it is moved by: Quality Lead on the project, Reporter of the item, or a manager of the project"))
+        stays == "WeInReview"
+        [reporter, lead, manager].map(({ offered }) => offered) == [["WeInProgress", "WeComplete"], ["WeInProgress", "WeComplete"], ["WeInProgress", "WeComplete"]]
+        [reporter, lead, manager].map(({ error }) => error) == [null, null, null]
+        commits == [[false, "WeInReview"], [false, "WeInReview"], [true, "WeComplete"]]
+    },
+})
+
+feature("a type of a project has a flow of its own; a move that only the projects' own flows have is none of other work, but of a record that names the flow", {
+    when() {
+        call("create#mantle.work.effort.WorkTypeFlow", { workEffortId: "PFX", purposeEnumId: "WepFix", statusFlowId: "PF_REVIEW" })
+        const flowOf = (id) => call(`${TASK}.get#TaskStatusFlow`, { workEffortId: id }).statusFlowId
+        const [fix, task] = [item("PFX", "WeInProgress", { purposeEnumId: "WepFix" }), item("PFX", "WeInProgress")]
+        const flows = [fix, task].map(flowOf)
+        const back = (id) => [errorOf(() => call("update#" + WORK, { workEffortId: id, statusId: "WeInPlanning" })), statusOf(id)]
+        const other = (fields) => call("create#" + WORK, { workEffortName: "Other work", statusId: "WeInProgress", ...fields }).workEffortId
+        return { flows, fix: back(fix), task: back(task), project: back(other({ workEffortTypeEnumId: "WetProject", statusFlowId: "PF_REVIEW" })),
+            operation: back(other({ workEffortTypeEnumId: "WetTask", purposeEnumId: "WepProductionRun" })),
+            named: back(other({ workEffortTypeEnumId: "WetMilestone", statusFlowId: "PF_REVIEW" })) }
+    },
+    then({ flows, fix, task, project, operation, named }) {
+        flows == ["PF_REVIEW", "Default"]
+        fix == [null, "WeInPlanning"]
+        [task, project, operation].every(([error, status]) => error?.includes("Status change not allowed from In Progress to In Planning") && status == "WeInProgress")
+        named == [null, "WeInPlanning"]
+    },
+})

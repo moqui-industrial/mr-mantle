@@ -322,7 +322,8 @@ along with this software (see the LICENSE.md file). If not, see
             who works in it; of no project ADMIN or PROJECT_MANAGE in its owner's organization) or BOSS Commons' (a task the
             user owns or is assigned, outside a project); in a project one who works in it, under a parent one who may change
             the parent. A request it is for (requestId) is one the user sees (WorkAccess.js requireRequest), and a task of no
-            project and no organization of its own is then of the request's organization; else it is its own people's.</description>
+            project and no organization of its own is then of the request's organization; else it is its own people's. Who makes a
+            restricted or confidential task in a project is its reporter, since only its people and the managers see it.</description>
         <in-parameters>
             <auto-parameters entity-name="mantle.work.effort.WorkEffort" include="nonpk"/>
             <parameter name="description" allow-html="any"><description>Markdown, so it may have a &lt;: what shows it escapes or
@@ -389,6 +390,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <service-call name="create#mantle.work.effort.WorkEffortParty" disable-authz="true" in-map="{workEffortId:workEffortId, partyId:assignToPartyId,
                         roleTypeId:assignRoleTypeId, fromDate:ec.user.nowTimestamp, statusId:assignStatusId}"/>
             </if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').putMakerOn(workEffortId, context)</script>
             <if condition="milestoneWorkEffortId"><service-call name="mantle.work.TaskServices.set#TaskMilestone" in-map="context"/></if>
             <if condition="requestId"><service-call name="create#mantle.request.RequestWorkEffort" disable-authz="true"
                     in-map="{workEffortId:workEffortId, requestId:requestId}"/></if>
@@ -441,6 +443,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <service-call name="create#mantle.work.effort.WorkEffortParty" disable-authz="true" in-map="{workEffortId:workEffortId, partyId:assignToPartyId,
                         roleTypeId:assignRoleTypeId, fromDate:ec.user.nowTimestamp, statusId:assignStatusId}"/>
             </if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').putMakerOn(workEffortId, context)</script>
             <if condition="requestId"><service-call name="create#mantle.request.RequestWorkEffort" disable-authz="true"
                     in-map="{workEffortId:workEffortId, requestId:requestId}"/></if>
         </actions>
@@ -1025,8 +1028,8 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <service verb="get" noun="TaskStatusFlow">
-        <description>The status flow of a task: its own statusFlowId, else its project's (rootWorkEffortId), else Default
-            (WorkRules.js flowOf); the moves the user may make from the task's status (toStatusId and transitionName, by the
+        <description>The status flow of a task: its own statusFlowId, else its type's in its project (WorkTypeFlow), else its
+            project's (rootWorkEffortId), else Default (WorkRules.js flowOf); the moves the user may make from the task's status (toStatusId and transitionName, by the
             target's sequence; from a status the flow has not, to any open one of the flow) and the statuses of the flow in
             sequence order (flowStatusIds).</description>
         <in-parameters><parameter name="workEffortId" required="true"/></in-parameters>
@@ -1046,15 +1049,14 @@ along with this software (see the LICENSE.md file). If not, see
             statusId = task.statusId || null
             statusFlowId = rules.flowOf(task)
             flowStatusIds = rules.statusesOf(statusFlowId)
-            transitionList = rules.movesFrom(statusFlowId, statusId).map(({toStatusId, transitionName}) => ({toStatusId, transitionName,
+            transitionList = rules.movesOfUser(task).map(({toStatusId, transitionName}) => ({toStatusId, transitionName,
                 description: ec.entity.find('moqui.basic.StatusItem').condition('statusId', toStatusId).useCache(true).one()?.description || toStatusId}))
         ]]></script></actions>
     </service>
     <!-- hemp: mr-mantle:process/RunSprint -->
     <service verb="set" noun="TaskStatus">
-        <description>A task's status along its status flow (get#TaskStatusFlow: its own, else its project's, else Default,
-            with WorkEffortDevelopment's In Review and In Testing): a move the flow has not is refused with the framework's
-            message. Complete takes the resolution given, else Completed, and the actual completion date; Cancelled the
+        <description>A task's status along its status flow (get#TaskStatusFlow), by who may make the move: one the flow has not is
+            refused with the framework's message, one kept for roles (WorkFlowMoveRole) names them. Complete takes the resolution given, else Completed, and the actual completion date; Cancelled the
             resolution given, else Won't Complete; going back to an open status from Complete, Closed or Cancelled clears them.
             The update#WorkEffort it makes runs the status rules (recurring tasks, the dates). A work item is not completed while
             a sub-item or a blocker is open, nor cancelled while a sub-item is, and completing one completes its duplicates
@@ -1073,9 +1075,10 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireTask(workEffortId)"><return/></if>
             <service-call name="mantle.work.ProcessServices.check#ManagedWork" in-map="{workEffortId:workEffortId}"/>
             <if condition="ec.message.hasError()"><return/></if>
-            <service-call name="mantle.work.TaskServices.get#TaskStatusFlow" in-map="{workEffortId:workEffortId}" out-map="flow"/>
-            <if condition="ec.message.hasError()"><return/></if>
-            <set field="oldStatusId" from="flow.statusId"/>
+            <!-- past the user's filters: requireTask has answered for the task -->
+            <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="task" disable-authz="true"/>
+            <if condition="task == null"><return error="true" message="Task ${workEffortId} not found"/></if>
+            <set field="oldStatusId" from="task.statusId"/>
             <set field="statusChanged" from="oldStatusId != statusId"/>
             <if condition="!statusChanged">
                 <if condition="resolutionEnumId &amp;&amp; ['WeComplete', 'WeCancelled', 'WeClosed'].includes(statusId)">
@@ -1083,10 +1086,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <return/>
             </if>
             <set field="rules" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkRules.js')"/>
-            <if condition="!flow.transitionList.some((transition) =&gt; transition.toStatusId == statusId)">
-                <script>ec.message.addError(rules.notAllowed(oldStatusId, statusId))</script>
-                <return/>
-            </if>
+            <set field="refusal" from="rules.moveRefusal(task, statusId)"/>
+            <if condition="refusal"><script>ec.message.addError(refusal)</script><return/></if>
             <set field="refusal" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkClosing.js').refusal(workEffortId, statusId)"/>
             <if condition="refusal"><script>ec.message.addError(refusal)</script><return/></if>
             <script><![CDATA[
