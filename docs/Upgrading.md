@@ -579,3 +579,46 @@ A person's or a REST client's own call of these older services needs a permissio
   the reason as `changeReason`.
 - `EquipmentServices.create#AssetMaintenance` and `update#AssetMaintenance` (new, in place of the entity's own update):
   `MAINTENANCE_RESOURCE_EDIT`, and an asset of the user's maintenance scope.
+
+## Moving a task needs the project's team (December 2026)
+
+A task moves into a project, or under a task of it, only for someone who may add a task there: a member of the project or one
+who manages it, and never while it is closed (`mantle.work.TaskServices.update#Task` and the other services that change a
+work effort). Before, seeing the project was enough. Someone who moves tasks between projects joins both teams.
+
+## A week on another organization's project goes to the line manager (December 2026)
+
+Under the project approval policy, a week of time that nobody of the person's own projects approves, with time on a project
+of an organization they do not work for, is now approved by the person's line manager
+(`mantle.work.TimesheetServices.get#TimesheetApprovers`). Before, only an administrator could approve it. Weeks already
+submitted are approved by the new rule. It needs the line in People (the employment's manager): a person with none still
+waits for an administrator.
+
+## A store's case without its internal notes (December 2026)
+
+`mantle.order.StoreOperationsServices.get#StoreRequest`, which Commerce's case page shows, answers the messages exchanged with
+the customer, no internal note or message of the case; its entries have no `note` any more.
+`add#StoreRequestNote` still writes an internal note, which Customer Service reads.
+
+## A separation closes the account (December 2026)
+
+A People separation closes the person's account on its date, unless HR unticks it: the account is disabled, and its sessions,
+keys, app passwords, SSH keys and phones end. `EmploymentChange` has a new field, `closeAccount`, which the table check
+adds; a caller of `mantle.humanres.PeopleServices.apply#EmploymentChange` who does not give it closes the account, so
+send `N` to keep it open. Load the seed data for the step's new state, `UlstScheduled`
+(`data/10-seed/PartyAndIdentity.xml`). For a later date the job `apply_EmploymentDueAssignments` finishes it: keep it
+running. Separations made before the upgrade, those waiting for approval too, end the group memberships only, as they did;
+disable such an account in Admin. A person hired again after their account closed needs it restored by an identity operator:
+the hire's account request waits for that and says so.
+
+## A draft of release notes leaves out Restricted items (December 2026)
+
+`generate#ReleaseNotes` names no Restricted or Confidential item, nor a merge request of such items alone, whoever makes the
+draft: published notes have more readers than the release. `restrictedCount` answers how many done ones that the user sees were
+left out; a line about one is added by hand. Notes that are already kept stay as they are.
+
+## A project's managers make its owner's labels (December 2026)
+
+`create#Label` takes the project the label is for (`rootWorkEffortId`). For one who manages it the label is the project owner's,
+whichever organization that is, by hand and by the work item import; they also find that owner's labels and put them on the
+project's items (`service/mantle/work/WorkLabels.js`). Anyone else makes labels of their own organizations, as before.

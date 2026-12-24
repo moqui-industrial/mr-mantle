@@ -677,7 +677,13 @@ function getChecklistTask(p) {
         const operationId = fact.userLifecycleOperationId || change.accessOperationId || null
         const operation = operationId ? one("mantle.party.UserLifecycleOperation", {userLifecycleOperationId: operationId}) : null
         const steps = operation ? rows("mantle.party.UserLifecycleOperationStep", {userLifecycleOperationId: operationId}) : []
-        const stepNames = {UlstDone: "Done", UlstWaiting: "Waiting", UlstFailed: "Failed", UlstSkipped: "Skipped"}
+        const stepNames = {
+            UlstDone: "Done",
+            UlstWaiting: "Waiting",
+            UlstFailed: "Failed",
+            UlstSkipped: "Skipped",
+            UlstScheduled: "On the date"
+        }
         out.access = operation
             ? {
                   operationId,

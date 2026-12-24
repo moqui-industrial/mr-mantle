@@ -449,11 +449,11 @@ along with this software (see the LICENSE.md file). If not, see
             the new project, design-projects.md §5 "The work item tree"): its parent stays only when it is in the new project
             (else it becomes a top-level task there; a parentWorkEffortId given with it must be in the new project), and the
             memberships of the subtree in the old project's milestones, releases, sprints and components end. A parent given is a
-            task (PARENT_NOT_TASK). A user (authorization on) moves a task only into a project (WetProject) they see
-            (get#VisibleProjectInfo, PROJECT_UNAVAILABLE). A user (authorization on, not through another Mantle service) changes only
-            a task they may update (get#TaskAccess), keeps it a task, gives it another owner as update#WorkEffort does, and puts it
-            under another task, or a root that is no project, only when they may change that one too (WorkAccess.js
-            requireTaskUpdate).</description>
+            task (PARENT_NOT_TASK). A user (authorization on, not through another Mantle service) changes only a task they may update
+            (get#TaskAccess), keeps it a task, gives it another owner as update#WorkEffort does, puts it in another project only
+            where they may make a task (create#Task: a member of the project or one who manages it, PERMISSION_DENIED; not a
+            closed one, PROJECT_CLOSED), and under another task, or a root that is no project, only when they may change that one
+            too (WorkAccess.js requireTaskUpdate).</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <auto-parameters entity-name="mantle.work.effort.WorkEffort" include="nonpk"/>
@@ -484,18 +484,6 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="rootWorkEffortId">
                 <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="before"/>
                 <if condition="before != null &amp;&amp; before.workEffortTypeEnumId == 'WetTask' &amp;&amp; before.rootWorkEffortId != rootWorkEffortId">
-                    <!-- a user moves a task only into a project they see (get#VisibleProjectInfo; SEC-BOS-110); an app's own rule, such
-                        as membership, is its own check before it calls this -->
-                    <if condition="ec.user.userId &amp;&amp; !ec.artifactExecution.authzDisabled()">
-                        <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="targetRoot" disable-authz="true">
-                            <field-map field-name="workEffortId" from="rootWorkEffortId"/></entity-find-one>
-                        <!-- a root of another kind is requireTaskUpdate's to check -->
-                        <if condition="targetRoot?.workEffortTypeEnumId == 'WetProject'">
-                            <service-call name="mantle.work.ProjectServices.get#VisibleProjectInfo" out-map="visibleInfo"/>
-                            <if condition="!visibleInfo.allProjects &amp;&amp; !Array.from(visibleInfo.visibleProjectIds || []).includes(rootWorkEffortId)">
-                                <return error="true" message="PROJECT_UNAVAILABLE: Project ${rootWorkEffortId} is not available"/></if>
-                        </if>
-                    </if>
                     <set field="movedProject" from="true"/>
                     <set field="newParentId" from="parentWorkEffortId || before.parentWorkEffortId"/>
                     <if condition="newParentId">
@@ -1211,7 +1199,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="add" noun="TaskLabel">
         <description>Applies a label (a WorkEffortCategory of type WcatLabel) to a task (WorkEffortCategoryAppl); a label it has
             already is left as it is. A user (authorization on, not through another Mantle service) labels only a task they may update
-            (get#TaskAccess; WorkAccess.js).</description>
+            (get#TaskAccess; WorkAccess.js), with a label they find, or one of the owner of the task's project when they manage it
+            (WorkLabels.js).</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="workEffortCategoryId" required="true"/>
@@ -1221,8 +1210,8 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="ec.message.hasError()"><return/></if>
             <!-- who may change it (WorkAccess.js: get#TaskAccess by its project's rule; Mantle's own callers pass) -->
             <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireTask(workEffortId)"><return/></if>
-            <entity-find-one entity-name="mantle.work.effort.WorkEffortCategory" value-field="label"/>
-            <if condition="label == null || label.categoryTypeEnumId != 'WcatLabel'">
+            <set field="label" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkLabels.js').usable(workEffortCategoryId, workEffortId)"/>
+            <if condition="label == null">
                 <return error="true" message="${workEffortCategoryId} is not a label"/></if>
             <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="task"/>
             <if condition="task == null"><return error="true" message="Task ${workEffortId} not found"/></if>
@@ -1253,11 +1242,14 @@ along with this software (see the LICENSE.md file). If not, see
         (ownerPartyId), with a color name of the theme's set -->
     <service verb="create" noun="Label">
         <description>A work item label: a WorkEffortCategory of type WcatLabel with its name (description), its color name and
-            its organization (ownerPartyId); a name the organization's labels have already is refused.</description>
+            its organization (ownerPartyId); a name the organization's labels have already is refused. For a project
+            (rootWorkEffortId) that the user manages, the label is its owner's, whichever organization that is; anyone else makes
+            one only of an organization their entity filters admit (WorkLabels.js making).</description>
         <in-parameters>
             <parameter name="description" required="true"/>
             <parameter name="colorName" default-value="grey"/>
             <parameter name="ownerPartyId"/>
+            <parameter name="rootWorkEffortId"><description>The project the label is for</description></parameter>
         </in-parameters>
         <out-parameters><parameter name="workEffortCategoryId"/></out-parameters>
         <actions><script><![CDATA[
@@ -1265,12 +1257,16 @@ along with this software (see the LICENSE.md file). If not, see
             const name = String(description).trim()
             if (!name) { ec.message.addError(ec.l10n.localize('A label needs a name')); return }
             if (!colors.includes(colorName)) { ec.message.addError(ec.resource.expand('${colorName} is not a label color', '', {colorName})); return }
-            const same = ec.entity.find('mantle.work.effort.WorkEffortCategory').condition('categoryTypeEnumId', 'WcatLabel')
-                    .condition(ownerPartyId ? ec.entity.conditionFactory.makeCondition('ownerPartyId', 'equals', ownerPartyId) : ec.entity.conditionFactory.makeCondition('ownerPartyId', 'is-null', null))
+            const workLabels = ec.resource.script('component://mr-mantle/service/mantle/work/WorkLabels.js')
+            const making = workLabels.making(rootWorkEffortId, ownerPartyId)
+            if (!making) return
+            const same = workLabels.labels(making.managed)
+                    .condition(making.ownerPartyId ? ec.entity.conditionFactory.makeCondition('ownerPartyId', 'equals', making.ownerPartyId) : ec.entity.conditionFactory.makeCondition('ownerPartyId', 'is-null', null))
                     .condition(ec.entity.conditionFactory.makeCondition('description', 'equals', name, false, true)).count()
             if (same) { ec.message.addError(ec.resource.expand('There is a label ${name} already', '', {name})); return }
-            workEffortCategoryId = ec.service.sync().name('create#mantle.work.effort.WorkEffortCategory').parameters({categoryTypeEnumId: 'WcatLabel',
-                description: name, colorName: colorName, ownerPartyId: ownerPartyId || null}).call()?.workEffortCategoryId
+            const make = ec.service.sync().name('create#mantle.work.effort.WorkEffortCategory').parameters({categoryTypeEnumId: 'WcatLabel',
+                description: name, colorName: colorName, ownerPartyId: making.ownerPartyId})
+            workEffortCategoryId = (making.managed ? make.disableAuthz() : make).call()?.workEffortCategoryId
         ]]></script></actions>
     </service>
     <service verb="update" noun="Label">
