@@ -322,8 +322,8 @@ along with this software (see the LICENSE.md file). If not, see
             error. Access as get#BrowserPaymentConfig.</description>
         <in-parameters>
             <parameter name="paymentId" required="true"/>
-            <parameter name="dataDescriptor" required="true"/>
-            <parameter name="dataValue" required="true"/>
+            <parameter name="paymentToken" type="Map" required="true"><description>Accept.js's opaqueData as it came:
+                dataDescriptor and dataValue. Named for a token, it is left out of what is logged of a request</description></parameter>
             <parameter name="savePaymentMethod" type="Boolean" default="false"/>
             <parameter name="operationId">
                 <description>8 to 40 letters, digits, - or _, made once per page</description>

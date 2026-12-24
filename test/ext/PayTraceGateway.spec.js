@@ -1144,8 +1144,7 @@ feature("a payer pays in the browser with a Protect.js token and keeps the card;
         const before = sent().length
         const paid = call(T + "submit#BrowserPaymentToken", {
             paymentId: ownId,
-            hpfToken: token.hpf_token,
-            encKey: token.enc_key,
+            paymentToken: token,
             savePaymentMethod: true,
             operationId: "spec-page-0001"
         })
@@ -1153,14 +1152,14 @@ feature("a payer pays in the browser with a Protect.js token and keeps the card;
         const refused = refusal(T + "get#BrowserPaymentConfig", {paymentId: othersId})
         const refusedSubmit = refusal(T + "submit#BrowserPaymentToken", {
             paymentId: othersId,
-            hpfToken: "spec-hpf-refused",
-            encKey: "spec-enc-refused"
+            paymentToken: {hpf_token: "spec-hpf-refused", enc_key: "spec-enc-refused"}
         })
+        const untokenized = refusal(T + "submit#BrowserPaymentToken", {paymentId: othersId, paymentToken: {hpf_token: token.hpf_token}})
         tokensSent.push("spec-hpf-refused", "spec-enc-refused")
         login("john.doe")
-        return {config, rest, paid, requests, refused, refusedSubmit, sentCount: sent().length - before, other: payment(othersId)}
+        return {config, rest, paid, requests, refused, refusedSubmit, untokenized, sentCount: sent().length - before, other: payment(othersId)}
     },
-    then({config, rest, paid, requests, refused, refusedSubmit, sentCount, other}) {
+    then({config, rest, paid, requests, refused, refusedSubmit, untokenized, sentCount, other}) {
         config.clientKey == "spec-client-key-1"
         config.protectJsUrl == "https://protect.sandbox.paytrace.com/js/protect.min.js"
         config.currencyUomId == "USD"
@@ -1171,6 +1170,7 @@ feature("a payer pays in the browser with a Protect.js token and keeps the card;
         requests == "POST /v3/customer/create/pt-protect,GET /v3/customer/81002,POST /v3/card/authorize/customer/81002"
         refused.includes("PERMISSION_DENIED")
         refusedSubmit.includes("PERMISSION_DENIED")
+        untokenized.includes("TOKEN_REQUIRED")
         sentCount == 3
         other.statusId == "PmntPromised"
     }

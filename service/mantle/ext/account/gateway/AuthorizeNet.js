@@ -1222,13 +1222,13 @@ function browserConfig(p) {
 // submit#BrowserPaymentToken: authorize the payment with the browser's single-use opaque data (GatewayLib's
 // submitBrowserToken: the lock and recheck, begin# before a profile, the payer's consent to keep the card).
 function submitToken(p) {
-    if (!p.dataDescriptor || !p.dataValue) throw new Error("TOKEN_REQUIRED: No card details were tokenized")
+    if (!p.paymentToken?.dataDescriptor || !p.paymentToken.dataValue) throw new Error("TOKEN_REQUIRED: No card details were tokenized")
     return G.submitBrowserToken({
         paymentId: p.paymentId,
         gatewayOf: gateway,
         operationPrefix: "anet",
         operationId: p.operationId,
-        paymentToken: {dataDescriptor: p.dataDescriptor, dataValue: p.dataValue},
+        paymentToken: p.paymentToken,
         savePaymentMethod: p.savePaymentMethod,
         storeProfile: (paymentToken, payment, gw) =>
             storeProfile({partyId: payment.fromPartyId, paymentGatewayConfigId: gw.id, paymentToken}),

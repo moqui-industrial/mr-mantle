@@ -44,7 +44,8 @@ along with this software (see the LICENSE.md file). If not, see
         <link type="maps" artifact="field:mantle.account.method.PaymentGatewayResponse.idempotencyKey"/>
     </field>
     <field id="fydjl" label="hpf_token and enc_key">
-        <description>the single use token the browser got for the card</description>
+        <description>the single use token the browser got for the card, sent to Mantle as the fields of
+            paymentToken</description>
     </field>
     <field id="f7a8k" label="customer_id">
         <description>a card the customer agreed to keep, by its reference at PayTrace</description>

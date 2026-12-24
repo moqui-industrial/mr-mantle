@@ -62,7 +62,7 @@ form (AcceptUI): the card is typed into Authorize.Net's form, and the page posts
 | Endpoint | Service |
 | --- | --- |
 | `GET /rest/s1/mantle/my/payments/{paymentId}/authorizeNet` | `get#BrowserPaymentConfig`: API login id, public client key, the script addresses, the amount |
-| `POST /rest/s1/mantle/my/payments/{paymentId}/authorizeNet` | `submit#BrowserPaymentToken`: `dataDescriptor`, `dataValue`, `savePaymentMethod`, `operationId`; answers `state` (approved, pending, declined, unknown, error) |
+| `POST /rest/s1/mantle/my/payments/{paymentId}/authorizeNet` | `submit#BrowserPaymentToken`: `paymentToken` (Accept.js's `opaqueData`: `dataDescriptor`, `dataValue`), `savePaymentMethod`, `operationId`; answers `state` (approved, pending, declined, unknown, error) |
 
 The payment, made by the order or invoice flow, decides the organization, gateway, amount and currency; only its payer,
 or a user with treasury authority over the organization paid, may use the endpoints. `savePaymentMethod` is the payer's

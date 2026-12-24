@@ -1318,13 +1318,13 @@ function browserConfig(p) {
 // submit#BrowserPaymentToken: authorize the payment with the browser's single-use Protect.js token (GatewayLib's
 // submitBrowserToken: the lock and recheck, begin# before a profile, the payer's consent to keep the card).
 function submitToken(p) {
-    if (!p.hpfToken || !p.encKey) throw new Error("TOKEN_REQUIRED: No card details were tokenized")
+    if (!p.paymentToken?.hpf_token || !p.paymentToken.enc_key) throw new Error("TOKEN_REQUIRED: No card details were tokenized")
     return G.submitBrowserToken({
         paymentId: p.paymentId,
         gatewayOf: gateway,
         operationPrefix: "ptrace",
         operationId: p.operationId,
-        paymentToken: {hpf_token: p.hpfToken, enc_key: p.encKey},
+        paymentToken: p.paymentToken,
         savePaymentMethod: p.savePaymentMethod,
         storeProfile: (paymentToken, payment, gw) =>
             storeProfile({partyId: payment.fromPartyId, paymentGatewayConfigId: gw.id, paymentToken}),

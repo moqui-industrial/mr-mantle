@@ -564,8 +564,7 @@ feature("a payer pays in the browser with a token and keeps the card; another cu
         const browserToken = token()
         const paid = call(A + "submit#BrowserPaymentToken", {
             paymentId: ownId,
-            dataDescriptor: browserToken.dataDescriptor,
-            dataValue: browserToken.dataValue,
+            paymentToken: browserToken,
             savePaymentMethod: true,
             operationId: "spec-page-0001"
         })
@@ -573,13 +572,13 @@ feature("a payer pays in the browser with a token and keeps the card; another cu
         const refused = refusal(A + "get#BrowserPaymentConfig", {paymentId: othersId})
         const refusedSubmit = refusal(A + "submit#BrowserPaymentToken", {
             paymentId: othersId,
-            dataDescriptor: browserToken.dataDescriptor,
-            dataValue: "spec-opaque-refused"
+            paymentToken: {...browserToken, dataValue: "spec-opaque-refused"}
         })
+        const untokenized = refusal(A + "submit#BrowserPaymentToken", {paymentId: othersId, paymentToken: {...browserToken, dataValue: ""}})
         login("john.doe")
-        return {config, rest, paid, requests, refused, refusedSubmit, sentCount: sent().length, other: payment(othersId)}
+        return {config, rest, paid, requests, refused, refusedSubmit, untokenized, sentCount: sent().length, other: payment(othersId)}
     },
-    then({config, rest, paid, requests, refused, refusedSubmit, sentCount, other}) {
+    then({config, rest, paid, requests, refused, refusedSubmit, untokenized, sentCount, other}) {
         rest.status == 200
         rest.output.includes("spec-public-client-key")
         !rest.output.includes(SECRETS[0])
@@ -593,6 +592,7 @@ feature("a payer pays in the browser with a token and keeps the card; another cu
         requests.join() == "createCustomerProfileRequest,getCustomerPaymentProfileRequest,createTransactionRequest"
         refused.includes("PERMISSION_DENIED")
         refusedSubmit.includes("PERMISSION_DENIED")
+        untokenized.includes("TOKEN_REQUIRED")
         sentCount == 3
         other.statusId == "PmntPromised"
     }
@@ -834,14 +834,7 @@ feature("a held authorization is not sent again; only the payer keeps a card, an
         const heldId = cardPayment(39, "ANET_SPEC", {fromPartyId: "CustJqp"})
         login("joe@public.com")
         const submit = (paymentId, operationId, savePaymentMethod = false) => {
-            const browserToken = token()
-            return call(A + "submit#BrowserPaymentToken", {
-                paymentId,
-                dataDescriptor: browserToken.dataDescriptor,
-                dataValue: browserToken.dataValue,
-                savePaymentMethod,
-                operationId
-            })
+            return call(A + "submit#BrowserPaymentToken", {paymentId, paymentToken: token(), savePaymentMethod, operationId})
         }
         answer("authOnlyTransaction", transaction("4", "60140", "252"))
         const held = submit(heldId, "spec-held-0001")

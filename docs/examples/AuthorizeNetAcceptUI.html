@@ -80,8 +80,7 @@ payer (the session cookie, and its session token in X-CSRF-Token for the POST), 
                     credentials: "same-origin",
                     headers: {"Content-Type": "application/json", Accept: "application/json", "X-CSRF-Token": sessionToken()},
                     body: JSON.stringify({
-                        dataDescriptor: answer.opaqueData.dataDescriptor,
-                        dataValue: answer.opaqueData.dataValue,
+                        paymentToken: answer.opaqueData,
                         savePaymentMethod: document.getElementById("save").checked,
                         operationId
                     })
