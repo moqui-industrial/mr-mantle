@@ -138,7 +138,8 @@ function keptTasks(workEffortIds, userPartyId) {
 }
 
 // Whether a hit's record is kept from the user inside their organizations, by the record's own rule as get#RecordLinkInfo
-// has it: a confidential HR case and a message filed on one (PeopleCases.js), a person who is only an applicant the user does
+// has it: a confidential HR case and a message filed on one (PeopleCases.js), an internal message of a support case the user
+// may not open (CaseNotes.js), a person who is only an applicant the user does
 // not recruit (Recruiting.js hiddenApplicants), a protected People task (Checklists.js hiddenTaskIds), the task of a
 // confidential Smithy issue (check#TaskHidden), and a maintenance work order or request outside the user's Maintenance reach
 // (MaintenanceAccess.js). current is the hit's primary entity row. search#Universal and Marble's search#MantleFiltered ask
@@ -157,7 +158,8 @@ function hitHidden(documentId, current, userPartyId) {
     }
     if (
         documentId === "MantleCommunicationEvent" &&
-        script("request/PeopleCases.js").caseEvents([current.communicationEventId])[current.communicationEventId]
+        (script("request/PeopleCases.js").caseEvents([current.communicationEventId])[current.communicationEventId] ||
+            script("request/CaseNotes.js").hiddenEventIds([current.communicationEventId]).length)
     )
         return true
     if (
