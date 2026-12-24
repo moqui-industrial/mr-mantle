@@ -469,6 +469,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="orderPartSeqId"/>
             <parameter name="ready" type="Boolean"/>
             <parameter name="gatewayName"/>
+            <parameter name="reasonCode"><description>As open#SalesOrderCardEntry refuses it</description></parameter>
             <parameter name="reasonText"/>
             <parameter name="adminText"/>
             <parameter name="payerOptions" type="List"/>

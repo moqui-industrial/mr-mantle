@@ -68,7 +68,9 @@ function options(p) {
     const order = editable(p)
     const {part} = order
     const refused = refusalOf(order)
-    const can = refused ? {ready: false, reasonText: refused.message, adminText: ""} : gatewayFor(order, text(p.siteUrl)).can
+    const can = refused
+        ? {ready: false, code: refused.code, reasonText: refused.message, adminText: ""}
+        : gatewayFor(order, text(p.siteUrl)).can
     const readsGateways = ["ADMIN_CONNECTION_VIEW", "ADMIN_CONNECTION_MANAGE"].some(id => ec.user.hasPermission(id))
     const payerIds = Array.from(payersOf(part))
     const names = lib.partyNames(payerIds)
@@ -76,6 +78,7 @@ function options(p) {
         orderPartSeqId: part.orderPartSeqId,
         ready: can.ready,
         gatewayName: can.gatewayName || "",
+        reasonCode: can.code || "",
         reasonText: can.reasonText || "",
         adminText: readsGateways ? can.adminText || "" : "",
         payerOptions: payerIds.map(partyId => ({
