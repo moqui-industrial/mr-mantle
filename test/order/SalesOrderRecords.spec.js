@@ -314,7 +314,7 @@ feature(
     }
 )
 
-feature("the approval's warnings compare an order with the customer's other ones: their totals and each product's quantities", {
+feature("the approval's warnings compare an order with the customer's other ones: their totals, each product's quantities and the like", {
     when() {
         const buyer = "SOR_PAST"
         lib.party(buyer, "Past Orders", "Customer")
@@ -324,6 +324,7 @@ feature("the approval's warnings compare an order with the customer's other ones
             contactMechPurposeId: "PostalShippingDest",
             fromDate: since
         })
+        const similar = []
         const warnings = (quantity, parameters = {}) => {
             const orderId = salesOrder([[productA, quantity, 5]], {buyer})
             const {approval} = run(
@@ -331,12 +332,22 @@ feature("the approval's warnings compare an order with the customer's other ones
                 "mantle.order.OrderRecordServices.get#OrderRecord",
                 Object.assign({orderId}, parameters)
             )
+            similar.push(approval.warnings.filter(text => text.includes("other orders")))
             return approval.warnings.filter(text => text.includes("standard deviations"))
         }
         for (const quantity of [2, 3]) warnings(quantity)
-        return {tooFew: warnings(4), more: warnings(7), usual: warnings(6), notAsked: warnings(90, {approvalWarnings: false})}
+        return {
+            tooFew: warnings(4),
+            more: warnings(7),
+            usual: warnings(6),
+            notAsked: warnings(90, {approvalWarnings: false}),
+            similar
+        }
     },
     then(r) {
+        // the like orders of a day in one warning, however many they are
+        r.similar[0] == []
+        r.similar[4].length === 1 && r.similar[4][0].split(",").length === 4
         r.tooFew == []
         r.more.length === 2
         r.more[0].startsWith("Part 01 total 35.00 is greater than 30.00,")

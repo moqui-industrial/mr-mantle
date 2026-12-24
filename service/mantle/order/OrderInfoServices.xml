@@ -1312,21 +1312,17 @@ along with this software (see the LICENSE.md file). If not, see
                         <econdition field-name="placedDate" operator="greater" from="String(Number(placedDate) - 86400000)"/>
                         <econdition field-name="placedDate" operator="less" from="String(Number(placedDate) + 86400000)"/>
                         <econdition field-name="partStatusId" operator="not-in" value="OrderCancelled,OrderRejected"/>
-                        <select-field field-name="orderId,orderPartSeqId,placedDate"/>
+                        <select-field field-name="orderId,orderPartSeqId,placedDate"/><order-by field-name="-placedDate"/>
                     </entity-find>
-                    <iterate list="nearOrderList" entry="nearOrder">
-                        <set field="timeDiff" from="Number(placedDate) - Number(nearOrder.placedDate)"/><set field="isFuture" from="false"/>
-                        <if condition="timeDiff &lt; 0"><set field="isFuture" from="true"/><set field="timeDiff" from="-timeDiff"/></if>
-                        <set field="diffHours" from="timeDiff / (1000*60*60)"/>
-                        <entity-find entity-name="mantle.order.OrderItem" list="nearItemList">
-                            <econdition field-name="orderId" from="nearOrder.orderId"/>
-                            <econdition field-name="orderPartSeqId" from="nearOrder.orderPartSeqId"/>
-                            <econdition field-name="productId" operator="in" from="productIdSet"/>
-                            <select-field field-name="productId,quantity"/>
-                        </entity-find>
-                        <iterate list="nearItemList" entry="nearItem">
-                            <script>approveWarnings.push(ec.resource.expand('OrderApproveNearOrder', null))</script></iterate>
-                    </iterate>
+                    <entity-find entity-name="mantle.order.OrderItem" list="nearItemList" distinct="true">
+                        <econdition field-name="orderId" operator="in" from="nearOrderList.map(part =&gt; part.orderId)"/>
+                        <econdition field-name="productId" operator="in" from="productIdSet"/>
+                        <select-field field-name="orderId,orderPartSeqId"/>
+                    </entity-find>
+                    <!-- all of them in one warning -->
+                    <set field="similarOrderIds" from="Array.from(new Set(nearOrderList.filter(part =&gt; nearItemList.some(item =&gt;
+                            item.orderId === part.orderId &amp;&amp; item.orderPartSeqId === part.orderPartSeqId)).map(part =&gt; part.orderId)))"/>
+                    <if condition="similarOrderIds.length"><script>approveWarnings.push(ec.resource.expand('OrderApproveNearOrder', null))</script></if>
                 </if>
 
                 <!-- price min/max compare, for each product with min/max prices -->
