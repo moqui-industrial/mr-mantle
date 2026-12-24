@@ -171,9 +171,25 @@ feature("a planner makes a run for a product of their organization and for a sha
             call("mantle.work.WorkEffortServices.add#WorkEffortProduct", {workEffortId, productId, typeEnumId: "WeptProduce", estimatedQuantity: 1})
             return {workEffortId, productId, parts: Array.from(bomDetailList).map(({bomQuantity, productIdSet}) => [productIdSet[0], bomQuantity.toNumber()].join())}
         }))
-        return {runs}
+        // a run under another run: one of their organization, not another's
+        system(() => put("mantle.work.effort.WorkEffort", {workEffortId: prefix + "_THEIRS", workEffortTypeEnumId: "WetEvent",
+            purposeEnumId: "WepProductionRun", ownerPartyId: orgB, organizationPartyId: orgB}))
+        const [under, theirs] = [runs[0].workEffortId, prefix + "_THEIRS"].map(parentWorkEffortId => as(users.planner, null, () => {
+            ec.message.pushErrors()
+            try {
+                return call("mantle.work.ManufacturingServices.create#ProductionRun", {facilityId: prefix, ownerPartyId: orgA, parentWorkEffortId})
+                    ?.workEffortId || null
+            } catch (error) {
+                return null
+            } finally {
+                ec.message.clearErrors()
+                ec.message.popErrors()
+            }
+        }))
+        return {runs, under, theirs}
     },
-    then({runs}) {
+    then({runs, under, theirs}) {
+        !!under && theirs == null
         const lines = ({workEffortId}) => system(() => Array.from(ec.entity.find("mantle.work.effort.WorkEffortProduct")
             .condition({workEffortId}).orderBy("typeEnumId").list()).map(row => [row.typeEnumId, row.productId, row.estimatedQuantity.toNumber()].join()))
         runs.every(run => run.parts.join(" ") === owned._NA_ + ",2")

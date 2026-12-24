@@ -624,10 +624,10 @@ function projectSeen(project) {
     return parties.conditionDate("fromDate", "thruDate", null).disableAuthz().list().some(row => orgIds.includes(row.partyId))
 }
 /* create#ProductionRun's check (Find Run's Legacy run, REST; p: its parameters): PRODUCTION_PLAN, as create#ProductionOrder asks,
- * the facilities and the owner, when given, of the user's organizations, and the products ones the user finds. Mantle's own
- * callers pass, as above. */
+ * the facilities and the owner, when given, of the user's organizations, the products ones the user finds, and the project and
+ * parent, when given, work the user may work in (requireWork); true when it may be made. Mantle's own callers pass, as above. */
 function requireRunCreate(p) {
-    if (systemCall()) return
+    if (systemCall()) return true
     if (!ec.user.hasPermission("PRODUCTION_PLAN")) entityLib.denied("PERMISSION_DENIED", "PRODUCTION_PLAN is required")
     const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
     const userScope = facilityScope.scope()
@@ -638,6 +638,7 @@ function requireRunCreate(p) {
         if (!facilityScope.owns(userScope, partyId))
             entityLib.denied("RECORD_UNAVAILABLE", "Organization " + partyId + " is not available")
     for (const productId of [p.consumeProductId, p.produceProductId].filter(Boolean)) requireProduct(productId)
+    return [p.rootWorkEffortId, p.parentWorkEffortId].every(requireWork)
 }
 /* a product that a person's call names: one the user finds; Mantle's own callers, for a stored run's products, pass */
 function requireProduct(productId) {
@@ -832,8 +833,8 @@ function requireEventCreate(p) {
     if (!requireRequest(p.requestId)) return false
     if (p.workEffortTypeEnumId && p.workEffortTypeEnumId !== "WetEvent")
         return refused("PERMISSION_DENIED: A work effort of another kind is made by the services of its kind")
-    if (p.purposeEnumId === "WepProductionRun") requireRunCreate(p)
-    else if (p.ownerPartyId && p.ownerPartyId !== me()) {
+    if (p.purposeEnumId === "WepProductionRun") return requireRunCreate(p)
+    if (p.ownerPartyId && p.ownerPartyId !== me()) {
         const user = projects.scope()
         if (!user.admin && !user.orgIds.includes(p.ownerPartyId))
             return refused("PERMISSION_DENIED: An event is made by its organizer")
@@ -867,8 +868,7 @@ function requireCopy(workEffortId, p) {
     const above = [copy.rootWorkEffortId, copy.parentWorkEffortId].filter(id => id)
     if (production(base)) {
         if (isRouting(base)) return requireChange(base.workEffortId)
-        requireRunCreate(copy)
-        return above.every(requireWork)
+        return requireRunCreate(copy)
     }
     const beside =
         ["organizationPartyId", "rootWorkEffortId", "parentWorkEffortId"].every(field => !p[field] || p[field] === base[field]) &&
