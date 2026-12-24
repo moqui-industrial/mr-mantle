@@ -172,8 +172,7 @@ function projects() {
         cf.makeCondition("organizationPartyId", "in", organizations)) : involved)
     const rows = [
         {workEffortId: visible},
-        all({rootWorkEffortId: visible}, any(except("visibilityEnumId", ["WevRestricted", "WevConfidential"]),
-            {rootWorkEffortId: Array.from(info.managedProjectIds || [])}, {workEffortId: Array.from(info.restrictedItemIds || [])})),
+        all({rootWorkEffortId: visible}, ec.resource.script(base + "work/WorkScope.js").itemsMap(info)),
         {workEffortId: ids(standalone, "workEffortId")}
     ]
     if (ec.user.hasPermission("PROJECT_MANAGE")) {

@@ -1,0 +1,121 @@
+// The work a user finds through their organizations: the filter maps of WorkEffort, Timesheet and MaintenanceSchedule in the
+// organization filters (data/15-seed-initial/OrganizationFilters.xml). The parts of a work effort are found as it is
+// (relationship@filter-through), and a time entry as its work or its week is. What an application shows of them is its services'
+// to narrow (WorkAccess.js, get#ProjectAccess, get#TaskAccess, check#EventAccess, get#TimesheetAccess); what a service reads or
+// writes beside these rules it does past the filters, after a check of its own (WorkRows.js). These rules read their records with
+// authorization off: they cannot themselves depend on the find. CC0.
+const base = "component://mr-mantle/service/mantle/"
+const access = ec.resource.script(base + "Access.js")
+const {find} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const WORK = "mantle.work.effort.WorkEffort"
+const PARTY = "mantle.work.effort.WorkEffortParty"
+const ISSUE = "mantle.smithy.SmithyIssue"
+const any = (...parts) => ({_join: "or", _list: parts})
+const all = (...parts) => ({_join: "and", _list: parts})
+const except = (field, values) => any({[field]: null}, {[field]: values, _comp: "not-in"})
+const ids = query => Array.from(query.useCache(false).selectField("workEffortId").list(), row => row.workEffortId)
+const project = {workEffortTypeEnumId: "WetProject"}
+const nothing = {workEffortId: []}
+const visibleProjects = () =>
+    ec.user.userId ? ec.service.sync().name("mantle.work.ProjectServices.get#VisibleProjectInfo").disableAuthz().call() : null
+
+// Work with a current part of the user in it; or, by on, work that names such work.
+function mine(partyId, on = {workEffortId: "workEffortId"}) {
+    const now = ec.user.nowTimestamp
+    return {
+        _exists: PARTY,
+        _on: on,
+        _where: all(
+            {partyId},
+            any({fromDate: null}, {fromDate: now, _comp: "less-equals"}),
+            any({thruDate: null}, {thruDate: now, _comp: "greater"})
+        )
+    }
+}
+// The items of a project the user sees, by get#VisibleProjectInfo's answer: a Restricted or Confidential one only for its own
+// people and the project's managers; for a client's contact those shared with the client.
+function itemsMap(info) {
+    if (info.isClient) return {visibilityEnumId: Array.from(info.itemVisibilityIds || [])}
+    return any(
+        except("visibilityEnumId", ["WevRestricted", "WevConfidential"]),
+        {rootWorkEffortId: Array.from(info.managedProjectIds || [])},
+        {workEffortId: Array.from(info.restrictedItemIds || [])}
+    )
+}
+// The projects of other organizations the user sees, and for one who manages projects the templates of none.
+function otherProjects(info, orgIds) {
+    const cf = ec.entity.conditionFactory
+    const visible = Array.from(info.visibleProjectIds || [])
+    const other = orgIds.length
+        ? cf.makeCondition(cf.makeCondition("organizationPartyId", "is-null", null), "or",
+            cf.makeCondition("organizationPartyId", "not-in", orgIds))
+        : null
+    const seen = visible.length ? find(WORK).condition("workEffortId", "in", visible) : null
+    const found = seen ? ids(other ? seen.condition(other) : seen) : []
+    if (!info.isClient && (ec.user.hasPermission("PROJECT_MANAGE") || access.areaAdmin("PROJECTS")))
+        found.push(...ids(find(WORK).condition({...project, isTemplate: "Y"}).condition("organizationPartyId", "is-null", null)))
+    return Array.from(new Set(found))
+}
+// The tasks of confidential public issues the user is no owner of, in whatever project: get#VisibleProjectInfo asks it for the
+// projects it lists alone. A failure hides them all.
+function hiddenItems() {
+    if (access.systemAdmin()) return []
+    const issues = ids(find(ISSUE).condition("confidential", "Y")).filter(Boolean)
+    if (!issues.length) return []
+    try {
+        const out = ec.service.sync().name("mantle.smithy.SmithyIssueServices.get#HiddenTaskIds")
+            .parameters({userId: ec.user.userId, workEffortIdList: issues}).disableAuthz().throwOnError(true).call()
+        return Array.from(out?.workEffortIdList || [])
+    } catch (err) {
+        ec.logger.error(`Confidential issues hidden from user ${ec.user.userId} not read, all are hidden: ${err}`)
+        return issues
+    }
+}
+
+// The work a user finds: that of the organizations; the projects of others they see, with the items get#VisibleProjectInfo gives;
+// what they own or have a part in, itself or the work order or run it is a step of; and work of no organization and no project
+// that its maker shared with everyone, as the holidays are.
+function filterMap(organizationIds) {
+    const info = visibleProjects()
+    if (!info) return nothing
+    const orgIds = Array.from(organizationIds || []).filter(Boolean)
+    const partyId = ec.user.userAccount?.partyId
+    const found = [{organizationPartyId: null, rootWorkEffortId: null, visibilityEnumId: "WevAllUsers"}]
+    if (orgIds.length) found.push({organizationPartyId: orgIds})
+    if (info.allProjects) {
+        // a Projects administrator limited to no organization
+        found.push(project, {_exists: WORK, _on: {rootWorkEffortId: "workEffortId"}, _where: project})
+    } else {
+        const others = otherProjects(info, orgIds)
+        if (others.length) found.push({workEffortId: others}, all({rootWorkEffortId: others}, itemsMap(info)))
+    }
+    if (partyId) {
+        const own = any(
+            {ownerPartyId: partyId},
+            mine(partyId),
+            {
+                _exists: WORK,
+                _on: {rootWorkEffortId: "workEffortId"},
+                _where: all(except("workEffortTypeEnumId", ["WetProject"]), mine(partyId))
+            }
+        )
+        // one who administers the projects of a selected organization is limited to it (ProjectScope.js)
+        const {selection} = ec.resource.script(base + "work/ProjectScope.js").scope()
+        found.push(selection ? all({organizationPartyId: null}, own) : own)
+    }
+    const hidden = hiddenItems()
+    return hidden.length ? all(any(...found), except("workEffortId", hidden)) : any(...found)
+}
+// What a user may create besides: one who manages projects makes a project before its people and its owner are on it.
+function writeMap() {
+    return ec.user.hasPermission("PROJECT_MANAGE") ? {...project, organizationPartyId: null, rootWorkEffortId: null} : nothing
+}
+// The weeks of the organizations' people, the user's own and those of the people who report to them. A contractor's week, which
+// has no organization, its approvers read past the filters after get#TimesheetAccess.
+function timesheetMap(organizationIds) {
+    const partyId = ec.user.userAccount?.partyId
+    if (!partyId) return {timesheetId: []}
+    const reports = ec.service.sync().name("mantle.humanres.PeopleServices.get#LineReports").disableAuthz().call()?.partyIdList
+    return any({organizationPartyId: Array.from(organizationIds || [])}, {partyId: [partyId, ...Array.from(reports || [])]})
+}
+;({filterMap, writeMap, timesheetMap, itemsMap})
