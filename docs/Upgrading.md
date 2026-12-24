@@ -8,9 +8,9 @@ before the change. A new database needs nothing.
 
 The internal notes and messages of a support case (a request with a `CaseProfile`) are read only by the people who may open the case,
 wherever else its request shows (the owner's decision of December 2026): its timeline (`get#RecordTimeline`), a message's page and link
-(`get#RecordLinkInfo`), a party's messages, the search, the notices of a mention and to followers, and answering, linking, changing or
-deleting one. Everybody still reads their own notes, the messages they take part in and the posts of a mailbox they read
-(`mantle/request/CaseNotes.js`).
+(`get#RecordLinkInfo`), a party's messages, a project's activity (`get#ProjectActivity`), the search, the notices of a mention and to
+followers, and answering, linking, changing or deleting one. Everybody still reads their own notes, the messages they take part in and
+the posts of a mailbox they read (`mantle/request/CaseNotes.js`).
 
 - **Who may open a case** is the rule of the app that has its page, registered as a `ServiceRegister` row of the new type
   `SupportCaseAccess`, a service of the interface `mantle.request.SupportCaseServices.check#CaseAccess`. MR BOSS registers Customer
@@ -20,6 +20,7 @@ deleting one. Everybody still reads their own notes, the messages they take part
 - **The search** (`MantleRequest`) no longer has the text of these notes, for anyone: a case is found by its name, description, parties and
   what was said with the customer. Index the requests again once after the start, to take the earlier text out:
   `org.moqui.search.SearchServices.index#DataFeedDocuments` with `dataFeedId` `MantleSearch` and `dataDocumentId` `MantleRequest`.
+  Until that has run, a search can still find a case by the text of its earlier notes.
 
 The type is seed data: `moqui load types=seed`, with the server stopped.
 

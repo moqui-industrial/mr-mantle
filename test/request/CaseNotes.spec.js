@@ -1,6 +1,7 @@
 // Who reads the internal notes of a support case with no app registered that has the case's page (request/CaseNotes.js): who works
 // support cases and may work this one. A colleague of the organization reads what was said with the customer; a note's mention reaches who
-// may read it. A request that is no case shows its notes as before. Standalone: spec-local organization, queue, users and requests,
+// may read it. A request that is no case shows its notes as before. A message of the case that is also on a project is in the project's
+// activity for who reads it on the case. Standalone: spec-local organization, queue, users and requests,
 // artifact authorization disabled (the rules are the services' own checks).
 // Run: ./moq test mr-mantle --spec CaseNotes
 const prefix = "SCN"
@@ -9,9 +10,11 @@ const org = prefix + "_ORG",
     queue = prefix + "_QUEUE",
     supportCase = prefix + "_CASE",
     plain = prefix + "_PLAIN",
+    project = prefix + "_PROJECT",
     since = "2000-01-01T00:00:00Z"
 const REQUEST = "mantle.request.Request",
-    REGISTER = "moqui.service.ServiceRegister"
+    REGISTER = "moqui.service.ServiceRegister",
+    WORK = "mantle.work.effort.WorkEffort"
 const make = (entity, values) => call("create#" + entity, values)
 let registered = []
 
@@ -110,6 +113,25 @@ spec({
         events.internal = write(prefix + "_AGENT", supportCase, "For the team", "RecInternal")
         events.shared = write(prefix + "_AGENT", supportCase, "For the customer", "RecExternal")
         events.plain = write(prefix + "_AGENT", plain, "A request's note", "RecInternal")
+        // a project of the organization, with messages of both requests filed on it
+        make(WORK, {
+            workEffortId: project,
+            workEffortTypeEnumId: "WetProject",
+            workEffortName: "Case notes project",
+            statusId: "WeInProgress",
+            visibilityEnumId: "WevWorkGroup",
+            organizationPartyId: org
+        })
+        for (const kind of ["AGENT", "COLLEAGUE"])
+            make(WORK + "Party", {
+                workEffortId: project,
+                partyId: prefix + "_" + kind,
+                roleTypeId: "Programmer",
+                statusId: "WeptAssigned",
+                fromDate: since
+            })
+        for (const communicationEventId of [events.internal, events.shared, events.plain])
+            make(WORK + "CommEvent", {workEffortId: project, communicationEventId})
     },
     cleanupSpec() {
         ec.artifactExecution.disableAuthz()
@@ -132,6 +154,28 @@ feature("a request that is no case shows its notes to the colleague", {
     when: () => ({found: timeline(prefix + "_COLLEAGUE", plain)}),
     then({found}) {
         found == [events.plain]
+    }
+})
+
+feature("a project's activity has the case's message for who works the case, and a whole page of the others for a colleague", {
+    when() {
+        const activity = (kind, pageSize) =>
+            as(prefix + "_" + kind, () => call("mantle.work.ProjectServices.get#ProjectActivity", {workEffortId: project, kinds: "comment", pageSize}))
+        const idsOf = out => Array.from(out.activityList, entry => entry.communicationEventId).sort()
+        const agent = activity("AGENT", 20),
+            colleague = activity("COLLEAGUE", 2)
+        return {
+            agent: idsOf(agent),
+            colleague: idsOf(colleague),
+            more: colleague.hasMore,
+            failed: Array.from(agent.failedSources).concat(Array.from(colleague.failedSources))
+        }
+    },
+    then({agent, colleague, more, failed}) {
+        agent == [events.internal, events.shared, events.plain].sort()
+        colleague == [events.shared, events.plain].sort()
+        more == false
+        failed == []
     }
 })
 
