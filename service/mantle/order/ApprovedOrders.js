@@ -142,10 +142,33 @@ function partCancelRefusal(orderId, orderPartSeqId, withPartSeqIds = [], facts =
 }
 // The statuses that take no approval away. A hold keeps it, unless it is told to return to another status.
 const afterApproval = ["OrderApproved", "OrderSent", "OrderHold", "OrderCompleted", "OrderCancelled", "OrderRejected"]
-// Why an order, or the part given, does not move to this status, {code, message}, or null: a sales part that counts as settled does
-// not go back to a status before its approval, nor onto a hold that returns there (holdReturnStatusId). A purchase order does.
+// Why a person does not give an order, or the part given, this status, {code, message}, or null: none becomes approved but by its
+// approval, whose checks are approve#Order's (the approver's permission, the decisions its rules ask for, open holds, the customer's
+// credit). So neither a write of the status, nor a hold told to return to it, approves what is not approved yet. In processing counts as
+// approved where a side has its approval setting on.
+function approvalRefusal(orderId, orderPartSeqId, statusId, facts = null) {
+    const processing = statusId === "OrderProcessing"
+    if (!approvedStatuses.includes(statusId)) return null
+    const read = facts || orderFacts().factsOf(orderId)
+    const {standingStatus} = orderFacts()
+    const named = read.parts.filter(row => !orderPartSeqId || row.orderPartSeqId === String(orderPartSeqId))
+    const asked = processing ? named.filter(part => gated([part])) : named
+    if (processing && !asked.length) return null
+    const waits = row => !["OrderCancelled", "OrderRejected"].includes(row.statusId) &&
+        !approvedStatuses.includes(standingStatus(read, row === read.order ? null : row))
+    if (!asked.some(waits) && (orderPartSeqId || processing || !read.order || !waits(read.order))) return null
+    return {
+        code: "APPROVAL_REQUIRED",
+        message: "Order " + orderId + (orderPartSeqId ? " part " + orderPartSeqId : "") + " is not approved yet; approve it instead"
+    }
+}
+// Why an order, or the part given, does not move to this status, {code, message}, or null: approvalRefusal, and a sales part that
+// counts as settled does not go back to a status before its approval, nor onto a hold that returns there (holdReturnStatusId). A
+// purchase order does.
 function statusRefusal(orderId, orderPartSeqId, statusId, holdReturnStatusId = null, facts = null) {
     const moved = statusId === "OrderHold" && holdReturnStatusId ? holdReturnStatusId : statusId
+    const unapproved = moved && approvalRefusal(orderId, orderPartSeqId, moved, facts)
+    if (unapproved) return unapproved
     if (!moved || afterApproval.includes(moved)) return null
     const read = facts || orderFacts().factsOf(orderId)
     if (!read.order) return null
@@ -211,9 +234,10 @@ function requirePartCancel(orderId, orderPartSeqId, withPartSeqIds = []) {
     allow(orderId, partCancelRefusal(orderId, orderPartSeqId, withPartSeqIds))
 }
 // A move of an order, or of the part given, to a status, asked before it. The services a person calls ask it on a person's call
-// (update#OrderStatus, place#Order, propose#Order); the order batch and change#OrderPartsStatus before they call one.
+// (update#OrderStatus, place#Order, propose#Order); the order batch and change#OrderPartsStatus before they call one. Approved itself is
+// approve#Order's, to which update#OrderStatus and they pass it on.
 function requireStatus(orderId, orderPartSeqId, statusId, holdReturnStatusId = null) {
-    if (afterApproval.includes(statusId) && !holdReturnStatusId) return
+    if (["OrderApproved", "OrderHold", "OrderCancelled", "OrderRejected"].includes(statusId) && !holdReturnStatusId) return
     lockOrder(orderId)
     const refused = statusRefusal(orderId, orderPartSeqId, statusId, holdReturnStatusId)
     if (refused) denied(refused.code, refused.message)
@@ -222,8 +246,13 @@ function requireStatus(orderId, orderPartSeqId, statusId, holdReturnStatusId = n
 // makes (Order.eecas.xml OrderStatusKept, OrderPartStatusKept). A script's with authorization off is the system's.
 function keepStatus(value) {
     if (!ec.user.userId || ec.artifactExecution.authzDisabled() || lib.mantleInStack()) return
+    const {orderId, orderPartSeqId} = value
     // a hold that keeps no status to return to counts as Placed (OrderFacts.js standingStatus)
     const statusId = value.statusId === "OrderHold" ? value.holdReturnStatusId || "OrderPlaced" : value.statusId
+    // none is made approved; one on hold is released, and one sent or completed goes back by approve#Order
+    const before = orderPartSeqId ? one(PART, {orderId, orderPartSeqId}) : one(ORDER, {orderId})
+    if (before ? value.statusId === "OrderApproved" && before.statusId !== "OrderApproved" : approvedStatuses.includes(statusId))
+        denied("APPROVAL_REQUIRED", "Order " + (orderId || "") + " gets this status by its approval; approve it instead")
     const refused = statusRefusal(value.orderId, value.orderPartSeqId || null, statusId)
     if (refused) denied(refused.code, refused.message)
 }
@@ -263,6 +292,7 @@ function purchaseStands(order, organizationPartyId) {
     cancelRefusal,
     partCancelRefusal,
     statusRefusal,
+    approvalRefusal,
     requireStatus,
     keepStatus,
     lockOrder,

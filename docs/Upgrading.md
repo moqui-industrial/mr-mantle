@@ -1165,3 +1165,11 @@ list's organization.
 payments, and the functions that take them. A component's service that locks more than one of them in another order can deadlock with
 Mantle's: call `OrderLocks.js` `order(orderId)` or `shipment(shipmentId)` first. `OrderChanges.js` no longer has `lockShipmentsOf`.
 `ship#OrderPart` with nothing left to ship is refused as `NOTHING_TO_SHIP`.
+
+## An order is approved by its approval alone (December 2026)
+
+A person's call that gives an order the status Approved runs `approve#Order`, whose checks (the approver's permission, the decisions the
+rules ask for, open holds, the customer's credit) stand on every way there: `update#OrderStatus` calls it; a hold told to
+return to Approved before the approval, and a write or a new row of `OrderHeader` or `OrderPart` over the entity REST API with an approved
+status, are refused (`APPROVAL_REQUIRED`). Where the seller's or the buyer's approval setting is on, so is a move of an order not approved
+yet to Processing, which counts as approved there. Mantle's own services, the system and scripts with authorization off are not held to it.
