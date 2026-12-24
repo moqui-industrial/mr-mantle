@@ -97,6 +97,44 @@ feature("an outgoing check is numbered at delivery and its document needs treasu
         receipt.outputType == "receipt"
     }
 })
+feature("a check whose account number could not be decrypted is left out of a delivery and issued once the number is entered again", {
+    when() {
+        const h = helper(),
+            keys = ec.resource.script("component://mr-mantle/test/LostKeys.js"),
+            types = paymentId =>
+                contentRows(h, paymentId)
+                    .map(row => row.contentTypeEnumId)
+                    .sort()
+                    .join(","),
+            account = () => ec.entity.find("mantle.account.method.BankAccount").condition({paymentMethodId: f.methodId}).useCache(false).one()
+        login(f.users.treasury)
+        const paymentId = h.draft(f, {cashDirection: "outgoing", paymentInstrumentEnumId: "PiCompanyCheck", amount: "17"})
+        login("john.doe")
+        const stored = keys.stored("BANK_ACCOUNT", "ACCOUNT_NUMBER", "PAYMENT_METHOD_ID", f.methodId)
+        keys.lose("BANK_ACCOUNT", "ACCOUNT_NUMBER", "PAYMENT_METHOD_ID", f.methodId)
+        login(f.users.treasury)
+        h.confirm(h.preview(f, paymentId, "deliver", {}))
+        const told = ec.message.getMessagesString()
+        ec.message.clearAll()
+        const refused = h.rejected("get#PaymentDocumentInfo", {organizationPartyId: f.org, paymentId, outputType: "check"}),
+            delivered = types(paymentId),
+            statusId = h.lib.one("mantle.account.payment.Payment", {paymentId}).statusId
+        login("john.doe")
+        account().set("accountNumber", "123456789").update()
+        login(f.users.treasury)
+        h.native("issue#PaymentDocuments", {organizationPartyId: f.org, paymentId})
+        const check = h.native("get#PaymentOutput", {organizationPartyId: f.org, paymentId, outputType: "check"})
+        return {told, refused, delivered, statusId, check, stored}
+    },
+    then({told, refused, delivered, statusId, check, stored}) {
+        stored.startsWith("v2:")
+        statusId == "PmntDelivered"
+        delivered == "PctPaymentDocument,PctReceipt"
+        told.includes("was not issued") && told.includes(f.methodId)
+        refused.includes("ACCOUNT_NUMBER_UNREADABLE")
+        check.documentHtml.includes("123456789")
+    }
+})
 feature("a posted payment's files are kept as issued while new files can still be added", {
     when() {
         const h = helper(),

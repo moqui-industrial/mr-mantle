@@ -1219,9 +1219,11 @@ kit => {
        role at its current key version who so decide it)}, or null for a deployment with no lease. */
     const LEASE_STATES = {VlsRequested: "waiting", VlsOpen: "open", VlsEnded: "ended", VlsRevoked: "revoked"}
     function leaseOf(r, d) {
-        if (!d.leaseId) return null
         const system = entity => ec.entity.find(entity).useCache(false).disableAuthz()
-        const lease = system("moqui.security.vault.VaultLease").condition("leaseId", d.leaseId).one()
+        // the engine names a lease to a Maintainer and to who approves it; its state is for whoever reads the deployment
+        const leaseId = d.leaseId || system("moqui.resource.GitDeployment").condition("deploymentId", d.deploymentId).one()?.leaseId
+        if (!leaseId) return null
+        const lease = system("moqui.security.vault.VaultLease").condition("leaseId", leaseId).one()
         if (!lease) return null
         const vault = system("moqui.security.vault.Vault").condition("vaultId", lease.vaultId).one()
         const vaultApprovers = vault

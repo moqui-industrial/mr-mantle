@@ -25,15 +25,24 @@ function visible(queue, team, manager, assigned = false) {
     return assigned || queue?.visibilityEnumId === "SqvOrganization" || (queue?.visibilityEnumId === "SqvTeam" && manager)
 }
 
+// Whether the user is now a member of the queue's service team.
 // A malformed or cross-organization team reference may not open a restricted queue.
+function inTeam(queue, organizationPartyId) {
+    const partyId = ec.user.userAccount?.partyId
+    return !!partyId && ownsTeam(queue, organizationPartyId) &&
+        !!lib.find("mantle.party.PartyRelationship", {
+            fromPartyId: partyId, toPartyId: queue.responsibleTeamPartyId, relationshipTypeEnumId: "PrtServiceTeam"
+        }).conditionDate("fromDate", "thruDate", ec.user.nowTimestamp).count()
+}
+// Whether a case of the queue is the user's own work: their team's, or assigned to them where the queue is not restricted. The
+// queue being open to the organization and a manager's rights do not count.
+const handles = (queue, organizationPartyId, assigned) =>
+    inTeam(queue, organizationPartyId) || (assigned && queue?.visibilityEnumId !== "SqvRestricted")
+
 function canWork(queue, organizationPartyId, assigneePartyId = null) {
     const partyId = ec.user.userAccount?.partyId
-    const teamId = queue?.responsibleTeamPartyId
-    const team = !!partyId && ownsTeam(queue, organizationPartyId) &&
-        !!lib.find("mantle.party.PartyRelationship", {
-            fromPartyId: partyId, toPartyId: teamId, relationshipTypeEnumId: "PrtServiceTeam"
-        }).conditionDate("fromDate", "thruDate", ec.user.nowTimestamp).count()
+    const team = inTeam(queue, organizationPartyId)
     const manager = lib.access.has("SUPPORT_CASE_MANAGE") || lib.access.has("SUPPORT_POLICY_EDIT")
     return visible(queue, team, manager, !!partyId && partyId === assigneePartyId)
 }
-;({currentQueues, ownsTeam, visible, canWork})
+;({currentQueues, ownsTeam, visible, handles, canWork})

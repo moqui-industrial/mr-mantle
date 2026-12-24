@@ -139,7 +139,7 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <!-- hemp: mr-mantle:data-statement/Approval#d36yw -->
-    <entity entity-name="Approval" package="mantle.approval" cache="never">
+    <entity entity-name="Approval" package="mantle.approval" cache="never" generic-access="read">
         <description>A request for approval of a record (its full entity name and single key, a registered record type) at a
             revision, as the kind's hook computes it, for an organization. One waits per record, kind and organization (activeKey).
             Its statuses: waiting; approved; refused; returned (sent back to be corrected and asked again); superseded (the record
@@ -213,7 +213,7 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <!-- hemp: mr-mantle:data-statement/Approval#d6p8l -->
-    <entity entity-name="ApprovalStep" package="mantle.approval" cache="never">
+    <entity entity-name="ApprovalStep" package="mantle.approval" cache="never" generic-access="read">
         <description>A requirement an approval asked for, kept as it was asked: the rule row (none for the kind's default
             step), its sequenceNum, the rule's meaning when asked (ruleRevision), its quorum, expiry, self-approval and separation,
             and requirementsJson (version 1: the effective rule, the facts it matched on, the route and the contributors when it
@@ -236,7 +236,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="APPR_STEP_STAGE"><index-field name="approvalId"/><index-field name="sequenceNum"/></index>
     </entity>
 
-    <entity entity-name="ApprovalStepContributor" package="mantle.approval" cache="never">
+    <entity entity-name="ApprovalStepContributor" package="mantle.approval" cache="never" generic-access="read">
         <description>Who wrote what a step covers, taken when the step is asked for: they do not decide it unless its rule allows
             self-approval. Two parallel steps of one approval can have different authors (a sales rule's lines): the kind's hook
             names each rule's (facts contributorsByPolicy), and a step of a kind that names none has every contributor of the
@@ -251,7 +251,7 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <!-- hemp: mr-mantle:data-statement/Approval#djk8p -->
-    <entity entity-name="ApprovalStepAssignment" package="mantle.approval" cache="never">
+    <entity entity-name="ApprovalStepAssignment" package="mantle.approval" cache="never" generic-access="read">
         <description>A step given to someone by a person with the authority to, beside its route, when no one of the route,
             the alternate or the fallback may decide it. Kept: the candidates are derived from it, and each assignee still meets
             the step's current authority, separation and quorum.</description>
@@ -272,7 +272,7 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <!-- hemp: mr-mantle:data-statement/Approval#dd1v4 -->
-    <entity entity-name="ApprovalDecision" package="mantle.approval" cache="never">
+    <entity entity-name="ApprovalDecision" package="mantle.approval" cache="never" generic-access="read">
         <description>One immutable decision of a requested step, the kind's default step included: who decided, how they came
             to it (the route, the alternate, the fallback, an assignment, an authority the kind's hook admits), what, when, why, at which revision, and until when it
             stands. A quorum counts distinct deciding parties; a decision past its expireDate counts neither toward it nor at the
@@ -344,7 +344,7 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <!-- hemp: mr-mantle:data-statement/Approval#dnp27 -->
-    <entity entity-name="ApprovalContributor" package="mantle.approval" cache="never">
+    <entity entity-name="ApprovalContributor" package="mantle.approval" cache="never" generic-access="read">
         <description>A user who made or changed a record that is, or will be, a subject of approval, written by the domain in
             the transaction of the change and read by the one self-approval rule: no contributor decides an approval of the
             record, unless its rule allows self-approval. An approval does not clear them; a kind whose content starts again

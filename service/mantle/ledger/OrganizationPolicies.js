@@ -3,11 +3,12 @@
 // from was: of the organization whose preference governs it (its own, else the one find#PartyAcctgPreference inherits through the
 // rollup), the whole row in effect (now unless a date is given); with no row of that organization every switch is off, even
 // where a parent has one. A save publishes a successor from now under the organization lock (PolicyPeriods.js), keeping each
-// setting it is not given; nothing changed writes nothing. Nothing here authorizes: SetupServices.store#Preferences checks
-// finance administration and the values.
+// setting it is not given; nothing changed writes nothing. SetupServices.store#Preferences checks finance administration and the
+// values; the one right asked here is that of who raises or removes the amount above which a payment needs a second person
+// (requireApprovalAmount, for whichever service writes it, and guardPolicy, for a write of the row itself).
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const periods = ec.resource.script("component://mr-mantle/service/mantle/PolicyPeriods.js")
-const {find, map, ms, keepUnsent} = lib
+const {find, map, ms, keepUnsent, denied} = lib
 
 const kinds = {
     accounting: {
@@ -131,6 +132,39 @@ function startsNow(all, id, selected) {
     const tokens = periods.tokens(all, id, selected)
     return selected && ms(selected.fromDate) >= ms(ec.user.nowTimestamp) ? {...tokens, correct: true} : tokens
 }
+// The amount above which a payment needs a second person (paymentApprovalAmount) is raised or removed by a holder of
+// ACCOUNTING_SELF_APPROVAL, beside finance administration, as self approval is turned on: who pays does not lift the limit on
+// their own payments. A first amount or a lower one needs no more than finance administration. A run with no user is the system's.
+const raises = (before, after) => before != null && (after == null || toDecimal(String(after)).compare(toDecimal(String(before))) > 0)
+const mayRaise = () => !ec.user.userId || ec.user.hasPermission("ACCOUNTING_SELF_APPROVAL")
+const refuseRaise = () =>
+    denied(
+        "APPROVAL_AMOUNT_PERMISSION",
+        "ACCOUNTING_SELF_APPROVAL is required to raise or remove the amount above which a payment needs approval"
+    )
+// The amount given for an organization against the one in effect, its own or inherited.
+function requireApprovalAmount(organizationPartyId, amount) {
+    if (amount === undefined || mayRaise()) return
+    if (raises(accounting(organizationPartyId).paymentApprovalAmount, amount === "" ? null : amount)) refuseRaise()
+}
+// A write of an AccountingPolicy row that no Mantle service makes (entity REST, a data page, an app's script): the same rule for
+// the row as it will be against what is in effect from its start on, and for an amount that would hold no longer, or not as long.
+function guardPolicy(row, original) {
+    if (mayRaise()) return
+    const services = Array.from(ec.artifactExecution.getStackArray() || []).filter(frame => frame.typeEnumId === "AT_SERVICE")
+    if (services.some(frame => String(frame.name).startsWith("mantle."))) return
+    const now = ms(ec.user.nowTimestamp)
+    const end = value => ms(value.thruDate) ?? Infinity
+    const start = value => Math.max(ms(value.fromDate) ?? now, now)
+    if (original?.paymentApprovalAmount != null && end(original) > now) {
+        const kept = row && row.organizationPartyId === original.organizationPartyId &&
+            start(row) <= start(original) && end(row) >= end(original)
+        if (!kept || raises(original.paymentApprovalAmount, row.paymentApprovalAmount)) refuseRaise()
+    }
+    if (!row || end(row) <= now) return
+    const {paymentApprovalAmount} = accounting(row.organizationPartyId, new Date(start(row)))
+    if (raises(paymentApprovalAmount, row.paymentApprovalAmount)) refuseRaise()
+}
 // Publish a successor of a kind from now for the organization's own rows with the settings given (only the kind's fields are read;
 // undefined is not given, an empty value clears one), the reason on the new row. Answers the new row's id, or null when nothing
 // changed. An organization's first own preference takes the switches it inherited (SetupServices.store#Preferences passes them).
@@ -166,11 +200,12 @@ const warehouseFields = ["kitCostFromComponents"]
 // The organization's switches wherever they are kept, for Mantle's own writers (an accounting setup, a data load, a demo, a
 // spec): each kind a value is given for gets a successor from now keeping the rest (the accounting and document ones as store
 // does, on the organization whose preference governs this one; the order ones as store#SalesPolicy publishes and the kit cost as
-// an organization operation policy, both on the organization itself). No user checks:
+// an organization operation policy, both on the organization itself). No user checks but requireApprovalAmount's:
 // SetupServices.store#Preferences, store#SalesPolicy and store#OperationPolicy are the people's.
 function storeSwitches(organizationPartyId, settings, changeReason) {
     const given = fields =>
         Object.fromEntries(fields.filter(field => settings[field] !== undefined).map(field => [field, settings[field]]))
+    requireApprovalAmount(organizationPartyId, settings.paymentApprovalAmount)
     // the accounting and document switches of the preference that governs the organization, as an update of that preference did
     const owner = ownerOf(organizationPartyId)
     store("accounting", owner, settings, changeReason)
@@ -240,6 +275,10 @@ function storeSwitches(organizationPartyId, settings, changeReason) {
     accounting,
     document,
     revision,
+    requireApprovalAmount,
+    guardPolicy,
+    raises,
+    mayRaise,
     store,
     storeSwitches
 })
