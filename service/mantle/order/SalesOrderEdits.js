@@ -317,6 +317,11 @@ function authorizeRefusal(facts, payment) {
     // an approval that is not recorded yet is what authorizing it answers
     const notAnswered = gatewaySends().approved(payment.paymentId) ? null : unansweredRefusal(payment)
     if (notAnswered) return notAnswered
+    if (gatewaySends().takenThere(payment))
+        return refusal(
+            "GATEWAY_TAKEN_OTHER",
+            "The gateway took money for payment " + payment.paymentId + " that is not recorded here; Accounting settles it"
+        )
     // one declined on the customer's payment page is closed (authorize#OrderPayments)
     if (
         payment.statusId === "PmntDeclined" &&
