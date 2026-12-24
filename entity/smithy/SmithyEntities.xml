@@ -42,7 +42,7 @@ along with this software (see the LICENSE.md file). If not, see
             by another account), always, or never (only a top-level group's Owner sets never for a group). A group may set its own</description></field>
         <field name="outsideRunMaxJobs" type="number-integer"><description>The most jobs an outside run may have; 10 when empty</description></field>
         <field name="revision" type="number-integer"/>
-        <relationship type="one" related="mantle.public.PublicSite"/>
+        <relationship type="one" related="mantle.public.PublicSite" filter-through="all"/>
         <relationship type="one-nofk" title="Home" related="mantle.smithy.SmithyGroup">
             <key-map field-name="homeGroupId" related="smithyGroupId"/></relationship>
         <relationship type="one" title="SmithyOutsideRunApproval" related="moqui.basic.Enumeration">

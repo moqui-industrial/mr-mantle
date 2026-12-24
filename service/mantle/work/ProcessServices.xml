@@ -82,8 +82,10 @@ along with this software (see the LICENSE.md file). If not, see
             in the caller's transaction; a retry with operationKey answers the first root (repeated). Needs the permission of
             the policy using the process. A maintenance procedure takes its checked path (impl-maintenance P6, design §4.2 step 1):
             MAINTENANCE_PLAN or _SUPERVISE in its organization; approved (PROCESS_NOT_APPROVED, PROCESS_RETIRED), effective now
-            (PROCESS_NOT_EFFECTIVE) and applicable to assetId or facilityId (PROCESS_NOT_APPLICABLE); then the copy, and each
-            template node's requirements copied to its new node (F58).</description>
+            (PROCESS_NOT_EFFECTIVE) and applicable to assetId or facilityId (PROCESS_NOT_APPLICABLE); its owner the
+            procedure's organization or another the caller works for (ORGANIZATION_DENIED), the parties named for its roles that
+            organization's people (ASSIGNEE_UNAVAILABLE); then the copy, and each template node's requirements copied to its new
+            node (F58).</description>
         <in-parameters>
             <parameter name="templateWorkEffortId" required="true"/>
             <parameter name="operationKey"/>

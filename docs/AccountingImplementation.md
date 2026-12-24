@@ -52,8 +52,9 @@ P4 and P5 use Mantle's existing services and extend them with parameters; the re
   `reverse#DraftInvoice` calls `reverse#Invoice`.
 - **Approval.** A book's approval is an approval of the one model (`mantle.approval`, M5): kind `AakInvoice` for a
   receivable book, `AakPayable` for a payable one, of the invoice and the book's organization, bound to the draft's
-  fingerprint (`InvoiceApprovals.js`; the hook `InvoiceApprovalServices.answer#ApprovalKind`). The drafter and each user
-  who changed the draft are its `ApprovalContributor` rows, and none of them approves it unless `allowAccountingSelfApproval`
+  fingerprint (`InvoiceApprovals.js`; the hook `InvoiceApprovalServices.answer#ApprovalKind`). The drafter (of an invoice the
+  system makes for another company of ours, who packed or received: `party/OtherCompany.js`) and each user who changed the
+  draft are its `ApprovalContributor` rows, and none of them approves it unless `allowAccountingSelfApproval`
   is `Y`, the decision then marked self-approved; a change of the draft voids the approval. Where the kind requires an
   approval (the organization's rules, else the default step where `invoiceApprovalRequired` is `Y`) the finance
   approver's decision goes through the engine's `request` and `decide`, so rules, a quorum and steps apply and the invoice
@@ -328,7 +329,9 @@ its seller and its internal buyer. Both sides of an invoice read its lines, part
 schedule and contact mechanisms. One book alone reads its holds, matches, schedules, landed cost, sent and received
 messages (the issuer's, unless the row names the other organization), runs, checks, reviews, payment links and fraud
 evidence (who collects), and deductions and budget allocations (who pays). A view that joins one of them needs an alias of
-its field, or `filter-through`.
+its field, or `filter-through`. A part that no such field is copied to is held as the record it hangs on, by
+`filter-through` on its relationship: a transaction's entries, a financial account's transactions, the bank account or card of a
+payment method, and that by its owner.
 
 **Paying a bill nobody approved (R39).** Money about to move may be refused; money already moved is always recorded
 (`InvoiceSettlement.js`). The `PaymentBillApproval` SECA refuses the delivery of a payment for such a bill where

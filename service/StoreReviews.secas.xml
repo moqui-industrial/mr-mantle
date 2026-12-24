@@ -9,7 +9,8 @@
     <seca id="ShipmentDeliveredRequestReviews" service="update#mantle.shipment.Shipment" when="tx-commit">
         <condition><expression>statusChanged &amp;&amp; statusId == 'ShipDelivered' &amp;&amp;
             !ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').wasUndelivered(shipmentId)</expression></condition>
-        <actions><service-call name="mantle.product.StoreMerchandisingServices.queue#ReviewRequests" in-map="{shipmentId:shipmentId}"/></actions>
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/party/OtherCompany.js')
+                .callForShipment(shipmentId, 'mantle.product.StoreMerchandisingServices.queue#ReviewRequests', {shipmentId:shipmentId})</script></actions>
     </seca>
     <!-- a digital line's first download (ShopFulfillment.js get#DownloadFile counts each) -->
     <!-- hemp: mr-mantle:process/PublishProducts -->

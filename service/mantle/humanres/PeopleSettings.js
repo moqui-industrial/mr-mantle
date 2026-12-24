@@ -14,7 +14,8 @@
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const people = ec.resource.script("component://mr-mantle/service/mantle/humanres/People.js")
 const cases = () => ec.resource.script("component://mr-mantle/service/mantle/request/PeopleCases.js")
-const {find, one, denied, call, ms} = lib
+const {find, one, denied, ms} = lib
+const {call} = ec.resource.script("component://mr-mantle/service/mantle/humanres/PeopleRecords.js")
 
 const SETTING = "mantle.party.PartySetting"
 const CLOCKING = "PeopleClocking"

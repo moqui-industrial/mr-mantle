@@ -24,7 +24,7 @@ const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/Enti
 const marketingAccess = ec.resource.script("component://mr-mantle/service/mantle/marketing/MarketingAccess.js")
 const publicApps = () => ec.resource.script("component://mr-mantle/service/mantle/public/PublicApps.js")
 const eligibility = () => ec.resource.script("component://mr-mantle/service/mantle/marketing/MarketingEligibility.js")
-const {find, one, rows, denied, call, ms} = lib
+const {find, one, rows, denied, call, uncheckedCall, ms} = lib
 
 const TRACKING = "mantle.marketing.tracking.TrackingCode"
 const EVENT = "mantle.marketing.tracking.MarketingTrackingEvent"
@@ -695,7 +695,7 @@ function recordPublic(p) {
 // One event, and its TrackingCodeVisit when the request has a local visit (a page on the authority itself).
 function recordEvent({link, organizationPartyId, siteId, eventKindEnumId, automated, visitorKey, recipient}) {
     const visitId = link && !automated ? localVisitId() : null
-    call("create#" + EVENT, {
+    uncheckedCall("create#" + EVENT, {
         trackingCodeId: link?.trackingCodeId || null,
         organizationPartyId,
         marketingCampaignId:
@@ -713,7 +713,8 @@ function recordEvent({link, organizationPartyId, siteId, eventKindEnumId, automa
     })
     if (visitId)
         try {
-            call("create#" + VISIT, {
+            // a visitor's, as the event above
+            uncheckedCall("create#" + VISIT, {
                 trackingCodeId: link.trackingCodeId,
                 visitId,
                 fromDate: ec.user.nowTimestamp,

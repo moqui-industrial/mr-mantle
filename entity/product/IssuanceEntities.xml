@@ -75,7 +75,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="assetIssuanceId" type="id" is-pk="true"/>
         <field name="partyId" type="id" is-pk="true"/>
         <field name="roleTypeId" type="id" is-pk="true"/>
-        <relationship type="one" related="mantle.product.issuance.AssetIssuance"/>
+        <relationship type="one" related="mantle.product.issuance.AssetIssuance" filter-through="all"/>
         <relationship type="one" related="mantle.party.Party"/>
         <relationship type="one" related="mantle.party.RoleType"/>
     </entity>
@@ -101,9 +101,9 @@ along with this software (see the LICENSE.md file). If not, see
         <!-- hemp: mr-mantle:data-statement/AssetReservation#d8beo -->
         <field name="priority" type="number-integer"/>
         <field name="sequenceNum" type="number-integer"/>
-        <relationship type="one" related="mantle.product.asset.Asset" short-alias="asset"/>
+        <relationship type="one" related="mantle.product.asset.Asset" short-alias="asset" filter-through="any"/>
         <relationship type="one" related="mantle.product.Product" short-alias="product"/>
-        <relationship type="one-nofk" related="mantle.order.OrderHeader" short-alias="orderHeader"/>
+        <relationship type="one-nofk" related="mantle.order.OrderHeader" short-alias="orderHeader" filter-through="any"/>
         <relationship type="one" related="mantle.order.OrderItem" short-alias="orderItem"/>
         <relationship type="one" title="AssetReservationOrder" related="moqui.basic.Enumeration" short-alias="reservationOrderEnum">
             <key-map field-name="reservationOrderEnumId"/></relationship>

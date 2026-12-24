@@ -34,7 +34,9 @@ along with this software (see the LICENSE.md file). If not, see
             <expression>statusChanged &amp;&amp; statusId == 'ShipShipped' &amp;&amp; oldStatusId != 'ShipDelivered'</expression>
         </condition>
         <actions>
-            <service-call name="mantle.edi.EdiServices.record#ShipNotice" in-map="{shipmentId}"/>
+            <!-- on the sellers' connections, whoever shipped -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/party/OtherCompany.js')
+                .callForShipment(shipmentId, 'mantle.edi.EdiServices.record#ShipNotice', {shipmentId})</script>
         </actions>
     </seca>
     <!-- hemp: mr-mantle:process/IssueInvoice -->

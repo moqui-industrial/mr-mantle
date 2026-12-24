@@ -16,8 +16,8 @@ along with this software (see the LICENSE.md file). If not, see
 
     <service verb="create" noun="RateAmount">
         <description>Creates a RateAmount, its time period unit defaulted (each for a piece rate, else hour). A worker pay rate
-            (RaprVendor) of a person who is an employee now (mantle.humanres.EmploymentServices.get#PayRateAccess) is the
-            employee's pay: only with PAYROLL_EDIT, refused without it, and never the caller's own (SELF_APPROVAL, SEC-BOS-114). A client
+            (RaprVendor) of a person who is an employee now, or was in the time the rate is in effect
+            (mantle.humanres.EmploymentServices.get#PayRateAccess, RateAccess.js payRates), is the employee's pay: only with PAYROLL_EDIT, refused without it, and never the caller's own (SELF_APPROVAL, SEC-BOS-114). A client
             billing rate (RaprClient) or a contractor's worker rate only for one who manages money (TIME_ENTRY_RATE or ADMIN,
             mantle.work.ProjectBillingServices.check#Money), when a user asks for it (not through another Mantle service). A labor costing rate (RaprCost) only for finance
             administration of its organization, or of every organization for a shared one (store#CostingRate's scope). A client
@@ -42,16 +42,18 @@ along with this software (see the LICENSE.md file). If not, see
                  to what makes the most sense; 'Each' for anything containing the word Piece, and
                  'Hour' for anything else. -->
             <set field="timePeriodUomId" from="timePeriodUomId||(rateTypeEnumId.includes('Piece')?'OTH_ea':'TF_hr')"/>
-            <if condition="ratePurposeEnumId == 'RaprVendor' &amp;&amp; partyId">
-                <service-call name="mantle.humanres.EmploymentServices.get#PayRateAccess" out-map="payAccess" disable-authz="true"
-                        in-map="{partyIdList:[partyId]}"/>
-                <if condition="payAccess.lockedPartyIds?.length">
-                    <return error="true" message="The worker pay rate of an employee is their pay: only payroll (PAYROLL_EDIT) sets it"/></if>
-                <!-- SEC-BOS-114: never the payroll editor's own pay rate; another payroll editor sets it -->
-                <if condition="payAccess.employeePartyIds?.includes(partyId) &amp;&amp; partyId == ec.user.userAccount?.partyId">
-                    <return error="true" message="SELF_APPROVAL: Your own pay rate is set by another payroll editor"/></if>
-            </if>
-            <set field="employeePay" from="ratePurposeEnumId == 'RaprVendor' &amp;&amp; !!partyId &amp;&amp; !!payAccess?.employeePartyIds?.includes(partyId)"/>
+            <!-- the employee's pay, by the time the rate is in effect -->
+            <script>{
+                const made = {ratePurposeEnumId, partyId, fromDate, thruDate}
+                const pay = ec.resource.script('component://mr-mantle/service/mantle/humanres/RateAccess.js').payRates([made])
+                employeePay = pay.employee(made)
+                payLocked = pay.locked(made)
+            }</script>
+            <if condition="payLocked">
+                <return error="true" message="The worker pay rate of an employee is their pay: only payroll (PAYROLL_EDIT) sets it"/></if>
+            <!-- SEC-BOS-114: never the payroll editor's own pay rate; another payroll editor sets it -->
+            <if condition="employeePay &amp;&amp; partyId == ec.user.userAccount?.partyId">
+                <return error="true" message="SELF_APPROVAL: Your own pay rate is set by another payroll editor"/></if>
             <!-- a client billing rate and a contractor's worker rate are money: one who manages it (check#Money, WorkAccess.js;
                 MR-Upgrade §6.1), when a user asks for it -->
             <if condition="ratePurposeEnumId == 'RaprClient' || (ratePurposeEnumId == 'RaprVendor' &amp;&amp; !employeePay)">
@@ -66,13 +68,14 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <!-- a person's rate is of a project or task they see, or of an organization of theirs -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/humanres/RateAccess.js').requireRate({ratePurposeEnumId, workEffortId, organizationPartyId}, {employeePay})</script>
-            <service-call name="create#mantle.humanres.rate.RateAmount" in-map="context" out-map="context"/>
+            <!-- past the entity filters: the checks above say whose rates the user makes, a shared one with them -->
+            <service-call name="create#mantle.humanres.rate.RateAmount" in-map="context" out-map="context" disable-authz="true"/>
         </actions>
     </service>
 
     <service verb="update" noun="RateAmount">
         <description>Limited update of RateAmount record: its dates and amount. A worker pay rate (RaprVendor) of a person who is
-            an employee now (mantle.humanres.EmploymentServices.get#PayRateAccess) only with PAYROLL_EDIT, refused without it, and
+            an employee now, or was in the time the rate is in effect (RateAccess.js payRates), only with PAYROLL_EDIT, refused without it, and
             never the caller's own (SELF_APPROVAL, SEC-BOS-114); a client billing or contractor's rate only for one who manages money
             (check#Money), as create#RateAmount, and in a person's call one of a project or task they see or of an organization of
             theirs, a shared one when they work in every organization (RateAccess.js requireRate).</description>
@@ -88,16 +91,19 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').requirePersonQuantity({rateAmount})</script>
             <entity-find-one entity-name="mantle.humanres.rate.RateAmount" value-field="rate" disable-authz="true"/>
-            <if condition="rate?.ratePurposeEnumId == 'RaprVendor' &amp;&amp; rate?.partyId">
-                <service-call name="mantle.humanres.EmploymentServices.get#PayRateAccess" out-map="payAccess" disable-authz="true"
-                        in-map="{partyIdList:[rate.partyId]}"/>
-                <if condition="payAccess.lockedPartyIds?.length">
-                    <return error="true" message="The worker pay rate of an employee is their pay: only payroll (PAYROLL_EDIT) sets it"/></if>
-                <!-- SEC-BOS-114: never the payroll editor's own pay rate; another payroll editor sets it -->
-                <if condition="payAccess.employeePartyIds?.includes(rate.partyId) &amp;&amp; rate.partyId == ec.user.userAccount?.partyId">
-                    <return error="true" message="SELF_APPROVAL: Your own pay rate is set by another payroll editor"/></if>
-            </if>
-            <set field="employeePay" from="rate?.ratePurposeEnumId == 'RaprVendor' &amp;&amp; !!rate.partyId &amp;&amp; !!payAccess?.employeePartyIds?.includes(rate.partyId)"/>
+            <!-- the employee's pay, by the time the rate is in effect as it is and as it will be -->
+            <script>{
+                const {ratePurposeEnumId, partyId, ...was} = rate?.getMap() || {}
+                const both = [was, {fromDate: fromDate ?? was.fromDate, thruDate: thruDate ?? was.thruDate}].map((times) => ({...times, ratePurposeEnumId, partyId}))
+                const pay = ec.resource.script('component://mr-mantle/service/mantle/humanres/RateAccess.js').payRates(both)
+                employeePay = both.some(pay.employee)
+                payLocked = both.some(pay.locked)
+            }</script>
+            <if condition="payLocked">
+                <return error="true" message="The worker pay rate of an employee is their pay: only payroll (PAYROLL_EDIT) sets it"/></if>
+            <!-- SEC-BOS-114: never the payroll editor's own pay rate; another payroll editor sets it -->
+            <if condition="employeePay &amp;&amp; rate.partyId == ec.user.userAccount?.partyId">
+                <return error="true" message="SELF_APPROVAL: Your own pay rate is set by another payroll editor"/></if>
             <if condition="rate?.ratePurposeEnumId == 'RaprClient' || (rate?.ratePurposeEnumId == 'RaprVendor' &amp;&amp; !employeePay)">
                 <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireMoney()"><return/></if></if>
             <if condition="rate"><script>ec.resource.script('component://mr-mantle/service/mantle/humanres/RateAccess.js').requireRate(rate, {employeePay, changed: true})</script></if>
@@ -105,7 +111,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <script>ec.resource.script('component://mr-mantle/service/mantle/humanres/CostingRates.js').execute('checkWrite', {organizationPartyId: rate.organizationPartyId || null})</script></if>
             <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').asRead('mantle.humanres.rate.RateAmount',
                     {rateAmountId:rateAmountId}, lastUpdatedStamp, 'The rate')</script>
-            <service-call name="update#mantle.humanres.rate.RateAmount" in-map="context" out-map="context"/>
+            <!-- past the entity filters: the checks above say whose rates the user changes, a shared one with them -->
+            <service-call name="update#mantle.humanres.rate.RateAmount" in-map="context" out-map="context" disable-authz="true"/>
         </actions>
     </service>
 

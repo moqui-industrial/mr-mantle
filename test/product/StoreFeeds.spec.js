@@ -155,6 +155,7 @@ spec({
             for (const siteId of [ids.site, ids.hostless]) {
                 make("mantle.public.PublicSite", {
                     siteId,
+                    ownerPartyId: orgA,
                     name: "Feeds " + siteId,
                     statusId: "PsiPublished",
                     locale: "en",

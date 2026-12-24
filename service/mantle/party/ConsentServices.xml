@@ -415,7 +415,7 @@ along with this software (see the LICENSE.md file). If not, see
             }
 
             // the consent lists the party has a row on
-            const memberRows = Array.from(ec.entity.find(CLP).condition('partyId', partyId).orderBy('-fromDate').list())
+            const memberRows = Array.from(ec.entity.find(CLP).disableAuthz().condition('partyId', partyId).orderBy('-fromDate').list())
             const listIds = Array.from(new Set(memberRows.map((row) => row.contactListId)))
             if (listIds.length === 0) return
             let ownerFilter = organizationPartyId ? organizationPartyId : undefined
@@ -424,7 +424,7 @@ along with this software (see the LICENSE.md file). If not, see
                 ownerFilter = ownerList?.ownerPartyId ?? null
             }
             // a mailbox is membership, not consent, until it has members by email
-            const emailMembers = (contactListId) => ec.entity.find(CLP).condition('contactListId', contactListId)
+            const emailMembers = (contactListId) => ec.entity.find(CLP).disableAuthz().condition('contactListId', contactListId)
                     .condition('preferredContactMechId', 'is-not-null', null).condition(currentDate).count() > 0
             const lists = Array.from(ec.entity.find('mantle.marketing.contact.ContactList').disableAuthz().condition('contactListId', 'in', listIds)
                     .orderBy('contactListName').list())
@@ -872,11 +872,11 @@ along with this software (see the LICENSE.md file). If not, see
             const list = ec.entity.find('mantle.marketing.contact.ContactList').disableAuthz().condition('contactListId', contactListId).forNoKeyUpdate(true).one()
             if (list == null) { ec.message.addError(`Contact list ${contactListId} not found`); return }
             const listName = list.contactListName || contactListId
-            if (list.contactListTypeEnumId === 'MAILBOX' && ec.entity.find(CLP).condition('contactListId', contactListId)
+            if (list.contactListTypeEnumId === 'MAILBOX' && ec.entity.find(CLP).disableAuthz().condition('contactListId', contactListId)
                     .condition('preferredContactMechId', 'is-not-null', null).condition(currentDate).count() === 0) {
                 ec.message.addError(`${listName} is a mailbox: its members join and leave it`); return }
             const purposeEnumId = list.contactMechTypeEnumId === 'CmtTelecomNumber' ? 'PcpSms' : 'PcpMarketingEmail'
-            const rows = Array.from(ec.entity.find(CLP).condition('contactListId', contactListId).condition('partyId', partyId)
+            const rows = Array.from(ec.entity.find(CLP).disableAuthz().condition('contactListId', contactListId).condition('partyId', partyId)
                     .condition(currentDate).orderBy('-fromDate').list())
             if (rows.length > 1) { ec.message.addError('Resolve overlapping memberships before changing status'); return }
             const latest = rows[0] || null
@@ -906,12 +906,12 @@ along with this software (see the LICENSE.md file). If not, see
                     latest.set('statusId', 'CLPT_ACCEPTED')
                     latest.set('optInVerifyCode', null)
                     if (contactMechId && !latest.preferredContactMechId) latest.set('preferredContactMechId', contactMechId)
-                    latest.update()
+                    ec.resource.script('component://mr-mantle/service/mantle/marketing/MarketingPartyPeriods.js').save(latest)
                     statusId = 'CLPT_ACCEPTED'
                     changed = true
                 } else {
                     ec.service.sync().name('create#mantle.marketing.contact.ContactListParty').parameters({contactListId: contactListId,
-                        partyId: partyId, fromDate: now, statusId: 'CLPT_ACCEPTED', preferredContactMechId: contactMechId}).call()
+                        partyId: partyId, fromDate: now, statusId: 'CLPT_ACCEPTED', preferredContactMechId: contactMechId}).disableAuthz().call()
                     if (ec.message.hasError()) return
                     statusId = 'CLPT_ACCEPTED'
                     changed = true
@@ -938,14 +938,14 @@ along with this software (see the LICENSE.md file). If not, see
                 if (pendingRow == null) { ec.message.addError('The confirmation code does not match'); return }
                 isConfirmed = true
             }
-            const needsConfirm = !isConfirmed && ec.entity.find('mantle.marketing.contact.ContactListPolicy').condition('contactListId', contactListId)
+            const needsConfirm = !isConfirmed && ec.entity.find('mantle.marketing.contact.ContactListPolicy').disableAuthz().condition('contactListId', contactListId)
                     .condition(currentDate).one()?.unsubscribeConfirmationRequired === 'Y'
             const target = needsConfirm ? 'CLPT_UNSUBS_PENDING' : 'CLPT_UNSUBSCRIBED'
             // one new code for the rows going to pending, the one the verification email carries
             let newVerifyCode = null
             if (rows.length === 0) {
                 ec.service.sync().name('create#mantle.marketing.contact.ContactListParty').parameters({contactListId: contactListId,
-                    partyId: partyId, fromDate: now, statusId: 'CLPT_UNSUBSCRIBED', preferredContactMechId: contactMechId}).call()
+                    partyId: partyId, fromDate: now, statusId: 'CLPT_UNSUBSCRIBED', preferredContactMechId: contactMechId}).disableAuthz().call()
                 if (ec.message.hasError()) return
                 statusId = 'CLPT_UNSUBSCRIBED'
                 changed = true
@@ -957,7 +957,7 @@ along with this software (see the LICENSE.md file). If not, see
                         if (!newVerifyCode) newVerifyCode = ec.user.randomString(22)
                         row.set('optInVerifyCode', newVerifyCode)
                     }
-                    row.update()
+                    ec.resource.script('component://mr-mantle/service/mantle/marketing/MarketingPartyPeriods.js').save(row)
                     changed = true
                 }
                 statusId = rows.some((row) => row.statusId === 'CLPT_UNSUBSCRIBED') && !rows.some((row) => row.statusId !== 'CLPT_UNSUBSCRIBED')
@@ -1018,7 +1018,7 @@ along with this software (see the LICENSE.md file). If not, see
             const currentDate = cf.makeConditionDate('fromDate', 'thruDate', null)
             const list = ec.entity.find('mantle.marketing.contact.ContactList').disableAuthz().condition('contactListId', contactListId).one()
             if (list == null) { ec.message.addError(`Contact list ${contactListId} not found`); return }
-            const policy = ec.entity.find('mantle.marketing.contact.ContactListPolicy').condition('contactListId', contactListId)
+            const policy = ec.entity.find('mantle.marketing.contact.ContactListPolicy').disableAuthz().condition('contactListId', contactListId)
                     .condition(currentDate).one()
             const templateId = policy?.unsubscribeVerifyEmailTemplateId || (list.verifyEmailFrom ? 'MANTLE_UNSUBSCRIBE_VERIFY' : null)
             if (!templateId) { ec.logger.warn(`List ${contactListId} requires unsubscribe confirmation but has no Unsubscribe Verify template or verifyEmailFrom; none sent to party ${partyId}`); return }
@@ -1194,7 +1194,7 @@ along with this software (see the LICENSE.md file). If not, see
             let tokenRow = null
             if (tokenText) {
                 if (!/^[A-Za-z0-9_-]{16,128}$/.test(tokenText)) { ec.message.addError(invalid); return }
-                tokenRow = ec.entity.find('mantle.marketing.contact.ContactListToken').condition('tokenHash', ec.user.singleUseCodeHash(tokenText)).one()
+                tokenRow = ec.entity.find('mantle.marketing.contact.ContactListToken').disableAuthz().condition('tokenHash', ec.user.singleUseCodeHash(tokenText)).one()
                 if (tokenRow == null || (tokenRow.thruDate != null && toMillis(tokenRow.thruDate) <= toMillis(now))) { ec.message.addError(invalid); return }
                 if (partyId && partyId !== tokenRow.partyId) { ec.message.addError(invalid); return }
             }
@@ -1243,7 +1243,7 @@ along with this software (see the LICENSE.md file). If not, see
             // the lists
             let listIds = []
             if (allMarketing) {
-                const memberIds = Array.from(new Set(Array.from(ec.entity.find(CLP).condition('partyId', partyId)
+                const memberIds = Array.from(new Set(Array.from(ec.entity.find(CLP).disableAuthz().condition('partyId', partyId)
                         .condition(cf.makeConditionDate('fromDate', 'thruDate', null)).selectField('contactListId').distinct(true).list())
                         .map((row) => row.contactListId)))
                 const lists = memberIds.length ? Array.from(ec.entity.find('mantle.marketing.contact.ContactList').disableAuthz().condition('contactListId', 'in', memberIds)
@@ -1257,7 +1257,7 @@ along with this software (see the LICENSE.md file). If not, see
                 if (tokenRow != null && targetId !== tokenRow.contactListId) {
                     // another of the party's lists of the token list's organization, as the preferences page offers
                     const other = ec.entity.find('mantle.marketing.contact.ContactList').disableAuthz().condition('contactListId', targetId).one()
-                    if (other == null || !sameOwner(other) || ec.entity.find(CLP).condition('contactListId', targetId).condition('partyId', partyId).count() === 0) {
+                    if (other == null || !sameOwner(other) || ec.entity.find(CLP).disableAuthz().condition('contactListId', targetId).condition('partyId', partyId).count() === 0) {
                         ec.message.addError(invalid); return }
                 }
                 listIds = [targetId]
@@ -1321,7 +1321,7 @@ along with this software (see the LICENSE.md file). If not, see
                 // the lists this link unsubscribed, which it may subscribe again within a day (SEC-PSS-44)
                 ec.resource.script('component://mr-mantle/service/mantle/party/ListLinks.js').note(tokenRow,
                         changedList.filter((row) => ['CLPT_UNSUBSCRIBED', 'CLPT_UNSUBS_PENDING'].includes(row.statusId)).map((row) => row.contactListId))
-                tokenRow.update()
+                ec.resource.script('component://mr-mantle/service/mantle/marketing/MarketingPartyPeriods.js').save(tokenRow)
             }
         ]]></script></actions>
     </service>
@@ -1458,11 +1458,11 @@ along with this software (see the LICENSE.md file). If not, see
                 const send = recipient ? ec.entity.find('mantle.marketing.campaign.CampaignSend')
                         .condition('campaignSendId', recipient.campaignSendId).disableAuthz().one() : null
                 // else the token a list send (send#ContactListEmail) gave the message, else a ContactListCommStatus of the history
-                const listToken = delivery ? null : Array.from(ec.entity.find('mantle.marketing.contact.ContactListToken')
-                        .condition('messageId', messageId).disableAuthz().limit(1).list())[0]
+                const listToken = delivery ? null : Array.from(ec.entity.find('mantle.marketing.contact.ContactListToken').disableAuthz()
+                        .condition('messageId', messageId).limit(1).list())[0]
                 const sent = delivery && delivery.consentContactListId ? {contactListId: delivery.consentContactListId, partyId: delivery.recipientPartyId,
                         contactMechId: delivery.consentContactMechId || recipient?.contactMechId || null, communicationEventId: send?.communicationEventId || null}
-                    : listToken ?? ec.entity.find('mantle.marketing.contact.ContactListCommStatus').condition('messageId', messageId).one()
+                    : listToken ?? ec.entity.find('mantle.marketing.contact.ContactListCommStatus').disableAuthz().condition('messageId', messageId).one()
                 if (sent != null) {
                     if (!contactListId) contactListId = sent.contactListId
                     if (!partyId) partyId = sent.partyId
@@ -1474,7 +1474,7 @@ along with this software (see the LICENSE.md file). If not, see
             const list = ec.entity.find('mantle.marketing.contact.ContactList').disableAuthz().condition('contactListId', contactListId).one()
             if (list == null) { ec.message.addError(`Contact list ${contactListId} not found`); return }
             if (ec.entity.find('mantle.party.Party').condition('partyId', partyId).one() == null) { ec.message.addError(`Party ${partyId} not found`); return }
-            if (!contactMechId) contactMechId = Array.from(ec.entity.find('mantle.marketing.contact.ContactListParty').condition('contactListId', contactListId)
+            if (!contactMechId) contactMechId = Array.from(ec.entity.find('mantle.marketing.contact.ContactListParty').disableAuthz().condition('contactListId', contactListId)
                     .condition('partyId', partyId).condition(cf.makeConditionDate('fromDate', 'thruDate', null)).orderBy('-fromDate').list())
                     .map((row) => row.preferredContactMechId).find((id) => id) || null
             if (contactMechId && ec.entity.find('mantle.party.contact.PartyContactMech').condition({partyId: partyId, contactMechId: contactMechId}).count() === 0) {
@@ -1492,7 +1492,9 @@ along with this software (see the LICENSE.md file). If not, see
                 thruDate: thruDate || null})
             record.set('createdDate', issued)
             record.setSequencedIdPrimary()
-            record.create()
+            // a mail to a person of a list that whoever causes it (a buyer, a form's visitor) need not see
+            const wasDisabled = ec.artifactExecution.disableAuthz()
+            try { record.create() } finally { if (!wasDisabled) ec.artifactExecution.enableAuthz() }
             contactListTokenId = record.contactListTokenId
             if (ec.message.hasError()) { token = null; return }
             let root = String(baseUrl || '').trim()
@@ -1547,7 +1549,7 @@ along with this software (see the LICENSE.md file). If not, see
             routeContext = null
             const tokenText = token == null ? '' : String(token).trim()
             if (!/^[A-Za-z0-9_-]{16,128}$/.test(tokenText)) return
-            const tokenRow = ec.entity.find('mantle.marketing.contact.ContactListToken').condition('tokenHash', ec.user.singleUseCodeHash(tokenText)).one()
+            const tokenRow = ec.entity.find('mantle.marketing.contact.ContactListToken').disableAuthz().condition('tokenHash', ec.user.singleUseCodeHash(tokenText)).one()
             if (tokenRow == null) return
             valid = true
             if (tokenRow.thruDate != null && toMillis(tokenRow.thruDate) <= toMillis(ec.user.nowTimestamp)) { routeContext = {expired: true}; return }
@@ -1608,7 +1610,7 @@ along with this software (see the LICENSE.md file). If not, see
             const invalid = 'This unsubscribe link is not valid or has expired'
             const tokenText = token == null ? '' : String(token).trim()
             if (!/^[A-Za-z0-9_-]{16,128}$/.test(tokenText)) { ec.message.addError(invalid); return }
-            const tokenRow = ec.entity.find('mantle.marketing.contact.ContactListToken').condition('tokenHash', ec.user.singleUseCodeHash(tokenText)).one()
+            const tokenRow = ec.entity.find('mantle.marketing.contact.ContactListToken').disableAuthz().condition('tokenHash', ec.user.singleUseCodeHash(tokenText)).one()
             if (tokenRow == null || (tokenRow.thruDate != null && toMillis(tokenRow.thruDate) <= toMillis(ec.user.nowTimestamp))) { ec.message.addError(invalid); return }
             const list = ec.entity.find('mantle.marketing.contact.ContactList').disableAuthz().condition('contactListId', tokenRow.contactListId).one()
             if (list == null) { ec.message.addError(invalid); return }
@@ -1701,7 +1703,7 @@ along with this software (see the LICENSE.md file). If not, see
             const invalid = 'This unsubscribe link is not valid or has expired'
             const tokenText = token == null ? '' : String(token).trim()
             if (!/^[A-Za-z0-9_-]{16,128}$/.test(tokenText)) { ec.message.addError(invalid); return }
-            const tokenRow = ec.entity.find('mantle.marketing.contact.ContactListToken').condition('tokenHash', ec.user.singleUseCodeHash(tokenText)).one()
+            const tokenRow = ec.entity.find('mantle.marketing.contact.ContactListToken').disableAuthz().condition('tokenHash', ec.user.singleUseCodeHash(tokenText)).one()
             if (tokenRow == null || (tokenRow.thruDate != null && toMillis(tokenRow.thruDate) <= toMillis(ec.user.nowTimestamp))) { ec.message.addError(invalid); return }
 
             if (unsubscribeAll) {
@@ -1763,7 +1765,7 @@ along with this software (see the LICENSE.md file). If not, see
             }
             tokenRow.set('usedDate', ec.user.nowTimestamp)
             links.note(tokenRow, unsubscribedIds, resubscribedIds)
-            tokenRow.update()
+            ec.resource.script('component://mr-mantle/service/mantle/marketing/MarketingPartyPeriods.js').save(tokenRow)
         ]]></script></actions>
     </service>
 </services>

@@ -124,8 +124,8 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- build the parameters for the calculate#SalesTax interface -->
             <set field="saveResults" from="false"/><!-- don't save result for order, only for invoice -->
             <set field="taxGatewayConfigId" from="taxGatewayConfig.taxGatewayConfigId"/>
-            <!-- get the inventory facility's PostalShippingOrigin contactMechId -->
-            <entity-find entity-name="mantle.facility.FacilityContactMech" list="fromFcmList" cache="true">
+            <!-- get the inventory facility's PostalShippingOrigin contactMechId, another company's of ours too -->
+            <entity-find entity-name="mantle.facility.FacilityContactMech" list="fromFcmList" cache="true" disable-authz="true">
                 <date-filter/>
                 <econdition field-name="facilityId" from="productStore.inventoryFacilityId"/>
                 <econdition field-name="contactMechPurposeId" value="PostalShippingOrigin"/>

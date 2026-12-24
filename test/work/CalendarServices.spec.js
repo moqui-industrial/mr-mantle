@@ -1335,3 +1335,56 @@ feature("book#Resource and create#Event book only bookable equipment of the user
         booked.statusId == "WeaaAssigned"
     },
 })
+
+feature("with authorization on, a colleague's calendar shows the events the user may open, and Busy for the others", {
+    when() {
+        const day42 = 42 * 24
+        const times = (hours) => ({ estimatedStartDate: at(day42 + hours), estimatedCompletionDate: at(day42 + hours + 1) })
+        const both = event("Ada and Ben", { ...times(10), assignToPartyId: party.Ben, ownerPartyId: party.Ada })
+        event("Ada alone", { ...times(12), ownerPartyId: party.Ada })
+        call("create#moqui.security.ArtifactAuthz", { artifactAuthzId: "CS_REACH_AUTHZ", userGroupId: "CS_REACH_CALLER", artifactGroupId: "CS_REACH_SERVICES",
+            authzTypeEnumId: "AUTHZT_ALWAYS", authzActionEnumId: "AUTHZA_ALL" })
+        try {
+            return { both, events: as("Ben", () => {
+                const wasDisabled = ec.artifactExecution.authzDisabled()
+                ec.artifactExecution.enableAuthz()
+                try { return call(`${EV}.get#FullCalendarData`, { start: "2027-06-21", end: "2027-06-21", partyId: party.Ada, includeAllUsers: false,
+                    titleGString: "${workEffort.workEffortName}" }).eventList } finally { if (wasDisabled) ec.artifactExecution.disableAuthz() }
+            }) }
+        } finally {
+            ec.entity.find("moqui.security.ArtifactAuthz").condition("artifactAuthzId", "CS_REACH_AUTHZ").deleteAll()
+        }
+    },
+    then({ both, events }) {
+        namesOf(events) == ["Ada and Ben", "Busy"]
+        events[0].workEffortId == both
+        events[0].statusId != null
+        events[1].freeBusyOnly == true
+        events[1].start == "2027-06-21T12:00:00"
+        events[1].statusId == null
+    },
+})
+
+feature("an event for all users is on the calendar of its organization's people, and one of no organization on everyone's", {
+    when() {
+        const day41 = 41 * 24
+        const times = (hours) => ({ estimatedStartDate: at(day41 + hours), estimatedCompletionDate: at(day41 + hours + 1), visibilityEnumId: "WevAllUsers" })
+        const ofOrganization = event("Retail all hands", { ...times(10), ownerPartyId: "ORG_ZIZI_RETAIL" })
+        const ofNone = event("Open house", { ...times(12), ownerPartyId: party.Ada })
+        const seen = (first) => as(first, () => {
+            const titles = namesOf(call(`${EV}.get#FullCalendarData`, { start: "2027-06-19", end: "2027-06-22", partyId: party[first],
+                    titleGString: "${workEffort.workEffortName}" }).eventList)
+            const views = (workEffortId) => call(`${EV}.check#EventAccess`, { workEffortId, permission: "none" }).canView
+            return { titles: titles.filter((title) => ["Retail all hands", "Open house"].includes(title)).sort(),
+                organization: views(ofOrganization), none: views(ofNone) }
+        })
+        return { organizationPartyId: ec.entity.find("mantle.work.effort.WorkEffort").condition("workEffortId", ofOrganization).one().organizationPartyId,
+            ben: seen("Ben") }
+    },
+    then({ organizationPartyId, ben }) {
+        organizationPartyId == "ORG_ZIZI_RETAIL"
+        ben.titles == ["Open house", "Retail all hands"]
+        ben.organization == true
+        ben.none == true
+    },
+})

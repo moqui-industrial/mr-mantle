@@ -352,6 +352,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="partyId"/></member-entity>
         <alias-all entity-alias="PREL"/>
         <alias-all entity-alias="PTY"><exclude field="partyId"/><exclude field="comments"/></alias-all>
+        <alias entity-alias="PTY" name="ptyPartyId" field="partyId" default-select="false" is-pk="false"/>
         <alias-all entity-alias="PER"><exclude field="partyId"/><exclude field="birthDate"/><exclude field="gender"/></alias-all>
         <alias-all entity-alias="ORG"><exclude field="partyId"/></alias-all>
     </view-entity>
@@ -366,6 +367,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="partyId"/></member-entity>
         <alias-all entity-alias="PREL"/>
         <alias-all entity-alias="PTY"><exclude field="partyId"/><exclude field="comments"/></alias-all>
+        <alias entity-alias="PTY" name="ptyPartyId" field="partyId" default-select="false" is-pk="false"/>
         <alias-all entity-alias="PER"><exclude field="partyId"/><exclude field="birthDate"/><exclude field="gender"/></alias-all>
         <alias-all entity-alias="ORG"><exclude field="partyId"/></alias-all>
     </view-entity>
@@ -386,9 +388,11 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="partyId"/></member-entity>
         <alias-all entity-alias="PREL"/>
         <alias-all entity-alias="PTYF" prefix="from"><exclude field="partyId"/><exclude field="comments"/></alias-all>
+        <alias entity-alias="PTYF" name="ptyfPartyId" field="partyId" default-select="false" is-pk="false"/>
         <alias-all entity-alias="PERF" prefix="from"><exclude field="partyId"/><exclude field="birthDate"/><exclude field="gender"/></alias-all>
         <alias-all entity-alias="ORGF" prefix="from"><exclude field="partyId"/></alias-all>
         <alias-all entity-alias="PTYT" prefix="to"><exclude field="partyId"/><exclude field="comments"/></alias-all>
+        <alias entity-alias="PTYT" name="ptytPartyId" field="partyId" default-select="false" is-pk="false"/>
         <alias-all entity-alias="PERT" prefix="to"><exclude field="partyId"/><exclude field="birthDate"/><exclude field="gender"/></alias-all>
         <alias-all entity-alias="ORGT" prefix="to"><exclude field="partyId"/></alias-all>
     </view-entity>

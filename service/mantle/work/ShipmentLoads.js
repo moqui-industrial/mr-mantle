@@ -9,7 +9,9 @@ const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/Enti
 const posting = ec.resource.script("component://mr-mantle/service/mantle/shipment/StockPosting.js")
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
 const shipmentSources = ec.resource.script("component://mr-mantle/service/mantle/shipment/ShipmentSources.js")
-const {find, one, rows, denied, call} = lib
+// The rows of a load are written past the user's filters (uncheckedCall): loadSeen answers for it first, and a load at another
+// party's warehouse is not of the user's organization.
+const {find, one, rows, denied, call, uncheckedCall} = lib
 
 const LOAD = "mantle.work.effort.WorkEffort",
     SHIPMENT = "mantle.shipment.Shipment",
@@ -292,7 +294,7 @@ function changeStatus(p) {
         denied("STATUS_FLOW", "Picklist " + load.workEffortId + " cannot go from " + load.statusId + " to " + p.statusId)
     const changes = {workEffortId: load.workEffortId, statusId: p.statusId}
     if (!blank(p.reason)) changes.statusId_changeReason = String(p.reason).trim()
-    call("update#" + LOAD, changes)
+    uncheckedCall("update#" + LOAD, changes)
     return {statusId: p.statusId}
 }
 // store#ShipmentLoad: a new manual load of a facility of the user's organizations, or an open load's name, dates and
@@ -321,7 +323,7 @@ function storeLoad(p) {
     if (p.estimatedStartDate) changes.estimatedStartDate = p.estimatedStartDate
     if (p.estimatedCompletionDate) changes.estimatedCompletionDate = p.estimatedCompletionDate
     if (p.description != null) changes.description = blank(p.description) ? null : String(p.description).trim()
-    call("update#" + LOAD, changes)
+    uncheckedCall("update#" + LOAD, changes)
     return {workEffortId: load.workEffortId, created: false}
 }
 // edit#ShipmentLoadMember: add a shipment or an order part (re-checked: the load's facility, not held, approved, not on
@@ -396,7 +398,7 @@ function assignParty(workEffortId, partyId, roleTypeId, facility, fromDate = nul
     if (!["Worker", "Manager"].includes(roleTypeId)) denied("ROLE_INVALID", "Choose picker (Worker) or supervisor (Manager)")
     if (!one("mantle.party.PartyRole", {partyId, roleTypeId})) call("create#mantle.party.PartyRole", {partyId, roleTypeId})
     const start = fromDate || ec.user.nowTimestamp
-    const {workEffortPartyId} = call("create#mantle.work.effort.WorkEffortParty", {
+    const {workEffortPartyId} = uncheckedCall("create#mantle.work.effort.WorkEffortParty", {
         workEffortId,
         partyId,
         roleTypeId,
@@ -445,7 +447,7 @@ function storeAssignment(p) {
         if (matches.length !== 1 || !lib.active(matches[0]))
             denied("ASSIGNMENT_REQUIRED", "Choose current equipment on picklist " + load.workEffortId)
         const workEffortAssetAssignId = matches[0].workEffortAssetAssignId
-        call("update#mantle.work.effort.WorkEffortAssetAssign", {
+        uncheckedCall("update#mantle.work.effort.WorkEffortAssetAssign", {
             workEffortAssetAssignId,
             comments: blank(p.comments) ? null : String(p.comments)
         })
@@ -464,7 +466,7 @@ function storeAssignment(p) {
             return other?.purposeEnumId === "WepShipmentShip" && !closedLoad.includes(other.statusId)
         })
     if (busy) denied("EQUIPMENT_BUSY", "Asset " + asset.assetId + " is on picklist " + busy.workEffortId)
-    const created = call("create#mantle.work.effort.WorkEffortAssetAssign", {
+    const created = uncheckedCall("create#mantle.work.effort.WorkEffortAssetAssign", {
         workEffortId: load.workEffortId,
         assetId: asset.assetId,
         fromDate: start,

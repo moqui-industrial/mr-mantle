@@ -139,7 +139,13 @@ function source(row, original) {
         if (!part || (row.orderPartSeqId && part.orderPartSeqId !== row.orderPartSeqId)) conflict()
         compatible(shipment, part, path, active(row.shipmentId))
     }
+    if (row.returnItemSeqId) {
+        const {returnId, returnItemSeqId} = row
+        const item = returnId && one("mantle.order.return.ReturnItem", {returnId, returnItemSeqId})
+        if (!item || (item.productId && item.productId !== row.productId)) conflict()
+    }
     const returned = row.returnId && one("mantle.order.return.ReturnHeader", {returnId: row.returnId})
+    if (row.returnId && !returned) conflict()
     row.orderPartSeqId = part?.orderPartSeqId || null
     row.vendorPartyId = part?.vendorPartyId || returned?.vendorPartyId || null
     row.stockOwnerPartyId = stock(row, part, ops)

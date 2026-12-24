@@ -195,6 +195,7 @@ spec({
                 })
             make("mantle.public.PublicSite", {
                 siteId: ids.site,
+                ownerPartyId: ids.org,
                 name: "Subscriptions site",
                 statusId: "PsiPublished",
                 locale: "en",
@@ -530,7 +531,7 @@ feature(
 feature("a site's subscription address on another site's host is outside its Shop", {
     when() {
         return system(() => {
-            make("mantle.public.PublicSite", {siteId: ids.site + "_2", name: "Another site", statusId: "PsiPublished", locale: "en", generation: 1})
+            make("mantle.public.PublicSite", {siteId: ids.site + "_2", ownerPartyId: ids.org, name: "Another site", statusId: "PsiPublished", locale: "en", generation: 1})
             make("mantle.public.PublicSiteHost", {hostname: "other-" + ids.host, siteId: ids.site + "_2", canonical: "Y"})
             const subscriptions = ec.resource.script("component://mr-mantle/service/mantle/product/ShopSubscriptions.js")
             const store = ec.entity.find("mantle.product.store.ProductStore").condition("productStoreId", ids.store).one()

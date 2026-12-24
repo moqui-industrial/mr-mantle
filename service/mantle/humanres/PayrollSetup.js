@@ -16,7 +16,8 @@
 // shared ones (Positions.js). Job classes stay shared by every employer.
 const people = ec.resource.script("component://mr-mantle/service/mantle/humanres/People.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {find, one, rows, denied, call, dateText} = lib
+const {find, one, rows, denied, dateText} = lib
+const {call} = ec.resource.script("component://mr-mantle/service/mantle/humanres/PeopleRecords.js")
 
 const GRADE = "mantle.humanres.rate.PayGrade"
 const BAND = "mantle.humanres.rate.PayGradeSalary"

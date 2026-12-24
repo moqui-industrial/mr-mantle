@@ -28,7 +28,7 @@ const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/Enti
 const marketingAccess = ec.resource.script("component://mr-mantle/service/mantle/marketing/MarketingAccess.js")
 const salesAccess = () => ec.resource.script("component://mr-mantle/service/mantle/sales/SalesAccess.js")
 const tracking = () => ec.resource.script("component://mr-mantle/service/mantle/marketing/MarketingTracking.js")
-const {find, one, rows, denied, call, ms} = lib
+const {find, one, rows, denied, call, uncheckedCall, ms} = lib
 
 const LINK = "mantle.marketing.tracking.MarketingOutcomeLink"
 const EVENT = "mantle.marketing.tracking.MarketingTrackingEvent"
@@ -229,7 +229,8 @@ function recordOrderAttribution(p) {
             })
         else values.basisEnumId = "MobNone"
     }
-    const outcomeLinkId = call("create#" + LINK, values).marketingOutcomeLinkId
+    // the seller's, also when the buyer's staff placed the order
+    const outcomeLinkId = uncheckedCall("create#" + LINK, values).marketingOutcomeLinkId
     if (chosen) nativeOrderRow(order, chosen)
     return {
         attributable: true,
@@ -243,7 +244,8 @@ function recordOrderAttribution(p) {
 function nativeOrderRow(order, chosen) {
     const trackingCodeTypeEnumId = chosen.link.trackingCodeTypeEnumId || "INTERNAL"
     if (one(CODE_ORDER, {orderId: order.orderId, trackingCodeTypeEnumId})) return
-    call("create#" + CODE_ORDER, {
+    // the seller's too, as the outcome link above
+    uncheckedCall("create#" + CODE_ORDER, {
         orderId: order.orderId,
         trackingCodeTypeEnumId,
         trackingCodeId: chosen.link.trackingCodeId,

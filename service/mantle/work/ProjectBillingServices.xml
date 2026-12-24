@@ -36,7 +36,7 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="check" noun="RateAccess" allow-remote="false">
         <description>What Rates shows the user (People P10, impl-people F57; design-projects §10, design-people §13 Rates): client
             billing and contractors' worker rates to those who manage money (check#Money); an employee's pay rate (a RaprVendor
-            rate of a person employed now, mantle.humanres.EmploymentServices.get#PayRateAccess) to a holder of PAYROLL_VIEW too,
+            rate of a person employed now or while it is in effect, get#PayRateAccess) to a holder of PAYROLL_VIEW too,
             changed with PAYROLL_EDIT; the labor costing rates (RaprCost) read only to either. client, worker and cost say which
             lists the user reads; payOnly that the worker rates are the employees' pay rates alone (PAYROLL_VIEW without money).
             Never for a client (PROJECT_CLIENT). With need error, a user who reads none of them gets an error.</description>

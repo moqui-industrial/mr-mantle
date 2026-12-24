@@ -58,4 +58,22 @@ function refresh(row, original) {
         find("mantle.account.payment." + entity, {paymentId: row.paymentId})
             .updateAll({organizationPartyId: bookOf(row.paymentId, legRole)})
 }
-;({copy, refresh, book, check})
+// The payment gateways only other organizations use: those it is permitted for (PaymentGatewayOrganization) and those of the
+// stores that take payments through it. One that nobody uses yet is anybody's to set up (GatewayConnections.js
+// paymentGatewayHidden).
+function othersGateways(organizationIds) {
+    const own = new Set(Array.from(organizationIds || []))
+    const all = (entity, fields) => Array.from(find(entity).selectField(fields).list())
+    const stores = new Map(
+        all("mantle.product.store.ProductStore", "productStoreId,organizationPartyId").map(row => [row.productStoreId, row])
+    )
+    const uses = all("mantle.account.method.PaymentGatewayOrganization", "paymentGatewayConfigId,organizationPartyId").concat(
+        all("mantle.product.store.ProductStorePaymentGateway", "paymentGatewayConfigId,productStoreId").map(row => ({
+            paymentGatewayConfigId: row.paymentGatewayConfigId,
+            organizationPartyId: stores.get(row.productStoreId)?.organizationPartyId
+        }))
+    )
+    const mine = new Set(uses.filter(use => own.has(use.organizationPartyId)).map(use => use.paymentGatewayConfigId))
+    return Array.from(new Set(uses.map(use => use.paymentGatewayConfigId))).filter(id => id && !mine.has(id)).sort()
+}
+;({copy, refresh, book, check, othersGateways})

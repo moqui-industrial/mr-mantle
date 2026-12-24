@@ -18,7 +18,9 @@ function restore(serviceName, parameters, artifactAuthzId, submittedScope) {
     context.userOrgIds = members
     context.activeOrgId = activeOrgId || null
     context.filterOrgIds = Array.from(info.filterOrgIds || [])
-    ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js").setupFacilityFilters(context.filterOrgIds)
+    context.filterOwnPartyId = lib.access.ownPartyApart(info)
+    ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
+        .setupFacilityFilters(context.filterOrgIds, context.activeOrgId)
 
     const grant = artifactAuthzId ? lib.one("moqui.security.ArtifactAuthz", {artifactAuthzId}) : null
     const area = grant?.artifactGroupId || serviceName.split(".").slice(0, 2).join(".")

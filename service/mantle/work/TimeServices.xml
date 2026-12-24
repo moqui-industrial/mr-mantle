@@ -68,7 +68,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="givenEntryFields" from="[]"/>
             <set field="entryHasHours" from="false"/>
             <if condition="timeEntryId">
-                <entity-find-one entity-name="mantle.work.time.TimeEntry" value-field="timeEntry" for-update="true"/>
+                <entity-find-one entity-name="mantle.work.time.TimeEntry" disable-authz="true" value-field="timeEntry" for-update="true"/>
                 <if condition="timeEntry != null">
                     <set field="entryHasHours" from="timeEntry.hours != null &amp;&amp; !toDecimal(timeEntry.hours).isZero()"/>
                     <!-- fill in field values not passed into this service so that calcs can run -->
@@ -156,16 +156,17 @@ along with this software (see the LICENSE.md file). If not, see
                     rateOnlyChange = !!stored && stored.thruDate != null && remainingWorkTime == null
                             && Array.from(givenEntryFields ?? []).every((field) => rateFields.includes(field) || same(globalThis[field], stored[field]))
                 ]]></script>
-                <if condition="timeEntry != null &amp;&amp; timeEntry.partyId">
+                <if condition="timeEntry != null">
                     <service-call name="mantle.work.TimeServices.check#TimeEntryPerson"
                             in-map="{partyId:timeEntry.partyId, date:(timeEntry.fromDate ?? timeEntry.thruDate), workEffortId:timeEntry.workEffortId,
-                                storedOnItem:true, rateOnly:rateOnlyChange}"/>
+                                timesheetId:timeEntry.timesheetId, storedOnItem:true, rateOnly:rateOnlyChange}"/>
                     <if condition="ec.message.hasError()"><return/></if>
                 </if>
-                <!-- the person and item it goes to, when either changes -->
-                <if condition="partyId &amp;&amp; (partyId != timeEntry?.partyId || (workEffortId || null) != (timeEntry?.workEffortId || null))">
+                <!-- the person and item it goes to, when either changes; and the week, of an entry that names no person -->
+                <if condition="timeEntry == null || (partyId || null) != (timeEntry.partyId || null) || (workEffortId || null) != (timeEntry.workEffortId || null)
+                        || (!partyId &amp;&amp; (timesheetId || null) != (timeEntry.timesheetId || null))">
                     <service-call name="mantle.work.TimeServices.check#TimeEntryPerson"
-                            in-map="{partyId:partyId, date:fromDate, workEffortId:workEffortId}"/>
+                            in-map="{partyId:partyId, date:fromDate, workEffortId:workEffortId, timesheetId:timesheetId}"/>
                     <if condition="ec.message.hasError()"><return/></if>
                 </if>
             </if>
@@ -179,13 +180,15 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="ec.message.hasError()"><return/></if>
             <if condition="sheetCheck.timesheetId"><set field="timesheetId" from="sheetCheck.timesheetId"/></if>
 
+            <!-- the rows of the entry, its week and its work past the user's filters: check#TimeEntryPerson has answered for the person and the item
+                (above), or the Mantle service calling has -->
             <!-- what is the party's emplPositionClassId? try WorkEffortParty with task first, then root/project, then try EmplPositionClassParty -->
             <if condition="workEffortId">
-                <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="taskWorkEffort">
+                <entity-find-one entity-name="mantle.work.effort.WorkEffort" disable-authz="true" value-field="taskWorkEffort">
                     <field-map field-name="workEffortId"/></entity-find-one>
             </if>
             <if condition="!emplPositionClassId &amp;&amp; taskWorkEffort != null">
-                <entity-find entity-name="mantle.work.effort.WorkEffortParty" list="taskWorkEffortPartyList">
+                <entity-find entity-name="mantle.work.effort.WorkEffortParty" disable-authz="true" list="taskWorkEffortPartyList">
                     <date-filter valid-date="fromDate"/><econdition field-name="partyId"/><econdition field-name="workEffortId"/>
                     <order-by field-name="fromDate"/>
                 </entity-find>
@@ -194,7 +197,7 @@ along with this software (see the LICENSE.md file). If not, see
                         <set field="emplPositionClassId" from="taskWorkEffortParty.emplPositionClassId"/></if>
                 </iterate>
                 <if condition="!emplPositionClassId">
-                    <entity-find entity-name="mantle.work.effort.WorkEffortParty" list="projectWorkEffortPartyList">
+                    <entity-find entity-name="mantle.work.effort.WorkEffortParty" disable-authz="true" list="projectWorkEffortPartyList">
                         <date-filter valid-date="fromDate"/><econdition field-name="partyId"/>
                         <econdition field-name="workEffortId" from="taskWorkEffort.rootWorkEffortId"/>
                         <order-by field-name="fromDate"/>
@@ -213,10 +216,12 @@ along with this software (see the LICENSE.md file). If not, see
                     <econdition field-name="relationshipTypeEnumId" value="PrtEmployee"/>
                 </entity-find>
                 <if condition="(employRelList?.length > 0)">
-                    <entity-find-one entity-name="mantle.humanres.employment.Employment" value-field="employment">
+                    <entity-find-one entity-name="mantle.humanres.employment.Employment" value-field="employment" disable-authz="true">
                         <field-map field-name="partyRelationshipId" from="employRelList[0].partyRelationshipId"/></entity-find-one>
                     <if condition="employment">
-                        <set field="emplPosition" from="employment['mantle.humanres.position.EmplPosition']"/>
+                        <if condition="employment.emplPositionId">
+                            <entity-find-one entity-name="mantle.humanres.position.EmplPosition" value-field="emplPosition" disable-authz="true">
+                                <field-map field-name="emplPositionId" from="employment.emplPositionId"/></entity-find-one></if>
                         <set field="emplPositionClassId" from="emplPosition?.emplPositionClassId"/>
                     </if>
                 </if>
@@ -234,7 +239,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- if no workTypeEnumId lookup from WorkEffortParty -->
             <if condition="!workTypeEnumId &amp;&amp; taskWorkEffort != null">
-                <entity-find entity-name="mantle.work.effort.WorkEffortParty" list="taskWorkEffortPartyList">
+                <entity-find entity-name="mantle.work.effort.WorkEffortParty" disable-authz="true" list="taskWorkEffortPartyList">
                     <date-filter valid-date="fromDate"/><econdition field-name="partyId"/><econdition field-name="workEffortId"/>
                     <order-by field-name="fromDate"/>
                 </entity-find>
@@ -243,7 +248,7 @@ along with this software (see the LICENSE.md file). If not, see
                         <set field="workTypeEnumId" from="taskWorkEffortParty.workTypeEnumId"/></if>
                 </iterate>
                 <if condition="!workTypeEnumId">
-                    <entity-find entity-name="mantle.work.effort.WorkEffortParty" list="projectWorkEffortPartyList">
+                    <entity-find entity-name="mantle.work.effort.WorkEffortParty" disable-authz="true" list="projectWorkEffortPartyList">
                         <date-filter valid-date="fromDate"/><econdition field-name="partyId"/>
                         <econdition field-name="workEffortId" from="taskWorkEffort.rootWorkEffortId"/>
                         <order-by field-name="fromDate"/>
@@ -257,12 +262,12 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- if clientPartyId not set find from timesheetId, workEffortId, or facilityId -->
             <if condition="!clientPartyId &amp;&amp; timesheetId">
-                <entity-find-one entity-name="mantle.work.time.Timesheet" value-field="timesheet"/>
+                <entity-find-one entity-name="mantle.work.time.Timesheet" disable-authz="true" value-field="timesheet"/>
                 <set field="clientPartyId" from="timesheet.clientPartyId"/>
             </if>
             <if condition="!clientPartyId &amp;&amp; workEffortId">
                 <!-- see if there is a Customer associated with the WorkEffort (task or project) -->
-                <entity-find entity-name="mantle.work.effort.WorkEffortParty" list="billToList">
+                <entity-find entity-name="mantle.work.effort.WorkEffortParty" disable-authz="true" list="billToList">
                     <date-filter valid-date="fromDate"/><econdition field-name="workEffortId"/>
                     <econdition field-name="roleTypeId" operator="in" value="Customer,CustomerBillTo"/>
                 </entity-find>
@@ -270,9 +275,9 @@ along with this software (see the LICENSE.md file). If not, see
                     <set field="clientPartyId" from="billToList[0].partyId"/>
                 </then><else>
                     <!-- see if there is a CustomerBillTo associated with the root (project) -->
-                    <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="workEffort"/>
+                    <entity-find-one entity-name="mantle.work.effort.WorkEffort" disable-authz="true" value-field="workEffort"/>
                     <if condition="workEffort?.rootWorkEffortId">
-                        <entity-find entity-name="mantle.work.effort.WorkEffortParty" list="rootBillToList">
+                        <entity-find entity-name="mantle.work.effort.WorkEffortParty" disable-authz="true" list="rootBillToList">
                             <date-filter valid-date="fromDate"/>
                             <econdition field-name="workEffortId" from="workEffort.rootWorkEffortId"/>
                             <econdition field-name="roleTypeId" operator="in" value="Customer,CustomerBillTo"/>
@@ -283,7 +288,7 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <if condition="!clientPartyId &amp;&amp; facilityId">
                 <!-- set vendorPartyId to facility Customer -->
-                <entity-find entity-name="mantle.facility.FacilityParty" list="customerList">
+                <entity-find entity-name="mantle.facility.FacilityParty" list="customerList" disable-authz="true">
                     <date-filter valid-date="fromDate"/><econdition field-name="facilityId"/>
                     <econdition field-name="roleTypeId" operator="in" value="Customer,CustomerBillTo"/>
                 </entity-find>
@@ -299,7 +304,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- if vendorPartyId not set find from workEffortId or facilityId -->
             <if condition="!vendorPartyId &amp;&amp; workEffortId">
                 <!-- see if there is a Vendor associated with the WorkEffort (task or project) -->
-                <entity-find entity-name="mantle.work.effort.WorkEffortParty" list="billFromList">
+                <entity-find entity-name="mantle.work.effort.WorkEffortParty" disable-authz="true" list="billFromList">
                     <date-filter valid-date="fromDate"/><econdition field-name="workEffortId"/>
                     <econdition field-name="roleTypeId" operator="in" value="Vendor,VendorBillFrom"/>
                 </entity-find>
@@ -307,9 +312,9 @@ along with this software (see the LICENSE.md file). If not, see
                     <set field="vendorPartyId" from="billFromList[0].partyId"/>
                 </then><else>
                     <!-- see if there is a Vendor associated with the root (project) -->
-                    <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="workEffort"/>
+                    <entity-find-one entity-name="mantle.work.effort.WorkEffort" disable-authz="true" value-field="workEffort"/>
                     <if condition="workEffort?.rootWorkEffortId">
-                        <entity-find entity-name="mantle.work.effort.WorkEffortParty" list="rootBillFromList">
+                        <entity-find entity-name="mantle.work.effort.WorkEffortParty" disable-authz="true" list="rootBillFromList">
                             <date-filter valid-date="fromDate"/>
                             <econdition field-name="workEffortId" from="workEffort.rootWorkEffortId"/>
                             <econdition field-name="roleTypeId" operator="in" value="Vendor,VendorBillFrom"/>
@@ -320,7 +325,7 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <if condition="!vendorPartyId &amp;&amp; facilityId">
                 <!-- set vendorPartyId to facility Manager or Vendor -->
-                <entity-find entity-name="mantle.facility.FacilityParty" list="vendorList">
+                <entity-find entity-name="mantle.facility.FacilityParty" list="vendorList" disable-authz="true">
                     <date-filter valid-date="fromDate"/><econdition field-name="facilityId"/>
                     <econdition field-name="roleTypeId" operator="in" value="Manager,Vendor,VendorBillFrom"/>
                 </entity-find>
@@ -398,7 +403,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="clientPieceRateIncrement" from="null"/><set field="vendorPieceRateIncrement" from="null"/>
             </else></if>
 
-            <service-call name="store#mantle.work.time.TimeEntry" out-map="context" in-map="context"/>
+            <service-call name="store#mantle.work.time.TimeEntry" disable-authz="true" out-map="context" in-map="context"/>
             <service-call name="mantle.work.TimeServices.get#TimeEntryRate" out-map="context" in-map="context"/>
 
             <!-- If any rate increments were provided, add them to the Time Entry -->
@@ -410,7 +415,7 @@ along with this software (see the LICENSE.md file). If not, see
                 hasClientPieceInc = nonZero(clientPieceRateIncrement)
             </script>
             <if condition="hasVendorHourInc || hasVendorPieceInc || hasClientHourInc || hasClientPieceInc">
-                <entity-find-one entity-name="mantle.work.time.TimeEntry" value-field="timeEntry" for-update="true"/>
+                <entity-find-one entity-name="mantle.work.time.TimeEntry" disable-authz="true" value-field="timeEntry" for-update="true"/>
                 <if condition="hasVendorHourInc">
                     <set field="timeEntry.vendorHourRate" from="toDecimal(timeEntry.vendorHourRate ?? 0).add(vendorHourRateIncrement)"/>
                 </if>
@@ -424,7 +429,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <set field="timeEntry.clientPieceRate" from="toDecimal(timeEntry.clientPieceRate ?? 0).add(clientPieceRateIncrement)"/>
                 </if>
                 <set field="timeEntry.hasModifiedRates" value="Y"/>
-                <entity-update value-field="timeEntry"/>
+                <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkRows.js').save(timeEntry)</script>
             </if>
             <!-- an authorized change of what payroll read (hours, rates, pieces, day, person, week) voids the pay input not finalized
                 that consumed it, so a payroll approval of what it read no longer stands (impl-people P24) -->
@@ -443,15 +448,15 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="workEffortId">
                 <!-- WorkEffort specific: handle remainingWorkTime -->
                 <if condition="remainingWorkTime != null"><then>
-                    <service-call name="update#mantle.work.effort.WorkEffort"
+                    <service-call name="update#mantle.work.effort.WorkEffort" disable-authz="true"
                             in-map="{workEffortId:workEffortId, remainingWorkTime:remainingWorkTime}"/>
                 </then><else-if condition="hours != null &amp;&amp; !toDecimal(hours).isZero() &amp;&amp; !entryHasHours">
                     <!-- auto deduct from remainingWorkTime -->
-                    <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="task"/>
+                    <entity-find-one entity-name="mantle.work.effort.WorkEffort" disable-authz="true" value-field="task"/>
                     <if condition="task?.remainingWorkTime != null &amp;&amp; !toDecimal(task.remainingWorkTime).isZero()">
                         <set field="newRemainingWorkTime" from="toDecimal(task.remainingWorkTime).subtract(hours)"/>
                         <set field="task.remainingWorkTime" from="newRemainingWorkTime.compare(0) &lt; 0 ? toDecimal(0) : newRemainingWorkTime"/>
-                        <entity-update value-field="task"/>
+                        <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkRows.js').save(task)</script>
                     </if>
                 </else-if></if>
             </if>
@@ -527,7 +532,9 @@ along with this software (see the LICENSE.md file). If not, see
                     in-map="{timesheetId:timesheetId, partyId:partyId, fromDate:fromDate, workEffortId:workEffortId}"/>
             <if condition="ec.message.hasError()"><return/></if>
             <if condition="sheetCheck.timesheetId"><set field="timesheetId" from="sheetCheck.timesheetId"/></if>
-            <service-call name="create#mantle.work.time.TimeEntry" out-map="context" in-map="context"/>
+            <!-- the rows of the entry, its week and its work past the user's filters: check#TimeEntryPerson has answered for the person and the item
+                (above), or the Mantle service calling has -->
+            <service-call name="create#mantle.work.time.TimeEntry" disable-authz="true" out-map="context" in-map="context"/>
         </actions>
     </service>
     <service verb="check" noun="TimeEntryPerson" allow-remote="false">
@@ -541,11 +548,15 @@ along with this software (see the LICENSE.md file). If not, see
             item (storedOnItem); and, for a change of the rate alone (rateOnly: its rate type or rates, the
             person, item, times, hours, work type, comment and pieces as stored), a holder of TIME_ENTRY_RATE who works for one
             of the person's organizations. Its callers ask it of a person's call only (EntityLib.personCall, asked in the caller's
-            own actions): a Mantle service beneath them (stop#Timer, the badge scan, a maintenance or production entry point)
-            checks its own. A call with authorization off or with no user passes. PERMISSION_DENIED otherwise. A person's own time
-            goes on a work item they see (WorkAccess.js seenByUser) or on none, else RECORD_UNAVAILABLE.</description>
+            own actions): a Mantle service beneath them (stop#Timer, a maintenance or production entry point) checks its own.
+            The badge scan (PartyServices scan#PartyBadge) records the time of the badge's person whoever calls it: only its
+            grant says who may. A call with authorization off or with no user passes. PERMISSION_DENIED otherwise. A person's own time
+            goes on a work item they see (WorkAccess.js seenByUser) or on none, else RECORD_UNAVAILABLE. Time that names no person
+            is for one who approves its week (timesheetId) or manages its item's project: of a new entry each of the two it
+            names, of a stored one either; of an entry that names neither, an administrator; PARTY_REQUIRED otherwise.</description>
         <in-parameters>
-            <parameter name="partyId" required="true"/>
+            <parameter name="partyId"/>
+            <parameter name="timesheetId"><description>The entry's week, for one that names no person</description></parameter>
             <parameter name="date"><description>The day of the time (a timestamp or yyyy-MM-dd); default now</description></parameter>
             <parameter name="workEffortId"><description>The entry's work item, whose project's managers may record it</description></parameter>
             <parameter name="storedOnItem" type="Boolean" default="false"><description>The stored entry, already on workEffortId</description></parameter>
@@ -555,7 +566,7 @@ along with this software (see the LICENSE.md file). If not, see
             const me = ec.user.userAccount?.partyId || null
             if (!ec.user.userId || ec.artifactExecution.authzDisabled()) return
             if (ec.resource.script('component://mr-mantle/service/mantle/work/ProjectScope.js').adminForPerson(partyId)) return
-            if (partyId === me) {
+            if (partyId && partyId === me) {
                 if (workEffortId && !storedOnItem && !ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').seenByUser([workEffortId]).size)
                     ec.message.addError(ec.resource.expand('RECORD_UNAVAILABLE: Work item ${workEffortId} is not available', '', {workEffortId}))
                 return
@@ -566,18 +577,28 @@ along with this software (see the LICENSE.md file). If not, see
                 catch (err) { return {} }
                 finally { ec.message.clearErrors(); ec.message.popErrors() }
             }
-            if (quiet('mantle.work.TimesheetServices.get#TimesheetAccess', {partyId: partyId,
+            const managesProject = (id) => !!id && !!quiet('mantle.work.ProjectServices.get#ProjectAccess', {workEffortId: id, need: 'none'}).canManage
+            if (partyId && quiet('mantle.work.TimesheetServices.get#TimesheetAccess', {partyId: partyId,
                     date: date == null || date === '' ? null : String(date)}).isApprover) return
             // a manager of the entry's project, for a person who works on it or an entry already on it
             const item = workEffortId ? ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', workEffortId).disableAuthz().one() : null
             const projectId = item ? (item.workEffortTypeEnumId === 'WetProject' ? item.workEffortId : item.rootWorkEffortId) : null
+            if (!partyId) {
+                const rights = []
+                if (timesheetId) rights.push(() => !!quiet('mantle.work.TimesheetServices.get#TimesheetAccess', {timesheetId: timesheetId}).isApprover)
+                if (workEffortId) rights.push(() => managesProject(projectId))
+                const holds = (right) => right()
+                if (rights.length && (storedOnItem ? rights.some(holds) : rights.every(holds))) return
+                ec.message.addError(ec.l10n.localize('PARTY_REQUIRED: Time is recorded for a person: name one'))
+                return
+            }
             const isOn = (workId) => ec.entity.find('mantle.work.effort.WorkEffortParty').condition({partyId: partyId, workEffortId: workId})
                     .condition('roleTypeId', 'not-in', ['Customer', 'CustomerBillTo', 'ClientManager', 'ClientBilling'])
                     .conditionDate('fromDate', 'thruDate', null).disableAuthz().count() > 0
             // on the item alone (an assignee), a person the manager could put on the project (ProjectPeople.js, WorkAccess.js requireParty)
             const onProject = () => storedOnItem || isOn(projectId) || (isOn(item.workEffortId) && ec.resource
                     .script('component://mr-mantle/service/mantle/work/ProjectPeople.js').mayPutOn(partyId, me, item.organizationPartyId))
-            if (projectId && onProject() && quiet('mantle.work.ProjectServices.get#ProjectAccess', {workEffortId: projectId, need: 'none'}).canManage) return
+            if (projectId && onProject() && managesProject(projectId)) return
             // the rate alone, by one who keeps rates in the person's organization
             if (rateOnly && ec.resource.script('component://mr-mantle/service/mantle/Access.js').managesMoney()) {
                 const orgsOf = (id) => Array.from(quiet('mantle.party.PartyServices.get#PartyOrganizationInfo', {partyId: id}).filterOrgIds || [])
@@ -613,8 +634,9 @@ along with this software (see the LICENSE.md file). If not, see
             if (!timesheetId && partyId && fromDate != null) {
                 ec.message.pushErrors()
                 try {
+                    // past the user's filters: check#TimeEntryPerson has answered for the person, or the Mantle service that calls
                     timesheetId = ec.service.sync().name('mantle.work.TimesheetServices.get#PartyTimesheet').parameters({partyId: partyId,
-                        date: millis(fromDate)}).call()?.timesheetId || null
+                        date: millis(fromDate)}).disableAuthz().call()?.timesheetId || null
                     if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
                 } catch (err) {
                     timesheetId = null
@@ -660,14 +682,16 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="deleteChildTimeEntries" type="Boolean" default="false"/>
         </in-parameters>
         <actions>
-            <entity-find-one entity-name="mantle.work.time.TimeEntry" value-field="timeEntry"/>
+            <!-- the rows of the entry, its week and its work past the user's filters: check#TimeEntryPerson has answered for the person and the item
+                (below), or the Mantle service calling has -->
+            <entity-find-one entity-name="mantle.work.time.TimeEntry" disable-authz="true" value-field="timeEntry"/>
             <if condition="!timeEntry"><return/></if>
-            <!-- another person's entry only by one who approves their week (check#TimeEntryPerson, as store#TimeEntry); a Mantle
-                service calling (stop#Timer's discard) checks its own -->
-            <if condition="timeEntry.partyId &amp;&amp; ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()">
+            <!-- another person's entry, or one that names none, only by one who approves its week or manages its project
+                (check#TimeEntryPerson, as store#TimeEntry); a Mantle service calling (stop#Timer's discard) checks its own -->
+            <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()">
                 <service-call name="mantle.work.TimeServices.check#TimeEntryPerson"
                         in-map="{partyId:timeEntry.partyId, date:(timeEntry.fromDate ?? timeEntry.thruDate), workEffortId:timeEntry.workEffortId,
-                            storedOnItem:true}"/>
+                            timesheetId:timeEntry.timesheetId, storedOnItem:true}"/>
                 <if condition="ec.message.hasError()"><return/></if>
             </if>
 
@@ -686,17 +710,16 @@ along with this software (see the LICENSE.md file). If not, see
                 <if condition="ec.message.hasError()"><return/></if>
             </if>
 
-            <entity-find entity-name="mantle.work.time.TimeEntry" list="childTimeEntries">
+            <entity-find entity-name="mantle.work.time.TimeEntry" disable-authz="true" list="childTimeEntries">
                 <econdition field-name="parentEntryId" from="timeEntry.timeEntryId"/></entity-find>
             <!-- a person's deletion of the child entries too: each child's person is asked first (they are deleted beneath, by
                 this service, whose own check then reads a Mantle caller) -->
             <if condition="deleteChildTimeEntries &amp;&amp; childTimeEntries &amp;&amp; ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()">
                 <iterate list="childTimeEntries" entry="checkedChild">
-                    <if condition="checkedChild.partyId">
-                        <service-call name="mantle.work.TimeServices.check#TimeEntryPerson"
-                                in-map="{partyId:checkedChild.partyId, date:(checkedChild.fromDate ?? checkedChild.thruDate), workEffortId:checkedChild.workEffortId, storedOnItem:true}"/>
-                        <if condition="ec.message.hasError()"><return/></if>
-                    </if>
+                    <service-call name="mantle.work.TimeServices.check#TimeEntryPerson"
+                            in-map="{partyId:checkedChild.partyId, date:(checkedChild.fromDate ?? checkedChild.thruDate), workEffortId:checkedChild.workEffortId,
+                                timesheetId:checkedChild.timesheetId, storedOnItem:true}"/>
+                    <if condition="ec.message.hasError()"><return/></if>
                 </iterate>
             </if>
             <iterate list="childTimeEntries" entry="childTimeEntry">
@@ -728,30 +751,15 @@ along with this software (see the LICENSE.md file). If not, see
                         in-map="{recordEntityName:'mantle.work.time.TimeEntry', recordIdList:[timeEntryId], reason:'Its time entry was removed'}"/>
                 <if condition="ec.message.hasError()"><return/></if>
             </if>
-            <service-call name="delete#mantle.work.time.TimeEntry" in-map="context"/>
-        </actions>
-    </service>
-    <service verb="delete" noun="TimeEntries">
-        <in-parameters>
-            <parameter name="workEffortId" required="true"/>
-            <parameter name="deleteChildTimeEntries" type="Boolean" default="false"/>
-        </in-parameters>
-        <actions>
-            <entity-find entity-name="mantle.work.time.TimeEntry" list="timeEntryList">
-                <econdition field-name="workEffortId"/>
-            </entity-find>
-            <if condition="!timeEntryList?.length"><return/></if>
-
-            <iterate list="timeEntryList" entry="timeEntry">
-                <service-call name="mantle.work.TimeServices.delete#TimeEntry"
-                              in-map="Object.assign({}, context, {timeEntryId:timeEntry.timeEntryId})"/>
-            </iterate>
+            <service-call name="delete#mantle.work.time.TimeEntry" disable-authz="true" in-map="context"/>
         </actions>
     </service>
 
     <!-- ========== Bulk Time Entry WorkEffort Services ========== -->
     <service verb="store" noun="TimeEntryWorkEffort">
-        <description>Store a WorkEffort record used for bulk time entry, has the required fields for the time entries</description>
+        <description>Store a WorkEffort record used for bulk time entry, has the required fields for the time entries. Called
+            by a person (not through another Mantle service), one they may change, or a new event as create#Event takes it
+            (WorkAccess.js requireWorkUpdate, requireEventCreate), its organizer the user when none is given.</description>
         <in-parameters>
             <parameter name="workEffortId"/>
             <parameter name="childWorkEffortId"/>
@@ -767,6 +775,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="workEffortId"/></out-parameters>
         <actions>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireBulkWork(context)"><return/></if>
             <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="rootWorkEffort">
                 <field-map field-name="workEffortId" from="rootWorkEffortId"/>
             </entity-find-one>
@@ -780,7 +789,7 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <service-call name="store#mantle.work.effort.WorkEffort" in-map="context" out-map="context"/>
             <!-- A newly recorded shift can predate entry. Its client must already be in effect at that start. -->
-            <entity-find entity-name="mantle.work.effort.WorkEffortParty" list="clients" limit="1">
+            <entity-find entity-name="mantle.work.effort.WorkEffortParty" list="clients" limit="1" disable-authz="true">
                 <econdition field-name="workEffortId"/><econdition field-name="roleTypeId" value="Customer"/>
             </entity-find>
             <if condition="clients.length"><then>
@@ -806,8 +815,6 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="workEffortId" required="true"/>
             <parameter name="partyId"><description>For convenience (for multi forms with some rows blank) not set as
                 required, but if not passed no TimeEntry will be created.</description></parameter>
-            <parameter name="moveToTeam"><description>If Y and a teamPartyId is specified add partyId Party to the team and
-                remove from all other teams</description></parameter>
             <parameter name="paidBreakHours" type="BigDecimal"/>
         </in-parameters>
         <out-parameters><parameter name="workEffortId"/></out-parameters>
@@ -817,9 +824,10 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()">
                 <if condition="timeEntryId">
                     <entity-find-one entity-name="mantle.work.time.TimeEntry" value-field="checkedEntry" disable-authz="true"/>
-                    <if condition="checkedEntry?.partyId">
+                    <if condition="checkedEntry != null">
                         <service-call name="mantle.work.TimeServices.check#TimeEntryPerson"
-                                in-map="{partyId:checkedEntry.partyId, date:(checkedEntry.fromDate ?? checkedEntry.thruDate), workEffortId:checkedEntry.workEffortId, storedOnItem:true}"/>
+                                in-map="{partyId:checkedEntry.partyId, date:(checkedEntry.fromDate ?? checkedEntry.thruDate), workEffortId:checkedEntry.workEffortId,
+                                    timesheetId:checkedEntry.timesheetId, storedOnItem:true}"/>
                         <if condition="ec.message.hasError()"><return/></if>
                     </if>
                 </if>
@@ -831,9 +839,10 @@ along with this software (see the LICENSE.md file). If not, see
                 <if condition="childTimeEntryId">
                     <entity-find-one entity-name="mantle.work.time.TimeEntry" value-field="checkedChild" disable-authz="true">
                         <field-map field-name="timeEntryId" from="childTimeEntryId"/></entity-find-one>
-                    <if condition="checkedChild?.partyId">
+                    <if condition="checkedChild != null">
                         <service-call name="mantle.work.TimeServices.check#TimeEntryPerson"
-                                in-map="{partyId:checkedChild.partyId, date:(checkedChild.fromDate ?? checkedChild.thruDate), workEffortId:checkedChild.workEffortId, storedOnItem:true}"/>
+                                in-map="{partyId:checkedChild.partyId, date:(checkedChild.fromDate ?? checkedChild.thruDate), workEffortId:checkedChild.workEffortId,
+                                    timesheetId:checkedChild.timesheetId, storedOnItem:true}"/>
                         <if condition="ec.message.hasError()"><return/></if>
                     </if>
                 </if>
@@ -888,22 +897,6 @@ along with this software (see the LICENSE.md file). If not, see
                 <service-call name="mantle.work.TimeServices.store#TimeEntry"
                               in-map="Object.assign({}, context, {thruDate:paidBreakThruDate})" out-map="context"/>
             </then></if>
-
-            <if condition="teamPartyId &amp;&amp; moveToTeam == 'Y'">
-                <set field="effectiveThruDate" from="workEffort.actualStartDate || ec.user.nowTimestamp"/>
-                <!-- remove from any existing teams -->
-                <entity-find entity-name="mantle.party.PartyRelationship" list="existingRelList">
-                    <date-filter valid-date="effectiveThruDate"/><econdition field-name="relationshipTypeEnumId" value="PrtMember"/>
-                    <econdition field-name="fromPartyId" from="partyId"/><econdition field-name="toRoleTypeId" value="OrgTeam"/>
-                </entity-find>
-                <iterate list="existingRelList" entry="existingRel">
-                    <set field="existingRel.thruDate" from="effectiveThruDate"/>
-                    <entity-update value-field="existingRel"/>
-                </iterate>
-                <!-- add to current team -->
-                <service-call name="create#mantle.party.PartyRelationship" in-map="{fromPartyId:partyId, fromRoleTypeId:'Worker',
-                        relationshipTypeEnumId:'PrtMember', toPartyId:teamPartyId, toRoleTypeId:'OrgTeam', fromDate:effectiveThruDate}"/>
-            </if>
         </actions>
     </service>
 
@@ -998,7 +991,9 @@ along with this software (see the LICENSE.md file). If not, see
 
     <!-- ========== Time Entry Rate and Amount Services ========== -->
     <service verb="get" noun="TimeEntryAmount">
-        <description>Calculate the amount for a time entry (for worker/vendor or client).</description>
+        <description>Calculate the amount for a time entry (for worker/vendor or client). The rate is read past the user's entity
+            filters: the service that bills or pays the time has checked the user. In a person's call the entry is the stored one,
+            and its worker amount (RaprVendor) is for who reads what the worker is paid (RateAccess.js).</description>
         <in-parameters>
             <parameter name="timeEntryId" required="true"/>
             <parameter name="timeEntry" type="Map"/>
@@ -1020,7 +1015,13 @@ along with this software (see the LICENSE.md file). If not, see
                 piece rate, an explicit zero rate included: the entries an invoice item links.</description></parameter>
         </out-parameters>
         <actions>
-            <if condition="timeEntry == null"><entity-find-one entity-name="mantle.work.time.TimeEntry" value-field="timeEntry"/></if>
+            <if condition="timeEntry == null || ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()">
+                <entity-find-one entity-name="mantle.work.time.TimeEntry" value-field="timeEntry"/>
+                <if condition="timeEntry == null"><return error="true" message="Time entry ${timeEntryId} is not available"/></if>
+            </if>
+            <if condition="ratePurposeEnumId == 'RaprVendor' &amp;&amp; !ec.resource.script('component://mr-mantle/service/mantle/humanres/RateAccess.js')
+                    .readsWorkerRate(timeEntry.partyId, timeEntry.fromDate ?? timeEntry.thruDate)">
+                <return error="true" message="Rates are for those who manage money or payroll"/></if>
 
             <set field="hours" from="toDecimal(timeEntry.hours ?? 0)"/>
             <set field="pieceCount" from="toDecimal(timeEntry.pieceCount ?? 0)"/>
@@ -1030,7 +1031,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <if condition="hourlyAmount == null"><then>
                     <set field="rateAmountId" from="ratePurposeEnumId == 'RaprVendor' ? timeEntry.vendorRateAmountId : timeEntry.rateAmountId"/>
                     <if condition="rateAmountId"><then>
-                        <entity-find-one entity-name="mantle.humanres.rate.RateAmount" value-field="rateAmount" cache="true">
+                        <entity-find-one entity-name="mantle.humanres.rate.RateAmount" value-field="rateAmount" cache="true" disable-authz="true">
                             <field-map field-name="rateAmountId"/></entity-find-one>
                     </then><else>
                         <service-call name="mantle.work.TimeServices.get#TimeEntryRate" out-map="getTerOut" in-map="{timeEntryId:timeEntryId}"/>
@@ -1039,7 +1040,7 @@ along with this software (see the LICENSE.md file). If not, see
                         <set field="timeEntry.vendorRateAmountId" from="getTerOut.vendorRateAmountId"/>
 
                         <set field="rateAmountId" from="ratePurposeEnumId == 'RaprVendor' ? getTerOut.vendorRateAmountId : getTerOut.rateAmountId"/>
-                        <entity-find-one entity-name="mantle.humanres.rate.RateAmount" value-field="rateAmount" cache="true">
+                        <entity-find-one entity-name="mantle.humanres.rate.RateAmount" value-field="rateAmount" cache="true" disable-authz="true">
                             <field-map field-name="rateAmountId"/></entity-find-one>
                     </else></if>
                     <if condition="rateAmount"><then>
@@ -1064,7 +1065,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <if condition="pieceAmount == null"><then>
                     <set field="pieceRateAmountId" from="ratePurposeEnumId == 'RaprVendor' ? timeEntry.vendorPieceRateAmountId : timeEntry.pieceRateAmountId"/>
                     <if condition="pieceRateAmountId"><then>
-                        <entity-find-one entity-name="mantle.humanres.rate.RateAmount" value-field="pieceRateAmount" cache="true">
+                        <entity-find-one entity-name="mantle.humanres.rate.RateAmount" value-field="pieceRateAmount" cache="true" disable-authz="true">
                             <field-map field-name="rateAmountId" from="pieceRateAmountId"/></entity-find-one>
                     </then><else>
                         <service-call name="mantle.work.TimeServices.get#TimeEntryRate" out-map="getTerOut" in-map="{timeEntryId:timeEntryId}"/>
@@ -1073,7 +1074,7 @@ along with this software (see the LICENSE.md file). If not, see
                         <set field="timeEntry.vendorPieceRateAmountId" from="getTerOut.vendorPieceRateAmountId"/>
 
                         <set field="pieceRateAmountId" from="ratePurposeEnumId == 'RaprVendor' ? getTerOut.vendorPieceRateAmountId : getTerOut.pieceRateAmountId"/>
-                        <entity-find-one entity-name="mantle.humanres.rate.RateAmount" value-field="pieceRateAmount" cache="true">
+                        <entity-find-one entity-name="mantle.humanres.rate.RateAmount" value-field="pieceRateAmount" cache="true" disable-authz="true">
                             <field-map field-name="rateAmountId" from="pieceRateAmountId"/></entity-find-one>
                     </else></if>
                     <if condition="pieceRateAmount"><then>
@@ -1167,7 +1168,8 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <set field="workAccess" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js')"/>
             <if condition="!workAccess.requireMoney() || !workAccess.requireProject(rootWorkEffortId, 'manage')"><return/></if>
-            <entity-find entity-name="mantle.work.time.TimeEntryAndWorkEffort" list="timeEntryList">
+            <!-- all of the project's, past the user's filters: its manager has answered for it -->
+            <entity-find entity-name="mantle.work.time.TimeEntryAndWorkEffort" list="timeEntryList" disable-authz="true">
                 <econdition field-name="rootWorkEffortId"/>
                 <econdition field-name="invoiceId" from="null"/>
                 <econdition field-name="vendorInvoiceId" from="null"/>
@@ -1184,7 +1186,8 @@ along with this software (see the LICENSE.md file). If not, see
             owner contract): one a finalized pay input paid stays as it was paid (the client rates still found again), and a change of
             one a pay input not finalized consumed voids that input (mantle.humanres.PayrollInputServices release#Sources), so payroll
             prepares it again. resetAndGet#TimeEntryRates and resetAndGet#ProjectTimeEntryRates reach it. Called by a person (not
-            through another Mantle service), by one who manages money and keeps the entry's rates (WorkAccess.js requireRates).</description>
+            through another Mantle service), by one who manages money and keeps the entry's rates (WorkAccess.js requireRates), and
+            answers the worker's rates only to who reads what the worker is paid (RateAccess.js readsWorkerRate).</description>
         <in-parameters>
             <parameter name="timeEntryId" required="true"/>
             <!-- TODO: where to get currency... project setting? client or internal org setting? -->
@@ -1202,7 +1205,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="vendorPieceRateAmount"/>
         </out-parameters>
         <actions>
-            <entity-find-one entity-name="mantle.work.time.TimeEntry" value-field="timeEntry" for-update="true"/>
+            <!-- past the user's filters: requireRates below answers for the entry -->
+            <entity-find-one entity-name="mantle.work.time.TimeEntry" disable-authz="true" value-field="timeEntry" for-update="true"/>
             <if condition="timeEntry == null"><return error="true" message="Time entry ${timeEntryId} is not available"/></if>
             <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireRates([timeEntry])"><return/></if>
             <!-- the worker rates payroll may have read (impl-people P24 review), compared before the update -->
@@ -1216,6 +1220,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="timeEntry.vendorPieceRateAmountId" from="null"/>
             </if>
 
+            <!-- an entry's own rate, read past the user's filters as the rate found for it is -->
             <if condition="!timeEntry.rateAmountId &amp;&amp; timeEntry.rateTypeEnumId"><then>
                 <service-call name="mantle.work.TimeServices.find#TimeEntryRateAmount" out-map="clientRate"
                         in-map="{timeEntry:timeEntry, ratePurposeEnumId:'RaprClient',
@@ -1228,7 +1233,7 @@ along with this software (see the LICENSE.md file). If not, see
                 </if>
             </then><else>
                 <set field="rateAmountId" from="timeEntry.rateAmountId"/>
-                <set field="rateAmount" from="timeEntry['mantle.humanres.rate.RateAmount']?.rateAmount"/>
+                <set field="rateAmount" from="timeEntry.rateAmountId ? ec.entity.find('mantle.humanres.rate.RateAmount').condition('rateAmountId', timeEntry.rateAmountId).disableAuthz().one()?.rateAmount : null"/>
                 <if condition="timeEntry.hasModifiedRates != 'Y'"><set field="timeEntry.clientHourRate" from="rateAmount"/></if>
             </else></if>
             <if condition="!timeEntry.vendorRateAmountId &amp;&amp; timeEntry.rateTypeEnumId"><then>
@@ -1243,7 +1248,7 @@ along with this software (see the LICENSE.md file). If not, see
                 </if>
             </then><else>
                 <set field="vendorRateAmountId" from="timeEntry.vendorRateAmountId"/>
-                <set field="vendorRateAmount" from="timeEntry['Vendor#mantle.humanres.rate.RateAmount']?.rateAmount"/>
+                <set field="vendorRateAmount" from="timeEntry.vendorRateAmountId ? ec.entity.find('mantle.humanres.rate.RateAmount').condition('rateAmountId', timeEntry.vendorRateAmountId).disableAuthz().one()?.rateAmount : null"/>
                 <if condition="timeEntry.hasModifiedRates != 'Y'"><set field="timeEntry.vendorHourRate" from="vendorRateAmount"/></if>
             </else></if>
 
@@ -1259,7 +1264,7 @@ along with this software (see the LICENSE.md file). If not, see
                 </if>
             </then><else>
                 <set field="pieceRateAmountId" from="timeEntry.pieceRateAmountId"/>
-                <set field="pieceRateAmount" from="timeEntry['Piece#mantle.humanres.rate.RateAmount']?.rateAmount"/>
+                <set field="pieceRateAmount" from="timeEntry.pieceRateAmountId ? ec.entity.find('mantle.humanres.rate.RateAmount').condition('rateAmountId', timeEntry.pieceRateAmountId).disableAuthz().one()?.rateAmount : null"/>
                 <if condition="timeEntry.hasModifiedRates != 'Y'"><set field="timeEntry.clientPieceRate" from="pieceRateAmount"/></if>
             </else></if>
             <if condition="!timeEntry.vendorPieceRateAmountId &amp;&amp; timeEntry.pieceRateTypeEnumId"><then>
@@ -1274,7 +1279,7 @@ along with this software (see the LICENSE.md file). If not, see
                 </if>
             </then><else>
                 <set field="vendorPieceRateAmountId" from="timeEntry.vendorPieceRateAmountId"/>
-                <set field="vendorPieceRateAmount" from="timeEntry['VendorPiece#mantle.humanres.rate.RateAmount']?.rateAmount"/>
+                <set field="vendorPieceRateAmount" from="timeEntry.vendorPieceRateAmountId ? ec.entity.find('mantle.humanres.rate.RateAmount').condition('rateAmountId', timeEntry.vendorPieceRateAmountId).disableAuthz().one()?.rateAmount : null"/>
                 <if condition="timeEntry.hasModifiedRates != 'Y'"><set field="timeEntry.vendorPieceRate" from="vendorPieceRateAmount"/></if>
             </else></if>
 
@@ -1298,7 +1303,12 @@ along with this software (see the LICENSE.md file). If not, see
                     <if condition="ec.message.hasError()"><return/></if>
                 </else-if></if>
             </if>
-            <entity-update value-field="timeEntry"/>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkRows.js').save(timeEntry)</script>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/humanres/RateAccess.js')
+                    .readsWorkerRate(timeEntry.partyId, timeEntry.fromDate ?? timeEntry.thruDate)">
+                <set field="vendorRateAmountId" from="null"/><set field="vendorRateAmount" from="null"/>
+                <set field="vendorPieceRateAmountId" from="null"/><set field="vendorPieceRateAmount" from="null"/>
+            </if>
             <!-- <log level="warn" message="=============== rateAmountId=${rateAmountId}, rateAmount=${rateAmount}, vendorRateAmountId=${vendorRateAmountId}, vendorRateAmount=${vendorRateAmount}, pieceRateAmountId=${pieceRateAmountId}, pieceRateAmount=${pieceRateAmount}, vendorPieceRateAmountId=${vendorPieceRateAmountId}, vendorPieceRateAmount=${vendorPieceRateAmount}"/> -->
         </actions>
     </service>
@@ -1438,6 +1448,9 @@ along with this software (see the LICENSE.md file). If not, see
             A rate of no project may be an organization's (organizationPartyId, SEC-BOS-101): it applies only to the time of
             the work effort's recorded organization (the project's on a task), and is preferred to a shared one (no organization) of the
             same kind (with or without the party). A labor costing rate (RaprCost) keeps its own organization rule (get#CostingRate).
+
+            The rates are read past the user's entity filters: the rate that applies is the same whoever asks. A person's own call
+            finds a person's worker rate (RaprVendor) only when they read what that person is paid (RateAccess.js).
         </description>
         <in-parameters>
             <parameter name="fromDate" type="Timestamp"/>
@@ -1463,13 +1476,17 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="rateAmount" type="BigDecimal"/>
         </out-parameters>
         <actions>
+            <if condition="ratePurposeEnumId == 'RaprVendor' &amp;&amp; partyId &amp;&amp; !ec.resource.script('component://mr-mantle/service/mantle/humanres/RateAccess.js')
+                    .readsWorkerRate(partyId, fromDate ?? thruDate ?? ec.user.nowTimestamp)">
+                <return error="true" message="Rates are for those who manage money or payroll"/></if>
             <if condition="workEffortId">
-                <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="taskWorkEffort">
+                <!-- the work and its project past the user's filters: they only choose among the rates, and a rate missed is another amount -->
+                <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="taskWorkEffort" disable-authz="true">
                     <field-map field-name="workEffortId"/></entity-find-one>
             </if>
             <!-- the organization whose rates of no project apply (SEC-BOS-101): the project's owner, else the work effort's, else the employer -->
             <if condition="taskWorkEffort?.rootWorkEffortId &amp;&amp; taskWorkEffort.rootWorkEffortId != taskWorkEffort.workEffortId">
-                <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="rootWorkEffort">
+                <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="rootWorkEffort" disable-authz="true">
                     <field-map field-name="workEffortId" from="taskWorkEffort.rootWorkEffortId"/></entity-find-one>
             </if>
             <script><![CDATA[
@@ -1479,8 +1496,9 @@ along with this software (see the LICENSE.md file). If not, see
             ]]></script>
             <set field="orgRatesApply" from="ratePurposeEnumId != 'RaprCost'"/>
 
-            <!-- get all possible rates in one query, then do maximal match -->
-            <entity-find entity-name="mantle.humanres.rate.RateAmount" list="rateAmountList">
+            <!-- get all possible rates in one query, then do maximal match; the rate that applies is the same whoever asks, so it, the
+                employment and the position are read past the user's filters -->
+            <entity-find entity-name="mantle.humanres.rate.RateAmount" list="rateAmountList" disable-authz="true">
                 <econditions combine="or">
                     <econdition field-name="organizationPartyId" from="null" ignore="!orgRatesApply"/>
                     <econdition field-name="organizationPartyId" operator="in" from="rateOrgIds" ignore="!orgRatesApply || !rateOrgIds.length"/>
@@ -1520,7 +1538,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="partyId || partyRelationshipId">
                 <!-- find relevant Employment record -->
                 <if condition="partyRelationshipId"><then>
-                    <entity-find entity-name="mantle.humanres.employment.EmploymentAndRelationship" list="employmentList">
+                    <entity-find entity-name="mantle.humanres.employment.EmploymentAndRelationship" list="employmentList" disable-authz="true">
                         <date-filter valid-date="thruDate"/>
                         <econdition field-name="partyRelationshipId"/>
                         <econdition field-name="fromPartyId" from="partyId" ignore-if-empty="true"/>
@@ -1529,7 +1547,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <set field="employment" from="employmentList?.length ? employmentList[0] : null"/>
                     <set field="partyId" from="partyId || employment?.fromPartyId || null"/> <!-- Need party from employment if not set -->
                 </then><else-if condition="partyId &amp;&amp; employerPartyId">
-                    <entity-find entity-name="mantle.humanres.employment.EmploymentAndRelationship" list="employmentList">
+                    <entity-find entity-name="mantle.humanres.employment.EmploymentAndRelationship" list="employmentList" disable-authz="true">
                         <date-filter valid-date="thruDate"/>
                         <econdition field-name="fromPartyId" from="partyId"/>
                         <econdition field-name="toPartyId" from="employerPartyId"/>
@@ -1538,7 +1556,7 @@ along with this software (see the LICENSE.md file). If not, see
                 </else-if></if>
 
                 <if condition="employment?.emplPositionId">
-                    <entity-find-one entity-name="mantle.humanres.position.EmplPosition" value-field="emplPosition">
+                    <entity-find-one entity-name="mantle.humanres.position.EmplPosition" value-field="emplPosition" disable-authz="true">
                         <field-map field-name="emplPositionId" from="employment.emplPositionId"/></entity-find-one>
                 </if>
 
@@ -2044,7 +2062,7 @@ along with this software (see the LICENSE.md file). If not, see
                     if (num(own) != null) return num(own)
                     if (!rateAmountId) return null
                     if (!(rateAmountId in rateAmounts)) rateAmounts[rateAmountId] = num(ec.entity.find('mantle.humanres.rate.RateAmount').condition('rateAmountId', rateAmountId)
-                            .useCache(true).one()?.rateAmount)
+                            .useCache(true).disableAuthz().one()?.rateAmount)
                     return rateAmounts[rateAmountId]
                 }
                 for (const row of page) {

@@ -22,7 +22,7 @@ const salesAccess = ec.resource.script("component://mr-mantle/service/mantle/sal
 const settings = ec.resource.script("component://mr-mantle/service/mantle/sales/SalesSettings.js")
 // P5: the intakes of a lead (what came in, from where), read for LeadList's columns and OpportunityDetail
 const intake = ec.resource.script("component://mr-mantle/service/mantle/sales/SalesIntake.js")
-const {checkedFind, find, one, rows, denied, call, ms} = lib
+const {checkedFind, find, one, rows, denied, call, uncheckedCall, ms} = lib
 
 const OPPORTUNITY = "mantle.sales.opportunity.SalesOpportunity"
 const OPPORTUNITY_PARTY = "mantle.sales.opportunity.SalesOpportunityParty"
@@ -200,7 +200,7 @@ function keepTracking(salesOpportunityId, code) {
         one("mantle.sales.opportunity.SalesOpportunityTracking", {salesOpportunityId, trackingCodeId: code.trackingCodeId})
     )
         return
-    call("create#mantle.sales.opportunity.SalesOpportunityTracking", {
+    uncheckedCall("create#mantle.sales.opportunity.SalesOpportunityTracking", {
         salesOpportunityId,
         trackingCodeId: code.trackingCodeId,
         receivedDate: ec.user.nowTimestamp
@@ -257,11 +257,13 @@ function dateOf(value, label) {
 
 // ===== party rows =====
 const partyRowsOf = salesOpportunityId => rows(OPPORTUNITY_PARTY, {salesOpportunityId})
+// A deal's people and its tracking, after the caller's check of the deal: they decide who sees it, so a new deal has none yet, and
+// one who gives it away no longer sees it.
 function startParty(salesOpportunityId, partyId, roleTypeId, fromDate = ec.user.nowTimestamp) {
-    return call("create#" + OPPORTUNITY_PARTY, {salesOpportunityId, partyId, roleTypeId, fromDate}).salesOpportunityPartyId
+    return uncheckedCall("create#" + OPPORTUNITY_PARTY, {salesOpportunityId, partyId, roleTypeId, fromDate}).salesOpportunityPartyId
 }
 function endParty(row, thruDate = ec.user.nowTimestamp) {
-    call("update#" + OPPORTUNITY_PARTY, {salesOpportunityPartyId: row.salesOpportunityPartyId, thruDate})
+    uncheckedCall("update#" + OPPORTUNITY_PARTY, {salesOpportunityPartyId: row.salesOpportunityPartyId, thruDate})
 }
 // One current row of a role (the owner, the team): the others of that role end, the party's starts when it has none.
 function setOnly(salesOpportunityId, roleTypeId, partyId) {
@@ -1205,12 +1207,15 @@ function addActivity(p) {
     const assignee = text(p.assignToPartyId) || userScope.partyId
     if (!assignee || !settings.worksFor(assignee, opportunity.organizationPartyId))
         denied("OWNER_INVALID", "The activity goes to a person who works for the deal's organization")
-    const workEffortId = call("mantle.work.TaskServices.create#SimpleTask", {
-        workEffortName,
-        description: text(p.description),
-        estimatedCompletionDate: dateOf(p.estimatedCompletionDate, "The due date"),
-        assignToPartyId: assignee
-    }).workEffortId
+    const {forOrganization} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkAccess.js")
+    const {workEffortId} = forOrganization(opportunity.organizationPartyId, () =>
+        call("mantle.work.TaskServices.create#SimpleTask", {
+            workEffortName,
+            description: text(p.description),
+            estimatedCompletionDate: dateOf(p.estimatedCompletionDate, "The due date"),
+            assignToPartyId: assignee
+        })
+    )
     call("mantle.work.WorkEffortServices.link#WorkEffortRecord", {
         workEffortId,
         recordEntityName: OPPORTUNITY,

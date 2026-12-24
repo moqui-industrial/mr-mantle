@@ -22,7 +22,7 @@
  */
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const publicApps = () => ec.resource.script("component://mr-mantle/service/mantle/public/PublicApps.js")
-const {find, one, rows, call, ms, active, json, probe} = lib
+const {find, one, rows, call, uncheckedCall, ms, active, json, probe} = lib
 const CONSENT = "mantle.party.PartyConsent"
 const CLP = "mantle.marketing.contact.ContactListParty"
 const LIST = "mantle.marketing.contact.ContactList"
@@ -264,10 +264,11 @@ function applyOptIn(p) {
     if (p.mode === "pend") {
         const current = currentRows(contactListId, partyId)
         if (current.some(row => row.statusId === "CLPT_PENDING")) return {outcome: "pending"}
-        // an earlier current row (unsubscribed, rejected) is ended, and the choice waits on a row of its own
+        // an earlier current row (unsubscribed, rejected) is ended, and the choice waits on a row of its own; the buyer's, on a
+        // list of the store's organization they do not see
         for (const row of current)
-            call("update#" + CLP, {contactListPartyId: row.contactListPartyId, thruDate: ec.user.nowTimestamp})
-        call("create#" + CLP, {
+            uncheckedCall("update#" + CLP, {contactListPartyId: row.contactListPartyId, thruDate: ec.user.nowTimestamp})
+        uncheckedCall("create#" + CLP, {
             contactListId,
             partyId,
             fromDate: ec.user.nowTimestamp,
@@ -305,7 +306,7 @@ function declinePending(contactListId, partyId) {
 function endPending(contactListId, partyId) {
     for (const row of currentRows(contactListId, partyId))
         if (row.statusId === "CLPT_PENDING")
-            call("update#" + CLP, {contactListPartyId: row.contactListPartyId, thruDate: ec.user.nowTimestamp})
+            uncheckedCall("update#" + CLP, {contactListPartyId: row.contactListPartyId, thruDate: ec.user.nowTimestamp})
 }
 // Each chosen opt-in of a checkout applied in a transaction of its own (one that fails is logged and named failed); the
 // outcomes kept on the checkout. {outcome}.

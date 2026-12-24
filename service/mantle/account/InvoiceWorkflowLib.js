@@ -7,7 +7,7 @@ const books = ec.resource.script("component://mr-mantle/service/mantle/account/I
 const draftStatuses = ["InvoiceInProcess", "InvoiceIncoming", "InvoiceReceived"]
 const invoiceEntity = "mantle.account.invoice.Invoice",
     returnBilling = "mantle.order.return.ReturnItemBilling"
-const {find, one, rows, call, probe, ms, map, display, hash, denied, partyNames, page, operationEntity, complete, previous} =
+const {find, one, rows, call, uncheckedCall, probe, ms, map, display, hash, denied, partyNames, page, operationEntity, complete, previous} =
     entityLib
 const has = access.has
 // An invoice without a book day shows its date's day in its organization's zone (the one given, else its internal one).
@@ -465,6 +465,7 @@ function writeOffTolerated(organizationPartyId, amount, currencyUomId, originalI
     one,
     rows,
     call,
+    uncheckedCall,
     ms,
     map,
     display,

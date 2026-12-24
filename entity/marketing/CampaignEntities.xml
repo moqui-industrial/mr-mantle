@@ -94,7 +94,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="roleTypeId" type="id" not-null="true" create-only="true" audit-identity="true"/>
         <field name="fromDate" type="date-time" not-null="true" default="ec.user.nowTimestamp" audit-identity="true" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
-        <relationship type="one" related="mantle.marketing.campaign.MarketingCampaign"/>
+        <relationship type="one" related="mantle.marketing.campaign.MarketingCampaign" filter-through="all"/>
         <relationship type="one" related="mantle.party.Party"/>
         <relationship type="one" related="mantle.party.RoleType"/>
         <index name="MKCP_PERIOD"><index-field name="marketingCampaignId"/><index-field name="roleTypeId"/><index-field name="partyId"/>
@@ -116,7 +116,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="fromDate" type="date-time"/>
         <field name="thruDate" type="date-time" enable-audit-log="update"/>
         <field name="createdByUserId" type="id"/>
-        <relationship type="one" related="mantle.marketing.campaign.MarketingCampaign"/>
+        <relationship type="one" related="mantle.marketing.campaign.MarketingCampaign" filter-through="all"/>
         <relationship type="one" title="CampaignAssociationKind" related="moqui.basic.Enumeration">
             <key-map field-name="associationKindEnumId"/></relationship>
         <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
@@ -381,7 +381,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="fromDate" type="date-time"/>
         <field name="thruDate" type="date-time"/>
         <field name="createdByUserId" type="id"/>
-        <relationship type="one" related="mantle.marketing.campaign.CampaignSend"/>
+        <relationship type="one" related="mantle.marketing.campaign.CampaignSend" filter-through="all"/>
         <relationship type="one" related="mantle.marketing.contact.ContactList"/>
         <relationship type="one" related="mantle.marketing.segment.MarketSegment"/>
         <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
@@ -414,7 +414,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="eligibleCount" type="number-integer"/>
         <field name="untrackedCount" type="number-integer"/>
         <field name="bucketCountsJson" type="text-very-long"/>
-        <relationship type="one" related="mantle.marketing.campaign.CampaignSend"/>
+        <relationship type="one" related="mantle.marketing.campaign.CampaignSend" filter-through="all"/>
         <relationship type="one" related="mantle.marketing.campaign.MarketingPolicy"/>
         <relationship type="one-nofk" title="PreparedBy" related="moqui.security.UserAccount"><key-map field-name="preparedByUserId" related="userId"/></relationship>
         <index name="CMP_SEND_PREP"><index-field name="campaignSendId"/><index-field name="sendRevision"/></index>
@@ -559,7 +559,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="preparedBodyLocation" type="text-medium"/>
         <field name="preparedTextLocation" type="text-medium"/>
         <field name="sampleCount" type="number-integer"/>
-        <relationship type="one" related="mantle.marketing.campaign.CampaignExperiment"/>
+        <relationship type="one" related="mantle.marketing.campaign.CampaignExperiment" filter-through="all"/>
         <relationship type="one" related="mantle.marketing.campaign.CampaignSendPreparation"/>
         <index name="CMP_EXPT_VARIANT"><index-field name="campaignExperimentId"/></index>
     </entity>
@@ -620,7 +620,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="publishDate" type="date-time"/>
         <field name="sequenceNum" type="number-integer"/>
         <relationship type="one" related="mantle.marketing.campaign.CampaignSendPreparation" short-alias="preparation"/>
-        <relationship type="one" related="mantle.marketing.campaign.CampaignSend"/>
+        <relationship type="one" related="mantle.marketing.campaign.CampaignSend" filter-through="all"/>
         <relationship type="one-nofk" related="moqui.resource.wiki.WikiBlog"/>
         <relationship type="one-nofk" related="moqui.resource.wiki.WikiPage"/>
         <index name="CMP_SEND_POST_BLOG"><index-field name="wikiBlogId"/></index>

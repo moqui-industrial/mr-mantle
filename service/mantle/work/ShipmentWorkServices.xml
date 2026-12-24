@@ -32,12 +32,13 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="workEffortId"/></out-parameters>
         <actions>
-            <!-- a person's call: SHIPMENT_LOAD_EDIT and the user's organizations (ShipmentLoads.js) -->
+            <!-- a person's call: SHIPMENT_LOAD_EDIT and the user's organizations (ShipmentLoads.js); its rows are written past
+                the user's filters, since a load at another party's warehouse is not of their organization -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/work/ShipmentLoads.js').requirePersonLoad(context)</script>
-            <service-call name="create#mantle.work.effort.WorkEffort" in-map="context" out-map="context"/>
+            <service-call name="create#mantle.work.effort.WorkEffort" disable-authz="true" in-map="context" out-map="context"/>
 
             <iterate list="assetIdList" entry="assetId">
-                <service-call name="create#mantle.work.effort.WorkEffortAssetAssign"
+                <service-call name="create#mantle.work.effort.WorkEffortAssetAssign" disable-authz="true"
                         in-map="{workEffortId:workEffortId, assetId:assetId, statusId:assetStatusId, fromDate:assetFromDate}"/>
             </iterate>
             <iterate list="shipmentIdList" entry="shipmentId">
@@ -58,7 +59,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <!-- a person's call: SHIPMENT_LOAD_EDIT and a picklist of the user's organizations, with their shipment on no other one (ShipmentLoads.js) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/work/ShipmentLoads.js').requirePersonEdit(workEffortId, {shipmentId})</script>
-            <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="workEffort" for-update="true"/>
+            <entity-find-one entity-name="mantle.work.effort.WorkEffort" disable-authz="true" value-field="workEffort" for-update="true"/>
             <if condition="['WeInProgress', 'WeComplete', 'WeClosed', 'WeCancelled'].includes(workEffort.statusId)">
                 <return type="danger" message="Cannot add Shipment to Picklist ${workEffortId} in status ${workEffort.status?.description || workEffort.statusId}"/></if>
 
@@ -111,7 +112,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <!-- a person's call: SHIPMENT_LOAD_EDIT and a picklist of the user's organizations, and their order (ShipmentLoads.js) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/work/ShipmentLoads.js').requirePersonEdit(workEffortId, {orderId, orderPartSeqId})</script>
-            <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="workEffort" for-update="true"/>
+            <entity-find-one entity-name="mantle.work.effort.WorkEffort" disable-authz="true" value-field="workEffort" for-update="true"/>
             <if condition="['WeInProgress', 'WeComplete', 'WeClosed', 'WeCancelled'].includes(workEffort.statusId)">
                 <return type="danger" message="Cannot add Order to Picklist ${workEffortId} in status ${workEffort.status?.description || workEffort.statusId}"/></if>
 
@@ -725,10 +726,11 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="workEffortId" required="true"/>
         </in-parameters>
         <actions>
-            <!-- a person's call: SHIPMENT_LOAD_EDIT and a picklist of the user's organizations (ShipmentLoads.js) -->
+            <!-- a person's call: SHIPMENT_LOAD_EDIT and a picklist of the user's organizations (ShipmentLoads.js); its rows
+                are written past the user's filters, since a load at another party's warehouse is not of their organization -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/work/ShipmentLoads.js').requirePersonEdit(workEffortId)</script>
             <!-- make sure the purposeEnumId is WepShipmentShip, otherwise return quietly ASAP -->
-            <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="workEffort" for-update="true"/>
+            <entity-find-one entity-name="mantle.work.effort.WorkEffort" disable-authz="true" value-field="workEffort" for-update="true"/>
             <if condition="workEffort?.purposeEnumId != 'WepShipmentShip'"><return/></if>
 
             <set field="weStatusId" from="workEffort.statusId"/>
@@ -742,7 +744,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <if condition="shipmentStatusIdSet.includes('ShipCancelled') &amp;&amp; shipmentStatusIdSet.length == 1">
                 <if condition="weStatusId != 'WeCancelled' &amp;&amp; weStatusId != 'WeClosed'">
-                    <service-call name="update#mantle.work.effort.WorkEffort"
+                    <service-call name="update#mantle.work.effort.WorkEffort" disable-authz="true"
                             in-map="{workEffortId:workEffortId, statusId:'WeCancelled'}"/>
                 </if>
                 <return/>
@@ -783,7 +785,7 @@ along with this software (see the LICENSE.md file). If not, see
                     </entity-find>
                     <if condition="(transitionList?.length > 0)"><then>
                         <!-- update the status -->
-                        <service-call name="update#mantle.work.effort.WorkEffort"
+                        <service-call name="update#mantle.work.effort.WorkEffort" disable-authz="true"
                                 in-map="{workEffortId:workEffortId, statusId:targetStatusId}"/>
                     </then><else>
                         <message type="danger">Could not change status for picklist ${workEffortId}, transition not valid from ${weStatusId} to ${targetStatusId}</message>
@@ -792,7 +794,7 @@ along with this software (see the LICENSE.md file). If not, see
             </then><else>
                 <!-- set back to WeInProgress if not all Picked or later, ie doesn't qualify for Complete, Closed, or Cancelled -->
                 <if condition="['WeComplete', 'WeClosed', 'WeCancelled'].includes(weStatusId)">
-                    <service-call name="update#mantle.work.effort.WorkEffort"
+                    <service-call name="update#mantle.work.effort.WorkEffort" disable-authz="true"
                             in-map="{workEffortId:workEffortId, statusId:'WeInProgress'}"/>
                 </if>
             </else></if>
@@ -809,9 +811,10 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="statusChanged" type="Boolean"/>
         </out-parameters>
         <actions>
-            <!-- a person's call: SHIPMENT_LOAD_EDIT and a picklist of the user's organizations (ShipmentLoads.js) -->
+            <!-- a person's call: SHIPMENT_LOAD_EDIT and a picklist of the user's organizations (ShipmentLoads.js); its rows
+                are written past the user's filters, since a load at another party's warehouse is not of their organization -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/work/ShipmentLoads.js').requirePersonEdit(workEffortId)</script>
-            <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="workEffort" for-update="true"/>
+            <entity-find-one entity-name="mantle.work.effort.WorkEffort" disable-authz="true" value-field="workEffort" for-update="true"/>
             <if condition="workEffort?.purposeEnumId != 'WepShipmentShip'">
                 <return type="danger" message="Work Effort ${workEffortId} is not a Picklist (Shipment Load/Ship)"/></if>
             <if condition="['WeComplete', 'WeClosed', 'WeCancelled'].includes(workEffort.statusId)">
@@ -831,9 +834,9 @@ along with this software (see the LICENSE.md file). If not, see
             </iterate>
 
             <if condition="statusIdSet.length == 0 || (statusIdSet.length == 1 &amp;&amp; statusIdSet.includes('ShipCancelled'))"><then>
-                <service-call name="update#mantle.work.effort.WorkEffort" in-map="{workEffortId:workEffortId, statusId:'WeCancelled'}"/>
+                <service-call name="update#mantle.work.effort.WorkEffort" disable-authz="true" in-map="{workEffortId:workEffortId, statusId:'WeCancelled'}"/>
             </then><else>
-                <service-call name="update#mantle.work.effort.WorkEffort" in-map="{workEffortId:workEffortId, statusId:'WeComplete'}"/>
+                <service-call name="update#mantle.work.effort.WorkEffort" disable-authz="true" in-map="{workEffortId:workEffortId, statusId:'WeComplete'}"/>
             </else></if>
         </actions>
     </service>
@@ -847,9 +850,10 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="statusChanged" type="Boolean"/>
         </out-parameters>
         <actions>
-            <!-- a person's call: SHIPMENT_LOAD_EDIT and a picklist of the user's organizations (ShipmentLoads.js) -->
+            <!-- a person's call: SHIPMENT_LOAD_EDIT and a picklist of the user's organizations (ShipmentLoads.js); its rows
+                are written past the user's filters, since a load at another party's warehouse is not of their organization -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/work/ShipmentLoads.js').requirePersonEdit(workEffortId)</script>
-            <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="workEffort" for-update="true"/>
+            <entity-find-one entity-name="mantle.work.effort.WorkEffort" disable-authz="true" value-field="workEffort" for-update="true"/>
             <if condition="workEffort?.purposeEnumId != 'WepShipmentShip'">
                 <return type="danger" message="Work Effort ${workEffortId} is not a Picklist (Shipment Load/Ship)"/></if>
             <if condition="['WeClosed', 'WeCancelled'].includes(workEffort.statusId)">
@@ -869,9 +873,9 @@ along with this software (see the LICENSE.md file). If not, see
             </iterate>
 
             <if condition="statusIdSet.length == 0 || (statusIdSet.length == 1 &amp;&amp; statusIdSet.includes('ShipCancelled'))"><then>
-                <service-call name="update#mantle.work.effort.WorkEffort" in-map="{workEffortId:workEffortId, statusId:'WeCancelled'}"/>
+                <service-call name="update#mantle.work.effort.WorkEffort" disable-authz="true" in-map="{workEffortId:workEffortId, statusId:'WeCancelled'}"/>
             </then><else>
-                <service-call name="update#mantle.work.effort.WorkEffort" in-map="{workEffortId:workEffortId, statusId:'WeClosed'}"/>
+                <service-call name="update#mantle.work.effort.WorkEffort" disable-authz="true" in-map="{workEffortId:workEffortId, statusId:'WeClosed'}"/>
             </else></if>
         </actions>
     </service>

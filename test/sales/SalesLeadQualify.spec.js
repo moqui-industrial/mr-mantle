@@ -214,7 +214,8 @@ feature("a lead is promoted as the same record with a new prospect and contact; 
         const activity = system(() =>
             one("mantle.sales.opportunity.SalesOpportunityWorkEffort", {salesOpportunityId: ids.lead, workEffortId: ids.task})
         )
-        return {before, first, retry, changed, after, roles, contactRow, activity, made: accountsNamed("Qualified Prospect Co")}
+        const task = system(() => one("mantle.work.effort.WorkEffort", {workEffortId: ids.task}))
+        return {before, first, retry, changed, after, roles, contactRow, activity, task, made: accountsNamed("Qualified Prospect Co")}
     },
     then(r) {
         r.before.typeEnumId == "SotLead"
@@ -235,6 +236,7 @@ feature("a lead is promoted as the same record with a new prospect and contact; 
         r.roles.includes("Prospect")
         r.contactRow.includes(r.first.contactPartyId)
         r.activity != null
+        r.task.organizationPartyId == orgA
     }
 })
 

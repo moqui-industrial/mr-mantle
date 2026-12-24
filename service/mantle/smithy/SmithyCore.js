@@ -304,7 +304,7 @@ function siteAccess(siteId, a) {
         const m = a.partyId ? member(siteId, a.partyId) : null
         const suspended = suspendedOn(siteId, a.partyId, m)
         const joined = !!m && active(m) && m.statusId === "PspActive" && !suspended
-        const operator = a.pages && isOperator()
+        const operator = a.pages && isOperator(site)
         return {
             site,
             suspended,

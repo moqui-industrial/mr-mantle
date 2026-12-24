@@ -85,6 +85,7 @@ spec({
             ]) {
                 make("mantle.public.PublicSite", {
                     siteId,
+                    ownerPartyId: target || orgA,
                     name: "Subscriptions " + siteId,
                     statusId: "PsiPublished",
                     registrationModeEnumId: "PrmClosed",

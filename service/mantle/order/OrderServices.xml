@@ -112,8 +112,8 @@ General Order Placement and eCommerce Usage
                     <econdition field-name="partyId" from="customerPartyId"/>
                     <econdition field-name="roleTypeId" value="OrgInternal"/></entity-find>
                 <if condition="(custOrgInternalList?.length > 0)">
-                    <service-call name="mantle.facility.ContactServices.get#FacilityDefaultShipDest"
-                            in-map="context" out-map="context"/></if>
+                    <service-call name="mantle.facility.ContactServices.get#FacilityDefaultShipDest" out-map="context"
+                            in-map="Object.assign({}, context, {facilityId:ec.resource.script('component://mr-mantle/service/mantle/facility/FacilityContacts.js').shown(facilityId)})"/></if>
 
                 <!-- if customer Party.shippingInstructions populate if none specified -->
                 <if condition="!shippingInstructions">
@@ -204,7 +204,8 @@ General Order Placement and eCommerce Usage
             <entity-find-one entity-name="mantle.party.PartyRole" value-field="customerOrgRole">
                 <field-map field-name="partyId" from="customerPartyId"/><field-map field-name="roleTypeId" value="OrgInternal"/></entity-find-one>
             <if condition="customerOrgRole != null">
-                <service-call name="mantle.facility.ContactServices.get#FacilityDefaultShipDest" in-map="context" out-map="context"/></if>
+                <service-call name="mantle.facility.ContactServices.get#FacilityDefaultShipDest" out-map="context"
+                        in-map="Object.assign({}, context, {facilityId:ec.resource.script('component://mr-mantle/service/mantle/facility/FacilityContacts.js').shown(facilityId)})"/></if>
 
             <!-- if customer Party.shippingInstructions populate if none specified -->
             <if condition="!shippingInstructions &amp;&amp; customerPartyId">
@@ -248,7 +249,8 @@ General Order Placement and eCommerce Usage
             <entity-find-one entity-name="mantle.party.PartyRole" value-field="customerOrgRole">
                 <field-map field-name="partyId" from="customerPartyId"/><field-map field-name="roleTypeId" value="OrgInternal"/></entity-find-one>
             <if condition="customerOrgRole != null &amp;&amp; !termsStand">
-                <service-call name="mantle.facility.ContactServices.get#FacilityDefaultShipDest" in-map="context" out-map="context"/></if>
+                <service-call name="mantle.facility.ContactServices.get#FacilityDefaultShipDest" out-map="context"
+                        in-map="Object.assign({}, context, {facilityId:ec.resource.script('component://mr-mantle/service/mantle/facility/FacilityContacts.js').shown(facilityId)})"/></if>
             <service-call name="update#mantle.order.OrderPart" in-map="context" out-map="context"/>
         </actions>
     </service>
@@ -1030,7 +1032,8 @@ General Order Placement and eCommerce Usage
                     <field-map field-name="roleTypeId" value="OrgInternal"/>
                 </entity-find-one>
                 <if condition="vendorOrgRole != null &amp;&amp; orderPart.customerPartyId"><then>
-                    <entity-find entity-name="mantle.product.ProductParty" list="otherPartyItemIdList" cache="false">
+                    <!-- the item id of the order's own product, whichever organization has it -->
+                    <entity-find entity-name="mantle.product.ProductParty" list="otherPartyItemIdList" cache="false" disable-authz="true">
                         <date-filter/><econdition field-name="productId"/>
                         <econdition field-name="partyId" from="orderPart.customerPartyId"/>
                         <econdition field-name="roleTypeId" value="Customer"/>
@@ -1049,7 +1052,8 @@ General Order Placement and eCommerce Usage
                             <set field="otherPartyProductId" from="otherPartyItemIdList[0].otherPartyItemId"/></if>
                     </else></if>
                 </then><else-if condition="vendorOrgRole == null &amp;&amp; orderPart.vendorPartyId">
-                    <entity-find entity-name="mantle.product.ProductParty" list="otherPartyItemIdList" cache="false">
+                    <!-- the item id of the order's own product, whichever organization has it -->
+                    <entity-find entity-name="mantle.product.ProductParty" list="otherPartyItemIdList" cache="false" disable-authz="true">
                         <date-filter/><econdition field-name="productId"/>
                         <econdition field-name="partyId" from="orderPart.vendorPartyId"/>
                         <econdition field-name="roleTypeId" value="Supplier"/>
@@ -1208,7 +1212,7 @@ General Order Placement and eCommerce Usage
             <set field="canUpdateShippingInfo" from="true"/>
             <set field="partShipmentIdSet" from="[]"/>
             <!-- Find the shipment IDs for this order part -->
-            <entity-find entity-name="mantle.shipment.ShipmentItemSource" list="shipmentItemSourceList">
+            <entity-find entity-name="mantle.shipment.ShipmentItemSource" list="shipmentItemSourceList" disable-authz="true">
                 <econdition field-name="orderId"/></entity-find>
             <if condition="(shipmentItemSourceList?.length > 0)">
                 <entity-find entity-name="mantle.order.OrderItem" list="partOrderItemList">
@@ -1221,15 +1225,28 @@ General Order Placement and eCommerce Usage
                     partShipmentIdSet.sort()
                 ]]></script>
 
+                <!-- the shipments the caller finds are changed below; one of another organization counts here and stays as it is -->
+                <entity-find entity-name="mantle.shipment.Shipment" list="ownShipmentList">
+                    <econdition field-name="shipmentId" operator="in" from="partShipmentIdSet"/>
+                    <select-field field-name="shipmentId"/></entity-find>
+                <set field="ownShipmentIds" from="Array.from(ownShipmentList, (it) =&gt; it.shipmentId)"/>
+                <set field="otherShipmentOpen" from="false"/>
                 <!-- Update shipment method and shipping address on the last route segment(s) of this order part -->
                 <iterate list="partShipmentIdSet" entry="shipmentId">
-                    <entity-find-one entity-name="mantle.shipment.Shipment" value-field="shipment"/>
-                    <if condition="['ShipRejected', 'ShipCancelled'].includes(shipment.statusId)"><continue/></if>
-                    <if condition="['ShipPacked', 'ShipShipped', 'ShipDelivered'].includes(shipment.statusId)">
-                        <message type="danger" public="true">Not updating shipping info, Shipment ${shipmentId} is ${shipment.status?.description}</message>
+                    <entity-find-one entity-name="mantle.shipment.Shipment" value-field="shipment" disable-authz="true"/>
+                    <if condition="shipment == null || ['ShipRejected', 'ShipCancelled'].includes(shipment.statusId)"><continue/></if>
+                    <set field="ownShipment" from="ownShipmentIds.includes(shipmentId)"/>
+                    <if condition="['ShipPacked', 'ShipShipped', 'ShipDelivered'].includes(shipment.statusId)"><then>
+                        <message type="danger" public="true">Not updating shipping info, ${ownShipment ? 'Shipment ' + shipmentId : 'a shipment you do not have access to'} is ${shipment.status?.description}</message>
                         <set field="canUpdateShippingInfo" from="false"/>
-                    </if>
+                    </then><else-if condition="!ownShipment">
+                        <set field="otherShipmentOpen" from="true"/>
+                    </else-if></if>
                 </iterate>
+                <if condition="canUpdateShippingInfo &amp;&amp; otherShipmentOpen &amp;&amp;
+                        (shippingPostalContactMechId || shippingTelecomContactMechId || carrierAndShipmentMethod || shipmentMethodEnumId)">
+                    <message type="warning" public="true">A shipment you do not have access to keeps its shipping info</message></if>
+                <set field="partShipmentIdSet" from="ownShipmentIds.sort()"/>
             </if>
 
             <if condition="canUpdateShippingInfo">
@@ -2249,13 +2266,13 @@ General Order Placement and eCommerce Usage
         <actions>
             <entity-find entity-name="mantle.product.subscription.Subscription" list="orderSubscriptionList">
                 <econdition field-name="orderId"/></entity-find>
-            <entity-find entity-name="mantle.order.OrderItemWorkEffort" list="orderWorkEffortList">
+            <entity-find entity-name="mantle.order.OrderItemWorkEffort" list="orderWorkEffortList" disable-authz="true">
                 <econdition field-name="orderId"/>
                 <econdition field-name="requiredWork" value="Y"/>
             </entity-find>
             <entity-find entity-name="mantle.product.issuance.AssetIssuance" list="orderAssetIssuanceList" disable-authz="true">
                 <econdition field-name="orderId"/></entity-find>
-            <entity-find entity-name="mantle.product.receipt.AssetReceipt" list="orderAssetReceiptList">
+            <entity-find entity-name="mantle.product.receipt.AssetReceipt" list="orderAssetReceiptList" disable-authz="true">
                 <econdition field-name="orderId"/></entity-find>
 
             <entity-find entity-name="mantle.order.OrderItem" list="orderItemList">
@@ -2314,7 +2331,8 @@ General Order Placement and eCommerce Usage
                             <econdition field-name="orderId"/><econdition field-name="orderItemSeqId"/></entity-find>
                     </if>
                     <entity-find-one entity-name="mantle.order.OrderHeader" value-field="orderHeader"/>
-                    <entity-find entity-name="mantle.product.subscription.ProductSubscriptionResource" list="productSubscriptionResourceList">
+                    <!-- what the ordered product gives, whichever organization has it -->
+                    <entity-find entity-name="mantle.product.subscription.ProductSubscriptionResource" list="productSubscriptionResourceList" disable-authz="true">
                         <date-filter valid-date="orderHeader.placedDate ?? ec.user.nowTimestamp"/>
                         <econdition field-name="productId" from="product.productId"/></entity-find>
                     <iterate list="productSubscriptionResourceList" entry="productSubscriptionResource">
@@ -2337,7 +2355,7 @@ General Order Placement and eCommerce Usage
                     </else></if>
                     <!-- NOTE: the Groovy version queried AssetIssuance into currentAssetIssuanceList here (copy and paste), so receipts were never counted; query AssetReceipt -->
                     <if condition="orderAssetReceiptList == null"><then>
-                        <entity-find entity-name="mantle.product.receipt.AssetReceipt" list="currentAssetReceiptList">
+                        <entity-find entity-name="mantle.product.receipt.AssetReceipt" list="currentAssetReceiptList" disable-authz="true">
                             <econdition field-name="orderId"/><econdition field-name="orderItemSeqId"/></entity-find>
                     </then><else>
                         <filter-map-list list="orderAssetReceiptList" to-list="currentAssetReceiptList">
@@ -2366,7 +2384,7 @@ General Order Placement and eCommerce Usage
                 <if condition="isFulfilled">
                     <!-- NOTE: this could be constrained only to WorkEfforts associated with the OrderItem's Product, but don't to support arbitrary tasks required for OrderItems -->
                     <if condition="orderWorkEffortList == null"><then>
-                        <entity-find entity-name="mantle.order.OrderItemWorkEffort" list="itemWorkEffortList">
+                        <entity-find entity-name="mantle.order.OrderItemWorkEffort" list="itemWorkEffortList" disable-authz="true">
                             <econdition field-name="orderId"/>
                             <econdition field-name="orderItemSeqId"/>
                             <econdition field-name="requiredWork" value="Y"/>
@@ -2378,7 +2396,8 @@ General Order Placement and eCommerce Usage
 
                     <if condition="(itemWorkEffortList?.length > 0)">
                         <set field="workEffortIdList" from="Array.from(itemWorkEffortList).map((it) =&gt; it.workEffortId)"/>
-                        <entity-find entity-name="mantle.work.effort.WorkEffort" list="workEffortList">
+                        <!-- all of it, past the user's filters: the work holds the item open whoever finds it -->
+                        <entity-find entity-name="mantle.work.effort.WorkEffort" list="workEffortList" disable-authz="true">
                             <econdition field-name="workEffortId" operator="in" from="workEffortIdList"/>
                             <select-field field-name="workEffortId,statusId"/>
                         </entity-find>
@@ -2427,6 +2446,7 @@ General Order Placement and eCommerce Usage
             <if condition="orderHeader.statusId != 'OrderCompleted'"><return/></if>
 
             <set field="statusChanged" from="false"/>
+            <set field="changeReason" from="ec.resource.script('component://mr-mantle/service/mantle/party/OtherCompany.js').reason()"/>
             <set field="allPartsComplete" from="true"/>
             <entity-find entity-name="mantle.order.OrderPart" list="orderPartList"><econdition field-name="orderId"/></entity-find>
             <iterate list="orderPartList" entry="orderPart">
@@ -2440,13 +2460,14 @@ General Order Placement and eCommerce Usage
                         in-map="{orderId:orderId, orderPartSeqId:orderPart.orderPartSeqId}"/>
                 <if condition="!isFulfilledOut.isFulfilled">
                     <service-call name="update#mantle.order.OrderPart"
-                            in-map="{orderId:orderId, orderPartSeqId:orderPart.orderPartSeqId, statusId:'OrderApproved'}"/>
+                            in-map="{orderId:orderId, orderPartSeqId:orderPart.orderPartSeqId, statusId:'OrderApproved',
+                                statusId_changeReason:changeReason}"/>
                     <set field="allPartsComplete" from="false"/>
                 </if>
             </iterate>
             <if condition="!allPartsComplete">
                 <service-call name="update#mantle.order.OrderHeader" out-map="context"
-                        in-map="{orderId:orderId, statusId:'OrderApproved'}"/>
+                        in-map="{orderId:orderId, statusId:'OrderApproved', statusId_changeReason:changeReason}"/>
             </if>
         </actions>
     </service>
@@ -2520,8 +2541,9 @@ General Order Placement and eCommerce Usage
         <actions>
             <!-- a person's call: the order's organization and the edit permission of its direction (OrderNotes.js) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonEdit(orderId, orderPartSeqId)</script>
+            <set field="changeReason" from="ec.resource.script('component://mr-mantle/service/mantle/party/OtherCompany.js').reason()"/>
             <service-call name="update#mantle.order.OrderPart" out-map="context"
-                    in-map="{orderId:orderId, orderPartSeqId:orderPartSeqId, statusId:'OrderCompleted'}"/>
+                    in-map="{orderId:orderId, orderPartSeqId:orderPartSeqId, statusId:'OrderCompleted', statusId_changeReason:changeReason}"/>
             <set field="allComplete" from="true"/>
             <entity-find entity-name="mantle.order.OrderPart" list="orderPartList"><econdition field-name="orderId"/></entity-find>
             <iterate list="orderPartList" entry="orderPart">
@@ -2529,7 +2551,7 @@ General Order Placement and eCommerce Usage
             </iterate>
             <if condition="allComplete">
                 <service-call name="update#mantle.order.OrderHeader" out-map="context"
-                        in-map="{orderId:orderId, statusId:'OrderCompleted', completedDate:completedDate}"/>
+                        in-map="{orderId:orderId, statusId:'OrderCompleted', completedDate:completedDate, statusId_changeReason:changeReason}"/>
             </if>
         </actions>
     </service>
@@ -2797,24 +2819,26 @@ General Order Placement and eCommerce Usage
                 <set field="shipQuantityRemaining" from="shipQuantityRemaining.subtract(shipQuantityToReduce)"/>
             </iterate>
 
+            <!-- the order is checked: its lines leave a shipment in another organization's name too -->
             <iterate list="shipmentItemQuantityReducedMap" entry="shipmentItemQuantityReduced" key="shipmentId">
-                <entity-find-one entity-name="mantle.shipment.ShipmentItem" value-field="shipmentItem">
+                <entity-find-one entity-name="mantle.shipment.ShipmentItem" value-field="shipmentItem" disable-authz="true">
                     <field-map field-name="shipmentId"/><field-map field-name="productId" from="orderItem.productId"/></entity-find-one>
                 <if condition="shipmentItem != null">
                     <set field="newSiQuantity" from="toDecimal(shipmentItem.quantity ?? 0).compare(shipmentItemQuantityReduced) &gt; 0 ?
                                 toDecimal(shipmentItem.quantity).subtract(shipmentItemQuantityReduced) : toDecimal(0)"/>
-                    <service-call name="update#mantle.shipment.ShipmentItem"
+                    <service-call name="update#mantle.shipment.ShipmentItem" disable-authz="true"
                             in-map="{shipmentId:shipmentId, productId:orderItem.productId, quantity:newSiQuantity}"/>
 
                     <if condition="newSiQuantity.isZero()">
                         <!-- if no ShipmentItems have quantity greater than 0.0 cancel Shipment -->
-                        <entity-find-count entity-name="mantle.shipment.ShipmentItem" count-field="nonZeroShipItemCount">
+                        <entity-find-count entity-name="mantle.shipment.ShipmentItem" count-field="nonZeroShipItemCount" disable-authz="true">
                             <econdition field-name="shipmentId"/>
                             <econdition field-name="quantity" operator="greater" from="0"/>
                         </entity-find-count>
                         <if condition="nonZeroShipItemCount == 0">
                             <!-- cancel#Shipment won't do what it normally does reducing quantities, but just in case other cleanups needed -->
-                            <service-call name="mantle.shipment.ShipmentServices.cancel#Shipment" in-map="{shipmentId:shipmentId}"/>
+                            <script>ec.resource.script('component://mr-mantle/service/mantle/party/OtherCompany.js')
+                                .callForShipment(shipmentId, 'mantle.shipment.ShipmentServices.cancel#Shipment', {shipmentId:shipmentId})</script>
                         </if>
                     </if>
                 </if>
@@ -3111,24 +3135,26 @@ General Order Placement and eCommerce Usage
                 <set field="shipQuantityRemaining" from="shipQuantityRemaining.subtract(shipQuantityToReduce)"/>
             </iterate>
 
+            <!-- the order is checked: its lines leave a shipment in another organization's name too -->
             <iterate list="shipmentItemQuantityReducedMap" entry="shipmentItemQuantityReduced" key="shipmentId">
-                <entity-find-one entity-name="mantle.shipment.ShipmentItem" value-field="shipmentItem">
+                <entity-find-one entity-name="mantle.shipment.ShipmentItem" value-field="shipmentItem" disable-authz="true">
                     <field-map field-name="shipmentId"/><field-map field-name="productId" from="orderItem.productId"/></entity-find-one>
                 <if condition="shipmentItem != null">
                     <set field="newSiQuantity" from="toDecimal(shipmentItem.quantity ?? 0).compare(shipmentItemQuantityReduced) &gt; 0 ?
                                 toDecimal(shipmentItem.quantity).subtract(shipmentItemQuantityReduced) : toDecimal(0)"/>
-                    <service-call name="update#mantle.shipment.ShipmentItem"
+                    <service-call name="update#mantle.shipment.ShipmentItem" disable-authz="true"
                             in-map="{shipmentId:shipmentId, productId:orderItem.productId, quantity:newSiQuantity}"/>
 
                     <if condition="newSiQuantity.isZero()">
                         <!-- if no ShipmentItems have quantity greater than 0.0 cancel Shipment -->
-                        <entity-find-count entity-name="mantle.shipment.ShipmentItem" count-field="nonZeroShipItemCount">
+                        <entity-find-count entity-name="mantle.shipment.ShipmentItem" count-field="nonZeroShipItemCount" disable-authz="true">
                             <econdition field-name="shipmentId"/>
                             <econdition field-name="quantity" operator="greater" from="0"/>
                         </entity-find-count>
                         <if condition="nonZeroShipItemCount == 0">
                             <!-- cancel#Shipment won't do what it normally does reducing quantities, but just in case other cleanups needed -->
-                            <service-call name="mantle.shipment.ShipmentServices.cancel#Shipment" in-map="{shipmentId:shipmentId}"/>
+                            <script>ec.resource.script('component://mr-mantle/service/mantle/party/OtherCompany.js')
+                                .callForShipment(shipmentId, 'mantle.shipment.ShipmentServices.cancel#Shipment', {shipmentId:shipmentId})</script>
                         </if>
                     </if>
                 </if>
@@ -3402,7 +3428,7 @@ General Order Placement and eCommerce Usage
             <if condition="itemBillingCount">
                 <return error="true" message="Order ${orderId} has been invoiced (billed), cannot make recurring"/></if>
 
-            <entity-find-count entity-name="mantle.shipment.ShipmentItemSource" count-field="shipmentSourceCount">
+            <entity-find-count entity-name="mantle.shipment.ShipmentItemSource" count-field="shipmentSourceCount" disable-authz="true">
                 <econdition field-name="orderId"/></entity-find-count>
             <if condition="shipmentSourceCount">
                 <return error="true" message="Order ${orderId} has been shipped, cannot make recurring"/></if>
@@ -4025,14 +4051,15 @@ General Order Placement and eCommerce Usage
                 <return error="true" message="Request ${requestId} has no Facility set."/>
             </if>
 
-            <entity-find entity-name="mantle.facility.FacilityContactMech" list="postalList" cache="true">
+            <!-- the request's facility may be another company's of ours -->
+            <entity-find entity-name="mantle.facility.FacilityContactMech" list="postalList" cache="true" disable-authz="true">
                 <date-filter/><econdition field-name="facilityId" from="request.facilityId"/>
                 <econdition field-name="contactMechPurposeId" operator="in" value="PostalShippingDest,PostalGeneral"/>
                 <order-by field-name="-contactMechPurposeId,-fromDate"/><!-- prefer PostalShippingDest over PostalGeneral, get most recent -->
             </entity-find>
             <set field="shippingPostalContactMechId" from="postalList[0]?.contactMechId"/>
 
-            <entity-find entity-name="mantle.facility.FacilityContactMech" list="phoneList" cache="true">
+            <entity-find entity-name="mantle.facility.FacilityContactMech" list="phoneList" cache="true" disable-authz="true">
                 <date-filter/><econdition field-name="facilityId" from="request.facilityId"/>
                 <econdition field-name="contactMechPurposeId" operator="in" value="PhoneShippingDest,PhonePrimary"/>
                 <order-by field-name="-contactMechPurposeId,-fromDate"/><!-- prefer PhoneShippingDest over PhonePrimary, get most recent -->
@@ -4342,6 +4369,8 @@ General Order Placement and eCommerce Usage
             after the approval or in route#OrderItemToDropShip.</description>
         <in-parameters>
             <parameter name="salesOrderId" required="true"/>
+            <parameter name="enteredByPartyId"><description>Who the purchase order is entered by when the system makes it: who
+                approved the sales order. A signed-in caller's is their own party.</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="purchaseOrderIds" type="List"><description>The drop-ship purchase orders of the sales order's

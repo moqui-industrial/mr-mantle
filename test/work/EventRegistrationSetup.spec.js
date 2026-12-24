@@ -80,6 +80,7 @@ spec({
             make("mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: orgA, baseCurrencyUomId: "USD"})
             make("mantle.public.PublicSite", {
                 siteId: site,
+                ownerPartyId: orgA,
                 name: "Events site",
                 statusId: "PsiPublished",
                 registrationModeEnumId: "PrmClosed",
