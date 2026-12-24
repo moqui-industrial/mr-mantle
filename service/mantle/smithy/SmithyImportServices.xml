@@ -155,8 +155,8 @@
     </service>
     <service verb="handle" noun="MirrorFailure" authenticate="false" allow-remote="false">
         <description>For the SmithyMirrorFailure rule (entity/Smithy.eecas.xml): the framework told the account that stored
-            a push mirror of its first failure after a success (a NotificationMessage of topic GitMirrorFailure, with no
-            record); the other Maintainers and Owners of a repository Smithy keeps are told on the same
+            a push mirror of its first failure after a success, or that the mirror is paused (a NotificationMessage of
+            topic GitMirrorFailure, with no record); the other Maintainers and Owners of a repository Smithy keeps are told on the same
             topic, with the repository as its record, the error without any credential in it. Never fails the write: a
             failure is logged.</description>
         <in-parameters>

@@ -622,3 +622,9 @@ left out; a line about one is added by hand. Notes that are already kept stay as
 `create#Label` takes the project the label is for (`rootWorkEffortId`). For one who manages it the label is the project owner's,
 whichever organization that is, by hand and by the work item import; they also find that owner's labels and put them on the
 project's items (`service/mantle/work/WorkLabels.js`). Anyone else makes labels of their own organizations, as before.
+
+## The text of a calendar's titles and links (December 2026)
+
+`get#FullCalendarData` of EventServices and TaskServices fills two places in `titleGString` and `urlGString`,
+`${workEffort.workEffortName}` and `${workEffort.workEffortId}`, each with the other one or a quoted text after `||` for when it is
+empty. A caller that gave another expression there puts its titles together from the answer instead.
