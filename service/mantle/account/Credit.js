@@ -234,6 +234,9 @@ function evaluatePart(p, header, part, multiPart) {
         currencyUomId: policy.currencyUomId || header.currencyUomId
     }
     const currencyUomId = base.currencyUomId
+    // a deciding check of a limit waits for the customer's others: of two orders at once, neither seen by the other yet, the
+    // second counts the first (a preview locks nothing)
+    if (p.placeHold && policy.creditLimit != null) find("mantle.party.Party", {partyId: customerPartyId}).forNoKeyUpdate(true).one()
     const numbers = exposure(organizationPartyId, customerPartyId, currencyUomId, policy.overdueDaysLimit != null)
     // a part not yet counted as open (an approval of an order in another state) adds its own total
     if (!OPEN_ORDER_STATUSES.includes(part.statusId) && header.currencyUomId === currencyUomId)
