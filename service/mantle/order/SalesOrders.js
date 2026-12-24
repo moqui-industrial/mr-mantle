@@ -26,6 +26,7 @@ const salesAccess = ec.resource.script("component://mr-mantle/service/mantle/sal
 const {find, one, rows, denied, call, ms} = lib
 const orderFacts = ec.resource.script("component://mr-mantle/service/mantle/order/OrderFacts.js")
 const lineUnits = ec.resource.script("component://mr-mantle/service/mantle/order/LineUnits.js")
+const orderFinds = ec.resource.script("component://mr-mantle/service/mantle/order/OrderFinds.js")
 const {addressText, correctionOf, shipToOf} = orderFacts
 const approvals = () => ec.resource.script("component://mr-mantle/service/mantle/order/SalesApprovals.js")
 const quotes = () => ec.resource.script("component://mr-mantle/service/mantle/order/SalesQuotes.js")
@@ -51,18 +52,20 @@ const confirmationEmailLocation = "component://mr-mantle/template/order/SalesOrd
 const lineTypes = ["ItemProduct", "ItemShipping"]
 const salesHolds = ["OhtManual", "OhtChange"]
 const openStatuses = ["OrderPlaced", "OrderProcessing", "OrderApproved", "OrderHold"]
-const fulfillStatuses = ["OrderApproved", "OrderProcessing"]
 const lists = {
     recent: null,
     draft: ["OrderOpen"],
     awaiting: ["OrderPlaced"],
     held: ["OrderHold"],
     blocked: ["OrderPlaced", "OrderHold"],
-    toFulfill: fulfillStatuses,
-    partFulfilled: fulfillStatuses,
-    toInvoice: ["OrderApproved", "OrderProcessing", "OrderSent", "OrderCompleted"],
+    toFulfill: null,
+    partFulfilled: null,
+    toInvoice: null,
     cancelled: ["OrderCancelled"]
 }
+// the lists that compare what was ordered, shipped and billed of each line (OrderFinds.js): anything left to ship, that of an order
+// shipped in part, and shipped beyond what is billed
+const lineLists = {toFulfill: "toShip", partFulfilled: "partShipped", toInvoice: "toInvoice"}
 
 const {
     blank,
@@ -498,14 +501,6 @@ function applyBatch(p) {
 function internalPartyIds() {
     return Array.from(new Set(rows("mantle.party.PartyRole", {roleTypeId: "OrgInternal"}).map(row => row.partyId)))
 }
-const distinctOrderIds = entity =>
-    Array.from(
-        new Set(
-            Array.from(find(entity).condition("orderId", "is-not-null", null).selectField("orderId").distinct(true).list()).map(
-                row => row.orderId
-            )
-        )
-    )
 function findOrders(p) {
     const userScope = salesAccess.scope()
     salesAccess.requireCapability(userScope, "anyRead")
@@ -579,17 +574,6 @@ function findOrders(p) {
     if (text(p.customerPartyId)) add("customerPartyId", "equals", text(p.customerPartyId))
     if (text(p.productStoreId)) add("productStoreId", "equals", text(p.productStoreId))
     if (lists[list]) add("statusId", "in", lists[list])
-    if (["partFulfilled", "toInvoice", "toFulfill"].includes(list)) {
-        const shipped = distinctOrderIds(SOURCE)
-        if (list === "toFulfill") {
-            if (shipped.length) add("orderId", "not-in", shipped)
-        } else if (!shipped.length) none = true
-        else add("orderId", "in", shipped)
-        if (list === "toInvoice") {
-            const billed = distinctOrderIds(BILLING)
-            if (billed.length) add("orderId", "not-in", billed)
-        }
-    }
     const term = text(p.text)
     if (term)
         conditions.push(
@@ -600,36 +584,28 @@ function findOrders(p) {
                 "or"
             )
         )
-    const query = () => {
-        let found = find("mantle.order.OrderHeaderAndPart")
-        for (const condition of conditions) found = found.condition(condition)
-        return found
-            .selectField("orderId")
-            .selectField("orderName")
-            .selectField("statusId")
-            .selectField("entryDate")
-            .selectField("placedDate")
-            .selectField("grandTotal")
-            .selectField("currencyUomId")
-            .selectField("orderRevision")
-            .selectField("vendorPartyId")
-            .selectField("customerPartyId")
-            .selectField("productStoreId")
-            .selectField("orderPurposeEnumId")
-            .selectField("otherPartyOrderId")
-            .distinct(true)
-    }
+    if (none) conditions.push(factory.makeCondition("orderId", "equals", "_NONE_"))
+    const search = orderFinds.search(lineLists[list] || "all", conditions)
+    // the order's own fields, so an order is one row whatever its parts name
+    const fields =
+        "orderId,orderName,statusId,entryDate,placedDate,grandTotal,currencyUomId,orderRevision,productStoreId,orderPurposeEnumId"
     const orderBy = text(p.orderByField)
     const sort =
         orderBy && /^[-+^]?(orderName|entryDate|placedDate|grandTotal)$/.test(orderBy)
             ? [orderBy, "orderId"]
             : ["-entryDate", "orderId"]
-    const count = none ? 0 : query().count()
-    const paged = lib.page(none ? query().condition("orderId", "_NONE_") : query().orderBy(sort), p, "orderList", count, {
+    const paged = lib.page(search.query(fields, sort.join(",")), p, "orderList", search.count(), {
         noLimitCap: 1000
     })
-    const pageRows = paged.rows
-    const orderIds = pageRows.map(row => row.orderId)
+    const orderIds = paged.rows.map(row => row.orderId)
+    const firstPart = {}
+    if (orderIds.length)
+        for (const part of find(PART).condition("orderId", "in", orderIds).orderBy("orderPartSeqId").list())
+            firstPart[part.orderId] ??= part
+    const pageRows = paged.rows.map(row => {
+        const {vendorPartyId, customerPartyId, otherPartyOrderId} = firstPart[row.orderId]
+        return Object.assign(row.getMap(), {vendorPartyId, customerPartyId, otherPartyOrderId})
+    })
     const names = lib.partyNames(pageRows.flatMap(row => [row.vendorPartyId, row.customerPartyId]))
     const owners = {}
     if (orderIds.length)

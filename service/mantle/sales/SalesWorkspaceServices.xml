@@ -260,8 +260,8 @@ along with this software (see the LICENSE.md file). If not, see
             (the organization's every one for SALES_TEAM_VIEW; and for SALES_ORDER_APPROVE those awaiting approval or held), never a
             quote not yet placed, a quote template, a recurring base or an open cart (a direct draft is listed under draft). Saved
             lists: recent (any, the default), draft, awaiting (Placed: Awaiting approval), held, blocked (awaiting or held),
-            toFulfill (approved, nothing shipped), partFulfilled (approved, some shipped), toInvoice (shipped, nothing billed),
-            cancelled; filtered by organization, customer, opportunity, owner (mine Y: the caller), store and text (id, name or the
+            toFulfill (approved, a line of goods not all shipped), partFulfilled (of those, some of the order shipped), toInvoice
+            (a line shipped beyond what is billed), cancelled; filtered by organization, customer, opportunity, owner (mine Y: the caller), store and text (id, name or the
             customer's reference), paged in the query. Each row's customer (unnamed when the caller may not see the account),
             seller, kind, state, total, open holds and progress (shipped of ordered by line unit, billed of the total by currency;
             never summed across units), and on the awaiting list its pre-approval warnings. Needs a Sales read
