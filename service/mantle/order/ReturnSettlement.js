@@ -344,11 +344,11 @@ function originalsOf(units, billings, credits, currencyUomId) {
     const names = (row, line) => row.originalInvoiceId === line.invoiceId &&
         (!row.originalInvoiceItemSeqId || row.originalInvoiceItemSeqId === line.invoiceItemSeqId)
     for (const line of originals) {
-        const billed = units.standing(line.links, currencyUomId)
+        const billed = units.standing(line.links, currencyUomId, true)
         line.quantity = billed.quantity
         line.price = averagePrice(line.links.map(row => ({share: dec(row.quantity), price: row.amount})))
         // what the invoice line came to beside its quantity at its price, which a credit of all of it gives back
-        line.rounding = units.converted ? billed.money.subtract(billed.value) : null
+        line.rounding = billed.money.subtract(billed.value)
     }
     const named = row => originals.some(line => names(row, line))
     for (const row of [...credits.filter(named), ...credits.filter(row => !named(row))]) {
@@ -367,7 +367,7 @@ function originalsOf(units, billings, credits, currencyUomId) {
         }
     }
     return originals.map(({invoiceId, invoiceItemSeqId, quantity, price, rounding, credits: own}) =>
-        ({invoiceId, invoiceItemSeqId, quantity, price, rounding, credited: units.standing(own, currencyUomId)}))
+        ({invoiceId, invoiceItemSeqId, quantity, price, rounding, credited: units.standing(own, currencyUomId, true)}))
 }
 // The one price of the parts of a line, or their average.
 function averagePrice(parts) {
@@ -388,12 +388,10 @@ function creditParts(units, originals, quantity, asked, currencyUomId) {
         const moved = min(left, all.subtract(before))
         const to = units.covers(before.add(moved), all) ? line.quantity : units.after(line.credited.quantity, moved)
         const price = min(line.price, asked)
-        const shift = units.converted && price.eq(line.price) ? line.rounding : zero()
-        const from = units.converted
-            ? Object.assign({}, line.credited, {value: line.credited.value.add(shift)})
-            : line.credited
+        const shift = price.eq(line.price) ? line.rounding : zero()
+        const from = Object.assign({}, line.credited, {value: line.credited.value.add(shift)})
         const {stands, ...credit} = units.bill(from, to, price, currencyUomId)
-        if (units.converted) stands.value = stands.value.subtract(shift)
+        stands.value = stands.value.subtract(shift)
         parts.push(Object.assign(credit, {
             price,
             stock: moved,
@@ -557,6 +555,19 @@ function fit(lines, given, scope) {
             }
     }
 }
+// The draft that a credit would take a discount back from, with what to do, or null: a discount added late, billed with no goods to
+// take it off, is not given yet, and the draft is not cancelled any more once it is credited.
+function draftInTheWay(lines, currencyUomId) {
+    const taken = {}
+    for (const line of lines)
+        for (const [invoiceId, amount] of Object.entries(creditedBy(line, currencyUomId))) taken[invoiceId] = dec(taken[invoiceId]).add(amount)
+    const draft = Object.keys(taken).filter(invoiceId => taken[invoiceId].compare(0) < 0).sort()
+        .map(invoiceId => one(INV, {invoiceId})).find(row => lib.draftStatuses.includes(row?.statusId))
+    return draft
+        ? "Invoice " + draft.invoiceId + " is a draft of " + ec.l10n.formatCurrency(draft.invoiceTotal ?? 0, draft.currencyUomId) +
+            " with a discount of what comes back. Cancel it, or issue it with more to bill, then settle the return"
+        : null
+}
 // What a line's credit comes to on each invoice, its adjustments and what is moved in.
 function creditedBy({parts, adjustments}, currencyUomId) {
     const all = {}
@@ -596,27 +607,27 @@ function amountParts(item, quantity, amount, scope, currencyUomId, given) {
 }
 // The adjustments of a return's items that this settlement answers with a response, by item: the return's own rows, or for the items
 // of workedOut() as they are worked out now, one item after the other.
-function adjustmentsOf(items, itemRows, responses, scope, allItems) {
+function adjustmentsOf(items, itemRows, responses, allItems) {
     const found = {},
         before = []
     const working = items.filter(item =>
-        workedOut(item, itemRows.find(row => row.returnItemSeqId === item.returnItemSeqId), responses[item.returnItemSeqId], scope))
+        workedOut(item, itemRows.find(row => row.returnItemSeqId === item.returnItemSeqId), responses[item.returnItemSeqId]))
     for (const item of items) {
         const {returnItemSeqId} = item
         const at = working.indexOf(item)
         found[returnItemSeqId] = at < 0
             ? allItems.filter(own => own.parentItemSeqId === returnItemSeqId && own.statusId !== "ReturnCancelled")
-            : adjustmentItems.currentOf(asked(item, responses[returnItemSeqId]), {before: [...before], after: working.slice(at + 1)}).rows
-        if (at >= 0) before.push({item, rows: found[returnItemSeqId]})
+            : adjustmentItems.currentOf(asked(item, responses[returnItemSeqId]), {before: [...before], after: working.slice(at + 1), settling: true}).rows
+        if (at >= 0 && responses[returnItemSeqId] !== "RrspReplace") before.push({item, rows: found[returnItemSeqId]})
     }
     return found
 }
 const asked = (item, returnResponseEnumId) => Object.assign(entityLib.map(item), {returnResponseEnumId})
-// Before its first credit the adjustments of a supplier return's item are worked out from the bills, which may have come after it
-// was sent back, and those of an item that was to be replaced and is credited after all, which has none.
-const workedOut = (item, {creditedQuantity}, response, scope) =>
-    !!response && creditedQuantity.isZero() && item.statusId !== "ReturnCancelled" &&
-    (scope.supplierReturn || (item.returnResponseEnumId === "RrspReplace" && response !== "RrspReplace"))
+// Before its first credit the adjustments of an item are worked out by what is billed and credited now: a bill may have come after the
+// goods were sent back, a draft with a late discount may have been cancelled since the return was raised, and an item that was to be
+// replaced and is credited after all has none. Those of an item credited in part stay, as its credits were made by them.
+const workedOut = (item, {creditedQuantity}, response) =>
+    !!response && creditedQuantity.isZero() && item.statusId !== "ReturnCancelled"
 // What a line's credit would be below nothing on a bill, as a discount that a bill of other goods billed, is moved to the bill with
 // the most of it: a supplier credit is above nothing.
 function aboveNothing(line, currencyUomId) {
@@ -646,16 +657,10 @@ function billsOf(line, currencyUomId) {
 function creditFor(header, item, orderItem, quantity, price) {
     const units = lineUnits.of(item.parentItemSeqId ? null : orderItem)
     const scope = {supplierReturn: false, organizationPartyId: header.vendorPartyId}
-    if (!units.converted) return creditOf(units, null, quantity, price)
-    const credits = creditsOf(item.orderId, item.orderItemSeqId, scope)
-    const {stands, ...credit} = creditOf(
-        units,
-        units.standing(credits, header.currencyUomId),
-        quantity,
-        price,
-        header.currencyUomId
-    )
-    return Object.assign(credit, {quantityUomId: orderItem.quantityUomId})
+    if (item.parentItemSeqId || !orderItem || !adjustmentItems.isProduct(orderItem)) return creditOf(units, null, quantity, price)
+    const credited = units.standing(creditsOf(item.orderId, item.orderItemSeqId, scope), header.currencyUomId, true)
+    const {stands, ...credit} = units.bill(credited, units.after(credited.quantity, quantity), price, header.currencyUomId)
+    return units.converted ? Object.assign(credit, {quantityUomId: orderItem.quantityUomId}) : credit
 }
 // The receipt a settled line links: the customer's latest receipt of the item, or the supplier receipt of the order line.
 function receiptOf(item, scope) {
@@ -897,7 +902,7 @@ function plan(p, lock) {
     // time never credits more than the whole. A supplier credit nets them into the line's credit of each bill, which is
     // linked to the bill line; a replacement carries none, as it credits nothing.
     const adjustments = []
-    const childrenOf = adjustmentsOf(items, itemRows, responsesOf(items, lineRows, scope), scope, allItems)
+    const childrenOf = adjustmentsOf(items, itemRows, responsesOf(items, lineRows, scope), allItems)
     for (const line of [...lineRows]) {
         if (line.returnResponseEnumId === "RrspReplace") continue
         const parent = items.find(item => item.returnItemSeqId === line.returnItemSeqId)
@@ -927,6 +932,7 @@ function plan(p, lock) {
     }))
     if (scope.supplierReturn) for (const own of credited) aboveNothing(own, currencyUomId)
     fit(credited, given, scope)
+    const draftText = draftInTheWay(credited, currencyUomId)
     if (scope.supplierReturn)
         for (const own of credited) {
             const bills = billsOf(own, currencyUomId)
@@ -1004,6 +1010,7 @@ function plan(p, lock) {
         if (remaining.compare(0) > 0)
             refuse("CREDIT_CAP_EXCEEDED", "A refund stays within what the customer paid on the order and was not refunded")
     }
+    if (draftText) refuse("CREDIT_EXCEEDS_INVOICE", draftText)
     if (!lineRows.length) refuse("NOTHING_TO_SETTLE", "Nothing on this return may be settled now")
     if (receiptless && !reason) refuse("REASON_REQUIRED", "A credit without receipt needs a reason")
     if (!scope.settlementRequired && !scope.supplierReturn)
@@ -1207,9 +1214,13 @@ function storeAdjustments(p, scope) {
     const responses = responsesOf(items, lines.length ? lines : items, scope)
     const working = items.filter(item =>
         workedOut(item, {creditedQuantity: sum(billings.filter(row => row.returnItemSeqId === item.returnItemSeqId), "quantity")},
-            responses[item.returnItemSeqId], scope))
-    working.forEach((item, at) =>
-        adjustmentItems.store(asked(item, responses[item.returnItemSeqId]), {after: working.slice(at + 1)}))
+            responses[item.returnItemSeqId]))
+    const before = []
+    working.forEach((item, at) => {
+        const response = responses[item.returnItemSeqId]
+        const own = adjustmentItems.store(asked(item, response), {before: [...before], after: working.slice(at + 1), settling: true})
+        if (response !== "RrspReplace") before.push({item, rows: own})
+    })
 }
 // What each item is answered with: a supplier return's items with a credit, all of them, a customer's by the lines settled.
 const responsesOf = (items, lines, scope) => Object.fromEntries(items.map(item => {

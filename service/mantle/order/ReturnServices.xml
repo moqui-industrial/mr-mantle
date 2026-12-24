@@ -1510,9 +1510,17 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="parentItemSeqId" from="returnItemSeqId"/>
             </entity-find>
             <iterate list="childItemList" entry="childItem">
-                <service-call name="mantle.order.ReturnServices.delete#ReturnItem"
+                <service-call name="delete#mantle.order.return.ReturnItem"
                         in-map="{returnId:returnId, returnItemSeqId:childItem.returnItemSeqId}"/>
             </iterate>
+            <!-- a worked out adjustment taken off its item is cancelled, so that it does not come again when they are divided at the
+                settlement (ReturnAdjustments.js) -->
+            <if condition="returnItem.parentItemSeqId &amp;&amp; returnItem.proratedPrice != null">
+                <service-call name="update#mantle.order.return.ReturnItem"
+                        in-map="{returnId:returnId, returnItemSeqId:returnItemSeqId, statusId:'ReturnCancelled'}"/>
+                <script>ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js').noteLineAuthor(returnId)</script>
+                <return/>
+            </if>
 
             <!-- delete the item -->
             <service-call name="delete#mantle.order.return.ReturnItem" in-map="{returnId:returnId, returnItemSeqId:returnItemSeqId}"/>

@@ -1163,9 +1163,15 @@ when every item is handled, the shipment ShipDelivered when every source is. It 
   the line's start, as its parts are billed: what goes with all that is back, rounded, less what the other returns took. So
   a share too small for a cent comes with a later piece, and all that comes back has all that was billed. The shares are
   return items under the line's; `proratedPrice` keeps a share as worked out, so another `returnPrice` is a person's: it is
-  credited as given and the next return does not make up for it. They are worked out again when the item's quantity
-  changes, also as its remainder is closed (`update#ReturnItem`), when an item that was to be replaced is credited after
-  all, and for a supplier return at its first credit, as its bill may have come after the goods went back.
+  credited as given and the next return does not make up for it. One a person takes off the return is cancelled and does not
+  come again. They are worked out again when the item's quantity changes, also as its remainder is closed
+  (`update#ReturnItem`), and at an item's first credit by `settle#Return`, by what is billed and credited then, as an invoice
+  or a supplier's bill may have come or gone since. After its first credit they stay: a credit made is never lowered.
+- An item that is replaced gives nothing back, so it has no share and does not count as back, but for what was credited of it.
+- A discount added after its goods were billed can be on a draft of its own, below nothing, that cannot be finalized. While
+  it stands a settlement that would take it back is refused (`CREDIT_EXCEEDS_INVOICE`), with the draft's number and what to do.
+- At a price finer than the currency the credits of a line are counted from its start, as those of a converted line (Units,
+  above): three at 10.005, billed 30.02, are credited 10.01, 10.01 and 10.00.
 - A line billed on several invoices is credited over them in the order they billed it, each for no more than it billed of
   the line and at no more than its price; the memo has a line and a billing link for each. A credit that names no invoice
   (`respond#ReturnItems` without a settlement) counts with the first ones that have some left. A customer's credit memo is

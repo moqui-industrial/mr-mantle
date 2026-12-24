@@ -1156,6 +1156,10 @@ list's organization.
   (`add#ReceiptToReturn`, `settle#Return`), so a caller that adds them itself counts them twice.
 - **An amount given for freight** (`add#OrderItemToReturn` with `responseAmount`, a line that is no product) is the return item's
   `returnPrice`, for a quantity of 1; `responseAmount` is empty until it is credited. Before, the credit memo was made for all of it.
+- **A piece that is replaced** has no share of the discounts and charges; before, it took one, and the pieces credited from other
+  returns were credited too much or too little.
+- **The shares are worked out again** at an item's first credit by `settle#Return`. `delete#ReturnItem` of a discount, charge or
+  tax that was worked out sets it to Cancelled, so that it does not come again; before, it was deleted.
 - `ReturnItem.proratedPrice` is new: what an adjustment's price was worked out as. A return made before has none, and its
   adjustments are credited as they are.
 
