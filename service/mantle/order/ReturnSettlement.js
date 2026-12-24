@@ -656,14 +656,24 @@ function billsOf(line, currencyUomId) {
         }
     })
 }
-// The same for a customer return's item responded to with no settlement (respond#ReturnItems).
+// The same for a customer return's item responded to with no settlement (respond#ReturnItems), in one part; but in one for each
+// invoice line at a price finer than the currency, where several billed it, as each of them was rounded apart.
 function creditFor(header, item, orderItem, quantity, price) {
     const units = lineUnits.of(item.parentItemSeqId ? null : orderItem)
     const scope = {supplierReturn: false, organizationPartyId: header.vendorPartyId}
-    if (item.parentItemSeqId || !orderItem || !adjustmentItems.isProduct(orderItem)) return creditOf(units, null, quantity, price)
-    const credited = units.standing(creditsOf(item.orderId, item.orderItemSeqId, scope), header.currencyUomId, true)
-    const {stands, ...credit} = units.bill(credited, units.after(credited.quantity, quantity), price, header.currencyUomId)
-    return units.converted ? Object.assign(credit, {quantityUomId: orderItem.quantityUomId}) : credit
+    if (item.parentItemSeqId || !orderItem || !adjustmentItems.isProduct(orderItem)) return [creditOf(units, null, quantity, price)]
+    const {currencyUomId} = header,
+        credits = creditsOf(item.orderId, item.orderItemSeqId, scope)
+    if (!units.converted && !ec.l10n.roundCurrency(dec(price), currencyUomId).eq(dec(price))) {
+        const billings = billingsOf(item.orderId, item.orderItemSeqId, Object.assign({counterpartyId: header.customerPartyId}, scope))
+        const originals = originalsOf(units, billings, credits, currencyUomId)
+        const credit = originals.length > 1 && originals.every(line => line.price.eq(dec(price))) &&
+            creditParts(units, originals, quantity, dec(price), currencyUomId)
+        if (credit) return credit.parts
+    }
+    const credited = units.standing(credits, currencyUomId, true)
+    const {stands, ...credit} = units.bill(credited, units.after(credited.quantity, quantity), price, currencyUomId)
+    return [units.converted ? Object.assign(credit, {quantityUomId: orderItem.quantityUomId}) : credit]
 }
 // The receipt a settled line links: the customer's latest receipt of the item, or the supplier receipt of the order line.
 function receiptOf(item, scope) {

@@ -1215,7 +1215,8 @@ when every item is handled, the shipment ShipDelivered when every source is. It 
   it stands a settlement that would take it back is refused (`CREDIT_EXCEEDS_INVOICE`), with the draft's number and what to do,
   and a return that is raised has no share of it.
 - At a price finer than the currency the credits of a line are counted from its start, as those of a converted line (Units,
-  above): three at 10.005, billed 30.02, are credited 10.01, 10.01 and 10.00.
+  above): three at 10.005, billed 30.02, are credited 10.01, 10.01 and 10.00. Where several invoices billed the line, each rounded its
+  own part, and the credits follow them one after the other, also where the return needs no settlement.
 - A line billed on several invoices is credited over them in the order they billed it, each for no more than it billed of
   the line and at no more than its price; the memo has a line and a billing link for each. A credit that names no invoice
   (`respond#ReturnItems` without a settlement) counts with the first ones that have some left. A customer's credit memo is

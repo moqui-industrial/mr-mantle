@@ -87,6 +87,31 @@ feature("pieces at a price finer than a cent are credited from the line's start:
     }
 })
 
+feature("pieces at a price finer than a cent on two invoices are credited by them where a return needs no settlement", {
+    when() {
+        const pieces = (counts, options) => {
+            const o = fx.order([[0, 4, 0.3525]])
+            for (const _ of [1, 2]) fx.ship(o, {"01": 2})
+            return [fx.totals(o), counts.map(count => {
+                const returnId = fx.drafted(o, {"01": count}, {responseImmediate: "Y"})
+                svc(R + "approve#Return", {returnId})
+                return fx.creditedAt(new Set(rows(lib.CREDIT, {returnId}).map(row => row.invoiceId)))
+            })]
+        }
+        fx.switches({returnSettlementRequired: "N"})
+        try {
+            return {pairs: pieces([2, 2]), odd: pieces([1, 3]), all: pieces([4])}
+        } finally {
+            fx.switches({returnSettlementRequired: "Y"})
+        }
+    },
+    then({pairs, odd, all}) {
+        pairs == [[0.71, 0.71], [0.71, 0.71]]
+        odd[1][0] + odd[1][1] == 1.42
+        all == [[0.71, 0.71], [1.42]]
+    }
+})
+
 feature("a discount taken off a return by a person does not come again when it is settled; a price given for it stays", {
     when() {
         const changed = change => {

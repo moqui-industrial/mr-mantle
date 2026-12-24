@@ -858,7 +858,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="returnItemSeqId"><description>If not specified try processing all items (most common)</description></parameter>
             <parameter name="settlement" type="Map"><description>From settle#Return: quantities (returnItemSeqId to
                 quantity), receipts (returnItemSeqId to assetReceiptId), billings (returnItemSeqId to the parts of its credit,
-                one for each invoice line that billed it: what ReturnSettlement.js creditFor answers with the price,
+                one for each invoice line that billed it: {share, quantity, amount} with the price,
                 originalInvoiceId and originalInvoiceItemSeqId), refundSources (maps of paymentId and amount), and
                 billingFields for each ReturnItemBilling. The quantities are in stock units.</description></parameter>
         </in-parameters>
@@ -918,8 +918,8 @@ along with this software (see the LICENSE.md file). If not, see
                     <set field="itemAmount" from="toDecimal([returnItem.returnPrice, orderItem?.unitAmount].find((amt) =&gt; amt != null &amp;&amp; !toDecimal(amt).isZero()) ?? 0)"/>
                     <!-- what came back is in stock units; its credit is in the order line's unit, at its price (LineUnits.js) -->
                     <set field="itemBills" from="settlement ? Array.from(settlement.billings[returnItem.returnItemSeqId])
-                            : [ec.resource.script('component://mr-mantle/service/mantle/order/ReturnSettlement.js')
-                                .creditFor(returnHeader, returnItem, orderItem, itemQuantity, itemAmount)]"/>
+                            : ec.resource.script('component://mr-mantle/service/mantle/order/ReturnSettlement.js')
+                                .creditFor(returnHeader, returnItem, orderItem, itemQuantity, itemAmount)"/>
                     <set field="amountRemaining" from="!settlement &amp;&amp; returnItem.responseAmount != null
                             &amp;&amp; !toDecimal(returnItem.responseAmount).isZero()
                                 ? ec.l10n.roundCurrency(toDecimal(returnItem.responseAmount), returnHeader?.currencyUomId || null)
