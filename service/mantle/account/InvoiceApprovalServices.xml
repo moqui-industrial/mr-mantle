@@ -18,9 +18,10 @@ along with this software (see the LICENSE.md file). If not, see
 
     <!-- hemp: mr-mantle:process/DecideApproval -->
     <service verb="answer" noun="ApprovalKind" authz-action="view" allow-remote="false">
-        <description>The hook of the kinds AakInvoice (a receivable book's approval), AakPayable (a payable book's) and
-            AakPaymentRun, a read the approval engine makes as the current user: an invoice's revision is its draft's
-            fingerprint and a run's the version of its selection; an invoice kind's default step applies only where the
+        <description>The hook of the kinds AakInvoice (a receivable book's approval), AakPayable (a payable book's),
+            AakPaymentRun and AakPayment (a single payment's, PaymentApprovals.js), a read the approval engine makes as the
+            current user: an invoice's revision is its draft's fingerprint, a run's the version of its selection and a
+            payment's what its approval is of; an invoice kind's default step applies only where the
             organization's invoiceApprovalRequired is Y, and the organization's allowAccountingSelfApproval lets a contributor
             approve, marked self-approved.</description>
         <implements service="mantle.approval.ApprovalServices.define#Kind"/>

@@ -443,6 +443,85 @@ feature("a payment profile made from a browser token is used for later payments 
     }
 })
 
+feature("a clerk under a filtered grant removes a customer's saved card, and its profile goes at the provider", {
+    when() {
+        const since = "2000-01-01T00:00:00Z"
+        const clerk = "ANET_CLERK"
+        call("create#mantle.party.Party", {partyId: clerk, partyTypeEnumId: "PtyPerson", ownerPartyId: vendorId})
+        call("create#mantle.party.Person", {partyId: clerk, firstName: "Card", lastName: "Clerk"})
+        call("create#mantle.party.PartyRelationship", {
+            relationshipTypeEnumId: "PrtAgent",
+            fromPartyId: clerk,
+            toPartyId: vendorId,
+            toRoleTypeId: "OrgInternal",
+            fromDate: since
+        })
+        call("create#moqui.security.UserAccount", {
+            userId: clerk,
+            username: clerk,
+            partyId: clerk,
+            currentPassword: "16ac58bbfa332c1c55bd98b53e60720bfa90d394",
+            passwordHashType: "SHA"
+        })
+        call("create#moqui.security.UserGroup", {userGroupId: clerk, description: "Authorize.Net spec clerks"})
+        for (const userPermissionId of ["PAYMENT_VIEW", "PAYMENT_EDIT"])
+            call("create#moqui.security.UserGroupPermission", {userGroupId: clerk, userPermissionId, fromDate: since})
+        call("create#moqui.security.UserGroupMember", {userId: clerk, userGroupId: clerk, fromDate: since})
+        const grants = ec.resource.script("component://mr-mantle/test/ServiceGrants.js")
+        grants.services(clerk, ["mantle.account.PaymentMethodServices.delete#PaymentMethod"])
+        // a customer of the clerk's organization, whose card is kept at the provider
+        const partyId = call("mantle.party.PartyServices.create#Person", {
+            firstName: "Cara",
+            lastName: "Netspec",
+            roleTypeId: "Customer"
+        }).partyId
+        call("update#mantle.party.Party", {partyId, ownerPartyId: vendorId})
+        const {paymentMethodId} = call("create#mantle.account.method.PaymentMethod", {
+            paymentMethodTypeEnumId: "PmtCreditCard",
+            ownerPartyId: partyId,
+            description: "Visa 4242",
+            paymentGatewayConfigId: "ANET_SPEC",
+            gatewayCustomerId: "70009",
+            gatewayCimId: "80009",
+            fromDate: since
+        })
+        call("create#mantle.account.method.CreditCard", {
+            paymentMethodId,
+            cardNumber: "XXXX4242",
+            creditCardTypeEnumId: "CctVisa"
+        })
+        answer("deleteCustomerPaymentProfileRequest", {messages: ok})
+        grants.granted(clerk, () =>
+            ec.service
+                .sync()
+                .name("mantle.account.PaymentMethodServices.delete#PaymentMethod")
+                .parameters({paymentMethodId})
+                .requireNewTransaction(true)
+                .call()
+        )
+        const problem = ec.message.getErrorsString()
+        const request = requestOf(sent()[0])
+        login("john.doe")
+        ec.artifactExecution.disableAuthz()
+        return {
+            problem,
+            request,
+            method: ec.entity.find("mantle.account.method.PaymentMethod").condition("paymentMethodId", paymentMethodId).one(),
+            responses: ec.entity
+                .find("mantle.account.method.PaymentGatewayResponse")
+                .condition("paymentMethodId", paymentMethodId)
+                .list()
+        }
+    },
+    then({problem, request, method, responses}) {
+        problem == ""
+        request.customerPaymentProfileId == "80009"
+        method.thruDate != null
+        method.gatewayCimId == null
+        responses.length == 1 && responses[0].resultSuccess == "Y"
+    }
+})
+
 feature("a lost answer is unknown and blocks a new charge until the lookup finds the transaction by its reference", {
     when() {
         const paymentId = cardPayment(26)

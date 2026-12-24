@@ -678,9 +678,9 @@ function reconcileRefunded(p) {
         }
         // the order's payment no longer covering its digital lines
         if (payment && fulfilled.length) {
-            const refunded = rows(P, {refundForPaymentId: payment.paymentId})
-                .filter(row => !["PmntDeclined", "PmntCancelled", "PmntVoid"].includes(row.statusId))
-                .reduce((sum, row) => sum.add(dec(row.amount)), dec(0))
+            const refunded = ec.resource
+                .script("component://mr-mantle/service/mantle/account/PaymentRuns.js")
+                .refundTotal(payment.paymentId)
             const kept = dec(payment.amount).subtract(refunded)
             const digitalTotal = fulfilled.reduce((sum, row) => sum.add(lineTotal(orderId, row.orderItemSeqId)), dec(0))
             if (kept.compare(digitalTotal) < 0) for (const row of fulfilled) add(orderId, row.orderItemSeqId)

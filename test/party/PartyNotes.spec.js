@@ -163,6 +163,43 @@ feature("a role is removed by its kind's permission; an internal organization's 
     }
 })
 
+feature("the name and details of a shared customer or supplier are corrected by its role's editor, its contact information by a contact administrator", {
+    when() {
+        const call = settle().call
+        const party = (partyId, organizationName, roles) => {
+            call("create#mantle.party.Party", {partyId, partyTypeEnumId: "PtyOrganization"})
+            call("create#mantle.party.Organization", {partyId, organizationName})
+            for (const roleTypeId of roles) call("create#mantle.party.PartyRole", {partyId, roleTypeId})
+            return partyId
+        }
+        const customer = party("SPEC_PNT_SHARED", "Spec Pnt Shard Goods", ["Customer", "CustomerBillTo"])
+        const both = party("SPEC_PNT_BOTH", "Spec Pnt Both Ways", ["Customer", "Supplier"])
+        const partner = party("SPEC_PNT_PARTNER", "Spec Pnt Partners", ["Customer", "Partner"])
+        const rename = (partyId, organizationName) =>
+            settle().rejected(P + "update#PartyDetail", {partyId, organizationName, comments: "Name corrected"})
+        login(sales)
+        const out = {
+            customer: rename(customer, "Spec Pnt Shared Goods"),
+            both: rename(both, "Spec Pnt Both"),
+            partner: rename(partner, "Spec Pnt Partner"),
+            kind: settle().rejected(P + "convert#PartyToPerson", {partyId: customer})
+        }
+        login(clerk)
+        out.clerk = rename(customer, "Spec Pnt Clerk")
+        login(directory)
+        out.directory = rename(partner, "Spec Pnt Partner")
+        login("john.doe")
+        const nameOf = partyId => rows("mantle.party.Organization", {partyId})[0].organizationName
+        return Object.assign(out, {names: [customer, both, partner].map(nameOf)})
+    },
+    then({customer, both, partner, kind, clerk, directory, names}) {
+        !customer && !directory
+        both.includes("PERMISSION_DENIED") && partner.includes("PERMISSION_DENIED") && clerk.includes("PERMISSION_DENIED")
+        kind.includes("PERMISSION_DENIED")
+        names.join(",") == "Spec Pnt Shared Goods,Spec Pnt Both Ways,Spec Pnt Partner"
+    }
+})
+
 feature("a new customer's duplicates are the organization's customers, never another organization's", {
     when() {
         const call = settle().call

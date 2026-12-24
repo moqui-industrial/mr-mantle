@@ -120,6 +120,15 @@ function issuable(assets) {
         !!one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
     return Array.from(assets).filter(asset => !another(asset.ownerPartyId))
 }
+// Whether an order may take an asset a person names for it (reserve#AssetForOrderItem): that of the owners its search takes
+// stock of (the selling organization and its parents), unowned stock and an outside party's; another internal organization's
+// only where the facility that keeps it allows other owners (assetAllowOtherOwner). An order of no organization names no owners.
+function orderMayTake(asset, ownerPartyIds) {
+    const {ownerPartyId, facilityId} = asset
+    if (blank(ownerPartyId) || !ownerPartyIds.length || ownerPartyIds.includes(ownerPartyId)) return true
+    if (!one("mantle.party.PartyRole", {partyId: ownerPartyId, roleTypeId: "OrgInternal"})) return true
+    return !blank(facilityId) && one("mantle.facility.Facility", {facilityId})?.assetAllowOtherOwner === "Y"
+}
 // A changed cost or owner of received stock: ACCOUNTING_POSTED_EDIT, the asset when one is named (correctableAsset), and a
 // new owner that is one of the user's organizations (OWNER_UNAVAILABLE).
 function requirePersonCorrection(p) {
@@ -254,6 +263,7 @@ function requirePersonCountDate(physicalInventoryId, date) {
     requirePersonReceive,
     requirePersonIssue,
     issuable,
+    orderMayTake,
     requirePersonCorrection,
     personCorrectionCondition,
     assetPosted,

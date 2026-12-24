@@ -147,9 +147,11 @@ along with this software (see the LICENSE.md file). If not, see
                 if (!plans[row.workEffortTypeEnumId].has(name)) plans[row.workEffortTypeEnumId].set(name, {workEffortId: row.workEffortId, statusId: row.statusId})
             }
             const labels = new Map()
-            for (const row of ec.entity.find('mantle.work.effort.WorkEffortCategory').condition('categoryTypeEnumId', 'WcatLabel')
-                    .condition(cf.makeCondition([cf.makeCondition('ownerPartyId', 'is-null', null), cf.makeCondition('ownerPartyId', 'equals', project.ownerPartyId || '_NA_')], 'or'))
-                    .selectField('workEffortCategoryId,description').list()) {
+            const workLabels = ec.resource.script('component://mr-mantle/service/mantle/work/WorkLabels.js')
+            const found = Array.from(workLabels.labels(false).condition(cf.makeCondition([cf.makeCondition('ownerPartyId', 'is-null', null),
+                    cf.makeCondition('ownerPartyId', 'equals', project.ownerPartyId || '_NA_')], 'or')).list())
+            // the project's owner's, also of an organization that is not the user's, when the user manages the project
+            for (const row of found.concat(workLabels.ofManaged(rootWorkEffortId))) {
                 const name = String(row.description || '').toLowerCase()
                 if (name && !labels.has(name)) labels.set(name, row.workEffortCategoryId)
             }
@@ -379,7 +381,7 @@ along with this software (see the LICENSE.md file). If not, see
                 row.sprintId = resolve('WetSprint', row.sprint)
                 row.earlierSprintIds = row.earlierSprints.map((plan) => resolve('WetSprint', plan)).filter((id) => id)
                 row.labelIds = row.labelList.map((label) => label.labelId || make('label', label.name, () =>
-                    separately('mantle.work.TaskServices.create#Label', {description: label.name, ownerPartyId: project.ownerPartyId || null})?.workEffortCategoryId)).filter((id) => id)
+                    separately('mantle.work.TaskServices.create#Label', {description: label.name, ownerPartyId: project.ownerPartyId || null, rootWorkEffortId: rootWorkEffortId})?.workEffortCategoryId)).filter((id) => id)
             }
 
             // ===== the rows, each in its own transaction

@@ -4,7 +4,7 @@
 // (EvidenceUse); the uses past their date are listed (expired) and a permitted user releases them (release). Nothing is
 // released on its own.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {find, one, call, denied, access, ms} = lib
+const {find, one, call, uncheckedCall, denied, access, ms} = lib
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
 const POLICY = "mantle.record.EvidenceRetention"
 const EVIDENCE = "mantle.record.EvidenceUse"
@@ -36,12 +36,13 @@ function retainUntil(organizationPartyId, purpose, at = ec.user.nowTimestamp) {
     return until
 }
 // ec.resource.protectContent for a Mantle writer: the use dated by the organization's retention of its kind and recorded
-// with them. Returns the host's answer, {contentUseId, contentHash}.
+// with them, whichever organization that is or none: the writer has answered for the record. Returns the host's answer,
+// {contentUseId, contentHash}.
 function protect(bytes, use, organizationPartyId) {
     const organization = internal(organizationPartyId) ? organizationPartyId : null
     const retainUntilDate = retainUntil(organization, use.purpose)
     const kept = ec.resource.protectContent(bytes, Object.assign({}, use, {retainUntilDate}))
-    call("create#" + EVIDENCE, {
+    uncheckedCall("create#" + EVIDENCE, {
         contentUseId: kept.contentUseId,
         organizationPartyId: organization,
         evidenceKindEnumId: kindOf(use.purpose)?.enumId || null,

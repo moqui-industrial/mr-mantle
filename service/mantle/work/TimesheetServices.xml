@@ -23,7 +23,8 @@ along with this software (see the LICENSE.md file). If not, see
 
     The policy is an organization's ProjTimesheetPolicy setting (ProjectPolicy.js; once a PartySetting of short JSON keys,
     which it keeps as the setting's keys, impl-projects.md F9): ws the week's first day (ISO, 1 Monday to 7 Sunday; 1), ap the approvers (project: the
-    managers of the projects the week's time is on, for a person of their or the project's organization or of none, ProjectPeople.js; line: the person's live line managers at the policy's organization (PeopleServices.get#LineManagers), else as project;
+    managers of the projects the week's time is on, for a person of their or the project's organization or of none, ProjectPeople.js,
+    and for a week on another organization's project that has none of these the person's line managers; line: the person's live line managers at the policy's organization (PeopleServices.get#LineManagers), else as project;
     any: the holders of the TIMESHEET_APPROVE permission; project), lk lock on submit (Y), ri a work item required on submit
     (N), rc a comment required (N; an approver's flag, not a refusal), mh the smallest entry in hours (0.25), fu entries on
     future days (Y), dh the hours of a working day (8), wd the working days (12345), rd and rh the missing-time reminder's day
@@ -364,7 +365,8 @@ along with this software (see the LICENSE.md file). If not, see
             or partyId with fromDate and thruDate for a week with no timesheet yet. projectIds: the projects the week's time is on
             (else the open projects the person is on), whose ProjectManager and Manager parties approve under the project rule, for
             a person who works for the project's organization, for one the manager works for, or for none (ProjectPeople.js): never
-            another organization's person for being on the project.
+            another organization's person for being on the project. A week with time on another organization's project and no approver
+            by the project rule goes to the person's line managers (PeopleServices.get#LineManagers at the policy's organization).
             The person is never one of their approvers. anyPermission: the policy is any, so every holder of TIMESHEET_APPROVE
             who works for the policy's organization (organizationPartyId; get#PartyInternalOrgIds, its child organizations
             included) approves, never another organization's (SEC-BOS-97; approverPartyIds lists up to 200 of them).</description>
@@ -413,6 +415,13 @@ along with this software (see the LICENSE.md file). If not, see
                     return Array.from(ids).sort()
                 }
                 projectIds = projectsOfWeek()
+                // the person's live line managers at the policy's organization (PeopleServices.get#LineManagers), not a PrtManager row alone
+                const lineManagers = () => {
+                    for (const managerPartyId of Array.from(ec.service.sync().name('mantle.humanres.PeopleServices.get#LineManagers')
+                            .parameters({partyId: person, organizationPartyId}).disableAuthz().call()?.managerPartyIdList || [])) found.add(managerPartyId)
+                }
+                // whether the week is on another organization's project, whose managers do not have it (ProjectPeople.js onOthersProject)
+                let onOthers = false
                 const projectManagers = () => {
                     if (!projectIds.length) return
                     // of a person who works for the project's organization or the manager's, or for none (ProjectPeople.js): being put
@@ -420,6 +429,7 @@ along with this software (see the LICENSE.md file). If not, see
                     const people = ec.resource.script('component://mr-mantle/service/mantle/work/ProjectPeople.js')
                     const projects = Object.fromEntries(Array.from(ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', 'in', projectIds)
                             .list()).map((row) => [row.workEffortId, row]))
+                    onOthers = people.onOthersProject(person, Object.values(projects))
                     for (const row of ec.entity.find('mantle.work.effort.WorkEffortParty').condition('workEffortId', 'in', projectIds)
                             .condition('roleTypeId', 'in', ['ProjectManager', 'Manager']).conditionDate('fromDate', 'thruDate', null).list())
                         if (!found.has(row.partyId) && people.managesWeek(person, row.partyId, projects[row.workEffortId])) found.add(row.partyId)
@@ -437,11 +447,13 @@ along with this software (see the LICENSE.md file). If not, see
                     if (userIds.length && staff.length) for (const account of ec.entity.find('moqui.security.UserAccount').condition('userId', 'in', userIds)
                             .condition('partyId', 'in', staff).limit(200).list()) found.add(account.partyId)
                 } else if (policy.approvers === 'line') {
-                    // the person's live line managers at the policy's organization (PeopleServices.get#LineManagers), not a PrtManager row alone
-                    for (const managerPartyId of Array.from(ec.service.sync().name('mantle.humanres.PeopleServices.get#LineManagers')
-                            .parameters({partyId: person, organizationPartyId}).disableAuthz().call()?.managerPartyIdList || [])) found.add(managerPartyId)
+                    lineManagers()
                     if (!found.size) projectManagers()
-                } else projectManagers()
+                } else {
+                    projectManagers()
+                    found.delete(person)
+                    if (!found.size && onOthers) lineManagers()
+                }
                 found.delete(person)
                 approverPartyIds = Array.from(found).sort()
             } finally { if (!wasDisabled) ec.artifactExecution.enableAuthz() }

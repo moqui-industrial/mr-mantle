@@ -112,11 +112,15 @@ feature("create and update RateAmount", {
         const updated = checkData(`<entity-facade-xml>
             <mantle.humanres.rate.RateAmount rateAmountId="${rateAmountId}" rateAmount="50" thruDate="${effectiveTime + 86400000}"/>
         </entity-facade-xml>`)
-        return { created, updated }
+        // who changed the amount, and from what
+        const audits = Array.from(ec.entity.find("moqui.entity.EntityAuditLog").condition({
+            changedEntityName: "mantle.humanres.rate.RateAmount", pkPrimaryValue: rateAmountId, changedFieldName: "rateAmount" }).disableAuthz().list())
+        return { created, updated, audits }
     },
-    then({ created, updated }) {
+    then({ created, updated, audits }) {
         created.length == 0
         updated.length == 0
+        audits.length == 1 && Number(audits[0].oldValueText) == 45.5 && Number(audits[0].newValueText) == 50
     },
 })
 

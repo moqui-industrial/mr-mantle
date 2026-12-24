@@ -1000,6 +1000,15 @@ feature("update#Request refuses a case's close and due date from any other path 
                 requestResolutionEnumId: "RrRejected"
             }),
             due: run(state.admin, R + "update#Request", {requestId: state.case, responseRequiredDate: ec.user.nowTimestamp}),
+            // cleared is changed; a field given as it is, or blank where the case has none, is not
+            blank: ["statusId", "priority", "requestCategoryId"].map(field =>
+                run(state.admin, R + "update#Request", {requestId: state.case, [field]: ""})
+            ),
+            asIs: run(state.admin, R + "update#Request", {
+                requestId: state.case,
+                statusId: one(REQUEST, {requestId: state.case}).statusId,
+                requestResolutionEnumId: one(REQUEST, {requestId: state.case}).requestResolutionEnumId || ""
+            }),
             // another change of a case with a due date (its service level's) is not refused
             name:
                 (call("update#" + REQUEST, {requestId: state.case, responseRequiredDate: new Date(Date.now() + 7200000)}),
@@ -1021,6 +1030,8 @@ feature("update#Request refuses a case's close and due date from any other path 
     then(r) {
         code(r.close) == "CASE_MANAGED"
         code(r.due) == "CASE_MANAGED"
+        r.blank.every(out => code(out) === "CASE_MANAGED")
+        r.asIs.error == ""
         r.name.error == ""
         r.plainClose.error == ""
         r.caseRequest.statusId == "ReqInProgress"
