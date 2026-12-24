@@ -249,6 +249,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="cancelledEventCount" type="Integer"/>
         </out-parameters>
         <actions><script><![CDATA[
+            // the calendar's events past the user's filters, once check#CalendarAccess below has answered (WorkRows.js)
+            const eventRows = ec.resource.script('component://mr-mantle/service/mantle/work/WorkRows.js')
             removedEventCount = 0
             cancelledEventCount = 0
             const access = ec.service.sync().name('mantle.work.CalendarServices.check#CalendarAccess')
@@ -259,13 +261,13 @@ along with this software (see the LICENSE.md file). If not, see
                 ec.message.addError('The default calendar cannot be deleted; make another calendar the default first'); return }
             const cf = ec.entity.conditionFactory
             const isFeed = calendar.calendarKindEnumId === 'CalkSubscription'
-            for (const row of ec.entity.find('mantle.work.calendar.CalendarWorkEffort').condition('calendarId', calendarId).list()) {
-                if (isFeed && ec.entity.find('mantle.work.calendar.CalendarWorkEffort').condition('workEffortId', row.workEffortId)
+            for (const row of eventRows.find('mantle.work.calendar.CalendarWorkEffort').condition('calendarId', calendarId).list()) {
+                if (isFeed && eventRows.find('mantle.work.calendar.CalendarWorkEffort').condition('workEffortId', row.workEffortId)
                         .condition(cf.makeCondition('calendarId', 'not-equals', calendarId)).count() === 0) {
-                    const event = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', row.workEffortId).one()
-                    if (event != null && event.statusId !== 'WeCancelled') { event.set('statusId', 'WeCancelled'); event.update(); cancelledEventCount++ }
+                    const event = eventRows.find('mantle.work.effort.WorkEffort').condition('workEffortId', row.workEffortId).one()
+                    if (event != null && event.statusId !== 'WeCancelled') { event.set('statusId', 'WeCancelled'); eventRows.save(event); cancelledEventCount++ }
                 }
-                row.delete()
+                eventRows.remove(row)
                 removedEventCount++
             }
             for (const share of ec.entity.find('mantle.work.calendar.CalendarShare').condition('calendarId', calendarId).list()) share.delete()
@@ -667,6 +669,8 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="added" type="Boolean"/></out-parameters>
         <actions><script><![CDATA[
+            // the calendar's events past the user's filters, once check#CalendarAccess below has answered (WorkRows.js)
+            const eventRows = ec.resource.script('component://mr-mantle/service/mantle/work/WorkRows.js')
             added = false
             const access = ec.service.sync().name('mantle.work.CalendarServices.check#CalendarAccess')
                     .parameters({calendarId: calendarId, permissionEnumId: 'CalpEdit'}).call()
@@ -676,10 +680,10 @@ along with this software (see the LICENSE.md file). If not, see
             const eventAccess = ec.service.sync().name('mantle.work.EventServices.check#EventAccess').parameters({workEffortId: workEffortId}).call()
             if (ec.message.hasError()) return
             if (eventAccess?.managedBy) { ec.message.addError(`This event is kept by ${eventAccess.managedBy}; it is not put in a calendar`); return }
-            if (ec.entity.find('mantle.work.calendar.CalendarWorkEffort').condition('calendarId', calendarId)
+            if (eventRows.find('mantle.work.calendar.CalendarWorkEffort').condition('calendarId', calendarId)
                     .condition('workEffortId', workEffortId).one() != null) return
             ec.service.sync().name('create#mantle.work.calendar.CalendarWorkEffort').parameters({calendarId: calendarId,
-                workEffortId: workEffortId, addedDate: ec.user.nowTimestamp, viewOnly: eventAccess?.canEdit ? 'N' : 'Y'}).call()
+                workEffortId: workEffortId, addedDate: ec.user.nowTimestamp, viewOnly: eventAccess?.canEdit ? 'N' : 'Y'}).disableAuthz().call()
             added = !ec.message.hasError()
         ]]></script></actions>
     </service>
@@ -692,16 +696,18 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="removed" type="Boolean"/></out-parameters>
         <actions><script><![CDATA[
+            // the calendar's events past the user's filters, once check#CalendarAccess below has answered (WorkRows.js)
+            const eventRows = ec.resource.script('component://mr-mantle/service/mantle/work/WorkRows.js')
             removed = false
             const access = ec.service.sync().name('mantle.work.CalendarServices.check#CalendarAccess')
                     .parameters({calendarId: calendarId, permissionEnumId: 'CalpEdit'}).call()
             if (ec.message.hasError()) return
             if (access.calendar.calendarKindEnumId === 'CalkSubscription') {
                 ec.message.addError('The events of a subscription calendar come from its feed'); return }
-            const row = ec.entity.find('mantle.work.calendar.CalendarWorkEffort').condition('calendarId', calendarId)
+            const row = eventRows.find('mantle.work.calendar.CalendarWorkEffort').condition('calendarId', calendarId)
                     .condition('workEffortId', workEffortId).one()
             if (row == null) return
-            row.delete()
+            eventRows.remove(row)
             removed = true
         ]]></script></actions>
     </service>
@@ -1057,6 +1063,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="failedCount" type="Integer"/>
         </out-parameters>
         <actions><script><![CDATA[
+            // the calendar's events past the user's filters: the callers have checked it with check#CalendarAccess (WorkRows.js)
+            const eventRows = ec.resource.script('component://mr-mantle/service/mantle/work/WorkRows.js')
             createdCount = 0; updatedCount = 0; removedCount = 0; failedCount = 0
             const cf = ec.entity.conditionFactory
             const toMillis = (value) => {
@@ -1073,18 +1081,18 @@ along with this software (see the LICENSE.md file). If not, see
             const statusOf = {CONFIRMED: 'WeApproved', TENTATIVE: 'WeInPlanning', CANCELLED: 'WeCancelled'}
             const listText = (list) => list == null ? null : (Array.isArray(list) || typeof list === 'object' ? Array.from(list).join(',') : String(list)) || null
             // the calendar's current events by UID: the series (no instance link) and the overrides by series and recurrence
-            const existing = Array.from(ec.entity.find('mantle.work.calendar.CalendarWorkEffortDetail').condition('calendarId', calendarId).list())
+            const existing = Array.from(eventRows.find('mantle.work.calendar.CalendarWorkEffortDetail').condition('calendarId', calendarId).list())
             const existingIds = existing.map((row) => row.workEffortId)
             // the events this calendar only shows, and those an application keeps: never written from a feed, an import or a phone
             const keptIds = new Set(existing.filter((row) => row.viewOnly === 'Y').map((row) => row.workEffortId))
             if (existingIds.length) for (const id of Object.keys(ec.service.sync().name('mantle.work.EventServices.get#ManagedEvents')
                     .parameters({workEffortIdList: existingIds}).call()?.managedMap || {})) keptIds.add(id)
-            const instanceLinks = existingIds.length ? Array.from(ec.entity.find('mantle.work.effort.WorkEffortRecurrenceInstance')
+            const instanceLinks = existingIds.length ? Array.from(eventRows.find('mantle.work.effort.WorkEffortRecurrenceInstance')
                     .condition(cf.makeCondition('workEffortId', 'in', existingIds)).list()) : []
             const linkOf = new Map(instanceLinks.map((link) => [link.workEffortId, link]))
             // the keys of the overrides (RecurrenceKeys.js): an instant for a timed series, a day for an all-day one
             const keys = ec.resource.script('component://mr-mantle/service/mantle/work/RecurrenceKeys.js')
-            const allDayOf = (workEffortId) => keys.isAllDay(ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', workEffortId)
+            const allDayOf = (workEffortId) => keys.isAllDay(eventRows.find('mantle.work.effort.WorkEffort').condition('workEffortId', workEffortId)
                     .selectField('workEffortId,actualStartDate,estimatedStartDate,allDayStart').one())
             const seriesByUid = new Map()
             const overrideByKey = new Map()
@@ -1116,11 +1124,11 @@ along with this software (see the LICENSE.md file). If not, see
                 return fields
             }
             const storeRecurrence = (workEffortId, event) => {
-                const row = ec.entity.find('mantle.work.effort.WorkEffortRecurrence').condition('workEffortId', workEffortId).one()
-                if (!event.rrule && !event.rdates?.length) { if (row != null) row.delete(); return }
+                const row = eventRows.find('mantle.work.effort.WorkEffortRecurrence').condition('workEffortId', workEffortId).one()
+                if (!event.rrule && !event.rdates?.length) { if (row != null) eventRows.remove(row); return }
                 const fields = {rrule: event.rrule ?? null, exdates: listText(event.exdates), rdates: listText(event.rdates), timeZone: event.timeZone ?? null}
-                if (row == null) ec.service.sync().name('create#mantle.work.effort.WorkEffortRecurrence').parameters(Object.assign({workEffortId: workEffortId}, fields)).call()
-                else { for (const [field, value] of Object.entries(fields)) row.set(field, value); row.update() }
+                if (row == null) ec.service.sync().name('create#mantle.work.effort.WorkEffortRecurrence').parameters(Object.assign({workEffortId: workEffortId}, fields)).disableAuthz().call()
+                else { for (const [field, value] of Object.entries(fields)) row.set(field, value); eventRows.save(row) }
             }
             // RANGE=THISANDFUTURE: each such override of a series in the list becomes a series of its own from its instance
             // on, the series before it (or an earlier split) ends there, and the overrides of later instances move to the
@@ -1191,16 +1199,16 @@ along with this software (see the LICENSE.md file). If not, see
             const upsert = (workEffortId, fields) => {
                 if (workEffortId && keptIds.has(workEffortId)) throw new Error(`event ${workEffortId} is only shown in this calendar or kept by an application; it is changed by its organizer there`)
                 if (workEffortId) {
-                    const row = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', workEffortId).one()
+                    const row = eventRows.find('mantle.work.effort.WorkEffort').condition('workEffortId', workEffortId).one()
                     for (const [field, value] of Object.entries(fields)) row.set(field, value)
-                    row.update()
+                    eventRows.save(row)
                     updatedCount++
                     return workEffortId
                 }
-                const id = ec.service.sync().name('create#mantle.work.effort.WorkEffort').parameters(fields).call()?.workEffortId
+                const id = ec.service.sync().name('create#mantle.work.effort.WorkEffort').parameters(fields).disableAuthz().call()?.workEffortId
                 if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
                 ec.service.sync().name('create#mantle.work.calendar.CalendarWorkEffort').parameters({calendarId: calendarId,
-                    workEffortId: id, addedDate: ec.user.nowTimestamp}).call()
+                    workEffortId: id, addedDate: ec.user.nowTimestamp}).disableAuthz().call()
                 createdCount++
                 return id
             }
@@ -1241,7 +1249,7 @@ along with this software (see the LICENSE.md file). If not, see
                             throw new Error('the occurrence is already changed outside this calendar')
                         const id = upsert(known, fields)
                         if (!known) ec.service.sync().name('create#mantle.work.effort.WorkEffortRecurrenceInstance').parameters({workEffortId: id,
-                            seriesWorkEffortId: seriesId, recurrenceDate: new Date(keyMs)}).call()
+                            seriesWorkEffortId: seriesId, recurrenceDate: new Date(keyMs)}).disableAuthz().call()
                         overrideByKey.set(key, id)
                         seenIds.add(id)
                     }
@@ -1257,18 +1265,17 @@ along with this software (see the LICENSE.md file). If not, see
             if (!replaceAll) return
             for (const row of existing) {
                 if (seenIds.has(row.workEffortId) || keptIds.has(row.workEffortId)) continue
-                const link = ec.entity.find('mantle.work.calendar.CalendarWorkEffort').condition('calendarId', calendarId)
+                const link = eventRows.find('mantle.work.calendar.CalendarWorkEffort').condition('calendarId', calendarId)
                         .condition('workEffortId', row.workEffortId).one()
-                if (link != null) link.delete()
+                if (link != null) eventRows.remove(link)
                 // out of the calendar the event is not one the user finds, so its rows are ended past their filters
                 // An omitted override leaves the generated occurrence in its place. Free its slot if the
                 // override belongs to this calendar alone, so the feed may supply it again on a later read.
                 const instance = linkOf.get(row.workEffortId)
-                if (instance && !ec.entity.find('mantle.work.calendar.CalendarWorkEffort').condition('workEffortId', row.workEffortId).count())
+                if (instance && !eventRows.find('mantle.work.calendar.CalendarWorkEffort').condition('workEffortId', row.workEffortId).count())
                     ec.service.sync().name('delete#mantle.work.effort.WorkEffortRecurrenceInstance').parameters({workEffortId: row.workEffortId}).disableAuthz().call()
-                const event = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', row.workEffortId).disableAuthz().one()
-                if (event != null && event.statusId !== 'WeCancelled') ec.service.sync().name('update#mantle.work.effort.WorkEffort')
-                        .parameters({workEffortId: event.workEffortId, statusId: 'WeCancelled'}).disableAuthz().call()
+                const event = eventRows.find('mantle.work.effort.WorkEffort').condition('workEffortId', row.workEffortId).disableAuthz().one()
+                if (event != null && event.statusId !== 'WeCancelled') ec.service.sync().name('update#mantle.work.effort.WorkEffort').parameters({workEffortId: event.workEffortId, statusId: 'WeCancelled'}).disableAuthz().call()
                 removedCount++
             }
         ]]></script></actions>
@@ -1286,12 +1293,14 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="contentType"/>
         </out-parameters>
         <actions><script><![CDATA[
+            // the calendar's events past the user's filters, once check#CalendarAccess below has answered (WorkRows.js)
+            const eventRows = ec.resource.script('component://mr-mantle/service/mantle/work/WorkRows.js')
             const access = ec.service.sync().name('mantle.work.CalendarServices.check#CalendarAccess')
                     .parameters({calendarId: calendarId, permissionEnumId: 'CalpView'}).call()
             if (ec.message.hasError()) return
             if (access.userPermissionEnumId === 'CalpFreeBusy') { ec.message.addError('You need permission to view the calendar to export it'); return }
             if (ec.factory.getToolFactory('ICalendar') == null) { ec.message.addError('Calendar export is not available yet'); return }
-            const ids = Array.from(ec.entity.find('mantle.work.calendar.CalendarWorkEffortDetail').condition('calendarId', calendarId)
+            const ids = Array.from(eventRows.find('mantle.work.calendar.CalendarWorkEffortDetail').condition('calendarId', calendarId)
                     .condition(ec.entity.conditionFactory.makeCondition('statusId', 'not-equals', 'WeCancelled', true))
                     .selectField('workEffortId').list()).map((row) => row.workEffortId)
             const events = ids.length ? (ec.service.sync().name('mantle.work.EventServices.get#EventIcsMaps')

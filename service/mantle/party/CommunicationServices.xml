@@ -2241,7 +2241,7 @@ along with this software (see the LICENSE.md file). If not, see
             filter covers) is seen by whoever may view the repository (org.moqui.git.GitServices.get#GitRepositoryAccess,
             canView), whenever authorization is on, as a wiki page is; so are the review comments filed on a merge request.
 
-            A timesheet (mantle.work.time.Timesheet, which no entity filter covers) is seen by its person, its approvers and ADMIN
+            A timesheet (mantle.work.time.Timesheet, whatever the entity filters) is seen by its person, its approvers and ADMIN
             (mantle.work.TimesheetServices.get#TimesheetAccess, canView) whenever authorization is on.
 
             An employment (mantle.humanres.employment.Employment, IronStone People's employment content host) and its files
@@ -2714,6 +2714,12 @@ along with this software (see the LICENSE.md file). If not, see
                             .condition('organizationPartyId', null).condition('scopeFromPartyId', null)
                             .condition('scopeToPartyId', null).condition('scopeOverrideOrgPartyId', null)
                             .disableAuthz().limit(1).list()[0]
+                }
+                // A week, and an event of a calendar, are answered for below by rules the filters do not have: the week's approvers
+                // (get#TimesheetAccess), the calendar's shares (workEffortVisible)
+                if (!value && [TIMESHEET, WORK_EFFORT].includes(entityName)) {
+                    const row = ec.resource.script('component://mr-mantle/service/mantle/work/WorkRows.js').find(entityName).condition(keyField, id).one()
+                    if (row && (entityName === TIMESHEET || (row.workEffortTypeEnumId === 'WetEvent' && row.purposeEnumId !== 'WepProductionRun'))) value = row
                 }
                 if (value == null) return false
                 // A registration may not replace the actual parent rule of a merged attachment.
@@ -3370,7 +3376,10 @@ along with this software (see the LICENSE.md file). If not, see
             }
 
             const createRow = (entityName, fields) => {
-                ec.service.sync().name('create#' + entityName).parameters(fields).call()
+                const service = ec.service.sync().name('create#' + entityName).parameters(fields)
+                // the record's own join past the user's filters: get#RecordLinkInfo has shown them the record (an event by its calendar)
+                if (entityName === info.commEventJoin?.entityName) service.disableAuthz()
+                service.call()
                 created = !ec.message.hasError()
             }
             if (info.isParty) {
@@ -3386,7 +3395,7 @@ along with this software (see the LICENSE.md file). If not, see
             } else if (info.commEventJoin) {
                 linkEntityName = info.commEventJoin.entityName
                 const keys = {communicationEventId: communicationEventId, [info.commEventJoin.keyField]: recordId}
-                if (ec.entity.find(linkEntityName).condition(keys).one() == null) createRow(linkEntityName, keys)
+                if (ec.entity.find(linkEntityName).condition(keys).disableAuthz().one() == null) createRow(linkEntityName, keys)
             } else {
                 linkEntityName = 'mantle.party.communication.CommunicationEventRecord'
                 const keys = {communicationEventId: communicationEventId, recordEntityName: recordEntityName, recordId: recordId}
@@ -3418,8 +3427,13 @@ along with this software (see the LICENSE.md file). If not, see
                     .parameters({recordEntityName: recordEntityName, recordId: recordId}).call()
             if (ec.message.hasError()) return
             const removeRows = (entityName, keys) => {
-                for (const row of ec.entity.find(entityName).condition(keys).list()) {
-                    ec.service.sync().name('delete#' + entityName).parameters(row.getPrimaryKeys()).call()
+                // the record's own join past the user's filters: get#RecordLinkInfo has shown them the record
+                const own = entityName === info.commEventJoin?.entityName
+                const find = ec.entity.find(entityName).condition(keys)
+                for (const row of (own ? find.disableAuthz() : find).list()) {
+                    const service = ec.service.sync().name('delete#' + entityName).parameters(row.getPrimaryKeys())
+                    if (own) service.disableAuthz()
+                    service.call()
                     if (ec.message.hasError()) return
                     unlinked = true
                 }
@@ -3939,8 +3953,9 @@ along with this software (see the LICENSE.md file). If not, see
                     if (ec.message.hasError()) return
                     for (const commEvent of found.commEventList) ids.add(commEvent.communicationEventId)
                 } else {
+                    // the record's own join past the user's filters: get#RecordLinkInfo has shown them the record
                     if (info.commEventJoin) for (const row of ec.entity.find(info.commEventJoin.entityName)
-                            .condition(info.commEventJoin.keyField, recordId).list()) ids.add(row.communicationEventId)
+                            .condition(info.commEventJoin.keyField, recordId).disableAuthz().list()) ids.add(row.communicationEventId)
                     for (const row of ec.entity.find('mantle.party.communication.CommunicationEventRecord')
                             .condition('recordEntityName', recordEntityName).condition('recordId', recordId).list()) ids.add(row.communicationEventId)
                 }
@@ -4407,7 +4422,7 @@ along with this software (see the LICENSE.md file). If not, see
             // IronStone People P21 review: a note filed on a confidential case is its people's alone, missing to anyone else by any
             // record (its author's party included), ADMIN too
             if (!privateNote && notes.hidden([communicationEventId]).length) { notFound(); return }
-            const found = (entityName, keys) => ec.entity.find(entityName).condition(keys).count() > 0
+            const found = (entityName, keys) => ec.entity.find(entityName).condition(keys).disableAuthz().count() > 0
             let on = !!privateNote
             if (on) {
                 isPrivate = true
