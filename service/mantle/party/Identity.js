@@ -212,6 +212,30 @@ function accountWideRefusal(found) {
         )
     return null
 }
+// Whether a person's change of another's account outside the identity services (its sign-in fields, its enabling and disabling, a
+// group given or ended: Marble's party pages, PartyServices update#PartyUserAccount and update#Account) is refused, for the reason
+// answered, or null: one of a person who works for an organization the caller does not administer needs ADMIN_IDENTITY_GLOBAL, as a
+// hire's groups do (Lifecycle.js grants). With accountWide false (a reset password mailed to the person) working for one the caller
+// administers is enough. An account whose person works for none, as a customer's, is not limited here. One's own account, a caller
+// whose authorization limits them to no organization (administered: null) or who is an instance administrator, and work with
+// authorization disabled are not asked. The permission of the change, and an account holding access the caller lacks, are the
+// changing service's to check.
+function accountChangeRefusal(userId, accountWide = true) {
+    if (!ec.user.userId || text(userId) === ec.user.userId || ec.artifactExecution.authzDisabled() || access.systemAdmin()) return null
+    const mine = administered()
+    if (!mine || ec.user.hasPermission(GLOBAL)) return null
+    const account = text(userId) ? one(ACCOUNT, {userId: text(userId)}) : null
+    const owners = partyOrganizations(account?.partyId)
+    const outside = owners.filter(id => !mine.includes(id))
+    if (!outside.length || (!accountWide && outside.length < owners.length)) return null
+    return refused("IDENTITY_GLOBAL", "This person works for an organization you do not administer: changing their access needs " + GLOBAL)
+}
+// Refuses such a change, first without the permission named.
+function requireAccountChange(userId, permission = null, accountWide = true) {
+    if (permission && !ec.artifactExecution.authzDisabled()) requirePermission(permission)
+    const refusal = accountChangeRefusal(userId, accountWide)
+    if (refusal) denied(refusal.reasonCode, refusal.reason)
+}
 // An account-wide change of an identity holding access the caller could not be given (a privileged group the caller is not
 // in, a group only the holders of a permission the caller lacks assign, a sealed permission the caller lacks): refused (a
 // reason), so a delegated operator cannot change an administrator's email or username and mail it a reset, end its factor or
@@ -904,6 +928,9 @@ const operations = {
     // ADMIN_IDENTITY_GLOBAL, or holding access the caller could not be given (for the lifecycle, P6)
     accountWideRefusal,
     heldBeyondRefusal,
+    // a person's change of an account outside these services: the reason it is refused (for a page), and the check
+    accountChangeRefusal,
+    requireAccountChange,
     // refuses a person's call that would make an account the caller may not (PartyServices)
     requireNewAccount,
     partyOrganizations,

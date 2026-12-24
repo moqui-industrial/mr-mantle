@@ -502,7 +502,8 @@ const identitySteps = {
     // a provisioning's steps (request#Provisioning; impl-people P7), run by an identity operator as themselves (retried from
     // LifecycleDetail when the HR officer who hired could not): the employment is the membership, checked again; the invitation
     // of the person's work address with the grant proposal (invite#User, the operator's delegation rules deciding); the grants
-    // of an existing account (the framework's apply#GrantProposal); the person told by the invitation's mail
+    // of an existing account (the framework's apply#GrantProposal; of a person who works for an organization out of the
+    // operator's scope only with ADMIN_IDENTITY_GLOBAL, as an invitation asks); the person told by the invitation's mail
     membership(operation) {
         const reason = membershipReason(operation)
         if (!reason.ok) throw new Error(reason.text)
@@ -514,6 +515,11 @@ const identitySteps = {
     grants(operation) {
         const account = operation.partyId ? one(ACCOUNT, {partyId: operation.partyId}) : null
         if (!account) return "Given when the invitation is accepted"
+        const mine = identityLib.scope().organizationIds
+        if (identityLib.partyOrganizations(operation.partyId).some(id => !mine.includes(id)) && !ec.user.hasPermission(GLOBAL))
+            throw new Error(
+                partyName(operation.partyId) + " also works for an organization you do not administer: giving them access needs " + GLOBAL
+            )
         const ids = proposalOf(operation)
         const give = (bundleGroupIdList, fromDate = null) => {
             const out = ownCall("org.moqui.admin.AccessServices.apply#GrantProposal", {

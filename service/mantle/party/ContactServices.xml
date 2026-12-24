@@ -611,9 +611,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="otherPartyContactMechId"/>
         </out-parameters>
         <actions>
-            <!-- a person's call: the right to change the party (PartyNotes.js requirePartyEdit; mr-moqui plans/Big-Reviews1.md 2.1) -->
+            <!-- a person's call: the right to change the party (PartyNotes.js requireContactEdit; mr-moqui plans/Big-Reviews1.md 2.1) -->
             <script>if (ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall())
-                ec.resource.script('component://mr-mantle/service/mantle/party/PartyNotes.js').requirePartyEdit(partyId)</script>
+                ec.resource.script('component://mr-mantle/service/mantle/party/PartyNotes.js').requireContactEdit(partyId)</script>
             <!-- each contact named is the party's (PartyContacts.js) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js').requireOwn(partyId, context)</script>
             <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js').lock(partyId)</script>
@@ -808,9 +808,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="contactMechId" required="true"/>
         </out-parameters>
         <actions>
-            <!-- a person's call: the right to change the party (PartyNotes.js requirePartyEdit; mr-moqui plans/Big-Reviews1.md 2.1) -->
+            <!-- a person's call: the right to change the party (PartyNotes.js requireContactEdit; mr-moqui plans/Big-Reviews1.md 2.1) -->
             <script>if (ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall())
-                ec.resource.script('component://mr-mantle/service/mantle/party/PartyNotes.js').requirePartyEdit(partyId)</script>
+                ec.resource.script('component://mr-mantle/service/mantle/party/PartyNotes.js').requireContactEdit(partyId)</script>
             <!-- the address is the party's, and so is a phone or email address it names (PartyContacts.js) -->
             <set field="contactMechId" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js').contactOf(context)"/>
             <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js').requireOwn(partyId, {telecomContactMechId, emailContactMechId})</script>
