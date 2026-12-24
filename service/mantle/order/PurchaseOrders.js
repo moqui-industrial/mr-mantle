@@ -378,8 +378,9 @@ function cancel(p) {
         })
     return {orderId: po.orderId, statusId: one(ORDER, {orderId: po.orderId}).statusId}
 }
-// clone#PurchaseOrder: a new draft with the order's lines and parties (no payments, files or notes); lines whose product is
-// no longer usable for buying are named in a warning to fix before placing.
+// clone#PurchaseOrder: a new draft with the order's lines and parties (no payments, files or notes, nor the supplier's number for
+// the order); lines whose product is no longer usable for buying are named in a warning to fix before placing, and a copy of a
+// drop-ship order, whose lines are for no customer's order (OrderCopy.js), says so.
 function clone(p) {
     requirePermission("PURCHASE_ORDER_EDIT")
     const po = purchaseOrder(p.orderId)
@@ -407,6 +408,14 @@ function clone(p) {
     if (unusable.length)
         ec.message.addMessage(
             "Lines " + unusable.join(", ") + " of the new order are for products no longer usable for buying",
+            "warning"
+        )
+    const customerOrderIds = Array.from(new Set(rows(ITEM, {orderId: po.orderId}).map(item => item.salesOrderId))).filter(Boolean)
+    if (customerOrderIds.length)
+        ec.message.addMessage(
+            "The new order is not linked to customer order " +
+                customerOrderIds.join(", ") +
+                ", and ships to the same address until you change it",
             "warning"
         )
     return {orderId: cloned.orderId, unusableItemSeqIds: unusable}
