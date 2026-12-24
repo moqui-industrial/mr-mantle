@@ -456,6 +456,24 @@ feature("an existing account is linked after it signs in, not duplicated; a prop
     }
 })
 
+feature("an invitation open for an account's address is revoked when an administrator gives the account another one", {
+    when() {
+        const userId = "SINV_MOVED_" + run
+        call("create#moqui.security.UserAccount", {userId, username: "sinv.moved." + run, emailAddress: email("moved")})
+        invite("moved", {bundleGroupIdList: ["SINV_BUNDLE"]})
+        invite("stays", {bundleGroupIdList: ["SINV_BUNDLE"], firstName: "Sinv", lastName: "Stays"})
+        const before = invitation(invitations.moved).statusId
+        call("org.moqui.impl.UserServices.update#UserAccount", {userId, emailAddress: email("moved.new")})
+        return {before, after: invitation(invitations.moved), other: invitation(invitations.stays)}
+    },
+    then({before, after, other}) {
+        before == "UinvPending"
+        after.statusId == "UinvRevoked"
+        after.revokedDate != null
+        other.statusId == "UinvPending"
+    }
+})
+
 feature("a bundle whose group requires a factor leaves the acceptance at the factor step, a wrong code refused", {
     when() {
         invite("factor", {firstName: "Fay", lastName: "Factor", bundleGroupIdList: ["SINV_FACTOR"]})

@@ -494,18 +494,28 @@ function clone(p) {
     const sourcePref = one(PREF, {organizationPartyId: source}),
         targetPref = one(PREF, {organizationPartyId: target})
     if (!sourcePref) throw new Error("Source accounting preferences are unavailable")
+    // what only a holder of ACCOUNTING_SELF_APPROVAL changes stays as it is for the destination without one, and is said
+    const mayRaise = organizationPolicies.mayRaise(),
+        kept = []
     if (targetPref) conflicts.push({kind: "preferences", key: target})
-    else
-        copies.push({
-            entity: PREF,
-            values: Object.assign(
-                pick(
-                    map(sourcePref),
-                    preferenceFields.filter(f => f !== "errorGlJournalId")
-                ),
-                {organizationPartyId: target}
-            )
-        })
+    else {
+        const values = Object.assign(
+            pick(
+                map(sourcePref),
+                preferenceFields.filter(f => f !== "errorGlJournalId")
+            ),
+            {organizationPartyId: target}
+        )
+        if (!mayRaise && values.allowAccountingSelfApproval === "Y" && lib.preference(target).allowAccountingSelfApproval !== "Y") {
+            values.allowAccountingSelfApproval = "N"
+            kept.push({
+                kind: "allowAccountingSelfApproval",
+                key: "N",
+                reason: "Self approval stays off: ACCOUNTING_SELF_APPROVAL is required to turn it on"
+            })
+        }
+        copies.push({entity: PREF, values})
+    }
     // the dated switches in effect for the source: the destination's first row of each kind, when it has none of its own
     for (const [kind, policy] of Object.entries(organizationPolicies.kinds)) {
         const sourceRow = organizationPolicies.rowOf(kind, source).row
@@ -519,6 +529,28 @@ function clone(p) {
                 })
             })
     }
+    // the amount above which a payment needs a second person, inherited until the destination has a preference of its own: kept
+    // where the row that governs it then (its own, else the copy of the source's) has a higher one or none
+    let keptAmount = null
+    if (!targetPref && !mayRaise) {
+        const inherited = organizationPolicies.accounting(target).paymentApprovalAmount,
+            {entity} = organizationPolicies.kinds.accounting,
+            copy = copies.find(row => row.entity === entity),
+            governing = copy ? copy.values : rows(entity, {organizationPartyId: target}).find(row => lib.active(row))
+        if (organizationPolicies.raises(inherited, governing?.paymentApprovalAmount)) {
+            if (copy) copy.values.paymentApprovalAmount = inherited
+            else keptAmount = inherited
+            kept.push({
+                kind: "paymentApprovalAmount",
+                key: String(inherited),
+                reason:
+                    "The amount above which a payment needs approval stays " +
+                    String(inherited) +
+                    ": ACCOUNTING_SELF_APPROVAL is required to raise or remove it"
+            })
+        }
+    }
+    conflicts.push(...kept)
     for (const kind of kinds) {
         const descriptor = mappings[kind]
         if (!descriptor) throw new Error("Unknown posting mapping kind")
@@ -624,6 +656,10 @@ function clone(p) {
             if (configStore.tableOf(copy.entity)) configStore.create(copy.entity, copy.values)
             else call("create#" + copy.entity, copy.values)
         }
+        // with no copied row to carry it: on the destination's own row, or its first one
+        if (keptAmount != null)
+            organizationPolicies.store("accounting", target, {paymentApprovalAmount: keptAmount}, lib.reason(p))
+        if (kept.length) ec.message.addMessage(kept.map(row => row.reason).join(". ") + ".", "warning")
     }
     return {
         inputHash,

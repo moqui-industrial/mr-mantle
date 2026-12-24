@@ -173,17 +173,28 @@ function shopMountOf(s, siteId) {
 }
 
 // ===== package files =====
-// Every file under a location, as relative paths, depth first; a directory deeper than 8 is left out.
-function listFiles(location, prefix = "", depth = 0) {
-    const ref = ec.resource.getLocationReference(location)
-    if (!ref || !ref.getExists() || depth > 8) return []
+// Every file under a location, as relative paths, depth first; a directory deeper than 8 is left out. More files or
+// directories than a theme holds refuse the package as they are found.
+function listFiles(location) {
     const found = []
-    for (const entry of ref.getDirectoryEntries()) {
-        const name = entry.getFileName()
-        const path = prefix + name
-        if (entry.isDirectory()) found.push(...listFiles(entry.getLocation(), path + "/", depth + 1))
-        else found.push(path)
+    let directories = 0
+    const tooMany = () =>
+        refuse("PACKAGE_TOO_LARGE", "A theme holds at most " + packageLimits.maxFiles + " files")
+    const walk = (at, prefix, depth) => {
+        const ref = ec.resource.getLocationReference(at)
+        if (!ref || !ref.getExists() || depth > 8) return
+        for (const entry of ref.getDirectoryEntries()) {
+            const path = prefix + entry.getFileName()
+            if (entry.isDirectory()) {
+                if (++directories > packageLimits.maxFiles) tooMany()
+                walk(entry.getLocation(), path + "/", depth + 1)
+            } else {
+                found.push(path)
+                if (found.length > packageLimits.maxFiles) tooMany()
+            }
+        }
     }
+    walk(location, "", 0)
     return found
 }
 // A package's files read from a location: {files: {path: text}, skipped: [{path, reason}]}, bounded by packageLimits.
@@ -193,8 +204,6 @@ function readPackage(location) {
     const skipped = []
     let bytes = 0
     const paths = listFiles(location).sort()
-    if (paths.length > packageLimits.maxFiles)
-        refuse("PACKAGE_TOO_LARGE", "A theme holds at most " + packageLimits.maxFiles + " files")
     for (const path of paths) {
         if (!pathPattern.test(path) || !isPackagePath(path)) {
             skipped.push({path, reason: "not a theme text file"})

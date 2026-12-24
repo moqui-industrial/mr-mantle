@@ -64,11 +64,39 @@ billed beyond what was ordered, so a later shipment of the line bills nothing.
 `mantle.product.AssetServices.reserve#AssetForOrderItem` with `resetReservations` reserves all eight, less what is packed
 already, and says what is not available. It does nothing for a completed order, which needs nothing.
 
+## A support case's internal notes (December 2026)
+
+The internal notes and messages of a support case (a request with a `CaseProfile`) are read only by the people who may open the case
+and those who handle it, wherever else its request shows (the owner's decisions of December 2026): its timeline
+(`get#RecordTimeline`), a message's page and link (`get#RecordLinkInfo`), a party's messages, a project's activity
+(`get#ProjectActivity`), the search, the notices of a mention and to followers, and answering, linking, changing or deleting one.
+Everybody still reads their own notes, the messages they take part in and the posts of a mailbox they read
+(`mantle/request/CaseNotes.js`).
+
+- **Who may open a case** is the rule of the app that has its page, registered as a `ServiceRegister` row of the new type
+  `SupportCaseAccess`, a service of the interface `mantle.request.SupportCaseServices.check#CaseAccess`. MR BOSS registers Customer
+  Service's. With none registered it is who holds a support permission (`SUPPORT_CASE_EDIT`, `SUPPORT_CASE_MANAGE` or
+  `SUPPORT_POLICY_EDIT`) and may work the case by its organization, queue and assignee. A component with a case page of its own registers
+  its rule the same way.
+- **Who handles a case** reads its notes without a support permission: a current member of the service team of its queue, and the person
+  it is assigned to now. In a restricted queue (`SqvRestricted`) the assignment is not enough, only the team reads them. Once the case is
+  moved to another queue or assigned to somebody else, or the membership ends, it is as for any colleague. This is for reading the
+  notes, and for the notices of them; opening, changing and answering the case need what they needed. Look at who is in your service
+  teams: each member reads the internal notes of the team's cases in every app that shows the request.
+- **The search** (`MantleRequest`) no longer has the text of these notes, for anyone: a case is found by its name, description, parties and
+  what was said with the customer. Index the requests again once after the start, to take the earlier text out:
+  `org.moqui.search.SearchServices.index#DataFeedDocuments` with `dataFeedId` `MantleSearch` and `dataDocumentId` `MantleRequest`.
+  Until that has run, a search can still find a case by the text of its earlier notes.
+
+The type is seed data: `moqui load types=seed`, with the server stopped.
+
 ## A second person for a payment above an amount (December 2026)
 
 An organization may set an amount above which a single outgoing payment is delivered only once another person approved it (the owner's
 decision of December 2026): `AccountingPolicy.paymentApprovalAmount`, in its base currency, set with a reason beside the write-off
-tolerance (`store#OrganizationSwitches`; Marble's Accounting Preference, BOSS's Accounting Preferences) by who may change those. **It is
+tolerance (`store#OrganizationSwitches`; Marble's Accounting Preference, BOSS's Accounting Preferences) by who may change those.
+Raising or removing an amount that is set also needs `ACCOUNTING_SELF_APPROVAL` (`APPROVAL_AMOUNT_PERMISSION`), which `ADMIN` holds
+and no BOSS bundle does; a first or a lower amount does not. Several payments to one payee on a day are not added up in 0.1.0. **It is
 off until an amount is set**, so nothing changes with the upgrade; 0 asks it of every payment. The table check adds the field. The
 approval's kind is seed data and its notification topic and BOSS's grants are initial data, so before an amount is set on a database
 made before, load them with the server stopped:
@@ -161,6 +189,21 @@ Rules that change what some people can do from the day of the upgrade. No data h
 - A contact whose relationship to a customer or supplier ends loses their access to its records on the public sites, and gets
   it again by an invitation.
 
+## Accounts, invitations, approvals and generic writes (December 2026)
+
+- On their own account a person changes their name, locale, time zone, currency, username and email address
+  (`update#PartyUserAccount`). The account's person (`partyId`), its end date and the rest take `ADMIN_IDENTITY_MANAGE`.
+- When an administrator disables an account, revokes its access or gives it another email address, the open staff and site
+  invitations to it end. Whoever still wants the person sends a new one. A person who changes their own address keeps them.
+- A separation tells whoever may act on the leaver's account, the members of `ADMIN` too when it is an administrator's or the
+  organization has no identity operator. An operator who may not act on that account is no longer told. The HR officer reads
+  beside the separation that access is still open and whom it waits for.
+- An approval of a merge request names the commit its reviewer read: `expectedHeadCommitId` of the code and Smithy services,
+  `commit_id` of Smithy's Forgejo API (422 without it).
+- Tools › Data › Load, an entity sync, the generic REST, the entity tools and an ETL no longer write the tables that carry a
+  right (`generic-access` on the entity: invitations, approvals, calendar and contact book shares, badges and the like): their
+  services do. `moqui load` and a component's own data are not concerned.
+
 ## Searches and amounts (December 2026)
 
 `search#Universal` (Mantle's REST `search`, BOSS's Commons Search) and `search#MantleFiltered` (Marble's search) follow the user's
@@ -169,11 +212,20 @@ reads of amounts:
 - An order's `grandTotal` and `currencyUomId` are in a result for a reader of that side's amounts (`PRICE_VIEW`,
   `RECEIVABLE_VIEW` or `ACCOUNTING_VIEW` for a sale; a purchaser, an approver of purchases, `SUPPLIER_PRICE_VIEW` or
   `ACCOUNTING_VIEW` for a purchase), and for one Sales or Commerce opens the order to.
-- A search by an amount (`grandTotal:`, `invoiceTotal:`, `unpaidTotal:`, `prices.price:`, or a number among the words) finds an
-  order or an invoice of a side whose amounts the user reads, and a product for a reader of both sales and supplier prices.
-  Other searches find what they found before.
+- A search by an amount that names its field (`grandTotal:`, `invoiceTotal:`, `unpaidTotal:`) finds an order or an invoice of a
+  side whose amounts the user reads; `prices.price:` finds a product for a reader of both sales and supplier prices. A plain
+  number among the words finds a record by its amount only for a reader of both sides: a reader of one side, such as Marble's
+  Sell group or a receivables clerk, names the field (`grandTotal:24000`). Other searches find what they found before.
+- `search#Party`, the product lookups and the sales and stock reports read the shipped documents (`MantleParty`,
+  `MantleProduct` and the reports' own). A site that set another in a screen (`searchPartyDocType`, `searchProductDocType`) or
+  passed one to them now gets the shipped one, with no message.
 
 An integration that reads totals from the search signs in as a user with these permissions. The index is not changed.
+
+## Imports of contacts, time and work items: at most 1,000 columns (December 2026)
+
+A file of contacts, time entries or work items is refused with more than 1,000 columns, beside the limits it had on its size and rows. A
+contact file's groups keep the first 255 characters of a name. No data has to change.
 
 ## The test carrier answers nothing on a production instance (December 2026)
 
@@ -581,9 +633,10 @@ approved. A return takes a quantity above zero, and a price or an amount below z
 only for a line billed below zero; `update#ReturnItem` no longer takes `receivedQuantity`, which is the receipt's.
 
 The older `ShipmentServices` and `CarrierServices` ask the step's permission (`SHIPMENT_PACK`, `SHIPMENT_SHIP`, for an incoming
-shipment `STOCK_RECEIVE`) and a shipment of the user's organizations. `create#ProductionRun` needs `PRODUCTION_PLAN`, and
-`issue#AssetToWorkEffort` and `issue#AnyAssetToWorkEffort` `STOCK_ISSUE`. A planned product of a run is changed or ended by
-`WorkEffortServices.update#WorkEffortProduct`, which asks what `add#WorkEffortProduct` does.
+shipment `STOCK_RECEIVE`) and a shipment of the user's organizations. A cost given with `receive#ShipmentProduct` needs
+`ACCOUNTING_VIEW` too (`COST_NOT_PERMITTED`), as `receive#Asset` asks; a receipt with none takes the order's.
+`create#ProductionRun` needs `PRODUCTION_PLAN`, and `issue#AssetToWorkEffort` and `issue#AnyAssetToWorkEffort` `STOCK_ISSUE`. A
+planned product of a run is changed or ended by `WorkEffortServices.update#WorkEffortProduct`, which asks what `add#WorkEffortProduct` does.
 
 An invoice made from an order or a shipment part, and one made or changed by `create#Invoice` and `update#Invoice`, needs
 `RECEIVABLE_EDIT` or `PAYABLE_EDIT` in its organization, so Order Detail's Invoice button is accounting's. A customer credit memo

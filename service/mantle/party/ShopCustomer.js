@@ -746,7 +746,7 @@ function methodList(partyId) {
             paymentMethodId: method.paymentMethodId,
             description: method.description || "Card",
             brand: card?.creditCardTypeEnumId ? enumText(card.creditCardTypeEnumId) : "",
-            last4: card?.cardNumber ? String(card.cardNumber).replace(/\D/g, "").slice(-4) : "",
+            last4: lib.lastFour(card?.cardNumber),
             expiry: card?.expireDate || "",
             provider: gateway?.description || "",
             // ended while a payment of it is still open: Mantle ends it once those complete (delete#PaymentMethod)

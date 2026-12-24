@@ -20,10 +20,17 @@ function ordered(rows) {
         (a, b) => String(a.partyIdTypeEnumId).localeCompare(String(b.partyIdTypeEnumId)) || compare(a, b)
     )
 }
-// the party's identification of the type, or null
+// The party's identification of the type, or null. One whose value could not be decrypted is refused by its id, so that no tax form,
+// statement or invoice is made with a placeholder for the number, or as if the party had none.
 function current(partyId, partyIdTypeEnumId) {
     if (!partyId || !partyIdTypeEnumId) return null
     const rows = Array.from(ec.entity.find(ENTITY).condition({partyId, partyIdTypeEnumId}).useCache(false).list())
-    return rows.sort(compare)[0] || null
+    const found = rows.sort(compare)[0] || null
+    if (found?.isUnreadable("idValue"))
+        lib.denied(
+            "IDENTIFICATION_UNREADABLE",
+            "The identification " + found.partyIdentificationId + " of party " + partyId + " could not be decrypted: enter its number again"
+        )
+    return found
 }
 ;({current, ordered, compare})

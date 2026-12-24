@@ -64,6 +64,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <!-- if adding offset record check bankAccount's routingNumber and accountNumber -->
                 <if condition="!bankAccount.accountNumber">
                     <return error="true" message="Account Number is missing on internal Bank Account (ID ${paymentMethodId})"/></if>
+                <if condition="bankAccount.isUnreadable('accountNumber')">
+                    <return error="true" message="The Account Number of internal Bank Account (ID ${paymentMethodId}) could not be decrypted, no file is made"/></if>
                 <if condition="!bankAccount.routingNumber || bankAccount.routingNumber.length != 9">
                     <return error="true" message="Routing Number is not 9 characters on internal Bank Account (ID ${paymentMethodId})"/></if>
             </if>
@@ -279,6 +281,11 @@ along with this software (see the LICENSE.md file). If not, see
                     let accountNumber = pmtBankAccount.accountNumber
                     if (!accountNumber) {
                         ec.message.addMessage(`Account Number is missing on Bank Account for payment method ${pmtPaymentMethodId} on payment ${payment.paymentId}`, "danger")
+                        continue
+                    }
+                    // an account number that did not open says nothing of this payee alone: no file is made (check-errors below)
+                    if (pmtBankAccount.isUnreadable("accountNumber")) {
+                        ec.message.addError(`The Account Number of the Bank Account for payment method ${pmtPaymentMethodId} on payment ${payment.paymentId} could not be decrypted, no file is made`)
                         continue
                     }
                     if (accountNumber.length > 17) accountNumber = accountNumber.substring(0, 17)

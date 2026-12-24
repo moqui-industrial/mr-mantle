@@ -2945,11 +2945,12 @@ along with this software (see the LICENSE.md file). If not, see
             What moved in a project (design-projects.md §15 Project activity), newest first and paged: the status changes of the
             project and its work items from the entity audit log, the comments, messages and status updates on them
             (WorkEffortCommEvent), and the commits linked to its items (WorkEffortGitCommit). A Restricted or Confidential item
-            is left out unless the user is one of its parties or manages the project (get#VisibleProjectInfo). Each source
-            stands alone: one that fails is logged, named in failedSources and left out. The caller checks that the user may
-            see the project. An entry is {kind (status, comment, update or commit), date, workEffortId and workEffortName (the
-            item, or the project), title (what changed, in words), text (a comment's start, a commit's summary), authorName,
-            userId, communicationEventId or commitId}.
+            is left out unless the user is one of its parties or manages the project (get#VisibleProjectInfo), and so is a
+            message that is also filed on a People case or a support case and that the user does not read there (PeopleCases.js,
+            CaseNotes.js hiddenEventIds). Each source stands alone: one that fails is logged, named in failedSources and left
+            out. The caller checks that the user may see the project. An entry is {kind (status, comment, update or commit),
+            date, workEffortId and workEffortName (the item, or the project), title (what changed, in words), text (a
+            comment's start, a commit's summary), authorName, userId, communicationEventId or commitId}.
         </description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
@@ -3038,7 +3039,13 @@ along with this software (see the LICENSE.md file). If not, see
                 const byEvent = new Map()
                 for (const part of chunks(ids, 1000)) for (const row of ec.entity.find('mantle.work.effort.WorkEffortCommEvent').condition('workEffortId', 'in', part)
                         .selectField('workEffortId').selectField('communicationEventId').list()) byEvent.set(row.communicationEventId, row.workEffortId)
-                const eventIds = Array.from(byEvent.keys())
+                // a message also filed on a People case or a support case is left out for who may not read it there, before the limit
+                const peopleCases = ec.resource.script('component://mr-mantle/service/mantle/request/PeopleCases.js')
+                const caseNotes = ec.resource.script('component://mr-mantle/service/mantle/request/CaseNotes.js')
+                const eventIds = chunks(Array.from(byEvent.keys()), 1000).flatMap((part) => {
+                    const hidden = new Set([...peopleCases.hiddenEventIds(part), ...caseNotes.hiddenEventIds(part)])
+                    return part.filter((id) => !hidden.has(id))
+                })
                 for (const part of chunks(eventIds, 1000)) for (const event of ec.entity.find('mantle.party.communication.CommunicationEvent').condition('communicationEventId', 'in', part)
                         .condition(ec.entity.conditionFactory.makeCondition('statusId', 'not-equals', 'CeCancelled', true)).orderBy('-entryDate').limit(wanted).list()) {
                     const isUpdate = event.communicationEventTypeId === 'StatusUpdate'

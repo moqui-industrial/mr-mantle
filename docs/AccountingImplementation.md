@@ -137,7 +137,9 @@ along `StatusFlowTransition`, so the Payment SECAs post, void, unapply and clear
 (`PctPaymentDocument`) and, with a check number, check (`PctCheckImage`), each a PDF of
 `template/account/PaymentDocument.html.fancy` under the `mantle@content-large-root` setting; a transfer gets its detail only.
 `get#PaymentDocumentInfo` gives the template's values and `get#PaymentOutput` reads an issued document; a check needs
-treasury authority. The issued PDFs are retained as immutable RecordContent. Payment lifecycle events keep their
+treasury authority. A check whose bank account number could not be decrypted is not made: the delivery goes on with the
+other documents and a message names the payment method, whose number is entered again; `issue#PaymentDocuments` run
+once more for the payment then issues it. The issued PDFs are retained as immutable RecordContent. Payment lifecycle events keep their
 reviewed evidence separately, identified by the event and original attachment IDs. A check image may never become
 ordinary payment evidence. `save#PaymentContentFile` refuses to replace a file once the payment is posted.
 
@@ -442,8 +444,12 @@ explicit account; on a bill its credit is approved, so a user without `INVOICE_A
 (`ADJUSTMENT_APPROVAL_REQUIRED`). A payment run takes a bill's discount the same way (below).
 
 **Payment approval.** `AccountingPolicy.paymentApprovalAmount` is the largest single outgoing payment, in the organization's base
-currency, delivered without a second person. It is **off until an amount is set**; 0 asks an approval of every payment. It is set,
-raised and cleared as the policy's other controls are, with a reason and an audit row. The logic is `account/PaymentApprovals.js`:
+currency, delivered without a second person. It is **off until an amount is set**; 0 asks an approval of every payment. It is set
+and lowered as the policy's other controls are, with a reason and an audit row; raising or removing it also needs
+`ACCOUNTING_SELF_APPROVAL` (`APPROVAL_AMOUNT_PERMISSION`), in a write of the policy's row too (`OrganizationPolicies.js`
+`requireApprovalAmount`, `guardPolicy`), and a new organization's setup, or a copy of another's preferences (`clone#Preferences`), keeps the
+amount it inherited where the source's is higher or none. An organization without accounting preferences of its own follows its parent's amount, and each change of it. Several payments
+to one payee on a day are not added up in 0.1.0. The logic is `account/PaymentApprovals.js`:
 - The `SecondPersonForPayment` rule on `update#Payment` refuses the delivery of a payment above the amount without its approval
   (`APPROVAL_REQUIRED`), whichever service delivers it and whoever calls, a system administrator too. A check gets no number and is not
   printed, a gateway is not asked and the ACH file leaves the payment out while it waits.

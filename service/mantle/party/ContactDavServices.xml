@@ -274,6 +274,8 @@ along with this software (see the LICENSE.md file). If not, see
             created = false; etag = null; status = null
             // a projected address book is read only (the DAV server refuses it first)
             if (String(collectionId).startsWith('projected-')) { status = 403; return }
+            // one card, which in vCard 2.1 may hold others (AGENT): a file of many is refused before it is read
+            if ((String(data).match(/^BEGIN:VCARD\b/gim) || []).length > 10) { status = 400; return }
             // the card's photo by the rules for files that arrive and the malware scan, when one is on, before a database connection is
             // held: a photo they refuse is left out, and the rest of the card is stored
             let photoRefused = false
