@@ -319,7 +319,8 @@ Whatever bills an order line, in any unit, locks the `OrderItem` of all the line
 of them (`LineUnits.js` `lock`), so two invoices of a line made at the same moment are made one after the other, and the
 second bills only what the first left: the invoices of a shipment (its lines and the charges of their order parts), of an
 order and of a project's milestones, `apply#InvoiceToOrder`, `apply#InvoiceItemToOrder` and a supplier bill's match. So does
-`unapply#InvoiceItemFromOrder`. The order of the locks is the invoice or the shipment, when there is one already, then the
+`unapply#InvoiceItemFromOrder`. The order of the locks is the organization, where a finance operation or a person's billing of a
+shipment locks it (`InvoiceWorkflow.js` `lockBilled`), the invoice or the shipment, when there is one already, then the
 lines by order and line, then their shipment sources, issuances and receipts. A service that bills lines in more than one call
 locks them all before the first (`create#ProjectInvoice`, `create#InvoiceFromSource` for several deliveries), and one that
 packs a shipment's sources and then the shipment in one transaction locks the shipment and its lines before the first source

@@ -240,8 +240,8 @@ function amountOf(invoiceItem, before, share, currencyUomId) {
 }
 // Locks the order lines that rows (order lines, shipment sources, allocations) name, always in the same order. Whatever bills
 // an order line calls it, once for all the lines it bills, before it reads or locks what stands of them and of their shipment
-// sources: of two invoices one waits for the other, and never each for the other. An invoice that is there already is locked
-// before its lines.
+// sources: of two invoices one waits for the other, and never each for the other. The organization, where a finance operation
+// locks it, and an invoice that is there already are locked before the lines.
 // The lock lets another transaction add an issuance or a receipt of the line meanwhile. Two that each issued stock of it and
 // then bill it would wait for each other with a for-update lock; `alone` takes that one, for a caller that reads the
 // receipts and issues nothing.

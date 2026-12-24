@@ -161,3 +161,37 @@ feature("two transactions that each issued stock of a line and then bill it do n
         done == [1, 1]
     }
 })
+// a finance operation (a match of a bill, a settlement) locks the organization and then the line
+feature("a person bills a shipment, sold or bought, while a finance operation has its organization and wants its line", {
+    when() {
+        const sale = sold(),
+            purchase = call(order + "create#Order", {vendorPartyId: "ZiddlemanInc", customerPartyId: seller, facilityId})
+        call(order + "create#OrderItem", {...purchase, productId, quantity: 2, unitAmount: 5})
+        for (const verb of ["place", "approve"]) call(order + verb + "#Order", {orderId: purchase.orderId})
+        const {shipmentId} = call(shipping + "create#OrderPartShipment", {orderId: purchase.orderId, orderPartSeqId: purchase.orderPartSeqId})
+        const billed = [[sale, "create#SalesShipmentInvoices", picked([sale])], [purchase, "create#PurchaseShipmentInvoices", shipmentId]]
+        const errors = billed.map(([{orderId}, name, shipmentId]) => parallel(2, (threadNum, args) => {
+            login("john.doe")
+            try {
+                ec.transaction.runRequireNew(30, "Not done", () => {
+                    ec.artifactExecution.disableAuthz()
+                    if (threadNum) {
+                        sleep(100)
+                        call(args.name, {shipmentId: args.shipmentId})
+                        return 1
+                    }
+                    ec.entity.find("mantle.party.Party").condition("partyId", args.seller).forNoKeyUpdate(true).one()
+                    sleep(700)
+                    ec.resource.script("component://mr-mantle/service/mantle/order/LineUnits.js").lock([{orderId: args.orderId, orderItemSeqId: "01"}])
+                    return 1
+                })
+            } catch (e) { ec.message.clearErrors(); return String(e.message) }
+            return ""
+        }, {orderId, name: invoicing + name, shipmentId, seller}, {timeout: 30, transaction: false}))
+        return {errors, totals: [total(sale), total(purchase)]}
+    },
+    then({errors, totals}) {
+        errors == [["", ""], ["", ""]]
+        totals == [14, 10]
+    }
+})

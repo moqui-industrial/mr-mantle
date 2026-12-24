@@ -69,6 +69,21 @@ function requestedState(p) {
     changeState({invoiceId, organizationPartyId: scope.organizationPartyId, action: "finalize", sourceVersion: lib.fingerprint(scope.record)})
     return {}
 }
+// Before a person's call bills a shipment: locks the organizations of its orders, as each finance operation does before it
+// locks an invoice or an order line. requestedState locks them too, but once the lines are locked and billed, when a match of
+// one of them (apply#InvoiceMatch) may have the organization and wait for the line.
+function lockBilled({shipmentId}) {
+    if (!lib.entityLib.personCall()) return {}
+    const partyIds = new Set()
+    for (const orderId of new Set(rows("mantle.shipment.ShipmentItemSource", {shipmentId}).map(row => row.orderId))) {
+        if (!orderId) continue
+        for (const {vendorPartyId, customerPartyId} of rows("mantle.order.OrderPart", {orderId})) partyIds.add(vendorPartyId).add(customerPartyId)
+        for (const {partyId} of rows("mantle.order.OrderPartParty", {orderId, roleTypeId: "CustomerBillTo"})) partyIds.add(partyId)
+    }
+    for (const partyId of [...partyIds].filter(id => id && one("mantle.party.PartyRole", {partyId: id, roleTypeId: "OrgInternal"})).sort())
+        find("mantle.party.Party", {partyId}).forNoKeyUpdate(true).one()
+    return {}
+}
 
 // adjust#Invoice as a person calls it (Edit Invoice's Adjust, REST): amount and quantity of an adjustment line of an issued
 // invoice or approved bill. The side's edit permission in an organization the user works in; a type of the adjustment group;
@@ -1077,6 +1092,7 @@ const operations = {
     scope,
     legacyEdit,
     requestedState,
+    lockBilled,
     adjustment,
     adjustmentChange,
     // whether an invoice is a draft with no posting that stands (get#InvoiceBasicInfo's invoiceEditable)
